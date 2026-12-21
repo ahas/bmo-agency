@@ -3784,7 +3784,7 @@ async fn watch_run<W: Watch>(
 
   let mut reply = read.reply(&send.session, spend);
 
-  reply.text = if round.text.is_empty() { read.text.clone() } else { round.text };
+  reply.text = if round.text.is_empty() { read_send(&records, own_from).text } else { round.text };
   reply.answers = round.answers;
 
   if wrote.is_some() {

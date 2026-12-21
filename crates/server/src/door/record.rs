@@ -1481,7 +1481,7 @@ fn spoken_text(record: &Value) -> String {
 // than a tool's answer, the program's own bookkeeping, a background task's notice or an interruption. Words
 // the program took inside a send of its own are written as an attachment rather than a user line.
 fn handed_words(record: &Value) -> bool {
-  if is_true(record, "isSidechain") || is_true(record, "isMeta") || is_true(record, "isCompactSummary") {
+  if is_true(record, "isSidechain") || is_true(record, "isMeta") {
     return false;
   }
 
@@ -1511,7 +1511,11 @@ fn absorbed_words(record: &Value) -> Option<&str> {
 /// Where the program first took words handed over at or after `from`, as a send's own first line or inside
 /// one; a word still standing in its queue is not taken yet.
 pub fn taken_in(records: &[Value], from: usize) -> Option<usize> {
-  records.get(from..)?.iter().position(handed_words).map(|at| at + from)
+  records
+    .get(from..)?
+    .iter()
+    .position(|record| !is_true(record, "isCompactSummary") && handed_words(record))
+    .map(|at| at + from)
 }
 
 // Whether a line is a send's own first line: the words handed over that opened the send, or the background

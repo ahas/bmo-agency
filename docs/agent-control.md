@@ -1118,8 +1118,8 @@ The owner's words:
   fires when the word is pushed, not when its send starts.
 - **The round's answer.** Each send the round spanned is read for its answer, the last response of
   that send, and what the send was opened by decides what its answer does to the round's:
-  - A send opened by words handed over — the round's own prompt, a push taken after the last tool
-    call — replaces it. The model sees its own finished answer followed by the paragraph that says
+  - A send handed words — opened by them, as the round's own prompt or a push taken after the last tool
+    call, or taking them inside it — replaces it. The model sees its own finished answer followed by the paragraph that says
     this same answer takes the new words in, and writes the reply again whole, so keeping the earlier
     answer beside it would send it twice. The paragraph tells the model that what it writes after
     it replaces the answer before it.

@@ -15,6 +15,7 @@ use agency_server::door::aside;
 use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
 use agency_server::door::place_run::{handed_file, pushed_messages, pushing_file, read_run, record_call};
+use agency_server::door::record::Notices;
 use agency_server::door::resident::{
   AsideOutcome, Ending, ResidentRun, Seat, Timings, Watch, missing_paths,
 };
@@ -883,6 +884,7 @@ async fn busy_stage(name: &str) -> StandingStage {
   let mut stage = standing_stage(name).await;
 
   stage.send.line = "chat".into();
+  assert_eq!(Notices::of_line(&stage.send.line), Notices::Apart);
   append(&stage.record, &[handed(NOTICE), background_call(), call_started()]);
   stage.herdr.agent_status(&stage.pane, "working");
 
