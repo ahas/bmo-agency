@@ -261,15 +261,15 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   stands on.
 - **A launch whose item names neither an agent nor a model takes a free agent of the first stage's role.** The
   first stage runs as the scout, so an item naming nothing starts on a free scout agent; where no free agent of
-  that role stands that the launch may take, it is refused 422 `agent-unnamed`, an `agent` or a `model` label
-  that is `auto` or empty alike, with the agents of the role and the item's orderer told once
+  that role stands that the launch may take, an item of the global queue `todo` is refused 422 `agent-unnamed`, an
+  `agent` or a `model` label that is `auto` or empty alike, with the agents of the role and the item's orderer told once
   (`docs/agent-control.md`, 「An item's change is told to its orderer」). An agent that names no road of its own
   follows the road of the supervisor that ordered the job; where that supervisor names no road, the launch is
   refused 422 `agent-names-no-road` with the agent's name. An agent the agency does not register refuses the
   launch 422 `unknown-agent` with the label's text.
 - **A project's item takes its project's seats alone** (`docs/role-agents.md`, 「The place a seat belongs to」).
-  Where the project's queue holds no seat of the role, a launch naming no agent is refused 422 `no-seat-in-place`,
-  and the item's orderer is told.
+  Where the project's queue holds no seat of the role, a launch whose item names neither an agent nor a model is
+  refused 422 `no-seat-in-place`, and the item's orderer is told.
 - **A role an item names** with its label `role=<name>` must be a role the store holds, and one it does not
   hold refuses the launch 422 `unknown-role` with the label's text. The label no longer chooses a stage's role,
   which the plan's stages give; it is checked alone.

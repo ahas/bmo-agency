@@ -54,7 +54,7 @@ A running job's stage that names no agent and runs as another role than the stag
 queue holds no seat of that role the job's launch may take, as the queue's own item waits: the job gives back the
 seat of the stage before, holds as a `seat` wait whose `jobWaiting` names the role under `seat` and the queue
 under `place`, and goes on once such a seat stands. A supervisor's direct launch does not wait: where no seat of
-the first stage's role stands it is refused 422 `agent-unnamed`.
+the first stage's role stands it is refused 422 `agent-unnamed`, or `no-seat-in-place` for a project's item.
 
 ## Accounts
 

@@ -3507,16 +3507,16 @@ service.
   and `role` labels are read off the item `POST /jobs` is handed, its `labels`. The run's place is the
   `queueName` of the item as the job service answers it; the `queueName` the call's `item` carries is used only
   where there is no job service or it answers that it holds no such item. A launch takes no seat of another
-  place, and one naming no agent whose project queue holds no seat of the role is refused 422 `no-seat-in-place`
-  (`docs/role-agents.md`, 「The place a seat belongs to」). An item naming a model and no
+  place, and one naming neither an agent nor a model whose project queue holds no seat of the role is refused 422
+  `no-seat-in-place` (`docs/role-agents.md`, 「The place a seat belongs to」). An item naming a model and no
   agent takes the first agent by name of its role, switched on, of the holder's account, whose road runs the
   model, and free, chosen in the same transaction that writes the job with every candidate's row held, so two
   launches at once take two different agents; where every candidate is busy it is refused 409 `agent-busy`,
   its sentence naming each candidate and what it carries and the rule, one run at work for each agent, and where none exists 422 `no-candidate`, its
   sentence naming the role, the model and the role's agents with their roads, and the agents on the model the
   launch may not take with why, told to the item's orderer
-  (`item-no-candidate`). An item that names neither an agent nor a model, or names `auto`, refuses the launch
-  422 `agent-unnamed`, the sentence
+  (`item-no-candidate`). An item of the global queue that names neither an agent nor a model, or names `auto`,
+  refuses the launch where no seat of the role is one it may take, 422 `agent-unnamed`, the sentence
   naming the role it would run as and listing that role's agents, each with its road and whether it is free,
   so the supervisor names one and launches again; the `agent` label names the agent by its key, or by its label
   among the seats the launch may take; an agent the agency does not register so refuses it 422
