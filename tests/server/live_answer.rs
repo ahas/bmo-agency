@@ -360,7 +360,10 @@ async fn a_misheard_word_is_told_only_where_it_can_be_read_and_differs() {
   ] {
     let told = talk.told(Reply::Stream(vec![correct(arguments), finished()]), AMPLE).await;
 
-    assert!(matches!(&told[..], [Told::Handed(said), Told::Ended { .. }] if said == "what is on the list"), "{arguments}: {told:?}");
+    assert!(
+      matches!(&told[..], [Told::Handed(said), Told::Ended { .. }] if said == "what is on the list"),
+      "{arguments}: {told:?}"
+    );
   }
 }
 
@@ -407,7 +410,10 @@ async fn a_model_that_said_nothing_has_the_whole_of_what_was_said_handed_back() 
 
   let told = talk.told(Reply::Stream(vec![finished()]), AMPLE).await;
 
-  assert!(matches!(&told[..], [Told::Handed(said), Told::Ended { .. }] if said == "what is on the list"), "{told:?}");
+  assert!(
+    matches!(&told[..], [Told::Handed(said), Told::Ended { .. }] if said == "what is on the list"),
+    "{told:?}"
+  );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -449,7 +455,10 @@ async fn reasoning_keeps_a_turn_alive_without_being_a_word() {
 
   let told = talk.told(Reply::Stream(chunks), AMPLE).await;
 
-  assert!(matches!(&told[..], [Told::Handed(said), Told::Ended { .. }] if said == "what is on the list"), "{told:?}");
+  assert!(
+    matches!(&told[..], [Told::Handed(said), Told::Ended { .. }] if said == "what is on the list"),
+    "{told:?}"
+  );
 
   // With no stall to wait, only a reasoning piece that moves the deadline ends the turn before the first wait.
   for field in ["reasoning_content", "reasoning"] {
