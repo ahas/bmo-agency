@@ -1,13 +1,27 @@
 //! The herdr backend's session ids: each names its agent and its scope, and reads back as both, but for a
 //! thrown-away session's, which only its start numbers; and a failed
-//! send's ending, which carries the engine's error kind where its engine ended it with one.
+//! send's ending, which carries the engine's error kind where its engine ended it with one; and the stamp a
+//! run name carries, which no two sends share.
 
 use agency_server::herdr_backend::{
-  SessionChanged, apart_id, conversation_id, failure_of, id_of, is_apart, is_conversation, scope_of,
+  SessionChanged, apart_id, conversation_id, failure_of, id_of, is_apart, is_conversation, run_stamp,
+  scope_of,
 };
 use agency_server::supervisor_run::run::NoAnswer;
 use agent_session::{Apart, Scope, SendEnd, SessionId};
 use serde_json::json;
+
+#[test]
+fn run_stamps_taken_at_once_are_all_distinct_and_none_is_behind_the_clock() {
+  let before = agency_server::now_ms();
+  let takers: Vec<_> = (0..8)
+    .map(|_| std::thread::spawn(|| (0..500).map(|_| run_stamp()).collect::<Vec<_>>()))
+    .collect();
+  let stamps: Vec<i64> = takers.into_iter().flat_map(|taker| taker.join().expect("a taker ends")).collect();
+
+  assert_eq!(stamps.iter().collect::<std::collections::HashSet<_>>().len(), stamps.len());
+  assert!(stamps.iter().all(|stamp| *stamp >= before));
+}
 
 #[test]
 fn a_session_id_names_its_agent_and_scope_and_reads_back() {

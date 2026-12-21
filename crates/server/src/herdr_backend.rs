@@ -21,7 +21,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -388,6 +388,21 @@ fn fault(kind: FaultKind, message: impl Into<String>) -> Fault {
 
 fn store_fault(refusal: Refusal) -> Fault {
   fault(FaultKind::Unreachable, refusal.detail)
+}
+
+/// The millisecond a chat send's run name carries, never handed out twice in this process: everything a run
+/// keeps is keyed by that name.
+pub fn run_stamp() -> i64 {
+  static LAST: AtomicI64 = AtomicI64::new(0);
+
+  let now = now_ms();
+  let next = |last: i64| now.max(last + 1);
+
+  next(
+    LAST
+      .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |last| Some(next(last)))
+      .unwrap_or_else(|last| last),
+  )
 }
 
 /// A session's id: its agent and its scope. A thrown-away session has none to name here, since its id
@@ -3664,9 +3679,9 @@ impl HerdrSessions {
     let run = match (&room, work) {
       (_, Some(work)) => work.name.clone(),
       (Some(room), None) => {
-        format!("chat:{room}:{at}")
+        format!("chat:{room}:{}", run_stamp())
       }
-      (None, None) => format!("send:{agent}:{at}"),
+      (None, None) => format!("send:{agent}:{}", run_stamp()),
     };
 
     let room_id: Option<i64> = room.as_deref().and_then(|room| room.parse().ok());
