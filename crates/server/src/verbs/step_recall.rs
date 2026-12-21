@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 
 use super::agent_status::CLOSED_INPUT;
-use super::tool_brief::{printed, session_name, situation_of, tool_named, used};
+use super::tool_brief::{printed, session_name, situation_of, tool_named};
 use crate::command_reading::shell::{program_of, split, unquoted};
 use crate::door::record::{is_notice, read_at};
 use crate::lines::token::TOKEN_VARIABLE;
@@ -296,8 +296,12 @@ fn holds_token(env: &BTreeMap<String, String>) -> bool {
     .is_some()
 }
 
-async fn recalled(ask: Value) -> Option<String> {
-  memories_in(&used(&["bmo/brain_recall", "--json", &ask.to_string()]).await?)
+// The brain is asked in the hook's own environment, its `bmo` and its token among it.
+async fn recalled(ask: Value, env: &BTreeMap<String, String>) -> Option<String> {
+  let mut call = Command::new("bmo");
+
+  call.args(["use", "bmo/brain_recall", "--json", &ask.to_string()]).env_clear().envs(env);
+  memories_in(&printed(&mut call).await?)
 }
 
 /// The memories a submitted prompt calls up, under their line.
@@ -311,7 +315,7 @@ pub async fn at_prompt(place: &Path, payload: &Value, env: &BTreeMap<String, Str
     None => None,
   };
 
-  recalled(asked_at_prompt(place, payload, origin.as_deref())?).await
+  recalled(asked_at_prompt(place, payload, origin.as_deref())?, env).await
 }
 
 /// The hook's JSON answer after a tool call, holding the memories the call calls up.
@@ -320,7 +324,7 @@ pub async fn after_call(place: &Path, payload: &Value, env: &BTreeMap<String, St
     return None;
   }
 
-  let context = recalled(asked_after_call(place, payload)?).await?;
+  let context = recalled(asked_after_call(place, payload)?, env).await?;
   let event = payload.get("hook_event_name").and_then(Value::as_str).unwrap_or("PostToolUse");
 
   Some(

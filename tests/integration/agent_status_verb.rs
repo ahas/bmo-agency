@@ -1120,6 +1120,30 @@ async fn a_call_s_hook_hands_on_what_the_brain_calls_up_and_nothing_for_an_empty
   assert_eq!(called("/a/two.rs"), "");
 }
 
+/// a prompt's recall runs the `bmo` the hook's own environment finds, never one of the process's around it
+#[tokio::test]
+async fn a_prompt_s_recall_runs_in_the_hook_s_own_environment() {
+  let mut hook = Hook::new();
+  let bin = tempfile::tempdir().unwrap();
+  let answer = json!({ "block": "- [#1 tip] Walk first.", "chosen": [] });
+
+  // Written by a child, so no handle of this process's holds the file open as it is run.
+  let written = std::process::Command::new("sh")
+    .args(["-c", r#"printf '#!/bin/sh\necho "%s"\n' "$1" > "$2" && chmod 755 "$2""#, "sh"])
+    .arg(answer.to_string().replace('"', "\\\""))
+    .arg(bin.path().join("bmo"))
+    .status()
+    .unwrap();
+
+  assert!(written.success());
+  hook.env.insert("PATH".into(), bin.path().to_string_lossy().into_owned());
+  hook.env.insert("BMO_MCP_TOKEN".into(), "a-session-token".into());
+
+  let said = hook.call("submit", &[], &json!({ "session_id": "s", "prompt": "walk the dog" })).await;
+
+  assert!(said[0].contains("- [#1 tip] Walk first."), "{said:?}");
+}
+
 /// a job's line carries nothing apart: neither its stop nor a notice's submit writes a background record, and
 /// the notice is still marked as the harness's own, never a new instruction
 #[tokio::test]
