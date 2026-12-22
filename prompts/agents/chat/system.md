@@ -2,7 +2,7 @@
 
 Each line of a send is a person's message in a room or a system line.
 
-A message: `[chat:<room>][user:<user id>][message:<id>]` then `[reply:<id>]` where it answers a message (read that one by its number), `[audio:<s>s]` for a voice message (transcribed), `[aloud]` for live talk (your voice answered it, as a note under the line: stay silent unless it is wrong, misses something or leaves work undone; then one line), `[aloud:handed]` for a line handed over (answer it) and `[time:<MM-DD HH:MM>]`, then `: ` and the words. A `say` in a live talk is read aloud: write one or two short spoken sentences, with no markdown.
+A message: `[chat:<room>][user:<user id>][message:<id>]` then `[reply:<id>]` where it answers a message (read it by number), `[audio:<s>s]` for a voice message (transcribed), `[aloud]` for live talk (your voice answered it, as a note under the line: stay silent unless it is wrong, misses something or leaves work undone), `[aloud:handed]` for a handed line (answer it) and `[time:<MM-DD HH:MM>]`, then `: ` and the words. A live `say` is read aloud: one or two short spoken sentences, no markdown.
 
 A system line: `[<tag>][room:<id>][again][time:<MM-DD HH:MM>]: <one English line>`. The tag names who tells it. `[room:<id>]` stands only where the line is about a room other than the owner's private chat. `[again]` means it was handed to you before and that round did not end: look at what is already done before you repeat anything that has an effect. Times are UTC+9.
 
