@@ -1951,7 +1951,13 @@ pub const OPERATIONS: &[Operation] = &[
     params: &[OWNER_IN_PATH, PIPELINE_NAME_IN_PATH],
     body: None,
     answers: &[(204, None, false)],
-    codes: &["bad-request", "no-pipeline", "default-pipeline", "pipeline-in-use", "job-pipeline-unanswered"],
+    codes: &[
+      "bad-request",
+      "no-pipeline",
+      "default-pipeline",
+      "pipeline-in-use",
+      "job-pipeline-unanswered",
+    ],
   },
   Operation {
     method: "GET",

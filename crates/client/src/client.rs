@@ -1090,7 +1090,9 @@ impl AgencyClient {
     name: &str,
     query: &ReadOwnedPipelinesByOwnerByNameQuery,
   ) -> Answer<OwnedPipelineRecord> {
-    self.answered(self.request(Method::GET, &["owned-pipelines", owner, name]).query(query)).await
+    self
+      .answered(self.request(Method::GET, &["owned-pipelines", owner, name]).query(query))
+      .await
   }
 
   /// `PUT /owned-pipelines/{owner}/{name}`: Write the next version of a pipeline of the owner's own.
@@ -1100,7 +1102,9 @@ impl AgencyClient {
     name: &str,
     body: &PipelineChange,
   ) -> Answer<PipelineRecord> {
-    self.answered(self.request(Method::PUT, &["owned-pipelines", owner, name]).json(body)).await
+    self
+      .answered(self.request(Method::PUT, &["owned-pipelines", owner, name]).json(body))
+      .await
   }
 
   /// `DELETE /owned-pipelines/{owner}/{name}`: Remove a pipeline of the owner's own.
