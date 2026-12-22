@@ -80,6 +80,8 @@ struct ContextRead {
   gate: Option<GateRead>,
   #[serde(default)]
   files: Vec<String>,
+  #[serde(default)]
+  handoff: bool,
 }
 
 #[derive(Deserialize)]
@@ -297,6 +299,7 @@ pub fn context_read(body: &Value) -> Result<SendContext, Refused> {
   Ok(SendContext {
     key: named(read.key),
     files: read.files,
+    handoff: read.handoff,
     room: read.room.map(|room| RoomBlock {
       chat_id: room.chat_id,
       text: room.text,

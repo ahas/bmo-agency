@@ -4287,6 +4287,11 @@ export interface components {
              *     stands on where that is an isolation node of this machine.
              */
             files?: string[] | null;
+            /**
+             * @description Whether this is one of the sends of a handoff agency asked for, which alone goes into the session lent to
+             *     it.
+             */
+            handoff?: boolean | null;
             /** Format: int64 */
             job?: number | null;
             /** Format: int64 */

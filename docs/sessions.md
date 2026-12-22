@@ -250,14 +250,16 @@ statements below about either are kept for a rollback to the road a deployment l
   - **the order:** the ask goes out while agency still names the session and the old program still stands
     in its pane under herdr, before the session is let go and the send's stand replaces it. The send that
     waits for the handoff lends the session to the receiver for as long as the ask stands, so every send
-    the receiver sends for it, the notes the session owes and then the handoff itself, one after another,
-    runs on the very session going away instead of being refused as a second send while the waiting send
-    goes. The waiting send takes the session back once the ask is answered, never between two of the
-    receiver's sends, and a waiting send that ends while a send of the receiver's still goes leaves nothing
-    of itself behind to hold the session busy. The old
+    the receiver marks as the handoff's (`handoff` in its context), the notes the session owes and then the
+    handoff itself, one after another, runs on the very session going away instead of being refused as a
+    second send while the waiting send goes. An unmarked send arriving meanwhile is no part of the handoff:
+    it stands aside and goes to what the replacement leaves, or is refused as busy where one stands already.
+    The sends standing aside take the session back once the ask is answered, never between two of the
+    receiver's sends, and one that ends while a send of the receiver's still goes leaves nothing of itself
+    behind to hold the session busy. The old
     program usually outlives agency's own restart, so a send after a restart that opens a fresh session
     asks as any other does;
-  - **a send of the handoff asks for none:** a send the receiver sends on a session lent to it is the
+  - **a send of the handoff asks for none:** a marked send the receiver sends on a session lent to it is the
     handoff's own, so it never asks for a handoff of its own, whatever it finds of the session; an ask made
     from inside it would wait in the receiver's line behind the very ask it answers;
   - **the road the handoff goes out on:** a send of the handoff goes out on the road the session last
@@ -747,6 +749,8 @@ statements below about either are kept for a rollback to the road a deployment l
   - **Which sessions owe one is read off the documents, not waited for:** agency composes the agent's
     system prompt on its own, so a deployment that moved a document is found at the server's start
     and settled before anyone asks.
+  - **A road move writes what every session across rooms owes before it replaces the first,** so a send
+    arriving meanwhile finds its own session owed.
   - **What is owed is written down, never held in memory alone,** since the session already records the
     new prompt's hash and a restart would otherwise forget the debt. The one session across rooms owes
     its replacement under the agent (`handoff_owed:<agent>`); a room's own session owes its handover under

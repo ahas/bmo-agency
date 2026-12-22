@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use axum::Router;
@@ -16,11 +16,12 @@ use axum::extract::Request;
 use axum::response::IntoResponse;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::door::endpoint::session_named;
-use agency_server::herdr_backend::{HerdrSessions, id_of, scope_of};
+use agency_server::herdr_backend::{HerdrSessions, SessionChanged, id_of, scope_of};
 use agency_server::lines::place::{Place, Program};
 use agency_server::now_ms;
 use agency_server::places::locks::{agent_lock_path, try_hold};
@@ -32,7 +33,7 @@ use agency_server::supervisor_run::replacement;
 use agency_server::supervisor_run::sessions::open_generation;
 use agent_host::identity::ProcessIdentity;
 use agent_host::place::ResidentCommand;
-use agent_session::{Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions};
+use agent_session::{FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions};
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 
@@ -277,12 +278,26 @@ fn tool_host(socket: &Path) {
 
 // A receiver of the test's own: each handoff ask it hears is kept, and answered with a written note.
 async fn receiver() -> (Arc<Mutex<Vec<String>>>, u16) {
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let port = listener.local_addr().unwrap().port();
   let heard: Arc<Mutex<Vec<String>>> = Arc::default();
   let kept = heard.clone();
+  let port = receiver_doing(move |agent| {
+    kept.lock().unwrap().push(agent);
+    std::future::ready(())
+  })
+  .await;
+
+  (heard, port)
+}
+
+// A receiver that does `asked` with the session it is asked about before it answers with a written note.
+async fn receiver_doing<F>(asked: impl Fn(String) -> F + Clone + std::marker::Send + Sync + 'static) -> u16
+where
+  F: Future<Output = ()> + std::marker::Send + 'static,
+{
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = listener.local_addr().unwrap().port();
   let app = Router::new().fallback(move |request: Request| {
-    let kept = kept.clone();
+    let asked = asked.clone();
 
     async move {
       if request.uri().path() == "/owner" {
@@ -291,14 +306,14 @@ async fn receiver() -> (Arc<Mutex<Vec<String>>>, u16) {
 
       let agent = request.uri().path().rsplit('/').next().unwrap_or_default().to_owned();
 
-      kept.lock().unwrap().push(agent);
+      asked(agent).await;
       axum::Json(json!({ "path": "/handoffs/agent.md", "bytes": 12 })).into_response()
     }
   });
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-  (heard, port)
+  port
 }
 
 // The record of the session the program stands on.
@@ -633,4 +648,180 @@ async fn a_send_on_a_lane_owing_its_replacement_settles_it_before_going_out() {
     Some(OLD_SESSION),
     "the lane holds the session the send opened, not the one that went"
   );
+}
+
+fn handoff_send(prompt: &str) -> Send {
+  let mut send = send(prompt);
+
+  send.context.handoff = true;
+  send
+}
+
+// The room's lane holding the old road's session, its program standing and its record where a resume finds it.
+async fn held_on_the_old_road(stand: &Stand, lane: Lane<'_>) {
+  let own = Place::of(&stand.ground.roots.data, &lane.place());
+
+  lane.keep(stand.scratch.db(), Some((OLD_SESSION, CHAT))).await.unwrap();
+  std::fs::create_dir_all(&own.path).unwrap();
+  std::fs::write(
+    own.path.join("program.json"),
+    serde_json::to_vec(&old_program(stand._home.path())).unwrap(),
+  )
+  .unwrap();
+
+  let folder = harness_machine::supervisor_prompt::folder(
+    &harness_machine::supervisor_prompt::Roots {
+      assets: stand.ground.code_root(),
+      data: stand.ground.roots.data.clone(),
+    },
+    AGENT,
+  );
+  let record =
+    ClaudeCode::records_under(&stand._home.path().join("logins/main"), &folder, OLD_SESSION).swap_remove(0);
+
+  std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+  std::fs::write(&record, "").unwrap();
+}
+
+// A message arriving after the handoff's send ended, while the ask still stands, is no send of the handoff: it
+// waits for the replacement and goes to the new session, while the handoff's further sends are still let in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_overlapping_a_replacement_waits_for_it_and_goes_to_the_new_session() {
+  let asked_of: Arc<OnceLock<Arc<HerdrSessions>>> = Arc::default();
+  let handed = Arc::new(Notify::new());
+  let release = Arc::new(Notify::new());
+  let port = {
+    let (asked_of, handed, release) = (asked_of.clone(), handed.clone(), release.clone());
+
+    receiver_doing(move |_| {
+      let (sessions, handed, release) = (asked_of.get().unwrap().clone(), handed.clone(), release.clone());
+
+      async move {
+        let ended = sessions.send(handoff_send("HANDOFF ASK.")).await.unwrap();
+
+        assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+        handed.notify_one();
+        release.notified().await;
+      }
+    })
+    .await
+  };
+  let stand = stand(Some(port)).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+  let own = Place::of(&stand.ground.roots.data, &lane.place());
+
+  assert!(asked_of.set(stand.sessions.clone()).is_ok());
+  held_on_the_old_road(&stand, lane).await;
+  replacement::owe(stand.scratch.db(), &lane.session(), &policy::handoff::HANDOFF.reasons.road)
+    .await
+    .unwrap();
+
+  let program = tokio::spawn(
+    OwnProgram {
+      herdr: stand.herdr.clone(),
+      place: Place::of(&stand.ground.roots.data, &lane.place()),
+      pane: stand.pane.clone(),
+    }
+    .run(),
+  );
+  let sessions = stand.sessions.clone();
+  let replacing = tokio::spawn(async move {
+    sessions
+      .settle_owed_on(
+        Lane::Own {
+          agent: AGENT,
+          chat_id: CHAT,
+        },
+        None,
+      )
+      .await
+  });
+  let bound = Duration::from_secs(90);
+
+  tokio::time::timeout(bound, handed.notified()).await.expect("the handoff's send ends");
+
+  let mut changes = stand.ground.events.subscribe::<SessionChanged>();
+  let sessions = stand.sessions.clone();
+  let message = tokio::spawn(async move { sessions.send(send("the overlapping message")).await });
+
+  tokio::time::timeout(bound, changes.next())
+    .await
+    .expect("the message is let in")
+    .unwrap();
+
+  let second = stand.sessions.send(send("another message")).await;
+
+  assert_eq!(second.unwrap_err().kind, FaultKind::Busy);
+
+  let further = tokio::time::timeout(bound, stand.sessions.send(handoff_send("THE NOTE OWED.")))
+    .await
+    .expect("the further send ends")
+    .unwrap();
+
+  assert_eq!(further.outcome, Outcome::Answered, "{further:?}");
+  assert!(!message.is_finished(), "the message waits while the ask stands");
+  assert!(
+    !stand.herdr.prompts().iter().any(|(_, words)| words.contains("the overlapping message")),
+    "the message reached the program that is closing"
+  );
+  release.notify_one();
+
+  assert!(tokio::time::timeout(bound, replacing).await.expect("the replacement ends").unwrap());
+
+  let ended = tokio::time::timeout(bound, message).await.expect("the message ends").unwrap().unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+
+  let standing = own.program().expect("the message stands its program");
+
+  for command in std::iter::once(&standing.command).chain(standing.restart.as_ref()) {
+    assert!(!command.args.iter().any(|arg| arg == OLD_SESSION), "{:?}", command.args);
+  }
+  assert_ne!(lane.held(stand.scratch.db()).await.unwrap().as_deref(), Some(OLD_SESSION));
+  program.abort();
+}
+
+// A road move writes every session's debt before it asks for the first handoff, so a message arriving in a room
+// meanwhile finds its own session owed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_road_move_owes_every_session_before_it_replaces_the_first() {
+  let scratch_db: Arc<OnceLock<sea_orm::DatabaseConnection>> = Arc::default();
+  let seen: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
+  let own_session = format!("{AGENT}@own-{CHAT}");
+  let port = {
+    let (scratch_db, seen, own_session) = (scratch_db.clone(), seen.clone(), own_session.clone());
+
+    receiver_doing(move |asked| {
+      let (db, seen, own) = (scratch_db.get().unwrap().clone(), seen.clone(), own_session.clone());
+
+      async move {
+        let owed = replacement::owed(&db, &own).await.unwrap().is_some();
+
+        seen.lock().unwrap().push((asked, owed));
+      }
+    })
+    .await
+  };
+  let stand = stand(Some(port)).await;
+
+  assert!(scratch_db.set(stand.scratch.db().clone()).is_ok());
+  Lane::Main(AGENT).keep(stand.scratch.db(), Some(("harness-main", CHAT))).await.unwrap();
+  Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  }
+  .keep(stand.scratch.db(), Some((OLD_SESSION, CHAT)))
+  .await
+  .unwrap();
+
+  tokio::time::timeout(Duration::from_secs(90), stand.sessions.replaced_road(AGENT))
+    .await
+    .expect("the replacements end");
+
+  let seen = seen.lock().unwrap().clone();
+
+  assert_eq!(seen.first(), Some(&(AGENT.to_owned(), true)), "{seen:?}");
 }

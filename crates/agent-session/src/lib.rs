@@ -173,8 +173,9 @@ pub struct RoomBlock {
 /// it took its words, in epoch milliseconds, which is the moment it is sent where none is named; the round
 /// of the room it belongs to, as the caller names it; the job a worker's send is of; a work send's parts; a
 /// gate's one send; the key its caller re-attaches to it by, which the backend keeps with the send across its own
-/// restart and names on its end; and the files of this machine its prompt hands over, which a backend whose
-/// program stands elsewhere lays where that program reads them. A backend carries each part as the line
+/// restart and names on its end; the files of this machine its prompt hands over, which a backend whose
+/// program stands elsewhere lays where that program reads them; and whether it is one of the sends of a handoff
+/// the caller was asked for. A backend carries each part as the line
 /// declares and judges none of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SendContext {
@@ -189,6 +190,7 @@ pub struct SendContext {
   pub job: Option<JobMark>,
   pub work: Option<WorkParts>,
   pub gate: Option<GateAsk>,
+  pub handoff: bool,
 }
 
 /// A gate's one send as its caller names it: the gate's instructions as the program's whole system prompt,

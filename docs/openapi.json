@@ -17430,6 +17430,13 @@
             },
             "description": "The room files the prompt names, each a path on agency's machine, laid on the node the session's program\nstands on where that is an isolation node of this machine."
           },
+          "handoff": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether this is one of the sends of a handoff agency asked for, which alone goes into the session lent to\nit."
+          },
           "job": {
             "type": [
               "integer",

@@ -329,6 +329,7 @@ async fn a_prompt_that_moved_is_settled_outside_any_send_while_the_session_stand
                 text: "the room's block".into(),
                 mark: "[a]".into(),
               }),
+              handoff: true,
               ..SendContext::default()
             },
           })

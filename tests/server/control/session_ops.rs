@@ -82,8 +82,10 @@ fn a_sends_context_reads_every_part_it_names_and_none_of_what_it_does_not() {
       job: None,
       work: None,
       gate: None,
+      handoff: false,
     }
   );
+  assert!(context_read(&json!({ "handoff": true })).unwrap().handoff);
   assert!(context_read(&json!({ "room": { "text": "no room" } })).is_err());
   assert_eq!(
     context_read(&json!({ "job": 41, "item": 1802 })).unwrap().job,

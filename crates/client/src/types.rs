@@ -4067,6 +4067,10 @@ pub struct SendAsk {
   /// stands on where that is an isolation node of this machine.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub files: Option<Vec<String>>,
+  /// Whether this is one of the sends of a handoff agency asked for, which alone goes into the session lent to
+  /// it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub handoff: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub job: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]

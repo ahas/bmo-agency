@@ -298,11 +298,12 @@ pub struct HerdrSessions {
   // The runs each session carries while they go, which the interrupt stops: one a session, a second send
   // refused while one goes.
   going: Mutex<HashMap<SessionId, Vec<Running>>>,
-  // The sessions whose send waits on the receiver's handoff send. The session is lent to that send, which
-  // would otherwise be refused as a second send of it (docs/sessions.md, 「A restart hands the session
-  // over」).
+  // The sessions lent to the receiver's handoff while agency waits on it: the sends it marks as the handoff's
+  // are let in, which would otherwise be refused as a second send of the session (docs/sessions.md, 「A restart
+  // hands the session over」). Locked after `going` and `parked` where held with them.
   handing: Mutex<HashSet<SessionId>>,
-  // The sends a handoff send displaced, put back when it ends.
+  // The sends standing aside while the session is lent: those a handoff send displaced, and one that arrived
+  // meanwhile and waits for the replacement.
   parked: Mutex<HashMap<SessionId, Vec<Running>>>,
   // What each session's send going now shows of itself to a reading of its state: what it went out on,
   // once its line is settled.
@@ -356,6 +357,8 @@ struct Running {
   run: String,
   // The room the run is of, where it is of one.
   room: Option<i64>,
+  // Whether it is a send of the handoff the session is lent to.
+  handoff: bool,
 }
 
 /// Two rooms no send begins in while this is held, as what names one is moved to the other.
@@ -1267,17 +1270,25 @@ impl HerdrSessions {
     };
     let session = SessionId(key.clone());
 
-    if self.run_apart_from(&session, except_run).is_some() || self.handing().contains(&session) {
-      return false;
-    }
-
-    if !self
-      .replacing
-      .lock()
-      .unwrap_or_else(|poisoned| poisoned.into_inner())
-      .insert(key.clone())
+    // Looked at and marked under one lock, so a send is either seen here or finds the replacement it waits for.
     {
-      return false;
+      let going = self.going();
+      let carries = going
+        .get(&session)
+        .into_iter()
+        .flatten()
+        .any(|running| except_run != Some(running.run.as_str()));
+
+      if carries
+        || self.handing().contains(&session)
+        || !self
+          .replacing
+          .lock()
+          .unwrap_or_else(|poisoned| poisoned.into_inner())
+          .insert(key.clone())
+      {
+        return false;
+      }
     }
 
     let made = async {
@@ -1355,30 +1366,26 @@ impl HerdrSessions {
     }
   }
 
-  /// The one session across rooms replaced because the owner moved the supervisor's road: the debt is
-  /// written first, so a supervisor carrying a send keeps its session and its end makes the replacement,
-  /// and it is made at once where the agent is quiet.
+  /// The sessions across rooms replaced because the owner moved the supervisor's road: every debt is written
+  /// first, so a send arriving while one session is handed over finds its own owed, a session carrying a send
+  /// is replaced at that send's end, and a quiet one at once.
   pub async fn replaced_road(&self, agent: &str) {
     let ground = self.ground();
-
-    if let Err(why) =
-      crate::supervisor_run::replacement::owe(&ground.db, agent, &HANDOFF.reasons.road).await
-    {
-      eprintln!("{agent}: the replacement its moved road owes was not written down: {why}");
-    }
-
-    self.settle_owed(agent).await;
-
     // Each room with a program of its own holds a session of that shape, which owes the same.
-    for chat_id in crate::supervisor_run::own_rooms::held_rooms(&ground.db, agent).await {
-      let lane = Lane::Own { agent, chat_id };
+    let rooms = crate::supervisor_run::own_rooms::held_rooms(&ground.db, agent).await;
+    let lanes: Vec<Lane<'_>> = std::iter::once(Lane::Main(agent))
+      .chain(rooms.into_iter().map(|chat_id| Lane::Own { agent, chat_id }))
+      .collect();
 
+    for lane in &lanes {
       if let Err(why) =
         crate::supervisor_run::replacement::owe(&ground.db, &lane.session(), &HANDOFF.reasons.road).await
       {
         eprintln!("{}: the replacement its moved road owes was not written down: {why}", lane.session());
       }
+    }
 
+    for lane in lanes {
       self.settle_owed_on(lane, None).await;
     }
   }
@@ -1556,6 +1563,8 @@ impl HerdrSessions {
 
     self.wait_room_settled(agent, chat_id).await;
     self.settle_room(agent, chat_id).await;
+    // A pass that took the handover between the two is making it still.
+    self.wait_room_settled(agent, chat_id).await;
   }
 
   // Held while a room's owed handover is being made by another pass.
@@ -2042,11 +2051,12 @@ impl HerdrSessions {
     self.handing.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
   }
 
-  // A session lent to the receiver's handoff no longer: the sends its handoff sends displaced take it back.
+  // A session lent to the receiver's handoff no longer: the sends standing aside take it back.
   fn lent_back(&self, session: &SessionId) {
-    self.handing().remove(session);
-
+    // Held before the loan ends, so no send is admitted on a loan that is over.
     let mut going = self.going();
+
+    self.handing().remove(session);
 
     if let Some(parked) = self.parked().remove(session) {
       going.entry(session.clone()).or_default().extend(parked);
@@ -2057,7 +2067,7 @@ impl HerdrSessions {
     }
   }
 
-  // The sends a handoff send displaced, put back once the session is lent no longer.
+  // The sends standing aside, put back once the session is lent no longer.
   fn parked(&self) -> std::sync::MutexGuard<'_, HashMap<SessionId, Vec<Running>>> {
     self.parked.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
   }
@@ -2074,19 +2084,6 @@ impl HerdrSessions {
       .get(session)
       .and_then(|runs| runs.first())
       .map(|running| running.run.clone())
-  }
-
-  // The run a session carries besides the one `except_run` names, none while it carries no other
-  // run: what a replacement asked by the run going in the session itself is judged against.
-  fn run_apart_from(&self, session: &SessionId, except_run: Option<&str>) -> Option<String> {
-    self
-      .going()
-      .get(session)
-      .into_iter()
-      .flatten()
-      .map(|running| running.run.as_str())
-      .find(|run| except_run != Some(run))
-      .map(str::to_owned)
   }
 
   /// The run a session carries now, none while it carries no run.
@@ -2938,6 +2935,11 @@ impl HerdrSessions {
       {
         self.settle_owed_on(lane, Some(run)).await;
       }
+
+      // The handoff's sends wrote the session's output meanwhile; it is this run's from here.
+      if shown.outputs.read(shown.session).is_none_or(|output| output.run != run) {
+        shown.outputs.begun(shown.session, run);
+      }
     }
 
     let mut held = lane.held(&db).await.map_err(store_fault)?;
@@ -3191,9 +3193,8 @@ impl HerdrSessions {
     prompt: &str,
     context: &SendContext,
     shown: OutputWatch<'_>,
+    lent: bool,
   ) -> Result<Came, Fault> {
-    let lent = self.handing().contains(&SessionId(Lane::Own { agent, chat_id }.session()));
-
     self.agent_send(Lane::Own { agent, chat_id }, run, prompt, context, shown, lent).await
   }
 
@@ -3685,12 +3686,9 @@ impl HerdrSessions {
     };
 
     let room_id: Option<i64> = room.as_deref().and_then(|room| room.parse().ok());
-    // A session its send lent the receiver's handoff takes each send the receiver sends for it, one at a
-    // time, for as long as the ask stands; the send that lent it stands waiting and takes the session back
-    // once the ask is answered.
-    let lent = self.handing().contains(&send.session);
-
-    {
+    // A session lent to the receiver's handoff takes each send marked as the handoff's, one at a time, for as
+    // long as the ask stands; any other stands aside and waits for what the replacement leaves.
+    let (lent, waits) = {
       let mut going = self.going();
       let mut parked = self.parked();
 
@@ -3698,24 +3696,50 @@ impl HerdrSessions {
         return Err(fault(FaultKind::Busy, format!("the room {room} is being moved to another number")));
       }
 
+      let handing = self.handing().contains(&send.session);
+      let lent = handing && send.context.handoff;
+      let waits = handing && !lent;
       let runs = going.entry(send.session.clone()).or_default();
+      // Busy: a second send of a session not lent; of a lent one, a handoff send while another goes, or any
+      // other send while one stands already.
+      let busy = if lent {
+        runs.iter().any(|going| going.handoff)
+      } else if handing {
+        runs
+          .iter()
+          .chain(parked.get(&send.session).into_iter().flatten())
+          .any(|going| !going.handoff)
+      } else {
+        !runs.is_empty()
+      };
 
-      // Busy: a second send of a session not lent, or of a lent one while a handoff send of it still goes.
-      if !runs.is_empty() && (!lent || parked.contains_key(&send.session)) {
+      if busy {
         return Err(fault(FaultKind::Busy, format!("{} is in a run", send.session)));
       }
 
-      if lent {
-        parked.entry(send.session.clone()).or_default().extend(std::mem::take(runs));
-      }
-
-      runs.push(Running {
+      let running = Running {
         run: run.clone(),
         room: room_id,
-      });
-    }
+        handoff: lent,
+      };
 
-    self.outputs.begun(&send.session, &run);
+      if waits {
+        parked.entry(send.session.clone()).or_default().push(running);
+      } else {
+        if lent {
+          parked.entry(send.session.clone()).or_default().extend(std::mem::take(runs));
+        }
+
+        runs.push(running);
+      }
+
+      (lent, waits)
+    };
+
+    // A send standing aside leaves the output to the handoff's sends until its turn comes.
+    if !waits {
+      self.outputs.begun(&send.session, &run);
+    }
 
     // A send agency carries stands in the ledger from its start, wherever it is no job's and no gate's: a chat
     // send into a room, and a role session's send under its title, in the room it names, under the name its log
@@ -3915,7 +3939,7 @@ impl HerdrSessions {
       (Scope::OwnRoom(room), _) if self.keeps_one(&agent).await => match room_number(room) {
         Ok(chat_id) => {
           let send_of = crate::on_heap(|| {
-            self.own_room_send(&agent, chat_id, &run, &send.prompt, &send.context, shown)
+            self.own_room_send(&agent, chat_id, &run, &send.prompt, &send.context, shown, lent)
           });
 
           crate::on_heap(|| supplied_send(self.ground(), &agent, Some(chat_id), &run, ledger, send_of))
