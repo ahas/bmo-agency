@@ -1222,6 +1222,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owned-pipelines/{owner}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The pipelines of one owner and the shared ones beside them, a shared one left out where the owner holds its name, and the owner's default. */
+        get: operations["readOwnedPipelinesByOwner"];
+        put?: never;
+        /** Define a pipeline of the owner's own, checked as a shared one is; a name a shared pipeline or one of the owner's stands under is refused. */
+        post: operations["createOwnedPipelinesByOwner"];
+        /** Remove every pipeline of the owner's and the owner's default, also where there is none. Refused whole while an unfinished job runs on one. */
+        delete: operations["deleteOwnedPipelinesByOwner"];
+        options?: never;
+        head?: never;
+        /** Name the pipeline the owner's jobs run where their items name none, the owner's own or a shared one; null takes the choice back. */
+        patch: operations["changeOwnedPipelinesByOwner"];
+        trace?: never;
+    };
+    "/owned-pipelines/{owner}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The owner's pipeline of a name, else the shared one, saying which: its latest version or the one asked for. */
+        get: operations["readOwnedPipelinesByOwnerByName"];
+        /** Write the next version of a pipeline of the owner's own; a shared one is not reached. */
+        put: operations["changeOwnedPipelinesByOwnerByName"];
+        post?: never;
+        /** Remove a pipeline of the owner's own; a shared one is not reached. Refused for the owner's default and for one an unfinished job runs on. */
+        delete: operations["deleteOwnedPipelinesByOwnerByName"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/work-checks": {
         parameters: {
             query?: never;
@@ -6666,6 +6705,47 @@ export interface components {
         PipelineChange: {
             node: components["schemas"]["PipelineNode"][];
             edge: components["schemas"]["PipelineEdge"][];
+        };
+        /** @description OwnedPipelineList: what one owner's jobs can run. */
+        OwnedPipelineList: {
+            /** @description The owner's own choice; null where the owner made none and the shared default runs. */
+            default: components["schemas"]["OwnedPipelineDefault"] | null;
+            /** @description The owner's own; `default` marks the one the owner chose. */
+            pipelines: components["schemas"]["PipelineSummary"][];
+            /** @description The shared ones no pipeline of the owner's shares a name with; `default` marks the shared default. */
+            shared: components["schemas"]["PipelineSummary"][];
+        };
+        /** @description OwnedPipelineDefault: the pipeline an owner's jobs run where their items name none. */
+        OwnedPipelineDefault: {
+            name: string;
+            /** @description Whether it is a shared pipeline rather than one of the owner's own. */
+            shared: boolean;
+        };
+        /**
+         * @description OwnedPipelineDefaultChange: the pipeline an owner's jobs run where their items name none, the owner's own or a
+         *     shared one; null takes the choice back. The member is always said.
+         */
+        OwnedPipelineDefaultChange: {
+            default: string | null;
+        };
+        /** @description OwnedPipelineRecord: one pipeline as an owner reads it. */
+        OwnedPipelineRecord: {
+            /**
+             * @description Whether it is a shared pipeline rather than one of the owner's own; `default` marks the shared default on a
+             *     shared one and the owner's choice on the owner's own.
+             */
+            shared: boolean;
+            name: string;
+            /**
+             * Format: int64
+             * @description The version `node` and `edge` are.
+             */
+            version: number;
+            /** @description Whether the pipeline is the one a job runs where its item names none. */
+            default: boolean;
+            node: components["schemas"]["PipelineNode"][];
+            edge: components["schemas"]["PipelineEdge"][];
+            versions: components["schemas"]["PipelineVersion"][];
         };
         /** @description WorkCheckList: the checks that stand. */
         WorkCheckList: {
@@ -15043,6 +15123,201 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoPipeline"];
+            409: components["responses"]["DefaultPipeline"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    readOwnedPipelinesByOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnedPipelineList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    createOwnedPipelinesByOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineCreate"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineRecord"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["PipelineExists"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    deleteOwnedPipelinesByOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["PipelineInUse"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    changeOwnedPipelinesByOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnedPipelineDefaultChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnedPipelineList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoPipeline"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    readOwnedPipelinesByOwnerByName: {
+        parameters: {
+            query?: {
+                version?: number;
+            };
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnedPipelineRecord"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoPipeline"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    changeOwnedPipelinesByOwnerByName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineRecord"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoPipeline"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    deleteOwnedPipelinesByOwnerByName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NoPipeline"];
             409: components["responses"]["DefaultPipeline"];

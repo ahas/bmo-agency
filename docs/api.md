@@ -1072,7 +1072,8 @@ that does not answer is refused 503 `job-pipeline-unanswered`. Agency asks it at
 it carries a send of an ended job before closing that job's open run as cut, reading the job as carried where no
 answer comes. With the variable unset or empty, or holding any other value, which the server's log names, no job
 route is answered. The routes that define the pipelines a job runs, `/pipelines`, `/pipelines/{name}` and
-`/pipeline-default`, are among them: their graph format, checks and codes are bmo-pipeline's `docs/api.md`,
+`/pipeline-default`, and those of the pipelines an owner holds, `/owned-pipelines/{owner}` and
+`/owned-pipelines/{owner}/{name}`, are among them: their graph format, checks and codes are bmo-pipeline's `docs/api.md`,
 「Pipelines」, and agency's OpenAPI document (`docs/openapi.json`) describes their shapes. So are the routes of the
 checks run when a coder says the work is done, `GET` and `POST /work-checks` and `PUT` and `DELETE`
 `/work-checks/{name}`, whose rows agency's store keeps (`docs/store.md`, 「Its tables」) and whose codes are

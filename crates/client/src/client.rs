@@ -393,6 +393,14 @@ pub struct ReadPipelinesByNameQuery {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReadOwnedPipelinesByOwnerByNameQuery {
+  /// the version to read; the latest where none is given
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub version: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GetUsageQuery {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub group_by: Option<String>,
@@ -1045,6 +1053,59 @@ impl AgencyClient {
   /// `DELETE /pipelines/{name}`: Remove a pipeline, keeping its versions.
   pub async fn delete_pipelines_by_name(&self, name: &str) -> Answer<()> {
     self.nothing(self.request(Method::DELETE, &["pipelines", name])).await
+  }
+
+  /// `GET /owned-pipelines/{owner}`: The pipelines an owner's jobs can run, and the owner's default.
+  pub async fn read_owned_pipelines_by_owner(&self, owner: &str) -> Answer<OwnedPipelineList> {
+    self.answered(self.request(Method::GET, &["owned-pipelines", owner])).await
+  }
+
+  /// `PATCH /owned-pipelines/{owner}`: Name or take back the owner's default pipeline.
+  pub async fn change_owned_pipelines_by_owner(
+    &self,
+    owner: &str,
+    body: &OwnedPipelineDefaultChange,
+  ) -> Answer<OwnedPipelineList> {
+    self.answered(self.request(Method::PATCH, &["owned-pipelines", owner]).json(body)).await
+  }
+
+  /// `POST /owned-pipelines/{owner}`: Define a pipeline of the owner's own.
+  pub async fn create_owned_pipelines_by_owner(
+    &self,
+    owner: &str,
+    body: &PipelineCreate,
+  ) -> Answer<PipelineRecord> {
+    self.answered(self.request(Method::POST, &["owned-pipelines", owner]).json(body)).await
+  }
+
+  /// `DELETE /owned-pipelines/{owner}`: Remove every pipeline of the owner's and the owner's default.
+  pub async fn delete_owned_pipelines_by_owner(&self, owner: &str) -> Answer<()> {
+    self.nothing(self.request(Method::DELETE, &["owned-pipelines", owner])).await
+  }
+
+  /// `GET /owned-pipelines/{owner}/{name}`: The owner's pipeline of a name, else the shared one.
+  pub async fn read_owned_pipelines_by_owner_by_name(
+    &self,
+    owner: &str,
+    name: &str,
+    query: &ReadOwnedPipelinesByOwnerByNameQuery,
+  ) -> Answer<OwnedPipelineRecord> {
+    self.answered(self.request(Method::GET, &["owned-pipelines", owner, name]).query(query)).await
+  }
+
+  /// `PUT /owned-pipelines/{owner}/{name}`: Write the next version of a pipeline of the owner's own.
+  pub async fn change_owned_pipelines_by_owner_by_name(
+    &self,
+    owner: &str,
+    name: &str,
+    body: &PipelineChange,
+  ) -> Answer<PipelineRecord> {
+    self.answered(self.request(Method::PUT, &["owned-pipelines", owner, name]).json(body)).await
+  }
+
+  /// `DELETE /owned-pipelines/{owner}/{name}`: Remove a pipeline of the owner's own.
+  pub async fn delete_owned_pipelines_by_owner_by_name(&self, owner: &str, name: &str) -> Answer<()> {
+    self.nothing(self.request(Method::DELETE, &["owned-pipelines", owner, name])).await
   }
 
   /// `GET /work-checks`: The checks run when a coder says the work is done.

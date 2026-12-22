@@ -374,6 +374,12 @@ why = "The project unit reads the jobs at work beside a project's queue."
 
 [[relation]]
 subject = "service:project"
+relation = "editor"
+object = "agency/route:owned-pipelines"
+why = "The project unit keeps the pipelines its projects own."
+
+[[relation]]
+subject = "service:project"
 relation = "act_for"
 object = "agency/user:*"
 why = "The project unit calls for the person it names with Owner-Key."

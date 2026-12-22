@@ -5024,6 +5024,401 @@
         ]
       }
     },
+    "/owned-pipelines/{owner}": {
+      "get": {
+        "operationId": "readOwnedPipelinesByOwner",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "The pipelines of one owner and the shared ones beside them, a shared one left out where the owner holds its name, and the owner's default.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnedPipelineList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the owner's label, which the service does not read into: not empty, no `/` or control character, at most 120 characters"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "changeOwnedPipelinesByOwner",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Name the pipeline the owner's jobs run where their items name none, the owner's own or a shared one; null takes the choice back.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnedPipelineList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoPipeline"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-pipeline",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the owner's label, which the service does not read into: not empty, no `/` or control character, at most 120 characters"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnedPipelineDefaultChange"
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createOwnedPipelinesByOwner",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Define a pipeline of the owner's own, checked as a shared one is; a name a shared pipeline or one of the owner's stands under is refused.",
+        "responses": {
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/PipelineExists"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "pipeline-invalid",
+          "pipeline-exists",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the owner's label, which the service does not read into: not empty, no `/` or control character, at most 120 characters"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineCreate"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteOwnedPipelinesByOwner",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Remove every pipeline of the owner's and the owner's default, also where there is none. Refused whole while an unfinished job runs on one.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/PipelineInUse"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "pipeline-in-use",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the owner's label, which the service does not read into: not empty, no `/` or control character, at most 120 characters"
+            }
+          }
+        ]
+      }
+    },
+    "/owned-pipelines/{owner}/{name}": {
+      "get": {
+        "operationId": "readOwnedPipelinesByOwnerByName",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "The owner's pipeline of a name, else the shared one, saying which: its latest version or the one asked for.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnedPipelineRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoPipeline"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-pipeline",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the owner's label, which the service does not read into: not empty, no `/` or control character, at most 120 characters"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the pipeline's name"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "the version to read; the latest where none is given"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "changeOwnedPipelinesByOwnerByName",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Write the next version of a pipeline of the owner's own; a shared one is not reached.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoPipeline"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "pipeline-invalid",
+          "no-pipeline",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the owner's label, which the service does not read into: not empty, no `/` or control character, at most 120 characters"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the pipeline's name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteOwnedPipelinesByOwnerByName",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Remove a pipeline of the owner's own; a shared one is not reached. Refused for the owner's default and for one an unfinished job runs on.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoPipeline"
+          },
+          "409": {
+            "$ref": "#/components/responses/DefaultPipeline"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-pipeline",
+          "default-pipeline",
+          "pipeline-in-use",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the owner's label, which the service does not read into: not empty, no `/` or control character, at most 120 characters"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the pipeline's name"
+            }
+          }
+        ]
+      }
+    },
     "/work-checks": {
       "get": {
         "operationId": "listWorkChecks",
@@ -23644,6 +24039,124 @@
           "edge"
         ],
         "description": "PipelineChange: a pipeline's next definition, which is written as its next version."
+      },
+      "OwnedPipelineList": {
+        "type": "object",
+        "properties": {
+          "default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnedPipelineDefault"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner's own choice; null where the owner made none and the shared default runs."
+          },
+          "pipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineSummary"
+            },
+            "description": "The owner's own; `default` marks the one the owner chose."
+          },
+          "shared": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineSummary"
+            },
+            "description": "The shared ones no pipeline of the owner's shares a name with; `default` marks the shared default."
+          }
+        },
+        "required": [
+          "default",
+          "pipelines",
+          "shared"
+        ],
+        "description": "OwnedPipelineList: what one owner's jobs can run."
+      },
+      "OwnedPipelineDefault": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Whether it is a shared pipeline rather than one of the owner's own."
+          }
+        },
+        "required": [
+          "name",
+          "shared"
+        ],
+        "description": "OwnedPipelineDefault: the pipeline an owner's jobs run where their items name none."
+      },
+      "OwnedPipelineDefaultChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "default"
+        ],
+        "description": "OwnedPipelineDefaultChange: the pipeline an owner's jobs run where their items name none, the owner's own or a\nshared one; null takes the choice back. The member is always said."
+      },
+      "OwnedPipelineRecord": {
+        "type": "object",
+        "properties": {
+          "shared": {
+            "type": "boolean",
+            "description": "Whether it is a shared pipeline rather than one of the owner's own; `default` marks the shared default on a\nshared one and the owner's choice on the owner's own."
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version `node` and `edge` are."
+          },
+          "default": {
+            "type": "boolean",
+            "description": "Whether the pipeline is the one a job runs where its item names none."
+          },
+          "node": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineNode"
+            }
+          },
+          "edge": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineEdge"
+            }
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineVersion"
+            }
+          }
+        },
+        "required": [
+          "shared",
+          "name",
+          "version",
+          "default",
+          "node",
+          "edge",
+          "versions"
+        ],
+        "description": "OwnedPipelineRecord: one pipeline as an owner reads it."
       },
       "WorkCheckList": {
         "type": "object",

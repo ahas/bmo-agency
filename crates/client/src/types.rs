@@ -2407,6 +2407,47 @@ pub struct PipelineDefaultChange {
   pub name: String,
 }
 
+/// OwnedPipelineDefault: the pipeline an owner's jobs run where their items name none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnedPipelineDefault {
+  pub name: String,
+  /// Whether it is a shared pipeline rather than one of the owner's own.
+  pub shared: bool,
+}
+
+/// OwnedPipelineList: what one owner's jobs can run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnedPipelineList {
+  /// The owner's own choice; null where the owner made none and the shared default runs.
+  pub default: Option<OwnedPipelineDefault>,
+  /// The owner's own; `default` marks the one the owner chose.
+  pub pipelines: Vec<PipelineSummary>,
+  /// The shared ones no pipeline of the owner's shares a name with; `default` marks the shared default.
+  pub shared: Vec<PipelineSummary>,
+}
+
+/// OwnedPipelineRecord: one pipeline as an owner reads it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnedPipelineRecord {
+  /// Whether it is a shared pipeline rather than one of the owner's own; `default` marks the shared default on a
+  /// shared one and the owner's choice on the owner's own.
+  pub shared: bool,
+  #[serde(flatten)]
+  pub record: PipelineRecord,
+}
+
+/// OwnedPipelineDefaultChange: the pipeline an owner's jobs run where their items name none, the owner's own or a
+/// shared one; null takes the choice back. The member is always said.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnedPipelineDefaultChange {
+  #[serde(deserialize_with = "Option::deserialize")]
+  pub default: Option<String>,
+}
+
 /// WorkCheck: one check run when a coder says the work is done (docs/job-review.md, 「The worker's word that the work
 /// is done」): a shell command run in a checkout, which passes on exit code 0, and the words handed back to the coder
 /// where it fails.
