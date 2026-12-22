@@ -55,7 +55,6 @@ fn the_longest_model_start_wins_and_an_unnamed_model_reads_nothing() {
   let declared: Declared = serde_json::from_value(serde_json::json!({
     "label": "Test road",
     "lines": ["chat"],
-    "caps_answer_tokens": false,
     "owners_engine": false,
     "effort": { "words": ["low"], "none_held": true, "launch": "either" },
     "reads": [

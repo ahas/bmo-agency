@@ -7,9 +7,6 @@ label = "Registered models"
 # The shape its addresses are asked in, in the one form every provider but Codex answers (docs/providers.md).
 protocol = "openai"
 
-# A mapping of it carries a ceiling on the answer's tokens beside its model and effort.
-caps_answer_tokens = true
-
 # Its engine is the owner's own: the registry's registrations, the engines the owner registers.
 owners_engine = true
 
@@ -36,7 +33,6 @@ key_file = "llm-gateway.key"
 missing_code = "gateway-key-unusable"
 missing = "The gateway's key file (llm-gateway.key) is missing or its mode is not 0600."
 # What the registry itself says where it cannot answer.
-no_archive = "There is no store to read the registered models from."
 no_address_code = "no-registration-addressed"
 no_address = "No registered model has an address or a card service."
 # What a pin, or a job, naming one registration says where the registry holds none of that name with an
@@ -62,9 +58,6 @@ handover = "handoff"
 # A conversation's send is watched for going nowhere and cut at the conversation limits: a model on its own
 # engine loops where Claude would not (docs/supervisors.md, 「A send that goes nowhere」).
 send_limits = true
-# A conversation's send waits while an open job runs on its registration, since the engine serves one slot
-# (docs/supervisors.md, 「The engine it shares」).
-waits_for_engine = true
 
 [[reads]]
 # The media a registration's model reads natively (docs/provider-order.md, 「The media a model reads」),

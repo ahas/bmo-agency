@@ -1,6 +1,5 @@
 //! The worker's run laid on a stand-in road a job's walk sends it to (docs/cache-fallback.md): the worker's
-//! line on the model and effort the walk chose, described in the fields and the order the TypeScript
-//! harness (`agents/agent`) describes a run in, so that what is kept of a send — a Codex thread, an
+//! line on the model and effort the walk chose, described in one fixed shape, so that what is kept of a send — a Codex thread, an
 //! OpenRouter run to warm — is resumed and warmed from one description, and so that the deployment's loop
 //! is handed the run it goes out on. A kept run reads back as the worker's line it was laid from, which a
 //! ping goes out on again.

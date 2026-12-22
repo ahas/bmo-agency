@@ -1,10 +1,7 @@
 use policy::run_lines::*;
 
 #[test]
-fn the_worker_line_keeps_its_session_and_leaves_its_tools_but_its_own_capabilities_to_its_agents_role() {
-  let worker = RUN_LINES.line("worker").expect("the worker line is declared");
-
-  assert!(worker.keeps_session);
+fn the_worker_line_leaves_its_tools_but_its_own_capabilities_to_its_agents_role() {
   assert!(!RUN_LINES.composes_typed_lines("worker"));
   assert!(RUN_LINES.composes_typed_lines("chat"));
   assert!(RUN_LINES.background_apart("chat") && !RUN_LINES.background_apart("worker"));
@@ -164,7 +161,6 @@ fn each_hosted_capability_stands_in_on_a_node_and_web_pages_alone_stands_at_home
 fn the_plain_line_reaches_nothing_of_the_tool_host() {
   let plain = RUN_LINES.line("plain").expect("the plain line is declared");
 
-  assert!(!plain.keeps_session);
   assert!(plain.needs.is_empty());
   assert!(RUN_LINES.capabilities("plain").is_empty());
   assert!(RUN_LINES.namespaces("plain").is_empty());

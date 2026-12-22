@@ -1,9 +1,8 @@
 //! Who may put words into a pane's Claude Code session through this door (docs/live-claude-guard.md,
 //! 「Second layer: the guard in agency's code」). The door is agency's own and runs in its service,
 //! which carries neither of a job's two marks; a test reaches only a stand-in herdr under its own home
-//! or the temporary directory; and a job's own process is refused, since the opening a job makes for
-//! itself is read by the TypeScript guard (the agent package's `live-claude-guard.ts`) alone, but for a run
-//! a procedure requires, which its verb declares first. Claude Code switched off closes every send on a
+//! or the temporary directory; and a job's own process is refused, but for a run a procedure requires,
+//! which its verb declares first. Claude Code switched off closes every send on a
 //! Claude Code program the door would put in, and none on a program standing on a registration's road.
 //!
 //! The marks are read off the machine the caller hands in, its ground's: the process's own environment
@@ -28,8 +27,7 @@ const JOB_RUNNER_MARKER: &str = "BMO_TASK_LOCKED";
 static DECLARED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 /// A run a procedure requires — the fold a prefix change asks for after a deployment — said by the verb
-/// that makes it before it makes it, which lets it through from inside a job as the TypeScript guard lets a
-/// declared run through. The files that may say so are held by a test (docs/live-claude-guard.md).
+/// that makes it before it makes it, which lets it through from inside a job. The files that may say so are held by a test (docs/live-claude-guard.md).
 pub fn declare_required_run(purpose: &str) {
   let _ = DECLARED.set(purpose.to_owned());
 }
@@ -107,8 +105,7 @@ fn which(program: &str, path: &str) -> Option<PathBuf> {
 
 /// Why a process on this machine may not start this command, with the environment it is started with, on a
 /// line, or nothing: a test starts only a stand-in under its own home or the temporary directory, never the
-/// machine's own program, and a job's own process opens no Claude Code session on a line that keeps one,
-/// since the opening a job makes for itself is read by the TypeScript guard alone.
+/// machine's own program, and a job's own process opens no Claude Code session on a line that keeps one.
 pub fn launch_refusal(
   line: &str,
   args: &[String],

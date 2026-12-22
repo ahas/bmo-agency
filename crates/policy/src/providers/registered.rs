@@ -29,7 +29,6 @@ pub struct Presence {
   pub key_file: String,
   pub missing_code: String,
   pub missing: String,
-  pub no_archive: String,
   pub no_address_code: String,
   pub no_address: String,
   pub not_registered: String,

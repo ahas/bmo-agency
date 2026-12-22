@@ -1,6 +1,6 @@
 //! An agent's place, as the launcher writes it and the agent host answers from it
 //! (docs/agent-control.md, 「One standing pane per agent」): the program to stand, the program standing,
-//! and a start that failed. The field names are the TypeScript launcher's, which reads them back.
+//! and a start that failed.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

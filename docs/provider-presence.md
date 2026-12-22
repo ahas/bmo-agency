@@ -23,21 +23,14 @@
   owner's own; a road that hands what it reads to an outside service, Codex, OpenRouter and DeepSeek among
   them, is not. A new provider declares it in its own file, and nothing else reads it off another of its
   answers (`docs/supervisors.md`, 「What confines a session allowed files」).
-- **Agency's server links the crate;** the TypeScript that asks — the verbs and the provider
-  modules they import — runs its binary of the same name, out of the deploy tree's `bin/`. Where the
-  deploy tree holds none — code running out of a checkout — it runs the checkout's own debug build,
-  out of the target directory Cargo builds the checkout into: the one `CARGO_TARGET_DIR` names, else the
-  checkout's `target/`. A test builds none: one that asks stands the copy Cargo built before the tests
-  in its own home's deploy tree.
-- **What a provider answers out of the store** — the registry's registrations — is read by each side
-  from agency's store, as every row is.
+- **Agency's server links the crate.**
+- **What a provider answers out of the store** — the registry's registrations — is read from agency's
+  store, as every row is.
 
 ```mermaid
 flowchart TD
   Policy[policy: one file to a provider] --> Crate[harness-providers crate]
   Crate --> Front[front: linked in]
-  Crate --> Binary[harness-providers binary]
-  Binary --> TS[TypeScript verbs and modules]
   Machine[PATH, env, data root, login directory] --> Crate
 ```
 
@@ -92,23 +85,9 @@ flowchart TD
 - **The registered models:** the offered registrations, each with an address or naming a card service,
   out of the archive.
 
-## The binary
-
-- **`harness-providers presence --data-root <dir>`** prints one line of JSON: every provider the build
-  carries, with the sentence it says as `missing` and its code as `missingCode`, both none where it
-  can answer.
-- **`harness-providers models <provider>`** prints the provider's catalogue as JSON;
-  `--config-dir <dir>` names the login's directory for Claude Code. A listing that fails ends with a
-  non-zero status and its reason on the standard error.
-- **Nothing it does writes:** it reads the machine and answers.
-- **One reading answers for a second.** A screen asks every provider for every order it shows at once, so
-  the bun side keeps a presence reading for a second for the environment and data root it was asked
-  in, and asks again after that; a reading that failed is not kept.
-
 ## Stand-ins
 
-- **A test stands a provider in by what the machine holds, never by replacing a function,** so a
-  TypeScript test and the server read the same stand-in:
+- **A test stands a provider in by what the machine holds, never by replacing a function:**
   - a stand-in `codex` on the `PATH` that prints a catalogue;
   - the gateway's key file written, or not, under the test's scratch data root;
   - the OpenRouter key in the environment, or not;

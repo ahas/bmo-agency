@@ -14,15 +14,13 @@
   - a model's use on its engine: the unit it runs in, the engine's installer and its log;
   - a pieces-shaped supervisor's system prompt, composed out of the agent documents, and the home each
     supervisor stands in.
-- **Agency's server links the crate.** It builds a binary of the same name as well, which answers the
-  same questions from a shell.
+- **Agency's server links the crate.**
 - **Nothing in it reads the store.** The server reads agency's store and hands the crate what the rows
   hold: an address's key file, a supervisor's settings.
 
 ```mermaid
 flowchart TD
   Crate[harness-machine crate] --> Front[agency server: linked in]
-  Crate --> Binary[harness-machine binary]
   Data[data root: key files, gateway status, logs] --> Crate
   Assets[asset root: agent documents and rulebooks] --> Crate
   Crate --> Units[user units: a model's use]
@@ -148,26 +146,6 @@ flowchart TD
   platform's rules, and the prompt layers' words for it otherwise.
 - **The persona:** its settings' text, the `persona.md` of its prompt folder, or none where it holds
   neither, as a supervisor added on the console starts with no folder.
-
-## The binary
-
-- **`harness-machine key write <registration> <node>`** reads a key from standard input and prints the
-  key file's name; **`key remove <file>`** takes away a key file agency wrote; **`key states`** reads key
-  file names from standard input and prints whether each is usable, none or named but not usable.
-- **`harness-machine gateway`** prints the gateway's status, or `null`.
-- **`harness-machine health`** reads a registration's addresses from standard input and prints the
-  health, or `null`.
-- **`harness-machine model-use start`** starts a choice's unit, **`model-use install`** runs an engine's
-  installer into a log, and **`model-use log`** prints a log's last lines.
-- **`harness-machine supervisor-system`** reads a supervisor's settings from standard input, with `label` and
-  `callNames` where it holds them, `ownHarness` true where its program is a harness of its own and `layers`
-  (`platform`, `organisation`, `personaNone`) where it carries any, and prints the composed system prompt;
-  **`supervisor-persona <folder>`** prints the persona the prompt folder's file holds, or nothing where it
-  has none.
-- **Every answer is one line of JSON on standard output.** A refusal the owner reads ends with status
-  2 and its field and sentence as JSON on standard error; any other failure ends with status 1 and
-  its reason there.
-- **`--data-root` and `--asset-root`** name the roots it reads; the bun side hands its own.
 
 ## Stand-ins
 

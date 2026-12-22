@@ -65,7 +65,6 @@ header = "PERSONA — who you are and how you talk, never above the ABSOLUTE RUL
 [downgrade]
 fact = "An answer {where} came off {model} instead of the model the session was launched on: the account's safeguard balked at that chat's context and put the run on a lesser model."
 intent = "tell the owner which chat fell to which model."
-follow_up = "The session will be woken fresh to bring it back."
 # The room as the fact names it, by its title ({title}).
 room = "in the room \"{title}\""
 # How long the notice may wait to be said before it is let go.
@@ -77,8 +76,5 @@ ttl_minutes = 30
 taken = "Claude is not answering, so a stand-in has taken over: you now answer through {label} on {model}."
 moved = "{previous} could not answer this run, so the next stand-in in the owner's order took it: you now answer through {label} on {model}."
 intent = "tell the owner which stand-in and model you are answering on now."
-# Claude answering again, which ends whichever fallback stood.
-lifted = "Claude is answering again, so the borrowed stand-in is done and you are back on your own model."
-lifted_intent = "tell the owner you are back on Claude."
 # How long the line stays worth saying: which road answers can be out of date within minutes.
 ttl_minutes = 5

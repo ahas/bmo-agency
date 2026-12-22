@@ -1296,8 +1296,7 @@ pub struct RunReasoning<'a> {
   pub effort: Option<&'a str>,
 }
 
-/// The chat's run as a stand-in road takes it, in the fields and the order the TypeScript harness
-/// (`agents/agent`) describes a run in: what a Codex thread is kept with and a warm OpenRouter run warmed
+/// The chat's run as a stand-in road takes it, as it is described: what a Codex thread is kept with and a warm OpenRouter run warmed
 /// from, and what the deployment's loop is handed. The prompt, the session it resumes and the variables are
 /// each send's own, and are left out of what is kept.
 #[derive(Serialize)]

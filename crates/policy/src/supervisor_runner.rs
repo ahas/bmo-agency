@@ -15,24 +15,6 @@ pub struct Limits {
   pub minutes: i64,
 }
 
-/// How a room's words read in a send.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Words {
-  pub owner_mark: String,
-  pub quiet_head: String,
-}
-
-/// The blocks a send's words open with.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Blocks {
-  pub reference_opening: String,
-  pub reference_closing: String,
-  pub handoff_opening: String,
-  pub handoff_closing: String,
-}
-
 /// The runs a send and a handoff are logged as.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -72,7 +54,6 @@ pub struct Log {
   pub no_handoff: String,
   pub handed_over: String,
   pub waits: String,
-  pub waits_item: String,
   pub title: String,
 }
 
@@ -82,9 +63,6 @@ pub struct Log {
 pub struct Answer {
   pub label: String,
   pub verdict: String,
-  pub verdict_chars: usize,
-  pub echoed_words: String,
-  pub echoed_line: String,
 }
 
 /// Why a send fails.
@@ -94,7 +72,6 @@ pub struct Refused {
   pub no_pin: String,
   pub no_provider: String,
   pub no_model: String,
-  pub echoed: String,
   pub empty: String,
 }
 
@@ -116,15 +93,11 @@ pub struct Cut {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SupervisorRunner {
-  pub echoed_line_chars: usize,
   pub engine_wait_ms: u64,
   pub tally_every_ms: u64,
-  pub answer_stage: String,
   pub no_note: String,
   pub own_room_idle_seconds: u64,
   pub limits: Limits,
-  pub words: Words,
-  pub blocks: Blocks,
   pub runs: Runs,
   pub log: Log,
   pub answer: Answer,

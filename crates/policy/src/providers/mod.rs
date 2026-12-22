@@ -74,8 +74,6 @@ pub struct Declared {
   /// outside the one form every other provider answers (docs/providers.md, 「The form」).
   #[serde(default)]
   pub protocol: Option<String>,
-  /// Whether a mapping of it carries a ceiling on the answer's tokens.
-  pub caps_answer_tokens: bool,
   /// Whether its engine is the owner's own, so what a session on it reads stays with the owner
   /// (docs/provider-presence.md); every provider declares it, none is left to a default.
   pub owners_engine: bool,
@@ -211,9 +209,6 @@ pub struct Resident {
   /// Whether a conversation's send on it is watched for going nowhere and cut at the conversation limits.
   #[serde(default)]
   pub send_limits: bool,
-  /// Whether a conversation's send on it waits while an open job runs on the engine it asks.
-  #[serde(default)]
-  pub waits_for_engine: bool,
   /// The question its screen shows before its input box where it asks whether to trust a folder, for
   /// a program whose question herdr cannot tell from rest.
   #[serde(default)]

@@ -41,7 +41,7 @@ pub enum Ended {
   RootGone,
 }
 
-/// The claim, in the fields the TypeScript launchers read.
+/// The claim.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Claim {

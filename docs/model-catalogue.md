@@ -80,7 +80,7 @@ entry is the file behind it, where the file is the system's own to serve.
   and every supervisor's send and role's run whose order's entry names it.
 - **The machine's part is the harness-machine crate's** (`docs/harness-machine.md`, 「A model's use on
   its engine」): the engine's health, the unit, the installer with its log and the end of the log a
-  screen is shown, for agency's server and the TypeScript that asks alike. The rows are each side's own.
+  screen is shown, for agency's server.
 
 ## Where it is set
 

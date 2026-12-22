@@ -133,7 +133,6 @@ fn the_translator_is_a_runner_with_a_role_of_its_own_and_a_line_of_its_own() {
   let profile = WORK_KEYS.profile(KEY).expect("the translate key");
 
   assert_eq!((profile.kind.as_str(), profile.line.as_str()), ("runner", LINE));
-  assert_eq!(profile.default_route_mode, "registered", "the registered model first");
   assert!(RUN_LINES.line(LINE).is_some());
 }
 

@@ -1,8 +1,8 @@
 //! A resident send's execution row (docs/agent-control.md, 「Completion, cancellation and loss」): the
 //! row it is in the archive's `agent_executions`, the envelope its collector keeps under the executions
 //! root, the cancellation that ends it, and the rows of the child runs its program opens. The row's body
-//! is one shape, field for field, since every reader of the row reads it: the reconciler, the web console
-//! and the TypeScript execution store (`archive/archive/execution-store.ts`) among them.
+//! is one shape, field for field, since every reader of the row reads it: the reconciler and the web console
+//! among them.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

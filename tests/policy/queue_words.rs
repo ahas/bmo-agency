@@ -6,8 +6,6 @@ fn the_queue_words_read_with_the_marks_they_are_filled_by() {
   let workers = &QUEUE_WORDS.workers;
 
   assert!(workers.name_taken.contains("{name}"));
-  assert!(workers.support_change.contains("{name}") && workers.support_change.contains("{base}"));
-  assert!(workers.keepalive_over.contains("{keepalive}") && workers.keepalive_over.contains("{count}"));
   assert!(QUEUE_WORDS.pins.unknown.contains("{providers}"));
   assert!(QUEUE_WORDS.routes.model_wrong.contains("{selection}"));
   assert!(QUEUE_WORDS.stops.not_ended.contains("{units}"));

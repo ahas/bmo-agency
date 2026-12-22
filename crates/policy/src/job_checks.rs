@@ -25,7 +25,6 @@ pub struct JobChecks {
   pub looping_checkout: String,
   pub looping_clean: String,
   pub looping_dirty: String,
-  pub looping_unread: String,
   /// What `{failed}` reads where the run's runner counted nothing.
   pub looping_no_count: String,
   /// The words put into the working send: `{command}`, `{runs}`, `{since}` and `{changed}`.

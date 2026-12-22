@@ -3,7 +3,6 @@
 
 mod advisor;
 mod agent_renames;
-mod answer_ceilings;
 mod background_work;
 mod base_prompts;
 mod browser;
@@ -47,7 +46,6 @@ mod run_stop;
 mod seeds;
 mod send_keys;
 mod sleep;
-mod span_words;
 mod subagent_model;
 mod supervisor_runner;
 mod supervisors;

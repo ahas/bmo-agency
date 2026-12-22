@@ -1,5 +1,4 @@
-//! The session an agent holds on its line, as the TypeScript side's agent instance keeps it
-//! (docs/cache-fallback.md): the road it stands on, the prefix it was opened against and when that prefix
+//! The session an agent holds on its line (docs/cache-fallback.md): the road it stands on, the prefix it was opened against and when that prefix
 //! was last read, kept in one setting per scope. A run is judged by it on the way in — a session on another
 //! road, another login, a prefix that moved or a cache that outlived its life is replaced, and the next run
 //! opens a new session with nothing of it carried over — and the session that answered is kept again on the
@@ -60,7 +59,6 @@ pub struct Held {
   pub placement: Option<String>,
   #[serde(default)]
   pub id: Option<String>,
-  // The fields in the order the TypeScript side writes them, since either side may read the other's.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub cwd: Option<String>,
   pub prefix: String,
@@ -113,11 +111,10 @@ fn file(path: Option<&std::path::Path>) -> Value {
     .map_or(Value::Null, Value::String)
 }
 
-/// What a worker run's system prefix reduces to on a provider, as the TypeScript side's chat prefix and
-/// the worker prefix together reduce it: the provider, the line and its words, and the files it is
+/// What a worker run's system prefix reduces to on a provider: the provider, the line and its words, and the files it is
 /// handed, with the worker line's own prefix digest after them.
 pub async fn prefix(ground: &Ground, line: &WorkerRun, mode: &str) -> Result<String, Refusal> {
-  // The fields in the order the TypeScript side writes them, since the digest is of the text.
+  // The order is fixed, since the digest is of the text and a kept session is judged by it.
   let mut fields: Vec<(&str, Value)> = vec![
     ("mode", json!(mode)),
     ("line", json!("worker")),

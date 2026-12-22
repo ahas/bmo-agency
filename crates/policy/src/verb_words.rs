@@ -78,7 +78,6 @@ pub struct NodePaneWords {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkerFoldUntouchedWords {
-  pub no_record: String,
   pub same: String,
 }
 
@@ -87,7 +86,6 @@ pub struct WorkerFoldUntouchedWords {
 #[serde(deny_unknown_fields)]
 pub struct WorkerFoldOutcomesWords {
   pub compacted: String,
-  pub too_short: String,
   pub busy: String,
   pub failed: String,
 }
@@ -123,8 +121,6 @@ pub struct WorkerFoldWords {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AgentsNodeCheckoutWords {
-  pub not_base: String,
-  pub base_on_node: String,
   pub already: String,
   pub name_long: String,
   pub name_taken: String,
@@ -132,17 +128,6 @@ pub struct AgentsNodeCheckoutWords {
   pub missing: String,
   pub busy: String,
   pub not_removed: String,
-}
-
-/// Why a worker {worker} cannot stand on a node {node}.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AgentsNodePlacingWords {
-  pub no_node: String,
-  pub no_jobs: String,
-  pub support: String,
-  pub has_support: String,
-  pub path: String,
 }
 
 /// The agents and their settings as `bmo-agency agent` tells them (docs/agent-control.md,
@@ -156,20 +141,14 @@ pub struct AgentsWords {
   pub key_none: String,
   pub key_unusable: String,
   pub on_off: String,
-  pub heal_on_off: String,
   pub no_account: String,
   pub credential_kind: String,
   pub account_add: String,
   pub account_set: String,
   pub models_shape: String,
   pub no_worker: String,
-  pub no_repository: String,
   pub back_here_path: String,
-  pub nothing_to_change: String,
-  pub pre_gate: String,
-  pub post_gate: String,
   pub node_checkout: AgentsNodeCheckoutWords,
-  pub node_placing: AgentsNodePlacingWords,
 }
 
 /// A worker's dev server as `bmo-agency dev-server`, `bmo-agency dev-server list` and the dev-server pane

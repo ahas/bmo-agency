@@ -5,8 +5,7 @@ about a message is not agency's: the judgement records belong to the units that 
 
 ## Agent log
 
-- Every agent's own internal log, one line per thing it did, written to agency's store as it happens
-  (`packages/agent/runlog.ts`).
+- Every agent's own internal log, one line per thing it did, written to agency's store as it happens.
 - Whoever reads a run's stream writes it — the bot for a supervisor's send, the runner of a role's run
   for that run — so a supervisor's send and every role's whole stream land in one table under the name
   of the supervisor or the role the run is for. A job's lines stand under its agent, the one its item names or its
@@ -86,8 +85,7 @@ about a message is not agency's: the judgement records belong to the units that 
   lines a person reads and they are a small share of what fills the table.
 - The console reads the log through agency's run-log route, by supervisor or role and from an id onward
   (`docs/api.md`, 「log-lines」), so a finished run is scrolled back page by page.
-- **A job's lines are numbered in order within the job,** whichever of its writers files them, in the server or
-  in agency's TypeScript programs: the send's own log, the lines of a word said to the job, a note in the bot's
+- **A job's lines are numbered in order within the job,** whichever of its writers files them: the send's own log, the lines of a word said to the job, a note in the bot's
   own words. Each line's number is read and the
   line filed under a lock of the job's own, so two writers of one job never take the same number and no line is
   lost to a word said into the job while its send writes.
@@ -216,8 +214,7 @@ about a message is not agency's: the judgement records belong to the units that 
 
 - A run that died says why on its last lines, and everything above them is the program starting up —
   a welcome banner, an ASCII drawing, a rule across the terminal, a warning about the mode it was
-  launched in. So what is written down of it is its **tail and never its head**
-  (`packages/agent/failure-text.ts`): escape sequences go, then every line carrying no letter and no
+  launched in. So what is written down of it is its **tail and never its head**: escape sequences go, then every line carrying no letter and no
   digit, so a drawing and a row of dots take no room from the cause; what is left is cut to two
   thousand characters from the end, on a line boundary, with a `…` where the head went, and output
   that was decoration and nothing else keeps its own tail rather than leaving the record empty.
@@ -232,12 +229,6 @@ about a message is not agency's: the judgement records belong to the units that 
 
 ## Why a run died
 
-- A run that died is diagnosed from what was read where it ended and nothing else: how it
-  ended — an exit with its code, an exit by a signal, an error handed back in place of an answer, no
-  answer where one was owed, a pane or host that could not be had, or nothing readable — what the
-  program said back, cut to one line, and the last tool call its run log holds, with the command or
-  file it was given. A cause nobody could read is said to be unknown, and a run that held together and
-  said nothing is not counted as broken.
-- The account of a dead run is two lines in the words of `policy/chat-health.toml`: what broke and
-  why, then what it was last doing and where the rest is — the run's log by its name, or, for a failure
-  no run was had for, the journal of the unit the caller names.
+- A job's failed Claude send is judged once, from the screen or the program's own error: a full window, a
+  login gone or refusing the run, a short rest for too many requests, or the run having died. The judgement
+  is carried by name, the name its cause is written under.

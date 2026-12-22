@@ -9,10 +9,6 @@ pub struct WorkerRules {
   pub name_pattern: String,
   /// The longest a worker's label may be, in characters.
   pub label_most: usize,
-  /// The longest a worker's preamble may be, in characters.
-  pub preamble_most: usize,
-  /// The longest a worker's dev server command may be, in characters.
-  pub dev_command_most: usize,
   /// How long an idle support checkout stands before it is taken away, in hours.
   pub support_idle_hours: i64,
   /// The repository agency adds and marks for host work where no row holds the mark.

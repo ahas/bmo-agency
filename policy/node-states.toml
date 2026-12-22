@@ -3,28 +3,21 @@
 
 [connected]
 word = "connected"
-tone = "good"
 
 [disconnected]
 word = "disconnected"
-tone = "bad"
 
 [auth]
 word = "authentication failed"
-tone = "bad"
 
 [hostkey]
 word = "host key mismatch"
-tone = "bad"
 
 [unreachable]
 word = "unreachable"
-tone = "bad"
 
 [error]
 word = "check failed"
-tone = "bad"
 
 [unknown]
 word = "not checked yet"
-tone = "unknown"

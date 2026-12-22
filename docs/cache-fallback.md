@@ -373,8 +373,8 @@ When a demotion first catches — when a healthy session first drops — two thi
   after the mark, by a person signing in again, so a file that still states a moment ahead neither sends the
   next run back to the login that refused it nor tells the owner again.
 - **The owner is told before it ends, once — and never about a login that renews itself with no end
-  stated.** Agency publishes `account.changed`, or `account-login-notice` from its TypeScript side
-  (`docs/api.md`, 「Events」), carrying the account, which login it is, how it stands and how long is left.
+  stated.** Agency publishes `account.changed` (`docs/api.md`, 「Events」), carrying the account, which
+  login it is, how it stands and how long is left.
   The console is its consumer: it notifies the platform administrators and lists the notice with the
   account's own login command, read off the account list and shown verbatim, because a command reworded is
   a command that does not run, and with the day its node token ends where the account is on that token.

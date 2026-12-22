@@ -2,8 +2,7 @@
 //! (docs/run-records.md). Masking is done once, where the line is written, so the archive never holds the
 //! value; what is masked is the value alone, and the flag, the file and the shape of the command stay.
 //!
-//! The shapes are the TypeScript side's (`core/util/secrets.ts`), word for word. Some of them look
-//! before or after a match, which this process's pattern reader does not, so each such shape is a plain
+//! Some shapes look before or after a match, which this process's pattern reader does not, so each such shape is a plain
 //! pattern with what it looks at checked beside it.
 
 use std::collections::HashSet;

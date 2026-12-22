@@ -42,7 +42,7 @@ impl From<std::io::Error> for Fault {
   }
 }
 
-/// A text's length as the TypeScript side counts it, in UTF-16 units, so a limit reads alike on both sides.
+/// A text's length in UTF-16 units, as a browser counts it, so a limit reads alike on a screen and here.
 pub fn length(text: &str) -> usize {
   text.encode_utf16().count()
 }

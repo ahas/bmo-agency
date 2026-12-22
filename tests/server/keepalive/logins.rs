@@ -1,4 +1,4 @@
-//! The logins' watch: a moment written as the TypeScript side writes a number, and how an account's token
+//! The logins' watch: a moment written as JavaScript writes a number, and how an account's token
 //! for the work nodes stands where it is told.
 
 use agency_server::control::claude_accounts::{Account, Credential};

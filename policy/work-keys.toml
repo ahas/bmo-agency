@@ -14,14 +14,11 @@
 # run line it goes out on, the road it takes where the owner wrote none, the tier it starts on, and
 # the Claude and Codex choices the tier store's first seed drew on. A gate may add:
 # - switchable: the owner may switch it off, since its caller has a way of its own without it;
-# - holds_no_session: its sends are asked about a session rather than held as one;
 # - gate_answer_tokens: the room its answer is given, where its answer is not the shape the common
 #   default was measured against (docs/own-llm.md);
 # - gate_sampling: how its request with no tools samples, each setting by the name the engine reads
 #   it under (docs/own-llm.md, 「Sampling per gate」): a verdict at 0.1, a faithful rewrite at 0.3, a
 #   polished one at 0.5, none of them the chat's;
-# - gate_pool: the most programs its pool stands on Claude Code, where its callers keep more parts out at
-#   once than the pool's default bound.
 # A key that is no gate may add answer_floor and thinking_answer_floor (docs/own-llm.md, 「Answer slots」).
 # A key whose prompt is a fixed role may add prefix_role, the role whose saved prefix an engine that keeps
 # role files starts its requests from (docs/own-llm.md, 「Role files」).
@@ -31,10 +28,7 @@ key = "bmo"
 label = "Supervisor"
 kind = "bmo"
 line = "chat"
-default_route_mode = "auto"
-default_claude_model = "claude-opus-5"
 tier = "Supervisor"
-default_codex = { model = "gpt-5.6-sol", effort = "xhigh" }
 prefix_role = "chat"
 
 [[profile]]
@@ -42,50 +36,35 @@ key = "job-worker"
 label = "Job worker"
 kind = "worker"
 line = "worker"
-default_route_mode = "auto"
-default_claude_model = "claude-opus-5"
 tier = "Frontier"
-default_codex = { model = "gpt-5.6-sol", effort = "max" }
 
 [[profile]]
 key = "search:basic"
 label = "Search, basic depth"
 kind = "runner"
 line = "search"
-default_route_mode = "auto"
-default_claude_model = "claude-opus-5"
 tier = "Frontier"
-default_codex = { model = "gpt-5.6-sol", effort = "high" }
 
 [[profile]]
 key = "search:thorough"
 label = "Search, thorough depth"
 kind = "runner"
 line = "search"
-default_route_mode = "auto"
-default_claude_model = "claude-opus-5"
 tier = "Frontier"
-default_codex = { model = "gpt-5.6-sol", effort = "high" }
 
 [[profile]]
 key = "search:exhaustive"
 label = "Search, exhaustive depth"
 kind = "runner"
 line = "search"
-default_route_mode = "auto"
-default_claude_model = "claude-opus-5"
 tier = "Frontier"
-default_codex = { model = "gpt-5.6-sol", effort = "high" }
 
 [[profile]]
 key = "browse"
 label = "Browse"
 kind = "runner"
 line = "browse"
-default_route_mode = "auto"
-default_claude_model = "claude-opus-5"
 tier = "Frontier"
-default_codex = { model = "gpt-5.6-sol", effort = "high" }
 
 # The translator runner's key (docs/launch-lines.md, 「Translate runner」): the registered translation model
 # first, the walk after. Its answer is the whole text it was given, rendered.
@@ -95,10 +74,7 @@ label = "Translator"
 gate_sampling = { temperature = 0.3, top_p = 0.8, top_k = 20, min_p = 0 }
 kind = "runner"
 line = "translate"
-default_route_mode = "registered"
-default_claude_model = "claude-sonnet-5"
 tier = "Reliable"
-default_codex = { model = "gpt-5.6-terra", effort = "high" }
 gate_answer_tokens = 2048
 
 # The translator's answer is the whole part it was given, rendered; parts are cut small enough that
@@ -109,9 +85,5 @@ label = "Translator"
 gate_sampling = { temperature = 0.3, top_p = 0.8, top_k = 20, min_p = 0 }
 kind = "gate"
 line = "gate"
-default_route_mode = "registered"
-default_claude_model = "claude-sonnet-5"
 tier = "Reliable"
-default_codex = { model = "gpt-5.6-terra", effort = "high" }
 gate_answer_tokens = 2048
-gate_pool = 4

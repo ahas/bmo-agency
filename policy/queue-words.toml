@@ -8,24 +8,11 @@
 [workers]
 name_shape = "A name starts with a lowercase letter or a digit, is 2 to 32 characters long, and holds nothing but those, dots, underscores and hyphens."
 name_taken = "An agent named {name} already exists."
-label_empty = "The label is empty."
-label_long = "A label is at most {most} characters."
 path_empty = "The path is empty."
 path_relative = "The path must be absolute."
 path_missing = "That path does not exist."
 path_not_directory = "That path is not a directory."
-made_blocked = "Something that is not a directory stands at {path}, so the working directory cannot be made."
-preamble_long = "A preamble is at most {most} characters."
-dev_one_line = "The dev server command must be one line."
-dev_long = "The dev server command is at most {most} characters."
-support_change = "{name} is a support worker of {base}, so its name, path, preamble, dev server, keepalive and pinned provider are changed in {base}'s settings."
 missing = "There is no worker named {name}."
-support_remove = "{name} is a support worker of {base}: rather than removing it, lower {base}'s support worker count."
-support_settings = "{name} is a support worker of {base} and has no settings of its own. Change them in {base}'s settings."
-support_count = "The support worker count is a whole number from 0 to {most}."
-keepalive_count = "The keepalive count is a whole number of 0 or more."
-keepalive_over = "The keepalive count ({keepalive}) cannot exceed the support worker count ({count})."
-support_name_long = "{name}'s name is too long to name its support worker ({last})."
 
 # Why a worker's pin names nothing that could run: the {providers} this build carries, a provider's
 # {label}, and a {model} its catalogue reads without naming.

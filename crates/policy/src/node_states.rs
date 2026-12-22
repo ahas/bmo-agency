@@ -1,4 +1,4 @@
-//! What a node's last check can come to, and the word and tone every list says each in
+//! What a node's last check can come to, and the word every list says each in
 //! (docs/work-nodes.md).
 
 use std::collections::BTreeMap;
@@ -54,21 +54,11 @@ impl NodeState {
   }
 }
 
-/// How a state reads at a glance: reached, not reached, or not yet asked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Tone {
-  Good,
-  Bad,
-  Unknown,
-}
-
-/// One state's word and tone.
+/// One state's word.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Said {
   pub word: String,
-  pub tone: Tone,
 }
 
 crate::part!(pub NODE_STATES: BTreeMap<NodeState, Said> = "node-states.toml");

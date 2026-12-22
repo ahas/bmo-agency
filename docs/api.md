@@ -3908,8 +3908,8 @@ notice to a reader resuming too late (「events」 above), never published as an
   end or the line on evidence its run ended, and when a reservation's seats are raised or given back.
 - **`account.changed`** carries a login's end the watch found (`docs/cache-fallback.md`, 「A login that is about
   to end」): `account`, the account's id, and `name`; `login`, `here` or `node-token`; `stands`, `gone`, `ending`
-  or `missing`; and `leftMs`, or null where nothing says. The same body told by the TypeScript side crosses the
-  stream as `account-login-notice`. The console is its consumer: it notifies the platform administrators and
+  or `missing`; and `leftMs`, or null where nothing says. The console is its consumer:
+  it notifies the platform administrators and
   lists the notice with the command off the account list.
 - **`supervisor-reset.created`** carries a supervisor's reset (`docs/supervisors.md`, 「Starting it afresh」) in
   two shapes: each move of its reset point, `agent` and `point` in epoch milliseconds, so the rooms' owner lets

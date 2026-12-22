@@ -16,27 +16,3 @@ title = "Warming {place}"
 [native]
 # Why a native co-worker's reservation holds seats and warms nothing, recorded as its ping's outcome.
 refusal = "A native co-worker's prefix is assembled by the parent CLI inside its own session, and sending those bytes from outside it would take opening a new Claude Code session, which is refused."
-
-[pings]
-# Why a ping came back without warming its place, each recorded as the ping's outcome.
-
-# The provider is turned off; {mode} is the provider.
-off = "{mode} is turned off."
-
-# A registered model publishes no lifetime, so there is no prefix to keep.
-no_prefix = "A registered model has no prefix to warm."
-
-# Every login the place's line is offered failed on the login.
-no_account = "No account answered."
-
-# The place stands where this machine names no herdr, so there is no pane to ping in.
-no_pane = "There is no pane to ping this place in."
-
-# The OpenRouter key is not set; {variable} names where it is read from.
-no_key = "{variable} is not set."
-
-# The upstream that took the place's last send was never recorded, so a ping would warm nobody's cache.
-no_upstream = "The upstream that took this prefix was not recorded."
-
-# Another upstream than the recorded one answered; {upstream} is the recorded one.
-other_upstream = "An upstream other than the recorded one ({upstream}) answered."

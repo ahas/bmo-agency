@@ -4,9 +4,6 @@
 # The provider's name as a screen shows it.
 label = "Codex"
 
-# A mapping of it carries a ceiling on the answer's tokens: its member names one.
-caps_answer_tokens = true
-
 # Its engine is not the owner's own: what a session reads goes to the outside service.
 owners_engine = false
 
@@ -84,8 +81,6 @@ words_mid_send = true
 handover = "handoff"
 # A conversation's send is watched for going nowhere and cut at the conversation limits.
 send_limits = true
-# No engine of its own holds a slot; every request goes to the member's API.
-waits_for_engine = false
 
 [[reads]]
 # The media a model of this road reads natively (docs/provider-order.md, 「The media a model reads」):

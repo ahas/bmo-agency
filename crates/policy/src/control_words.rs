@@ -17,19 +17,11 @@ pub struct RequestWords {
 pub struct FallbackWords {
   pub no_provider: String,
   pub models_unread: String,
-  pub unknown_key: String,
   pub models_retired: String,
   pub order: String,
   pub all_off: String,
   pub provider_switch: String,
-  pub run_mode: String,
   pub unknown_action: String,
-  pub not_offered: String,
-  pub cell_off: String,
-  pub cell_off_detail: String,
-  pub cell_unsettled: String,
-  pub cell_unsettled_detail: String,
-  pub cell_unresolved: String,
 }
 
 /// A Claude account signed in from the console.
@@ -122,8 +114,6 @@ pub struct AccountsWords {
   pub unknown: String,
   pub off: String,
   pub no_id: String,
-  pub id_shape: String,
-  pub id_taken: String,
   pub name_empty: String,
   pub name_long: String,
   pub name_taken: String,
@@ -149,7 +139,6 @@ pub struct AccountsWords {
 #[serde(deny_unknown_fields)]
 pub struct WorkersSamplingWords {
   pub no_agent: String,
-  pub not_worker: String,
   pub follows_base: String,
   pub shape: String,
   pub unknown: String,
@@ -171,10 +160,7 @@ pub struct WorkersWords {
 #[serde(deny_unknown_fields)]
 pub struct AgentsWords {
   pub not_found: String,
-  pub no_gates: String,
-  pub gates_of: String,
   pub gate_switch: String,
-  pub follows_tier: String,
   pub follows_base: String,
   pub thinking: String,
   pub effort: String,
@@ -183,12 +169,6 @@ pub struct AgentsWords {
   pub owner: String,
   pub seeded: String,
   pub running: String,
-  pub model_method: String,
-  pub model_registration: String,
-  pub model_registration_missing: String,
-  pub model_route_only: String,
-  pub model_provider: String,
-  pub model_none: String,
 }
 
 /// The roles an agent may hold, as the owner adds, changes and removes them.
@@ -253,12 +233,7 @@ pub struct SupervisorsWords {
   pub live_off: String,
   pub live_said: String,
   pub tools: String,
-  pub own_pairs: String,
-  pub own_name: String,
-  pub own_size: String,
   pub pieces: String,
-  pub pieces_twice: String,
-  pub pieces_none: String,
   pub persona: String,
   pub registration: String,
   pub not_field: String,
@@ -298,8 +273,6 @@ pub struct TiersWords {
 pub struct RegistryWords {
   pub tier: String,
   pub worker_pin: String,
-  pub supervisor_pin: String,
-  pub key_pin: String,
   pub model_file: String,
   pub name: String,
   pub node: String,

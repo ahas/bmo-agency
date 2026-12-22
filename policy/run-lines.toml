@@ -4,9 +4,6 @@
 #
 # needs: what its program has to offer for the line to go out as written. The runners' tools are agency's own
 #   MCP servers and the co-worker gate; every line goes out on whatever program its road names.
-# keeps_session: whether its sends follow one another in one program standing in the agent's pane; a line that
-#   stands none runs each run apart, whose session, a new one or a kept one, is its role's setting
-#   (docs/agents.md, 「Runs apart」).
 # composes_typed_lines: whether a line a person types into the line's standing program is handed, by
 #   the place's submit hook, the composition a send the deployment puts in would carry.
 # holds_stops: whether the place's stop hook holds a bot's send's end while its background work runs, while
@@ -48,7 +45,6 @@
 
 [chat]
 needs = []
-keeps_session = true
 carries.prompt = ["harness", "persona", "platform-rules", "organisation", "role", "personal"]
 carries.setting_sources = []
 carries.skills = ["own", "attached"]
@@ -140,7 +136,6 @@ tools = [
 
 [gate]
 needs = []
-keeps_session = false
 carries.prompt = ["instructions"]
 carries.setting_sources = []
 carries.skills = []
@@ -152,7 +147,6 @@ carries.subagents = []
 # session, the purpose's instructions as its system prompt.
 [translate]
 needs = []
-keeps_session = false
 carries.prompt = ["role", "purpose"]
 carries.setting_sources = []
 carries.skills = []
@@ -172,7 +166,6 @@ carries.subagents = []
 #   itself; so is Workflow, whose agents the program's concurrent subagent limit does not count.
 [worker]
 needs = []
-keeps_session = true
 carries.prompt = ["opening", "organisation", "role", "personal", "rules"]
 carries.setting_sources = ["project", "local"]
 carries.skills = ["role", "attached"]
@@ -206,7 +199,6 @@ tools_denied = [
 # record holds nothing of the tool host's.
 [plain]
 needs = []
-keeps_session = false
 carries.prompt = ["instructions"]
 carries.setting_sources = []
 carries.skills = []
@@ -224,7 +216,6 @@ carries.subagents = []
 # `Explore` subagent type alone, shown the subagent tool for it; no fork and no Workflow.
 [search]
 needs = ["tool-gate", "mcp-only-tools"]
-keeps_session = false
 carries.prompt = ["harness", "instructions"]
 carries.setting_sources = []
 carries.skills = []
@@ -239,7 +230,6 @@ tools_denied = ["Agent(fork)", "Workflow"]
 
 [browse]
 needs = ["tool-gate", "mcp-only-tools"]
-keeps_session = false
 carries.prompt = ["harness", "instructions"]
 carries.setting_sources = []
 carries.skills = []
@@ -250,4 +240,3 @@ capabilities = ["room.chat", "room.tools"]
 namespaces = ["bmo", "web", "eye", "research"]
 shown = ["bmo/brain_learn", "bmo/brain_similar", "research/rulebook", "web/research", "web/web_fetch", "web/web_search", "eye/see"]
 brain_agent = true
-

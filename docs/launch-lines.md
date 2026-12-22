@@ -8,8 +8,7 @@
 - **Where the lines are:** agency's server's `lines` module — the chat line every supervisor stands on,
   a pieces-shaped supervisor's send, and the lines a role names: the worker line, the search, browse, plain and
   translate lines. The interactive program a supervisor keeps standing in its pane, and the one each run of a role
-  stands in a pane of its own, are built from those same lines by the Claude Code surface in
-  `packages/agent/claude-code.ts` (`docs/agent-control.md`, 「The interactive surface a provider
+  stands in a pane of its own, are built from those same lines (`docs/agent-control.md`, 「The interactive surface a provider
   declares」).
 - **Two shapes of one line.** A supervisor's line is started once as the interactive program standing
   in the supervisor's pane: the same flags without print mode and without a prompt, the session named by
@@ -60,88 +59,34 @@
 
 ## Harnesses
 
-- A launch line is one harness's answer to a description of a run. What a run is gets said once, in
-  agency's own words and no program's (`packages/agent/harness.ts`): the model and the effort, the
-  system prompt as a path to a file (both the CLI and any second harness take it that way, and a
-  chat's prompt is tens of kilobytes no command line would hold), the tools shown, the tools allowed
-  and the tools kept back, the MCP configuration, the prompt and whether it is written to the run's
-  input or stands in the command, the session resumed and whether one is kept at all, whether the
-  harness's own commands are reachable, whether the model thinks, the shape the answer comes back
-  in, the directory and the environment.
-- Not one of those fields is named after a flag, because the whole point is that another program
-  answers the same questions in different words.
-- A resumed harness reads that file again, so the runtime prompt files survive the atomic rebuild of
-  the deployed agent-document tree; a restart must not leave a stored thread pointing at a path the
-  rebuild erased before its first keepalive.
-- A harness answers two: the command for a run, and the reply read out of what the finished process
-  left behind — and both halves hold, so what a run printed is turned into a reply by an
-  implementation and by nobody else.
-- Whatever a caller wants of a finished run — the text a judgement answered with, the session a fold
-  folded, the account's windows, what the run cost — it asks the harness that built the command for
-  the reply and reads it off that; a run carried by one program and read in another's vocabulary
-  would throw on its first answer.
-- **Where the stream while it is still arriving says something in the program's own words, that too
-  is read behind the interface**: a watcher learns which session a run is answering in, and what the
-  run's events say about the subagents it opened, by handing each event to the harness rather than
-  reading those words itself, and a harness whose program streams neither answers neither.
-- What is still outside the interface is the reading no second program has yet wanted: a run's own
-  log, what it is doing this minute, the spans a job's time is broken into and what a run killed at
-  its ceiling had written are all read off the bytes as they come, in Claude Code's own stream
-  vocabulary, because there is no reply until the process has ended — so a second harness that
-  streamed anything of its own would want that reading behind the interface as well.
+- A provider's runs go out on a harness, the program that carries them; the `lines` module composes each
+  harness's command and reads back what its program answered.
+- A resumed program reads its system-prompt file again, so the runtime prompt files survive the atomic
+  rebuild of the deployed agent-document tree.
 
 ### The harnesses this build carries
 
-- **Claude Code is the one harness every provider's runs go out on** (`packages/agent/claude-code.ts`), and
-  every flag the CLI is spoken to with is written in that one file — the lines (a chat round, a run of the
-  worker line, a search, a browse, a translation) and the two folds are its answers, each in its fixed
-  order.
-- **dsh — the DeepSeek Harness — remains in the build** (`packages/agent/dsh.ts`) for a rollback to the road
-  this deployment left, and no provider of this build names it. Its program takes no flags to speak of, so a
-  run becomes a patch overlay written fresh for it, naming rows of dsh's own composition — the run's own prompt
-  as the persona suffix after dsh's own, the model and the provider's API it runs on as a route, the tools it
-  may have — and the command is the pinned `@deepseek-ai/dsh` at its headless profile with the task standing in
-  the line. The task stands there as words headless joins back with one space, each short of the kernel's limit
-  on one argument, and it reaches dsh out of a file of its own rather than through the string npx hands a shell,
-  because a task can run to hundreds of kilobytes and that string is refused whole long before then.
-- **dsh reads every `{{name}}` in a persona as a variable of its own** and refuses the whole prompt on a name
-  it does not hold, so each `{{` of the text agency hands it is broken by a word joiner, which the model reads
-  past; the headless opening line's own `{{model}}` is left for dsh to fill.
-- **What a run may do to the files around it is not one of those rows alone**: dsh keeps how far a write may
-  reach and whether the run stops to ask as two knobs, and names only the pairs they make together, so a run
-  that set the reach and left the asking behind would be a composition dsh refuses outright — before a word
-  goes anywhere. The mode therefore travels in the run's environment as the one name dsh resolves both ends
-  of, as well as on the row that states it.
-- **The Codex CLI remains in the build** (`packages/agent/codex.ts`) for a rollback, and no provider of this
-  build names it: `codex exec` on the machine's own login, its JSON events read back into the same reply, a
-  thread id kept per scope, model and effort.
-- **A harness after those is one more file.** What it has to write is the whole of the interface: a name to be
-  registered under, the lines it can really carry, the word its own program folds a session with, a command
-  for each of those lines, a reader, and — where its program has them — the session one of its streamed events
-  names, what those events say about the children a run opened, and the tail of the record it kept for a
-  session it keeps.
-- What it does not write is everything above it — it composes no documents, decides no policy about who may
-  use which tool, records no usage, judges nothing about the account, and never reads the route that chose it.
-- **What a harness cannot answer it says so about rather than pretending**: dsh's own prompt preamble stands in
-  front of whatever prompt it is given, its tools are its own and can be had whole or not at all rather than by
-  name, it keeps no session agency could resume, and it reports nothing about what a run cost — so a reply off
-  it names no session and carries no figures, and nothing downstream is told a number that was never reported.
+- **Claude Code is the one harness every provider's runs go out on** (`lines::claude`).
+- **dsh — the DeepSeek Harness — remains in the build** (`lines::dsh`, `lines::openrouter`): its program takes
+  a patch overlay written fresh for the run rather than flags, and its task as words read from a file of its
+  own, since a task can run past what one command-line argument holds.
+- **The Codex CLI remains in the build** (`lines::codex`): `codex exec` on the machine's own login, its JSON
+  events read back, a thread resumed where the worker has one.
 
 ### Providers and what a route may promise
 
 - **The owner chooses a provider, never a harness.** The providers are Claude Code, Codex, OpenRouter, the
   registry's and DeepSeek.
-- Each is declared beside the program that carries it and answers for itself whether it can be used on this
+- Each is declared in a policy file of its own and answers for itself whether it can be used on this
   machine right now and why not, where its models come from, which effort words an entry of it may hold and
   whether one of its runs may go out with an effort or without, whether an entry of it carries a ceiling on
   the answer's tokens, whether agency chooses the login it goes out under, and how its own reply reports what
   one send cost — so whoever wants one of those facts asks the provider, and no file outside those programs
   writes the providers' names out to answer it.
-- `packages/agent/harnesses.ts` is the one file that names the providers this build carries: it composes them
-  into the agent base's provider registry (`packages/agent/agent-providers.ts`), and every other file reaches
-  a provider through that registry.
+- The `harness-providers` crate carries the providers, each a module behind one trait, and every other file
+  reaches a provider through it.
 - Claude Code is carried by Claude Code, Codex, OpenRouter and DeepSeek by Claude Code pointed at agency's
-  gateway under a member of their road (`packages/agent/member-provider.ts`), and the registry's by Claude Code
+  gateway under a member of their road, and the registry's by Claude Code
   pointed at the gateway under a registration, with a request that needs no tools asked of the gateway
   directly. The models of each member road are the members the deployment names, which the owner adds and
   changes with no commit (`docs/own-llm.md`). On every line their program in the agent's pane is Claude Code,

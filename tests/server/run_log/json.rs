@@ -1,4 +1,4 @@
-//! A JSON value read and written back as the TypeScript run log writes it: its keys in their order, and a
+//! A JSON value read and written back as JavaScript writes it: its keys in their order, and a
 //! name written twice keeping its place and its last value.
 
 use agency_server::run_log::json::Json;

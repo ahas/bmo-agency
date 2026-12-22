@@ -1,6 +1,6 @@
 //! A herdr of the test's own on a socket: the arrangement a herdr keeps — workspaces in their order,
 //! their tabs, the panes in them and what was reported on each — answering one request to a connection
-//! as herdr does, the twin of the TypeScript side's `agents/agent/herdr-model.ts`.
+//! as herdr does.
 //!
 //! A workspace is made with a tab and a shell pane in it; a layout named by its tab replaces that tab
 //! with a new one, and a layout named by its workspace adds a tab; a tab with no pane left closes, and a

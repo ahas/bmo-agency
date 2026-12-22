@@ -8,9 +8,6 @@ label = "DeepSeek"
 # The shape its addresses are asked in, in the one form every provider but Codex answers (docs/providers.md).
 protocol = "openai"
 
-# A mapping of it carries a ceiling on the answer's tokens: its member names one.
-caps_answer_tokens = true
-
 # Its engine is not the owner's own: what a session reads goes to the outside service.
 owners_engine = false
 
@@ -55,8 +52,6 @@ words_mid_send = true
 handover = "handoff"
 # A conversation's send is watched for going nowhere and cut at the conversation limits.
 send_limits = true
-# No engine of its own holds a slot; every request goes to DeepSeek's API.
-waits_for_engine = false
 
 # The dsh route the road no longer uses; kept for a rollback to the dsh harness, which no run of this build
 # names.

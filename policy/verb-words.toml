@@ -98,13 +98,11 @@ due = "{name}: would fold {session}"
 
 # A session left as it stands: no prefix word on its row, or a prefix that has not moved.
 [worker_fold.untouched]
-no_record = "{name}: no prefix record, left as it is (--all folds it)"
 same = "{name}: its prefix has not moved, nothing to fold"
 
 # What became of one fold, after the session's {name}.
 [worker_fold.outcomes]
 compacted = "{name}: folded"
-too_short = "{name}: too little had built up; the summariser found nothing to fold"
 busy = "{name}: a job holds its checkout's lock, so it was skipped"
 failed = "{name}: could not be folded"
 
@@ -119,7 +117,6 @@ due = "would fold {count} sessions"
 
 [worker_fold.tally.words]
 compacted = "folded"
-too_short = "nothing to fold"
 busy = "skipped"
 failed = "failed"
 
@@ -136,7 +133,6 @@ key_none = "no key"
 key_unusable = "key to check"
 # A switch given as something other than on or off, the flag {flag} as it was typed.
 on_off = "{flag} is on or off."
-heal_on_off = "--downgrade-heal is on or off."
 # An account named by an id or a name {named} that no account has.
 no_account = "There is no account named {named}."
 # A --kind that is none of the credential kinds, each listed in {kinds}.
@@ -147,19 +143,11 @@ account_add = "usage: bmo-agency agent --account-add <name> --owner <user> --pat
 account_set = "usage: bmo-agency agent --account-set <account> [--name <name>] [--path <dir|file>] [--kind directory|token|endpoint] [--endpoint <url>] [--key-file <path>] [--models opus=<id>,sonnet=<id>,haiku=<id>] [--base-prompt <name|none>]"
 models_shape = "--models is opus, sonnet or haiku each paired with the endpoint's model id, as --models opus=<id>,sonnet=<id>,haiku=<id>."
 no_worker = "There is no worker named {worker}."
-# A repository named {name} that the store does not hold.
-no_repository = "There is no repository named {name}."
 # A worker brought back from a node with no path of this machine to work in.
 back_here_path = "Coming back to this machine, give this machine's path with --path."
-nothing_to_change = "There is nothing to change."
-# The two parts of a send a gate stands in.
-pre_gate = "pre-gate"
-post_gate = "post-gate"
 
 # Why a base {base} cannot have its checkout on a node {node}, or lose it.
 [agents.node_checkout]
-not_base = "{base} is not a base worker."
-base_on_node = "{base} stands on node {node} itself, so it cannot have a node checkout."
 already = "{base} already has a checkout on {node}."
 # The checkout's name {name} the worker rule refuses.
 name_long = "{base}'s name is too long to name its node checkout ({name})."
@@ -170,20 +158,6 @@ missing = "{base} has no checkout on {node}."
 busy = "A job is running on {worker}, so it cannot be taken away now."
 not_removed = "{worker} could not be removed."
 
-# Why a worker {worker} cannot stand on a node {node}.
-[agents.node_placing]
-no_node = "There is no node named {node}."
-# The node's own reason {why} it takes no job.
-no_jobs = "{node} cannot take jobs: {why}"
-# A support worker of {base}.
-support = "{worker} is a support worker of {base}, placed only by its base worker's settings."
-has_support = "{worker} has support workers or node checkouts, so its base checkout stays on this machine."
-path = "Placing it on a node, give that node's path too, starting with / or ~/."
-
-# A worker's dev server as `bmo-agency dev-server`, `bmo-agency dev-server list` and the dev-server pane
-# tell it (docs/worker-bench.md, 「Dev server」).
-# `bmo-agency dev-server start|restart|stop <worker>`: {worker} the worker, {group} the server's process
-# group, {log} its log, {seconds} how long was waited.
 [dev_servers.server]
 no_worker = "There is no worker named {worker}."
 not_up = "{worker}'s dev server is not up."

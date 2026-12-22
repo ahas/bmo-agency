@@ -54,9 +54,7 @@ them.
 - **No test runs Cargo.** A workspace binary a test starts is the root package's copy of it, a `[[bin]]`
   compiled from the crate's own entry point under the `test-binaries` feature, which Cargo builds before
   the tests run; `tests/support/binary.rs` hands it over under its own name. A binary a test newly starts is
-  added there and in the root manifest. A TypeScript test that starts one is named `*.cargo-test.ts`, which
-  Bun's own run passes over, and `tests/typescript_binaries.rs` runs it under Bun with the directory the
-  built binaries stand in.
+  added there and in the root manifest.
 - **A test takes down every process it starts, with its descendants, and waits on none without a bound:** a
   process that should end by itself and does not fails the test rather than holding the test binary.
 - **No test touches the owner's own browser profile.** The DeepSeek top-up pays in the owner's Firefox profile
@@ -71,8 +69,7 @@ them.
   names them `agency_rs_tmpl_` and `agency_rs_copy_` followed by its claim and a count: a key the process holds
   on that server as an advisory lock for as long as it lives, taken only where no living process holds it, so
   no two processes name a database alike and each one's databases stand while the server sees its claim held,
-  whatever process ids either carries. The TypeScript one names them `agency_ts_tmpl_` and `agency_ts_copy_`,
-  followed by the process id and a run of its own. The drop first takes no new connection to the
+  whatever process ids either carries. The drop first takes no new connection to the
   database, so nothing the test left running opens a session again, ends the suite role's own sessions on the
   database and drops it without forcing, since forcing needs the right to end an autovacuum worker, which
   the suite's role need not hold, while the plain drop stops one itself. Before a harness process makes its
@@ -109,8 +106,7 @@ them.
 - `tools/`: the tools agency provides to the tool host, `worker_ask`, `secret_request`, `app_put`, `skill_put`, `relay`,
   `deepseek_top_up`, `agents` and `person-nodes`, each a folder with its `tool.toml` and the crate of its
   executable (`docs/tools.md`).
-- `packages/`: the TypeScript packages, `agent`, `archive`, `client`, `support` and `office` (`docs/office-files.md`), one Bun
-  workspace.
+- `packages/`: the TypeScript packages, `client` and `office` (`docs/office-files.md`), one Bun workspace.
 - `screen-kit/`: what a personal app's screen is built with on a person's PC, a Bun project of its own vendoring
   bmo-ui's release (`docs/person-nodes.md`, 「Personal screens」).
 - `policy/`: the TOML files agency's fixed numbers and words stand in, read by `crates/policy`.

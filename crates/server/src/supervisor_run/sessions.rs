@@ -1,6 +1,6 @@
 //! A designated agent's session in each room it answers (docs/supervisors.md, 「A session in each room」): the room
 //! sessions, the sends kept on each generation, the agents' windows in the rooms and the resets asked of a
-//! room's session, as the TypeScript side's room session store reads and writes them.
+//! room's session.
 
 use policy::control_words::CONTROL_WORDS;
 use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult, TransactionTrait};

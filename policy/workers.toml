@@ -7,13 +7,6 @@ name_pattern = "^[a-z0-9][a-z0-9._-]{1,31}$"
 # How long, in characters, the name a screen shows a worker under may be.
 label_most = 40
 
-# How much may be written in a worker's preamble, which stands at the front of every job prompt that
-# worker is handed, so it is bounded the way a note is rather than the way a document is.
-preamble_most = 8000
-
-# How long the one line a worker's dev server is started with may be.
-dev_command_most = 1000
-
 # How long a support checkout stands idle, nothing holding it and no assignment of it changing, before it is
 # taken away, in hours.
 support_idle_hours = 6

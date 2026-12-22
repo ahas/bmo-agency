@@ -1,5 +1,4 @@
-//! The one place a Rust process speaks to herdr (docs/agent-control.md, 「herdr」), the twin of the
-//! TypeScript client in the agent package. herdr is a JSON-RPC server on a Unix socket: one request is
+//! The one place a Rust process speaks to herdr (docs/agent-control.md, 「herdr」). herdr is a JSON-RPC server on a Unix socket: one request is
 //! one line on a connection of its own, one answer is one line back, and a connection carries exactly
 //! one request. The subscription is the one connection herdr keeps open to write on (`picture`).
 //!

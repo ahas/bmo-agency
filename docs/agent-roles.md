@@ -63,8 +63,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 
 ## The bundles
 
-- **The policy keeps what is not a role's own,** `policy/roles.toml`, read by the bun side and the Rust side
-  alike: the bundles a role may give, `[[bundles]]`, each with its label; the supervisor bundles every
+- **The policy keeps what is not a role's own,** `policy/roles.toml`, read by the server: the bundles a role may give, `[[bundles]]`, each with its label; the supervisor bundles every
   supervisor holds (`docs/supervisors.md`, 「The bundles a supervisor holds」); the role a job runs as where
   its item names none, `worker`; the bundle that opens
   sending; and the shape of a role's name.

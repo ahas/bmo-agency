@@ -52,7 +52,6 @@ pub struct Persona {
 pub struct Downgrade {
   pub fact: String,
   pub intent: String,
-  pub follow_up: String,
   pub room: String,
   pub ttl_minutes: i64,
 }
@@ -64,8 +63,6 @@ pub struct Fallback {
   pub moved: String,
   pub intent: String,
   pub ttl_minutes: i64,
-  pub lifted: String,
-  pub lifted_intent: String,
 }
 
 #[derive(Debug, Deserialize)]

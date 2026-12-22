@@ -10,24 +10,11 @@ use serde::Deserialize;
 pub struct WorkerWords {
   pub name_shape: String,
   pub name_taken: String,
-  pub label_empty: String,
-  pub label_long: String,
   pub path_empty: String,
   pub path_relative: String,
   pub path_missing: String,
   pub path_not_directory: String,
-  pub made_blocked: String,
-  pub preamble_long: String,
-  pub dev_one_line: String,
-  pub dev_long: String,
-  pub support_change: String,
   pub missing: String,
-  pub support_remove: String,
-  pub support_settings: String,
-  pub support_count: String,
-  pub keepalive_count: String,
-  pub keepalive_over: String,
-  pub support_name_long: String,
 }
 
 /// Why a worker's pin names nothing that could run.

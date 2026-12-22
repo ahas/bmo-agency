@@ -32,7 +32,6 @@ looping_order = "job {job} of Job#{item} on {worker} ran {command} {runs} times 
 looping_checkout = "{name}: head {head}, {state}"
 looping_clean = "working tree clean"
 looping_dirty = "working tree changed"
-looping_unread = "not readable"
 looping_no_count = "no count"
 
 # What the job's own send is told where it is marked, put into the working send: `{command}`, `{runs}`, `{since}`

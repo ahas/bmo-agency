@@ -1,4 +1,4 @@
-//! The file locks the server holds: named as the TypeScript side names them, and held until let go.
+//! The file locks the server holds: how they are named, and held until let go.
 
 use std::fs::File;
 use std::io::Read;

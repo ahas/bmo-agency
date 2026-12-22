@@ -10,9 +10,6 @@ use serde::Deserialize;
 pub struct RunLine {
   /// What its program has to offer for the line to go out on it.
   pub needs: Vec<String>,
-  /// Whether its sends follow one another in one program standing in the agent's pane; a line that stands
-  /// none runs each run apart, on the session its role's setting gives it.
-  pub keeps_session: bool,
   /// Whether a line a person types into its standing program is handed the composition a send of the
   /// deployment's would carry.
   #[serde(default)]

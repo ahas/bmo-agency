@@ -398,8 +398,8 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   surface for the send rather than naming the program. Claude Code's lines run their own sends and
   its surface carries none.
   - Which door a provider's sends go through, and whether it takes words while a send works, is its
-    own file of agency's policy (`policy/providers/`), which agency's server's resident door and
-    the TypeScript surfaces both read: the server puts a send through the door the provider
+    own file of agency's policy (`policy/providers/`), which agency's server's resident door
+    reads: the server puts a send through the door the provider
     names there and never through one chosen by the provider's name.
 - **How its program is stood up.** A surface says how the command its program stands on is made, with
   whatever the first send at it needs laid down beside it in the place. The inbox surface's terminal
@@ -2365,32 +2365,14 @@ legitimate non-agent services. Do not remove systemd infrastructure indiscrimina
 
 ### Structured transport implementation boundary
 
-`packages/agent/pane-process.ts` supplies `runPaneProcess`, the detached launch, and the collector's
-side of every envelope. The `agent-host` crate is the host and the supervisor it starts for each
-execution, and the `pane-head` crate is the head; `packages/agent/root-host.ts` is the launcher's
-side that reads the claim and places a pointer in the inbox.
-The caller provides the private storage root, unique execution name, the agent it
-belongs to and the `beforeGrant` eligibility check. Directory creation claims the name
-exclusively. Placement in the host precedes the grant. Raw output files and an atomic outcome
-carry results; an AbortSignal or timeout terminates the child process group. Uncollected attempts
-retain private evidence for reconciliation rather than discarding it.
+The `agent-host` crate is the host and the supervisor it starts for each execution, and the `pane-head`
+crate is the head. The caller provides the private storage root, unique execution name and the agent it
+belongs to. Directory creation claims the name exclusively. Placement in the host precedes the grant. Raw
+output files and an atomic outcome carry results; an abort or timeout terminates the child process group.
+Uncollected attempts retain private evidence for reconciliation rather than discarding it.
 
-`packages/agent/agent-process.ts` is the one launch for every harness command — a supervisor's sends, every
-role's run, search and browse, including fallback, warming and compaction. Each caller names the agent whose
-host runs it. Incremental raw-file collection feeds the existing stream readers while the command is
-running. The adapter checks eligibility before placement and before granting execution. A request to a
-registered model with no tools is run through the same launch as a small command that makes the request and
-prints the reply; the catalogue check that names the model stays in the bot, since it is model discovery.
 Transport tests start the real agent host binary on a scratch data root; they do not contact a live model
 provider.
-
-Each side of the boundary carries the same run and the same send, so a check holds the two to one
-outcome: the server binary's `bmo-agency host-run <request.json>` carries one run in its agent's host
-and prints how its program ended, what it wrote and its row as it was left, and `bmo-agency
-resident-run <request.json>` puts one send into an agent's standing program through the door its
-provider declares and prints what it came to and what was said into it. Each reads the store and the
-data root as the server does; the TypeScript tests put the same request through `packages/agent/` and
-compare.
 
 Structured and interactive attempts save archive execution records. Interactive records precede
 CLI placement; metadata acknowledgement and the existing provider guard precede prompt delivery.
@@ -3106,8 +3088,7 @@ The measured, fixed order.
      stand on several lines are joined into one, so each word is exactly one line, and none carries a lead, a
      sentence of a job's send or a `<<` marker. The moment is the deployment's fixed clock, UTC+9, whatever the
      machine's zone. A send picked up across a restart is told the same: a room's send is held to the chat's call
-     clock and its words are worded from the chat keys, and the Bun side of the door tells a chat's send the
-     refusal it owes as the same line. The words offered to a working send from outside are typed as their speaker
+     clock and its words are worded from the chat keys. The words offered to a working send from outside are typed as their speaker
      composed them, a room's lines among them, and are never wrapped again. A job's send keeps its sentences. A task's finished notice the chat line carries apart is told as the line
      `[agency]` and is marked with nothing: the page says once what a `<task-notification>` is.
    - **What the lead grants follows whose words they are.** A job's and an upkeep send's lead says the

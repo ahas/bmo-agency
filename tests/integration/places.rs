@@ -242,8 +242,8 @@ async fn every_head_on_the_hosts_is_stood_and_a_head_of_the_other_kind_replaced_
   assert_eq!(herdr.workspaces().iter().filter(|one| one.label == "New supervisor").count(), 1);
 }
 
-// A repository's checkout's dev pane, and its folder trusted as `agents/agent/claude-trust.test.ts` holds it
-// for the TypeScript side; a support checkout runs its repository's command.
+// A repository's checkout's dev pane, and its folder trusted; a support checkout runs its repository's
+// command.
 #[tokio::test]
 async fn a_worker_is_settled_its_dev_pane_follows_its_row_and_comes_back_only_for_a_job_at_work() {
   let bench = Bench::new().await;

@@ -1,6 +1,6 @@
 //! One execution's private directory, as the launcher writes it and the supervisor answers it
 //! (docs/agent-control.md, 「The host」): what to run, the grant, the cancel file, the start
-//! acknowledgement, the raw output and the outcome. The field names are the TypeScript launcher's.
+//! acknowledgement, the raw output and the outcome.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
