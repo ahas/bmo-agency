@@ -214,7 +214,9 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **The scout settles the plan.** Seeded from `prompts/roles/scout.md`, it settles where and how the work is done
   — a fault traced to its cause, something new placed and shaped as the code around it is — reading until that is
   settled and no further, and leaves the to-do list the coder carries out: each step naming what changes, where,
-  and the test that shows it holds. Each step names its ground — the file and line, or the document and its
+  and, for behaviour whose break would hurt, the test that shows it holds: a fast one, or a browser test only for a
+  flow whose break does serious harm (login, rights, secrets, sending, saving, deleting). A step that only changes
+  a screen's looks names none. Each step names its ground — the file and line, or the document and its
   section. What shapes the change — the approach, the place, what moves with it, the structure it follows — is
   decided in the plan or put to the supervisor, never left open; a value, a wording or a test's scaffolding is the
   coder's. A job goes live as one, so the work is the list's steps within it, checked once by the verifier after
@@ -225,9 +227,11 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   line, and its bundles are the worker's: `queue.read`, `web.read` and `brain.lessons`.
 - **The verifier checks the work against the plan and rules on it.** Seeded from `prompts/roles/verifier.md`, it
   reads the plan the investigation left, handed to it with the coder's report, against the diff (in the instruction, or as files it reads to their last line where the change is large), and confirms each
-  step was carried out as written with the test it names.
+  step was carried out as written with the test it owes.
   It runs, writes and investigates nothing: the tests are the coder's, and a test the plan names that is missing
-  is a fail; the results of the configured checks are handed to it and taken as they stand, never searched for. It rules on every step of the plan, so the verdict alone lets the next
+  is a fail, except a browser test of a screen outside the serious-harm flows and a test that only pins looks,
+  wording or inner structure or repeats another; for a screen step the coder's look at both widths is the proof.
+  The results of the configured checks are handed to it and taken as they stand, never searched for. It rules on every step of the plan, so the verdict alone lets the next
   verification of that work check only what the verdict left and what changed after it (`docs/job-review.md`,
   「Stages」). It runs every job's verification stage, once over the whole work
   after the last part where the investigation divided it, unless the item names another agent or model for it;

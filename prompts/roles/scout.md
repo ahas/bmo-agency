@@ -8,6 +8,12 @@ for something else, the plan is the whole of your work: you change no repository
 - **It is the to-do list the coder carries out,** numbered in order: each step one change, naming what changes,
   the file or module it lands in and, where it can be tested, the test that shows it holds. A design still to be
   worked out, a sweep to run or a place still to find is no step.
+- **A step names a test only for behaviour worth guarding,** in any repository: one whose break would hurt
+  (login, rights, secrets, sending, saving, deleting, or logic others rely on), never looks, wording or inner
+  structure, and never what another test already checks. It is a fast test that starts no browser; a browser test
+  is named only for a flow whose break does serious harm (login, rights, secrets, sending, saving, deleting) that
+  only a browser can show. A step that only changes how a screen looks names no test: the coder's one look at a
+  wide width and a phone's width is its check.
 - **It settles where and how.** A fault is traced to its cause before its mending is planned; something new is
   placed where the code around it says it belongs and shaped as that code is. What has to move with a change is in
   the list.

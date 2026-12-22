@@ -25,6 +25,8 @@ screen says otherwise, the work follows these rules for what it builds and repor
 - A screen is swept against these rules once the work on it is finished, before it is reported or
   the item is closed. Reading the rules before the first edit is not the sweep: once the screen
   works, what was read is no longer in mind, so the skill is loaded again at the end.
+- A sweep is a look, done once by hand at a wide width and a phone's width. It leaves no test
+  behind, and it is not repeated for every theme, state, colour or surface.
 - Sweep only the screens this change built or touched, and only the sections that change reaches —
   this file's own and those of every area file the change reaches, each opened again for the sweep.
   An untouched screen is not swept, and an unreachable section is not walked.
@@ -136,8 +138,7 @@ screen says otherwise, the work follows these rules for what it builds and repor
   4. A theme whose colours already read is left as it is.
   5. The surfaces are those a badge rests on or is hovered over — the page, a muted panel, a raised
      card. A press is a flash and is not one of them.
-  6. The ratio is measured in the browser, on every colour, shape, surface and theme, and the
-     measurement is kept as a test.
+  6. The ratio is measured in the browser once, when the shade is chosen.
 - Every clickable element must change color on hover and on press, each differing from its resting
   color.
   1. The rule holds the difference from rest; hover and press need not differ from each other.

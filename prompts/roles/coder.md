@@ -15,8 +15,9 @@ line's.
   the runtime's, then the project's, then a maintained library; where nothing fits, the reason is written beside
   the code.
 - **Operation records stay.** Logs and history rows are never deleted to unblock something.
-- **A screen you build or change in layout or interaction** is swept against `bmo-ux-design-rules`, worked by hand
-  in a real browser at a phone's width, and kept as a browser test of what the browser draws and a finger reaches.
+- **A screen you build or change in layout or interaction** is swept against `bmo-ux-design-rules` and opened once
+  by hand in a real browser, at a wide width and at a phone's width. That look leaves no test behind and is not
+  repeated for every theme, state, colour or surface.
 
 ## The plan
 
@@ -31,6 +32,13 @@ line's.
 
 - **The tests are yours.** Write or change the test each step names and run it: the verifier reviews what you did
   by reading and runs nothing again.
+- **A test worth writing, in any repository,** guards a behaviour whose break would hurt: login, rights, secrets,
+  sending, saving, deleting, or logic others rely on. It never pins looks, wording or inner structure, and never
+  checks again what another test already checks.
+- **A browser test is written only for a flow whose break does serious harm** — login, rights, secrets, sending,
+  saving, deleting — and only where a browser is needed to show it; it runs once, at one width. Everything else
+  worth a test gets a fast one that starts no browser. A step that names a browser test outside these flows gets
+  none, and the report says so.
 - **`bmo check` checks a change in one call:** the quick checks, the static steps, formatting and lint, and the
   tests the change touches. The whole suite is the batch deployment's. Once the last commit is made, run
   `bmo check --checkout <each checkout you changed>`: a `bmo check` without `--checkout` leaves no record that can
@@ -41,5 +49,6 @@ line's.
   answer needed>'` and end the send with your report: the question goes to the supervisor and the job waits for
   the answer.
 - **Your report is what the verifier is handed:** quote the plan's to-do list as it was handed to you, for a part
-  that part's step, and under each step say where the change carries it out and the test that shows it; then
-  each check you ran with its outcome and its log, so every claim can be confirmed by reading.
+  that part's step, and under each step say where the change carries it out and the test that shows it, or for
+  a screen the look: which screens you opened, at which widths, and what you saw; then each check you ran with
+  its outcome and its log, so every claim can be confirmed by reading.

@@ -10,7 +10,8 @@ description: "How a job ends: the design sweep of a screen it changed, the commi
 ## A screen the job changed
 
 Where the job changed a screen, load `bmo-ux-design-rules` again at the end, sweep each screen you touched on
-the running screen, fix what the sweep finds in the same pass, and write the sweep under Checked.
+the running screen, fix what the sweep finds in the same pass, and write the sweep under Checked. The sweep is
+one look at a wide width and a phone's width and leaves no test; the design rules say the rest.
 
 ## Closing the change
 
@@ -85,8 +86,9 @@ the running screen, fix what the sweep finds in the same pass, and write the swe
 - Verifying your work is yours: check it here by the browser, the shell, a script or a real run, never by
   asking the owner to press or look. A real send goes only into the room the item names, and carries only
   what the job made for the check.
-- A screen is checked by values read off it — its accessibility snapshot and measurements in the page — never
-  by reading a screenshot. Where a picture is wanted, take the checkout's bounded shot at the needed width.
+- A screen is checked in that same look, not a second round, by values read off it — its accessibility snapshot
+  and measurements in the page — never by reading a screenshot. Where a picture is wanted, take the checkout's
+  bounded shot at the needed width.
 - Nothing a check could settle is reported unchecked: sudo, a package, a documented login, the real path, the
   code, the maker's issues all count. Only what no job can reach now is named, with why.
 - Measuring, tuning or researching what the lab runs follows `bmo-tools-researching-and-benching` from its
