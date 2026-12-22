@@ -158,6 +158,10 @@ missing = "{base} has no checkout on {node}."
 busy = "A job is running on {worker}, so it cannot be taken away now."
 not_removed = "{worker} could not be removed."
 
+# A worker's dev server as `bmo-agency dev-server`, `bmo-agency dev-server list` and the dev-server pane
+# tell it (docs/worker-bench.md, 「Dev server」).
+# `bmo-agency dev-server start|restart|stop <worker>`: {worker} the worker, {group} the server's process
+# group, {log} its log, {seconds} how long was waited.
 [dev_servers.server]
 no_worker = "There is no worker named {worker}."
 not_up = "{worker}'s dev server is not up."

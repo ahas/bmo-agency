@@ -7,12 +7,10 @@
 # and is declared to agency at run time (docs/api.md, 「Gate kinds」).
 #
 # A profile's values are defaults only: an owner's explicit choice is an archive row and survives a
-# later change here. The small gates start on the registry's provider, on the registration their tier maps
-# to there; the supervisor and the worker start on auto.
+# later change here.
 #
 # Each profile names its key, the label a screen shows, its kind (bmo, worker, runner or gate), the
-# run line it goes out on, the road it takes where the owner wrote none, the tier it starts on, and
-# the Claude and Codex choices the tier store's first seed drew on. A gate may add:
+# run line it goes out on and the tier it starts on. A gate may add:
 # - switchable: the owner may switch it off, since its caller has a way of its own without it;
 # - gate_answer_tokens: the room its answer is given, where its answer is not the shape the common
 #   default was measured against (docs/own-llm.md);
@@ -66,8 +64,7 @@ kind = "runner"
 line = "browse"
 tier = "Frontier"
 
-# The translator runner's key (docs/launch-lines.md, 「Translate runner」): the registered translation model
-# first, the walk after. Its answer is the whole text it was given, rendered.
+# The translator runner's key (docs/launch-lines.md, 「Translate runner」). Its answer is the whole text it was given, rendered.
 [[profile]]
 key = "translate"
 label = "Translator"

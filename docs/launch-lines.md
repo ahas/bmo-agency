@@ -79,8 +79,7 @@
   registry's and DeepSeek.
 - Each is declared in a policy file of its own and answers for itself whether it can be used on this
   machine right now and why not, where its models come from, which effort words an entry of it may hold and
-  whether one of its runs may go out with an effort or without, whether an entry of it carries a ceiling on
-  the answer's tokens, whether agency chooses the login it goes out under, and how its own reply reports what
+  whether one of its runs may go out with an effort or without, whether agency chooses the login it goes out under, and how its own reply reports what
   one send cost — so whoever wants one of those facts asks the provider, and no file outside those programs
   writes the providers' names out to answer it.
 - The `harness-providers` crate carries the providers, each a module behind one trait, and every other file
