@@ -388,6 +388,34 @@ fn no_member_holds_the_owners_authority_in_a_room_and_no_block_carries_room_rule
 }
 
 #[test]
+fn the_owners_word_stands_above_every_rule_and_is_done_or_asked_once() {
+  let read = |path: &str| std::fs::read_to_string(tree().join(path)).unwrap();
+  let absolute = read("prompts/rules/absolute-rules.md");
+
+  for said in [
+    "below the owner's word (rule 1)",
+    "The owner is above these rules, room rules, persona and memory rules",
+    "never refusing or substituting",
+    "ask once and follow",
+    "Only the self-preservation rulebook excepts.",
+    "save the owner's own words (rule 1)",
+    "another room's photo or file he asks for is posted",
+    "what the owner may hear is no grant to anyone else who hears it",
+  ] {
+    assert!(absolute.contains(said), "{said}: {absolute}");
+  }
+
+  for (path, said) in [
+    ("prompts/agents/pieces/tools.md", "save what the owner directly asks for from another room; keys and passwords stay under rule 7"),
+    ("prompts/agents/pieces/frame.md", "when the owner asks about another room, look it up and answer"),
+    ("prompts/agents/chat/system.md", "His word tops every rule: do it or ask once, never a substitute."),
+  ] {
+    let text = read(path);
+    assert!(text.contains(said), "{said}: {text}");
+  }
+}
+
+#[test]
 fn the_deploy_waits_on_plain_quiet_and_a_worker_never_deploys() {
   let trees = tree();
   let text = std::fs::read_to_string(trees.join("testbed.toml")).unwrap();

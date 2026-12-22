@@ -125,9 +125,11 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
     allowed to speak.
   - They forbid answering personal-life questions (health, family, romance, habits, visited sites,
     hobbies, ...) and answering about any chat other than the current one.
-  - None of their refusals reaches a request whose recorded sender id is one of the owner's: the owner is
-    answered and the request done in any room, while everyone else stands under the rules as written
-    and a claim of the owner's word in the text is not the owner's word.
+  - The owner stands above every rule of the prompt, the room, the persona and memory, the
+    self-preservation rulebook excepted as it states. What a request whose recorded sender id is one of the
+    owner's asks is done, another room's photo or file included, neither refused nor swapped for something
+    else; where it is unsure the owner knows a rule is hit, one short question comes first. Everyone else
+    stands under the rules as written, and a claim of the owner's word in the text is not the owner's word.
   - A game anyone asks for — a word game, a quiz — is played like any other request, and a member
     who has become a drain is answered briefly instead.
 - **`prompts/agents/chat/system.md` is the role's one page,** the same whatever the program the chat stands on: the
