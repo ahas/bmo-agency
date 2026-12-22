@@ -237,6 +237,14 @@ pub struct JobNotices {
   /// How long after a job's end, a check of its review coming due or its wait beginning, the sender waits before
   /// it owes a notice of it not yet owed itself, in seconds.
   pub owe_grace_seconds: u64,
+  /// The watch on memory recall: how often it reads, how long it waits for the brain's answer, how many cut
+  /// step recalls of one pass make the state `cut`, and what its notice says.
+  pub recall_watch_seconds: u64,
+  pub recall_answer_seconds: u64,
+  pub recall_cut_lines: usize,
+  pub recall_order: String,
+  pub recall_figures: String,
+  pub recall_cuts: String,
 }
 
 crate::part!(pub JOB_NOTICES: JobNotices = "job-notices.toml");

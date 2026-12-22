@@ -4516,6 +4516,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A registration's state changed: added, removed, switched on or off, its card service held or open again, its engine aside or back (「A registration's and a node's change are told to its owner」) | the owning account's private room | instruction, from the minute pass, once for each change | `model-state:<registration>` |
 | A node's link lost or heard again, for a node an agent names as its home or a registration names an address on | the private room of the account the node is the machine of | instruction, from the minute pass, once for each change | `node-link:<node>` |
 | The machine's room short or returned (「A launch waits for room」) | the owner's private room | instruction, from the machine watch, once a shortage has lasted `held_long_seconds` and once at its return; the return rides with the next round | `machine-room-held`, `machine-room-returned` |
+| Memory recall fallen behind or well again (「A recall that falls behind is told to the owner」) | the owner's private room | instruction, from the recall watch, once a state has been read twice running; the return to `well` rides with the next round | `recall-state` |
 | A job's question asked, one that does not say its asker tells of it itself (`bmo job ask` does: it hands every question to the supervisor as `question-for-supervisor`, and wakes the supervisor again on one it did not take up; the job service's `docs/cli.md`) | the orderer | instruction, from the events; withdrawn once a settling reply comes | `question-awaits-answer:<question>`, `question-awaits-answer:#<question>` |
 | A job's question the supervisor holds whose wait passed once, so it settles it or puts it to the owner before its recommendation settles it (`job-question-due-supervisor`); a question open with the owner past its due time (`job-question-due`) | the orderer | instruction, from the events | `job-question-due-supervisor:<question>` or `job-question-due:<question>`, and `…:#<question>` |
 | A job's question settled on its recommendation because its due time passed with no answer (a settling `reply.created` whose `source` is `recommendation`) | the orderer | instruction, from the events | `job-question-settled:<question>`, `job-question-settled:#<question>` |
@@ -5023,5 +5024,21 @@ Launch adapters require an installed archive before opening included work. Refus
   those the session last asked by, or where the program holds no session token. Words are cut to 4,000 characters,
   a value shaped as a secret written as `[redacted]`.
 - **The step recall never stands in a send's way:** a brain or a tool host that does not answer within a few
-  seconds hands nothing. A supervisor's `loopRecallOn` switches it off (`docs/supervisors.md`, 「Its settings」):
+  seconds hands nothing. An ask cut by that bound or failed leaves a line of its time and cause in
+  `agency/recall-cuts` under the data root (「A recall that falls behind is told to the owner」), but where the
+  brain's tool says the run has no brain to ask. A supervisor's `loopRecallOn` switches it off (`docs/supervisors.md`, 「Its settings」):
   the brain's tool then answers an empty block without asking the brain.
+
+## A recall that falls behind is told to the owner
+
+- **Agency's recall watch reads two things every `recall_watch_seconds`:** `recall` of the brain's `GET /health`,
+  its account of the last quarter hour's recalls, and the lines `agency/recall-cuts` under the data root gathered
+  since the last read, which it moves aside, counts and removes. `policy/job-notices.toml` holds its numbers and
+  words.
+- **The state is the first of these that holds:** `unanswered`, the brain not answering in
+  `recall_answer_seconds` or answering a server error; the brain's own `late`, `unranked` or `words-only`; `cut`,
+  `recall_cut_lines` or more lines; else `well`.
+- **The owner is told a change once,** as `recall-state` in the private room, when a state has been read twice
+  running and is not the one last told. Before anything was told the state counts as `well`.
+- **Nothing is judged** of a brain whose health holds no `recall`, one that refuses agency the reading, or a
+  deployment with no brain.

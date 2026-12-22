@@ -258,6 +258,7 @@ bmo-app-transport = { workspace = true, features = ["serve"] }
 agency-checks = { path = ".", features = ["test-binaries"] }
 agency-server = { path = "crates/server" }
 bmo-agency-client = { path = "crates/client" }
+bmo-brain-client.workspace = true
 credential.workspace = true
 bmo-gate-client.workspace = true
 agent-host = { path = "crates/agent-host" }

@@ -687,6 +687,26 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
     .await
   });
 
+  let recalled = ground.clone();
+  let period = Duration::from_secs(policy::job_notices::JOB_NOTICES.recall_watch_seconds);
+
+  tokio::spawn(async move {
+    every("recall's watch", period, period, move || {
+      let ground = recalled.clone();
+
+      async move {
+        crate::watches::recall::watch(
+          &ground.db,
+          ground.peers.brain.as_ref(),
+          ground.vars(),
+          &ground.roots.data,
+        )
+        .await
+      }
+    })
+    .await
+  });
+
   tokio::spawn(crate::watches::pressure::relay(ground.clone()));
 }
 

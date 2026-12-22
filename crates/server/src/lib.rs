@@ -150,6 +150,7 @@ pub mod watches {
   pub mod machine;
   pub mod pressure;
   pub mod pull_requests;
+  pub mod recall;
 }
 pub mod wording;
 pub mod worker_english;

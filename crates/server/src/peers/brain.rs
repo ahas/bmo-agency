@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use bmo_brain_client::{
   Brain as BrainMember, BrainClient, BrainKind, BrainsQuery, ClientFailure, ConsolidationQuery,
-  Declaration, DeclaredMemory, HolderReach, MemoriesQuery, NewBrain, NewMemory, PersonaQuery,
+  Declaration, DeclaredMemory, HolderReach, MemoriesQuery, NewBrain, NewMemory, PersonaQuery, RecallHealth,
   SubjectsQuery,
 };
 use serde::Deserialize;
@@ -97,6 +97,10 @@ pub trait Brain: Send + Sync {
   fn discipline(&self) -> Asking<'_, String>;
   /// The persona the agent's brain renders of the layers named, comma-separated.
   fn persona<'a>(&'a self, agent: &'a str, layers: &'a str) -> Asking<'a, Rendered>;
+  /// How the brain's recalls of the last quarter hour went; none where no brain is deployed or it does not say.
+  fn recall_health(&self) -> Asking<'_, Option<RecallHealth>> {
+    Box::pin(async { Ok(None) })
+  }
   /// What the agent's brain holds to sleep on; none where the agent has no brain.
   fn pending<'a>(&'a self, _agent: &'a str) -> Asking<'a, Option<Pending>> {
     Box::pin(async { Ok(None) })
@@ -363,6 +367,14 @@ fn fault(why: ClientFailure) -> PeerFault {
 }
 
 impl Brain for PublishedBrain {
+  fn recall_health(&self) -> Asking<'_, Option<RecallHealth>> {
+    Box::pin(async move {
+      let health = keyed_call!(self.client, client => client.health()).await.map_err(fault)?;
+
+      Ok(health.recall)
+    })
+  }
+
   fn hold<'a>(
     &'a self,
     holder: &'a str,

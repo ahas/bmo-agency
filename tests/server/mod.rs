@@ -302,6 +302,7 @@ mod watches {
   mod machine;
   mod pressure;
   mod pull_requests;
+  mod recall;
 }
 mod wording;
 

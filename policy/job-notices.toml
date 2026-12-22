@@ -129,6 +129,15 @@ review_why_close = "its close send is owed"
 review_why_live = "its send on the live system is owed"
 review_why_check = "its orderer's check is owed"
 review_why_unsaid = "no send of it stands"
+# The watch on memory recall (docs/agent-control.md, 「A recall that falls behind is told to the owner」): `{now}` and
+# `{was}`, the states; `{figures}`, `recall_figures` of the brain's last quarter hour where it answered, then
+# `recall_cuts`, the step recalls cut since the last read. The state is `cut` from `recall_cut_lines` of them.
+recall_watch_seconds = 300
+recall_answer_seconds = 10
+recall_cut_lines = 5
+recall_order = "memory recall is {now} after {was}; {figures}"
+recall_figures = "last 15m: {recalls} recalls, {late} late, {unranked} unranked, {words_only} by words alone, longest {longest}ms"
+recall_cuts = "step recalls cut since the last read: {cuts}"
 # A job whose first send went out: `{item}`, `{agent}` and `{model}`, the road's model.
 started_order = "Job#{item} started: {agent} ({model})"
 # A job standing `starting` past `starting_seconds`, the default of agency's setting `startingSeconds`, told once:
