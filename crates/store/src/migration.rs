@@ -87,6 +87,7 @@ mod m20280117_000001_catalogue_registry;
 mod m20280118_000001_supervisor_live_on;
 mod m20280119_000001_session_answered_at;
 mod m20280120_000001_supervisor_memory_shares;
+mod m20280120_000001_supervisor_live_speech;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -288,6 +289,7 @@ pub const SUPERVISOR_LIVE_ON: &str = m20280118_000001_supervisor_live_on::NAME;
 pub const SESSION_ANSWERED_AT: &str = m20280119_000001_session_answered_at::NAME;
 /// The migration that keeps the pairs of supervisors that share their memories.
 pub const SUPERVISOR_MEMORY_SHARES: &str = m20280120_000001_supervisor_memory_shares::NAME;
+pub const SUPERVISOR_LIVE_SPEECH: &str = m20280120_000001_supervisor_live_speech::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -594,6 +596,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280118_000001_supervisor_live_on::Migration),
       Box::new(m20280119_000001_session_answered_at::Migration),
       Box::new(m20280120_000001_supervisor_memory_shares::Migration),
+      Box::new(m20280120_000001_supervisor_live_speech::Migration),
     ]
   }
 

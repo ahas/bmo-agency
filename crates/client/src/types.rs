@@ -2858,11 +2858,13 @@ pub struct SupervisorSettings {
   pub serving: Option<String>,
   pub model_use: Option<Value>,
   /// `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`, `liveModel`,
-  /// `liveRecentOn`,
+  /// `liveRecentOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
   /// `generation`, `updatedAt` and `updatedBy`.
   pub settings: Value,
   /// Every generation setting with its bounds.
   pub generation_settings: Vec<Value>,
+  /// The bounds and default of `liveSilenceMs` and `livePatienceMs`, each `min`, `max` and `default`.
+  pub live_waits: Value,
   pub thinking: Option<bool>,
   pub persona_file: String,
   pub base_prompt: Option<String>,
@@ -5170,6 +5172,18 @@ pub struct SupervisorSettingsChange {
   /// Whether its room's recent messages go with a turn of the live talk.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub live_recent_on: Option<bool>,
+  /// The speech-service registration its live talk hears with, or null for the default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_hearing: Option<Value>,
+  /// The speech-service registration its live talk speaks with, or null for the default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_voice: Option<Value>,
+  /// The silence after a line judged finished before it is sent, in milliseconds, or null for the default.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_silence_ms: Option<Value>,
+  /// The same after a line judged unfinished.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_patience_ms: Option<Value>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub registration: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5411,6 +5425,16 @@ pub struct Supervisor {
   /// the registration or member that answers its live talk first, none where the supervisor answers alone
   #[serde(default)]
   pub live_model: Option<String>,
+  /// the speech-service registration its live talk hears with, none for the default
+  #[serde(default)]
+  pub live_hearing: Option<i64>,
+  /// the speech-service registration its live talk speaks with, none for the default
+  #[serde(default)]
+  pub live_voice: Option<i64>,
+  /// the silence after a line judged finished before it is sent, in milliseconds, the default filled in
+  pub live_silence_ms: i64,
+  /// the same after a line judged unfinished
+  pub live_patience_ms: i64,
   pub sampling: Option<Value>,
   /// Whether the deployment seeds it: its removal is refused 409 `seeded`.
   #[serde(default)]

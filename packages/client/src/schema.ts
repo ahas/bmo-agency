@@ -8131,6 +8131,28 @@ export interface components {
              * @default null
              */
             liveModel: string | null;
+            /**
+             * Format: int64
+             * @description the speech-service registration its live talk hears with, none for the default
+             * @default null
+             */
+            liveHearing: number | null;
+            /**
+             * Format: int64
+             * @description the speech-service registration its live talk speaks with, none for the default
+             * @default null
+             */
+            liveVoice: number | null;
+            /**
+             * Format: int64
+             * @description the silence after a line judged finished before it is sent, in milliseconds, the default filled in
+             */
+            liveSilenceMs: number;
+            /**
+             * Format: int64
+             * @description the same after a line judged unfinished
+             */
+            livePatienceMs: number;
             sampling: unknown;
             /**
              * @description Whether the deployment seeds it: its removal is refused 409 `seeded`.
@@ -8469,12 +8491,14 @@ export interface components {
             modelUse: unknown;
             /**
              * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`, `liveModel`,
-             *     `liveRecentOn`,
+             *     `liveRecentOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
              *     `generation`, `updatedAt` and `updatedBy`.
              */
             settings: unknown;
             /** @description Every generation setting with its bounds. */
             generationSettings: unknown[];
+            /** @description The bounds and default of `liveSilenceMs` and `livePatienceMs`, each `min`, `max` and `default`. */
+            liveWaits: unknown;
             thinking: boolean | null;
             personaFile: string;
             basePrompt: string | null;
@@ -8504,6 +8528,14 @@ export interface components {
             liveModel?: unknown;
             /** @description Whether its room's recent messages go with a turn of the live talk. */
             liveRecentOn?: boolean | null;
+            /** @description The speech-service registration its live talk hears with, or null for the default. */
+            liveHearing?: unknown;
+            /** @description The speech-service registration its live talk speaks with, or null for the default. */
+            liveVoice?: unknown;
+            /** @description The silence after a line judged finished before it is sent, in milliseconds, or null for the default. */
+            liveSilenceMs?: unknown;
+            /** @description The same after a line judged unfinished. */
+            livePatienceMs?: unknown;
             registration?: string | null;
             generation?: unknown;
             thinking?: boolean | null;

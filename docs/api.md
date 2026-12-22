@@ -479,7 +479,7 @@ performs.
   where it stands on the registry's provider, or null, and `registrations`, every offered registration, each
   `name` and `label`; `members`, the gateway members its live talk may name beside them, shaped the same; `entries`, the model files behind that registration, `serving`, the one its engine
   serves now, and `modelUse`, the engine's latest use; `settings` — `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed` (a
-  list of capabilities, or null for everything), `persona`, `liveOn`, `liveModel`, `liveRecentOn`, `generation`, `updatedAt` and `updatedBy`; `generationSettings`, every generation setting with its bounds, as a
+  list of capabilities, or null for everything), `persona`, `liveOn`, `liveModel`, `liveRecentOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs` (each as stored, null for the default), `generation`, `updatedAt` and `updatedBy`; `liveWaits`, the `min`, `max` and `default` of `liveSilenceMs` and `livePatienceMs`; `generationSettings`, every generation setting with its bounds, as a
   repository's `samplingSettings` are answered (「repositories」), `max_tokens` held under the registration's
   window where it holds one of its own; `thinking`, on, off or null for the provider's own; `personaFile`, the persona its prompt folder's
   file holds; `basePrompt` and `basePrompts`; `system`, the system prompt its next send carries —
@@ -499,7 +499,9 @@ performs.
 - **`PATCH /supervisors/{supervisorName}/settings`** takes `referenceOn`, `brainOn`, `loopRecallOn`, switches, `toolsAllowed`,
   a list of capabilities the supervisor could hold or null for everything (`docs/supervisors.md`, 「Its
   settings」), `persona`, `liveOn`, a switch, `liveModel`, an offered registration, one of `members` or null, `liveRecentOn`,
-  a switch,
+  a switch, `liveHearing` and `liveVoice`, each a speech-service registration's number or null,
+  `liveSilenceMs` and `livePatienceMs`, each whole milliseconds within `liveWaits` or null, the second never
+  shorter than the first,
   `generation`, an object
   of settings by name, a null letting one go back to the engine's default, `registration`, an offered
   registration its road is moved to on the registry's provider, or null, which leaves the road as it stands,

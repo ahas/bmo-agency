@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::model_catalogue::NumberBounds;
 
@@ -36,9 +36,22 @@ pub struct SupervisorRules {
   pub live_stall_ms: u64,
   /// The most tokens a live answer holds.
   pub live_answer_tokens: u64,
+  /// The wait after a line judged finished.
+  pub live_silence_ms: LiveWait,
+  /// The wait after a line judged unfinished.
+  pub live_patience_ms: LiveWait,
   /// By provider, the other member roads whose models answer its live talk: a provider whose own road the gateway
   /// serves no model of.
   pub live_member_roads: BTreeMap<String, Vec<String>>,
+}
+
+/// The bounds of one of a live talk's waits and what it is where the settings hold none, in milliseconds.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LiveWait {
+  pub min: i64,
+  pub max: i64,
+  pub default: i64,
 }
 
 crate::part!(pub SUPERVISORS: SupervisorRules = "supervisors.toml");

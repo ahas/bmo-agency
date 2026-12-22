@@ -171,10 +171,15 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   of its sends, on where its settings never held it. Off, a record issued for a run that works for that brain, the
   one `BMO_BRAIN_AGENT` names or else the send's agent, names `BMO_BRAIN_LOOP_RECALL` as `off`, and the brain's
   tool answers a step recall empty.
-- **The live talk** (「The live talk」) is set by `liveOn`, `liveModel` and `liveRecentOn`. `liveOn` says whether
-  it is on, off by default; `liveModel` names what answers a turn first, and none has the supervisor answer
-  alone. A save of any of them starts no session afresh, and `GET /supervisors` states `liveOn` and `liveModel`
-  on each supervisor.
+- **The live talk** (「The live talk」) is set by `liveOn`, `liveModel`, `liveRecentOn`, `liveHearing`,
+  `liveVoice`, `liveSilenceMs` and `livePatienceMs`. `liveOn` says whether it is on, off by default; `liveModel`
+  names what answers a turn first, and none has the supervisor answer alone. `liveHearing` and `liveVoice` are
+  the numbers of speech-service registrations, which the voice service keeps and judges the use of at each call;
+  none is the default hearing and the supervisor's own voice. `liveSilenceMs` and `livePatienceMs` are the
+  silence after which a line judged finished or unfinished is sent, within the bounds of
+  `policy/supervisors.toml`, the second never shorter than the first. A save of any of them starts no session
+  afresh, and `GET /supervisors` states `liveOn`, `liveModel`, `liveHearing`, `liveVoice` and the two waits, their
+  defaults filled in, on each supervisor.
 - **The tool limit** narrows what the supervisor's sessions hold, in the shape a role's session's
   `toolsAllowed` has (`docs/api.md`, 「sessions」): a list of capabilities, or none for everything, as every
   supervisor holds by default. A list is the whole of what its sessions keep, on its own sends, and it

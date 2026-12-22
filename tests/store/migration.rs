@@ -18,8 +18,8 @@ use store::migration::{
   POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REGISTERED_MODEL_RERANKER,
   REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE,
   RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SESSION_ANSWERED_AT, SUBAGENT_MODEL, SUBJECT_SETTINGS,
-  SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_ON, SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL,
-  SUPERVISOR_MEMORY_SHARES, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE,
+  SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_ON, SUPERVISOR_LIVE_SPEECH, SUPERVISOR_LIVE_TALK,
+  SUPERVISOR_LOOP_RECALL, SUPERVISOR_MEMORY_SHARES, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE,
   SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_GONE,
   TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
 };
@@ -130,6 +130,8 @@ const SUPERVISOR_LIVE_ON_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_on.sql");
 const SUPERVISOR_MEMORY_SHARES_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_memory_shares.sql");
+const SUPERVISOR_LIVE_SPEECH_SQL: &str =
+  include_str!("../../crates/store/src/migration/supervisor_live_speech.sql");
 const SESSION_ANSWERED_AT_SQL: &str =
   include_str!("../../crates/store/src/migration/session_answered_at.sql");
 const REGISTERED_MODEL_RERANKER_SQL: &str =
@@ -231,7 +233,7 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
   );
   let settings = columns("supervisor_settings").await;
   assert_eq!(
-    settings[settings.len() - 7..],
+    settings[settings.len() - 11..],
     [
       "saved_settings",
       "brain_on",
@@ -239,7 +241,11 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
       "loop_recall_on",
       "live_model",
       "live_recent_on",
-      "live_on"
+      "live_on",
+      "live_hearing",
+      "live_voice",
+      "live_silence_ms",
+      "live_patience_ms"
     ]
   );
   let room_sessions = columns("room_sessions").await;
@@ -433,6 +439,7 @@ fn every_run() -> Vec<String> {
       SUPERVISOR_LIVE_ON.to_owned(),
       SESSION_ANSWERED_AT.to_owned(),
       SUPERVISOR_MEMORY_SHARES.to_owned(),
+      SUPERVISOR_LIVE_SPEECH.to_owned(),
     ])
     .collect()
 }
@@ -602,6 +609,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(SUPERVISOR_LIVE_ON_SQL).await.unwrap();
   laid.db().execute_unprepared(SESSION_ANSWERED_AT_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_MEMORY_SHARES_SQL).await.unwrap();
+  laid.db().execute_unprepared(SUPERVISOR_LIVE_SPEECH_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

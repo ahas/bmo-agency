@@ -260,6 +260,36 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   assert_eq!(untagged["nameTag"], Value::Null, "{untagged}");
   assert_eq!(untagged["liveOn"], false, "the live talk is off until it is switched on: {untagged}");
   assert_eq!(untagged["liveModel"], Value::Null, "{untagged}");
+  assert_eq!(
+    (&untagged["liveHearing"], &untagged["liveVoice"]),
+    (&Value::Null, &Value::Null),
+    "{untagged}"
+  );
+  assert_eq!(
+    (&untagged["liveSilenceMs"], &untagged["livePatienceMs"]),
+    (&json!(300), &json!(2000)),
+    "{untagged}"
+  );
+
+  let (status, page) = send(
+    reqwest::Method::PATCH,
+    port,
+    token,
+    "/supervisors/chat-agent/settings",
+    json!({ "liveVoice": 7 }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{page}");
+  assert_eq!(page["settings"]["liveVoice"], 7, "{page}");
+  assert_eq!(page["settings"]["livePatienceMs"], Value::Null, "{page}");
+  assert_eq!(
+    page["liveWaits"],
+    json!({
+      "liveSilenceMs": { "min": 300, "max": 3000, "default": 300 },
+      "livePatienceMs": { "min": 600, "max": 10000, "default": 2000 },
+    })
+  );
 
   // Its accounts on chat services: stood, listed, changed, refused out of shape and removed.
   let (status, stood) = send(
