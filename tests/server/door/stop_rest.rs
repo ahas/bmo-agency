@@ -53,6 +53,11 @@ impl Program {
 
     Self { child, pid }
   }
+
+  // An ended program collected, so it no longer reads as standing.
+  pub(super) fn reap(&mut self) {
+    let _ = self.child.try_wait();
+  }
 }
 
 impl Drop for Program {

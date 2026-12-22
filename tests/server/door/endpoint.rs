@@ -84,6 +84,13 @@ fn append(path: &Path, lines: &[Value]) {
   }
 }
 
+// One record of the program's status line on its session, which the door reads it is drawn and done by.
+fn draw(place: &Place, session: &str) {
+  let record = json!({ "at": agency_server::now_ms(), "payload": { "session_id": session } });
+
+  append(&place.0.join("status.jsonl"), &[record]);
+}
+
 impl Stage {
   fn config(&self) -> PathBuf {
     self.home.path().join("road-home")
@@ -96,12 +103,14 @@ impl Stage {
     let place = Place::named(&self.ground.roots.data, AGENT);
 
     tokio::spawn(async move {
-      let mut programs = Vec::new();
+      let mut programs: Vec<Program> = Vec::new();
       let mut stood = None;
       let mut session = String::new();
       let mut taken = 0;
 
       loop {
+        programs.iter_mut().for_each(Program::reap);
+
         if let Some(program) = place.program()
           && stood.as_ref() != Some(&program.identity)
           && let Some(pane) = herdr.panes().first().map(|pane| pane.id.clone())
@@ -120,11 +129,7 @@ impl Stage {
           )
           .unwrap();
           // The program draws itself once up, which runs its status line.
-          std::fs::write(
-            place.0.join("status.jsonl"),
-            format!("{}\n", json!({ "at": agency_server::now_ms() })),
-          )
-          .unwrap();
+          draw(&place, &session);
           herdr.agent_status(&pane, "idle");
           programs.push(child);
           stood = Some(program.identity);
@@ -146,6 +151,9 @@ impl Stage {
             ],
           );
           herdr.agent_status(pane, "idle");
+          // Its status line runs again a moment after the send ends.
+          tokio::time::sleep(Duration::from_millis(200)).await;
+          draw(&place, &session);
           taken += 1;
         }
 
