@@ -57,6 +57,8 @@ pub struct SupervisorSend<'a> {
   /// The key of the place the program stands in: the supervisor's name for its main program, a room's own key
   /// for a room that keeps a program of its own (docs/supervisors.md, 「A room with a program of its own」).
   pub place: &'a str,
+  /// The id the send's session goes by across the boundary.
+  pub session: &'a str,
   pub chat_id: i64,
   pub provider: &'a str,
   pub model: &'a str,
@@ -359,6 +361,7 @@ pub async fn compose(
   let variables = [
     ("BMO_RUN_CHAT", send.chat_id.to_string()),
     ("BMO_RUN_AGENT", send.agent.to_owned()),
+    ("BMO_RUN_SESSION", send.session.to_owned()),
     (
       "BMO_RUN_MESSAGES",
       send.answers.iter().map(i64::to_string).collect::<Vec<_>>().join(","),

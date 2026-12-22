@@ -4,11 +4,15 @@ use std::path::Path;
 use agency_server::Refusal;
 use agency_server::Service;
 use agency_server::config::Config;
+use agency_server::herdr_backend::id_of;
 use agency_server::lines::Trees;
 use agency_server::lines::chat::*;
 use agency_server::lines::claude::Session;
 use agency_server::places::Ground;
 use agency_server::supervisor_limits::Limits;
+use agency_server::supervisor_run::own_rooms::Lane;
+use agent_host::place::ResidentCommand;
+use agent_session::Scope;
 use harness_providers::Machine;
 use policy::chat_line::CHAT_LINE;
 use policy::job_notices::JOB_NOTICES;
@@ -175,6 +179,7 @@ async fn launched(scratch: &Scratch, home: &Path, socket: &Path) -> ChatRun {
   let launch = ChatLaunch {
     agent: "chat-agent",
     place: "chat-agent",
+    session: "chat-agent",
     chat_id: -5,
     room: RoomContext {
       chat_id: -5,
@@ -620,6 +625,7 @@ async fn a_chat_with_no_folder_of_its_own_works_in_the_deploy_link() {
   let launch = ChatLaunch {
     agent: "chat-agent",
     place: "chat-agent",
+    session: "chat-agent",
     chat_id: -5,
     room: RoomContext {
       chat_id: -5,
@@ -1107,6 +1113,7 @@ fn chat_launch(cwd: &str) -> ChatLaunch<'_> {
   ChatLaunch {
     agent: "chat-agent",
     place: "chat-agent",
+    session: "chat-agent",
     chat_id: -5,
     room: RoomContext {
       chat_id: -5,
@@ -1228,6 +1235,7 @@ async fn launched_supervisor(scratch: &Scratch, home: &Path) -> Launched {
     &agency_server::lines::pieces::SupervisorSend {
       agent: "chat-agent",
       place: "chat-agent",
+      session: "chat-agent",
       chat_id: -5,
       provider: "deepseek",
       model: "deepseek-flash",
@@ -1656,6 +1664,17 @@ async fn pieces_words(scratch: &Scratch, home: &Path) -> Vec<String> {
 }
 
 async fn pieces_words_on(scratch: &Scratch, machine: &Machine, provider: &str, model: &str) -> Vec<String> {
+  pieces_command(scratch, machine, provider, model, "chat-agent").await.args
+}
+
+// The command `chat-agent`'s pieces-shaped send in its room stands its program on, in the session named.
+async fn pieces_command(
+  scratch: &Scratch,
+  machine: &Machine,
+  provider: &str,
+  model: &str,
+  session: &str,
+) -> ResidentCommand {
   let variables: HashMap<String, String> = HashMap::new();
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
@@ -1668,6 +1687,7 @@ async fn pieces_words_on(scratch: &Scratch, machine: &Machine, provider: &str, m
     &agency_server::lines::pieces::SupervisorSend {
       agent: "chat-agent",
       place: "chat-agent",
+      session,
       chat_id: -5,
       provider,
       model,
@@ -1685,7 +1705,56 @@ async fn pieces_words_on(scratch: &Scratch, machine: &Machine, provider: &str, m
   .await
   .unwrap()
   .command
-  .args
+}
+
+// The tools a supervisor calls read who called and from where under these names, so each road a send is composed
+// on hands them: the sender, its room, the road answering it and the id of its session.
+#[tokio::test]
+async fn a_supervisor_send_hands_its_program_who_sends_from_which_room_and_session() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  chat_agent(&scratch, "agent").await;
+
+  let machine = launch_machine(home.path());
+  let variables: HashMap<String, String> = HashMap::new();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let ground = Ground::new(&service, &machine, None);
+  let cwd = home.path().to_string_lossy().into_owned();
+  let sessions = [
+    (Lane::Main("chat-agent").session(), "chat-agent"),
+    (
+      Lane::Own {
+        agent: "chat-agent",
+        chat_id: -5,
+      }
+      .session(),
+      "chat-agent@own--5",
+    ),
+    (id_of("chat-agent", &Scope::Room("-5".to_owned())).unwrap().0, "chat-agent@-5"),
+  ];
+
+  for (session, named) in &sessions {
+    let launch = ChatLaunch {
+      session,
+      via: Some("console"),
+      ..chat_launch(&cwd)
+    };
+    let run = chat_run(&ground, &machine, &launch, "hello", false).await.unwrap();
+
+    assert_eq!(run.env["BMO_RUN_AGENT"], "chat-agent");
+    assert_eq!(run.env["BMO_RUN_CHAT"], "-5");
+    assert_eq!(run.env["BMO_RUN_VIA"], "console");
+    assert_eq!(run.env["BMO_RUN_SESSION"], *named);
+
+    let env = pieces_command(&scratch, &machine, "claude-code", "claude-model", session).await.env;
+    let handed = |name: &str| env.get(name).cloned();
+
+    assert_eq!(handed("BMO_RUN_AGENT").as_deref(), Some("chat-agent"));
+    assert_eq!(handed("BMO_RUN_CHAT").as_deref(), Some("-5"));
+    assert_eq!(handed("BMO_RUN_SESSION").as_deref(), Some(*named));
+  }
 }
 
 // A pieces-shaped send goes out at the effort its road names, and a road that names none hands the program no

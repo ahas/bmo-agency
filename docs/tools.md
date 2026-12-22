@@ -86,7 +86,8 @@ here.
 - **The send a request is made in** is read afresh from the record: the run the agent's place names
   in its `run.json` — none for a person's send — or else the run's own variables. Its variables are
   `BMO_RUN_AGENT`, the agent the send is; `BMO_RUN_BEGAN`, when it took its words, in epoch
-  milliseconds; `BMO_RUN_CHAT`, the room it answers; and `BMO_RUN_VIA`, the road it answers on.
+  milliseconds; `BMO_RUN_CHAT`, the room it answers; `BMO_RUN_SESSION`, the id of its session, on a supervisor's send; and
+  `BMO_RUN_VIA`, the road it answers on.
 - **A resident program's record names a variables file,** its place's `session-variables.json`, which the tool host
   reads afresh at each call into the tool process's environment: the key of the program's session,
   `BMO_SESSION_KEY` (`docs/agent-control.md`, 「The step recall」). A run's record names none.

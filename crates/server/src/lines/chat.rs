@@ -82,6 +82,8 @@ pub struct ChatLaunch<'a> {
   /// The key of the place the program stands in: the agent's name for its main program, a room's own key for a
   /// room that keeps a program of its own (docs/supervisors.md, 「A room with a program of its own」).
   pub place: &'a str,
+  /// The id the send's session goes by across the boundary.
+  pub session: &'a str,
   pub chat_id: i64,
   pub room: RoomContext,
   pub via: Option<&'a str>,
@@ -846,6 +848,7 @@ pub async fn chat_run(
   if !launch.ping {
     env.insert("BMO_RUN_CHAT".to_owned(), launch.chat_id.to_string());
     env.insert("BMO_RUN_AGENT".to_owned(), agent.to_owned());
+    env.insert("BMO_RUN_SESSION".to_owned(), launch.session.to_owned());
 
     if let Some(via) = launch.via {
       env.insert("BMO_RUN_VIA".to_owned(), via.to_owned());

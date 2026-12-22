@@ -245,12 +245,18 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
       supervisor.name.clone()
     }
   };
+  let session = if place == supervisor.name {
+    format!("{}@{chat_id}", supervisor.name)
+  } else {
+    super::own_rooms::session_id(&supervisor.name, &chat_id.to_string())
+  };
   let composed = compose(
     ground,
     &machine,
     &SupervisorSend {
       agent: &supervisor.name,
       place: &place,
+      session: &session,
       chat_id,
       provider: due.provider.name(),
       model: &model,

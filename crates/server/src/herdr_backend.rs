@@ -2540,6 +2540,7 @@ impl HerdrSessions {
     // a program of its own」).
     let place = crate::supervisor_run::own_rooms::moved_to(ground, agent, chat_id, own).await;
     let scope = if own { Scope::OwnRoom(chat_id.to_string()) } else { Scope::Room(chat_id.to_string()) };
+    let session_id = id_of(agent, &scope).expect("a room's scope names a session").0;
 
     let hold = &self.places.kept.reset;
     let keeping = hold.keeping().await;
@@ -2673,6 +2674,7 @@ impl HerdrSessions {
       .room_run(
         &mut log,
         &place,
+        &session_id,
         &pinned.speaker,
         provider,
         &model,
@@ -2713,6 +2715,7 @@ impl HerdrSessions {
         .room_run(
           &mut log,
           &place,
+          &session_id,
           &pinned.speaker,
           provider,
           &model,
@@ -2830,6 +2833,7 @@ impl HerdrSessions {
     &self,
     log: &mut RunLog,
     place: &str,
+    session_id: &str,
     speaker: &Speaker,
     provider: &'static dyn harness_providers::Provider,
     model: &str,
@@ -2877,6 +2881,7 @@ impl HerdrSessions {
         &SupervisorSend {
           agent: &speaker.name,
           place,
+          session: session_id,
           chat_id: session.chat_id,
           provider: provider.name(),
           model,
@@ -3058,10 +3063,11 @@ impl HerdrSessions {
     // The send goes out on the supervisor's one road: on a provider other than Claude Code its program carries
     // the send, and Claude Code's session stays as it stands; on Claude Code its own session carries it. The run
     // is the chat line's (docs/cache-fallback.md, 「A supervisor's send on a road other than Claude Code」).
+    let session = lane.session();
     let line_run = match crate::lines::chat::chat_run(
       ground,
       &ground.machine(),
-      &launch_on(agent, &place, room, context, road_resume, handoff_model, None),
+      &launch_on(agent, &place, &session, room, context, road_resume, handoff_model, None),
       prompt,
       false,
     )
@@ -3266,6 +3272,7 @@ impl HerdrSessions {
     let launch = launch_on(
       agent,
       agent,
+      &send.session.0,
       &room,
       &send.context,
       held.clone(),
@@ -3291,6 +3298,7 @@ impl HerdrSessions {
       let fresh = launch_on(
         agent,
         agent,
+        &send.session.0,
         &room,
         &send.context,
         None,
@@ -3590,7 +3598,8 @@ impl HerdrSessions {
     shown: OutputWatch<'_>,
   ) -> Result<Reply, NoAnswer> {
     let place = lane.place();
-    let launch = launch_on(lane.agent(), &place, room, context, resume, model, None);
+    let session = lane.session();
+    let launch = launch_on(lane.agent(), &place, &session, room, context, resume, model, None);
     self
       .agent_run_launched(log, &place, &launch, prompt, &context.answers, began, shown)
       .await
@@ -5295,9 +5304,11 @@ async fn stop_asked(ground: &Ground, run: &str) {
 
 // A send as a launch that names the model and folder where the caller chose them rather than the agent's
 // own.
+#[allow(clippy::too_many_arguments)]
 fn launch_on<'a>(
   agent: &'a str,
   place: &'a str,
+  session: &'a str,
   room: &RoomBlock,
   context: &'a SendContext,
   resume: Option<String>,
@@ -5307,6 +5318,7 @@ fn launch_on<'a>(
   ChatLaunch {
     agent,
     place,
+    session,
     chat_id: room.chat_id,
     room: RoomContext {
       chat_id: room.chat_id,
