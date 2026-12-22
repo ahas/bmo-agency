@@ -48,7 +48,6 @@ pub mod supervisor_run {
 pub mod config;
 pub mod control;
 pub mod conversational;
-pub mod data_move;
 pub mod deployed;
 pub mod door;
 pub mod drain;

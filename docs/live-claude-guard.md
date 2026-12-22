@@ -391,8 +391,7 @@ This is what the hook does on every line, whether or not it judges as the job gu
   written by it, so Claude being off does not refuse it and nothing is recorded as a Claude run.
 - **Agency's server's resident door asks the same marks.** In a test it reaches only a stand-in herdr under
   the test's home or the temporary directory; in a process carrying both of a job's marks it refuses,
-  since the opening a job makes is read by the bun guard alone, except a run its procedure requires
-  that the verb declared first (「A run the procedure requires declares itself」); and Claude Code switched off
+  since the opening a job makes is read by the bun guard alone; and Claude Code switched off
   closes its sends on a Claude Code program as the bun guard does.
   - **It reads the marks off the ground the send stands on.** Both of a job's marks and the test mark are
     read from the environment of the ground's machine, never from the process beside it. A service or a
@@ -404,12 +403,6 @@ This is what the hook does on every line, whether or not it judges as the job gu
   through the guard fails that test.
 - **Tests:** a process carrying the test mark follows the test rules instead of this one
   (the operations repository's `test-suite.md`).
-
-### A run the procedure requires declares itself
-
-- A verb whose run the procedure requires declares the purpose of its run to the guard in agency's server
-  code before it opens anything, and the guard opens for the process that declared it.
-- A test holds the list of files allowed to declare. Any other file that declares fails the test.
 
 ## A job opens it by saying what for
 

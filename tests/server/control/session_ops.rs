@@ -12,14 +12,14 @@ use std::sync::Arc;
 use agency_server::apart_sessions::{Answered, SessionKey, keep, kept};
 use agency_server::control::session_ops::{
   WorkAsk, answer_read, carried, context_read, ended_within, interrupted, scope_asked, scope_read,
-  scope_value, state_value, work_asked, work_of,
+  work_asked, work_of,
 };
 use agency_server::control::{Front, router};
 use agency_server::places::Places;
 use agent_session::{
-  AccountFailure, Answer, Apart, Asks, Context, Conversation, Failure, GateAsk, JobMark, Mapping, Outcome,
-  Question, Reply, Resume, RoadParts, RoomBlock, RunEnding, Scope, SendContext, SendEnd, SessionId, Span,
-  Spend, State, WentOut, WorkParts,
+  AccountFailure, Answer, Apart, Asks, Conversation, Failure, GateAsk, JobMark, Mapping, Outcome, Question,
+  Reply, Resume, RoadParts, RoomBlock, RunEnding, Scope, SendContext, SendEnd, SessionId, Span, Spend,
+  WentOut, WorkParts,
 };
 use axum::Json;
 use serde_json::{Value, json};
@@ -324,11 +324,6 @@ fn a_thrown_away_scope_reads_its_provider_model_and_folder_and_answers_as_it_rea
 
   assert_eq!(scope, apart);
   assert_eq!(
-    scope_value(&apart),
-    json!({ "kind": "role", "provider": "claude-code", "model": "sonnet", "cwd": "/places/p/01",
-      "todo": 1816, "role": "scout" })
-  );
-  assert_eq!(
     scope_read(&json!({ "scope": { "kind": "role", "provider": "claude-code", "model": "sonnet",
       "cwd": "/tmp/run", "todo": null } }))
     .unwrap(),
@@ -364,7 +359,7 @@ fn a_thrown_away_scope_reads_its_provider_model_and_folder_and_answers_as_it_rea
 }
 
 #[test]
-fn a_conversations_scope_reads_its_provider_and_model_and_answers_as_it_read() {
+fn a_conversations_scope_reads_its_provider_and_model() {
   let conversation = Conversation {
     provider: "openrouter".into(),
     model: "deepseek/deepseek-chat".into(),
@@ -377,11 +372,6 @@ fn a_conversations_scope_reads_its_provider_and_model_and_answers_as_it_read() {
   .unwrap();
 
   assert_eq!(scope, Scope::Conversation(conversation.clone()));
-  assert_eq!(
-    scope_value(&scope),
-    json!({ "kind": "conversation", "provider": "openrouter",
-      "model": "deepseek/deepseek-chat", "cwd": "/places/c/01" })
-  );
   assert_eq!(
     scope_read(&json!({ "scope": { "kind": "conversation", "provider": "codex", "model": "gpt-5" } }))
       .unwrap(),
@@ -426,56 +416,7 @@ fn a_questions_answer_reads_as_allow_leave_or_a_refusal_with_its_words() {
 }
 
 #[test]
-fn a_sessions_state_names_its_send_its_question_and_what_it_would_continue() {
-  let mut state = State::standing(
-    SessionId("worker-a@worker".into()),
-    "claude-code".into(),
-    "opus".into(),
-    "/places/worker-a".into(),
-    3,
-    Some(Context {
-      carried: 40_000,
-      window: 200_000,
-    }),
-  );
-
-  assert_eq!(
-    state_value(&state),
-    json!({
-      "session": "worker-a@worker", "provider": "claude-code", "model": "opus", "place": "/places/worker-a",
-      "generation": 3, "context": { "carried": 40_000, "window": 200_000 },
-      "run": null, "went_out": null, "question": null, "continues": null,
-    })
-  );
-
-  state.run = Some("job-41".into());
-  state.went_out = Some(WentOut {
-    provider: "claude-code".into(),
-    model: "opus-5".into(),
-    effort: Some("high".into()),
-    tier: None,
-  });
-  state.question = Some(Question {
-    id: "q-1".into(),
-    asks: Asks::Permission {
-      text: "rm -f $S/*.md".into(),
-      amendable: true,
-    },
-  });
-  state.continues = Some("harness-1".into());
-
-  let value = state_value(&state);
-
-  assert_eq!(value["run"], "job-41");
-  assert_eq!(
-    value["went_out"],
-    json!({ "provider": "claude-code", "model": "opus-5", "effort": "high", "tier": null })
-  );
-  assert_eq!(
-    value["question"],
-    json!({ "id": "q-1", "kind": "permission", "text": "rm -f $S/*.md", "amendable": true })
-  );
-  assert_eq!(value["continues"], "harness-1");
+fn a_question_names_its_kind_beside_what_it_asks() {
   assert_eq!(
     json!(Question {
       id: "q-2".into(),

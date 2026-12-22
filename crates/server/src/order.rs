@@ -580,14 +580,6 @@ async fn logins_quota(
 /// change, a rest and a road's fact.
 pub const QUOTA_MOVES: [&str; 4] = ["usage.changed", "account.changed", "rest.changed", "road.changed"];
 
-/// A watch on the events after which a run waiting for quota asks its order again: a wait for quota ends on one
-/// of them, never on a clock (docs/provider-order.md, 「Whether a road can answer」).
-pub fn quota_watch(ground: &Ground) -> crate::events::WireSubscription {
-  ground
-    .events
-    .subscribe_wire(Some(QUOTA_MOVES.iter().map(|kind| (*kind).to_owned()).collect()))
-}
-
 /// The entry a role's order names for a provider, read afresh: what a run of the role goes out on there.
 pub async fn role_entry<C: sea_orm::ConnectionTrait>(
   db: &C,

@@ -1,36 +1,21 @@
-//! dsh's headless run of the worker's line on OpenRouter (docs/cache-fallback.md, 「The OpenRouter
-//! substitute is the dsh road」): the run one task long, at the version the deployment pins dsh at, its
-//! composition written as an overlay of the pinned profile's rows — the worker's rules after dsh's own
-//! opening line, every tool row on but the web, the sandbox open, the gateway as dsh's one route with the
-//! run's thinking, and the deployment's MCP servers — and its task as words read from a file of their own;
-//! what it answered, and what it said about failing. The keepalive's ping on a worker's OpenRouter run goes
-//! out on it.
+//! What a standing dsh session is composed with (docs/cache-fallback.md, 「The OpenRouter substitute is the
+//! dsh road」): an overlay of the pinned profile's rows — the worker's rules or a run's role after dsh's own
+//! opening line, the web replaced by the deployment's MCP servers, and the provider as dsh's one route with the
+//! model and its thinking — and what dsh's error stream says of a server that did not open.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 use policy::providers::Dsh;
-use policy::providers::openrouter::OPENROUTER;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use super::fault;
-use super::openrouter::{LOCAL_URL, PROVIDER};
+use super::openrouter::LOCAL_URL;
 use super::ordered::Ordered;
-use super::stand_in::StandInRun;
 use super::worker::LINE;
 use crate::Refusal;
-use crate::door::record::Reply;
-use crate::host_run::Command;
-
-// The version the deployment runs dsh at. A harness is its whole composition — the rows its profile mounts,
-// the ids they are addressed by — and the overlay below addresses rows by id, so the version moves only
-// with a reading of what moved with it.
-const VERSION: &str = "0.2.1-rc.2";
-
-// The profile that runs one task and prints the answer.
-const PROFILE: &str = "headless";
 
 // The persona prefix the profiles of the pinned version open their system prompt with, written again beside a
 // run's persona suffix so the profile's own opening stands whatever the overlay's row replaces; `{{model}}` is
@@ -61,19 +46,6 @@ pub const ENVIRONMENT_MARK: &str = "bmo-bearer-from-environment:";
 /// variable and laid into the overlay's text as YAML's `!!js` tag, so a server's secret never stands in the
 /// overlay's file.
 pub const VALUE_MARK: &str = "bmo-value-from-environment:";
-
-/// The most one argument may hold, well inside the kernel's limit whatever the text is made of, and the
-/// UTF-16 units that always fit in it.
-pub const WORD_BYTES: usize = 100_000;
-pub const WORD_UNITS: usize = WORD_BYTES / 3;
-
-// What npx runs once the pinned package is on its path: bash reads the task's words out of the task file,
-// removes it, and becomes dsh with each word an argument of its own, so a long task never travels in the
-// one string npx hands its shell.
-const LAUNCH: &str = r#"exec bash -c 'mapfile -d "" -t words < "$1"; rm -f -- "$1"; shift; exec dsh "$@" "${words[@]}"' bmo-dsh-task"#;
-
-// How much of an error stream's line is kept beside an exit.
-const FAILURE_TAIL_CHARS: usize = 300;
 
 fn text(value: &str) -> Ordered {
   Ordered::text(value)
@@ -157,12 +129,11 @@ pub fn server_values(
 
 // The MCP servers the run may reach, each a client of its own under the name its tools are called by: a
 // server on the tool host as a Streamable HTTP row with its bearer header read from dsh's environment, any
-// other as the command it is spawned on. A loud client that cannot open fails its own activation, which dsh
-// writes to its error stream with the cause; a quiet one is let go without a word.
+// other as the command it is spawned on. A client that cannot open fails its own activation, which dsh
+// writes to its error stream with the cause.
 fn mcp_rows(
   path: Option<&Path>,
   cwd: &str,
-  loud: bool,
   env: &BTreeMap<String, String>,
 ) -> Result<Vec<Ordered>, Refusal> {
   let Some(path) = path.filter(|path| !path.as_os_str().is_empty()) else {
@@ -204,7 +175,7 @@ fn mcp_rows(
             ("serverName", Ordered::Text(name.clone())),
             ("url", text(url)),
             ("headers", map(said)),
-            ("failOnStartupError", Ordered::Flag(loud)),
+            ("failOnStartupError", Ordered::Flag(true)),
           ]),
         ),
       ]));
@@ -243,7 +214,7 @@ fn mcp_rows(
             ("args", args),
             ("env", given),
             ("cwd", text(cwd)),
-            ("failOnStartupError", Ordered::Flag(loud)),
+            ("failOnStartupError", Ordered::Flag(true)),
           ]),
         ),
       ]));
@@ -323,44 +294,9 @@ impl Composed<'_> {
       Some("read-only")
     }
   }
-
-  // The tool rows a run's shown tools stand for: the filesystem, and the shell where it is shown Bash; the
-  // worker takes every row but the web, which reaches it through the deployment's own server.
-  fn working_rows(&self) -> Vec<&'static str> {
-    if self.worker() {
-      return TOOL_ROWS.into_iter().filter(|row| *row != WEB_ROW).collect();
-    }
-
-    let files = ["tool-fs", "tool-fs-search", "tool-str-replace-editor"];
-    let shell = self.shown.unwrap_or_default().split(',').any(|tool| tool.trim() == "Bash");
-
-    if shell { std::iter::once("tool-bash").chain(files).collect() } else { files.to_vec() }
-  }
 }
 
-// How the overlay treats dsh's own tool rows: a headless run takes the rows the line's declared tools stand
-// for, while a standing session keeps what dsh ships and only the web is replaced by the deployment's own
-// servers.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tools {
-  Line,
-  Session,
-}
-
-// The overlay for one run: its prompt, the rows it goes without, the sandbox where it is shown tools, the
-// gateway as dsh's one route with the model and its thinking, and — where dsh is not handed them through
-// the session instead — its MCP servers.
 fn overlay_of(run: &Composed, env: &BTreeMap<String, String>, route: &Dsh) -> Result<Ordered, Refusal> {
-  overlay_of_with(run, env, true, Tools::Line, route)
-}
-
-fn overlay_of_with(
-  run: &Composed,
-  env: &BTreeMap<String, String>,
-  mcp: bool,
-  tools: Tools,
-  route: &Dsh,
-) -> Result<Ordered, Refusal> {
   let mut rows = vec![];
   // dsh's own prompt is the harness and stands whole: its identity line, the profile's opening line and its
   // guidance. A run's role and persona, or a worker's rules, follow the guidance as the persona suffix; a
@@ -389,28 +325,16 @@ fn overlay_of_with(
     }
   }
 
-  match (tools, run.permission_mode()) {
-    (_, None) => {
+  match run.permission_mode() {
+    None => {
       for id in TOOL_ROWS {
         rows.push(map(vec![("id", text(id)), ("disabled", Ordered::Flag(true))]));
       }
     }
     // A standing session keeps dsh's own tools; the web is the one the deployment replaces, with the
     // servers its MCP configuration hands the session.
-    (Tools::Session, Some(mode)) => {
+    Some(mode) => {
       for id in [WEB_ROW].into_iter().chain(LOOP_ROWS) {
-        rows.push(map(vec![("id", text(id)), ("disabled", Ordered::Flag(true))]));
-      }
-
-      rows.push(map(vec![
-        ("id", text("sandbox-policy")),
-        ("config", map(vec![("mode", text(mode)), ("workspaceRoot", text(run.cwd))])),
-      ]));
-    }
-    (Tools::Line, Some(mode)) => {
-      let working = run.working_rows();
-
-      for id in TOOL_ROWS.into_iter().filter(|row| !working.contains(row)) {
         rows.push(map(vec![("id", text(id)), ("disabled", Ordered::Flag(true))]));
       }
 
@@ -434,9 +358,7 @@ fn overlay_of_with(
   rows.extend(route_rows(run.provider, run.model, level, env, route));
 
   // A standing session that folds itself compacts at its session's fold ratio rather than dsh's own default.
-  if tools == Tools::Session
-    && let Some(share) = run.compact_at.and_then(serde_json::Number::from_f64)
-  {
+  if let Some(share) = run.compact_at.and_then(serde_json::Number::from_f64) {
     rows.push(map(vec![
       ("id", text(COMPACTION_ROW)),
       ("config", map(vec![("thresholdRatio", Ordered::Number(share))])),
@@ -444,14 +366,11 @@ fn overlay_of_with(
   }
 
   // The clients are rows the profile does not hold, so they stand in one insert entry: a row naming an id
-  // the profile lacks is a change to nothing, which dsh mounts nothing for. A standing session's clients
-  // say why one did not open; a headless run's go quietly, its error stream being its failure's account.
-  if mcp {
-    let servers = mcp_rows(run.mcp, run.cwd, tools == Tools::Session, env)?;
+  // the profile lacks is a change to nothing, which dsh mounts nothing for.
+  let servers = mcp_rows(run.mcp, run.cwd, env)?;
 
-    if !servers.is_empty() {
-      rows.push(map(vec![("insert", Ordered::List(servers))]));
-    }
+  if !servers.is_empty() {
+    rows.push(map(vec![("insert", Ordered::List(servers))]));
   }
 
   Ok(Ordered::List(rows))
@@ -535,30 +454,6 @@ pub fn inactive_servers(lines: &[String]) -> Vec<(String, String)> {
   found
 }
 
-// The overlay for one worker's run.
-fn overlay(run: &StandInRun, env: &BTreeMap<String, String>) -> Result<Ordered, Refusal> {
-  overlay_of(&worker_composed(run), env, openrouter_route()?)
-}
-
-// A worker's run as its overlay is composed out of.
-fn worker_composed(run: &StandInRun) -> Composed<'_> {
-  Composed {
-    line: LINE,
-    provider: PROVIDER,
-    system: run.system_prompt_path.as_deref(),
-    rules: Some(&run.extensions.rules_path),
-    shown: None,
-    allowed: None,
-    cwd: &run.cwd,
-    model: &run.model,
-    effort: &run.effort,
-    chosen: run.reasoning.as_ref().is_some_and(|reasoning| reasoning.effort.is_some()),
-    thinking: run.thinking,
-    mcp: Some(&run.mcp_config_path),
-    compact_at: None,
-  }
-}
-
 // The provider as dsh's one route, known by the provider's own name, with the model on it at the level the
 // run asks where it asks one, and the model as the run's own.
 fn route_rows(
@@ -640,12 +535,6 @@ const TOOL_ROWS: [&str; 18] = [
   "user-questions",
 ];
 
-// The overlay for a gate's run: its instructions as dsh's persona, the instruction-file reader and the
-// title call off, every tool row off and no sandbox to set, and the gateway as its one route.
-fn openrouter_route() -> Result<&'static Dsh, Refusal> {
-  OPENROUTER.declared.dsh.as_ref().ok_or_else(|| fault("openrouter names no dsh route"))
-}
-
 /// The overlay a standing session reads, written under dsh's home and named by its own text: the same run
 /// composes the same path, so the pane's command — and its identity — stands while nothing it reads has
 /// changed, and a changed prompt or route is a new path the pane is stood again on. Its MCP servers are
@@ -658,7 +547,7 @@ pub fn session_patch(
   data: &Path,
   route: &Dsh,
 ) -> Result<PathBuf, Refusal> {
-  let text = overlay_text(&overlay_of_with(run, env, true, Tools::Session, route)?)?;
+  let text = overlay_text(&overlay_of(run, env, route)?)?;
   let digest = format!("{:x}", Sha256::digest(text.as_bytes()));
   let dir = dsh_home(data).join("overlays");
   let path = dir.join(format!("{}-{digest}.yml", run.line));
@@ -696,196 +585,8 @@ pub fn overlay_text(overlay: &Ordered) -> Result<String, Refusal> {
   Ok(format!("{tagged}\n"))
 }
 
-// The last index at or before `from` that holds a space, as a string's own backward search finds it.
-fn last_space(units: &[u16], from: i64) -> i64 {
-  let from = from.clamp(0, units.len() as i64 - 1);
-
-  (0..=from).rev().find(|at| units[*at as usize] == u16::from(b' ')).unwrap_or(-1)
-}
-
-fn is_hyphen(units: &[u16], at: usize) -> bool {
-  units.get(at) == Some(&u16::from(b'-'))
-}
-
-/// The task as the words headless is handed, each short enough to be one argument: cut at a space that is
-/// dropped, so that joined again with one space it is the task exactly, never before a hyphen, which would
-/// read as an option; a stretch with no such space cut where it runs out, never inside a surrogate pair;
-/// and no NUL, which cannot stand in an argument.
-pub fn task_words(prompt: &str) -> Vec<String> {
-  let mut words = vec![];
-  let mut rest: Vec<u16> = prompt.replace('\0', "").encode_utf16().collect();
-
-  while String::from_utf16_lossy(&rest).len() > WORD_BYTES {
-    let mut cut = last_space(&rest, WORD_UNITS as i64);
-
-    while cut > 0 && is_hyphen(&rest, cut as usize + 1) {
-      cut = last_space(&rest, cut - 1);
-    }
-
-    if cut > 0 {
-      let cut = cut as usize;
-
-      words.push(String::from_utf16_lossy(&rest[..cut]));
-      rest.drain(..=cut);
-      continue;
-    }
-
-    let high = rest.get(WORD_UNITS - 1).is_some_and(|unit| (0xD800..=0xDBFF).contains(unit));
-    let mut end = if high { WORD_UNITS - 1 } else { WORD_UNITS };
-
-    while end > 1 && is_hyphen(&rest, end) {
-      end -= 1;
-    }
-
-    words.push(String::from_utf16_lossy(&rest[..end]));
-    rest.drain(..end);
-  }
-
-  words.push(String::from_utf16_lossy(&rest));
-  words
-}
-
-// A file of the run's own under dsh's home, named so no other run in flight holds it.
-fn own_file(home: &Path, line: &str, dir: &str, extension: &str, body: &str) -> Result<PathBuf, Refusal> {
-  let dir = home.join(dir);
-  let path = dir.join(format!("{line}-{}.{extension}", uuid::Uuid::new_v4()));
-
-  std::fs::create_dir_all(&dir).map_err(|why| fault(format!("{}: {why}", dir.display())))?;
-  std::fs::write(&path, body).map_err(|why| fault(format!("{}: {why}", path.display())))?;
-
-  Ok(path)
-}
-
-fn shell_word(word: &str) -> String {
-  format!("'{}'", word.replace('\'', r"'\''"))
-}
-
 /// Where dsh keeps everything it writes — its sessions, its overlays and its task files: the data root's
 /// `dsh`, which a deployment lays nothing over, rather than anybody's home or a tree a deployment rebuilds.
 pub fn dsh_home(data: &Path) -> PathBuf {
   data.join("dsh")
-}
-
-/// The command a worker's run on dsh is: the pinned package by npx, the task's words and the overlay each
-/// in a file of the run's own, dsh's home and its permission mode beside the run's environment, and nothing
-/// on its input.
-pub fn command(
-  run: &StandInRun,
-  prompt: &str,
-  env: &BTreeMap<String, String>,
-  data: &Path,
-) -> Result<Command, Refusal> {
-  launched(
-    LINE,
-    prompt,
-    &overlay_text(&overlay(run, env)?)?,
-    &run.cwd,
-    env,
-    data,
-    Some(PERMISSION_MODE),
-  )
-}
-
-// The pinned package by npx on a run's task words and overlay, each written to a file of the line's own,
-// with its permission mode where it composes one and none otherwise.
-fn launched(
-  line: &str,
-  prompt: &str,
-  overlay: &str,
-  cwd: &str,
-  env: &BTreeMap<String, String>,
-  data: &Path,
-  mode: Option<&str>,
-) -> Result<Command, Refusal> {
-  let home = dsh_home(data);
-  let words: String = task_words(prompt).iter().map(|word| format!("{word}\0")).collect();
-  let task = own_file(&home, line, "tasks", "words", &words)?;
-  let patch = own_file(&home, line, "overlays", "yml", overlay)?;
-  let call = std::iter::once(LAUNCH.to_owned())
-    .chain(
-      [
-        task.to_string_lossy().as_ref(),
-        "--profile",
-        PROFILE,
-        "--patch",
-        patch.to_string_lossy().as_ref(),
-      ]
-      .map(shell_word),
-    )
-    .collect::<Vec<_>>()
-    .join(" ");
-  let mut env = env.clone();
-
-  env.insert("DSH_HOME".to_owned(), home.to_string_lossy().into_owned());
-  match mode {
-    Some(mode) => env.insert("DSH_PERMISSION_MODE".to_owned(), mode.to_owned()),
-    None => env.remove("DSH_PERMISSION_MODE"),
-  };
-
-  Ok(Command {
-    args: vec![
-      "npx".to_owned(),
-      "--yes".to_owned(),
-      "--package".to_owned(),
-      format!("@deepseek-ai/dsh@{VERSION}"),
-      "--call".to_owned(),
-      call,
-    ],
-    cwd: cwd.to_owned(),
-    env,
-    stdin: None,
-  })
-}
-
-/// What headless answered: everything it printed, where it exited cleanly; it reports no session and no
-/// spend of its own.
-pub fn answer(stdout: &str, exit_code: i32, run: &StandInRun) -> Reply {
-  reply(stdout, exit_code, &run.model)
-}
-
-/// What headless answered on a model, as `answer` reads a worker's.
-pub fn reply(stdout: &str, exit_code: i32, model: &str) -> Reply {
-  Reply {
-    mode: PROVIDER.to_owned(),
-    model: Some(model.to_owned()),
-    effort: None,
-    text: if exit_code == 0 { stdout.trim().to_owned() } else { String::new() },
-    session_id: None,
-    context_ratio: None,
-    context_tokens: None,
-    session_usage: None,
-    windows: vec![],
-    spend: vec![],
-    live_tasks: vec![],
-    workflows: vec![],
-    account: None,
-    last_request_usage: None,
-    request_usages: None,
-    answers: Vec::new(),
-    // A headless run keeps no session, so nothing of it outlives a compaction.
-    compacted: false,
-  }
-}
-
-// The first characters of a line, by the UTF-16 units a string counts.
-fn first_units(line: &str, units: usize) -> String {
-  let all: Vec<u16> = line.encode_utf16().collect();
-
-  String::from_utf16_lossy(&all[..units.min(all.len())])
-}
-
-/// What dsh said about a run that did not answer: its own word about the failure wherever in a line it
-/// stands, or the last line that is not the model thinking aloud with the exit, or the exit alone.
-pub fn failure(stderr: &str, exit_code: i32) -> String {
-  let lines: Vec<&str> = stderr.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
-  let aloud = |line: &&&str| !line.starts_with("dsh: reasoning");
-
-  if let Some(said) = lines.iter().filter(aloud).rfind(|line| line.contains("dsh: ")) {
-    return first_units(said, FAILURE_TAIL_CHARS);
-  }
-
-  match lines.iter().rfind(aloud) {
-    Some(tail) => format!("exit {exit_code}: {}", first_units(tail, FAILURE_TAIL_CHARS)),
-    None => format!("exit {exit_code}"),
-  }
 }

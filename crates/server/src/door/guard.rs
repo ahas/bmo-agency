@@ -1,9 +1,9 @@
 //! Who may put words into a pane's Claude Code session through this door (docs/live-claude-guard.md,
 //! 「Second layer: the guard in agency's code」). The door is agency's own and runs in its service,
 //! which carries neither of a job's two marks; a test reaches only a stand-in herdr under its own home
-//! or the temporary directory; and a job's own process is refused, but for a run a procedure requires,
-//! which its verb declares first. Claude Code switched off closes every send on a
-//! Claude Code program the door would put in, and none on a program standing on a registration's road.
+//! or the temporary directory; and a job's own process is refused. Claude Code switched off closes every
+//! send on a Claude Code program the door would put in, and none on a program standing on a registration's
+//! road.
 //!
 //! The marks are read off the machine the caller hands in, its ground's: the process's own environment
 //! in a service or a verb, and the one a test stands in for its ground, which names the test's home and
@@ -22,19 +22,6 @@ use crate::control::harness::provider_enabled;
 const TEST_HOME: &str = "BMO_TEST_HOME";
 const SESSION_MARK: &str = "CLAUDECODE";
 const JOB_RUNNER_MARKER: &str = "BMO_TASK_LOCKED";
-
-// A run a procedure requires, said by the verb that makes it before it makes it.
-static DECLARED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-/// A run a procedure requires — the fold a prefix change asks for after a deployment — said by the verb
-/// that makes it before it makes it, which lets it through from inside a job. The files that may say so are held by a test (docs/live-claude-guard.md).
-pub fn declare_required_run(purpose: &str) {
-  let _ = DECLARED.set(purpose.to_owned());
-}
-
-fn declared() -> bool {
-  DECLARED.get().is_some()
-}
 
 fn within(path: &Path, dir: &Path) -> bool {
   let absolute = |path: &Path| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
@@ -65,7 +52,6 @@ pub fn prompt_refusal(machine: &Machine) -> Option<String> {
   if machine.var(TEST_HOME).is_some()
     || machine.var(SESSION_MARK).is_none()
     || machine.var(JOB_RUNNER_MARKER).is_none()
-    || declared()
   {
     return None;
   }
@@ -133,7 +119,6 @@ pub fn launch_refusal(
     || !SESSION_LINES.contains(&line)
     || machine.var(SESSION_MARK).is_none()
     || machine.var(JOB_RUNNER_MARKER).is_none()
-    || declared()
   {
     return None;
   }

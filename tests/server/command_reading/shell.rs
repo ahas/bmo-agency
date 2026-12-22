@@ -61,7 +61,6 @@ fn substitutions_come_out_with_whether_they_stood_quoted() {
 fn heredoc_bodies_come_out_and_quoted_text_is_blanked() {
   let text = "bun scripts/edit.ts docs/x.md --stdin <<'EOF'\n@@from\nfor each file\nEOF\necho done";
 
-  assert_eq!(without_heredoc_bodies(text), "bun scripts/edit.ts docs/x.md --stdin <<'EOF'\necho done");
   assert_eq!(bare(text), "bun scripts/edit.ts docs/x.md --stdin << '' \n echo done");
   assert_eq!(bare("x --replace 'waits for the run' \"a $b\"c"), "x --replace '' ''c");
 }

@@ -15,7 +15,6 @@ pub mod place;
 pub mod prefix;
 pub mod role;
 pub mod runner;
-pub mod stand_in;
 pub mod standing;
 pub mod token;
 pub mod worker;

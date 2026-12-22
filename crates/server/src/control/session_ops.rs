@@ -326,46 +326,6 @@ pub fn context_read(body: &Value) -> Result<SendContext, Refused> {
   })
 }
 
-/// A scope as a start and a list answer it.
-pub fn scope_value(scope: &Scope) -> Value {
-  match scope {
-    Scope::Agent => json!({ "kind": "agent" }),
-    Scope::Room(room) => json!({ "kind": "room", "room": room }),
-    Scope::OwnRoom(room) => json!({ "kind": "own-room", "room": room }),
-    Scope::Worker => json!({ "kind": "worker" }),
-    Scope::Apart(apart) => json!({
-      "kind": "role",
-      "provider": apart.provider,
-      "model": apart.model,
-      "cwd": apart.cwd,
-      "todo": apart.todo,
-      "role": apart.role,
-    }),
-    Scope::Conversation(conversation) => json!({
-      "kind": "conversation",
-      "provider": conversation.provider,
-      "model": conversation.model,
-      "cwd": conversation.cwd,
-    }),
-  }
-}
-
-/// A session's state as its route answers it.
-pub fn state_value(state: &State) -> Value {
-  json!({
-    "session": state.session.0,
-    "provider": state.provider,
-    "model": state.model,
-    "place": state.place,
-    "generation": state.generation,
-    "context": state.context.map(|context| json!({ "carried": context.carried, "window": context.window })),
-    "run": state.run,
-    "went_out": state.went_out,
-    "question": state.question,
-    "continues": state.continues,
-  })
-}
-
 /// The scope a start's body names, or why it does not read as one.
 pub fn scope_read(body: &Value) -> Result<Scope, Refused> {
   let scope = body.get("scope").ok_or_else(|| bad("scope is required"))?;

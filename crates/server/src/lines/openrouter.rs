@@ -1,7 +1,6 @@
-//! The worker's run on OpenRouter, as a job's walk sends it there (docs/cache-fallback.md, 「The OpenRouter
-//! substitute is the dsh road」): how dsh takes the run; and the resident pane program every provider whose
-//! sends go through dsh stands — OpenRouter's and DeepSeek's alike — which keeps a dsh session on the Agent
-//! Client Protocol, its sends put in through its inbox and read back out of its record.
+//! The resident pane program every provider whose sends go through dsh stands (docs/cache-fallback.md,
+//! 「The OpenRouter substitute is the dsh road」) — OpenRouter's and DeepSeek's alike — which keeps a dsh
+//! session on the Agent Client Protocol, its sends put in through its inbox and read back out of its record.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -11,21 +10,14 @@ use harness_providers::Machine;
 
 use super::dsh::{self, Composed};
 use super::place::{CARRY_VARIABLE, SHELL_START, carry_script, is_run_variable, stderr_file};
-use super::stand_in::Taking;
 use crate::Refusal;
 use crate::places::Ground;
 
 /// The provider the run goes out on.
 pub const PROVIDER: &str = "openrouter";
 
-/// How dsh takes a worker's run on its headless profile: the prompt as its argument, and no session kept.
-pub const TAKING: Taking = Taking {
-  prompt_delivery: "argument",
-  keep_session: false,
-};
-
-/// The variable the address a send's tap stands at is handed to a headless dsh in, which travels with the
-/// send rather than the loop.
+/// The variable the address a send's tap stands at is handed to dsh in, which travels with the send rather
+/// than the loop.
 pub const LOCAL_URL: &str = "BMO_DSH_LOCAL_URL";
 
 /// The program a provider declares for its pane, as this machine stands it: the path its PATH finds, or

@@ -609,19 +609,6 @@ impl From<&crate::order::Entry> for Mapping {
   }
 }
 
-/// The settings a work key asks an own service for: the mapping's model and thinking, and its answer
-/// ceiling or else the work's own default. A mapping that cannot be read leaves the model empty.
-pub fn own_llm_settings(service: &OwnLlmService, mapping: Option<&Mapping>) -> OwnLlmSettings {
-  OwnLlmSettings {
-    provider: service.name,
-    model: mapping.map(|one| one.model.clone()).unwrap_or_default(),
-    effort: mapping.and_then(|one| one.effort.clone()),
-    thinking: mapping.and_then(|one| one.effort.as_deref()) == Some("thinking"),
-    answer_tokens: mapping.and_then(|one| one.answer_tokens).unwrap_or(DEFAULT_ANSWER_TOKENS),
-    context_tokens: None,
-  }
-}
-
 /// Whether a run on a registration thinks: the mapping's word where it names one, the registration's
 /// default otherwise.
 fn thinks(registration: &Registration, effort: Option<&str>) -> bool {

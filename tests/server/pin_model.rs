@@ -1,43 +1,11 @@
 //! A pinned model is the one its pin names now (docs/repositories.md, 「A pinned model」; docs/supervisors.md,
-//! 「The program on an ended session」): a repository's jobs stand on the registration its pin names, a pin
-//! moved to another registration is that one, a supervisor's program standing on another model than its
+//! 「The program on an ended session」): a supervisor's program standing on another model than its
 //! order's registration is stale, and a road the owner moved on a supervisor's row replaces what its
 //! sessions held and ends the program standing on them, so the next send stands the road the row names now. A
 //! room's supervisor's road moved hands each room's session over (`setting_handovers`).
 
-use crate::support::rows::{repository, supervisor};
+use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
-
-#[tokio::test]
-async fn a_worker_s_model_is_the_pin_s_never_its_last_model() {
-  let scratch = Scratch::new().await;
-
-  repository(
-    scratch.db(),
-    "kiki",
-    "/checkouts/kiki",
-    &[("pinned_provider", "registered".into()), ("pinned_model", "flash-next".into())],
-  )
-  .await;
-
-  assert_eq!(
-    agency_server::herdr_backend::pinned_worker_model(scratch.db(), "kiki").await.unwrap(),
-    Some("flash-next".to_owned())
-  );
-
-  scratch
-    .run(
-      r#"UPDATE "repositories" SET "pinned_model" = 'next-registration' WHERE "name" = 'kiki'"#,
-      vec![],
-    )
-    .await;
-
-  assert_eq!(
-    agency_server::herdr_backend::pinned_worker_model(scratch.db(), "kiki").await.unwrap(),
-    Some("next-registration".to_owned()),
-    "a pin moved to another registration is the model, not the last one"
-  );
-}
 
 #[tokio::test]
 async fn a_supervisor_program_on_an_old_model_is_stale_for_its_pin_and_left_standing_for_its_handover() {

@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use agent_session::{Fault, FaultKind, Outcome, SendEnd};
+use agent_session::{Fault, FaultKind, SendEnd};
 use policy::send_keys::SEND_KEYS;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -70,11 +70,6 @@ impl KeptEnd {
 
     whole
   }
-}
-
-/// An outcome as the send answers it.
-pub fn outcome_word(outcome: Outcome) -> String {
-  format!("{outcome:?}").to_lowercase()
 }
 
 /// How a send standing under a key settled: its end, or the refusal its send met before it began.

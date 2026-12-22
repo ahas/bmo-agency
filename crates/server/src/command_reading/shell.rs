@@ -267,29 +267,6 @@ fn heredoc_tokens(tokens: &[Token]) -> Vec<usize> {
   held
 }
 
-/// The text with every heredoc's body and closing delimiter taken out, the line that opened it kept: what
-/// the shell runs as commands, apart from the text a command carries. Text the tokenizer cannot read stands
-/// as it is.
-pub fn without_heredoc_bodies(text: &str) -> String {
-  let Ok(tokens) = brush_parser::tokenize_str(text) else {
-    return text.to_owned();
-  };
-  let places = offsets(text);
-  let byte = |at: usize| places.get(at).copied().unwrap_or(text.len());
-  let mut kept = String::with_capacity(text.len());
-  let mut from = 0;
-
-  for at in heredoc_tokens(&tokens) {
-    let (start, end) = span_of(&tokens[at]);
-
-    kept.push_str(&text[from.min(byte(start))..byte(start)]);
-    from = byte(end);
-  }
-
-  kept.push_str(&text[from.min(text.len())..]);
-  kept
-}
-
 /// The command as the shell reads its structure: its tokens one space apart, heredoc bodies out and every
 /// quoted piece of a word blanked to `''`, so what a call hands a program as text — a replacement written
 /// in prose, a report — is neither a loop nor a flag. Text the tokenizer cannot read stands as it is.

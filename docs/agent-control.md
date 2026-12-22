@@ -789,8 +789,8 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     those ids, so the clients stand in one `insert` entry of the overlay: an entry naming an id the
     profile does not hold is read by dsh as a change to a row that is not there, and mounts nothing. A
     standing session's client that cannot open fails its own activation, which dsh writes to its error
-    stream with the cause and goes on without it; a headless run's is let go in silence. Either way the
-    session stands: dsh ends a session whole on a server handed to it over the protocol that does not
+    stream with the cause and goes on without it. Either way the session
+    stands: dsh ends a session whole on a server handed to it over the protocol that does not
     open, and a tool host namespace with nothing placed for the session answers not found. The terminal client hands
     the session none of its own, so no server stands twice. A server's bearer and every variable it is
     given are read from dsh's own environment as the overlay loads, never written into the overlay's
@@ -828,8 +828,8 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     session and why, with no instruction; the tools paragraph says how a hosted tool is reached, and the
     session's own rules say nothing of it is spoken in a room. The fact costs one line of the send's run
     log. The session goes on; nothing fails for it. One look is taken per program started.
-  - **The overlay is the route.** Before the program is stood, agency composes the same dsh overlay a
-    headless run on the road takes: the prompt, the tool rows and sandbox above, and the provider's API
+  - **The overlay is the route.** Before the program is stood, agency composes a dsh overlay: the prompt,
+    the tool rows and sandbox above, and the provider's API
     as dsh's one route with the model and, where the agent chose one, its reasoning level. The key is
     named in the overlay as the environment variable it is read from and travels in the program's
     environment — OpenRouter's from the process's own, DeepSeek's read from the road's key file as the
@@ -858,8 +858,7 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   - **On the screen** a send opens with a line naming it and when it started, dsh's words and
     thoughts follow as it streams them, then the answer.
   - A supervisor's send that goes out on OpenRouter or DeepSeek is a send of this program in the
-    supervisor's pane, and a role's run on either is this program in the run's own pane; an ephemeral
-    send's stays in the host, on dsh's headless profile.
+    supervisor's pane, and a role's run on either is this program in the run's own pane.
 
 ### Runs and sessions in one pane
 

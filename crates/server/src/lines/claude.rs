@@ -383,60 +383,6 @@ pub fn account_env(
   }
 }
 
-/// The launch line for an Endpoint account and an agent's configured model: Claude Code on the
-/// account's endpoint, the model id mapped to the family word the account's model map names, and the
-/// environment that carries the endpoint, its key and its family defaults. An id the map does not name
-/// is refused rather than sent as a model the endpoint never heard of.
-pub fn endpoint_launch(account: &Account, model: &str, effort: &str) -> Result<Command, Refusal> {
-  let (url, key_file, models) = account.credential.endpoint_parts();
-  let (Some(_url), Some(_key_file), Some(models)) = (url, key_file, models) else {
-    return Err(fault(format!("Account {} is not an endpoint account.", account.id)));
-  };
-  let family = models
-    .families()
-    .into_iter()
-    .find_map(|(family, id)| (id == Some(model)).then_some(family))
-    .ok_or_else(|| {
-      fault(format!(
-        "Account {} maps no family to the model {model}; its map is {}.",
-        account.id,
-        models
-          .families()
-          .into_iter()
-          .filter_map(|(family, id)| id.map(|id| format!("{family}={id}")))
-          .collect::<Vec<_>>()
-          .join(",")
-      ))
-    })?;
-  let mut env = account_env(Some(account), &Runs::OwnLogin)?;
-  // An Endpoint account's environment names no `PATH` of its own, and a program stood with an
-  // empty `PATH` finds none of the binaries the deployment keeps under the home; the launching
-  // process's own is carried over so the CLI is found where this machine keeps it.
-  if let Some(path) = std::env::var_os("PATH").filter(|path| !path.is_empty()) {
-    env.insert("PATH".to_owned(), Some(path.to_string_lossy().into_owned()));
-  }
-
-  // The model id goes over the environment rather than `--model`: the CLI checks a `--model`
-  // name against the names it ships with, and an endpoint's own id is not one of them, so the
-  // pane died before it could stand. The family word is what the map is read by, and the id is
-  // what the endpoint answers to.
-  let _ = family;
-  env.insert("ANTHROPIC_MODEL".to_owned(), Some(model.to_owned()));
-
-  Ok(Command {
-    args: vec![
-      ClaudeCode::PROGRAM.to_owned(),
-      "--effort".to_owned(),
-      effort.to_owned(),
-      // A pane carries no person to answer a permission prompt, and a send that stops on one
-      // never opens: the run's own tools are the ones the launch line grants.
-      "--dangerously-skip-permissions".to_owned(),
-    ],
-    cwd: account.credential.path().to_string_lossy().into_owned(),
-    env,
-  })
-}
-
 /// The variable Claude Code reads its thinking off by: `0` for a run that does not think (docs/launch-lines.md,
 /// 「The model, the effort and the thinking are the road's」).
 pub const THINKING_TOKENS: &str = "MAX_THINKING_TOKENS";

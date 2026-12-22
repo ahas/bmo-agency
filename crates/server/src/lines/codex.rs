@@ -1,13 +1,9 @@
-//! The worker's run on Codex, as a job's walk sends it there (docs/cache-fallback.md, 「The Codex
-//! substitute is the Codex CLI」): how Codex takes the run, and the command Codex's interactive program
-//! stands on in the worker's pane — the same model, sandbox and configuration a run of `exec` is handed,
-//! resumed by its thread where the worker has one, and no prompt, which goes in once it is up. A run of
-//! `exec` itself — the keepalive's ping on a thread no program stands on — is composed here too, and its
-//! answer read out of the events it prints and the requests the thread's rollout counted.
+//! The command Codex's interactive program stands on in a pane (docs/cache-fallback.md, 「The Codex
+//! substitute is the Codex CLI」): the run's model, sandbox and configuration, resumed by its thread where it
+//! has one, and no prompt, which goes in once it is up.
 
 use std::collections::BTreeMap;
-use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use agent_host::place::ResidentCommand;
 use indexmap::IndexMap;
@@ -16,22 +12,13 @@ use serde_json::{Value, json};
 
 use super::fault;
 use super::place::{PLACE_VARIABLE, is_run_variable};
-use super::stand_in::{StandInRun, Taking};
 use crate::Refusal;
-use crate::door::record::{ModelSpend, Reply, RequestUsage};
-use crate::host_run::Command;
 
 /// The provider the run goes out on.
 pub const PROVIDER: &str = "codex";
 
 // The program it is, looked up on the search path.
 const PROGRAM: &str = "codex";
-
-/// How Codex takes a worker's run: the prompt on its input, and the thread it opens kept.
-pub const TAKING: Taking = Taking {
-  prompt_delivery: "input",
-  keep_session: true,
-};
 
 // One row of Codex's configuration, its value written as JSON.
 fn config(key: &str, value: Value) -> [String; 2] {
@@ -102,22 +89,6 @@ pub struct Shape {
 }
 
 impl Shape {
-  /// A worker's run: everything allowed, every gate aside.
-  pub fn of_worker(run: &StandInRun) -> Self {
-    Self {
-      worker: true,
-      has_tools: true,
-      may_write: true,
-      bypass: true,
-      reasoning: if run.thinking { run.effort.clone() } else { "low".to_owned() },
-      model: run.model.clone(),
-      cwd: run.cwd.clone(),
-      system: run.system_prompt_path.clone(),
-      rules: Some(run.extensions.rules_path.clone()),
-      mcp: Some(run.mcp_config_path.clone()),
-    }
-  }
-
   /// A run of a line other than the worker's: tools where it shows any, writing where it allows what it
   /// shows, and every gate aside only for a chat allowed all it shows.
   #[allow(clippy::too_many_arguments)]
@@ -270,17 +241,6 @@ fn config_rows(shape: &Shape, env: &BTreeMap<String, String>) -> Result<Vec<Stri
   Ok(rows)
 }
 
-/// The command the worker's Codex program stands on: on the thread it resumes where it has one, with the
-/// run's configuration and with the update offer and the hooks review switched off, under the program's
-/// own variables, none of one send's.
-pub fn resident_command(
-  run: &StandInRun,
-  thread: Option<&str>,
-  env: &BTreeMap<String, String>,
-) -> Result<ResidentCommand, Refusal> {
-  resident_command_of(&Shape::of_worker(run), thread, env)
-}
-
 /// The command a run's Codex program stands on, by the run's shape: on the thread it resumes where it has
 /// one, its sandbox put aside or named, with the run's configuration and with the update offer and the
 /// hooks review switched off, under the program's own variables, none of one send's.
@@ -324,323 +284,9 @@ pub fn resident_command_of(
   })
 }
 
-/// The command a run of `exec` is: the worker's run with every gate of Codex's own put aside, on the thread
-/// it resumes where it names one and opening one otherwise, kept where the run keeps its session, with the
-/// prompt on its input and the run's whole environment.
-pub fn exec_command(
-  run: &StandInRun,
-  thread: Option<&str>,
-  prompt: &str,
-  env: &BTreeMap<String, String>,
-) -> Result<Command, Refusal> {
-  exec_command_of(&Shape::of_worker(run), run.keep_session, thread, prompt, env)
-}
-
-/// The command a run of `exec` is, by the run's shape: every gate of Codex's own put aside where the shape
-/// puts it aside, and otherwise the sandbox it allows named on a thread it opens; on the thread it resumes
-/// where it names one and opening one otherwise, kept where the run keeps its session, with the prompt on
-/// its input and the run's whole environment.
-pub fn exec_command_of(
-  shape: &Shape,
-  keep_session: bool,
-  thread: Option<&str>,
-  prompt: &str,
-  env: &BTreeMap<String, String>,
-) -> Result<Command, Refusal> {
-  let mut args = vec![PROGRAM.to_owned(), "exec".to_owned()];
-
-  if thread.is_some() {
-    args.push("resume".to_owned());
-  }
-
-  args.extend(
-    [
-      "--json",
-      "--ignore-user-config",
-      "--ignore-rules",
-      "--strict-config",
-      "--skip-git-repo-check",
-      "--model",
-    ]
-    .map(str::to_owned),
-  );
-  args.push(shape.model.clone());
-
-  if !keep_session {
-    args.push("--ephemeral".to_owned());
-  }
-
-  // A worker has to commit, push and reach outside its checkout, and a chat allowed every tool it shows
-  // calls the deployment's loopback services from its scripts, so for those two Codex's sandbox and
-  // approvals are off; every other run keeps the sandbox it allows.
-  if shape.bypass {
-    args.push("--dangerously-bypass-approvals-and-sandbox".to_owned());
-  } else if thread.is_none() {
-    args.extend([
-      "--sandbox".to_owned(),
-      if shape.may_write { "workspace-write" } else { "read-only" }.to_owned(),
-    ]);
-  }
-
-  if thread.is_none() {
-    args.extend(["--cd".to_owned(), shape.cwd.clone(), "--color".to_owned(), "never".to_owned()]);
-  }
-
-  args.extend(config_rows(shape, env)?);
-  args.extend(thread.map(str::to_owned));
-  args.push("-".to_owned());
-
-  Ok(Command {
-    args,
-    cwd: shape.cwd.clone(),
-    env: env.clone(),
-    stdin: Some(prompt.to_owned()),
-  })
-}
-
-// The objects a run of `exec` printed, one to a line; a line that is no object is no event.
-fn events(stdout: &str) -> Vec<Value> {
-  stdout
-    .lines()
-    .filter(|line| !line.trim().is_empty())
-    .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-    .filter(Value::is_object)
-    .collect()
-}
-
-fn kind(event: &Value) -> Option<&str> {
-  event.get("type").and_then(Value::as_str)
-}
-
-/// A count Codex reported, nought where it is no positive number, and none where it reported none.
-pub fn count(value: Option<&Value>) -> Option<i64> {
-  value
-    .and_then(Value::as_f64)
-    .map(|number| if number.is_finite() && number > 0.0 { number.floor() as i64 } else { 0 })
-}
-
-/// What a run of `exec` answered: the last message it completed, where it exited cleanly; the thread it
-/// opened, or the one it resumed, where the run keeps its session; and what its send spent, in the
-/// deployment's four disjoint kinds, with each request the thread's rollout counted under the sessions
-/// directory given.
-pub fn exec_answer(
-  stdout: &str,
-  exit_code: i32,
-  run: &StandInRun,
-  resumed: Option<&str>,
-  sessions: &Path,
-) -> Reply {
-  exec_reply(stdout, exit_code, &run.model, &run.effort, run.keep_session, resumed, sessions)
-}
-
-/// What a run of `exec` on a model and effort answered, as `exec_answer` reads a worker's; the thread named
-/// only where the run keeps its session.
-pub fn exec_reply(
-  stdout: &str,
-  exit_code: i32,
-  model: &str,
-  effort: &str,
-  keep_session: bool,
-  resumed: Option<&str>,
-  sessions: &Path,
-) -> Reply {
-  let events = events(stdout);
-  let text = events
-    .iter()
-    .filter(|event| kind(event) == Some("item.completed"))
-    .filter(|event| event.pointer("/item/type").and_then(Value::as_str) == Some("agent_message"))
-    .filter_map(|event| event.pointer("/item/text").and_then(Value::as_str))
-    .next_back()
-    .unwrap_or_default();
-  let usage = events
-    .iter()
-    .rfind(|event| kind(event) == Some("turn.completed"))
-    .and_then(|event| event.get("usage"));
-  let thread = events
-    .iter()
-    .filter(|event| kind(event) == Some("thread.started"))
-    .filter_map(|event| event.get("thread_id").and_then(Value::as_str))
-    .rfind(|thread| !thread.is_empty())
-    .map(str::to_owned)
-    .or_else(|| resumed.map(str::to_owned));
-  let field = |name: &str| count(usage.and_then(|usage| usage.get(name)));
-  let read = field("cached_input_tokens");
-  let write = field("cache_write_input_tokens");
-  let output = field("output_tokens");
-  // Codex counts cached and cache-written tokens inside its input, so the ordinary input is the rest.
-  let input = field("input_tokens").map(|all| (all - read.unwrap_or(0) - write.unwrap_or(0)).max(0));
-  let tokens = [input, output, read, write].into_iter().flatten().sum::<i64>();
-  let requests = thread.as_deref().and_then(|thread| run_requests(sessions, thread));
-
-  Reply {
-    mode: PROVIDER.to_owned(),
-    model: Some(model.to_owned()),
-    effort: Some(effort.to_owned()),
-    text: if exit_code == 0 { text.trim().to_owned() } else { String::new() },
-    session_id: thread.filter(|_| keep_session),
-    context_ratio: None,
-    context_tokens: None,
-    session_usage: None,
-    windows: vec![],
-    spend: if tokens == 0 {
-      vec![]
-    } else {
-      vec![ModelSpend {
-        mode: PROVIDER.to_owned(),
-        model: model.to_owned(),
-        tokens,
-        input_tokens: input,
-        output_tokens: output,
-        cache_read_tokens: read,
-        cache_write_tokens: write,
-        cost: 0.0,
-      }]
-    },
-    live_tasks: vec![],
-    workflows: vec![],
-    account: None,
-    last_request_usage: requests.as_ref().and_then(|requests| requests.last().cloned()),
-    request_usages: requests,
-    answers: Vec::new(),
-    compacted: false,
-  }
-}
-
-// How much of a rollout is read at a time from its end, and how far back a send's start is looked for: a
-// send longer than that is told by its last request alone rather than by a part that would read as a send
-// of its own.
-const CHUNK_BYTES: u64 = 1 << 20;
-const RUN_SCAN_BYTES: u64 = 64 << 20;
-
-// One request a rollout's count recorded, where it is a count; a count of no input is the program folding
-// its own thread, which is no request.
-fn request_of(event: &Value) -> Result<Option<RequestUsage>, ()> {
-  let usage = event.pointer("/payload/info/last_token_usage").ok_or(())?;
-  let number = |name: &str| {
-    usage
-      .get(name)
-      .and_then(Value::as_f64)
-      .filter(|value| value.is_finite() && *value >= 0.0)
-  };
-  let (Some(input), Some(read), Some(output)) =
-    (number("input_tokens"), number("cached_input_tokens"), number("output_tokens"))
-  else {
-    return Err(());
-  };
-
-  if input == 0.0 {
-    return Ok(None);
-  }
-
-  let write = usage.get("cache_write_input_tokens").and_then(Value::as_f64).unwrap_or(0.0);
-
-  Ok(Some(RequestUsage {
-    input_tokens: (input - read - write).max(0.0) as i64,
-    cache_read_tokens: read as i64,
-    cache_write_tokens: write as i64,
-    output_tokens: output as i64,
-  }))
-}
-
-// The rollout a thread is recorded in, where exactly one under the directory names it.
-fn rollout_of(sessions: &Path, thread: &str) -> Option<PathBuf> {
-  let suffix = format!("{thread}.jsonl");
-  let mut found = vec![];
-  let mut dirs = vec![sessions.to_path_buf()];
-
-  while let Some(dir) = dirs.pop() {
-    for entry in std::fs::read_dir(&dir).ok()?.flatten() {
-      let path = entry.path();
-
-      if path.is_dir() {
-        dirs.push(path);
-      } else if path.file_name().is_some_and(|name| name.to_string_lossy().ends_with(&suffix)) {
-        found.push(path);
-      }
-    }
-  }
-
-  (found.len() == 1).then(|| found.remove(0))
-}
-
-/// Every request of the thread's latest send, oldest first, as its rollout counted them since the send
-/// began; none where the rollout cannot be read or carries a count that is not one.
-pub fn run_requests(sessions: &Path, thread: &str) -> Option<Vec<RequestUsage>> {
-  if thread.is_empty() || !thread.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '-') {
-    return None;
-  }
-
-  let mut file = std::fs::File::open(rollout_of(sessions, thread)?).ok()?;
-  let end = file.metadata().ok()?.len();
-  let mut position = end;
-  let mut carry: Vec<u8> = vec![];
-  let mut newest_first: Vec<RequestUsage> = vec![];
-
-  while position > 0 {
-    let length = CHUNK_BYTES.min(position);
-
-    position -= length;
-    file.seek(SeekFrom::Start(position)).ok()?;
-
-    let mut data = vec![0; length as usize];
-
-    file.read_exact(&mut data).ok()?;
-    data.extend_from_slice(&carry);
-    carry.clear();
-
-    // A line is read only once it is whole; a newline byte never sits inside a character.
-    if position > 0 {
-      match data.iter().position(|byte| *byte == b'\n') {
-        None => carry = std::mem::take(&mut data),
-        Some(cut) => {
-          carry = data[..cut].to_vec();
-          data.drain(..=cut);
-        }
-      }
-    }
-
-    for line in String::from_utf8_lossy(&data).split('\n').rev() {
-      let Ok(event) = serde_json::from_str::<Value>(line) else { continue };
-
-      if kind(&event) != Some("event_msg") {
-        continue;
-      }
-
-      match event.pointer("/payload/type").and_then(Value::as_str) {
-        Some("task_started") => {
-          newest_first.reverse();
-          return Some(newest_first);
-        }
-        Some("token_count") => match request_of(&event) {
-          Ok(Some(request)) => newest_first.push(request),
-          Ok(None) => {}
-          Err(()) => return None,
-        },
-        _ => {}
-      }
-    }
-
-    if end - position >= RUN_SCAN_BYTES {
-      newest_first.truncate(1);
-      return Some(newest_first);
-    }
-  }
-
-  newest_first.reverse();
-  Some(newest_first)
-}
-
 /// The thread a standing Codex program's words resume, where they resume one.
 pub fn session_of(args: &[String]) -> Option<&str> {
   (args.get(1).map(String::as_str) == Some("resume"))
     .then(|| args.get(2).map(String::as_str))
     .flatten()
-}
-
-/// Whether a failure says the program no longer holds the thread it was told to resume: the one resume
-/// failure that makes a kept thread worthless, where a login, a limit or a model failing leaves it whole.
-pub fn lost_thread(said: &str) -> bool {
-  let lower = said.to_lowercase();
-
-  lower.contains("no rollout found for thread id") || lower.contains("no saved session found")
 }

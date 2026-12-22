@@ -213,20 +213,6 @@ impl RoadWalked {
 // The provider a send across rooms goes out on: the chat line is mapped on Claude Code alone.
 const CHAT_PROVIDER: &str = "claude-code";
 
-/// The model a repository's pin names now, or none where the repository pins none. A job there stands on
-/// this model (docs/repositories.md, 「A pinned model」).
-pub async fn pinned_worker_model(
-  db: &sea_orm::DatabaseConnection,
-  repository: &str,
-) -> Result<Option<String>, store::Fault> {
-  Ok(
-    crate::repositories::named(db, repository)
-      .await?
-      .and_then(|repository| repository.pin)
-      .map(|pin| pin.model),
-  )
-}
-
 /// The harness session a supervisor's row keeps across rooms, where it keeps one.
 pub async fn agent_session(
   db: &sea_orm::DatabaseConnection,

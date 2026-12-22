@@ -25,9 +25,6 @@ use crate::run_log::lines::Line;
 use crate::session_output::OutputWatch;
 use crate::stand_in::{CLAUDE, Step, held_thinking, listed, step_of};
 use crate::supervisor_run::run::{NoAnswer, Reply, run_send};
-use store::one;
-
-const CODEX: &str = "codex";
 
 // Whether a provider's sends go through its pane program's inbox, as its declaration says.
 pub(crate) fn inbox_declared(provider: &str) -> bool {
@@ -440,20 +437,6 @@ async fn deliver(
     }
     Err(NoAnswer::Cut(why) | NoAnswer::Failed(why) | NoAnswer::Errored { error: why, .. }) => Ok(Err(why)),
   }
-}
-
-// The agent's kept Codex thread for the step's model and effort, where one is kept.
-#[allow(dead_code)]
-async fn kept_thread(ground: &Ground, agent: &str, step: &Step) -> Result<Option<String>, Refusal> {
-  Ok(
-    one(
-      &ground.db,
-      r#"SELECT "session_id" FROM "fallback_sessions" WHERE "scope" = $1 AND "mode" = $2 AND "model" = $3 AND "effort" = $4"#,
-      vec![agent.into(), CODEX.into(), step.model.clone().into(), step.effort.clone().into()],
-    )
-    .await?
-    .and_then(|row| row.try_get::<String>("", "session_id").ok()),
-  )
 }
 
 // One send on a provider's inbox road, through the pane program on the dsh session it keeps.

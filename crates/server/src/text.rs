@@ -71,13 +71,9 @@ static TOKEN_SHAPED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::ne
   .expect("the token pattern compiles")
 });
 
-/// A text with every value shaped as a token written as `[redacted]`: sixty-four hexadecimal digits standing
-/// alone, a key beginning `sk-`, and the word after `Bearer`, which keeps its `Bearer`.
-pub fn redact_tokens(text: &str) -> std::borrow::Cow<'_, str> {
-  redact_tokens_counted(text).0
-}
-
-/// A text with every value shaped as a token written as `[redacted]`, and how many it wrote.
+/// A text with every value shaped as a token written as `[redacted]`, and how many it wrote: sixty-four
+/// hexadecimal digits standing alone, a key beginning `sk-`, and the word after `Bearer`, which keeps its
+/// `Bearer`.
 pub fn redact_tokens_counted(text: &str) -> (std::borrow::Cow<'_, str>, usize) {
   let mut runs = 0;
   let words = TOKEN_SHAPED.replace_all(text, |found: &regex::Captures| {

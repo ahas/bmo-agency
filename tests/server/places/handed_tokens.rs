@@ -10,7 +10,7 @@ use agency_server::config::Config;
 use agency_server::door::place_run::{append, read_hooks};
 use agency_server::lines::place::{Program, command_digest};
 use agency_server::places::{Ground, hand_as_files, secret_file, token_or_file};
-use agency_server::text::redact_tokens;
+use agency_server::text::redact_tokens_counted;
 use agency_server::verbs::hand_tokens::hand_place;
 use agent_host::place::ResidentCommand;
 use harness_providers::Machine;
@@ -161,14 +161,17 @@ fn hand_tokens_rewrites_a_place_written_before_without_overwriting_the_launcher_
 
 #[test]
 fn a_place_s_records_hold_no_token_shaped_value() {
-  assert_eq!(redact_tokens(&format!("T={CONTROL}; curl")), "T=[redacted]; curl");
+  assert_eq!(redact_tokens_counted(&format!("T={CONTROL}; curl")).0, "T=[redacted]; curl");
   assert_eq!(
-    redact_tokens("-H 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz' -d sk-or-v1-0123456789abcdef0123"),
+    redact_tokens_counted(
+      "-H 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz' -d sk-or-v1-0123456789abcdef0123"
+    )
+    .0,
     "-H 'Authorization: Bearer [redacted]' -d [redacted]"
   );
   // A session id, a commit and a short word after Bearer are no token.
   for kept in ["5f27643e-ae81-4401-83a3-bc4d195ba48b", "890a6c3 4878b11", "Bearer $T", &CONTROL[..40]] {
-    assert_eq!(redact_tokens(kept), kept);
+    assert_eq!(redact_tokens_counted(kept).0, kept);
   }
 
   let place = tempfile::tempdir().unwrap();

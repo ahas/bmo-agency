@@ -373,9 +373,8 @@ seeds. The other crates and the server reach the store only through it.
     its token could not be read with (`docs/usage-windows.md`, 「The Claude account reader」);
   - an account's credits mark, `usage_credits_pay:*` by the account, the moment a reading last found its
     usage credits paying (`docs/usage-windows.md`, 「What reads the windows」);
-  - the data move's mark, `users_moved_at`, carried with the rows of a store moved across; agency reads it and
-    never writes it, and a store without it reads as not moved. No setting names a platform administrator: that
-    standing is the account service's relation (`docs/account-isolation.md`, 「Relations」).
+  No setting names a platform administrator: that standing is the account service's relation
+  (`docs/account-isolation.md`, 「Relations」).
 
 ## Its seeds
 
