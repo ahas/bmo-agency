@@ -1,5 +1,5 @@
-//! The resident pane program every provider whose sends go through dsh stands (docs/cache-fallback.md,
-//! 「The OpenRouter substitute is the dsh road」) — OpenRouter's and DeepSeek's alike — which keeps a dsh
+//! The resident pane program every provider whose sends go through dsh stands (docs/agent-control.md,
+//! 「What a resident send reads」) — OpenRouter's and DeepSeek's alike — which keeps a dsh
 //! session on the Agent Client Protocol, its sends put in through its inbox and read back out of its record.
 
 use std::collections::BTreeMap;
@@ -60,7 +60,7 @@ pub fn resident_command(
   env.insert("DSH_HOME".to_owned(), dsh::dsh_home(&ground.roots.data).to_string_lossy().into_owned());
 
   // dsh pairs the overlay's sandbox with whether a run stops to ask and refuses a pair it names no preset
-  // for, so the session is handed the mode as the one name it resolves both ends of, as a headless run is.
+  // for, so the session is handed the mode as the one name it resolves both ends of.
   match run.permission_mode() {
     Some(mode) => env.insert("DSH_PERMISSION_MODE".to_owned(), mode.to_owned()),
     None => env.remove("DSH_PERMISSION_MODE"),

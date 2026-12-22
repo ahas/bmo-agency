@@ -419,6 +419,16 @@ fn a_questions_answer_reads_as_allow_leave_or_a_refusal_with_its_words() {
 fn a_question_names_its_kind_beside_what_it_asks() {
   assert_eq!(
     json!(Question {
+      id: "q-1".into(),
+      asks: Asks::Permission {
+        text: "rm -f $S/*.md".into(),
+        amendable: true,
+      },
+    }),
+    json!({ "id": "q-1", "kind": "permission", "text": "rm -f $S/*.md", "amendable": true })
+  );
+  assert_eq!(
+    json!(Question {
       id: "q-2".into(),
       asks: Asks::Unknown {
         screen: "Pick one".into()

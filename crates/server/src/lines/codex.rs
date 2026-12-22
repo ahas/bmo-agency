@@ -1,5 +1,5 @@
-//! The command Codex's interactive program stands on in a pane (docs/cache-fallback.md, 「The Codex
-//! substitute is the Codex CLI」): the run's model, sandbox and configuration, resumed by its thread where it
+//! The command Codex's interactive program stands on in a pane (docs/agent-control.md, 「What a resident
+//! send reads」): the run's model, sandbox and configuration, resumed by its thread where it
 //! has one, and no prompt, which goes in once it is up.
 
 use std::collections::BTreeMap;

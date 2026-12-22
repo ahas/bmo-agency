@@ -1,5 +1,5 @@
-//! What a standing dsh session is composed with (docs/cache-fallback.md, 「The OpenRouter substitute is the
-//! dsh road」): an overlay of the pinned profile's rows — the worker's rules or a run's role after dsh's own
+//! What a standing dsh session is composed with (docs/agent-control.md, 「What a resident send
+//! reads」): an overlay of the pinned profile's rows — the worker's rules or a run's role after dsh's own
 //! opening line, the web replaced by the deployment's MCP servers, and the provider as dsh's one route with the
 //! model and its thinking — and what dsh's error stream says of a server that did not open.
 
@@ -585,7 +585,7 @@ pub fn overlay_text(overlay: &Ordered) -> Result<String, Refusal> {
   Ok(format!("{tagged}\n"))
 }
 
-/// Where dsh keeps everything it writes — its sessions, its overlays and its task files: the data root's
+/// Where dsh keeps everything it writes — its sessions and its overlays: the data root's
 /// `dsh`, which a deployment lays nothing over, rather than anybody's home or a tree a deployment rebuilds.
 pub fn dsh_home(data: &Path) -> PathBuf {
   data.join("dsh")
