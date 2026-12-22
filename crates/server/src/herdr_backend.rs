@@ -3182,22 +3182,6 @@ impl HerdrSessions {
     Ok(Came::answered(&reply))
   }
 
-  // One send of a supervisor of the agent scope in a room that keeps a program of its own: the shape of its one
-  // session across rooms, on a session of that room alone (docs/supervisors.md, 「A room with a program of its
-  // own」).
-  async fn own_room_send(
-    &self,
-    agent: &str,
-    chat_id: i64,
-    run: &str,
-    prompt: &str,
-    context: &SendContext,
-    shown: OutputWatch<'_>,
-    lent: bool,
-  ) -> Result<Came, Fault> {
-    self.agent_send(Lane::Own { agent, chat_id }, run, prompt, context, shown, lent).await
-  }
-
   // One send of a conversation the caller opened, on the provider and model its scope names: the chat
   // line on Claude Code, with the agent's own documents and thinking, or the stand-in road the provider
   // declares. The session the last answered send left is resumed where the road keeps one, and one the
@@ -3939,7 +3923,19 @@ impl HerdrSessions {
       (Scope::OwnRoom(room), _) if self.keeps_one(&agent).await => match room_number(room) {
         Ok(chat_id) => {
           let send_of = crate::on_heap(|| {
-            self.own_room_send(&agent, chat_id, &run, &send.prompt, &send.context, shown, lent)
+            // A room with a program of its own: the shape of the one session across rooms, on a session of that
+            // room alone (docs/supervisors.md, 「A room with a program of its own」).
+            self.agent_send(
+              Lane::Own {
+                agent: &agent,
+                chat_id,
+              },
+              &run,
+              &send.prompt,
+              &send.context,
+              shown,
+              lent,
+            )
           });
 
           crate::on_heap(|| supplied_send(self.ground(), &agent, Some(chat_id), &run, ledger, send_of))

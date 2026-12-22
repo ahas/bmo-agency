@@ -775,6 +775,10 @@ async fn a_message_overlapping_a_replacement_waits_for_it_and_goes_to_the_new_se
 
   assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
 
+  let written = stand.sessions.output(&SessionId(lane.session())).await.unwrap();
+
+  assert_eq!(written.run, ended.run, "the session's output is the message's own");
+
   let standing = own.program().expect("the message stands its program");
 
   for command in std::iter::once(&standing.command).chain(standing.restart.as_ref()) {
