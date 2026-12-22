@@ -35,8 +35,14 @@ const NOTICE_CONCEPT: &str = "background work finished";
 /// The file under the data root a line is added to for each step recall that was cut or failed.
 pub const CUT_FILE: &str = "agency/recall-cuts";
 
-// What the brain's tool says of a run that has no brain to recall from, which is no failure of the recall.
-const NO_BRAIN: [&str; 3] = ["has no brain", "works for no chat agent", "the call names no agent"];
+// What a refusal says of a run that has nothing to ask, which is no failure of the recall: the tool host's for a
+// session that does not hold the tool, and the brain's tool's for a run with no brain to recall from.
+const NOTHING_TO_ASK: [&str; 4] = [
+  "Tool bmo/brain_recall not found",
+  "has no brain",
+  "works for no chat agent",
+  "the call names no agent",
+];
 
 static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bitem #(\d+)").expect("an item pattern"));
 static CHECKOUT: LazyLock<Regex> =
@@ -340,7 +346,7 @@ async fn recalled(ask: Value, env: &BTreeMap<String, String>) -> Option<String> 
     Ok(Ok(output)) => {
       let said = String::from_utf8_lossy(&output.stderr);
 
-      if NO_BRAIN.iter().any(|words| said.contains(words)) {
+      if NOTHING_TO_ASK.iter().any(|words| said.contains(words)) {
         return None;
       }
 

@@ -5026,8 +5026,9 @@ Launch adapters require an installed archive before opening included work. Refus
 - **The step recall never stands in a send's way:** a brain or a tool host that does not answer within a few
   seconds hands nothing. An ask cut by that bound or failed leaves a line of its time and cause in
   `agency/recall-cuts` under the data root (「A recall that falls behind is told to the owner」), but where the
-  brain's tool says the run has no brain to ask. A supervisor's `loopRecallOn` switches it off (`docs/supervisors.md`, 「Its settings」):
-  the brain's tool then answers an empty block without asking the brain.
+  refusal says the session does not hold the tool or the run has no brain to ask. A supervisor's `loopRecallOn`
+  switches it off (`docs/supervisors.md`, 「Its settings」): the brain's tool then answers an empty block without
+  asking the brain.
 
 ## A recall that falls behind is told to the owner
 

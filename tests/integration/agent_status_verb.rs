@@ -1064,7 +1064,7 @@ async fn the_step_recall_needs_the_session_s_token_and_answers_a_submit_once() {
 }
 
 /// a call's hook calls `bmo use bmo/brain_recall` for a step and hands the program the memories under their line,
-/// and nothing where the answer's block is empty; a failed ask leaves a line, a run with no brain none
+/// and nothing where the answer's block is empty; a failed ask leaves a line, a run with nothing to ask none
 #[tokio::test]
 async fn a_call_s_hook_hands_on_what_the_brain_calls_up_and_nothing_for_an_empty_block() {
   let hook = Hook::new();
@@ -1138,6 +1138,11 @@ async fn a_call_s_hook_hands_on_what_the_brain_calls_up_and_nothing_for_an_empty
   refused("bmo: `bmo/brain_recall` was refused: refused: the agent \"a\" has no brain");
 
   assert_eq!(called("/a/three.rs"), "");
+  assert!(!cuts.exists());
+
+  refused("bmo: `bmo/brain_recall` was refused: refused: ERROR: Tool bmo/brain_recall not found");
+
+  assert_eq!(called("/a/unheld.rs"), "");
   assert!(!cuts.exists());
 
   refused("bmo: `bmo/brain_recall` was refused: unreachable: words-of-the-failure");
