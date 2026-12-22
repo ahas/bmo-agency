@@ -2621,12 +2621,9 @@ pub fn pack_lessons(app_key: &str, holder: &str, memories: &[Value]) -> Vec<Decl
         kind: kind.to_owned(),
         text: text("text")?.to_owned(),
         actor_name: Some(holder.to_owned()),
-        subjects: vec![],
         importance: lesson.get("importance").and_then(Value::as_i64),
-        valid_from: None,
         recall_condition: Some(text("recallCondition")?.to_owned()),
-        release_condition: None,
-        labels: Default::default(),
+        ..Default::default()
       })
     })
     .collect()
@@ -2780,12 +2777,7 @@ async fn settle_lessons(ground: &Ground, account: &str, apps: &[Kept]) {
         kind: "persona".to_owned(),
         text,
         actor_name: Some(holder.clone()),
-        subjects: vec![],
-        importance: None,
-        valid_from: None,
-        recall_condition: None,
-        release_condition: None,
-        labels: Default::default(),
+        ..Default::default()
       });
     }
 
