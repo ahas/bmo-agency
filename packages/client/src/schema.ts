@@ -10873,7 +10873,9 @@ export interface components {
             /** @description Who asked for it. */
             requesterName?: string | null;
             /**
-             * @description Labels of the filer's own, each a string.
+             * @description Labels of the filer's own, each a string. `plan-from`, the number of an item whose finished investigation
+             *     settled this work's cause, places and tests, has this item take that report as its plan and start at the
+             *     implementation; `found` then says which part of the report is this work.
              * @default {}
              */
             labels: {

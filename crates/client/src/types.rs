@@ -1826,7 +1826,9 @@ pub struct FileItem {
   /// Who asked for it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub requester_name: Option<String>,
-  /// Labels of the filer's own, each a string.
+  /// Labels of the filer's own, each a string. `plan-from`, the number of an item whose finished investigation
+  /// settled this work's cause, places and tests, has this item take that report as its plan and start at the
+  /// implementation; `found` then says which part of the report is this work.
   #[serde(default)]
   pub labels: std::collections::BTreeMap<String, String>,
 }

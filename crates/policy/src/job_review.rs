@@ -249,6 +249,10 @@ pub struct JobReview {
   pub opened: String,
   /// The review opened on a job resumed from an earlier one.
   pub resumed: String,
+  /// The plan taken from another item's finished investigation: `{item}`, `{job}`, `{said}` and `{report}`.
+  pub planned_finding: String,
+  /// The review opened on such a plan: `{stage}` and `{plan}`.
+  pub opened_on_plan: String,
   /// What the first send of a job of several stages is told.
   pub first_stage: String,
   /// What every send of a job of one stage is told.

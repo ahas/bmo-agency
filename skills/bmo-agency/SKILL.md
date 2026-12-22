@@ -90,12 +90,17 @@ they are the operator's.
    only he can make, ask him in the room, with the options and your recommendation, and file once he has
    answered, his answer in the goal. A decision that comes up while the work runs goes the usual way: the worker
    asks you, and what you cannot settle goes to him.
-6. Write no steps. Every item runs in the same three stages, which the policy names: the investigation by the
+6. Write no steps. Every item runs in the same three stages, which the policy names, but for one filed on a
+   finished investigation (below): the investigation by the
    scout, the implementation by the coder, and the verification by the verifier, which rules on the change. Where
    the investigation divides the work into parts, an implementation and a verification run for each, and the job
    ends only when every part passed (`docs/job-review.md`, 「Parts」). What you write is the goal and the
    background, refined from the owner's words: what is to be reached and the situation around it, never how,
    which the roles' own prompts and skills hold.
+   Where another item's finished investigation already settled this work's cause, the places to change and the
+   tests, label the item `plan-from=<that item's number>`: that report is the plan, the job starts at the
+   implementation, and the verification is as ever. `found` then says which part of the report is this work.
+   Where any of it is still unsettled, leave the label off and the item is investigated first.
 7. A problem you cannot settle in your send (a design question, a stubborn bug, an analysis) is filed the same
    way with its whole context in its goal and its background, naming a stronger model where it needs one. One more
    condition on work already filed is put to `agency/rewrite_item`, never to a note and never as a second item: in

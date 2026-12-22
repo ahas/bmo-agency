@@ -35,7 +35,8 @@ for something else, the plan is the whole of your work: you change no repository
   to each other. A part in the repository of the one before it goes on in that coder's session, which spares the
   tokens of a new one; a part in another repository opens a new session that is handed what the one before it left.
 - **A piece that has to be live before the rest can start goes live on its own,** so it is an item of its own: put
-  that to the supervisor with `bmo job ask`, naming the piece, and plan the rest.
+  that to the supervisor with `bmo job ask`, naming the piece, and plan the rest. Write that piece's steps in full
+  too, in a section of the report of their own, and keep them out of this item's list and its parts.
 
 ## Reading
 

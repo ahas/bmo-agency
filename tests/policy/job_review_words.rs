@@ -1,6 +1,6 @@
-//! The words of a job blocked on its supervisor (docs/job-review.md, 「Stages」): every send that is told how to
-//! say its work is done is told how to say it is blocked, and the question, its choice and the send that answers it
-//! name the marks they are filled with.
+//! The words of a job's review (docs/job-review.md, 「Stages」): every send that is told how to say its work is done
+//! is told how to say it is blocked, and the words filled from the job, a blocked job's and a given plan's among
+//! them, name the marks they are filled with.
 
 use policy::job_review::JOB_REVIEW;
 
@@ -31,4 +31,16 @@ fn the_blocked_words_name_the_marks_they_are_filled_with() {
   }
 
   assert!(!JOB_REVIEW.blocked_go_on.is_empty());
+}
+
+#[test]
+fn the_words_of_a_given_plan_name_the_marks_they_are_filled_with() {
+  for (words, marks) in [
+    (&JOB_REVIEW.planned_finding, &["item", "job", "said", "report"][..]),
+    (&JOB_REVIEW.opened_on_plan, &["stage", "plan"][..]),
+  ] {
+    for mark in marks {
+      assert!(words.contains(&format!("{{{mark}}}")), "{{{mark}}} in {words}");
+    }
+  }
 }

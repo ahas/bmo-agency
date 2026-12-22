@@ -58,6 +58,13 @@ opened = "The work runs in {stages} stage(s), in this order:\n{plan}"
 # The review opened on a job resumed from an earlier one, as the entry that says where it picks up: `{job}`, the job it
 # took up, `{stage}`, the stage it goes on from, and `{plan}`, the steps a line each.
 resumed = "Resumed from job {job}: the work goes on from stage {stage}, and the stages before it are not done again:\n{plan}"
+# The plan of an item filed on another item's finished investigation, kept as this job's finding and handed to the
+# implementation and the verification: `{item}`, the item investigated, `{job}`, the job that investigated it,
+# `{said}`, the background and the findings the new item was filed with, and `{report}`, that investigation's report.
+planned_finding = "The finished investigation of Job#{item} (job {job}) is the plan of this work. Only the steps of its report that this item's goal, and whatever this item says of the work below, point at are this work's: its other steps belong to other items and are neither done nor checked here. Where what this item says differs from the report, what this item says stands.\n\n{said}\n\nThe investigation report of Job#{item}:\n\n{report}"
+# The review opened on such an item, as the record's first entry: `{stage}`, the stage it starts at, and `{plan}`, the
+# steps a line each.
+opened_on_plan = "The work starts at stage {stage} on a finished investigation, which is not done again:\n{plan}"
 # What the first send of a job of several stages is told after its prompt and the head, which already name the goal,
 # the stage's number of how many and its step: only that the send works that stage alone. `{plan}`, the steps a line
 # each, and `{step}` may be named.
