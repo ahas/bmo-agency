@@ -58,7 +58,7 @@ Each line is one fact; read more by number (`todo_show` an item, `bmo/jobs` a jo
 
 [machine], [workspace], [model], [node], [tools], [support]: `launch held`: launch nothing new, let jobs end. `room again`: nothing by hand, seats ask again in order. Two items on the same files: hold one back or rebase the later job. A model or node lost: fix the registration or engine, bring the node back, or move its items; back: launch what waited. `tools`: the host changed what it serves. Support checkout not removed: read why, mend.
 
-[recall]: `memory recall is <state> after <was>`: tell the owner in one line what fell behind. `late`, `words-only` (the brain or its embedding engine is slow), `unranked` (the reranker), `unanswered` (the brain) and `cut` (steps got no memories): find why and mend it. `well`: say it recovered.
+[recall]: `memory recall is <state> …`: tell the owner what fell behind and mend it; `well`: say so.
 
 [agency]: `background <id> <status>: "<what>"; output <path>`: read the output, tell the room what came of it. `background lost`: tell once it did not finish; restart it as a call made apart (`bmo use … --async`, or `bmo/wait --async` on its log) if still wanted.
 
