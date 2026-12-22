@@ -41,7 +41,7 @@ use agency_server::verbs::work_node;
 use agency_server::verbs::work_node::WorkNodeVerb;
 use agency_server::verbs::{
   Answer, VerbError, agent_status, borrow, claude_token, code_tree, crud, deploy_link, job_done, job_guard,
-  live_claude, node_pane, repository, resident_run,
+  live_claude, node_pane, repository,
 };
 use bmo_agency_client::AgencyClient;
 use clap::{Parser, Subcommand};
@@ -263,20 +263,6 @@ enum Verb {
   Machine {
     #[command(subcommand)]
     what: MachineVerb,
-  },
-  /// One send put into an agent's standing program through the door its provider declares, from a request
-  /// file, and what it came to printed: what a check carries a send through.
-  ResidentRun {
-    request: PathBuf,
-    #[arg(long, env = "BMO_DATA_DIR")]
-    data_root: Option<PathBuf>,
-  },
-  /// One run of a provider's program in its agent's host, from a request file, and what it came to
-  /// printed: what a check carries a run in a host through.
-  HostRun {
-    request: PathBuf,
-    #[arg(long, env = "BMO_DATA_DIR")]
-    data_root: Option<PathBuf>,
   },
   /// The harness plugin's MCP server on standard input and output, calling the agency at one address.
   Mcp {
@@ -888,14 +874,6 @@ async fn run(verb: Verb) -> ExitCode {
     Verb::Machine { what } => ended(match what {
       MachineVerb::Memory(asked) => Ok(process_memory::machine_memory(&asked)),
     }),
-    Verb::ResidentRun {
-      request,
-      data_root: named,
-    } => ended(resident_run::resident_run(&named.unwrap_or(data_root), &request).await),
-    Verb::HostRun {
-      request,
-      data_root: named,
-    } => ended(resident_run::host_run(&named.unwrap_or(data_root), &request).await),
     Verb::Mcp { url, token, agent } => mcp(url, token, agent).await,
     Verb::Openapi => {
       print!("{}", agency_server::openapi::openapi_json());

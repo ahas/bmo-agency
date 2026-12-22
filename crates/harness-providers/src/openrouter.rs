@@ -7,12 +7,11 @@ use std::path::{Path, PathBuf};
 use policy::providers::Declared;
 use policy::providers::openrouter::OPENROUTER;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::balance::{Balance, OffersBalance, Requests, figure, key_in_file};
-use crate::claude_code::ClaudeCode;
 use crate::member;
-use crate::{Machine, Offered, OfferedModel, Offering, PlaceCache, Provider, Reading, Reason};
+use crate::{Machine, Offered, OfferedModel, Offering, PlaceCache, Provider, Reason};
 
 pub struct OpenRouter;
 
@@ -105,26 +104,6 @@ impl Provider for OpenRouter {
     member::member_named(machine, self.name(), model).ok().flatten().is_some()
   }
 
-  fn catalogue<'a>(&'a self, machine: &'a Machine, _config_dir: Option<&'a Path>) -> Reading<'a> {
-    Box::pin(async move {
-      let held = member::road_members(machine, self.name())?;
-      let models: Vec<Value> = held
-        .iter()
-        .map(|one| {
-          json!({
-            "id": one.member.name,
-            "name": one.member.label.clone().unwrap_or_else(|| one.member.name.clone()),
-            "contextLength": one.context_tokens,
-            "defaultReasoningEffort": if one.thinking { "medium" } else { "none" },
-            "supportedReasoningEfforts": &OPENROUTER.declared.effort.words,
-          })
-        })
-        .collect();
-
-      Ok(json!({ "models": models }))
-    })
-  }
-
   fn offered<'a>(
     &'a self,
     machine: &'a Machine,
@@ -160,14 +139,6 @@ impl Provider for OpenRouter {
   // `none` is OpenRouter's reasoning effort for a run that does not reason.
   fn run_thinks(&self, switch: Option<bool>, effort: &str, held: Option<bool>) -> bool {
     switch.unwrap_or_else(|| effort != NO_THINKING && crate::level_thinks(effort, held))
-  }
-
-  fn session_of_event(&self, event: &serde_json::Value) -> Option<String> {
-    ClaudeCode.session_of_event(event)
-  }
-
-  fn progress_of(&self, line: &str) -> Option<String> {
-    ClaudeCode.progress_of(line)
   }
 
   fn session_records(

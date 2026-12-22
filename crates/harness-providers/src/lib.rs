@@ -97,9 +97,6 @@ impl Machine {
   }
 }
 
-/// A catalogue being read.
-pub type Reading<'a> = Pin<Box<dyn Future<Output = Result<Value, String>> + Send + 'a>>;
-
 /// One model as a tier mapping may name it: the efforts a mapping of it may hold, none among them
 /// where it may name none, and what only some providers' catalogues tell.
 #[derive(Clone, Debug, PartialEq)]
@@ -208,15 +205,6 @@ pub trait Provider: Sync {
 
   /// Why this machine cannot use it, or nothing where it can.
   fn missing(&self, machine: &Machine) -> Option<Reason>;
-
-  /// Its catalogue as this machine holds it, read afresh. A login's configuration directory is named
-  /// where the provider's catalogue is kept under one.
-  fn catalogue<'a>(&'a self, machine: &'a Machine, config_dir: Option<&'a Path>) -> Reading<'a> {
-    let _ = (machine, config_dir);
-    let name = self.name();
-
-    Box::pin(async move { Err(format!("{name} keeps no catalogue on this machine")) })
-  }
 
   /// Whether its catalogue is kept under a login's configuration directory, which the caller then
   /// names.
@@ -384,25 +372,10 @@ pub trait Provider: Sync {
     None
   }
 
-  /// The session one event its program prints in a run of its own names, where it names one.
-  fn session_of_event(&self, event: &serde_json::Value) -> Option<String> {
-    let _ = event;
-
-    None
-  }
-
   /// The tools of its program whose calls wait long, which a run on the gateway names in every request;
   /// none for a program that names none (docs/agent-control.md, 「What an agent provider is made of」).
   fn long_tools(&self) -> &'static [String] {
     &[]
-  }
-
-  /// What a person watching the agent's view is shown of one line its program prints in a run of its
-  /// own, where the line says anything to one.
-  fn progress_of(&self, line: &str) -> Option<String> {
-    let _ = line;
-
-    None
   }
 
   /// Whether what one send of it spent is its last request alone, the program counting its requests one
@@ -547,11 +520,6 @@ pub fn providers() -> [&'static dyn Provider; 6] {
 /// The provider of a name, where this build carries one.
 pub fn provider(name: &str) -> Option<&'static dyn Provider> {
   providers().into_iter().find(|one| one.name() == name)
-}
-
-/// Every provider with what it says about this machine, in the providers' order.
-pub fn presence(machine: &Machine) -> Vec<(&'static str, Option<Reason>)> {
-  providers().into_iter().map(|one| (one.name(), one.missing(machine))).collect()
 }
 
 /// A number of a catalogue as JSON carries it: whole where it is whole.

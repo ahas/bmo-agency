@@ -7,11 +7,10 @@ use std::path::{Path, PathBuf};
 use policy::providers::Declared;
 use policy::providers::anthropic::ANTHROPIC;
 use policy::providers::claude_code::CLAUDE_CODE;
-use serde_json::{Value, json};
 
-use crate::claude_code::{ClaudeCode, advisor_below};
+use crate::claude_code::advisor_below;
 use crate::member;
-use crate::{Judged, Machine, Offering, PlaceCache, Provider, Reading, Reason};
+use crate::{Judged, Machine, Offering, PlaceCache, Provider, Reason};
 
 pub struct Anthropic;
 
@@ -88,26 +87,6 @@ impl Provider for Anthropic {
     })
   }
 
-  fn catalogue<'a>(&'a self, machine: &'a Machine, _config_dir: Option<&'a Path>) -> Reading<'a> {
-    Box::pin(async move {
-      let held = member::road_members(machine, self.name())?;
-      let models: Vec<Value> = held
-        .iter()
-        .map(|one| {
-          json!({
-            "id": one.member.name,
-            "name": one.member.label.clone().unwrap_or_else(|| one.member.name.clone()),
-            "contextLength": one.context_tokens,
-            "defaultReasoningEffort": if one.thinking { "medium" } else { "none" },
-            "supportedReasoningEfforts": &ANTHROPIC.declared.effort.words,
-          })
-        })
-        .collect();
-
-      Ok(json!({ "models": models }))
-    })
-  }
-
   fn offered<'a>(
     &'a self,
     machine: &'a Machine,
@@ -119,14 +98,6 @@ impl Provider for Anthropic {
 
   fn claude_effort(&self, word: &str) -> Option<&'static str> {
     ANTHROPIC.claude.as_ref().and_then(|claude| claude.word(word))
-  }
-
-  fn session_of_event(&self, event: &serde_json::Value) -> Option<String> {
-    ClaudeCode.session_of_event(event)
-  }
-
-  fn progress_of(&self, line: &str) -> Option<String> {
-    ClaudeCode.progress_of(line)
   }
 
   fn session_records(

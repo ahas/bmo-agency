@@ -13,8 +13,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::{
-  Headline, Judged, Machine, ModelEfforts, Offered, OfferedModel, Offering, PlaceCache, Provider, Reading,
-  Reason, Window, number,
+  Headline, Judged, Machine, ModelEfforts, Offered, OfferedModel, Offering, PlaceCache, Provider,
+  Reason, Window,
 };
 
 pub struct ClaudeCode;
@@ -259,44 +259,6 @@ impl Provider for ClaudeCode {
     &CLAUDE_CODE.launch.long_tools
   }
 
-  // The CLI names the session every one of its answers was written in.
-  fn session_of_event(&self, event: &serde_json::Value) -> Option<String> {
-    event.get("session_id").and_then(serde_json::Value::as_str).map(str::to_owned)
-  }
-
-  // What the model wrote, and the name of each tool it called — a call through the toolbook as the tool it
-  // reached — out of a streamed response; a run printing one object at its end streams nothing that reads so.
-  fn progress_of(&self, line: &str) -> Option<String> {
-    let event: serde_json::Value = serde_json::from_str(line).ok()?;
-    let blocks = event
-      .pointer("/message/content")
-      .and_then(serde_json::Value::as_array)
-      .filter(|_| event.get("type").and_then(serde_json::Value::as_str) == Some("assistant"))?;
-    let said: Vec<String> = blocks
-      .iter()
-      .map(|block| {
-        let text = |key: &str| block.get(key).and_then(serde_json::Value::as_str);
-
-        match text("type") {
-          Some("text") => text("text").unwrap_or_default().to_owned(),
-          Some("tool_use") => text("name").map_or_else(String::new, |name| {
-            let input = block.get("input");
-            let reached = input
-              .filter(|input| input.get("arguments").is_some_and(serde_json::Value::is_object))
-              .and_then(|input| input.get("tool").and_then(serde_json::Value::as_str))
-              .and_then(|inner| crate::toolbook::reached(name, inner));
-
-            format!("→ {}", reached.as_deref().unwrap_or(name))
-          }),
-          _ => String::new(),
-        }
-      })
-      .filter(|part| !part.trim().is_empty())
-      .collect();
-
-    (!said.is_empty()).then(|| said.join(" "))
-  }
-
   fn cache_minutes(&self, _model: &str) -> Option<i64> {
     Some(CLAUDE_CODE.cache.ttl_minutes)
   }
@@ -452,19 +414,6 @@ impl Provider for ClaudeCode {
         }
         _ => None,
       }
-    })
-  }
-
-  fn catalogue<'a>(&'a self, _machine: &'a Machine, config_dir: Option<&'a Path>) -> Reading<'a> {
-    Box::pin(async move {
-      let dir = config_dir.ok_or("the Claude catalogue is read under a login's configuration directory")?;
-      let catalogue = catalogue(dir)?;
-
-      Ok(json!({
-        "models": catalogue.models,
-        "fetchedAt": number(catalogue.fetched_at),
-        "staleAt": number(catalogue.stale_at),
-      }))
     })
   }
 

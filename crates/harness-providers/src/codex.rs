@@ -8,12 +8,11 @@ use std::process::Stdio;
 use policy::providers::Declared;
 use policy::providers::codex::CODEX;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::process::Command;
 
-use crate::claude_code::ClaudeCode;
 use crate::member;
-use crate::{Machine, Offering, PlaceCache, Provider, Reading, Reason};
+use crate::{Machine, Offering, PlaceCache, Provider, Reason};
 
 pub struct Codex;
 
@@ -27,15 +26,6 @@ const THINKING_OFF: &str = "low";
 impl Provider for Codex {
   fn name(&self) -> &'static str {
     "codex"
-  }
-
-  // Its runs are Claude Code's, whose events name their session as Claude Code's do.
-  fn session_of_event(&self, event: &serde_json::Value) -> Option<String> {
-    ClaudeCode.session_of_event(event)
-  }
-
-  fn progress_of(&self, line: &str) -> Option<String> {
-    ClaudeCode.progress_of(line)
   }
 
   fn declared(&self) -> &'static Declared {
@@ -61,26 +51,6 @@ impl Provider for Codex {
 
   fn holds_model(&self, machine: &Machine, model: &str) -> bool {
     member::member_named(machine, self.name(), model).ok().flatten().is_some()
-  }
-
-  fn catalogue<'a>(&'a self, machine: &'a Machine, _config_dir: Option<&'a Path>) -> Reading<'a> {
-    Box::pin(async move {
-      let held = member::road_members(machine, self.name())?;
-      let models: Vec<Value> = held
-        .iter()
-        .map(|one| {
-          json!({
-            "id": one.member.name,
-            "name": one.member.label.clone().unwrap_or_else(|| one.member.name.clone()),
-            "contextLength": one.context_tokens,
-            "defaultReasoningEffort": if one.thinking { "medium" } else { NO_THINKING },
-            "supportedReasoningEfforts": &CODEX.declared.effort.words,
-          })
-        })
-        .collect();
-
-      Ok(json!({ "models": models }))
-    })
   }
 
   fn offered<'a>(

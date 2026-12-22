@@ -6,12 +6,6 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
-# Its binary holds no tests of its own, so `cargo test` links no test binary of it.
-[[bin]]
-name = "harness-machine"
-path = "src/main.rs"
-test = false
-
 # The crate's tests stand in the root package's harness, so the library's own test target holds none: left
 # on, every test build compiles the whole library a second time for an empty binary.
 [lib]
@@ -20,7 +14,6 @@ doctest = false
 
 [dependencies]
 bmo-app-transport.workspace = true
-clap.workspace = true
 credential.workspace = true
 dotenvy.workspace = true
 libc.workspace = true

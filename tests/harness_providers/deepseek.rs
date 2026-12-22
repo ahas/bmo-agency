@@ -76,19 +76,11 @@ async fn the_catalogue_is_the_members_its_road_holds() {
       member("deepseek-v4-pro", "DeepSeek V4 Pro")
     ]),
   );
-  let catalogue = DeepSeek.catalogue(&machine, None).await.unwrap();
-  let ids: Vec<&str> = catalogue["models"]
-    .as_array()
-    .unwrap()
-    .iter()
-    .filter_map(|one| one["id"].as_str())
-    .collect();
+  let offered = DeepSeek.offered(&machine, None, 0.0).await.unwrap();
+  let ids: Vec<&str> = offered.models.iter().map(|one| one.id.as_str()).collect();
 
   assert_eq!(ids, ["deepseek-flash", "deepseek-v4-pro"]);
 
-  let offered = DeepSeek.offered(&machine, None, 0.0).await.unwrap();
-
-  assert_eq!(offered.models.len(), 2);
   assert_eq!(
     offered.models[0].efforts,
     [

@@ -139,29 +139,6 @@ impl Provider for Registered {
     })
   }
 
-  // A run on a registration that carries tools is Claude Code on the gateway, whose events name its session as
-  // Claude Code's do.
-  fn session_of_event(&self, event: &serde_json::Value) -> Option<String> {
-    ClaudeCode.session_of_event(event)
-  }
-
-  // Two kinds of run print in the host: Claude Code on the gateway, whose typed events are read as Claude Code's
-  // are, and a request with no tool asked directly, which prints its answer as it stands and is shown so.
-  fn progress_of(&self, line: &str) -> Option<String> {
-    let trimmed = line.trim();
-
-    if trimmed.is_empty() {
-      return None;
-    }
-
-    let typed = trimmed.starts_with('{')
-      && serde_json::from_str::<serde_json::Value>(trimmed)
-        .ok()
-        .is_some_and(|event| event.get("type").is_some_and(serde_json::Value::is_string));
-
-    if typed { ClaudeCode.progress_of(line) } else { Some(line.to_owned()) }
-  }
-
   // A run on a registration is Claude Code under the registration's own home, never a login's.
   fn session_records(
     &self,

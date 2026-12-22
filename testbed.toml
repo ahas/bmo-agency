@@ -74,8 +74,6 @@ binaries = [
   "bmo-agency",
   "agent-host",
   "pane-head",
-  "harness-machine",
-  "harness-providers",
   "node-link",
   "llm-gateway",
   "worker-ask-tool",

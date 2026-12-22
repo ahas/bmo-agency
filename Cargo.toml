@@ -222,13 +222,6 @@ required-features = ["test-binaries"]
 test = false
 doc = false
 
-[[bin]]
-name = "test-harness-providers"
-path = "crates/harness-providers/src/main.rs"
-required-features = ["test-binaries"]
-test = false
-doc = false
-
 # What the test binaries are compiled against, present only where `test-binaries` is on.
 [dependencies]
 agency-server = { path = "crates/server", optional = true }

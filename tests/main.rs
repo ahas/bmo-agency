@@ -37,5 +37,4 @@ const BINARIES: &[(&str, &str)] = &[
   ("pane-head", env!("CARGO_BIN_EXE_test-pane-head")),
   ("node-link", env!("CARGO_BIN_EXE_test-node-link")),
   ("llm-gateway", env!("CARGO_BIN_EXE_test-llm-gateway")),
-  ("harness-providers", env!("CARGO_BIN_EXE_test-harness-providers")),
 ];

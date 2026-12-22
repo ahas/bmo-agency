@@ -25,7 +25,6 @@ pub mod redact_records;
 pub mod reload;
 pub mod repair_record_digests;
 pub mod repository;
-pub mod resident_run;
 pub mod run_list;
 pub mod run_say;
 pub mod run_stop;

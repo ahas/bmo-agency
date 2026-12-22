@@ -123,13 +123,8 @@ async fn the_catalogue_is_the_members_its_road_holds() {
     dir.path(),
     json!([member("gpt-5.6-sol", "GPT-5.6 Sol"), member("gpt-5.6-terra", "GPT-5.6 Terra")]),
   );
-  let catalogue = Codex.catalogue(&machine, None).await.unwrap();
-  let ids: Vec<&str> = catalogue["models"]
-    .as_array()
-    .unwrap()
-    .iter()
-    .filter_map(|one| one["id"].as_str())
-    .collect();
+  let offered = Codex.offered(&machine, None, 0.0).await.unwrap();
+  let ids: Vec<&str> = offered.models.iter().map(|one| one.id.as_str()).collect();
 
   assert_eq!(ids, ["gpt-5.6-sol", "gpt-5.6-terra"]);
 }

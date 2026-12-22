@@ -1632,7 +1632,6 @@ name = "harness-machine"
 version = "0.0.0"
 dependencies = [
  "bmo-app-transport",
- "clap",
  "credential",
  "dotenvy",
  "libc",
@@ -1649,7 +1648,6 @@ dependencies = [
 name = "harness-providers"
 version = "0.0.0"
 dependencies = [
- "clap",
  "harness-machine",
  "policy",
  "regex",
