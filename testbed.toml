@@ -153,23 +153,7 @@ ln -sfn "$HOME/.local/share/bmo-agency/deploy/bin/bmo-agency" "$HOME/.local/bin/
 # shared Cargo target.
 [[build.step]]
 id = "place-worker-skills"
-command = '''
-set -eu
-common="$(git rev-parse --path-format=absolute --git-common-dir)"
-checkout="$(dirname "$common")/../../resources/skills"
-if [ -n "${BMO_SKILLS_DIR:-}" ]; then
-  skills="$BMO_SKILLS_DIR"
-else
-  skills="$(mktemp -d)"
-  trap 'rm -rf "$skills"' EXIT
-  git -C "$checkout" fetch -q origin main
-  git -C "$checkout" archive FETCH_HEAD | tar -x -C "$skills"
-fi
-target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
-release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
-cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
-"$target/release/bmo-skills" place --bundle worker --into "$release/prompts/agents/worker/plugin" --from "$skills"
-'''
+command = "sh deploy/place-skills worker"
 
 # The coder's and the producer's own bundles, each into its role's plugin directory: a run of the role
 # hands its directory to Claude Code, and every other run carries the worker's. The worker bundle's skills,
@@ -177,82 +161,17 @@ cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-ski
 # beside the role's own, a skill at a time after the bundle, since placing a bundle writes the directory afresh.
 [[build.step]]
 id = "place-coder-skills"
-command = '''
-set -eu
-common="$(git rev-parse --path-format=absolute --git-common-dir)"
-checkout="$(dirname "$common")/../../resources/skills"
-if [ -n "${BMO_SKILLS_DIR:-}" ]; then
-  skills="$BMO_SKILLS_DIR"
-else
-  skills="$(mktemp -d)"
-  trap 'rm -rf "$skills"' EXIT
-  git -C "$checkout" fetch -q origin main
-  git -C "$checkout" archive FETCH_HEAD | tar -x -C "$skills"
-fi
-target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
-release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
-cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
-"$target/release/bmo-skills" place --bundle coder --into "$release/prompts/agents/coder/plugin" --from "$skills"
-for name in bmo-asking bmo-beyond-the-checkout bmo-closing-a-job bmo-docs-plain-writing bmo-tools-researching-and-benching; do
-  "$target/release/bmo-skills" place --skill "$name" --into "$release/prompts/agents/coder/plugin"/skills --from "$skills"
-done
-'''
+command = "sh deploy/place-skills coder"
 
 # The scout's and the verifier's plugins: the worker bundle's manifest with only the skills their work uses
 # in its skills folder, so their listings hold no skill of research, investment or restaurants.
 [[build.step]]
 id = "place-reading-role-skills"
-command = '''
-set -eu
-common="$(git rev-parse --path-format=absolute --git-common-dir)"
-checkout="$(dirname "$common")/../../resources/skills"
-if [ -n "${BMO_SKILLS_DIR:-}" ]; then
-  skills="$BMO_SKILLS_DIR"
-else
-  skills="$(mktemp -d)"
-  trap 'rm -rf "$skills"' EXIT
-  git -C "$checkout" fetch -q origin main
-  git -C "$checkout" archive FETCH_HEAD | tar -x -C "$skills"
-fi
-target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
-release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
-cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
-for role in scout verifier; do
-  plugin="$release/prompts/agents/$role/plugin"
-  case "$role" in
-    scout) names="bmo-asking bmo-beyond-the-checkout bmo-closing-a-job bmo-docs-plain-writing bmo-tools-researching-and-benching" ;;
-    verifier) names="bmo-closing-a-job bmo-docs-plain-writing" ;;
-  esac
-  "$target/release/bmo-skills" place --bundle worker --into "$plugin" --from "$skills"
-  rm -rf "$plugin/skills"
-  for name in $names; do
-    "$target/release/bmo-skills" place --skill "$name" --into "$plugin/skills" --from "$skills"
-  done
-done
-'''
+command = "sh deploy/place-skills reading"
 
 [[build.step]]
 id = "place-producer-skills"
-command = '''
-set -eu
-common="$(git rev-parse --path-format=absolute --git-common-dir)"
-checkout="$(dirname "$common")/../../resources/skills"
-if [ -n "${BMO_SKILLS_DIR:-}" ]; then
-  skills="$BMO_SKILLS_DIR"
-else
-  skills="$(mktemp -d)"
-  trap 'rm -rf "$skills"' EXIT
-  git -C "$checkout" fetch -q origin main
-  git -C "$checkout" archive FETCH_HEAD | tar -x -C "$skills"
-fi
-target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
-release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
-cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
-"$target/release/bmo-skills" place --bundle producer --into "$release/prompts/agents/producer/plugin" --from "$skills"
-"$target/release/bmo-skills" list --from "$skills" | awk -F '\t' '$2 == "worker" { print $1 }' | while read -r name; do
-  "$target/release/bmo-skills" place --skill "$name" --into "$release/prompts/agents/producer/plugin"/skills --from "$skills"
-done
-'''
+command = "sh deploy/place-skills producer"
 
 # The gateway's members: the seed of the deployment's own file, the provider APIs it serves beside the
 # registry, each with the key file under the data root's env/ that holds its credential. The deployment
@@ -267,16 +186,6 @@ mkdir -p "$HOME/.local/share/bmo/data/llm-gateway"
 if [ ! -e "$HOME/.local/share/bmo/data/llm-gateway/members.json" ]; then
   cp deploy/llm-gateway-members.json "$HOME/.local/share/bmo/data/llm-gateway/members.json"
 fi
-'''
-
-# The graph service is retired: the external server an earlier deployment registered for its reads is taken out
-# of the tool host's registry, where it still stands.
-[[deploy.step]]
-id = "take-worker-graph"
-phase = "after-health"
-command = '''
-set -eu
-if bmo-pocket list | grep -q worker-graph; then bmo-pocket take worker-graph --service agency; fi
 '''
 
 # Every agent's place rewritten to hand agency's tokens as the files they stand in, once the new server stands
@@ -356,21 +265,6 @@ rm -rf tools/person-nodes/.placed
 mkdir -p tools/person-nodes/.placed
 cp bin/person-nodes-tool tools/person-nodes/tool.toml tools/person-nodes/person_node_list.json tools/person-nodes/person_node_show.json tools/person-nodes/person_node_add.json tools/person-nodes/person_node_set.json tools/person-nodes/person_node_remove.json tools/person-nodes/manual.md tools/person-nodes/.placed/
 bmo-pocket put tools/person-nodes/.placed --placed --service agency --allow nodes.manage
-'''
-
-# The tool host's registry holds no tool of agency's named `delegate`, `room_grant` or `procedures`, since no folder under tools/
-# declares one: a deployment that finds one registered for agency takes it out, once the new server stands
-# (docs/tools.md, 「A tool's folder」).
-[[deploy.step]]
-id = "take-delegate"
-phase = "after-health"
-command = '''
-set -eu
-for name in delegate room_grant procedures; do
-  if bmo-pocket list | grep -q "^$name .* for the service agency:"; then
-    bmo-pocket take "$name" --service agency
-  fi
-done
 '''
 
 [[deploy.step]]

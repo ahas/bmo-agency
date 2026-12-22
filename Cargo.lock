@@ -22,7 +22,6 @@ dependencies = [
  "bmo-secret-shapes",
  "cache-siren",
  "chrono",
- "chrono-tz",
  "clap",
  "credential",
  "deepseek-top-up-tool",
@@ -72,13 +71,6 @@ name = "agency-programs"
 version = "0.0.0"
 dependencies = [
  "agency-server",
- "bmo-agency-client",
- "clap",
- "harness-providers",
- "herdr",
- "policy",
- "rmcp",
- "store",
  "tokio",
 ]
 

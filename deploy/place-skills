@@ -1,0 +1,60 @@
+#!/bin/sh
+# Places a role's skills into the release's plugin directories: place-skills worker|coder|reading|producer
+set -eu
+bundle="$1"
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
+checkout="$(dirname "$common")/../../resources/skills"
+if [ -n "${BMO_SKILLS_DIR:-}" ]; then
+  skills="$BMO_SKILLS_DIR"
+else
+  skills="$(mktemp -d)"
+  trap 'rm -rf "$skills"' EXIT
+  git -C "$checkout" fetch -q origin main
+  git -C "$checkout" archive FETCH_HEAD | tar -x -C "$skills"
+fi
+target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
+agents="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/prompts/agents"
+cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
+
+place() {
+  "$target/release/bmo-skills" place "$@" --from "$skills"
+}
+
+# The worker skills every job needs whatever its work, which a role short of the whole bundle takes singly.
+shared="bmo-asking bmo-beyond-the-checkout bmo-closing-a-job bmo-docs-plain-writing bmo-tools-researching-and-benching"
+
+case "$bundle" in
+  worker)
+    place --bundle worker --into "$agents/worker/plugin"
+    ;;
+  coder)
+    place --bundle coder --into "$agents/coder/plugin"
+    for name in $shared; do
+      place --skill "$name" --into "$agents/coder/plugin/skills"
+    done
+    ;;
+  reading)
+    for role in scout verifier; do
+      plugin="$agents/$role/plugin"
+      case "$role" in
+        scout) names="$shared" ;;
+        verifier) names="bmo-closing-a-job bmo-docs-plain-writing" ;;
+      esac
+      place --bundle worker --into "$plugin"
+      rm -rf "$plugin/skills"
+      for name in $names; do
+        place --skill "$name" --into "$plugin/skills"
+      done
+    done
+    ;;
+  producer)
+    place --bundle producer --into "$agents/producer/plugin"
+    "$target/release/bmo-skills" list --from "$skills" | awk -F '\t' '$2 == "worker" { print $1 }' | while read -r name; do
+      place --skill "$name" --into "$agents/producer/plugin/skills"
+    done
+    ;;
+  *)
+    echo "place-skills: no bundle named $bundle" >&2
+    exit 2
+    ;;
+esac

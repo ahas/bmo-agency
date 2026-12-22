@@ -13,11 +13,4 @@ test = false
 
 [dependencies]
 agency-server = { path = "../server" }
-bmo-agency-client.workspace = true
-clap.workspace = true
-harness-providers = { path = "../harness-providers" }
-herdr = { path = "../herdr" }
-policy = { path = "../policy" }
-rmcp.workspace = true
-store = { path = "../store" }
 tokio.workspace = true
