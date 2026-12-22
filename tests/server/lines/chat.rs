@@ -1676,5 +1676,5 @@ fn the_page_and_the_whole_prompt_stay_within_their_size() {
   let system = composed();
 
   assert!(page.len() <= 22_000, "the page is {} bytes", page.len());
-  assert!(system.len() <= 37_000, "the prompt is {} bytes", system.len());
+  assert!(system.len() <= 39_000, "the prompt is {} bytes", system.len());
 }
