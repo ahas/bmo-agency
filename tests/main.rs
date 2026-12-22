@@ -25,7 +25,6 @@ mod policy;
 mod server;
 mod store;
 mod tools;
-mod typescript_binaries;
 
 /// The repository's root, where the programs a test stands find the prompts and the documents.
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");

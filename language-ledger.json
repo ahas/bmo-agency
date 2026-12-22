@@ -2,8 +2,6 @@
   "crates/server/src/wording.rs": 3,
   "crates/server/src/worker_english.rs": 1,
   "tests/literals.rs": 2,
-  "tests/packages/agent/execution-identity.test.ts": 1,
-  "tests/packages/agent/pane-process.test.ts": 2,
   "tests/server/control/supervisor_road.rs": 2,
   "tests/server/wording.rs": 2,
   "tests/server/worker_english.rs": 1

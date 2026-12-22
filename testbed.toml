@@ -8,7 +8,7 @@ name = "bmo-agency"
 # under tests/packages. Each TypeScript test file imports its setup first, so it runs from any folder; the
 # bunfig.toml in tests/packages preloads the same setup for a run started there.
 languages = ["cargo", "bun"]
-# A release runs the TypeScript half of agency, so its packages are installed in every fresh tree.
+# The chat prompt runs the office reader from packages/, so its packages are installed in every fresh tree.
 setup = ["cd packages && bun install --frozen-lockfile", "cd screen-kit && bun install --frozen-lockfile"]
 # The root package's test harness holds every Rust test this repository keeps, and several of its modules
 # run a server against the test database; as one unit it needs more than the testbed's default guard on a
@@ -421,7 +421,7 @@ brain="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 "$brain" holder withdraw agency
 '''
 
-# The agent packages' own dependencies, which the server's TypeScript side runs on, installed in the build tree and
+# The packages' own dependencies, which the office reader runs on, installed in the build tree and
 # written into the release, so a release and an artifact packed from one (bmo-testbed's docs/artifacts.md) carry them.
 [[build.step]]
 id = "agent-packages"
@@ -460,7 +460,7 @@ fi
 '''
 
 # The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries with
-# herdr, the crates' folder the gateway reads its hooks from, the agent packages with their dependencies, the placed
+# herdr, the crates' folder the gateway reads its hooks from, the packages with their dependencies, the placed
 # skills and prompts, with Bun to run the packages.
 [artifact]
 keep = ["crates", "packages", "prompts", "runtime"]

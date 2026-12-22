@@ -4,9 +4,6 @@
   "license": "MIT",
   "type": "module",
   "workspaces": [
-    "agent",
-    "archive",
-    "support",
     "client",
     "office"
   ],

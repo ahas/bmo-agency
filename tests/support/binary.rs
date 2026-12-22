@@ -5,8 +5,7 @@
 //! own (its manifest, `test-binaries`), and Cargo names each one's path to the tests at compile time. A
 //! binary that finds another beside itself, as the server finds the verbs, or that is told apart by the name
 //! it was started under, needs both under their own names in one directory, so the first ask of a test
-//! binary links every one into a directory of its own beside them, under the name the crate gives it. A
-//! TypeScript test that starts one is handed that directory (`typescript_binaries`).
+//! binary links every one into a directory of its own beside them, under the name the crate gives it.
 
 #![allow(dead_code)]
 
@@ -60,8 +59,8 @@ fn sweep(dir: &Path) {
   }
 }
 
-/// The directory every workspace binary stands in under its own name.
-pub fn placed_dir() -> &'static Path {
+// The directory every workspace binary stands in under its own name.
+fn placed_dir() -> &'static Path {
   PLACED_DIR.get_or_init(|| {
     let (_, first) = BINARIES[0];
     let dir = Path::new(first).parent().expect("a built binary stands in a directory").join(PLACED);

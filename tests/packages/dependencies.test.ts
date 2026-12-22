@@ -108,20 +108,20 @@ describe("the dependency boundary", () => {
   });
 
   test("a crossing is named", () => {
-    const file = join(root, "packages", "agent", "one.ts");
-    const manifest = join(root, "packages", "agent", "package.json");
+    const file = join(root, "packages", "office", "one.ts");
+    const manifest = join(root, "packages", "office", "package.json");
 
     expect(importCrossing(file, "bmo-job/client")).not.toBeNull();
     expect(importCrossing(file, "@bmo/brain")).not.toBeNull();
     expect(importCrossing(file, "../../../elsewhere/file")).not.toBeNull();
     expect(importCrossing(file, "bmo-chat-client/socket")).toBeNull();
-    expect(importCrossing(file, "@agency/support/roots")).toBeNull();
-    expect(importCrossing(file, "../support/roots")).toBeNull();
+    expect(importCrossing(file, "@agency/office/read")).toBeNull();
+    expect(importCrossing(file, "../client/src/index")).toBeNull();
     expect(dependencyCrossing(manifest, "bmo-brain", "workspace:*")).not.toBeNull();
     expect(dependencyCrossing(manifest, "shared", "file:../../../shared")).not.toBeNull();
     expect(dependencyCrossing(manifest, "fetched", "github:someone/fetched")).not.toBeNull();
     expect(dependencyCrossing(manifest, "bmo-ui", "file:../../../ui")).toBeNull();
-    expect(dependencyCrossing(manifest, "@agency/support", "workspace:*")).toBeNull();
+    expect(dependencyCrossing(manifest, "@agency/client", "workspace:*")).toBeNull();
     expect(dependencyCrossing(manifest, "eventsource-parser", "^4.1.1")).toBeNull();
   });
 });

@@ -14,15 +14,6 @@
       "bun-types"
     ],
     "paths": {
-      "@agency/agent/*": [
-        "./agent/*"
-      ],
-      "@agency/archive/*": [
-        "./archive/*"
-      ],
-      "@agency/support/*": [
-        "./support/*"
-      ],
       "@agency/client": [
         "./client/src/index.ts"
       ],
@@ -31,9 +22,6 @@
       ],
       "openapi-typescript": [
         "./client/node_modules/openapi-typescript"
-      ],
-      "@agency/policy/*": [
-        "../policy/*"
       ],
       "@agency/test-support/*": [
         "../tests/packages/support/*"
@@ -44,9 +32,6 @@
     }
   },
   "include": [
-    "agent",
-    "archive",
-    "support",
     "client",
     "office",
     "../tests/packages"
