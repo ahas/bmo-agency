@@ -6,6 +6,7 @@ use agency_server::control::supervisor_reset::*;
 use serde_json::json;
 
 mod files;
+mod routes;
 mod rows;
 
 /// The run log's condition for a supervisor answering the rooms of a scope.

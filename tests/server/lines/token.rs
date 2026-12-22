@@ -5,6 +5,9 @@ use agency_server::places::Ground;
 use harness_providers::Machine;
 use serde_json::json;
 
+use crate::support::common;
+use crate::support::common::Scratch;
+
 // The paragraph a stand-in tool host words, which no agency text holds.
 pub(crate) const PARAGRAPH: &str = "Reach a tool with bmo use: list, describe, then call.";
 
@@ -210,4 +213,88 @@ async fn a_replaced_programs_token_with_no_call_of_its_own_running_is_taken_back
     ["old-token"],
     "another record's running call holds nothing back"
   );
+}
+
+// A tool host on `socket` answering every record it is asked to issue with `status` and `body`.
+pub(crate) fn issuing_host(
+  socket: &std::path::Path,
+  status: axum::http::StatusCode,
+  body: serde_json::Value,
+) {
+  let listener = tokio::net::UnixListener::bind(socket).unwrap();
+  let app = axum::Router::new().route(
+    "/tool-sessions",
+    axum::routing::post(move || {
+      let body = body.clone();
+
+      async move { (status, axum::Json(body)) }
+    }),
+  );
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+}
+
+// A token asked for a standing program of the search line, whose capabilities are its own.
+async fn asked(ground: &Ground, home: &std::path::Path) -> Result<Option<String>, agency_server::Refusal> {
+  issue(ground, "search", "search", &home.join("place"), home, None).await
+}
+
+async fn issuing_ground(scratch: &Scratch, home: &std::path::Path, socket: &std::path::Path) -> Ground {
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), home.to_string_lossy().into_owned()),
+      ("BMO_MCP_HOST_SOCKET".to_owned(), socket.to_string_lossy().into_owned()),
+      ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ],
+    home.join("data"),
+  );
+
+  Ground::new(&common::service(scratch, &[]), &machine, None)
+}
+
+#[tokio::test]
+async fn a_tool_host_not_answering_yet_is_waited_for_until_it_answers() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let socket = home.path().join("mcp-host.sock");
+  let ground = issuing_ground(&scratch, home.path(), &socket).await;
+  let coming = async {
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    issuing_host(
+      &socket,
+      axum::http::StatusCode::CREATED,
+      json!({ "token": "late-token", "holderName": "search", "namespaces": [], "capabilities": [], "grants": [],
+              "shown": [], "variables": {}, "variablesFile": null, "labels": {}, "expiresAt": null, "createdAt": 1 }),
+    );
+  };
+
+  let (issued, ()) = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+    tokio::join!(asked(&ground, home.path()), coming)
+  })
+  .await
+  .expect("the token is issued once the host answers");
+
+  assert_eq!(issued.ok().flatten().as_deref(), Some("late-token"));
+}
+
+#[tokio::test]
+async fn a_tool_host_that_refuses_the_record_is_said_at_once() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let socket = home.path().join("mcp-host.sock");
+  let ground = issuing_ground(&scratch, home.path(), &socket).await;
+
+  issuing_host(
+    &socket,
+    axum::http::StatusCode::BAD_REQUEST,
+    json!({ "code": "bad-request", "error": "unknown field" }),
+  );
+
+  let refused = tokio::time::timeout(std::time::Duration::from_secs(5), asked(&ground, home.path()))
+    .await
+    .expect("a refusal is not waited on")
+    .expect_err("nothing is issued");
+
+  assert!(refused.detail.contains("unknown field"), "{}", refused.detail);
 }

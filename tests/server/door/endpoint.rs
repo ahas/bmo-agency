@@ -1,5 +1,248 @@
+use std::collections::BTreeMap;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
 use agency_server::door::endpoint::*;
 use agency_server::door::record::Reply;
+use agency_server::door::resident::Watch;
+use agency_server::door::surface::{Clocks, Run, SurfaceEnding, SurfaceSend, send};
+use agency_server::places::Ground;
+use agent_host::identity::ProcessIdentity;
+use agent_host::place::{Place, ResidentCommand};
+use harness_providers::Machine;
+use harness_providers::claude_code::ClaudeCode;
+use serde_json::{Value, json};
+
+use super::stop_rest::Program;
+use crate::server::lines::token::issuing_host;
+use crate::support::common;
+use crate::support::common::Scratch;
+use crate::support::common::herdr::HerdrModel;
+
+const AGENT: &str = "tester-road";
+
+struct Quiet;
+
+impl Watch for Quiet {}
+
+struct Stage {
+  _scratch: Scratch,
+  home: tempfile::TempDir,
+  ground: Ground,
+  herdr: HerdrModel,
+}
+
+async fn stage() -> Stage {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let config = home.path().join("config");
+
+  std::fs::create_dir_all(config.join("herdr")).unwrap();
+  std::fs::create_dir_all(home.path().join("work")).unwrap();
+
+  let herdr = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+  let host = home.path().join("mcp-host.sock");
+
+  // A program written into a place is handed its session token first.
+  issuing_host(
+    &host,
+    axum::http::StatusCode::CREATED,
+    json!({ "token": "token", "holderName": AGENT, "namespaces": [], "capabilities": [], "grants": [], "shown": [],
+            "variables": {}, "variablesFile": null, "labels": {}, "expiresAt": null, "createdAt": 1 }),
+  );
+  let at = |path: &Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ("XDG_CONFIG_HOME".to_owned(), at(&config)),
+      ("BMO_MCP_HOST_SOCKET".to_owned(), at(&host)),
+      ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ],
+    home.path().join("data"),
+  );
+  let service = common::service(&scratch, &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))]);
+  let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
+
+  Stage {
+    _scratch: scratch,
+    home,
+    ground,
+    herdr,
+  }
+}
+
+fn append(path: &Path, lines: &[Value]) {
+  std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+
+  let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+
+  for line in lines {
+    writeln!(file, "{line}").unwrap();
+  }
+}
+
+impl Stage {
+  fn config(&self) -> PathBuf {
+    self.home.path().join("road-home")
+  }
+
+  // The agent's program as its pane's loop and the CLI in it would play it: each program written into the
+  // place is started, and every words put into it are written into its session's record with `answer`.
+  fn played(&self, answer: Value) -> tokio::task::JoinHandle<()> {
+    let (herdr, config, cwd) = (self.herdr.clone(), self.config(), self.home.path().join("work"));
+    let place = Place::named(&self.ground.roots.data, AGENT);
+
+    tokio::spawn(async move {
+      let mut programs = Vec::new();
+      let mut stood = None;
+      let mut session = String::new();
+      let mut taken = 0;
+
+      loop {
+        if let Some(program) = place.program()
+          && stood.as_ref() != Some(&program.identity)
+          && let Some(pane) = herdr.panes().first().map(|pane| pane.id.clone())
+        {
+          session = session_named(&program.command.args).unwrap().to_owned();
+
+          let child =
+            Program::spawn_args(&["bash", "-c", "while :; do sleep 0.05; done", "--session-id", &session]);
+          let identity = ProcessIdentity::of(child.pid).unwrap();
+
+          std::fs::write(
+            place.0.join("running.json"),
+            json!({ "identity": program.identity, "pid": identity.pid, "birth": identity.birth, "loop": identity,
+                    "starts": 1, "startedAt": 1, "paneId": pane, "recent": [] })
+            .to_string(),
+          )
+          .unwrap();
+          // The program draws itself once up, which runs its status line.
+          std::fs::write(
+            place.0.join("status.jsonl"),
+            format!("{}\n", json!({ "at": agency_server::now_ms() })),
+          )
+          .unwrap();
+          herdr.agent_status(&pane, "idle");
+          programs.push(child);
+          stood = Some(program.identity);
+        }
+
+        let prompts = herdr.prompts();
+
+        if let Some((pane, words)) = prompts.get(taken) {
+          let record = ClaudeCode::records_under(&config, &cwd, &session).swap_remove(0);
+          let typed: String = herdr.typed().into_iter().map(|(_, words)| words).collect();
+
+          herdr.agent_status(pane, "working");
+          append(
+            &record,
+            &[
+              json!({ "type": "user", "message": { "role": "user", "content": format!("{typed}{words}") } }),
+              answer.clone(),
+              json!({ "type": "system", "subtype": "turn_duration" }),
+            ],
+          );
+          herdr.agent_status(pane, "idle");
+          taken += 1;
+        }
+
+        tokio::time::sleep(Duration::from_millis(10)).await;
+      }
+    })
+  }
+
+  // One send through the gateway's surface, on a command opening or resuming the session named.
+  async fn send(&self, name: &str, flag: &str, session: &str) -> SurfaceEnding {
+    let cwd = self.home.path().join("work").to_string_lossy().into_owned();
+    let env = BTreeMap::from([
+      ("CLAUDE_CONFIG_DIR".to_owned(), self.config().to_string_lossy().into_owned()),
+      ("HOME".to_owned(), self.home.path().to_string_lossy().into_owned()),
+    ]);
+    let asked = SurfaceSend {
+      run: Run {
+        line: "worker".into(),
+        model: "qwen-test".into(),
+        effort: "high".into(),
+        tier: None,
+        prompt: format!("the work of {name}"),
+        cwd: cwd.clone(),
+        env: env.clone(),
+        resume_session_id: (flag == "--resume").then(|| session.to_owned()),
+      },
+      given: json!({}),
+      home: self.ground.home_of(AGENT, AGENT).unwrap(),
+      name: name.into(),
+      title: "a talk".into(),
+      root: None,
+      parent: None,
+      command: ResidentCommand {
+        args: ["claude-program", flag, session].map(str::to_owned).to_vec(),
+        cwd: cwd.into(),
+        env,
+        login_file: None,
+      },
+      clocks: Clocks {
+        poll: Some(Duration::from_millis(30)),
+      },
+    };
+
+    tokio::time::timeout(Duration::from_secs(30), send(&self.ground, "registered", &asked, &mut Quiet))
+      .await
+      .expect("the send ends within its bound")
+      .expect("the send is put in and ended")
+  }
+}
+
+fn answered(words: &str) -> Value {
+  json!({ "type": "assistant", "message": {
+    "id": "m-1", "model": "qwen-test", "role": "assistant",
+    "content": [{ "type": "text", "text": words }],
+    "usage": { "input_tokens": 5, "output_tokens": 2 },
+  }})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_on_the_gateway_opens_a_session_of_its_own_and_a_later_one_goes_on_in_the_session_named() {
+  let stage = stage().await;
+  let playing = stage.played(answered("done"));
+
+  for (name, flag, session) in [
+    ("worker-word:1", "--session-id", "road-new"),
+    ("worker-word:2", "--resume", "road-kept"),
+  ] {
+    let session = format!("{session}-{}", std::process::id());
+    let SurfaceEnding::Reply(reply) = stage.send(name, flag, &session).await else {
+      panic!("{name} is answered");
+    };
+
+    assert_eq!((reply.mode.as_str(), reply.text.as_str()), ("registered", "done"));
+    assert_eq!(reply.session_id.as_deref(), Some(session.as_str()));
+  }
+
+  playing.abort();
+  let _ = playing.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_error_the_program_wrote_is_the_send_s_error() {
+  let stage = stage().await;
+  let playing = stage.played(json!({ "type": "assistant", "isApiErrorMessage": true, "message": {
+    "id": "e", "model": "<synthetic>", "content": [{ "type": "text", "text": "API Error: 529 Overloaded" }] } }));
+  let session = format!("road-errored-{}", std::process::id());
+
+  let ended = stage.send("worker-word:3", "--session-id", &session).await;
+
+  playing.abort();
+  let _ = playing.await;
+
+  assert!(
+    matches!(&ended, SurfaceEnding::Errored { error, .. } if error == "API Error: 529 Overloaded"),
+    "{ended:?}"
+  );
+}
 
 #[test]
 fn the_session_is_the_one_the_command_opens_or_resumes() {

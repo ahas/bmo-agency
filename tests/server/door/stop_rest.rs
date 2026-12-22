@@ -34,13 +34,13 @@ use crate::support::common::herdr::HerdrModel;
 use crate::support::shell::Shelled;
 
 // A program of the test's own, in a process group of its own, so every process it starts goes with it.
-struct Program {
+pub(super) struct Program {
   child: Child,
-  pid: i32,
+  pub(super) pid: i32,
 }
 
 impl Program {
-  fn spawn_args(args: &[&str]) -> Self {
+  pub(super) fn spawn_args(args: &[&str]) -> Self {
     let child = Command::new(args[0])
       .args(&args[1..])
       .process_group(0)

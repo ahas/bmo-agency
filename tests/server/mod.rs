@@ -210,7 +210,7 @@ mod lines {
   mod runner;
   mod standing;
   mod subagent_model;
-  mod token;
+  pub(crate) mod token;
   mod trees;
   mod worker;
 }
