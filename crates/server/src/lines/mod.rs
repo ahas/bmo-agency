@@ -21,11 +21,13 @@ pub mod token;
 pub mod worker;
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use axum::http::StatusCode;
 
 use crate::Refusal;
 use crate::places::Ground;
+use agent_host::place::Place;
 
 /// A line that could not be composed, with why.
 pub fn fault(detail: impl Into<String>) -> Refusal {
@@ -132,6 +134,48 @@ pub async fn role_prompt<C: sea_orm::ConnectionTrait>(
 
     None
   })
+}
+
+// How long a prompt file no program names is kept: a send's program reads it for as long as the send stands.
+const PROMPT_KEPT: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// The files of the prompts folder under the agents root that no send and no program reads any more, removed:
+/// those written more than a day ago that no program written into a place of the data root names.
+pub fn sweep_prompts(agents: &Path, data_root: &Path, now: SystemTime) {
+  let Ok(prompts) = std::fs::read_dir(agents.join("prompts")) else {
+    return;
+  };
+  let named: Vec<String> = std::fs::read_dir(data_root.join("agent-places"))
+    .into_iter()
+    .flatten()
+    .filter_map(Result::ok)
+    .filter_map(|entry| Place::named(data_root, &entry.file_name().to_string_lossy()).program())
+    .flat_map(|program| {
+      let restart = program.restart.map(|command| command.args).unwrap_or_default();
+      let needs = program.needs.into_iter().map(|path| path.to_string_lossy().into_owned());
+
+      program.command.args.into_iter().chain(restart).chain(needs)
+    })
+    .collect();
+
+  for file in prompts.filter_map(Result::ok) {
+    let path = file.path();
+    let old = file
+      .metadata()
+      .ok()
+      .filter(std::fs::Metadata::is_file)
+      .and_then(|held| held.modified().ok())
+      .is_some_and(|at| now.duration_since(at).is_ok_and(|age| age > PROMPT_KEPT));
+
+    // A word of a command may hold the path inside an option of its own.
+    if !old || named.iter().any(|word| word.contains(&*path.to_string_lossy())) {
+      continue;
+    }
+
+    if let Err(why) = std::fs::remove_file(&path) {
+      eprintln!("agency: the prompt file {}: {why}", path.display());
+    }
+  }
 }
 
 /// A text written where a line hands it over, published whole by a rename, ending with a newline.

@@ -454,9 +454,7 @@ pub fn harnessed_system_prompt(
 }
 
 /// The worker line's MCP configuration, on the tool host — the web namespace and the worker's own — written
-/// where the line reads it when nothing has written it, and left as it stands otherwise: two trees writing
-/// one file would move the worker's prefix back and forth between them. A hosted tool those namespaces do
-/// not show is reached with `bmo use`.
+/// where the line reads it. A hosted tool those namespaces do not show is reached with `bmo use`.
 pub fn mcp_config(ground: &Ground, trees: &Trees) -> Result<PathBuf, Refusal> {
   super::runner::handed_config(trees.agents.join("worker.mcp.json"), || {
     Ok(super::runner::line_servers(ground, &["web", "worker"]))

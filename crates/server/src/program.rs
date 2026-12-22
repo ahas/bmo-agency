@@ -9,13 +9,12 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::clock::every;
 use crate::config::Config;
 use crate::control::claude_accounts::Judging;
 use crate::places::{Ground, Places};
-use crate::verbs::reload::{Redeploy, TreeRedeploy};
 use crate::verbs::{CONTROL_PORT, CONTROL_TOKEN, DEFAULT_CONTROL_PORT};
 use crate::watches::machine;
 use crate::{Service, archive_place, control, now_ms};
@@ -361,14 +360,10 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     crate::queue::running::Running::new(ground.db.clone(), &ground.machine(), watch.clone()),
   ));
 
-  // The agents' documents are written afresh on every start, so the runners' directories carry the text
-  // this release reads.
-  let redeploy = TreeRedeploy {
-    bun: ground.roots.bun.clone(),
-    tree: ground.code_root(),
-  };
+  // What the sends long over left in the prompts folder goes with each start.
+  let (agents, data) = (ground.roots.agents.clone(), ground.roots.data.clone());
 
-  tokio::task::spawn_blocking(move || redeploy.redeploy());
+  tokio::task::spawn_blocking(move || crate::lines::sweep_prompts(&agents, &data, SystemTime::now()));
 
   let quota = ground.clone();
 

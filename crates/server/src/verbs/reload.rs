@@ -1,6 +1,5 @@
-//! Agency told that documents moved (docs/sessions.md, 「Telling a session a document moved」): the agents'
-//! documents written again where a rulebook or an agent document changed, every conversational agent whose
-//! system prompt a changed document is part of marked as having its prompt moved, a worker whose prefix
+//! Agency told that documents moved (docs/sessions.md, 「Telling a session a document moved」): every
+//! conversational agent whose system prompt a changed document is part of counted, a worker whose prefix
 //! moved told how to fold it, and the move told to the running server, which publishes it for the consumer
 //! holding the rooms to tell the sessions there.
 //!
@@ -15,7 +14,6 @@ use std::path::{Component, Path, PathBuf};
 
 use sea_orm::DatabaseConnection;
 use serde_json::json;
-use store::run;
 
 use super::{VerbError, tell_server};
 use crate::lines::prefix::touches_prefix;
@@ -150,10 +148,6 @@ fn document_parts(path: &str) -> Vec<&str> {
   if parts.first() == Some(&"prompts") { parts[1..].to_vec() } else { parts }
 }
 
-fn is_agent_document(path: &str) -> bool {
-  matches!(document_parts(path).first(), Some(&"rules" | &"platform" | &"agents"))
-}
-
 /// Whether a document is part of a chat session's own system prompt.
 pub fn is_chat_prompt_document(path: &str) -> bool {
   let joined = document_parts(path).join("/");
@@ -163,22 +157,13 @@ pub fn is_chat_prompt_document(path: &str) -> bool {
     || CHAT_DOCUMENTS.contains(&joined.as_str())
 }
 
-/// How the agents' documents are written again where a changed rulebook or agent document calls for it, so
-/// the runners' directories carry the current text before any session is told.
-pub trait Redeploy: Sync {
-  fn redeploy(&self);
-}
-
 /// A reload as `bmo-agency reload` runs it: the documents named told, and what the reload came to said.
-/// `paths` are as the call gave them; `now` is in unix seconds; `immediate` asks the consumer to tell every
-/// session at once.
+/// `paths` are as the call gave them; `immediate` asks the consumer to tell every session at once.
 pub async fn reload(
   db: &DatabaseConnection,
   places: &Places,
   given: &[String],
   immediate: bool,
-  redeploy: &dyn Redeploy,
-  now: i64,
 ) -> Result<Vec<String>, VerbError> {
   let paths: Vec<String> = given.iter().map(|value| places.named(value)).collect();
 
@@ -203,35 +188,10 @@ pub async fn reload(
 
   let mut said = vec![];
 
-  if paths.iter().any(|path| is_agent_document(path)) {
-    redeploy.redeploy();
-  }
-
   // A document that is itself part of a conversational agent's system prompt is not announced: the next
-  // launch composes the prompt from the file. The move is recorded instead, for each agent to settle when
-  // it next speaks.
-  let prompts: Vec<&String> = paths.iter().filter(|path| is_chat_prompt_document(path)).collect();
-
-  if !prompts.is_empty() {
+  // launch composes the prompt from the file.
+  if paths.iter().any(|path| is_chat_prompt_document(path)) {
     let agents = crate::conversational::agents_where(db, |_| true).await?;
-
-    for agent in &agents {
-      run(
-        db,
-        r#"UPDATE "supervisors" SET "prompt_changed_at" = $1 WHERE "name" = $2"#,
-        vec![now.into(), agent.as_str().into()],
-      )
-      .await?;
-
-      for path in &prompts {
-        run(
-          db,
-          r#"INSERT INTO "prefix_moves" ("agent", "at", "why", "detail") VALUES ($1, $2, 'reload', $3)"#,
-          vec![agent.as_str().into(), now.into(), path.as_str().into()],
-        )
-        .await?;
-      }
-    }
 
     said.push(format!(
       "reload: prompt document(s) written for {} agent(s); each reads them on its own next send",
@@ -266,28 +226,4 @@ pub async fn reload(
   }
 
   Ok(said)
-}
-
-/// Agency's prompt-composing entry, from the code tree's root (docs/agent-documents.md).
-pub const DEPLOY_AGENTS: &str = "packages/agent/deploy-agents.ts";
-
-/// The agents' documents written again by agency's own composition, its faults said on the error stream.
-pub struct TreeRedeploy {
-  pub bun: PathBuf,
-  pub tree: PathBuf,
-}
-
-impl Redeploy for TreeRedeploy {
-  fn redeploy(&self) {
-    let ran = std::process::Command::new(&self.bun)
-      .arg(DEPLOY_AGENTS)
-      .current_dir(&self.tree)
-      .stdin(std::process::Stdio::null())
-      .stdout(std::process::Stdio::null())
-      .status();
-
-    if let Err(why) = ran {
-      eprintln!("reload: the agents' documents could not be written again: {why}");
-    }
-  }
 }

@@ -355,16 +355,12 @@ statements below about either are kept for a rollback to the road a deployment l
   provider session in its store (`room_sessions`). See `unified-bmo.md`.
 - **Agency names what moved; the consumer holding the rooms tells them.** Agency's reload verb sorts
   the files it is given by their place:
-  - a document that is part of a chat session's system prompt marks every awake conversational
-    agent's prompt as moved (`prompt_changed_at`, one `prefix_moves` row per file), and is not
-    announced: the next send composes the prompt afresh, and a session whose composed prompt differs
+  - a document that is part of a chat session's system prompt is not announced: the next send composes the prompt afresh, and a session whose composed prompt differs
     from the one it was last sent hands itself over (`docs/supervisors.md`, 「A session in each
     room」);
   - a document a chat send carries is neither marked nor announced: the next send carries its text;
   - every other document is handed to the running server (`POST /documents/reload`), which publishes
     `documents-moved` with the paths and whether the notice is due at once (`docs/api.md`);
-  - a file under `prompts/rules/` or `prompts/agents/` first has the agents' documents written again
-    by the prompt-composing entry (`docs/agent-documents.md`);
   - a file a role's prefix is built from is answered with the advice to let the sessions of that
     prefix go, since a run reads its prefix only when a session opens.
 - Which chats a file concerns, the hour a chat is told at most once in, and the gathering of what

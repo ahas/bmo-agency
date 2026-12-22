@@ -198,8 +198,6 @@ pub struct Roots {
   pub config_dir: PathBuf,
   /// The search path the units are handed.
   pub path: String,
-  /// The Bun runtime the TypeScript scripts this machine starts run on.
-  pub bun: PathBuf,
 }
 
 impl Roots {
@@ -224,7 +222,6 @@ impl Roots {
       jake_hub: machine.var(crate::config::JAKE_HUB).map(PathBuf::from),
       config_dir: machine.var("CLAUDE_CONFIG_DIR").map_or_else(|| home.join(".claude"), PathBuf::from),
       path: machine.var("PATH").unwrap_or("/usr/bin:/bin").to_owned(),
-      bun: machine.program("bun").unwrap_or_else(|| PathBuf::from("bun")),
       home: home.to_path_buf(),
     }
   }

@@ -161,7 +161,6 @@ async fn a_workplace_not_ready_is_checked_again_once_its_while_has_passed_and_st
     jake_hub: Some("/opt/jake/jake-hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
-    bun: "bun".into(),
   };
   let now = chrono::Utc::now().timestamp();
   let again = policy::work_nodes::WORK_NODES.check_again_seconds;
@@ -219,7 +218,6 @@ async fn a_persons_pc_is_neither_stood_up_nor_checked_and_another_hub_node_is_ch
     jake_hub: Some("/opt/jake/jake-hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
-    bun: "bun".into(),
   };
   let db = scratch.db();
   let now = chrono::Utc::now().timestamp();
@@ -286,7 +284,6 @@ async fn no_link_is_made_to_a_node_agency_holds_no_editor_on() {
     jake_hub: Some("/opt/jake/jake-hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
-    bun: "bun".into(),
   };
 
   scratch
@@ -340,7 +337,6 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
     jake_hub: Some("/opt/jake/jake-hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
-    bun: "bun".into(),
   };
 
   for node in ["n1", "n2", "u7", "u8"] {
@@ -475,7 +471,6 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
     jake_hub: None,
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
-    bun: "bun".into(),
   };
   let db = scratch.db();
   let home = Path::new(&policy::account_isolation::ACCOUNT_ISOLATION.home_base).join("bmo-account-8");
@@ -655,7 +650,6 @@ async fn each_account_sharing_a_node_keeps_its_supervisors_folders_under_a_root_
     jake_hub: Some("/opt/jake/jake-hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
-    bun: "bun".into(),
   };
   let db = scratch.db();
 

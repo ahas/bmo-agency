@@ -29,7 +29,6 @@ use agency_server::verbs::person_node::PersonNodeVerb;
 use agency_server::verbs::process_memory;
 use agency_server::verbs::process_memory::MemoryArgs;
 use agency_server::verbs::reload;
-use agency_server::verbs::reload::TreeRedeploy;
 use agency_server::verbs::run_list;
 use agency_server::verbs::run_list::ListArgs;
 use agency_server::verbs::run_say;
@@ -265,9 +264,6 @@ enum Verb {
     #[command(subcommand)]
     what: MachineVerb,
   },
-  /// The agents' documents composed and written under the agents directory, with the caller's gate agents
-  /// named in a JSON file.
-  Prompts,
   /// One send put into an agent's standing program through the door its provider declares, from a request
   /// file, and what it came to printed: what a check carries a send through.
   ResidentRun {
@@ -892,7 +888,6 @@ async fn run(verb: Verb) -> ExitCode {
     Verb::Machine { what } => ended(match what {
       MachineVerb::Memory(asked) => Ok(process_memory::machine_memory(&asked)),
     }),
-    Verb::Prompts => ended(prompts(&data_root).await),
     Verb::ResidentRun {
       request,
       data_root: named,
@@ -988,36 +983,13 @@ async fn reloaded(data_root: &std::path::Path, paths: &[String], now: bool) -> R
     deploy: deploy_link(),
     checkouts: vec![ground.source.clone()],
     here,
-    tree: tree.clone(),
-  };
-  let redeploy = TreeRedeploy {
-    bun: ground.roots.bun.clone(),
     tree,
   };
-
-  reload::reload(&ground.db, &places, paths, now, &redeploy, agency_server::now_ms() / 1000)
-    .await
-    .map(Answer::from)
+  reload::reload(&ground.db, &places, paths, now).await.map(Answer::from)
 }
 
 async fn verdict(data_root: &std::path::Path, asked: &OvertimeAsked) -> Result<Answer, VerbError> {
   let ground = agency_server::verbs::ground(data_root).await?;
 
   overtime::overtime(&ground, asked).await
-}
-
-async fn prompts(data_root: &std::path::Path) -> Result<Answer, VerbError> {
-  let ground = agency_server::verbs::ground(data_root).await?;
-  let mut command = std::process::Command::new(&ground.roots.bun);
-
-  command.arg(reload::DEPLOY_AGENTS).current_dir(code_tree());
-
-  let status = command
-    .status()
-    .map_err(|why| VerbError::Refused(format!("the agents' documents could not be composed: {why}")))?;
-
-  Ok(Answer {
-    lines: vec![],
-    code: status.code().and_then(|code| u8::try_from(code).ok()).unwrap_or(1),
-  })
 }

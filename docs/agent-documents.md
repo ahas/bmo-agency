@@ -63,7 +63,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 
 ## The web reaches agents through the tool host
 
-- **Agency's deployment writes `worker.mcp.json`,** the worker line's own configuration and the only
+- **The worker line writes `worker.mcp.json`,** its own configuration and the only
   line handed it, naming the tool host's `worker` namespace beside its `web` namespace
   (`mcp-host.md`). The chat line's `chat.mcp.json` is not the deployment's to write: the chat line
   composes it on every send, the tool host's `bmo`, `web` and `gate` namespaces beside the two harness
@@ -79,23 +79,16 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 - **Agency's prompt composer composes these into what each agent sees** — the chat session's system
   prompt, each runner's standing instructions and the request of each run — and the
   launch lines read from it, fresh on every run, so an edited document applies at the next launch.
-- **A system prompt reaches the CLI as a file,** written under the deploy root's `prompts/` for that
+- **A system prompt reaches the CLI as a file,** written under the agents directory's `prompts/` for that
   launch and named after its line, never on the command line: a chat's runs tens of
   kilobytes.
-- **The prompt-composing entry of the `bmo-agency` CLI** — `bmo-agency prompts`, which runs the agent
-  package's `deploy-agents.ts` on Bun out of the code tree; run by the reload path whenever a document
-  under `prompts/rules/` or `prompts/agents/` changes, by hand, and on every start of agency's server —
-  writes the same composition out under the agents directory the data root holds (`BMO_AGENTS_DIR`):
-  agency's own agents' prompts for inspection, and for each runner the directory it runs in, which sits
-  outside the repository on purpose so that neither a project instruction file up the tree nor the
-  repository's git status can enter a runner's prefix.
-- **The tree is laid anew whole, and nothing a standing program reads is lost with it.** What the entry
-  writes is built beside the tree and put in its place in one rename. Into the new tree go, beside what the
-  entry writes itself, the system prompt files a launch wrote within the last day, and every file under the
-  tree that a place's program names — its commands' words and the files it needs (`docs/agent-control.md`,
-  「One standing pane per supervisor」) — whatever its age: a supervisor's MCP configuration and its system
-  prompt are written by its sends, not by the entry, and a program standing in a place starts again on
-  them whenever it dies, however long ago its last send was.
+- **A line's standing configuration is written where the line reads it,** under the agents directory the data
+  root holds (`BMO_AGENTS_DIR`), whenever the file does not hold what the line composes. Each runner's run makes
+  the directory it runs in, which sits outside the repository on purpose so that neither a project instruction
+  file up the tree nor the repository's git status can enter a runner's prefix.
+- **Agency's server sweeps the prompts directory as it starts:** a file written more than a day ago that no
+  program written into a place names, among its commands' words and the files it needs, is removed
+  (`docs/agent-control.md`, 「One standing pane per supervisor」).
 
 ## A supervisor of the window shape
 
