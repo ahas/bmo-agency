@@ -800,19 +800,23 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   nothing; an Anthropic-compatible address's entry asks its messages path and carries no template words, its
   thinking the request's own. No entry holds a wait (「No request is given up on a clock」 below).
 - **No request is given up on a clock.** A request is waited for until its backend answers or its
-  connection is refused or broken, and a streamed answer that has sent no byte for the stall span counts
-  as broken (the one exception, below).
+  connection is refused or broken, but for a wait its caller named on a rerank or an embedding ask, and a
+  streamed answer that has sent no byte for the stall span counts as broken (below).
   - A node sends nothing, not even its response headers, until it has read the whole prompt, so a long
     prompt is most of an hour of silence.
   - LiteLLM has no value that means no wait — an entry naming none falls to the proxy-wide default, and
     an infinite one fails the connection — so a hook of the gateway's own, run after the entry is chosen,
     takes the wait off every request. The gateway-wide request wait is not read on the Messages path, so
     the table sets none, and no entry names one.
+  - A rerank or an embedding ask whose caller names its wait in `x-litellm-timeout`, in seconds, is let
+    go after it, asked of the engine once and its connection closed: the brain's recall goes on without the answer, and an ask
+    nobody waits for would hold the engine.
   - The gateway does not pass on a caller that leaves: a request whose caller has gone goes on holding
     the backend, a node's card among them, until the backend has answered it.
 - **A streamed answer whose bytes stop is cut.** The owner decided that a stream whose bytes have
-  stopped counts as broken, and this is the one judgement of time the platform makes on a request in
-  ordinary service; the only other is the bound on a stop's drain, which lets go of what outlasts it
+  stopped counts as broken. It is the one judgement of time the platform itself makes on a request in
+  ordinary service, beside the wait a caller names above; the only other is the bound on a stop's drain,
+  which lets go of what outlasts it
   (「It drains on its stop, within a bound」 below). It judges whether the peer is alive, not how long the
   work may take: a stream that has stopped sending will never answer, and a backend that answered `200` and
   then sent nothing, its connection kept alive, would otherwise hold the send with no event to end on.

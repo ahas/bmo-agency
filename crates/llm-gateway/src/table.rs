@@ -31,8 +31,8 @@ pub use harness_machine::members::Member;
 /// from its header into the request, the one that folds a system turn inside the conversation into
 /// the person's turn beside it, the one that copies a run's long tools from their header into the
 /// field the engines read, the one that starts a request from its role's saved prefix on an instance
-/// that keeps role files, the one that takes the wait off every request, and the one that hands the front
-/// what each request cost.
+/// that keeps role files, the one that sets each request's wait, and the one that hands the front what each
+/// request cost.
 pub const HOOKS: [&str; 7] =
   ["thinking", "sampling", "reminders", "long_tools", "roles", "unclocked", "costs"];
 

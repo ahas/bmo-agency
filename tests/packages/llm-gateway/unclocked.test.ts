@@ -31,17 +31,19 @@ def read(answer):
         return None
     if isinstance(answer.get("timeout"), Timeout):
         answer["timeout"] = "unlimited" if answer["timeout"].limit is None else answer["timeout"].limit
+    if "max_retries" in answer:
+        answer["max_retries"] = answer["max_retries"] or "dropped"
     return answer
 
 cases = json.load(sys.stdin)
-answers = [read(asyncio.run(unclocked.handler.async_pre_call_deployment_hook(case, None))) for case in cases]
+answers = [read(asyncio.run(unclocked.handler.async_pre_call_deployment_hook(kwargs, call_type))) for kwargs, call_type in cases]
 print(json.dumps(answers))
 `;
 
 type Kwargs = Record<string, unknown>;
 
 // Every case goes through one interpreter, since starting one is most of what a case costs.
-async function hook(cases: Kwargs[]): Promise<(Kwargs | null)[]> {
+async function hook(cases: [Kwargs, string | null][]): Promise<(Kwargs | null)[]> {
   const child = Bun.spawn(["python3", "-c", driver, join(import.meta.dir, "../../../crates/llm-gateway/hooks/unclocked.py")], {
     stdin: new Blob([JSON.stringify(cases)]),
     stdout: "pipe",
@@ -64,17 +66,36 @@ const call = (info: Kwargs | undefined, headers: Record<string, string>): Kwargs
 });
 
 describe("the gateway's unclocked hook", () => {
-  test("hands every request a wait with no limit, whatever its entry and its headers say", async () => {
+  test("hands a request a wait with no limit, whatever its entry and its headers say", async () => {
     const answers = await hook([
-      call(undefined, {}),
-      call({ role_files: true }, { "x-bmo-role": "translator" }),
-      call(undefined, { "x-litellm-timeout": "1800" }),
-      call(undefined, { "X-LiteLLM-Stream-Timeout": "1800" }),
+      [call(undefined, {}), null],
+      [call({ role_files: true }, { "x-bmo-role": "translator" }), "acompletion"],
+      [call(undefined, { "x-litellm-timeout": "1800" }), "acompletion"],
+      [call(undefined, { "x-litellm-timeout": "1800" }), "anthropic_messages"],
+      [call(undefined, { "x-litellm-timeout": "1800" }), null],
+      [call(undefined, { "X-LiteLLM-Stream-Timeout": "1800" }), "arerank"],
+      [call(undefined, {}), "aembedding"],
+      [call(undefined, { "x-litellm-timeout": "soon" }), "arerank"],
+      [call(undefined, { "x-litellm-timeout": "0" }), "arerank"],
+      [call(undefined, { "x-litellm-timeout": "inf" }), "aembedding"],
     ]);
 
     for (const answer of answers) {
       expect(answer?.timeout).toBe("unlimited");
       expect(answer).not.toHaveProperty("stream_timeout");
+      expect(answer).not.toHaveProperty("max_retries");
     }
+  });
+
+  test("keeps the wait a rerank or an embedding ask's caller named, and asks the engine once", async () => {
+    const answers = await hook([
+      [call(undefined, { "x-litellm-timeout": "0.4" }), "arerank"],
+      [call(undefined, { "X-LiteLLM-Timeout": "0.5" }), "aembedding"],
+    ]);
+
+    expect(answers.map((answer) => [answer?.timeout, answer?.max_retries])).toEqual([
+      [0.4, 0],
+      [0.5, 0],
+    ]);
   });
 });
