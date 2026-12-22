@@ -6,19 +6,9 @@
 
 use serde_json::{Value, json};
 
+use crate::support::requests::get;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
-
-async fn get(port: u16, token: &str, path: &str) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .get(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
 
 async fn send(method: reqwest::Method, port: u16, token: &str, path: &str, body: Value) -> (u16, Value) {
   let answer = reqwest::Client::new()

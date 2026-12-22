@@ -5,6 +5,7 @@ use agency_server::order::Entry;
 use agency_server::road::Road;
 use agency_server::role_agents::{self, RoleAgent};
 
+use crate::support::agents::role_agent;
 use crate::support::scratch::Scratch;
 
 fn entry(model: &str) -> Entry {
@@ -23,48 +24,11 @@ fn entry(model: &str) -> Entry {
 
 fn agent(name: &str, roads: &[&str], mark: Option<&str>) -> RoleAgent {
   RoleAgent {
-    name: name.to_owned(),
-    label: None,
-    role: "coder".to_owned(),
-    owner_account: None,
-    owner_unit: None,
-    home_node: None,
     provider: Some("claude-code".to_owned()),
-    account: None,
     model: Some(roads[0].to_owned()),
-    effort: None,
-    thinking: None,
-    thinking_budget: None,
-    answer_tokens: None,
-    advisor: None,
-    subagent_model: None,
-    enabled: true,
-    keeps_cache: false,
-    place: Some("todo".to_owned()),
-    rest: false,
-    peak_rest: false,
-    peak_work_until: None,
-    project_use: true,
-    declared: false,
-    editable: true,
-    fixed: Vec::new(),
-    locked: false,
-    withdrawn: false,
-    mcp_off: Vec::new(),
-    declared_from: None,
-    declared_by: None,
-    copied_from: None,
-    sessions: Default::default(),
-    fold_ratio: None,
-    prompt: None,
-    bundles: None,
-    skills: None,
-    added_at: 0,
-    follows_asker: None,
     fallbacks: roads[1..].iter().map(|model| entry(model)).collect(),
     road_in_use: mark.map(|model| Road::of(&entry(model))),
-    overrides: Vec::new(),
-    ending: false,
+    ..role_agent(name, "coder")
   }
 }
 

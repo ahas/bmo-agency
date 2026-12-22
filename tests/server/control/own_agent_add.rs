@@ -12,6 +12,7 @@ use agency_server::role_agents::RoleAgent;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
+use crate::support::agents::role_agent;
 use crate::support::grounds::ground_with;
 use crate::support::scratch::Scratch;
 
@@ -64,48 +65,9 @@ async fn add(port: u16, body: Value) -> (u16, Value) {
 
 pub(super) fn template() -> RoleAgent {
   RoleAgent {
-    account: None,
-    name: "making-01".to_owned(),
-    label: None,
-    role: "making".to_owned(),
-    provider: None,
-    model: None,
-    effort: None,
-    thinking: None,
-    thinking_budget: None,
-    answer_tokens: None,
-    advisor: None,
-    subagent_model: None,
-    enabled: true,
-    keeps_cache: false,
-    place: Some("todo".to_owned()),
-    rest: false,
-    peak_rest: false,
-    peak_work_until: None,
-    project_use: true,
     declared: true,
-    editable: true,
-    fixed: Vec::new(),
-    locked: false,
-    withdrawn: false,
-    declared_from: None,
-    declared_by: None,
-    copied_from: None,
-    sessions: policy::roles::Sessions::default(),
-    fold_ratio: None,
-    prompt: None,
-    bundles: None,
-    skills: None,
-    mcp_off: Vec::new(),
     added_at: 1,
-    owner_account: None,
-    owner_unit: None,
-    home_node: None,
-    follows_asker: None,
-    fallbacks: Vec::new(),
-    road_in_use: None,
-    overrides: Vec::new(),
-    ending: false,
+    ..role_agent("making-01", "making")
   }
 }
 

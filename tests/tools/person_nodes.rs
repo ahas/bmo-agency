@@ -6,11 +6,9 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
 
-use axum::extract::RawQuery;
-use axum::http::{HeaderMap, Method, StatusCode, header};
-use axum::{Json, Router};
+use axum::Json;
+use axum::http::StatusCode;
 use person_nodes_tool::{
   AddRecord, CAPABILITY, ENTRIES, ListRecords, NAMESPACE, NamedRecord, SetRecord, call_with, full_name,
 };
@@ -18,8 +16,7 @@ use schemars::JsonSchema;
 use serde_json::{Value, json};
 use tool_call::{Control, Session};
 
-/// One request the stand-in was asked: its method, its path, its query, its body and its `Authorization`.
-type Asked = Arc<Mutex<Vec<(Method, String, String, Value, String)>>>;
+use crate::support::tool_server::{Asked, owners, stand_in, text};
 
 // The records the stand-in lists: account 7 co-owns pc-7, and account 8 stands on its own machine.
 fn records() -> Value {
@@ -30,69 +27,25 @@ fn records() -> Value {
 }
 
 async fn agency(asked: Asked) -> Control {
-  let app = Router::new().fallback(
-    move |method: Method,
-          uri: axum::http::Uri,
-          RawQuery(query): RawQuery,
-          headers: HeaderMap,
-          body: String| {
-      let asked = asked.clone();
+  stand_in(asked, |method, path, query, body| match (method.as_str(), path, query) {
+    ("GET", "/person-nodes", _) => (StatusCode::OK, Json(records())),
+    ("PUT", "/person-nodes/7", _) if body["node"] == "taken" => (
+      StatusCode::CONFLICT,
+      Json(json!({ "code": "node-taken", "error": "taken is account 8's node" })),
+    ),
+    ("PUT", "/person-nodes/7", _) => {
+      let mut answered = body.clone();
 
-      async move {
-        let body: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-        let authorization = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
-        let query = query.unwrap_or_default();
-
-        asked.lock().unwrap().push((
-          method.clone(),
-          uri.path().to_owned(),
-          query.clone(),
-          body.clone(),
-          authorization.unwrap_or_default().to_owned(),
-        ));
-
-        match (method.as_str(), uri.path(), query.as_str()) {
-          ("GET", "/person-nodes", _) => (StatusCode::OK, Json(records())),
-          ("PUT", "/person-nodes/7", _) if body["node"] == "taken" => (
-            StatusCode::CONFLICT,
-            Json(json!({ "code": "node-taken", "error": "taken is account 8's node" })),
-          ),
-          ("PUT", "/person-nodes/7", _) => {
-            let mut answered = body.clone();
-
-            answered["ownerAccount"] = json!("7");
-            (StatusCode::OK, Json(answered))
-          }
-          ("DELETE", "/person-nodes/7", "node=pc-7") => (StatusCode::NO_CONTENT, Json(Value::Null)),
-          _ => (
-            StatusCode::NOT_FOUND,
-            Json(json!({ "code": "not-found", "error": "account 7 has no node" })),
-          ),
-        }
-      }
-    },
-  );
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let port = listener.local_addr().unwrap().port();
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  Control {
-    port,
-    token: "control".to_owned(),
-    old_token: None,
-  }
-}
-
-fn text(answer: &tool_call::Answer) -> String {
-  serde_json::to_string(answer).unwrap()
-}
-
-fn owners(capabilities: &[&str]) -> Session {
-  Session {
-    holder_name: "keeper".to_owned(),
-    capabilities: capabilities.iter().map(|capability| (*capability).to_owned()).collect(),
-    ..Session::default()
-  }
+      answered["ownerAccount"] = json!("7");
+      (StatusCode::OK, Json(answered))
+    }
+    ("DELETE", "/person-nodes/7", "node=pc-7") => (StatusCode::NO_CONTENT, Json(Value::Null)),
+    _ => (
+      StatusCode::NOT_FOUND,
+      Json(json!({ "code": "not-found", "error": "account 7 has no node" })),
+    ),
+  })
+  .await
 }
 
 // "only the owner's supervisors call them; every other session is refused before agency is asked, told to ask the

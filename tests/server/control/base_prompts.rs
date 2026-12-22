@@ -9,32 +9,10 @@ use agency_server::control::claude_account_changes::{BasePromptGiven, Credential
 use agency_server::control::claude_accounts::accounts;
 use serde_json::{Value, json};
 
+use crate::support::requests::{get, patch};
 use crate::support::rows::{repository, supervisor, supports};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
-
-async fn get(port: u16, token: &str, path: &str) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .get(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
-
-async fn patch(port: u16, token: &str, path: &str, body: Value) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .patch(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .json(&body)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
 
 /// One chooser's change to a document, `prompt` named or null to clear the choice.
 async fn choose(port: u16, token: &str, document: &str, agent: &str, prompt: Value) -> (u16, Value) {

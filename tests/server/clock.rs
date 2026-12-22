@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use agency_server::clock::every;
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_clock_passes_after_its_first_wait_and_goes_on_past_a_failure() {
   let passes = Arc::new(AtomicU32::new(0));
   let counted = passes.clone();

@@ -7,53 +7,15 @@ use std::collections::BTreeMap;
 use agency_server::role_agents;
 use agency_server::role_agents::{ItemSeats, RoleAgent};
 
+use crate::support::agents::role_agent;
 use crate::support::grounds::ground_with;
 use crate::support::scratch::Scratch;
 
 fn agent(name: &str, label: Option<&str>, owner_account: Option<i64>) -> RoleAgent {
   RoleAgent {
-    account: None,
-    name: name.to_owned(),
     label: label.map(str::to_owned),
-    role: "coder".to_owned(),
     owner_account,
-    owner_unit: None,
-    home_node: None,
-    provider: None,
-    model: None,
-    effort: None,
-    thinking: None,
-    thinking_budget: None,
-    answer_tokens: None,
-    advisor: None,
-    subagent_model: None,
-    enabled: true,
-    keeps_cache: false,
-    place: Some("todo".to_owned()),
-    rest: false,
-    peak_rest: false,
-    peak_work_until: None,
-    project_use: true,
-    declared: false,
-    editable: true,
-    fixed: Vec::new(),
-    locked: false,
-    withdrawn: false,
-    mcp_off: Vec::new(),
-    declared_from: None,
-    declared_by: None,
-    copied_from: None,
-    sessions: Default::default(),
-    fold_ratio: None,
-    prompt: None,
-    bundles: None,
-    skills: None,
-    added_at: 0,
-    follows_asker: None,
-    fallbacks: Vec::new(),
-    road_in_use: None,
-    overrides: Vec::new(),
-    ending: false,
+    ..role_agent(name, "coder")
   }
 }
 

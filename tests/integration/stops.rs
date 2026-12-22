@@ -126,7 +126,7 @@ async fn a_run_in_a_pane_is_asked_to_end_and_waited_on_however_long_its_ending_t
     let (model, pane) = (bench.herdr.clone(), pane.clone());
 
     tokio::spawn(async move {
-      tokio::time::sleep(Duration::from_millis(2_500)).await;
+      tokio::time::sleep(Duration::from_millis(300)).await;
       model.call("pane.close", json!({ "pane_id": pane }));
     })
   };

@@ -1,33 +1,11 @@
 //! The supervisor's own documents the owner keeps (docs/api.md, 「chat-documents」): each stands as its file
 //! until a text is saved, as the owner's text while one is, and as its file again after a reset.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
+use crate::support::requests::{get, patch};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
-
-async fn get(port: u16, token: &str, path: &str) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .get(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
-
-async fn patch(port: u16, token: &str, path: &str, body: Value) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .patch(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .json(&body)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_document_stands_as_its_file_until_a_text_is_saved_and_again_after_a_reset() {

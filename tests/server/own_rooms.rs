@@ -6,7 +6,6 @@
 //! is settled before a waiting send goes out, so the send stands the road the row names now.
 
 use std::collections::HashMap;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -20,7 +19,6 @@ use tokio::sync::Notify;
 
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::door::endpoint::session_named;
 use agency_server::herdr_backend::{HerdrSessions, SessionChanged, id_of, scope_of};
 use agency_server::lines::place::{Place, Program};
 use agency_server::now_ms;
@@ -31,15 +29,13 @@ use agency_server::supervisor_run::own_rooms::{
 };
 use agency_server::supervisor_run::replacement;
 use agency_server::supervisor_run::sessions::{self, open_generation};
-use agent_host::identity::ProcessIdentity;
 use agent_host::place::ResidentCommand;
 use agent_session::{FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions};
-use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 
-use crate::support::common;
 use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::{seeded, signed_in};
+use crate::support::resident::{ground_over_herdr, read_working, record_of, stood, written};
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 
@@ -218,33 +214,14 @@ async fn stand(receiver: Option<u16>) -> Stand {
   open_generation(scratch.db(), AGENT, CHAT).await.unwrap();
   mark(scratch.db(), AGENT, CHAT, true).await.unwrap();
 
-  let config = home.path().join("config");
-
-  std::fs::create_dir_all(config.join("herdr")).unwrap();
-
-  let herdr = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
-  let at = |path: &Path| path.to_string_lossy().into_owned();
-  let tools = home.path().join("tools.sock");
-
-  tool_host(&tools);
-
-  let mut env = vec![
-    ("HOME".to_owned(), at(home.path())),
-    ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
-    ("XDG_CONFIG_HOME".to_owned(), at(&config)),
-    ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
-    ("BMO_MCP_HOST_SOCKET".to_owned(), at(&tools)),
-    ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
-  ];
+  let mut extra = vec![];
 
   if let Some(port) = receiver {
-    env.push(("BMO_RECEIVER_URL".to_owned(), format!("http://127.0.0.1:{port}")));
-    env.push(("BMO_RECEIVER_TOKEN".to_owned(), "receiver-token".to_owned()));
+    extra.push(("BMO_RECEIVER_URL".to_owned(), format!("http://127.0.0.1:{port}")));
+    extra.push(("BMO_RECEIVER_TOKEN".to_owned(), "receiver-token".to_owned()));
   }
 
-  let machine = Machine::with_env(env, home.path().join("data"));
-  let service = common::service(&scratch, &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))]);
-  let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
+  let (herdr, ground) = ground_over_herdr(&scratch, home.path(), AGENT, extra);
   let (_, pane) = herdr.workspace("own", Value::Null, None);
 
   herdr.agent_status(&pane, "idle");
@@ -261,25 +238,6 @@ async fn stand(receiver: Option<u16>) -> Stand {
     herdr,
     pane,
   }
-}
-
-// A tool host that issues a program its session token.
-fn tool_host(socket: &Path) {
-  let listener = tokio::net::UnixListener::bind(socket).unwrap();
-  let app = axum::Router::new().route(
-    "/tool-sessions",
-    axum::routing::post(|| async {
-      (
-        axum::http::StatusCode::CREATED,
-        axum::Json(json!({
-          "token": "a tool token", "holderName": AGENT, "namespaces": [], "capabilities": [], "grants": [],
-          "shown": [], "variables": {}, "variablesFile": null, "labels": {}, "expiresAt": null, "createdAt": 1,
-        })),
-      )
-    }),
-  );
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 }
 
 // A receiver of the test's own: each handoff ask it hears is kept, and answered with a written note.
@@ -320,25 +278,6 @@ where
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
   port
-}
-
-// The record of the session the program stands on.
-fn record_of(place: &Place) -> Option<PathBuf> {
-  let program = place.program()?;
-  let session = session_named(&program.command.args)?.to_owned();
-  let home = PathBuf::from(program.command.env.get("CLAUDE_CONFIG_DIR")?.as_str());
-
-  Some(ClaudeCode::records_under(&home, &program.command.cwd, &session).swap_remove(0))
-}
-
-fn written(path: &Path, lines: &[Value]) {
-  std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-
-  let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
-
-  for line in lines {
-    writeln!(file, "{line}").unwrap();
-  }
 }
 
 // The room's own program, played as Claude Code stands: it reads the settings its launch names and writes its
@@ -386,29 +325,8 @@ impl OwnProgram {
       return;
     }
 
-    if self.place.program_alive().is_some_and(|running| running.identity == program.identity) {
-      return;
-    }
+    let Some(at) = stood(&self.place, &self.pane) else { return };
 
-    // The stand-in outlives its test, so it holds none of the test run's streams.
-    let mut process = std::process::Command::new("sleep")
-      .arg("600")
-      .stdin(std::process::Stdio::null())
-      .stdout(std::process::Stdio::null())
-      .stderr(std::process::Stdio::null())
-      .spawn()
-      .unwrap();
-    let identity = ProcessIdentity::of(process.id() as i32).unwrap();
-    let at = now_ms();
-
-    std::thread::spawn(move || process.wait());
-    std::fs::write(
-      self.place.path.join("running.json"),
-      json!({ "identity": program.identity, "pid": identity.pid, "birth": identity.birth, "loop": identity,
-              "starts": 1, "startedAt": at, "paneId": self.pane, "recent": [] })
-      .to_string(),
-    )
-    .unwrap();
     // The call as the program draws itself, which says it is up — where its own settings tell it to.
     let status = self.written_to(&self.settings(), "status");
 
@@ -418,7 +336,7 @@ impl OwnProgram {
   async fn answers(&self, record: &Path, words: &str) {
     self.herdr.agent_status(&self.pane, "working");
     written(record, &[json!({ "type": "user", "message": { "role": "user", "content": words } })]);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    read_working(&self.herdr).await;
 
     let session = record.file_stem().unwrap().to_string_lossy().into_owned();
 

@@ -6,6 +6,7 @@ use agency_server::run_ledger;
 use agency_server::run_ledger::{Opening, Page, Search};
 use serde_json::Value;
 
+use crate::support::requests::get;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -175,17 +176,6 @@ async fn every_filter_named_holds_at_once() {
   .await;
 
   assert_eq!(ids_of(&page), vec![ids[5]]);
-}
-
-async fn get(port: u16, token: &str, path: &str) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .get(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
 }
 
 fn listed_ids(page: &Value) -> Vec<i64> {

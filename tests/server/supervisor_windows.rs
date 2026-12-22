@@ -3,30 +3,23 @@
 //! under that login, as a job's send keeps them. A person's own login, read off its sends' answers alone, has its
 //! windows this way. The program is played here as Claude Code writes a send and its status line's call after it.
 
-use std::io::Write as _;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agency_server::door::endpoint::session_named;
 use agency_server::herdr_backend::HerdrSessions;
 use agency_server::lines::place::Place;
 use agency_server::now_ms;
-use agency_server::places::{Ground, Places};
-use agent_host::identity::ProcessIdentity;
+use agency_server::places::Places;
 use agent_session::{Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions, Start};
-use harness_providers::Machine;
-use harness_providers::claude_code::ClaudeCode;
 use serde_json::{Value, json};
 
-use crate::support::common;
 use crate::support::common::Scratch;
 use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::{seeded, signed_in};
+use crate::support::resident::{ground_over_herdr, read_working, record_of, stood, written};
 use crate::support::rows::supervisor;
 
 const AGENT: &str = "windows-agent";
-const TOOL_TOKEN: &str = "a tool token";
 // The weekly window the reading after the send carries, in percent, and when it starts over.
 const WEEKLY_USED: f64 = 42.0;
 const WEEKLY_RESETS: i64 = 1_900_000_000;
@@ -34,25 +27,6 @@ const WEEKLY_RESETS: i64 = 1_900_000_000;
 // The login the program stands on, as its launch named it.
 fn home_of(place: &Place) -> Option<String> {
   place.program()?.command.env.get("CLAUDE_CONFIG_DIR").cloned()
-}
-
-// The record of the session the program stands on.
-fn record_of(place: &Place) -> Option<PathBuf> {
-  let program = place.program()?;
-  let session = session_named(&program.command.args)?.to_owned();
-  let home = PathBuf::from(home_of(place)?);
-
-  Some(ClaudeCode::records_under(&home, &program.command.cwd, &session).swap_remove(0))
-}
-
-fn written(path: &std::path::Path, lines: &[Value]) {
-  std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-
-  let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
-
-  for line in lines {
-    writeln!(file, "{line}").unwrap();
-  }
 }
 
 // The program as its place and its record see it: stood on whatever the place holds, a process of its own, and
@@ -66,31 +40,8 @@ struct Played {
 
 impl Played {
   fn stood(&self) {
-    let Some(program) = self.place.program() else { return };
+    let Some(at) = stood(&self.place, &self.pane) else { return };
 
-    if self.place.program_alive().is_some_and(|running| running.identity == program.identity) {
-      return;
-    }
-
-    // The stand-in outlives its test, so it holds none of the test run's streams.
-    let mut process = std::process::Command::new("sleep")
-      .arg("600")
-      .stdin(std::process::Stdio::null())
-      .stdout(std::process::Stdio::null())
-      .stderr(std::process::Stdio::null())
-      .spawn()
-      .unwrap();
-    let identity = ProcessIdentity::of(process.id() as i32).unwrap();
-    let at = now_ms();
-
-    std::thread::spawn(move || process.wait());
-    std::fs::write(
-      self.place.path.join("running.json"),
-      json!({ "identity": program.identity, "pid": identity.pid, "birth": identity.birth, "loop": identity,
-              "starts": 1, "startedAt": at, "paneId": self.pane, "recent": [] })
-      .to_string(),
-    )
-    .unwrap();
     // The call as the program draws itself, which says it is up.
     written(&self.place.path.join("status.jsonl"), &[json!({ "at": at, "payload": {} })]);
   }
@@ -98,7 +49,7 @@ impl Played {
   async fn answers(&self, record: &std::path::Path, words: &str) {
     self.herdr.agent_status(&self.pane, "working");
     written(record, &[json!({ "type": "user", "message": { "role": "user", "content": words } })]);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    read_working(&self.herdr).await;
 
     let session = record.file_stem().unwrap().to_string_lossy().into_owned();
 
@@ -152,25 +103,6 @@ impl Played {
   }
 }
 
-// A tool host that issues a program its session token.
-fn tool_host(socket: &std::path::Path) {
-  let listener = tokio::net::UnixListener::bind(socket).unwrap();
-  let app = axum::Router::new().route(
-    "/tool-sessions",
-    axum::routing::post(|| async {
-      (
-        axum::http::StatusCode::CREATED,
-        axum::Json(json!({
-          "token": TOOL_TOKEN, "holderName": AGENT, "namespaces": [], "capabilities": [], "grants": [], "shown": [],
-          "variables": {}, "variablesFile": null, "labels": {}, "expiresAt": null, "createdAt": 1,
-        })),
-      )
-    }),
-  );
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_supervisors_answered_send_keeps_the_windows_its_reading_named_under_its_login() {
   let scratch = Scratch::new().await;
@@ -203,29 +135,7 @@ async fn a_supervisors_answered_send_keeps_the_windows_its_reading_named_under_i
   // A supervisor serving the platform, whose sends run here, on Claude Code's road naming the first login.
   supervisor(scratch.db(), AGENT, &[("serves_platform", 1i64.into()), ("account", "main".into())]).await;
 
-  let config = home.path().join("config");
-
-  std::fs::create_dir_all(config.join("herdr")).unwrap();
-
-  let herdr = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
-  let at = |path: &std::path::Path| path.to_string_lossy().into_owned();
-  let tools = home.path().join("tools.sock");
-
-  tool_host(&tools);
-
-  let machine = Machine::with_env(
-    [
-      ("HOME".to_owned(), at(home.path())),
-      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
-      ("XDG_CONFIG_HOME".to_owned(), at(&config)),
-      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
-      ("BMO_MCP_HOST_SOCKET".to_owned(), at(&tools)),
-      ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
-    ],
-    home.path().join("data"),
-  );
-  let service = common::service(&scratch, &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))]);
-  let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
+  let (herdr, ground) = ground_over_herdr(&scratch, home.path(), AGENT, vec![]);
   let place = Place::of(&ground.roots.data, AGENT);
   let (_, pane) = herdr.workspace("played", Value::Null, None);
 

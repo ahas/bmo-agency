@@ -11,31 +11,9 @@ use agent_host::identity::{ProcessIdentity, process_birth};
 use agent_host::layout::Layout;
 use serde_json::{Value, json};
 
+use crate::support::requests::{get, post};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
-
-async fn get(port: u16, token: &str, path: &str) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .get(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
-
-async fn post(port: u16, token: &str, path: &str, body: Value) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .post(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .json(&body)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
 
 /// The data root's host as the server finds it: this process holds the claim, and each pointer put in the
 /// inbox is answered in turn, started where its answer is true and refused as a launch error where it is

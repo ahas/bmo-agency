@@ -3,21 +3,11 @@
 //! whose workbench was never made answers its folder and no scratch.
 
 use policy::job_prompt::JOB_PROMPT;
-use serde_json::{Value, json};
+use serde_json::json;
 
+use crate::support::requests::get;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
-
-async fn get(port: u16, token: &str, path: &str) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .get(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_server_answers_a_worker_s_workbench_and_its_items_scratches() {

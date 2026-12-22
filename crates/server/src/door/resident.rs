@@ -1213,7 +1213,7 @@ impl<W: Watch> Door<'_, W> {
         .skip(from)
         .any(|record| record.get("type").and_then(Value::as_str) == Some(COST_STATE))
     };
-    let by = tokio::time::Instant::now() + Duration::from_millis(RESIDENT_RUN.status_after_ms);
+    let by = tokio::time::Instant::now() + self.ground.status_after();
 
     loop {
       let records = self.lines();
@@ -3734,7 +3734,7 @@ async fn watch_run<W: Watch>(
   let stopped_at = ended.unwrap_or_else(now_ms);
   let asked: &Door<'_, W> = door;
   let standing = asked.standing.as_ref().map(|(standing, _)| standing);
-  let bound = Duration::from_millis(RESIDENT_RUN.status_after_ms);
+  let bound = door.ground.status_after();
   let around = status_after_send(
     &place,
     prompted_at,

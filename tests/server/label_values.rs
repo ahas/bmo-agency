@@ -8,53 +8,16 @@ use agency_server::queue::orderer::JobService;
 use agency_server::role_agents::RoleAgent;
 use serde_json::{Value, json};
 
+use crate::support::agents::role_agent;
 use crate::support::peers::stand;
 use crate::support::scratch::Scratch;
 
 fn agent(name: &str, role: &str, road: Option<(&str, &str)>, enabled: bool) -> RoleAgent {
   RoleAgent {
-    account: None,
-    name: name.to_owned(),
-    label: None,
-    role: role.to_owned(),
-    owner_account: None,
-    owner_unit: None,
-    home_node: None,
     provider: road.map(|(provider, _)| provider.to_owned()),
     model: road.map(|(_, model)| model.to_owned()),
-    effort: None,
-    thinking: None,
-    thinking_budget: None,
-    answer_tokens: None,
-    advisor: None,
-    subagent_model: None,
     enabled,
-    keeps_cache: false,
-    place: Some("todo".to_owned()),
-    rest: false,
-    peak_rest: false,
-    peak_work_until: None,
-    project_use: true,
-    declared: false,
-    editable: true,
-    fixed: Vec::new(),
-    locked: false,
-    withdrawn: false,
-    mcp_off: Vec::new(),
-    declared_from: None,
-    declared_by: None,
-    copied_from: None,
-    sessions: Default::default(),
-    fold_ratio: None,
-    prompt: None,
-    bundles: None,
-    skills: None,
-    added_at: 0,
-    follows_asker: None,
-    fallbacks: Vec::new(),
-    road_in_use: None,
-    overrides: Vec::new(),
-    ending: false,
+    ..role_agent(name, role)
   }
 }
 

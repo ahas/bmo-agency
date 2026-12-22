@@ -7,6 +7,7 @@
 #![allow(dead_code)]
 
 pub mod access;
+pub mod agents;
 pub mod bearers;
 pub mod binary;
 pub mod common;
@@ -18,9 +19,12 @@ pub mod members;
 pub mod minted;
 pub mod peers;
 pub mod relations;
+pub mod requests;
+pub mod resident;
 pub mod rows;
 pub mod scratch;
 pub mod shell;
 pub mod standing;
 pub mod supply;
+pub mod tool_server;
 pub mod wording;

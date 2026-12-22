@@ -15,6 +15,7 @@ use agency_server::seeds::deployment;
 use agent_session::{RoomBlock, Scope, Send, SendContext, Sessions, Start};
 use serde_json::{Value, json};
 
+use crate::support::resident::{read_working, stood};
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
@@ -378,7 +379,7 @@ struct Waiting {
   sessions: Arc<HerdrSessions>,
   ground: Arc<Ground>,
   session: agent_session::SessionId,
-  _herdr: crate::support::common::herdr::HerdrModel,
+  herdr: crate::support::common::herdr::HerdrModel,
   _home: tempfile::TempDir,
 }
 
@@ -406,29 +407,7 @@ fn tool_host(socket: &std::path::Path) {
 // The program's place as a program standing there leaves it, which never reads at rest.
 async fn stands(place: agency_server::lines::place::Place, pane: String) {
   loop {
-    if let Some(program) = place.program()
-      && !place.program_alive().is_some_and(|running| running.identity == program.identity)
-    {
-      let mut process = std::process::Command::new("sleep")
-        .arg("600")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
-      let identity = agent_host::identity::ProcessIdentity::of(process.id() as i32).unwrap();
-      let at = agency_server::now_ms();
-
-      std::thread::spawn(move || process.wait());
-      std::fs::write(
-        place.path.join("running.json"),
-        json!({ "identity": program.identity, "pid": identity.pid, "birth": identity.birth, "loop": identity,
-                "starts": 1, "startedAt": at, "paneId": pane, "recent": [] })
-        .to_string(),
-      )
-      .unwrap();
-    }
-
+    stood(&place, &pane);
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
   }
 }
@@ -509,7 +488,7 @@ impl Waiting {
       sessions,
       ground,
       session,
-      _herdr: herdr,
+      herdr,
       _home: home,
     }
   }
@@ -540,8 +519,9 @@ impl Waiting {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
 
     loop {
+      // The send has its run, and its program is then read as working.
       if let Some(run) = self.sessions.session_run(&self.session) {
-        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        read_working(&self.herdr).await;
 
         return (sent, run);
       }

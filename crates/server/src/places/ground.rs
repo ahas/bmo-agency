@@ -301,6 +301,8 @@ pub struct Ground {
   pub sessions: crate::herdr_backend::SessionsStand,
   /// How often a job waiting for a road asks again where nothing wakes it, in place of the policy's.
   road_wait: Option<std::time::Duration>,
+  /// The bound on the reading after a send, in place of the policy's.
+  status_after: Option<std::time::Duration>,
   /// The repository removals' tokens their first calls answered (docs/repositories.md, 「Removing a
   /// repository」).
   removals: Arc<crate::control::Removals>,
@@ -362,6 +364,7 @@ impl Ground {
       drain: crate::drain::Drain::default(),
       sessions: crate::herdr_backend::SessionsStand::default(),
       road_wait: None,
+      status_after: None,
       removals: Arc::default(),
       vars: machine.vars().map(|(name, value)| (name.to_owned(), value.to_owned())).collect(),
       env: machine
@@ -423,6 +426,19 @@ impl Ground {
     self
       .road_wait
       .unwrap_or_else(|| std::time::Duration::from_secs(policy::roads::ROADS.job.wait_seconds))
+  }
+
+  /// The ground with the reading after a send waited for up to `bound`, in place of the policy's.
+  pub fn with_status_after(mut self, bound: std::time::Duration) -> Self {
+    self.status_after = Some(bound);
+    self
+  }
+
+  /// How long the reading after a send is waited for.
+  pub fn status_after(&self) -> std::time::Duration {
+    self.status_after.unwrap_or_else(|| {
+      std::time::Duration::from_millis(policy::resident_run::RESIDENT_RUN.status_after_ms)
+    })
   }
 
   /// The tree the heads, the lines and the verbs run from, the first of these that holds code: the one

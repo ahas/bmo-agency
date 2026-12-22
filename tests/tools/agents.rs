@@ -5,21 +5,18 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
 
 use agents_tool::{
   AddAgent, AddProvider, CAPABILITY, ENTRIES, ListAgents, NAMESPACE, NamedAgent, NamedProvider,
   NoArguments, SetAgent, SetProvider, call_with, full_name,
 };
-use axum::extract::RawQuery;
-use axum::http::{HeaderMap, Method, StatusCode, header};
-use axum::{Json, Router};
+use axum::Json;
+use axum::http::StatusCode;
 use schemars::JsonSchema;
 use serde_json::{Value, json};
 use tool_call::{Control, Session};
 
-/// One request the stand-in was asked: its method, its path, its query, its body and its `Authorization`.
-type Asked = Arc<Mutex<Vec<(Method, String, String, Value, String)>>>;
+use crate::support::tool_server::{Asked, owners, stand_in, text};
 
 fn agent(name: &str) -> Value {
   json!({ "name": name, "label": null, "role": "coder", "enabled": true, "carries": false, "fallbacks": [] })
@@ -30,87 +27,42 @@ fn provider(name: &str) -> Value {
 }
 
 async fn agency(asked: Asked) -> Control {
-  let app = Router::new().fallback(
-    move |method: Method,
-          uri: axum::http::Uri,
-          RawQuery(query): RawQuery,
-          headers: HeaderMap,
-          body: String| {
-      let asked = asked.clone();
-
-      async move {
-        let body: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-        let authorization = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
-
-        asked.lock().unwrap().push((
-          method.clone(),
-          uri.path().to_owned(),
-          query.unwrap_or_default(),
-          body.clone(),
-          authorization.unwrap_or_default().to_owned(),
-        ));
-
-        match (method.as_str(), uri.path()) {
-          ("GET", "/role-agents") => (StatusCode::OK, Json(json!({ "items": [agent("coder-01")] }))),
-          ("GET", "/role-agents/coder-01") => (StatusCode::OK, Json(agent("coder-01"))),
-          ("POST", "/role-agents") if body["label"] == "taken" => (
-            StatusCode::CONFLICT,
-            Json(json!({ "code": "label-taken", "error": "coder-01 is shown by that label" })),
-          ),
-          ("POST", "/role-agents") => (StatusCode::CREATED, Json(agent(body["name"].as_str().unwrap()))),
-          ("PATCH", "/role-agents/coder-01") => (StatusCode::OK, Json(agent("coder-01"))),
-          ("DELETE", "/role-agents/coder-01") => (StatusCode::NO_CONTENT, Json(Value::Null)),
-          ("DELETE", "/role-agents/busy") => (
-            StatusCode::CONFLICT,
-            Json(json!({ "code": "conflict", "error": "busy carries a run now." })),
-          ),
-          ("GET", "/providers") => (StatusCode::OK, Json(json!([provider("lab-engine")]))),
-          ("POST", "/providers") if body["name"] == "deepseek" => (
-            StatusCode::CONFLICT,
-            Json(
-              json!({ "code": "provider-name-taken", "error": "A provider is already named deepseek." }),
-            ),
-          ),
-          ("POST", "/providers") => (StatusCode::CREATED, Json(provider(body["name"].as_str().unwrap()))),
-          ("PATCH", "/providers/lab-engine") => (StatusCode::OK, Json(provider("lab-engine"))),
-          ("PATCH", "/providers/deepseek") => (
-            StatusCode::CONFLICT,
-            Json(json!({ "code": "built-in", "error": "A built-in provider takes enabled alone." })),
-          ),
-          ("DELETE", "/providers/lab-engine") => (StatusCode::NO_CONTENT, Json(Value::Null)),
-          ("DELETE", "/providers/named") => (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "code": "bad-request", "field": "models", "error": "coder-01 names m." })),
-          ),
-          _ => (
-            StatusCode::NOT_FOUND,
-            Json(json!({ "code": "not-found", "error": "No agent is named so" })),
-          ),
-        }
-      }
-    },
-  );
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let port = listener.local_addr().unwrap().port();
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  Control {
-    port,
-    token: "control".to_owned(),
-    old_token: None,
-  }
-}
-
-fn text(answer: &tool_call::Answer) -> String {
-  serde_json::to_string(answer).unwrap()
-}
-
-fn owners(capabilities: &[&str]) -> Session {
-  Session {
-    holder_name: "keeper".to_owned(),
-    capabilities: capabilities.iter().map(|capability| (*capability).to_owned()).collect(),
-    ..Session::default()
-  }
+  stand_in(asked, |method, path, _, body| match (method.as_str(), path) {
+    ("GET", "/role-agents") => (StatusCode::OK, Json(json!({ "items": [agent("coder-01")] }))),
+    ("GET", "/role-agents/coder-01") => (StatusCode::OK, Json(agent("coder-01"))),
+    ("POST", "/role-agents") if body["label"] == "taken" => (
+      StatusCode::CONFLICT,
+      Json(json!({ "code": "label-taken", "error": "coder-01 is shown by that label" })),
+    ),
+    ("POST", "/role-agents") => (StatusCode::CREATED, Json(agent(body["name"].as_str().unwrap()))),
+    ("PATCH", "/role-agents/coder-01") => (StatusCode::OK, Json(agent("coder-01"))),
+    ("DELETE", "/role-agents/coder-01") => (StatusCode::NO_CONTENT, Json(Value::Null)),
+    ("DELETE", "/role-agents/busy") => (
+      StatusCode::CONFLICT,
+      Json(json!({ "code": "conflict", "error": "busy carries a run now." })),
+    ),
+    ("GET", "/providers") => (StatusCode::OK, Json(json!([provider("lab-engine")]))),
+    ("POST", "/providers") if body["name"] == "deepseek" => (
+      StatusCode::CONFLICT,
+      Json(json!({ "code": "provider-name-taken", "error": "A provider is already named deepseek." })),
+    ),
+    ("POST", "/providers") => (StatusCode::CREATED, Json(provider(body["name"].as_str().unwrap()))),
+    ("PATCH", "/providers/lab-engine") => (StatusCode::OK, Json(provider("lab-engine"))),
+    ("PATCH", "/providers/deepseek") => (
+      StatusCode::CONFLICT,
+      Json(json!({ "code": "built-in", "error": "A built-in provider takes enabled alone." })),
+    ),
+    ("DELETE", "/providers/lab-engine") => (StatusCode::NO_CONTENT, Json(Value::Null)),
+    ("DELETE", "/providers/named") => (
+      StatusCode::BAD_REQUEST,
+      Json(json!({ "code": "bad-request", "field": "models", "error": "coder-01 names m." })),
+    ),
+    _ => (
+      StatusCode::NOT_FOUND,
+      Json(json!({ "code": "not-found", "error": "No agent is named so" })),
+    ),
+  })
+  .await
 }
 
 // "only the owner's supervisors call them; every other session is refused before agency is asked, told to ask the

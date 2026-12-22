@@ -5,50 +5,24 @@
 //! it waits on that reading ends it stopped at once, so the session takes its next send. The program is played here
 //! as Claude Code writes a send, with the status line's call after the send never arriving.
 
-use std::io::Write as _;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use agency_server::door::endpoint::session_named;
 use agency_server::herdr_backend::HerdrSessions;
 use agency_server::lines::place::Place;
 use agency_server::now_ms;
 use agency_server::places::{Ground, Places};
-use agent_host::identity::ProcessIdentity;
-use agent_session::{Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions, Start};
-use harness_providers::Machine;
-use harness_providers::claude_code::ClaudeCode;
+use agent_session::{Outcome, Scope, Send, SessionId, Sessions, Start};
 use policy::resident_run::RESIDENT_RUN;
 use serde_json::{Value, json};
 
-use crate::support::common;
 use crate::support::common::Scratch;
 use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::{deepseek_balance, seeded};
+use crate::support::resident::{ground_over_herdr, read_working, record_of, room_send, stood, written};
 use crate::support::rows::supervisor;
 
 const AGENT: &str = "node-agent";
-const TOOL_TOKEN: &str = "a tool token";
-
-// The record of the session the program stands on.
-fn record_of(place: &Place) -> Option<PathBuf> {
-  let program = place.program()?;
-  let session = session_named(&program.command.args)?.to_owned();
-  let home = PathBuf::from(program.command.env.get("CLAUDE_CONFIG_DIR")?);
-
-  Some(ClaudeCode::records_under(&home, &program.command.cwd, &session).swap_remove(0))
-}
-
-fn written(path: &std::path::Path, lines: &[Value]) {
-  std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-
-  let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
-
-  for line in lines {
-    writeln!(file, "{line}").unwrap();
-  }
-}
 
 // The program as its place and its record see it: stood on whatever the place holds, a process of its own, and
 // each prompt answered and its send closed with its `Stop` hook, but no status-line call after it.
@@ -60,31 +34,8 @@ struct Played {
 
 impl Played {
   fn stood(&self) {
-    let Some(program) = self.place.program() else { return };
+    let Some(at) = stood(&self.place, &self.pane) else { return };
 
-    if self.place.program_alive().is_some_and(|running| running.identity == program.identity) {
-      return;
-    }
-
-    // The stand-in outlives its test, so it holds none of the test run's streams.
-    let mut process = std::process::Command::new("sleep")
-      .arg("600")
-      .stdin(std::process::Stdio::null())
-      .stdout(std::process::Stdio::null())
-      .stderr(std::process::Stdio::null())
-      .spawn()
-      .unwrap();
-    let identity = ProcessIdentity::of(process.id() as i32).unwrap();
-    let at = now_ms();
-
-    std::thread::spawn(move || process.wait());
-    std::fs::write(
-      self.place.path.join("running.json"),
-      json!({ "identity": program.identity, "pid": identity.pid, "birth": identity.birth, "loop": identity,
-              "starts": 1, "startedAt": at, "paneId": self.pane, "recent": [] })
-      .to_string(),
-    )
-    .unwrap();
     // The call as the program draws itself, which says it is up; none follows a send.
     written(&self.place.path.join("status.jsonl"), &[json!({ "at": at, "payload": {} })]);
   }
@@ -92,7 +43,7 @@ impl Played {
   async fn answers(&self, record: &std::path::Path, words: &str) {
     self.herdr.agent_status(&self.pane, "working");
     written(record, &[json!({ "type": "user", "message": { "role": "user", "content": words } })]);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    read_working(&self.herdr).await;
 
     let session = record.file_stem().unwrap().to_string_lossy().into_owned();
 
@@ -134,25 +85,6 @@ impl Played {
   }
 }
 
-// A tool host that issues a program its session token.
-fn tool_host(socket: &std::path::Path) {
-  let listener = tokio::net::UnixListener::bind(socket).unwrap();
-  let app = axum::Router::new().route(
-    "/tool-sessions",
-    axum::routing::post(|| async {
-      (
-        axum::http::StatusCode::CREATED,
-        axum::Json(json!({
-          "token": TOOL_TOKEN, "holderName": AGENT, "namespaces": [], "capabilities": [], "grants": [], "shown": [],
-          "variables": {}, "variablesFile": null, "labels": {}, "expiresAt": null, "createdAt": 1,
-        })),
-      )
-    }),
-  );
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-}
-
 struct Stand {
   _scratch: Scratch,
   sessions: Arc<HerdrSessions>,
@@ -163,7 +95,8 @@ struct Stand {
 }
 
 impl Stand {
-  async fn up() -> Self {
+  // `status_after` stands for the policy's bound on the reading after a send where one is given.
+  async fn up(status_after: Option<Duration>) -> Self {
     let scratch = Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
     let line = seeded(scratch.db(), home.path()).await;
@@ -184,29 +117,12 @@ impl Stand {
     )
     .await;
 
-    let config = home.path().join("config");
+    let (herdr, mut ground) = ground_over_herdr(&scratch, home.path(), AGENT, vec![]);
 
-    std::fs::create_dir_all(config.join("herdr")).unwrap();
+    if let Some(bound) = status_after {
+      ground = ground.with_status_after(bound);
+    }
 
-    let herdr = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
-    let at = |path: &std::path::Path| path.to_string_lossy().into_owned();
-    let tools = home.path().join("tools.sock");
-
-    tool_host(&tools);
-
-    let machine = Machine::with_env(
-      [
-        ("HOME".to_owned(), at(home.path())),
-        ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
-        ("XDG_CONFIG_HOME".to_owned(), at(&config)),
-        ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
-        ("BMO_MCP_HOST_SOCKET".to_owned(), at(&tools)),
-        ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
-      ],
-      home.path().join("data"),
-    );
-    let service = common::service(&scratch, &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))]);
-    let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
     let place = Place::of(&ground.roots.data, AGENT);
     let (_, pane) = herdr.workspace("played", Value::Null, None);
 
@@ -244,18 +160,7 @@ impl Stand {
   }
 
   fn send(&self) -> Send {
-    Send {
-      session: self.session.clone(),
-      prompt: "hello".into(),
-      context: SendContext {
-        room: Some(RoomBlock {
-          chat_id: -5,
-          text: "the room's block".into(),
-          mark: "[a]".into(),
-        }),
-        ..SendContext::default()
-      },
-    }
+    room_send(&self.session)
   }
 
   // Whether the program's `Stop` hook has been written since `since`.
@@ -268,7 +173,8 @@ impl Stand {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_send_its_program_ended_is_answered_though_the_status_line_s_call_after_it_never_comes() {
-  let stand = Stand::up().await;
+  let bound = Duration::from_secs(1);
+  let stand = Stand::up(Some(bound)).await;
   let began = Instant::now();
   let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(stand.send()))
     .await
@@ -279,7 +185,7 @@ async fn a_send_its_program_ended_is_answered_though_the_status_line_s_call_afte
   assert_eq!(ended.ending.as_deref(), Some("answered"));
   assert_eq!(ended.answer.as_deref(), Some("the answer written on the node"));
   assert!(
-    began.elapsed() >= Duration::from_millis(RESIDENT_RUN.status_after_ms),
+    began.elapsed() >= bound,
     "the reading is waited for up to its bound: {:?}",
     began.elapsed()
   );
@@ -295,7 +201,7 @@ async fn a_send_its_program_ended_is_answered_though_the_status_line_s_call_afte
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_interrupt_while_the_reading_after_a_send_is_waited_on_ends_the_send_stopped_at_once() {
-  let stand = Stand::up().await;
+  let stand = Stand::up(None).await;
   let since = now_ms();
   let sessions = stand.sessions.clone();
   let send = stand.send();

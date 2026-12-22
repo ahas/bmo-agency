@@ -2,56 +2,11 @@
 //! provider and model its body names, read back with its scope word and the pair it stands on, listed
 //! among its agent's sessions, moved to another provider and model by its change route, and ended.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
+use crate::support::requests::{delete, get, patch, post};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
-
-async fn post(port: u16, token: &str, path: &str, body: Value) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .post(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .json(&body)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
-
-async fn get(port: u16, token: &str, path: &str) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .get(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
-
-async fn patch(port: u16, token: &str, path: &str, body: Value) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .patch(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .json(&body)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
-
-async fn delete(port: u16, token: &str, path: &str) -> u16 {
-  reqwest::Client::new()
-    .delete(format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .send()
-    .await
-    .unwrap()
-    .status()
-    .as_u16()
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_server_opens_a_conversation_on_a_named_road_and_switches_both_of_its_parts() {
@@ -138,6 +93,6 @@ async fn a_running_server_opens_a_conversation_on_a_named_road_and_switches_both
   assert_eq!(status, 201, "a conversation naming no provider is Claude Code's: {refused}");
   assert_eq!(refused["provider"], "claude-code");
 
-  assert_eq!(delete(port, token, "/sessions/chat-agent@conversation:1").await, 204);
+  assert_eq!(delete(port, token, "/sessions/chat-agent@conversation:1").await.0, 204);
   assert_eq!(get(port, token, "/sessions/chat-agent@conversation:1").await.0, 404);
 }

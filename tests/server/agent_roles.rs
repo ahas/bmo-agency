@@ -3,6 +3,7 @@
 
 use agency_server::agent_roles::{bundles_of, named, prompt_of, provider_prompt, provider_prompts};
 
+use crate::support::agents::role_agent;
 use crate::support::scratch::Scratch;
 
 #[tokio::test]
@@ -49,48 +50,10 @@ async fn a_roles_row_is_read_whole_and_a_role_the_store_does_not_hold_gives_noth
 // An agent of a role on Claude Code, on a model, with an advisor.
 fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents::RoleAgent {
   agency_server::role_agents::RoleAgent {
-    account: None,
-    name: name.to_owned(),
-    label: None,
-    role: "translating".to_owned(),
-    owner_account: None,
-    owner_unit: None,
-    home_node: None,
     provider: Some("claude-code".to_owned()),
     model: Some(model.to_owned()),
-    effort: None,
-    thinking: None,
-    thinking_budget: None,
-    answer_tokens: None,
     advisor: Some(advisor.to_owned()),
-    subagent_model: None,
-    enabled: true,
-    keeps_cache: false,
-    place: Some("todo".to_owned()),
-    rest: false,
-    peak_rest: false,
-    peak_work_until: None,
-    project_use: true,
-    declared: false,
-    editable: true,
-    fixed: Vec::new(),
-    locked: false,
-    withdrawn: false,
-    mcp_off: Vec::new(),
-    declared_from: None,
-    declared_by: None,
-    copied_from: None,
-    sessions: Default::default(),
-    fold_ratio: None,
-    prompt: None,
-    bundles: None,
-    skills: None,
-    added_at: 0,
-    follows_asker: None,
-    fallbacks: Vec::new(),
-    road_in_use: None,
-    overrides: Vec::new(),
-    ending: false,
+    ..role_agent(name, "translating")
   }
 }
 
