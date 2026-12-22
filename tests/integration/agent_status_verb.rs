@@ -1064,7 +1064,7 @@ async fn the_step_recall_needs_the_session_s_token_and_answers_a_submit_once() {
 }
 
 /// a call's hook calls `bmo use bmo/brain_recall` for a step and hands the program the memories under their line,
-/// and nothing where the answer's block is empty
+/// and nothing where the answer's block is empty; a failed ask leaves a line, a run with no brain none
 #[tokio::test]
 async fn a_call_s_hook_hands_on_what_the_brain_calls_up_and_nothing_for_an_empty_block() {
   let hook = Hook::new();
@@ -1126,6 +1126,28 @@ async fn a_call_s_hook_hands_on_what_the_brain_calls_up_and_nothing_for_an_empty
   answered("");
 
   assert_eq!(called("/a/two.rs"), "");
+
+  let cuts = hook.data.path().join("agency/recall-cuts");
+
+  assert!(!cuts.exists());
+
+  let refused = |why: &str| {
+    std::fs::write(bin.path().join("bmo"), format!("#!/bin/sh\necho '{why}' >&2\nexit 1\n")).unwrap();
+  };
+
+  refused("bmo: `bmo/brain_recall` was refused: refused: the agent \"a\" has no brain");
+
+  assert_eq!(called("/a/three.rs"), "");
+  assert!(!cuts.exists());
+
+  refused("bmo: `bmo/brain_recall` was refused: unreachable: words-of-the-failure");
+
+  assert_eq!(called("/a/four.rs"), "");
+
+  let kept = std::fs::read_to_string(&cuts).unwrap();
+
+  assert_eq!(kept.lines().count(), 1, "{kept}");
+  assert!(kept.trim_end().ends_with(" exit status: 1"), "{kept}");
 }
 
 /// a session's key is renewed by the start a compaction makes and by no other

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 
 // How long either read may take before the call goes on without it.
-const READ_SECONDS: u64 = 5;
+pub(super) const READ_SECONDS: u64 = 5;
 
 // How many lessons a brief carries, and the most of a manual it carries.
 const LESSONS: u32 = 3;

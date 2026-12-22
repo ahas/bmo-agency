@@ -3,8 +3,10 @@
 //! handed yet; it hands the program nothing where nothing new comes or the brain cannot be asked in time.
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -13,7 +15,7 @@ use tokio::process::Command;
 
 use super::agent_status::CLOSED_INPUT;
 use super::session_key::stand;
-use super::tool_brief::{printed, session_name, situation_of, tool_named};
+use super::tool_brief::{READ_SECONDS, printed, session_name, situation_of, tool_named};
 use crate::command_reading::shell::{program_of, split, unquoted};
 use crate::door::record::{is_notice, read_at};
 use crate::lines::token::TOKEN_VARIABLE;
@@ -29,6 +31,12 @@ const WORDS_CHARS: usize = 4_000;
 const PREPARING: [&str; 5] = ["cd", "exec", "export", "set", "source"];
 
 const NOTICE_CONCEPT: &str = "background work finished";
+
+/// The file under the data root a line is added to for each step recall that was cut or failed.
+pub const CUT_FILE: &str = "agency/recall-cuts";
+
+// What the brain's tool says of a run that has no brain to recall from, which is no failure of the recall.
+const NO_BRAIN: [&str; 3] = ["has no brain", "works for no chat agent", "the call names no agent"];
 
 static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bitem #(\d+)").expect("an item pattern"));
 static CHECKOUT: LazyLock<Regex> =
@@ -297,12 +305,52 @@ fn holds_token(env: &BTreeMap<String, String>) -> bool {
     .is_some()
 }
 
+// Leaves the time and the cause alone, never the words asked by or what `bmo` printed.
+fn left_cut(env: &BTreeMap<String, String>, cause: &str) {
+  let Ok(root) = super::data_root_in(|name| env.get(name).map(std::ffi::OsString::from)) else {
+    return;
+  };
+  let file = root.join(CUT_FILE);
+
+  if let Some(folder) = file.parent() {
+    let _ = std::fs::create_dir_all(folder);
+  }
+
+  if let Ok(mut kept) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+    let _ = kept.write_all(format!("{} {cause}\n", crate::now_ms()).as_bytes());
+  }
+}
+
 // The brain is asked in the hook's own environment, its `bmo` and its token among it.
 async fn recalled(ask: Value, env: &BTreeMap<String, String>) -> Option<String> {
   let mut call = Command::new("bmo");
 
-  call.args(["use", "bmo/brain_recall", "--json", &ask.to_string()]).env_clear().envs(env);
-  memories_in(&printed(&mut call).await?)
+  call
+    .args(["use", "bmo/brain_recall", "--json", &ask.to_string()])
+    .env_clear()
+    .envs(env)
+    .kill_on_drop(true);
+
+  let cause = match tokio::time::timeout(Duration::from_secs(READ_SECONDS), call.output()).await {
+    Err(_) => "timeout".to_owned(),
+    Ok(Err(_)) => "unrun".to_owned(),
+    Ok(Ok(output)) if output.status.success() => {
+      return memories_in(&String::from_utf8_lossy(&output.stdout));
+    }
+    Ok(Ok(output)) => {
+      let said = String::from_utf8_lossy(&output.stderr);
+
+      if NO_BRAIN.iter().any(|words| said.contains(words)) {
+        return None;
+      }
+
+      output.status.to_string()
+    }
+  };
+
+  left_cut(env, &cause);
+
+  None
 }
 
 /// The memories a submitted prompt calls up, under their line.
