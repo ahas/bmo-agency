@@ -1195,4 +1195,175 @@ impl HerdrSessions {
     )
     .await
   }
+
+  // One send of a role's session in the place of its own, on a provider other than Claude Code's own or, for a
+  // run of an account with a node, on any provider
+  // (docs/api.md, 「sessions」): the runner line it names with the instructions its caller handed in, or else
+  // the worker line opening on the platform's harness and the role's prompt, with the repository's own where
+  // its folder is a repository's checkout; on the session the role keeps at that folder on that provider and
+  // model where it keeps sessions and one is valid, a new one otherwise; the role's bundles and the record its
+  // caller named on its token.
+  #[allow(clippy::too_many_arguments)]
+  pub(super) async fn apart_in_place(
+    &self,
+    session: &SessionId,
+    agent: &str,
+    apart: &Apart,
+    work: &WorkParts,
+    prompt: &str,
+    began: i64,
+    job: Option<agent_session::JobMark>,
+    placed: crate::person_nodes::RunPlaced,
+    shown: OutputWatch<'_>,
+  ) -> Result<Came, Fault> {
+    let ground = self.ground();
+    let trees = Trees::of(ground);
+    let place = crate::apart_places::place_name(session);
+    let role = apart.role.as_deref().unwrap_or_else(|| crate::agent_roles::job_role());
+    let refused = |why: String| fault(FaultKind::Refused, why);
+    let composed = crate::lines::role::compose(ground, &trees, apart, role, &work.mapping)
+      .await
+      .map_err(|why| refused(why.detail))?;
+    let mut env = ground.env().clone();
+
+    crate::apart_places::mark(ground, &place, session, placed.account.as_deref()).map_err(refused)?;
+
+    // Placed on its account's node, the place is mirrored there from its first file on.
+    if let Some(node) = &placed.node {
+      crate::watches::links::mark_place_on(&ground.roots.place(&place), Some(node), &composed.cwd)
+        .map_err(refused)?;
+
+      if let Err(why) =
+        crate::watches::links::write_node_spec(&ground.db, ground.peers.node.as_ref(), &ground.roots, node)
+          .await
+      {
+        eprintln!("{place}: {node}'s link spec was not written again: {why}");
+      }
+    }
+    env.extend(work.variables.iter().map(|(name, value)| (name.clone(), value.clone())));
+    env.extend(crate::lines::token::record_variables(apart));
+    env.insert(RUN_AGENT.to_owned(), agent.to_owned());
+
+    if job.is_some() {
+      env.insert(TASK_LOCKED.to_owned(), "1".to_owned());
+    }
+
+    // The key of the command the send goes out under: a session its caller names, opened under another, is put
+    // back to the caller before anything goes in, its prefix having moved (docs/sessions.md, 「The handoff a job's
+    // session leaves」).
+    let prefix = crate::apart_sessions::key_of(
+      composed.line,
+      &composed.cwd,
+      &composed.system_path,
+      &composed.mcp_config,
+      &composed.tools_allowed,
+    );
+
+    // The handoff guard holds while the send goes on the session its start named: a send naming a session of
+    // its own or asking a fresh one goes nowhere near that one, so no prefix moved under it puts the send back.
+    if matches!(work.resume, agent_session::Resume::Auto)
+      && apart.resume.is_some()
+      && apart.resume_prefix.as_ref().is_some_and(|held| *held != prefix)
+    {
+      return Ok(Came::Back);
+    }
+
+    self
+      .prefixes
+      .lock()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .insert(session.clone(), prefix);
+
+    // Where the send goes: its own word about its session, else the start's naming and the role's keeps.
+    let opens = apart_opens(ground, session, role, apart, work, &composed).await;
+    let chat_run = composed.run(crate::lines::role::Sent {
+      place: place.clone(),
+      model: apart.model.clone(),
+      prompt: prompt.to_owned(),
+      resume: opens.resume.clone(),
+      // The words stand for the session its start named, never for one this run took from its role's keeps.
+      resume_else: opens.instead,
+      env,
+      cards: crate::cards::Ask {
+        own: apart.demand,
+        within: apart.within,
+        terms: crate::cards::terms(apart.card_rank, apart.card_pool.clone()),
+      },
+    });
+    let mut log = RunLog::new(Target {
+      agent: agent.to_owned(),
+      kind: AgentKind::of_job_or(job.map(|job| job.job), AgentKind::Unnamed),
+      run: work.name.clone(),
+      chat_id: (work.chat != 0).then_some(work.chat),
+      job_id: job.map(|job| job.job),
+    });
+    let taken = crate::road::Road {
+      provider: apart.provider.clone(),
+      model: apart.model.clone(),
+      account: None,
+    };
+    let opened_at = now_ms();
+    let supervisor = apart.asked_by.as_deref();
+    let came = crate::chat_stand_in::job_send_on(
+      ground,
+      &mut log,
+      &chat_run,
+      role,
+      &taken,
+      supervisor,
+      began,
+      Some(shown),
+    )
+    .await;
+
+    if let Some(key) = &opens.key {
+      let kept = match &came {
+        Ok(reply) if !reply.session_id.is_empty() => {
+          let held = crate::apart_sessions::Answered {
+            at: now_ms(),
+            opened_at,
+            context_tokens: reply.context_tokens,
+            context_share: reply.context_ratio,
+          };
+
+          crate::apart_sessions::keep(&ground.db, key, &reply.session_id, held).await
+        }
+        Ok(_) => Ok(()),
+        Err(_) => match &opens.resume {
+          Some(held) => crate::apart_sessions::give_back(&ground.db, held).await,
+          None => Ok(()),
+        },
+      };
+
+      if let Err(why) = kept {
+        eprintln!("{session}: the session it ran on was not kept: {why:?}");
+      }
+
+      if let Ok(reply) = &came
+        && !reply.session_id.is_empty()
+      {
+        self
+          .fold_in_place(
+            &chat_run,
+            role,
+            &taken,
+            supervisor,
+            &reply.session_id,
+            reply.context_ratio,
+            &mut log,
+          )
+          .await;
+      }
+    }
+
+    match came {
+      Ok(reply) => Ok(Came::Ended(Box::new(apart_ended(&work.name, &taken, apart, &reply)))),
+      Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => Ok(Came::Stopped),
+      Err(no) => {
+        let (reason, engine) = failure_of(no);
+
+        Ok(Came::Failed(reason, engine))
+      }
+    }
+  }
 }

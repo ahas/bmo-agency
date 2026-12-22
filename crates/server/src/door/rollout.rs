@@ -4,13 +4,12 @@
 //! until the task it started has completed or been aborted. A thread the program opened for itself is
 //! its thread from then on: the program standing is relabelled as the one on it.
 
-use cache_siren::codex::newest_first;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use agent_host::place::ResidentCommand;
-use cache_siren::codex::windows_of_rollout;
+use cache_siren::codex::{newest_first, windows_of_rollout};
 use policy::providers::Resident;
 use policy::resident_run::RESIDENT_RUN;
 use serde_json::{Value, json};

@@ -4,8 +4,6 @@
 use super::*;
 
 impl HerdrSessions {
-  // --- An owed replacement of an agent's one session across rooms (docs/sessions.md, 「Session replacement」)
-
   // Held while a send of `agent` must wait: a replacement of its session being made outside any send.
   pub(super) async fn wait_replaced(&self, agent: &str) {
     loop {

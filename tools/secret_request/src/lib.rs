@@ -8,9 +8,9 @@ use std::path::Path;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use tool_call::secret_space::SecretSpace;
-use tool_call::{Answer, Asked, Handed, Run, Session};
+use tool_call::{Answer, Handed, Run, Session};
 
 /// The entry the manifest declares.
 pub const NAMESPACE: &str = "bmo";
@@ -234,16 +234,5 @@ pub fn call(session: &Session, arguments: Value) -> Result<Answer, String> {
 }
 
 pub async fn answer(handed: Handed) -> Result<Value, String> {
-  let answered = match handed.asked {
-    Asked::Call {
-      entry: asked,
-      arguments,
-    } if asked == entry() => call(&handed.session, arguments).unwrap_or_else(Answer::failure),
-    Asked::Call { entry: asked, .. } => Answer::failure(format!("this executable holds no entry {asked}")),
-    Asked::ResourcesList => return Ok(json!({ "resources": [] })),
-    Asked::ResourcesRead { .. } => return Ok(json!({ "error": "this executable serves no resources" })),
-    Asked::Other => return Err("this executable answers calls alone".to_owned()),
-  };
-
-  serde_json::to_value(answered).map_err(|why| format!("the answer could not be written: {why}"))
+  tool_call::answer_entry(handed, &entry(), async |session, arguments| call(session, arguments)).await
 }
