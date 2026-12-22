@@ -328,3 +328,52 @@ async fn work_a_later_stop_left_out_is_settled_as_gone_and_told_to_no_room() {
 
   assert_eq!(left, ["b92"]);
 }
+
+/// a running subagent's record is read through once, and each pass after it takes only what was written since
+#[tokio::test]
+async fn a_running_subagent_s_record_is_read_once_and_then_what_it_gains() {
+  let scratch = Scratch::new().await;
+  let (_peers, vars) = stand().await;
+  let data = tempfile::tempdir().unwrap();
+  let session = data.path().join("session.jsonl");
+  let record = data.path().join("session").join("subagents").join("agent-a90.jsonl");
+  let line = json!({ "type": "assistant", "timestamp": "2026-01-01T00:00:00Z",
+    "message": { "id": "m", "content": [{ "type": "text", "text": "x".repeat(4_000) }] } })
+  .to_string()
+    + "\n";
+
+  std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+  std::fs::write(&record, line.repeat(1_000)).unwrap();
+
+  let mut task = launched("a90", "subagent", Some("-500"), 2_000);
+
+  if let BackgroundLine::Launched(launch) = &mut task {
+    launch.transcript = Some(session.to_string_lossy().into_owned());
+  }
+
+  place_with(data.path(), 1_000, &[task]);
+
+  let mut watch = Watch::default();
+  let read = || {
+    let io = std::fs::read_to_string("/proc/thread-self/io").unwrap();
+
+    io.lines()
+      .find_map(|line| line.strip_prefix("rchar: "))
+      .unwrap()
+      .parse::<u64>()
+      .unwrap()
+  };
+
+  pass(scratch.db(), &vars, &Bus::default(), data.path(), &mut watch).await;
+
+  let size = std::fs::metadata(&record).unwrap().len();
+  let before = read();
+
+  for _ in 0..10 {
+    pass(scratch.db(), &vars, &Bus::default(), data.path(), &mut watch).await;
+  }
+
+  let after = read() - before;
+
+  assert!(after < size, "ten passes read {after} bytes of a record of {size} that did not grow");
+}

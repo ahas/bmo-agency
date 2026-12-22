@@ -2864,6 +2864,8 @@ a reading that is ever whole sets the server's size for good.
     lines stamped since then; what a round's lines say is read again only where the reader's lines changed,
     the hooks' calls only where their file changed, and the reader turns to another transcript once the
     hooks name one.
+  - The background watch holds a reader of each running subagent's own record, and lets it go once the task
+    no longer runs.
 - **A line as written is held only until its owner has filed it** into the run's log.
 - **A look reads the lines it holds where they stand.** What a send's round stands at, read on every
   look, reads only each send's last answer and what stands queued; the spend and the work a send left
