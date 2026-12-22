@@ -6,14 +6,17 @@
 //! Each is read off by what makes it while the session is quiet.
 
 use indexmap::IndexMap;
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::handoff::{Due, Speaker, Why};
+use super::own_rooms::Lane;
+use super::sessions;
 use crate::Refusal;
 use crate::queue::settings;
 use crate::rooms::RoomKey;
+use crate::worker_session::warmth;
 
 crate::room_key!(RoomKey {
   prefix: ROOM_PREFIX,
@@ -197,6 +200,71 @@ pub async fn lose(db: &impl ConnectionTrait, session: &str) -> Result<(), Refusa
   settings::set(db, &lost_key(session), &crate::now_ms().to_string()).await
 }
 
+// What a mark ends in where the handoff was skipped on purpose.
+const SKIPPED: &str = " skipped";
+
+/// A session written down as `lose` writes it, at the moment `at`, its handoff skipped on purpose.
+pub async fn skip(db: &impl ConnectionTrait, session: &str, at: i64) -> Result<(), Refusal> {
+  settings::set(db, &lost_key(session), &format!("{at}{SKIPPED}")).await
+}
+
+/// Whether the handoff a session opened without was skipped on purpose.
+pub async fn skipped(db: &impl ConnectionTrait, session: &str) -> Result<bool, Refusal> {
+  Ok(settings::get(db, &lost_key(session)).await?.is_some_and(|mark| mark.ends_with(SKIPPED)))
+}
+
+/// Whether a session last answered at `answered_at` on a provider and model is past the cache lifetime the
+/// provider declares for it at `now`; not where either is unknown.
+pub fn cold(provider: &str, model: &str, answered_at: Option<i64>, now: i64) -> bool {
+  warmth::lifetime_ms(provider, model)
+    .zip(answered_at)
+    .is_some_and(|(lifetime, at)| !warmth::warm(at, now, lifetime))
+}
+
+// Whether a reset waiting for the session asks it for its note whatever its cache: a person pressed it, or it
+// is clean and the session consolidates.
+async fn asks_anyway(db: &DatabaseConnection, agent: &str, room: Option<i64>) -> Result<bool, Refusal> {
+  Ok(
+    sessions::waiting_reset(db, agent, room)
+      .await?
+      .is_some_and(|reset| reset.clean || !reset.saved),
+  )
+}
+
+/// Whether the session a lane holds is replaced without being asked for its handoff.
+pub async fn unasked(db: &DatabaseConnection, lane: Lane<'_>) -> Result<bool, Refusal> {
+  if asks_anyway(db, lane.agent(), lane.reset_room()).await? {
+    return Ok(false);
+  }
+
+  let Some((provider, model)) = lane.last_answered(db).await else { return Ok(false) };
+
+  Ok(cold(&provider, &model, lane.answered_at(db).await?, crate::now_ms()))
+}
+
+/// Whether a room's own session is replaced without being asked, on the provider and model its handover owes.
+pub async fn room_unasked(
+  db: &DatabaseConnection,
+  agent: &str,
+  chat_id: i64,
+  provider: &str,
+  model: &str,
+) -> Result<bool, Refusal> {
+  if asks_anyway(db, agent, Some(chat_id)).await? {
+    return Ok(false);
+  }
+
+  Ok(cold(provider, model, sessions::answered_at(db, agent, chat_id).await?, crate::now_ms()))
+}
+
+/// Whether the replacement a lane's next send makes, owed or reset, skips its handoff.
+pub async fn skips_next(db: &DatabaseConnection, lane: Lane<'_>) -> Result<bool, Refusal> {
+  let replaced = owed(db, &lane.session()).await?.is_some()
+    || sessions::waiting_reset(db, lane.agent(), lane.reset_room()).await?.is_some();
+
+  Ok(replaced && unasked(db, lane).await?)
+}
+
 /// Whether a supervisor's session was opened without the handoff it was owed and no send begun since has answered.
 pub async fn lost(db: &impl ConnectionTrait, session: &str) -> Result<bool, Refusal> {
   Ok(settings::get(db, &lost_key(session)).await?.is_some())
@@ -206,7 +274,9 @@ pub async fn lost(db: &impl ConnectionTrait, session: &str) -> Result<bool, Refu
 /// send was the one the receiver opened on what it keeps; one lost while it ran, under the send itself, is told
 /// to the next.
 pub async fn answered_since(db: &impl ConnectionTrait, session: &str, began: i64) -> Result<(), Refusal> {
-  let at = settings::get(db, &lost_key(session)).await?.and_then(|at| at.parse::<i64>().ok());
+  let at = settings::get(db, &lost_key(session))
+    .await?
+    .and_then(|mark| mark.strip_suffix(SKIPPED).unwrap_or(&mark).parse::<i64>().ok());
 
   match at {
     Some(at) if at < began => settings::forget(db, &lost_key(session)).await,

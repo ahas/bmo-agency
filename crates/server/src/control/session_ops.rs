@@ -24,13 +24,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Call, Refused, Route, answer, bad, demand, ok, text};
-use crate::herdr_backend::Shared;
+use crate::herdr_backend::{Shared, scope_of};
 use crate::lines::Trees;
 use crate::lines::runner;
 use crate::lines::standing::session_ttl_ms;
 use crate::lines::worker::worker_run;
 use crate::places::{AgentRow, Ground};
 use crate::send_keys::{Claim, KeptEnd, Settled, Waiting};
+use crate::supervisor_run::own_rooms::Lane;
 use crate::worker_session::held as held_session;
 use crate::worker_session::held::SessionRun;
 use crate::worker_session::records;
@@ -747,10 +748,13 @@ async fn folded(db: &sea_orm::DatabaseConnection, mut member: Value) -> Result<V
   member["foldsItself"] = json!(conversational && crate::chat_stand_in::inbox_declared(&provider));
   // A room's or an agent's session opened without the handoff it was owed says so until a send has answered on it
   // (docs/sessions.md, 「A restart hands the session over」).
-  member["handoffLost"] = json!(
-    conversational
-      && crate::supervisor_run::replacement::lost(db, member["id"].as_str().unwrap_or_default()).await?
-  );
+  // One its next send will skip says both already, so the caller composes that send on its record.
+  let id = member["id"].as_str().unwrap_or_default().to_owned();
+  let lost = conversational && crate::supervisor_run::replacement::lost(db, &id).await?;
+  let coming = conversational && !lost && skips_next(db, &id).await?;
+  member["handoffLost"] = json!(lost || coming);
+  member["handoffSkipped"] =
+    json!(coming || (lost && crate::supervisor_run::replacement::skipped(db, &id).await?));
   // The replacement agency owes on the session and has yet to make, named by why.
   member["replacementOwed"] = json!(if conversational {
     crate::supervisor_run::replacement::owed(db, member["id"].as_str().unwrap_or_default()).await?
@@ -759,6 +763,24 @@ async fn folded(db: &sea_orm::DatabaseConnection, mut member: Value) -> Result<V
   });
 
   Ok(member)
+}
+
+// Whether the next send of a session across rooms replaces it without asking for its handoff.
+async fn skips_next(db: &sea_orm::DatabaseConnection, id: &str) -> Result<bool, Refused> {
+  let (agent, scope) = scope_of(&SessionId(id.to_owned()));
+  let lane = match &scope {
+    Scope::Agent => Lane::Main(&agent),
+    Scope::OwnRoom(room) => match room.parse() {
+      Ok(chat_id) => Lane::Own {
+        agent: &agent,
+        chat_id,
+      },
+      Err(_) => return Ok(false),
+    },
+    _ => return Ok(false),
+  };
+
+  Ok(crate::supervisor_run::replacement::skips_next(db, lane).await?)
 }
 
 /// A session started for an agent at a scope, or the one kept for that scope.

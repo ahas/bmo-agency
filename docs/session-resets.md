@@ -11,6 +11,10 @@
   lost. A reset that is not clean — the console's handover of a room's session, a save of the
   generation settings, a base prompt — is carried out by the session's handover, whose note the next
   session opens on. Neither touches a room's record: no message, file or minutes is deleted or hidden.
+- **A saved setting and a person's press differ on a cold session.** A reset a saved generation setting or base
+  prompt asked replaces a session whose cache has cooled without asking it for a note; one a person pressed asks
+  for the note whatever the cache (`docs/sessions.md`, 「A restart hands the session over」). The row's `reason`
+  says which, and a press over a waiting saved ask makes it the person's.
 - **`POST /session-reset`** takes `agent`, `chatId` where the session is one room's, `by`, who asked,
   and `clean`, false where it is not named; it answers the session as it stands after, and 400 with
   `field` `session` where the agent holds no such session.

@@ -1157,7 +1157,9 @@ it is listed or read.
 
 A supervisor's and a room's session carry `handoffLost`, true from the moment agency opened the session or its
 generation in place of one whose handoff was not had — the receiver's ask failed, or a room's handoff send
-failed or wrote no note — until a send of that session begun after it has answered, false otherwise. The receiver opens
+failed or wrote no note — until a send of that session begun after it has answered, false otherwise. `handoffSkipped`
+is true beside it where the handoff was skipped on purpose, the session's cache having cooled, and both are true
+ahead of a send that will skip it. The receiver opens
 that first send on what it keeps of the session's answers (`docs/sessions.md`, 「A restart hands the session
 over」).
 

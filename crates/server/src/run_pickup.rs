@@ -2640,6 +2640,12 @@ async fn spend_told(ground: &Ground, flight: &InFlight, reply: &Reply) {
     eprintln!("{}: its last answer was not written: {}", flight.agent, why.detail);
   }
 
+  if let Some(session) = &reply.session_id
+    && let Err(why) = crate::supervisor_run::sessions::touch_answered(&ground.db, session).await
+  {
+    eprintln!("{}: when its session answered was not written: {}", flight.agent, why.detail);
+  }
+
   let account = slot_account(&reply.mode, reply.account.as_deref());
 
   if let Some(spent) =

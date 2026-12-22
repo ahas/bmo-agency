@@ -301,6 +301,13 @@ statements below about either are kept for a rollback to the road a deployment l
   「sessions」). The receiver opens that send on its transcript of what the session answered — the room's
   own answers for a room's session — and, where it keeps none, on the word that memory could not be
   recovered, telling the owner once (the receiver's `docs/unified-bmo.md`, 「Replacing the session」).
+- **A session gone cold is not asked.** Where a session is replaced because the documents, a model or a setting
+  changed — an owed replacement, a room's owed handover or a saved setting's reset — and its cache has cooled
+  (「The warm/cold criterion」), waking it would pay its whole context again, so no handoff send runs. The room
+  is told as of any handover, and the state answers both `handoffLost` and `handoffSkipped`, ahead of the send
+  where the replacement waits for one, so the receiver opens the new session on its record and tells no one that
+  memory was lost. A reset a person pressed and a clean reset go as ever, and so does a session whose last
+  answer is not known or whose provider declares no cache lifetime.
 - **A room's session opened because the session it had is gone carries nothing:** there is no session
   left to ask. A room's session cleared by the owner's reset is handed over as any replacement is
   (`docs/supervisors.md`, 「Clearing it」).

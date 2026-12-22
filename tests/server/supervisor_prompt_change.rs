@@ -451,6 +451,49 @@ async fn a_session_s_state_names_the_replacement_agency_owes_until_it_is_settled
   assert_eq!(owed().await, json!("the documents moved"));
   settle(scratch.db(), &id).await.unwrap();
   assert_eq!(owed().await, Value::Null);
+
+  // A cold session owing its replacement says ahead that it will open without a handoff, on purpose.
+  let told = async || {
+    let state: Value = client
+      .get(format!("{base}/sessions/{id}"))
+      .bearer_auth(token)
+      .send()
+      .await
+      .unwrap()
+      .json()
+      .await
+      .unwrap();
+
+    (state["handoffLost"].clone(), state["handoffSkipped"].clone())
+  };
+  let answered = async |at: i64| {
+    scratch
+      .run(
+        r#"UPDATE "supervisors" SET "last_mode" = 'claude-code', "last_model" = 'claude-sonnet-5', "answered_at" = $1
+           WHERE "name" = 'supervisor-a'"#,
+        vec![at.into()],
+      )
+      .await
+  };
+
+  owe(scratch.db(), &id, "the documents moved").await.unwrap();
+  answered(agency_server::now_ms()).await;
+  assert_eq!(told().await, (json!(false), json!(false)), "a warm session is asked");
+  answered(1).await;
+  assert_eq!(told().await, (json!(true), json!(true)), "a cold one is not");
+  settle(scratch.db(), &id).await.unwrap();
+
+  let at = agency_server::now_ms();
+
+  agency_server::supervisor_run::replacement::skip(scratch.db(), &id, at).await.unwrap();
+  assert_eq!(told().await, (json!(true), json!(true)));
+  agency_server::supervisor_run::replacement::answered_since(scratch.db(), &id, at + 1)
+    .await
+    .unwrap();
+  assert_eq!(told().await, (json!(false), json!(false)), "a later answer lets both go");
+
+  agency_server::supervisor_run::replacement::lose(scratch.db(), &id).await.unwrap();
+  assert_eq!(told().await, (json!(true), json!(false)), "a handoff truly lost is not one skipped");
 }
 
 // A room's handover owed as a send that found its room session's prompt moved writes it down.

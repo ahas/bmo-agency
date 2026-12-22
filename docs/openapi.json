@@ -16768,6 +16768,11 @@
             "description": "Whether a supervisor's or a room's session was opened without the handoff it was owed, until a send begun\nafter that has answered on it.",
             "default": false
           },
+          "handoffSkipped": {
+            "type": "boolean",
+            "description": "Whether that handoff was skipped on purpose, the session's cache having cooled.",
+            "default": false
+          },
           "replacementOwed": {
             "type": [
               "string",
@@ -16802,6 +16807,7 @@
           "supervisor",
           "role",
           "handoffLost",
+          "handoffSkipped",
           "replacementOwed",
           "runGoing"
         ],

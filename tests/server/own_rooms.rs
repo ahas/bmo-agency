@@ -30,7 +30,7 @@ use agency_server::supervisor_run::own_rooms::{
   Lane, held_rooms, mark, moved_to, place_key, place_named, places_of, room_place, supervisor_of,
 };
 use agency_server::supervisor_run::replacement;
-use agency_server::supervisor_run::sessions::open_generation;
+use agency_server::supervisor_run::sessions::{self, open_generation};
 use agent_host::identity::ProcessIdentity;
 use agent_host::place::ResidentCommand;
 use agent_session::{FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions};
@@ -154,8 +154,14 @@ async fn a_rooms_own_lane_keeps_its_session_and_its_road_apart_from_another_room
   assert_eq!(eight.held(db).await.unwrap(), None);
   assert_eq!(held_rooms(db, "supervisor-a").await, vec![7]);
 
+  let answered = seven.answered_at(db).await.unwrap().expect("the kept session answered");
+
+  sessions::touch_answered(db, "harness-7").await.unwrap();
+  assert!(seven.answered_at(db).await.unwrap().is_some_and(|at| at >= answered));
+
   // Letting the session go keeps the row's road but holds no session any more.
   seven.keep(db, None).await.unwrap();
+  assert_eq!(seven.answered_at(db).await.unwrap(), None);
   assert_eq!(seven.held(db).await.unwrap(), None);
   assert!(held_rooms(db, "supervisor-a").await.is_empty());
 }
@@ -828,4 +834,64 @@ async fn a_road_move_owes_every_session_before_it_replaces_the_first() {
   let seen = seen.lock().unwrap().clone();
 
   assert_eq!(seen.first(), Some(&(AGENT.to_owned(), true)), "{seen:?}");
+}
+
+// One save moves the road and asks a reset of a cold session: neither wakes it, the reset finding the session gone
+// asks nothing, and the send that carries it out was composed on the record, so its answer lets the word go.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cold_lane_owing_a_road_move_and_a_saved_reset_is_never_asked() {
+  let (heard, port) = receiver().await;
+  let stand = stand(Some(port)).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+
+  held_on_the_old_road(&stand, lane).await;
+  lane
+    .note_answer(stand.scratch.db(), "claude-code", Some("claude-sonnet-5"), None)
+    .await
+    .unwrap();
+  stand.scratch.run(r#"UPDATE "own_room_sessions" SET "answered_at" = 1"#, vec![]).await;
+  stand
+    .scratch
+    .run(
+      r#"INSERT INTO "session_resets" ("agent", "chat_id", "asked_by", "asked_at", "reason")
+         VALUES ($1, $2, '7', 1, $3)"#,
+      vec![
+        AGENT.into(),
+        CHAT.into(),
+        policy::control_words::CONTROL_WORDS.supervisors.reset_reason.clone().into(),
+      ],
+    )
+    .await;
+  replacement::owe(stand.scratch.db(), &lane.session(), &policy::handoff::HANDOFF.reasons.road)
+    .await
+    .unwrap();
+
+  let program = tokio::spawn(
+    OwnProgram {
+      herdr: stand.herdr.clone(),
+      place: Place::of(&stand.ground.roots.data, &lane.place()),
+      pane: stand.pane.clone(),
+    }
+    .run(),
+  );
+  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(send("hello")))
+    .await
+    .expect("the send ends")
+    .unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+  assert_eq!(
+    heard.lock().unwrap().as_slice(),
+    [lane.session()],
+    "the room is told once, with no ask after"
+  );
+  assert!(
+    !replacement::lost(stand.scratch.db(), &lane.session()).await.unwrap(),
+    "told and answered"
+  );
+  assert!(lane.answered_at(stand.scratch.db()).await.unwrap().is_some_and(|at| at > 1));
+  program.abort();
 }

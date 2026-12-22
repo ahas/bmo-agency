@@ -2,6 +2,7 @@
 //! sessions, the sends kept on each generation, the agents' windows in the rooms and the resets asked of a
 //! room's session, as the TypeScript side's room session store reads and writes them.
 
+use policy::control_words::CONTROL_WORDS;
 use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult, TransactionTrait};
 
 use store::{all, one, run};
@@ -143,7 +144,7 @@ pub async fn open_generation(
     "INSERT INTO room_sessions (agent, chat_id, generation, opened_at) VALUES ($1, $2, 1, $3)
      ON CONFLICT (agent, chat_id) DO UPDATE SET generation = room_sessions.generation + 1, opened_at = excluded.opened_at,
        harness_session = NULL, harness_road = NULL, placement = NULL, handoff_note = NULL,
-       spent_calls = 0, spent_ms = 0
+       spent_calls = 0, spent_ms = 0, answered_at = NULL
      RETURNING *",
     vec![agent.into(), chat_id.into(), now().into()],
   )
@@ -168,7 +169,8 @@ pub async fn hand_over(
   let row = one(
     &transaction,
     "UPDATE room_sessions SET generation = generation + 1, opened_at = $1, harness_session = NULL,
-       harness_road = NULL, placement = NULL, handoff_note = $2, spent_calls = 0, spent_ms = 0
+       harness_road = NULL, placement = NULL, handoff_note = $2, spent_calls = 0, spent_ms = 0,
+       answered_at = NULL
      WHERE agent = $3 AND chat_id = $4 RETURNING *",
     vec![now().into(), note.into(), agent.into(), chat_id.into()],
   )
@@ -271,7 +273,8 @@ pub async fn record_answer(
   if let Some(harness) = harness {
     run(
       &transaction,
-      "UPDATE room_sessions SET harness_session = $1, harness_road = $2, placement = $3, handoff_note = NULL
+      "UPDATE room_sessions SET harness_session = $1, harness_road = $2, placement = $3, handoff_note = NULL,
+         answered_at = $6
        WHERE agent = $4 AND chat_id = $5",
       vec![
         harness.id.as_str().into(),
@@ -279,6 +282,7 @@ pub async fn record_answer(
         harness.placement.clone().into(),
         agent.into(),
         chat_id.into(),
+        crate::now_ms().into(),
       ],
     )
     .await?;
@@ -294,6 +298,36 @@ pub async fn record_answer(
   }
 
   transaction.commit().await?;
+
+  Ok(())
+}
+
+/// When the room's session last answered, in epoch milliseconds; none where that is not known.
+pub async fn answered_at(
+  db: &DatabaseConnection,
+  agent: &str,
+  chat_id: i64,
+) -> Result<Option<i64>, Refusal> {
+  let row = one(
+    db,
+    "SELECT answered_at FROM room_sessions WHERE agent = $1 AND chat_id = $2",
+    vec![agent.into(), chat_id.into()],
+  )
+  .await?;
+
+  Ok(row.and_then(|row| row.try_get("", "answered_at").ok().flatten()))
+}
+
+/// The session an answer no send of this process carried came from, wherever it is held, marked as having
+/// answered now.
+pub async fn touch_answered(db: &DatabaseConnection, harness_session: &str) -> Result<(), Refusal> {
+  for sql in [
+    r#"UPDATE "supervisors" SET "answered_at" = $1 WHERE "session_id" = $2"#,
+    r#"UPDATE "own_room_sessions" SET "answered_at" = $1 WHERE "session_id" = $2"#,
+    r#"UPDATE "room_sessions" SET "answered_at" = $1 WHERE "harness_session" = $2"#,
+  ] {
+    run(db, sql, vec![crate::now_ms().into(), harness_session.into()]).await?;
+  }
 
   Ok(())
 }
@@ -318,6 +352,8 @@ pub async fn reset_waiting(db: &DatabaseConnection, agent: &str, chat_id: i64) -
 pub struct WaitingReset {
   pub clean: bool,
   pub by: Option<i64>,
+  /// Whether a saved setting asked it, not a person.
+  pub saved: bool,
 }
 
 /// The reset waiting for a session, read as `WaitingReset`.
@@ -328,7 +364,7 @@ pub async fn waiting_reset(
 ) -> Result<Option<WaitingReset>, Refusal> {
   let row = one(
     db,
-    "SELECT clean, asked_by FROM session_resets WHERE agent = $1 AND chat_id IS NOT DISTINCT FROM $2 AND done_at IS NULL ORDER BY id LIMIT 1",
+    "SELECT clean, asked_by, reason FROM session_resets WHERE agent = $1 AND chat_id IS NOT DISTINCT FROM $2 AND done_at IS NULL ORDER BY id LIMIT 1",
     vec![agent.into(), chat_id.into()],
   )
   .await?;
@@ -336,6 +372,10 @@ pub async fn waiting_reset(
   Ok(row.map(|row| WaitingReset {
     clean: row.try_get("", "clean").unwrap_or(false),
     by: row.try_get::<String>("", "asked_by").ok().and_then(|by| by.trim().parse().ok()),
+    saved: row.try_get::<String>("", "reason").is_ok_and(|reason| {
+      let words = &CONTROL_WORDS;
+      reason == words.supervisors.reset_reason || reason == words.base_prompts.reset_reason
+    }),
   }))
 }
 

@@ -449,6 +449,16 @@ async fn ask(
   clean: bool,
 ) -> Result<Option<Clearing>, Refused> {
   if waiting(db, &session.agent, session.chat_id).await?.is_some() {
+    // A person's press over a saved setting's ask is the person's from here: they asked for the note.
+    if reason == CONTROL_WORDS.sessions.asked {
+      run(
+        db,
+        "UPDATE session_resets SET reason = $3 WHERE agent = $1 AND chat_id IS NOT DISTINCT FROM $2 AND done_at IS NULL",
+        vec![session.agent.clone().into(), session.chat_id.into(), reason.into()],
+      )
+      .await?;
+    }
+
     if clean {
       run(
         db,

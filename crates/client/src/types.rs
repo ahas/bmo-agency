@@ -308,6 +308,9 @@ pub struct Session {
   /// after that has answered on it.
   #[serde(default)]
   pub handoff_lost: bool,
+  /// Whether that handoff was skipped on purpose, the session's cache having cooled.
+  #[serde(default)]
+  pub handoff_skipped: bool,
   /// Why agency owes a replacement of a supervisor's session and makes it itself, or none where it owes none.
   #[serde(default)]
   pub replacement_owed: Option<String>,

@@ -208,6 +208,8 @@ seeds. The other crates and the server reach the store only through it.
     and its ending, when it ended and the reading the ending stood on — opened as the send opens, written
     as its wait looks and closed with its ending (`docs/agent-control.md`, 「Telling that a send's program
     is gone」); a row ended a week ago goes as a send's next row is opened;
+  - when each held session last answered: `answered_at`, epoch milliseconds, on `supervisors`,
+    `own_room_sessions` and `room_sessions`, empty where no session is held;
   - the supervisors' room sessions and settings: `room_sessions`, `own_room_sessions`, the
     session a supervisor of the agent scope holds in a room with a program of its own (`docs/supervisors.md`, 「A
     room with a program of its own」),
@@ -300,7 +302,8 @@ seeds. The other crates and the server reach the store only through it.
     which paces the asks to one a minute (`docs/sessions.md`, 「A restart hands the session over」);
   - who holds a session and why its prefix last changed, `session_holder:*` by the session's id, as JSON;
   - a supervisor's session opened without the handoff it was owed, `handoff_lost:*` by the session's id, kept
-    with the moment, until a send begun after it has answered, and read back on its state as `handoffLost`;
+    with the moment, followed by `skipped` where it was skipped on purpose, until a send begun after it has answered,
+    and read back on its state as `handoffLost` and `handoffSkipped`;
   - a send in flight, `run_in_flight:*` by its run, as JSON: the session, the caller's
     key, the agent, the room, the send's run in the ledger, the job and when it began, kept while the send goes and read by the next server's start (`docs/sessions.md`, 「A restart hands the session over」);
   - the node a send in flight waits on, `run_node_wait:*` by its run, the node's name, kept while the send

@@ -58,3 +58,37 @@ async fn a_clean_ask_starts_the_session_clean_and_makes_a_waiting_one_clean() {
     "the waiting ask is made clean, no row added"
   );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_press_over_a_waiting_saved_reset_makes_it_the_persons() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+  let words = &policy::control_words::CONTROL_WORDS;
+
+  std::fs::create_dir_all(&data).unwrap();
+  crate::support::rows::supervisor(scratch.db(), "chat-agent", &[("session_scope", "agent".into())]).await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+
+  scratch
+    .run(
+      r#"INSERT INTO "session_resets" ("agent", "asked_by", "asked_at", "reason") VALUES ('chat-agent', '7', 1, $1)"#,
+      vec![words.supervisors.reset_reason.clone().into()],
+    )
+    .await;
+
+  let (status, _) = post(server.port, token, json!({ "agent": "chat-agent", "by": "7" })).await;
+
+  assert_eq!(status, 200);
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "session_resets" WHERE "agent" = 'chat-agent' AND "reason" = $1"#,
+        vec![words.sessions.asked.clone().into()],
+      )
+      .await,
+    1
+  );
+}

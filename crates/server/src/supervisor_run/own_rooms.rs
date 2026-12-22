@@ -218,11 +218,45 @@ impl Lane<'_> {
     Some((mode.filter(|mode| !mode.is_empty())?, model.filter(|model| !model.is_empty())?))
   }
 
+  /// When the session the lane keeps last answered, in epoch milliseconds; none where that is not known.
+  pub async fn answered_at(&self, db: &DatabaseConnection) -> Result<Option<i64>, Refusal> {
+    let (sql, key) = match self {
+      Self::Main(agent) => {
+        (r#"SELECT "answered_at" FROM "supervisors" WHERE "name" = $1"#, (*agent).to_owned())
+      }
+      Self::Own { .. } => {
+        (r#"SELECT "answered_at" FROM "own_room_sessions" WHERE "session" = $1"#, self.session())
+      }
+    };
+
+    Ok(
+      one(db, sql, vec![key.into()])
+        .await?
+        .and_then(|row| row.try_get("", "answered_at").ok().flatten()),
+    )
+  }
+
   /// The harness session the lane keeps from here on, or none to let it go.
   pub async fn keep(&self, db: &DatabaseConnection, kept: Option<(&str, i64)>) -> Result<(), Refusal> {
     match self {
       Self::Main(agent) => crate::herdr_backend::keep_agent_session(db, agent, kept).await,
-      Self::Own { .. } => self.write(db, "session_id", kept.map(|(session, _)| session.to_owned())).await,
+      Self::Own { agent, chat_id } => run(
+        db,
+        r#"INSERT INTO "own_room_sessions" ("session", "agent", "chat_id", "session_id", "answered_at")
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT ("session") DO UPDATE SET "session_id" = excluded."session_id",
+             "answered_at" = excluded."answered_at""#,
+        vec![
+          self.session().into(),
+          (*agent).into(),
+          (*chat_id).into(),
+          kept.map(|(session, _)| session.to_owned()).into(),
+          kept.map(|_| crate::now_ms()).into(),
+        ],
+      )
+      .await
+      .map(drop)
+      .map_err(Refusal::from),
     }
   }
 

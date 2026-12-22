@@ -17,11 +17,11 @@ use store::migration::{
   OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES, PIPELINES, PLATFORM_SUPERVISORS,
   POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REGISTERED_MODEL_RERANKER,
   REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE,
-  RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBAGENT_MODEL, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS,
-  SUPERVISOR_LIVE_ON, SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG,
-  SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH,
-  THINKING_BUDGET, TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES,
-  WORK_CHECKS,
+  RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SESSION_ANSWERED_AT, SUBAGENT_MODEL, SUBJECT_SETTINGS,
+  SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_ON, SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL,
+  SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT,
+  SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD,
+  TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
 };
 
 use crate::support::scratch::Scratch;
@@ -128,6 +128,8 @@ const SUPERVISOR_LIVE_TALK_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_talk.sql");
 const SUPERVISOR_LIVE_ON_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_on.sql");
+const SESSION_ANSWERED_AT_SQL: &str =
+  include_str!("../../crates/store/src/migration/session_answered_at.sql");
 const REGISTERED_MODEL_RERANKER_SQL: &str =
   include_str!("../../crates/store/src/migration/registered_model_reranker.sql");
 
@@ -240,8 +242,8 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
   );
   let room_sessions = columns("room_sessions").await;
   assert_eq!(
-    room_sessions[room_sessions.len() - 4..],
-    ["rowid", "spent_calls", "spent_ms", "own_program"]
+    room_sessions[room_sessions.len() - 5..],
+    ["rowid", "spent_calls", "spent_ms", "own_program", "answered_at"]
   );
   // The ledger row of a job send keeps the stage of the item's work order it works, counted from 1;
   // a run working no stage names none (docs/run-records.md, 「The run ledger」).
@@ -427,6 +429,7 @@ fn every_run() -> Vec<String> {
       PERSONAL_ROLES.to_owned(),
       CATALOGUE_REGISTRY.to_owned(),
       SUPERVISOR_LIVE_ON.to_owned(),
+      SESSION_ANSWERED_AT.to_owned(),
     ])
     .collect()
 }
@@ -476,6 +479,39 @@ async fn a_live_talk_set_before_its_switch_stays_on_and_one_with_no_model_stays_
 
   assert_eq!(scratch.count(on, vec![]).await, 1);
   assert_eq!(scratch.count(off, vec![]).await, 1);
+}
+
+#[tokio::test]
+async fn a_held_session_is_seeded_with_its_latest_finished_run_and_one_held_by_none_with_nothing() {
+  let scratch = Scratch::blank().await;
+  let db = scratch.db();
+
+  db.execute_unprepared(
+    r#"CREATE TABLE "supervisors" ("name" text, "session_id" text);
+       CREATE TABLE "own_room_sessions" ("agent" text, "chat_id" bigint, "session_id" text);
+       CREATE TABLE "room_sessions" ("agent" text, "chat_id" bigint, "harness_session" text);
+       CREATE TABLE "runs" ("agent" text, "chat_id" bigint, "finished_at" bigint);
+       INSERT INTO "supervisors" VALUES ('held', 's'), ('let-go', NULL);
+       INSERT INTO "own_room_sessions" VALUES ('held', 1, 's'), ('held', 2, NULL);
+       INSERT INTO "room_sessions" VALUES ('held', 1, 's'), ('held', 2, NULL);
+       INSERT INTO "runs" VALUES ('held', 1, 100), ('held', 1, 200), ('held', 2, 300), ('held', 1, NULL),
+         ('let-go', 1, 400)"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(SESSION_ANSWERED_AT_SQL).await.unwrap();
+
+  for (table, seeded) in [("supervisors", 300), ("own_room_sessions", 200), ("room_sessions", 200)] {
+    assert_eq!(
+      texts(
+        db,
+        &format!(r#"SELECT "answered_at"::text AS "text" FROM "{table}" WHERE "answered_at" IS NOT NULL"#)
+      )
+      .await,
+      [seeded.to_string()],
+      "{table}"
+    );
+  }
 }
 
 #[tokio::test]
@@ -561,6 +597,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(PERSONAL_ROLES_SQL).await.unwrap();
   laid.db().execute_unprepared(CATALOGUE_REGISTRY_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_LIVE_ON_SQL).await.unwrap();
+  laid.db().execute_unprepared(SESSION_ANSWERED_AT_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

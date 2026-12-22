@@ -60,6 +60,8 @@ pub struct Log {
   pub handoff_clean: String,
   /// A room session started clean: its generation opened with no note.
   pub started_clean: String,
+  /// A session replaced without being asked, its cache having cooled.
+  pub handoff_cold: String,
   /// A send carrying the receiver's handoff, which asks for none of its own.
   pub handoff_inside: String,
   /// Why a handoff was not had where the receiver did not answer within the ceiling, {seconds} it.

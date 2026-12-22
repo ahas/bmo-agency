@@ -4045,6 +4045,11 @@ export interface components {
              */
             handoffLost: boolean;
             /**
+             * @description Whether that handoff was skipped on purpose, the session's cache having cooled.
+             * @default false
+             */
+            handoffSkipped: boolean;
+            /**
              * @description Why agency owes a replacement of a supervisor's session and makes it itself, or none where it owes none.
              * @default null
              */

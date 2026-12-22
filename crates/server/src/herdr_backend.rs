@@ -268,8 +268,9 @@ pub async fn keep_agent_session(
 
   written(
     &transaction,
-    r#"UPDATE "supervisors" SET "session_id" = $2, "chat_id" = COALESCE($3, "chat_id") WHERE "name" = $1"#,
-    vec![agent.into(), session.into(), chat_id.into()],
+    r#"UPDATE "supervisors" SET "session_id" = $2, "chat_id" = COALESCE($3, "chat_id"), "answered_at" = $4
+       WHERE "name" = $1"#,
+    vec![agent.into(), session.into(), chat_id.into(), (!let_go).then(now_ms).into()],
   )
   .await
   .map(drop)
@@ -1792,8 +1793,27 @@ impl HerdrSessions {
     };
 
     let why = due.why;
+    // A session whose cache has cooled is not woken: its next generation opens with no note, on purpose.
+    let cold = matches!(why, Why::Documents | Why::Road | Why::Reset)
+      && crate::supervisor_run::replacement::room_unasked(
+        &db,
+        agent,
+        chat_id,
+        due.provider.name(),
+        &due.model,
+      )
+      .await
+      .unwrap_or_else(|why| {
+        eprintln!(
+          "supervisor {agent} in chat {chat_id}: whether its cache cooled was not read: {}",
+          why.detail
+        );
+        false
+      });
 
-    hand_over(&ground, &hold, &speaker, chat_id, due).await;
+    if !cold {
+      hand_over(&ground, &hold, &speaker, chat_id, due).await;
+    }
 
     let after = sessions::session(&db, agent, chat_id).await.ok().flatten();
     let unwritten = after.is_some_and(|session| session.harness.map(|harness| harness.id) == before);
@@ -1809,10 +1829,14 @@ impl HerdrSessions {
       // The generation opened without the note it was owed: the receiver opens its first send on what it
       // keeps of the room's answers (docs/sessions.md, 「A restart hands the session over」), unless the reset
       // it carries out is clean, whose generation opens on nothing.
-      if why != Why::CleanReset
-        && let Err(lost) =
-          crate::supervisor_run::replacement::lose(&db, &sessions::room_session_id(agent, chat_id)).await
-      {
+      let id = sessions::room_session_id(agent, chat_id);
+      let marked = match why {
+        Why::CleanReset => Ok(()),
+        _ if cold => crate::supervisor_run::replacement::skip(&db, &id, now_ms()).await,
+        _ => crate::supervisor_run::replacement::lose(&db, &id).await,
+      };
+
+      if let Err(lost) = marked {
         eprintln!(
           "supervisor {agent} in chat {chat_id}: the handoff it lost was not written down: {}",
           lost.detail
@@ -2411,6 +2435,26 @@ impl HerdrSessions {
       return;
     }
 
+    // A session whose cache has cooled is not woken to write a note: its room is told and the next send opens
+    // on what the receiver recorded (docs/sessions.md, 「A session gone cold is not asked」).
+    if matches!(asking.cause, Cause::Documents | Cause::Road | Cause::Reset) && !asking.clean {
+      let unasked = crate::supervisor_run::replacement::unasked(&ground.db, lane).await;
+
+      if unasked.unwrap_or_else(|why| {
+        eprintln!("{agent}: whether its cache cooled was not read: {}", why.detail);
+        false
+      }) {
+        crate::handoff::tell(ground.vars(), agent, asking).await;
+
+        if let Err(why) = crate::supervisor_run::replacement::skip(&ground.db, agent, now_ms()).await {
+          eprintln!("{agent}: the handoff it skipped was not written down: {}", why.detail);
+        }
+
+        log.write(&ground.db, Line::note(SUPERVISOR_RUNNER.log.handoff_cold.clone())).await;
+        return;
+      }
+    }
+
     // Asks for the same session are paced, never skipped: one sooner than the pace after the last waits out the
     // rest of it and is then made, so a send that keeps failing does not leave the room in a handoff loop and no
     // replacement lets a session go without asking (docs/sessions.md, 「A restart hands the session over」).
@@ -2917,6 +2961,11 @@ impl HerdrSessions {
       chat_id: Some(room.chat_id),
       job_id: None,
     });
+    // A handoff about to be skipped stands on the session's state already, so the words of this send carry the
+    // record and its answer is what lets the word go.
+    let told =
+      !handoff && crate::supervisor_run::replacement::skips_next(&db, lane).await.map_err(store_fault)?;
+
     // A replacement of the session being made outside any send is waited for, and the send opens on what it
     // leaves (docs/sessions.md, 「Session replacement」).
     if !handoff {
@@ -2980,7 +3029,7 @@ impl HerdrSessions {
         by: reset.by,
       };
 
-      self.handed_off(&mut log, lane, false, true, asking).await;
+      self.handed_off(&mut log, lane, false, held.is_some(), asking).await;
       lane.keep(&db, None).await.map_err(store_fault)?;
       match lane.reset_room() {
         None => sessions::settle_reset_agent(&db, agent).await,
@@ -2991,6 +3040,17 @@ impl HerdrSessions {
       log
         .write(&db, Line::note(policy::supervisor_runner::SUPERVISOR_RUNNER.log.cleared.clone()))
         .await;
+    }
+
+    // Dated before every send: this one carried the record, so its answer lets the mark go.
+    if told
+      && crate::supervisor_run::replacement::skipped(&db, &lane.session())
+        .await
+        .map_err(store_fault)?
+    {
+      crate::supervisor_run::replacement::skip(&db, &lane.session(), 0)
+        .await
+        .map_err(store_fault)?;
     }
 
     let started = Instant::now();

@@ -497,6 +497,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - a supervisor whose documents did not change keeps its session, its hash still matching;
   - a session whose prompt was never recorded hands over once, since what it read cannot be known;
   - the send's log carries a line saying the system prompt changed, which the console shows.
+- **A cold session is not asked** where its documents, a model or a saved setting replace it: the next
+  generation opens with no note (`sessions.md`, 「A restart hands the session over」).
 - **A road moved or a reset asked hands a room's session over the same way:**
   - the session writes its note in one more send on the provider, model and place it was opened on, sent
     the system prompt composed for that road, and the generation that opens holds the note ahead of the

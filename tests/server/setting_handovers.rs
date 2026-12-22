@@ -4,7 +4,8 @@
 //! while a room carries a send waits for the send, a reset of a room's session is carried out by its handover, and
 //! an ask for the one session across rooms paced by the last one waits rather than being skipped. A clean reset of a
 //! room's session opens its generation on no note and marks no handoff lost, and every room handover is told to the
-//! receiver so the room shows its line (docs/session-resets.md, 「What a reset is」).
+//! receiver so the room shows its line (docs/session-resets.md, 「What a reset is」). A session gone cold is replaced
+//! without being asked, unless a person pressed its reset (docs/sessions.md, 「A session gone cold is not asked」).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -455,4 +456,153 @@ async fn a_room_being_moved_takes_no_send_and_hands_nothing_over_until_the_move_
   room.sessions.settle_pass().await;
 
   assert_eq!(room.held().await.generation, 2, "the pass after the move makes it");
+}
+
+// The room's session as one that last answered at `at`.
+async fn room_answered(room: &Room, at: i64) {
+  room
+    .scratch
+    .run(
+      r#"UPDATE "room_sessions" SET "answered_at" = $1 WHERE "agent" = $2"#,
+      vec![at.into(), AGENT.into()],
+    )
+    .await;
+}
+
+async fn reset_asked(scratch: &Scratch, agent: &str, chat_id: Option<i64>, reason: &str, clean: bool) {
+  scratch
+    .run(
+      r#"INSERT INTO "session_resets" ("agent", "chat_id", "asked_by", "asked_at", "reason", "clean")
+         VALUES ($1, $2, '7', 1, $3, $4)"#,
+      vec![agent.into(), chat_id.into(), reason.into(), clean.into()],
+    )
+    .await;
+}
+
+fn saved() -> &'static str {
+  &policy::control_words::CONTROL_WORDS.supervisors.reset_reason
+}
+
+fn pressed() -> &'static str {
+  &policy::control_words::CONTROL_WORDS.sessions.asked
+}
+
+#[test]
+fn a_session_is_cold_past_its_providers_cache_lifetime_and_never_where_that_is_unknown() {
+  let hour = 3_600_000;
+  let cold = |provider, answered_at| replacement::cold(provider, "claude-sonnet-5", answered_at, 10 * hour);
+
+  assert!(!cold("claude-code", Some(10 * hour - 1)));
+  assert!(cold("claude-code", Some(9 * hour)));
+  assert!(!cold("no-such-provider", Some(1)), "no lifetime declared");
+  assert!(!cold("claude-code", None), "no answer known");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cold_rooms_session_is_replaced_without_being_asked() {
+  for reset in [false, true] {
+    let (heard, port) = bodies().await;
+    let room = room(&[
+      ("BMO_RECEIVER_URL", format!("http://127.0.0.1:{port}")),
+      ("BMO_RECEIVER_TOKEN", "receiver-token".to_owned()),
+    ])
+    .await;
+    let db = room.scratch.db();
+    let session = sessions::room_session_id(AGENT, CHAT);
+
+    room_answered(&room, 1).await;
+
+    if reset {
+      reset_asked(&room.scratch, AGENT, Some(CHAT), saved(), false).await;
+      room.sessions.replace_reset_rooms().await;
+    } else {
+      room.sessions.road_moved(AGENT).await;
+    }
+
+    assert!(room.handoff_lines().await.is_empty(), "no handoff runs");
+    assert_eq!(room.held().await.generation, 2);
+    assert!(room.place.program().is_none(), "the program on the session that went is taken down");
+    assert!(replacement::lost(db, &session).await.unwrap());
+    assert!(replacement::skipped(db, &session).await.unwrap(), "lost on purpose");
+    assert!(!sessions::reset_waiting(db, AGENT, CHAT).await.unwrap());
+    assert_eq!(heard.lock().unwrap().len(), 1, "the room is told once");
+    assert_eq!(heard.lock().unwrap()[0]["body"]["ask"], json!(false));
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cold_rooms_session_is_still_asked_for_a_pressed_or_clean_reset_and_a_warm_one_for_any() {
+  for (reason, clean, at) in [(pressed(), false, 1), (saved(), true, 1), (saved(), false, i64::MAX)] {
+    let room = room(&[]).await;
+
+    room_answered(&room, at).await;
+    reset_asked(&room.scratch, AGENT, Some(CHAT), reason, clean).await;
+    room.sessions.replace_reset_rooms().await;
+
+    assert!(!room.handoff_lines().await.is_empty(), "{reason} {clean} {at}");
+    assert!(
+      !replacement::skipped(room.scratch.db(), &sessions::room_session_id(AGENT, CHAT))
+        .await
+        .unwrap()
+    );
+  }
+}
+
+// A supervisor of the agent scope holding a session that last answered at `at`, its receiver keeping every ask.
+async fn across(at: i64) -> (Scratch, tempfile::TempDir, HerdrSessions, Arc<Mutex<Vec<Value>>>) {
+  let (heard, port) = bodies().await;
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), home.path().to_string_lossy().into_owned()),
+      ("PATH".to_owned(), "/nowhere".to_owned()),
+      ("BMO_RECEIVER_URL".to_owned(), format!("http://127.0.0.1:{port}")),
+      ("BMO_RECEIVER_TOKEN".to_owned(), "receiver-token".to_owned()),
+    ],
+    home.path().join("data"),
+  );
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+  supervisor(
+    scratch.db(),
+    AGENT,
+    &[
+      ("session_id", "s-1".into()),
+      ("last_mode", "claude-code".into()),
+      ("last_model", "claude-sonnet-5".into()),
+      ("answered_at", at.into()),
+    ],
+  )
+  .await;
+
+  let variables: HashMap<String, String> = HashMap::new();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let sessions = HerdrSessions::new(Places::new(Ground::new(&service, &machine, None), Arc::default()));
+
+  (scratch, home, sessions, heard)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_one_session_across_rooms_is_asked_only_while_warm_or_where_a_person_pressed() {
+  for (at, press, asks) in [(1, false, false), (i64::MAX, false, true), (1, true, true)] {
+    let (scratch, _home, sessions, heard) = across(at).await;
+
+    if press {
+      reset_asked(&scratch, AGENT, None, pressed(), false).await;
+    }
+
+    replacement::owe(scratch.db(), AGENT, &policy::handoff::HANDOFF.reasons.road)
+      .await
+      .unwrap();
+    assert!(sessions.settle_owed(AGENT).await);
+
+    let heard = heard.lock().unwrap().clone();
+
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0]["body"]["ask"] == json!(false), !asks, "{at} {press}: {heard:?}");
+    assert_eq!(replacement::skipped(scratch.db(), AGENT).await.unwrap(), !asks);
+    assert!(agent_session(scratch.db(), AGENT).await.unwrap().is_none(), "the session is let go");
+  }
 }
