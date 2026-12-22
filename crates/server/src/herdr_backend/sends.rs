@@ -1,0 +1,1198 @@
+//! A send of each kind: across rooms, in a room, of an agent, in a conversation, to a gate and of a role's run.
+
+use super::*;
+
+impl HerdrSessions {
+  // The handoff asked for where a chat-line send is about to open a fresh session in place of one the agent
+  // had, and what came of it said in the send's run log (docs/sessions.md, 「A restart hands the session
+  // over」); a send that resumes its session asks nothing. One whose ask was not had leaves its session marked
+  // so, for the receiver to open the fresh one on its transcript, unless the reset it carries out is clean. A
+  // session gone with no program left to ask is told to the receiver all the same, so its room shows the line.
+  pub(super) async fn handed_off(
+    &self,
+    log: &mut RunLog,
+    lane: Lane<'_>,
+    resuming: bool,
+    kept: bool,
+    asking: Asking<'_>,
+  ) {
+    let ground = self.ground();
+    let gone = asking.cause == Cause::Other;
+    let key = lane.session();
+    let agent = key.as_str();
+
+    // A room's own session is not asked through the receiver. When its prompt or its road moved, a reset of it
+    // was asked or its window filled, agency asks it for its own handoff note and tells the receiver once the
+    // generation opens; a generation that opens because the session it had is gone has no session left to ask,
+    // so it carries nothing and the receiver is told alone.
+    if asking.room.is_some() {
+      if gone {
+        crate::handoff::tell(ground.vars(), agent, asking).await;
+      }
+
+      return;
+    }
+
+    let session = SessionId(key.clone());
+
+    // A send the receiver's handoff sends on the session lent to it is that handoff's own: it asks for none,
+    // since the receiver lines an ask up behind the one under way, which waits on this very send.
+    if self.handing().contains(&session) {
+      log.write(&ground.db, Line::note(SUPERVISOR_RUNNER.log.handoff_inside.clone())).await;
+      return;
+    }
+
+    let standing = crate::lines::place::Place::of(&ground.roots.data, &lane.place())
+      .program_alive()
+      .is_some();
+
+    if !crate::handoff::replaces(kept, resuming, standing) {
+      if gone && !resuming {
+        crate::handoff::tell(ground.vars(), agent, asking).await;
+      }
+
+      return;
+    }
+
+    // A session whose cache has cooled is not woken to write a note: its room is told and the next send opens
+    // on what the receiver recorded (docs/sessions.md, 「A session gone cold is not asked」).
+    if matches!(asking.cause, Cause::Documents | Cause::Road | Cause::Reset) && !asking.clean {
+      let unasked = crate::supervisor_run::replacement::unasked(&ground.db, lane).await;
+
+      if unasked.unwrap_or_else(|why| {
+        eprintln!("{agent}: whether its cache cooled was not read: {}", why.detail);
+        false
+      }) {
+        crate::handoff::tell(ground.vars(), agent, asking).await;
+
+        if let Err(why) = crate::supervisor_run::replacement::skip(&ground.db, agent, now_ms()).await {
+          eprintln!("{agent}: the handoff it skipped was not written down: {}", why.detail);
+        }
+
+        log.write(&ground.db, Line::note(SUPERVISOR_RUNNER.log.handoff_cold.clone())).await;
+        return;
+      }
+    }
+
+    // Asks for the same session are paced, never skipped: one sooner than the pace after the last waits out the
+    // rest of it and is then made, so a send that keeps failing does not leave the room in a handoff loop and the
+    // pace lets no session go unasked (docs/sessions.md, 「A restart hands the session over」).
+    let key = format!("{}{agent}:0", crate::supervisor_run::replacement::ASKED_PREFIX);
+    let pace = i64::try_from(self.handoff_pace.load(Ordering::Relaxed)).unwrap_or(i64::MAX);
+    let asked_at = crate::queue::settings::get(&ground.db, &key)
+      .await
+      .ok()
+      .flatten()
+      .and_then(|at| at.parse::<i64>().ok());
+
+    if let Some(left) = asked_at.map(|at| at.saturating_add(pace) - now_ms()).filter(|left| *left > 0) {
+      log
+        .write(
+          &ground.db,
+          Line::note(fill_marks(
+            &SUPERVISOR_RUNNER.log.handoff_paced,
+            &[("seconds", &(left / 1000 + 1).to_string())],
+          )),
+        )
+        .await;
+      tokio::time::sleep(Duration::from_millis(left.unsigned_abs())).await;
+    }
+
+    let _ = crate::queue::settings::set(&ground.db, &key, &now_ms().to_string()).await;
+
+    // The handoff a supervisor's one session across rooms is asked for is one more send of that same session,
+    // so the session is lent to it while this send waits: the receiver finds the session by the state agency
+    // answers for it, and that send would otherwise be refused as a second send of the session.
+    self.handing().insert(session.clone());
+
+    // A stop asked of the waiting send ends the wait; the send then ends stopped, as its run reads the stop.
+    let handed = tokio::select! {
+      handed = crate::handoff::asked(ground.vars(), agent, asking) => handed,
+      () = stop_asked(ground, log.run()) => {
+        crate::handoff::Handed::Failed(SUPERVISOR_RUNNER.log.handoff_stopped.clone())
+      }
+    };
+
+    self.lent_back(&session);
+
+    log.write(&ground.db, Line::note(handed.said())).await;
+
+    if matches!(handed, crate::handoff::Handed::Failed(_))
+      && !asking.clean
+      && let Err(why) = crate::supervisor_run::replacement::lose(&ground.db, agent).await
+    {
+      eprintln!("{agent}: the handoff it lost was not written down: {}", why.detail);
+    }
+  }
+
+  // One send of a supervisor in a room, carried by its resident program on its room's session; `room` says which
+  // room and whether the send's session names it as one keeping a program of its own.
+  pub(super) async fn room_send(
+    &self,
+    agent: &str,
+    room: InRoom,
+    run: &str,
+    prompt: &str,
+    context: &SendContext,
+    shown: OutputWatch<'_>,
+  ) -> Result<Came, Fault> {
+    let InRoom { chat_id, own } = room;
+    let ground = self.ground();
+    let db = ground.db.clone();
+    let failed = |why: String| Ok(Came::Failed(why, None));
+    let detail = |refusal: Refusal| refusal.detail;
+    let Some(pinned) = pinned(ground, agent).await? else {
+      return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
+    };
+    let (provider, model) = match choice_of(ground, &pinned).await {
+      Ok(choice) => choice,
+      Err(why) => return failed(why),
+    };
+    let began = context.began.unwrap_or_else(now_ms);
+
+    // A handover the room's session owes, or one a reset or a road moved under it calls for, is made before
+    // anything is opened, so the send opens on its note (docs/supervisors.md, 「A session in each room」).
+    self.room_replaced_ahead(agent, chat_id, provider, &model).await;
+
+    // The place the room's sends stand in: the supervisor's main place, or the room's own where it keeps a program
+    // of its own; a room that moved between the two takes its session along (docs/supervisors.md, 「A room with
+    // a program of its own」).
+    let place = crate::supervisor_run::own_rooms::moved_to(ground, agent, chat_id, own).await;
+    let scope = if own { Scope::OwnRoom(chat_id.to_string()) } else { Scope::Room(chat_id.to_string()) };
+    let session_id = id_of(agent, &scope).expect("a room's scope names a session").0;
+
+    let hold = &self.places.kept.reset;
+    let keeping = hold.keeping().await;
+
+    if overtaken::overtaken(&db, agent, began).await {
+      return Ok(Came::Stopped);
+    }
+
+    let settings = Settings::of(&db, agent)
+      .await
+      .map_err(|refused| fault(FaultKind::Refused, refused.error))?;
+    let system = match system_of(ground, &pinned, &settings, provider, &model).await {
+      Ok(system) => system,
+      Err(why) => return failed(why),
+    };
+    let mut log = RunLog::new(Target {
+      agent: agent.to_owned(),
+      kind: AgentKind::Supervisor,
+      run: run.to_owned(),
+      chat_id: Some(chat_id),
+      job_id: None,
+    });
+
+    if sessions::reset_waiting(&db, agent, chat_id).await.map_err(store_fault)? {
+      if sessions::session(&db, agent, chat_id).await.map_err(store_fault)?.is_some() {
+        sessions::open_generation(&db, agent, chat_id).await.map_err(store_fault)?;
+      }
+
+      sessions::settle_reset(&db, agent, chat_id).await.map_err(store_fault)?;
+      log.write(&db, Line::note(SUPERVISOR_RUNNER.log.cleared.clone())).await;
+    }
+
+    let mut session = self
+      .room_session(agent, chat_id, provider, &model)
+      .await
+      .map_err(|why| fault(FaultKind::Refused, detail(why)))?;
+    crate::supervisor_run::own_rooms::mark(&db, agent, chat_id, own)
+      .await
+      .map_err(store_fault)?;
+    let limits = &SUPERVISOR_RUNNER.limits;
+    let guarded = provider.declared().resident.as_ref().is_some_and(|resident| resident.send_limits);
+
+    // A room session carried over its net by a send that never ended opens a fresh generation rather
+    // than judging every new send over the net at once.
+    if guarded && session.spent.calls >= limits.calls {
+      session = sessions::open_generation(&db, agent, chat_id).await.map_err(store_fault)?;
+      log.write(&db, Line::note(SUPERVISOR_RUNNER.log.cleared.clone())).await;
+    }
+
+    let hash = format!("{:x}", Sha256::digest(system.as_bytes()));
+    let moved = sessions::prompt_moved(session.harness.is_some(), session.system_hash.as_deref(), &hash);
+
+    drop(keeping);
+
+    if moved {
+      // The documents the session's prompt is composed from moved: this send goes on in the session as it
+      // stands, sent the prompt as it now is, and the handover is owed, made once the send has ended
+      // (docs/supervisors.md, 「A session in each room」; docs/sessions.md, 「Session replacement」).
+      let due = Due {
+        provider,
+        model: model.clone(),
+        system: system.clone(),
+        generation: generation_of(&settings),
+        session: session.harness.as_ref().map(|harness| harness.id.clone()).unwrap_or_default(),
+        placement: session.harness.as_ref().and_then(|harness| harness.placement.clone()),
+        ratio: 1.0,
+        why: Why::Documents,
+      };
+
+      let owed = crate::supervisor_run::replacement::RoomOwed::of(&pinned.speaker, &due);
+
+      if let Err(why) = crate::supervisor_run::replacement::owe_room(&db, agent, chat_id, &owed).await {
+        eprintln!(
+          "supervisor {agent} in chat {chat_id}: the handover owed was not written down: {}",
+          why.detail
+        );
+      }
+
+      log.write(&db, Line::note(SUPERVISOR_RUNNER.log.system_moved_owed.clone())).await;
+    }
+
+    let changed =
+      moved || (session.system_hash.is_some() && session.system_hash.as_deref() != Some(hash.as_str()));
+
+    if session.system_hash.as_deref() != Some(hash.as_str()) {
+      session = sessions::mark_system(&db, agent, chat_id, &hash).await.map_err(store_fault)?;
+    }
+
+    if changed {
+      log.write(&db, Line::note(SUPERVISOR_RUNNER.log.system_changed.clone())).await;
+
+      if let Some(session) = id_of(agent, &scope) {
+        ground.events.publish(SystemPromptChanged {
+          session: session.0,
+          run: run.to_owned(),
+        });
+      }
+    }
+
+    // A session opened by a handoff begins with the note its last generation wrote, ahead of the send's
+    // words.
+    let prompt = match (&session.harness, &session.handoff) {
+      (None, Some(note)) => format!("{note}\n\n{prompt}"),
+      _ => prompt.to_owned(),
+    };
+    let generation = generation_of(&settings);
+
+    let started = Instant::now();
+
+    // A fresh generation in place of one the supervisor's program still stands on asks for its handoff first;
+    // a prompt that moved already wrote one above.
+    if !moved {
+      self
+        .handed_off(
+          &mut log,
+          Lane::Main(agent),
+          session.harness.is_some(),
+          false,
+          Asking {
+            reason: &HANDOFF.reasons.replaced,
+            room: Some(chat_id),
+            cause: Cause::Road,
+            clean: false,
+            by: None,
+          },
+        )
+        .await;
+    }
+
+    let mut asked = self
+      .room_run(
+        &mut log,
+        &place,
+        &session_id,
+        &pinned.speaker,
+        provider,
+        &model,
+        &session,
+        &system,
+        &prompt,
+        &generation,
+        guarded,
+        began,
+        context,
+        shown,
+      )
+      .await;
+
+    // A session its harness no longer holds or cannot continue is let go, and the send is asked again once
+    // on a fresh one.
+    if let Err(NoAnswer::Failed(said)) = &asked
+      && session.harness.is_some()
+      && lost_session(said)
+    {
+      session = sessions::open_generation(&db, agent, chat_id).await.map_err(store_fault)?;
+      self
+        .handed_off(
+          &mut log,
+          Lane::Main(agent),
+          false,
+          false,
+          Asking {
+            reason: &HANDOFF.reasons.lost,
+            room: Some(chat_id),
+            cause: Cause::Other,
+            clean: false,
+            by: None,
+          },
+        )
+        .await;
+      asked = self
+        .room_run(
+          &mut log,
+          &place,
+          &session_id,
+          &pinned.speaker,
+          provider,
+          &model,
+          &session,
+          &system,
+          &aside::carried(run, &prompt),
+          &generation,
+          guarded,
+          began,
+          context,
+          shown,
+        )
+        .await;
+    }
+
+    let _keeping = hold.keeping().await;
+    let (reply, placement) = match asked {
+      Ok(asked) if !overtaken::overtaken(&db, agent, began).await => asked,
+      Ok(_) | Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
+      Err(NoAnswer::Failed(_)) if self.stopped_by_name(run).await => return Ok(Came::Stopped),
+      Err(no) => {
+        let _ = sessions::mark_spent(&db, agent, chat_id, Spent::default()).await;
+
+        let road = RoadWalked::unanswered(chat_id, run, provider.name(), &model, started);
+
+        return Ok(self.send_failed(&mut log, road, no).await);
+      }
+    };
+
+    ground.events.publish(RoadWalked::of(
+      chat_id,
+      run,
+      &reply.mode,
+      &reply.model,
+      true,
+      started,
+      &reply.spend,
+      reply.context_ratio,
+    ));
+    self.record_usage(agent, &reply, run).await;
+    sessions::record_answer(
+      &db,
+      &session,
+      Some(&Harness {
+        id: reply.session_id.clone(),
+        road: harness_road(provider.name(), &model),
+        placement: placement.clone(),
+      }),
+      None,
+    )
+    .await
+    .map_err(store_fault)?;
+    log
+      .write(
+        &db,
+        Line {
+          kind: "end",
+          text: SUPERVISOR_RUNNER.log.answered.clone(),
+          state: Some("succeeded"),
+          ..Line::default()
+        },
+      )
+      .await;
+
+    // A send whose context reached its fold ratio hands its session over before the next one, where its
+    // provider declares the handoff (docs/supervisors.md, 「Its limit」).
+    let hands_off = provider
+      .declared()
+      .resident
+      .as_ref()
+      .is_some_and(|resident| resident.handover == policy::providers::Handover::Handoff);
+    let mark = pinned.supervisor.fold_ratio;
+
+    if let Some(ratio) = reply.context_ratio.filter(|ratio| hands_off && *ratio >= mark) {
+      let due = Due {
+        provider,
+        model,
+        system,
+        generation,
+        session: reply.session_id.clone(),
+        placement,
+        ratio,
+        why: Why::Limit,
+      };
+      let (ground, hold, speaker) = (self.places.ground.clone(), hold.clone(), pinned.speaker);
+
+      tokio::spawn(async move { hand_over(&ground, &hold, &speaker, chat_id, due).await });
+    }
+
+    Ok(Came::answered(&reply))
+  }
+
+  #[allow(clippy::too_many_arguments)]
+  async fn room_run(
+    &self,
+    log: &mut RunLog,
+    place: &str,
+    session_id: &str,
+    speaker: &Speaker,
+    provider: &'static dyn harness_providers::Provider,
+    model: &str,
+    session: &RoomSession,
+    system: &str,
+    prompt: &str,
+    generation: &IndexMap<String, Value>,
+    guarded: bool,
+    began: i64,
+    context: &SendContext,
+    shown: OutputWatch<'_>,
+  ) -> Result<(Reply, Option<String>), NoAnswer> {
+    let ground = self.ground();
+
+    if let Some(reason) = spent_out(&SUPERVISOR_RUNNER.limits, session.spent).filter(|_| guarded) {
+      return Err(NoAnswer::Cut(reason));
+    }
+
+    let resume = session
+      .harness
+      .as_ref()
+      .map(|harness| (harness.id.as_str(), harness.placement.as_deref()));
+    let run = log.run().to_owned();
+    // A send that resumes no session opens one under an id chosen here, so its card is asked under the work
+    // key the session's later sends ask under and they go back to the node that holds its prefix.
+    let opens = uuid::Uuid::new_v4().to_string();
+    // A registration whose engine the arbiter stands is asked a card first, held for the send and given
+    // back at its end (docs/own-llm.md, 「An engine the arbiter stands」).
+    let card = crate::cards::hold_for_model(
+      ground,
+      provider.name(),
+      model,
+      &speaker.name,
+      Some(resume.map_or(opens.as_str(), |(id, _)| id)),
+      log,
+      Some(shown),
+    )
+    .await
+    .map_err(|refused| NoAnswer::Failed(refused.detail))?;
+    let watching = card.as_ref().map(|card| crate::cards::watch_run(ground, card, &run));
+    let turned = async {
+      let composed = compose(
+        ground,
+        &ground.machine(),
+        &SupervisorSend {
+          agent: &speaker.name,
+          place,
+          session: session_id,
+          chat_id: session.chat_id,
+          provider: provider.name(),
+          model,
+          system,
+          prompt,
+          resume,
+          opens: Some(&opens),
+          card: card.as_ref(),
+          run: &run,
+          answers: &context.answers,
+          generation,
+          began,
+        },
+      )
+      .await
+      .map_err(|refused| NoAnswer::Failed(refused.detail))?;
+
+      log.launched(&ground.db, Some(&composed.system_path), prompt, &[]).await;
+
+      let tally = Tally {
+        agent: &speaker.name,
+        chat_id: session.chat_id,
+        carried: session.spent,
+      };
+      let reply = run_send(
+        ground,
+        place,
+        crate::lines::chat::LINE,
+        provider.name(),
+        &composed,
+        resume.map(|(id, _)| id),
+        log,
+        guarded,
+        Some(&tally),
+        Some(send_bound(&SUPERVISOR_RUNNER.limits)),
+        Some(shown),
+      )
+      .await?;
+
+      Ok((reply, composed.placement))
+    }
+    .await;
+
+    if let Some(watching) = watching {
+      watching.finish(ground).await;
+    }
+
+    if let Some(card) = &card {
+      crate::cards::give_back(ground, card).await;
+    }
+
+    turned
+  }
+
+  // A send that came to no answer: its road told walked without one and its run's log closed with why.
+  async fn send_failed(&self, log: &mut RunLog, road: RoadWalked, no: NoAnswer) -> Came {
+    let ground = self.ground();
+    let (reason, engine) = failure_of(no);
+
+    ground.events.publish(road);
+    log
+      .write(
+        &ground.db,
+        Line {
+          kind: "end",
+          text: reason.clone(),
+          state: Some("failed"),
+          ..Line::default()
+        },
+      )
+      .await;
+
+    Came::Failed(reason, engine)
+  }
+
+  // One send of an agent across rooms, carried by its resident program on the chat line around the room
+  // block, the road and the base persona, on the one session its row keeps; a session
+  // its harness no longer holds is let go, and the send asked again once on a fresh one.
+  pub(super) async fn agent_send(
+    &self,
+    lane: Lane<'_>,
+    run: &str,
+    prompt: &str,
+    context: &SendContext,
+    shown: OutputWatch<'_>,
+    handoff: bool,
+  ) -> Result<Came, Fault> {
+    let ground = self.ground();
+    let db = ground.db.clone();
+    let agent = lane.agent();
+    let place = lane.place();
+    let Some(room) = &context.room else {
+      return Err(fault(
+        FaultKind::Refused,
+        format!("{agent}: a send across rooms names the room it answers"),
+      ));
+    };
+    let began = context.began.unwrap_or_else(now_ms);
+    let mut log = RunLog::new(Target {
+      agent: agent.to_owned(),
+      kind: AgentKind::Supervisor,
+      run: run.to_owned(),
+      chat_id: Some(room.chat_id),
+      job_id: None,
+    });
+    // A handoff about to be skipped stands on the session's state already, so the words of this send carry the
+    // record and its answer is what lets the word go.
+    let told =
+      !handoff && crate::supervisor_run::replacement::skips_next(&db, lane).await.map_err(store_fault)?;
+
+    // A replacement of the session being made outside any send is waited for, and the send opens on what it
+    // leaves (docs/sessions.md, 「Session replacement」).
+    if !handoff {
+      self.wait_replaced(&lane.session()).await;
+
+      // A replacement the lane owes that no other send holds — its road moved while this send was still to
+      // come — is made before the send goes out, so the send stands its program on the road the row names now
+      // and what the receiver queued behind it is consumed rather than sent back pending. The send's own
+      // standing in the session holds nothing back: the handoff the replacement asks is lined up ahead of it
+      // by the same `handing` and `parked` device that orders a receiver's handoff send against a waiting one.
+      if crate::supervisor_run::replacement::owed(&db, &lane.session())
+        .await
+        .ok()
+        .flatten()
+        .is_some()
+      {
+        self.settle_owed_on(lane, Some(run)).await;
+      }
+
+      // The handoff's sends wrote the session's output meanwhile; it is this run's from here.
+      if shown.outputs.read(shown.session).is_none_or(|output| output.run != run) {
+        shown.outputs.begun(shown.session, run);
+      }
+    }
+
+    let mut held = lane.held(&db).await.map_err(store_fault)?;
+    let last_mode = lane.last_mode(&db).await.map_err(store_fault)?;
+    // A session the last answer left on a road other than Claude Code is resumed on that road; one left on
+    // Claude Code is Claude's, and a road other than Claude Code opens a session of its own.
+    let road_resume = if last_mode.as_deref() == Some(CHAT_PROVIDER) { None } else { held.clone() };
+    // Claude Code's own session resumes only a session Claude Code left: one another road left is held by no
+    // Claude Code login, so a fresh session opens in its place.
+    let claude_held = if last_mode.as_deref().is_none_or(|mode| mode == CHAT_PROVIDER) {
+      held.clone()
+    } else {
+      None
+    };
+    // A send of the receiver's handoff goes out on the road the session last answered on where the row now names
+    // another, so the program holding the session writes the note (docs/sessions.md, 「A restart hands the session
+    // over」).
+    let handoff_road = if handoff { answered_road(&db, lane).await } else { None };
+    let handoff_model = handoff_road.as_ref().map(|road| road.model.as_str());
+
+    // A reset the owner asked of the supervisor's one session closes it before this send opens a new one,
+    // and the session is asked for its handoff while agency still names it, as before any fresh session
+    // replaces one the agent had (docs/session-resets.md, 「Who holds a session」).
+    let waiting = if handoff {
+      None
+    } else {
+      sessions::waiting_reset(&db, agent, lane.reset_room()).await.map_err(store_fault)?
+    };
+
+    if let Some(reset) = waiting {
+      // The room the send answers is the round under way the receiver tells the reset in, so the ask names none:
+      // a room named here is a room's own session, which is not asked.
+      let asking = Asking {
+        reason: &HANDOFF.reasons.reset,
+        room: None,
+        cause: Cause::Reset,
+        clean: reset.clean,
+        by: reset.by,
+      };
+
+      // A clean reset is told even where the session went already, so the next one opens on nothing.
+      self.handed_off(&mut log, lane, false, held.is_some() || reset.clean, asking).await;
+      lane.keep(&db, None).await.map_err(store_fault)?;
+      match lane.reset_room() {
+        None => sessions::settle_reset_agent(&db, agent).await,
+        Some(chat_id) => sessions::settle_reset(&db, agent, chat_id).await,
+      }
+      .map_err(store_fault)?;
+      held = None;
+      log
+        .write(&db, Line::note(policy::supervisor_runner::SUPERVISOR_RUNNER.log.cleared.clone()))
+        .await;
+    }
+
+    // Dated before every send: this one carried the record, so its answer lets the mark go.
+    if told
+      && crate::supervisor_run::replacement::skipped(&db, &lane.session())
+        .await
+        .map_err(store_fault)?
+    {
+      crate::supervisor_run::replacement::skip(&db, &lane.session(), 0)
+        .await
+        .map_err(store_fault)?;
+    }
+
+    let started = Instant::now();
+    // The send goes out on the supervisor's one road: on a provider other than Claude Code its program carries
+    // the send, and Claude Code's session stays as it stands; on Claude Code its own session carries it. The run
+    // is the chat line's (docs/cache-fallback.md, 「A supervisor's send on a road other than Claude Code」).
+    let session = lane.session();
+    let line_run = match crate::lines::chat::chat_run(
+      ground,
+      &ground.machine(),
+      &launch_on(agent, &place, &session, room, context, road_resume, handoff_model, None),
+      prompt,
+      false,
+    )
+    .await
+    {
+      Ok(line_run) => line_run,
+      Err(why) => return Ok(Came::Failed(why.detail, None)),
+    };
+    let hash = line_run.system_hash.clone();
+    let recorded = lane.system_hash(&db).await.map_err(store_fault)?;
+    // The receiver's handoff send is one more send of the session whose prompt moved: it reads the prompt the
+    // session holds, so it is no second move.
+    let moved = !handoff && sessions::prompt_moved(held.is_some(), recorded.as_deref(), &hash);
+
+    if moved {
+      // The documents the prompt is composed from moved under a session the agent already had: this send goes
+      // on in that session, sent the prompt as it now is, and the replacement is owed, made once the send has
+      // ended and the agent is quiet (docs/sessions.md, 「Session replacement」).
+      crate::supervisor_run::replacement::owe(&db, &lane.session(), &HANDOFF.reasons.moved)
+        .await
+        .map_err(store_fault)?;
+      log.write(&db, Line::note(SUPERVISOR_RUNNER.log.system_moved_owed.clone())).await;
+    }
+
+    lane.mark_system(&db, &hash).await.map_err(store_fault)?;
+
+    let asked = match crate::on_heap(|| {
+      road_send(
+        ground,
+        &mut log,
+        &line_run,
+        agent,
+        &context.answers,
+        began,
+        Some(shown),
+        handoff_road.as_ref(),
+      )
+    })
+    .await
+    {
+      Ok(Some(reply)) => Ok(reply),
+      Err(no) => Err(no),
+      Ok(None) => {
+        // A fresh session in place of one the agent's program still stands on asks for its handoff first.
+        if !moved {
+          crate::on_heap(|| {
+            self.handed_off(
+              &mut log,
+              lane,
+              held.is_some(),
+              false,
+              Asking {
+                reason: &HANDOFF.reasons.replaced,
+                room: None,
+                cause: Cause::Road,
+                clean: false,
+                by: None,
+              },
+            )
+          })
+          .await;
+        }
+
+        let mut asked = crate::on_heap(|| {
+          self.agent_run(
+            &mut log,
+            lane,
+            room,
+            context,
+            prompt,
+            claude_held.clone(),
+            handoff_model,
+            began,
+            shown,
+          )
+        })
+        .await;
+
+        if let Err(NoAnswer::Failed(said)) = &asked
+          && claude_held.is_some()
+          && lost_session(said)
+        {
+          // The session the send could not resume is asked for its handoff while agency still names it,
+          // then let go.
+          crate::on_heap(|| {
+            self.handed_off(
+              &mut log,
+              lane,
+              false,
+              false,
+              Asking {
+                reason: &HANDOFF.reasons.lost,
+                room: None,
+                cause: Cause::Other,
+                clean: false,
+                by: None,
+              },
+            )
+          })
+          .await;
+          lane.keep(&db, None).await.map_err(store_fault)?;
+
+          let carried = aside::carried(run, prompt);
+
+          asked = crate::on_heap(|| {
+            self.agent_run(&mut log, lane, room, context, &carried, None, handoff_model, began, shown)
+          })
+          .await;
+        }
+
+        asked
+      }
+    };
+
+    let reply = match asked {
+      Ok(reply) => reply,
+      Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
+      Err(NoAnswer::Failed(_)) if self.stopped_by_name(run).await => return Ok(Came::Stopped),
+      Err(no) => {
+        let road = crate::supervisors::named(&db, agent).await.ok().flatten().and_then(|held| held.road());
+        let (provider, model) = road
+          .map_or_else(|| (CHAT_PROVIDER.to_owned(), String::new()), |road| (road.provider, road.model));
+
+        let road = RoadWalked::unanswered(room.chat_id, run, &provider, &model, started);
+
+        return Ok(self.send_failed(&mut log, road, no).await);
+      }
+    };
+
+    ground.events.publish(RoadWalked::of(
+      room.chat_id,
+      run,
+      &reply.mode,
+      &reply.model,
+      true,
+      started,
+      &reply.spend,
+      reply.context_ratio,
+    ));
+    self.record_usage_on(lane, &reply, run).await;
+
+    if !reply.session_id.is_empty() {
+      lane.keep(&db, Some((&reply.session_id, room.chat_id))).await.map_err(store_fault)?;
+    }
+
+    log
+      .write(
+        &db,
+        Line {
+          kind: "end",
+          text: SUPERVISOR_RUNNER.log.answered.clone(),
+          state: Some("succeeded"),
+          ..Line::default()
+        },
+      )
+      .await;
+
+    Ok(Came::answered(&reply))
+  }
+
+  // One send of a conversation the caller opened, on the provider and model its scope names: the chat
+  // line on Claude Code, with the agent's own documents and thinking, or the stand-in road the provider
+  // declares. The session the last answered send left is resumed where the road keeps one, and one the
+  // program no longer holds is let go and the send asked again on a fresh one.
+  pub(super) async fn conversation_send(
+    &self,
+    send: &Send,
+    agent: &str,
+    conversation: &Conversation,
+    run: &str,
+    shown: OutputWatch<'_>,
+  ) -> Result<Came, Fault> {
+    let ground = self.ground();
+    let began = send.context.began.unwrap_or_else(now_ms);
+    let room = send.context.room.clone().unwrap_or(RoomBlock {
+      chat_id: 0,
+      text: String::new(),
+      mark: String::new(),
+    });
+    let held = self.held_harness(&send.session);
+    let launch = launch_on(
+      agent,
+      agent,
+      &send.session.0,
+      &room,
+      &send.context,
+      held.clone(),
+      Some(&conversation.model),
+      Some(&conversation.cwd),
+    );
+    let mut log = RunLog::new(Target {
+      agent: agent.to_owned(),
+      kind: AgentKind::Supervisor,
+      run: run.to_owned(),
+      chat_id: Some(room.chat_id),
+      job_id: None,
+    });
+    let started = Instant::now();
+    let mut asked = self
+      .conversation_asked(&mut log, agent, &launch, conversation, send, began, shown)
+      .await;
+
+    if let Err(NoAnswer::Failed(said)) = &asked
+      && held.is_some()
+      && lost_session(said)
+    {
+      let fresh = launch_on(
+        agent,
+        agent,
+        &send.session.0,
+        &room,
+        &send.context,
+        None,
+        Some(&conversation.model),
+        Some(&conversation.cwd),
+      );
+      asked = self.conversation_asked(&mut log, agent, &fresh, conversation, send, began, shown).await;
+    }
+
+    let reply = match asked {
+      Ok(reply) => reply,
+      Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
+      Err(no) => {
+        let road =
+          RoadWalked::unanswered(room.chat_id, run, &conversation.provider, &conversation.model, started);
+
+        return Ok(self.send_failed(&mut log, road, no).await);
+      }
+    };
+
+    ground.events.publish(RoadWalked::of(
+      room.chat_id,
+      run,
+      &reply.mode,
+      &reply.model,
+      true,
+      started,
+      &reply.spend,
+      reply.context_ratio,
+    ));
+    self.record_usage(agent, &reply, run).await;
+    self.keep_conversation_harness(&send.session, &conversation.provider, &reply);
+    log
+      .write(
+        &ground.db,
+        Line {
+          kind: "end",
+          text: SUPERVISOR_RUNNER.log.answered.clone(),
+          state: Some("succeeded"),
+          ..Line::default()
+        },
+      )
+      .await;
+
+    Ok(Came::answered(&reply))
+  }
+
+  // One gate's send of a conversation: the gate's instructions as the program's whole system prompt, on the
+  // model and effort its mapping names, with no tools, no MCP server and the thinking the gate asks for.
+  #[allow(clippy::too_many_arguments)]
+  pub(super) async fn gate_send(
+    &self,
+    send: &Send,
+    agent: &str,
+    provider: &str,
+    cwd: &str,
+    gate: &GateAsk,
+    run: &str,
+    shown: OutputWatch<'_>,
+  ) -> Result<Came, Fault> {
+    let ground = self.ground();
+    let machine = ground.machine();
+    let began = send.context.began.unwrap_or_else(now_ms);
+    let chat_id = send.context.room.as_ref().map_or(0, |room| room.chat_id);
+    let mut log = RunLog::new(Target {
+      agent: agent.to_owned(),
+      kind: AgentKind::Unnamed,
+      run: run.to_owned(),
+      chat_id: send.context.room.as_ref().map(|room| room.chat_id),
+      job_id: None,
+    });
+    let mut prepared = gate_run(ground, agent, gate, &send.prompt, cwd)
+      .map_err(|refused| fault(FaultKind::Refused, refused.detail))?;
+    // On a road whose program carries its own sends the send stands in a place kept for its program
+    // (docs/agent-control.md, 「A gate's places」), its run's records staying the agent's.
+    let seat = if provider != CHAT_PROVIDER && crate::chat_stand_in::inbox_declared(provider) {
+      let program = gate_places::Asked {
+        agent,
+        provider,
+        model: &prepared.model,
+        effort: &prepared.effort,
+        thinking: prepared.thinking,
+        system: gate.system.as_deref().unwrap_or_default(),
+        cwd,
+      }
+      .key();
+      let seat = self.places.kept.gate_places.take(ground, agent, &program).await;
+
+      prepared.agent = seat.name.clone();
+      Some(seat)
+    } else {
+      None
+    };
+    let started = Instant::now();
+    let asked = if provider == CHAT_PROVIDER {
+      let composed =
+        compose_prepared(ground, &machine, &prepared, &send.prompt, run, &send.context.answers, began)
+          .await;
+
+      match composed {
+        Ok(composed) => {
+          log.launched(&ground.db, Some(&composed.system_path), &send.prompt, &[]).await;
+
+          run_send(
+            ground,
+            agent,
+            crate::lines::chat::LINE,
+            CHAT_PROVIDER,
+            &composed,
+            None,
+            &mut log,
+            false,
+            None,
+            None,
+            Some(shown),
+          )
+          .await
+        }
+        Err(refused) => Err(NoAnswer::Failed(refused.detail)),
+      }
+    } else {
+      crate::chat_stand_in::gate_send_on(
+        ground,
+        &mut log,
+        &prepared,
+        provider,
+        &send.context.answers,
+        began,
+        gate,
+        Some(shown),
+      )
+      .await
+    };
+
+    let reply = match asked {
+      Ok(reply) => reply,
+      Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
+      Err(no) => {
+        let road = RoadWalked::unanswered(chat_id, run, provider, &prepared.model, started);
+
+        return Ok(self.send_failed(&mut log, road, no).await);
+      }
+    };
+
+    ground.events.publish(RoadWalked::of(
+      chat_id,
+      run,
+      &reply.mode,
+      &reply.model,
+      true,
+      started,
+      &reply.spend,
+      reply.context_ratio,
+    ));
+    self.record_usage(agent, &reply, run).await;
+    log
+      .write(
+        &ground.db,
+        Line {
+          kind: "end",
+          text: SUPERVISOR_RUNNER.log.answered.clone(),
+          state: Some("succeeded"),
+          ..Line::default()
+        },
+      )
+      .await;
+
+    // A session past its bound starts afresh once the answer is on its way, its place held until it has.
+    let held: i64 = reply
+      .spend
+      .iter()
+      .map(|spent| {
+        [spent.input_tokens, spent.cache_read_tokens, spent.output_tokens]
+          .into_iter()
+          .flatten()
+          .sum::<i64>()
+      })
+      .sum();
+
+    if let Some(seat) = seat
+      && held >= GATE_PLACES.session_tokens
+    {
+      tokio::spawn(seat.start_afresh());
+    }
+
+    Ok(Came::answered(&reply))
+  }
+
+  // One send of a conversation on the road its launch names: Claude Code's chat line on the deployment's
+  // own program, or the stand-in road the provider declares.
+  #[allow(clippy::too_many_arguments)]
+  async fn conversation_asked(
+    &self,
+    log: &mut RunLog,
+    agent: &str,
+    launch: &ChatLaunch<'_>,
+    conversation: &Conversation,
+    send: &Send,
+    began: i64,
+    shown: OutputWatch<'_>,
+  ) -> Result<Reply, NoAnswer> {
+    if conversation.provider == CHAT_PROVIDER {
+      return self
+        .agent_run_launched(log, agent, launch, &send.prompt, &send.context.answers, began, shown)
+        .await;
+    }
+
+    crate::chat_stand_in::send_on(
+      self.ground(),
+      log,
+      launch,
+      &conversation.provider,
+      &conversation.model,
+      &send.prompt,
+      &send.context.answers,
+      began,
+      Some(shown),
+    )
+    .await
+  }
+
+  // The session a conversation's next send on the provider named would resume, none where its road keeps
+  // none.
+  pub(super) fn held_harness(&self, session: &SessionId) -> Option<String> {
+    self.conversations().get(session).and_then(|(_, held)| held.harness.clone())
+  }
+
+  // The session a conversation's answered send left, kept for its next send where its road keeps one.
+  fn keep_conversation_harness(&self, session: &SessionId, provider: &str, reply: &Reply) {
+    let keeps = harness_providers::provider(provider)
+      .and_then(|declared| declared.declared().resident.as_ref())
+      .is_some_and(|resident| resident.sends != policy::providers::Sends::Inbox);
+
+    if !keeps {
+      return;
+    }
+
+    if let Some((_, held)) = self.conversations().get_mut(session) {
+      held.harness = Some(reply.session_id.clone());
+    }
+  }
+
+  #[allow(clippy::too_many_arguments)]
+  async fn agent_run(
+    &self,
+    log: &mut RunLog,
+    lane: Lane<'_>,
+    room: &RoomBlock,
+    context: &SendContext,
+    prompt: &str,
+    resume: Option<String>,
+    model: Option<&str>,
+    began: i64,
+    shown: OutputWatch<'_>,
+  ) -> Result<Reply, NoAnswer> {
+    let place = lane.place();
+    let session = lane.session();
+    let launch = launch_on(lane.agent(), &place, &session, room, context, resume, model, None);
+    self
+      .agent_run_launched(log, &place, &launch, prompt, &context.answers, began, shown)
+      .await
+  }
+
+  // One chat-line send on the launch as it stands, which names the road its run goes out on.
+  #[allow(clippy::too_many_arguments)]
+  async fn agent_run_launched(
+    &self,
+    log: &mut RunLog,
+    agent: &str,
+    launch: &ChatLaunch<'_>,
+    prompt: &str,
+    answers: &[i64],
+    began: i64,
+    shown: OutputWatch<'_>,
+  ) -> Result<Reply, NoAnswer> {
+    let ground = self.ground();
+    let composed = compose_send(ground, &ground.machine(), launch, prompt, log, answers, began)
+      .await
+      .map_err(|refused| NoAnswer::Failed(refused.detail))?;
+
+    log.launched(&ground.db, Some(&composed.system_path), prompt, &[]).await;
+
+    run_send(
+      ground,
+      agent,
+      crate::lines::chat::LINE,
+      CHAT_PROVIDER,
+      &composed,
+      launch.resume.as_deref(),
+      log,
+      false,
+      None,
+      Some(send_bound(&SUPERVISOR_RUNNER.limits)),
+      Some(shown),
+    )
+    .await
+  }
+}
