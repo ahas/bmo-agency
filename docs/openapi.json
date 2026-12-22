@@ -18201,6 +18201,10 @@
               "format": "int64"
             },
             "description": "The numbers of the room messages the words carry, which the run's items may then answer."
+          },
+          "now": {
+            "type": "boolean",
+            "description": "Whether the working program is to read the words at once rather than at its next step."
           }
         },
         "required": [

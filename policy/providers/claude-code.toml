@@ -115,6 +115,9 @@ credits = "extra_usage"
 # send short (docs/agent-control.md, 「Stopping」), and close the choice it stands at after a send it ended on
 # its own error, a full window's 「What do you want to do?」, on its first answer, 「Stop and wait」.
 interrupt = ["escape"]
+# The keys that have its program read at once a word waiting in its queue while it works (docs/agent-control.md,
+# 「Words that arrive while a send is working」).
+send_now = ["ctrl+x", "ctrl+s"]
 # Its lines run their own sends, read out of the session's transcript; its surface carries none.
 sends = "transcript"
 # Words put in while a send works are taken into that send (measured).

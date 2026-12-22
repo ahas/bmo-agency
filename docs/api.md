@@ -1252,7 +1252,8 @@ what it wrote until the session's next send begins.
 them, to the send the session is working now (`docs/agent-control.md`, 「Words that arrive while a send is
 working」). Its body is `SendWords`: `words`; `files`, each a path on this machine its words name, laid on
 the node the session's program stands on as a send's files are; and `answers`, the numbers of the room messages
-the words carry, none where it names none. The door notes the numbers in the place before it types the words in,
+the words carry, none where it names none; and `now`, true where the working program is to read them at once
+rather than at its next step (`docs/agent-control.md`, 「Words that arrive while a send is working」). The door notes the numbers in the place before it types the words in,
 under the name of the run they go into, for the items that run files to answer (`pushed.json`, beside the run's
 `handed` and `pushing` marks). The answer is `WordsTaken`: `words` and `said` —
 `delivered`, where the working send took them; `waiting`, where its program stands on a person's answer; or

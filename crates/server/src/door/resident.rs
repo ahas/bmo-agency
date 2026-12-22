@@ -59,6 +59,7 @@ use super::stand::{
   Interrupt, end_program, interrupt_program, person_send_done, stand_resident, stood_again,
 };
 use super::tool_clock::{RestCall, RestClock};
+use super::word_timing::WordTiming;
 use crate::control::claude_accounts;
 use crate::lines::place::{Place, resident_of};
 use crate::now_ms;
@@ -902,6 +903,8 @@ struct Door<'a, W: Watch> {
   began: u64,
   // Where the send's own lines begin in the record, once its prompt goes in.
   sent_from: Option<usize>,
+  // The words put in to be read at once that the record does not show taken yet.
+  timed: Vec<WordTiming>,
 }
 
 // What the wait for a program to be told something came to: ready, as a look read it with the screen it kept, or
@@ -1749,7 +1752,15 @@ impl<W: Watch> Door<'_, W> {
   // the word the bot's, and as pushing it, so that end closes no run; a push that does not go in takes
   // both marks back. One that does is waited on until the record holds it, whatever the record says of
   // the round meanwhile: the program can write its end line before the word it queued.
-  async fn push_word(&mut self, pane: &str, from: usize, text: &str) -> Result<Value, Fault> {
+  // A word asked to be read at once, `received` when it was offered, is pressed on into the working program
+  // once the record holds it queued.
+  async fn push_word(
+    &mut self,
+    pane: &str,
+    from: usize,
+    text: &str,
+    received: Option<tokio::time::Instant>,
+  ) -> Result<Value, Fault> {
     self.hand(true);
     self.pushing(true);
 
@@ -1771,8 +1782,21 @@ impl<W: Watch> Door<'_, W> {
       })
     } else {
       let send = self.send;
+      let typed = tokio::time::Instant::now();
+      let pace = match received {
+        Some(_) => send.timings.poll.min(Duration::from_millis(RESIDENT_RUN.word_look_ms)),
+        None => send.timings.poll,
+      };
 
-      self.type_marked(pane, from, at, &send.lead, text).await
+      let said = self.type_marked(pane, from, at, &send.lead, text, pace).await;
+
+      if said.is_ok()
+        && let Some(received) = received
+      {
+        self.press_on(pane, at, WordTiming::new(&send.name, received, typed)).await;
+      }
+
+      said
     };
 
     if said.is_err() {
@@ -1801,6 +1825,7 @@ impl<W: Watch> Door<'_, W> {
     at: usize,
     lead: &str,
     text: &str,
+    pace: Duration,
   ) -> Result<Value, Fault> {
     let said = prompt_with_lead(self.herdr, pane, lead, text).await;
 
@@ -1820,10 +1845,44 @@ impl<W: Watch> Door<'_, W> {
       && self.round_state(from) != RoundState::Interrupted
       && tokio::time::Instant::now() < by
     {
-      tokio::time::sleep(self.send.timings.poll).await;
+      tokio::time::sleep(pace).await;
     }
 
     said
+  }
+
+  // Presses the keys that have the program read a word it holds queued, on a line that reads its background
+  // work apart and only while herdr reads it working: a program at rest takes the word by itself, and one
+  // stopped on a question is not to be typed at.
+  async fn press_on(&mut self, pane: &str, at: usize, mut timing: WordTiming) {
+    if word_written_down(self.lines(), at) {
+      timing.seen(at);
+    }
+
+    let keys = send_now_keys(&self.send.provider);
+    let queued = sends_owed(self.lines().get(at..).unwrap_or_default(), Notices::Apart).queued > 0;
+
+    if self.notices == Notices::Apart
+      && !keys.is_empty()
+      && queued
+      && self.look(pane, GoneConfirm::default(), i64::MIN).await.is("working")
+      && let Err(fault) = send_keys(self.herdr, pane, &keys).await
+    {
+      println!("{}: the keys to read a word at once did not go: {fault}", self.send.name);
+    }
+
+    self.timed.push(timing);
+  }
+
+  // Each word put in to be read at once is logged once the record shows it taken.
+  fn note_taken(&mut self) {
+    if self.timed.is_empty() {
+      return;
+    }
+
+    let records = self.tail.look();
+
+    self.timed.retain_mut(|timing| !timing.taken(records));
   }
 
   // One word this run is owed, put into its program and answered with what became of it: the offer that
@@ -1834,7 +1893,9 @@ impl<W: Watch> Door<'_, W> {
     pane: &str,
     from: usize,
     listening: Option<&aside::Listening>,
-  ) -> Result<(), String> {
+  ) -> Result<bool, String> {
+    self.note_taken();
+
     let offered = listening.and_then(aside::Listening::take);
     // A word offered from outside is typed as the consumer composed it, a room's lines among them; the watch's
     // own words are worded for the send's line.
@@ -1843,7 +1904,7 @@ impl<W: Watch> Door<'_, W> {
       None => self.watch.words().await.map(|words| self.send.wrapped(&words)),
     };
 
-    let Some(words) = words else { return Ok(()) };
+    let Some(words) = words else { return Ok(false) };
 
     if let Some(why) =
       send_refusal(&self.ground.db, &self.ground.machine(), JOB_WORK_KEY, &BTreeMap::new()).await
@@ -1860,7 +1921,8 @@ impl<W: Watch> Door<'_, W> {
       let _ = note_pushed(&place.path, listening.run(), &offered.answers);
     }
 
-    let outcome = match self.push_word(pane, from, &words).await {
+    let received = offered.as_ref().filter(|offered| offered.now).map(|offered| offered.at);
+    let outcome = match self.push_word(pane, from, &words, received).await {
       Ok(_) => AsideOutcome::Delivered,
       Err(fault) if is_blocked(&fault) => AsideOutcome::Waiting,
       Err(_) => AsideOutcome::Refused,
@@ -1871,7 +1933,7 @@ impl<W: Watch> Door<'_, W> {
       _ => self.watch.said(outcome).await,
     }
 
-    Ok(())
+    Ok(outcome == AsideOutcome::Delivered)
   }
 
   // Whether the send's program still stands: the process its words went into not gone, and for a pane of
@@ -2047,6 +2109,7 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     notices: Notices::of_line(&send.line),
     began: 0,
     sent_from: None,
+    timed: vec![],
   };
 
   door.node_take = door
@@ -2410,6 +2473,23 @@ pub fn takes_words_mid_send(provider: &str) -> bool {
     .is_some_and(|resident| resident.words_mid_send)
 }
 
+/// The keys that have the provider's program read at once a word waiting in its queue; none where it declares
+/// none.
+pub fn send_now_keys(provider: &str) -> Vec<&'static str> {
+  harness_providers::provider(provider)
+    .and_then(|declared| declared.declared().resident.as_ref())
+    .map(|resident| resident.send_now.iter().map(String::as_str).collect())
+    .unwrap_or_default()
+}
+
+// The time between two looks at a working program, cut short by words offered to it.
+pub(crate) async fn between_looks(listening: Option<&aside::Listening>, every: Duration) {
+  match listening {
+    Some(listening) => listening.wait(every).await,
+    None => tokio::time::sleep(every).await,
+  }
+}
+
 // The send interrupted for the reason said: overran where the watch gave that reason, else stopped.
 async fn stopped_over<W: Watch>(
   door: &mut Door<'_, W>,
@@ -2598,7 +2678,7 @@ async fn watch_run<W: Watch>(
       if behind {
         door.hand(true);
         door.pushing(true);
-        door.type_marked(pane, from, from, &lead, &send.prompt).await
+        door.type_marked(pane, from, from, &lead, &send.prompt, send.timings.poll).await
       } else {
         prompt_with_lead(door.herdr, pane, &lead, &send.prompt).await
       }
@@ -3235,7 +3315,7 @@ async fn watch_run<W: Watch>(
         listening.answer_standing(standing_outcome(now.is("blocked")));
       }
 
-      tokio::time::sleep(every).await;
+      between_looks(listening.as_ref(), every).await;
       continue;
     }
 
@@ -3316,7 +3396,7 @@ async fn watch_run<W: Watch>(
       }
     }
 
-    tokio::time::sleep(every).await;
+    between_looks(listening.as_ref(), every).await;
   }
 
   // At rest is not over: the program's screen can come to rest before the answer of a send of a second or
@@ -3366,7 +3446,12 @@ async fn watch_run<W: Watch>(
         break;
       }
 
-      tokio::time::sleep(every).await;
+      // A program a word cut into can read at rest for a look before it works on.
+      if now.is("working") {
+        door.take_word(pane, from, listening.as_ref()).await?;
+      }
+
+      between_looks(listening.as_ref(), every).await;
     }
   }
 
@@ -3502,7 +3587,10 @@ async fn watch_run<W: Watch>(
       // word that asks a job to stop the run it waits on comes too late after that run has ended. The round goes
       // on counting its background work as before.
       if takes_word(now.is("working"), now.at_rest()) {
-        door.take_word(pane, from, listening.as_ref()).await?;
+        // What this look read of the record is from before the word, so the rest is judged on a fresh one.
+        if door.take_word(pane, from, listening.as_ref()).await? {
+          continue;
+        }
       } else if let Some(listening) = &listening {
         listening.answer_standing(standing_outcome(now.is("blocked")));
       }
@@ -3549,7 +3637,7 @@ async fn watch_run<W: Watch>(
         RestStep::Wake => {
           let woke = wake_line(&owed, ended);
           let wake = door.send.spoken(&TOOL_CLOCK.round.wake_words, &TOOL_CLOCK.chat.wake_words);
-          let went_in = match door.push_word(pane, from, &wake).await {
+          let went_in = match door.push_word(pane, from, &wake, None).await {
             Ok(_) => {
               let said = format!("{}: {woke}", send.name);
 
@@ -3611,7 +3699,7 @@ async fn watch_run<W: Watch>(
         }
       }
 
-      tokio::time::sleep(every).await;
+      between_looks(listening.as_ref(), every).await;
     }
 
     // The round is over: whatever it still rested on has come to its end, and is handed over.
@@ -3827,7 +3915,7 @@ async fn rest_finished<W: Watch>(
 ) {
   while let Some(done) = resting.take_finished() {
     if let Some(looping) = door.watch.run_finished(&done).await {
-      let said = match door.push_word(pane, from, &door.send.wrapped(&looping.words)).await {
+      let said = match door.push_word(pane, from, &door.send.wrapped(&looping.words), None).await {
         Ok(_) => format!("{name}: {}, its words put into the program", looping.note),
         Err(fault) => format!(
           "{name}: the words on its looping check did not go in: {}: {}",
@@ -3882,7 +3970,7 @@ async fn rest_watch<W: Watch>(
     }
 
     if let Some(words) = answered.words {
-      let said = match door.push_word(pane, from, &door.send.wrapped(&words)).await {
+      let said = match door.push_word(pane, from, &door.send.wrapped(&words), None).await {
         Ok(_) => {
           format!("{name}: its background command was cut on its ask, its words put into the program")
         }
@@ -3930,7 +4018,7 @@ async fn rest_watch<W: Watch>(
 
     // The command runs on: what the telling is there to stop is the program waiting it out in silence without
     // ever reading what its own log says, so the words go into the resting round with the orderer told.
-    let said = match door.push_word(pane, from, &door.send.wrapped(&words)).await {
+    let said = match door.push_word(pane, from, &door.send.wrapped(&words), None).await {
       Ok(_) => format!(
         "{name}: its failing background run was told to its orderer, its words put into the program"
       ),
@@ -3992,7 +4080,7 @@ async fn stop_while_resting<W: Watch>(
     None => {
       let at = door.lines().len();
       let stop = door.send.spoken(&policy::run_stop::RUN_STOP.instruction, &DOOR_WORDS.chat.stop);
-      let went_in = match door.push_word(pane, from, &stop).await {
+      let went_in = match door.push_word(pane, from, &stop, None).await {
         Ok(_) => {
           let said = format!(
             "{}: stopped while it rests, so its stop words were put into the program for a send of its own",

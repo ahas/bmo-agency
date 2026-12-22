@@ -956,6 +956,32 @@ pub fn word_written_down(records: &[Value], from: usize) -> bool {
     })
 }
 
+/// How long a word stood in the queue before the program took it off, by the record's stamps: from the first
+/// enqueue of words, no notice, to the first taking off after it; nothing where it went straight in.
+pub fn word_taken_after_ms(records: &[Value]) -> i64 {
+  let at = |record: &Value| {
+    text_of(record, "timestamp")
+      .and_then(|stamp| chrono::DateTime::parse_from_rfc3339(stamp).ok())
+      .map(|stamp| stamp.timestamp_millis())
+  };
+  fn operation(record: &Value) -> Option<&str> {
+    (kind(record) == Some("queue-operation"))
+      .then(|| text_of(record, "operation"))
+      .flatten()
+  }
+
+  let mut lines = records.iter();
+  let queued = lines.find(|record| {
+    operation(record) == Some("enqueue") && !text_of(record, "content").is_some_and(is_notice)
+  });
+  let taken = lines.find(|record| matches!(operation(record), Some("dequeue" | "remove")));
+
+  match (queued.and_then(at), taken.and_then(at)) {
+    (Some(queued), Some(taken)) => taken - queued,
+    _ => 0,
+  }
+}
+
 const ACTIVITY_DETAIL_LIMIT: usize = 160;
 
 /// The last line a send wrote to its record: when it was written, and what it was — the tool a
@@ -1034,13 +1060,14 @@ struct Launch<'a> {
 // The launch a call's answer announces, read in the words and at the place Claude Code writes it, as this
 // repository's reading of that program. A call sent to the background is answered with the launch line alone,
 // so that wording counts only as the answer's first line; a shell pushed back after its timeout has its line
-// written after the output so far, closing the answer with nothing after it but the program's own notes. The
+// written after the output so far, closing the answer with nothing after it but the program's own notes. An MCP
+// tool moved to the background is answered with one line opening on the tool's name, naming its task. The
 // same words anywhere else are a command's output quoting them and launch nothing (docs/agent-control.md,
 // 「The session record and usage are not squeezed out of the screen」).
 fn launch_in(answer: &str) -> Option<Launch<'_>> {
   static OPENING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-      r"(?i)\A(?:(?:Command )?running in background with ID:?\s*([A-Za-z0-9_-]+)|\w+ launched in background|Async agent launched)",
+      r#"(?i)\A(?:(?:Command )?running in background with ID:?\s*([A-Za-z0-9_-]+)|\w+ launched in background|Async agent launched|MCP tool "[^"\n]*" (?:is still running after [^.\n]+\. It )?was moved to the background as task ([A-Za-z0-9_-]+))"#,
     )
     .expect("a fixed pattern")
   });
@@ -1055,7 +1082,10 @@ fn launch_in(answer: &str) -> Option<Launch<'_>> {
   if let Some(found) = OPENING.captures(answer) {
     // A subagent's launch names the task its notices will name on a line of its own; its notices may name
     // that task alone, with no call.
-    let task = found.get(1).or_else(|| AGENT.captures(answer).and_then(|agent| agent.get(1)));
+    let task = found
+      .get(1)
+      .or_else(|| found.get(2))
+      .or_else(|| AGENT.captures(answer).and_then(|agent| agent.get(1)));
 
     return Some(Launch {
       task: task.map(|task| task.as_str()),
@@ -1287,7 +1317,7 @@ fn left_going(records: &[Value], from: usize) -> (Vec<LiveTask>, Vec<RunWorkflow
   (live, workflows)
 }
 
-/// Whether a subagent or a workflow the record launched in the background is still going: launched by a call
+/// Whether a subagent, a workflow or an MCP tool the record launched in the background is still going: launched by a call
 /// answered at once with the line saying it now runs in the background, and no notice after it of its task or
 /// that call with the status it ended on. Its notice opens a send of the program's own once it ends, which a
 /// round read with notices joined owes (docs/agent-control.md, 「What a round owes, read off the record」). A
@@ -1300,9 +1330,19 @@ pub fn branches_going(records: &[Value]) -> bool {
 
   for record in records {
     for block in blocks_of(record) {
+      // A task the program stopped itself may end with no notice.
+      if text_of(block, "type") == Some("tool_use")
+        && text_of(block, "name") == Some("TaskStop")
+        && let Some(task) = block.get("input").and_then(|input| text_of(input, "task_id"))
+        && let Some(call) = calls.0.get(task.trim())
+      {
+        ended.insert(call.clone());
+      }
+
       if text_of(block, "type") == Some("tool_use")
         && let Some(id) = text_of(block, "id")
-        && matches!(text_of(block, "name"), Some("Task" | "Agent" | "Workflow"))
+        && let Some(name) = text_of(block, "name")
+        && (matches!(name, "Task" | "Agent" | "Workflow") || name.starts_with("mcp__"))
       {
         branches.insert(id.to_owned());
       }

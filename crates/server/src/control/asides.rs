@@ -21,7 +21,7 @@ impl Route for OfferAside {
     let asked: AsideAsk = serde_json::from_value(call.body().await?).map_err(|why| {
       Refused::new(StatusCode::BAD_REQUEST, format!("run and words (strings) are required: {why}"))
     })?;
-    let offered = aside::offer(&asked.run, &asked.words, vec![]).ok_or_else(|| {
+    let offered = aside::offer(&asked.run, &asked.words, vec![], false).ok_or_else(|| {
       Refused::new(StatusCode::CONFLICT, format!("no door of the run {} listens for words", asked.run))
         .with_code("not-listening")
     })?;

@@ -4438,6 +4438,8 @@ export interface components {
             files?: string[] | null;
             /** @description The numbers of the room messages the words carry, which the run's items may then answer. */
             answers?: number[];
+            /** @description Whether the working program is to read the words at once rather than at its next step. */
+            now?: boolean;
         };
         /** @description What became of words said to a run or a worker. */
         WordsSent: {

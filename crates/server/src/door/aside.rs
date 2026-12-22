@@ -5,9 +5,11 @@
 //! The offers stand for as long as the process does, under the run's name.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::time::Duration;
 
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
+use tokio::time::Instant;
 
 use super::resident::AsideOutcome;
 
@@ -16,6 +18,10 @@ pub struct Offered {
   pub words: String,
   /// The numbers of the room messages the words carry.
   pub answers: Vec<i64>,
+  /// Whether the working program is to read the words at once.
+  pub now: bool,
+  /// When the offer was made.
+  pub at: Instant,
   answer: oneshot::Sender<AsideOutcome>,
 }
 
@@ -24,6 +30,7 @@ struct Run {
   listening: bool,
   offered: VecDeque<Offered>,
   took: Vec<String>,
+  arrived: Arc<Notify>,
 }
 
 #[derive(Default)]
@@ -41,14 +48,19 @@ fn asides() -> MutexGuard<'static, Asides> {
 /// as it stops.
 pub struct Listening {
   run: String,
+  arrived: Arc<Notify>,
 }
 
 /// The door of a run starting to listen for offers.
 pub fn listen(run: &str) -> Listening {
-  asides().runs.entry(run.to_owned()).or_default().listening = true;
+  let mut asides = asides();
+  let held = asides.runs.entry(run.to_owned()).or_default();
+
+  held.listening = true;
 
   Listening {
     run: run.to_owned(),
+    arrived: held.arrived.clone(),
   }
 }
 
@@ -66,7 +78,20 @@ impl Listening {
 
   /// The offer standing first for the run, taken.
   pub fn take(&self) -> Option<Offered> {
-    asides().runs.get_mut(&self.run)?.offered.pop_front()
+    let mut asides = asides();
+    let run = asides.runs.get_mut(&self.run)?;
+    let offered = run.offered.pop_front();
+
+    if !run.offered.is_empty() {
+      self.arrived.notify_one();
+    }
+
+    offered
+  }
+
+  /// Waits out the time between two looks, cut short by an offer made since the last wait.
+  pub async fn wait(&self, between: Duration) {
+    let _ = tokio::time::timeout(between, self.arrived.notified()).await;
   }
 
   /// The offer standing first for the run answered without going in, where this look cannot put it in: what
@@ -115,7 +140,7 @@ pub struct Offer {
 }
 
 /// Words offered to the run, where its door listens; none where it does not, so they did not go in.
-pub fn offer(run: &str, words: &str, answers: Vec<i64>) -> Option<Offer> {
+pub fn offer(run: &str, words: &str, answers: Vec<i64>, now: bool) -> Option<Offer> {
   let mut asides = asides();
   let held = asides.runs.get_mut(run).filter(|held| held.listening)?;
   let (answer, answered) = oneshot::channel();
@@ -123,8 +148,11 @@ pub fn offer(run: &str, words: &str, answers: Vec<i64>) -> Option<Offer> {
   held.offered.push_back(Offered {
     words: words.to_owned(),
     answers,
+    now,
+    at: Instant::now(),
     answer,
   });
+  held.arrived.notify_one();
 
   Some(Offer { answer: answered })
 }

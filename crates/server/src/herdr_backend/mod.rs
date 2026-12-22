@@ -2555,6 +2555,7 @@ impl Sessions for HerdrSessions {
     words: &str,
     files: &[String],
     answers: &[i64],
+    now: bool,
   ) -> Result<Aside, Fault> {
     let running = self.current_run(session).await?;
     let (agent, scope) = self.scope_held(session)?;
@@ -2566,7 +2567,7 @@ impl Sessions for HerdrSessions {
       return Ok(Aside::Refused);
     }
     let words = self.files_laid(&agent, &scope, words, files).await;
-    let Some(mut offer) = aside::offer(&running.run, &words, answers.to_vec()) else {
+    let Some(mut offer) = aside::offer(&running.run, &words, answers.to_vec(), now) else {
       return Ok(Aside::Refused);
     };
     let said = |outcome: AsideOutcome| match outcome {

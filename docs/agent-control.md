@@ -1041,6 +1041,13 @@ The owner's words:
     so whoever said it is answered at once and never waits on the send's end for the answer.
   - An offer no look answered — one the run's watch stopped listening over, or a send that ended — is answered
     refused then, since its words belong to the next send.
+- **A word can be asked to be read at once.** A push naming `now` cuts short the wait between the door's
+  looks, as any offer does, and once the record holds the word queued the door types the keys the provider
+  declares (`send_now`) into the program, which reads it then: text being written is dropped and written
+  again after the answer, and a tool that is running goes on in the background. The keys go only on a line
+  that reads its background work apart, and only while herdr reads the program working. Each such word is
+  logged once: `offeredMs` from the offer to the keys, `queuedMs` to the record holding it, `takenMs` from
+  there to the program reading it.
 - **A word that lands after the end anyway is still the round's.** The end can come between that
   last reading and the keys reaching the program, which then submits the word as a prompt of its
   own. The bot marks the run in the place as handed a word just before typing it, and takes the mark
@@ -2800,6 +2807,10 @@ An interactive run has no print-mode `result` frame, yet there is no scraping of
     or a test read back, and launch nothing: read as a launch, they would mark the job as holding
     background work no notice ever ends, leaving the round waiting on it and the agent counted idle while
     it still holds work.
+  - An MCP tool moved to the background, after its two minutes or for a word read at once, is answered with
+    one line naming the tool and its task, `MCP tool "…" … was moved to the background as task …`. Its notice
+    names the task and no call. A round that owes its notices waits for it as for a subagent, and a
+    supervisor's room is told of its end as of a shell's (「Background work on a line that carries it apart」).
   - When it finishes, a **`<task-notification>` block** enters the record. It comes in a queue line
     (`queue-operation`), an attachment (`queued_command`) or a user line that took it, pointing at the
     launched call with `<tool-use-id>` and saying the finished shape with `<status>` (`completed`, etc.).

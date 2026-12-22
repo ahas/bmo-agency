@@ -2233,3 +2233,71 @@ fn the_send_a_stop_woke_is_over_though_its_notice_came_after_it() {
     "the handoff stands in the round's answer all the same, since the notice's send has answered nothing"
   );
 }
+
+// The two lines the program answers an MCP tool it moved to the background with, and the notice that ends it,
+// which names the task and no call.
+#[test]
+fn an_mcp_tool_moved_to_the_background_goes_until_its_notice_or_its_stop() {
+  let call = json!({ "type": "assistant", "message": { "content": [
+    { "type": "tool_use", "id": "m1", "name": "mcp__agency__stop_job", "input": {} }
+  ] } });
+  let answered = |text: &str| {
+    json!({ "type": "user", "message": { "content": [
+      { "type": "tool_result", "tool_use_id": "m1", "content": [{ "type": "text", "text": text }] }
+    ] } })
+  };
+  let notice = json!({ "type": "queue-operation", "operation": "enqueue", "content":
+    "<task-notification>\n<task-id>kb5ew2z44</task-id>\n<status>completed</status>\n<summary>MCP task kb5ew2z44 \
+     (agency/stop_job) completed.</summary>\n</task-notification>" });
+
+  for said in [
+    "MCP tool \"agency/stop_job\" is still running after 120s. It was moved to the background as task kb5ew2z44 and \
+     keeps running; you'll receive a notification with the result when it completes.",
+    "MCP tool \"agency/stop_job\" was moved to the background as task kb5ew2z44 so that a message that arrived while \
+     it was running can reach you; it was not interrupted and keeps running.",
+  ] {
+    let moved = [call.clone(), answered(said)];
+
+    assert!(background_going(&moved), "{said}");
+    assert!(
+      !background_going(&[call.clone(), answered(said), notice.clone()]),
+      "its notice ends it: {said}"
+    );
+
+    let stopped = json!({ "type": "assistant", "message": { "content": [
+      { "type": "tool_use", "id": "s1", "name": "TaskStop", "input": { "task_id": "kb5ew2z44" } }
+    ] } });
+
+    assert!(!background_going(&[call.clone(), answered(said), stopped]), "a stop ends it: {said}");
+  }
+
+  let quoted = answered("12\nMCP tool \"a/b\" was moved to the background as task k1 so that a message");
+
+  assert!(!background_going(&[call, quoted]), "a line a command printed launches nothing");
+}
+
+// A word cut into a working send, as the program's record holds it: queued, taken off and handed in as a line
+// of its own, with no end written for what it cut.
+#[test]
+fn a_word_that_cuts_into_a_send_leaves_one_send_working_until_one_end_line() {
+  let mut records = vec![
+    json!({ "type": "user", "message": { "content": "write a story" } }),
+    json!({ "type": "queue-operation", "operation": "enqueue", "content": "[chat] are you there",
+      "timestamp": "2026-12-22T12:09:41.851Z" }),
+    json!({ "type": "queue-operation", "operation": "dequeue", "timestamp": "2026-12-22T12:09:42.588Z" }),
+    json!({ "type": "user", "message": { "content": "[chat] are you there" } }),
+  ];
+
+  assert_eq!(word_taken_after_ms(&records[1..]), 737);
+  assert_eq!(read_round(&records, Notices::Apart).state, RoundState::Working);
+
+  records.push(
+    json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "yes, here" }] } }),
+  );
+  records.push(json!({ "type": "system", "subtype": "turn_duration" }));
+
+  let round = read_round(&records, Notices::Apart);
+
+  assert_eq!(round.state, RoundState::Ended);
+  assert_eq!(round.text, "yes, here");
+}

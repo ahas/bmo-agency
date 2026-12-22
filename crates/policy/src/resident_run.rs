@@ -14,6 +14,8 @@ pub struct ResidentRun {
   /// What it says about a run apart's task pasted after it.
   pub apart_lead: String,
   pub poll_ms: u64,
+  /// How often the record is looked at for a word asked to be read at once.
+  pub word_look_ms: u64,
   pub redraw_ms: u64,
   pub screen_answers: u32,
   pub submit_ms: u64,

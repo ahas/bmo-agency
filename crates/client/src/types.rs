@@ -4170,6 +4170,9 @@ pub struct SendWords {
   /// The numbers of the room messages the words carry, which the run's items may then answer.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub answers: Vec<i64>,
+  /// Whether the working program is to read the words at once rather than at its next step.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub now: bool,
 }
 
 /// One of the values the API accepts.

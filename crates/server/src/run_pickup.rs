@@ -31,6 +31,7 @@ use crate::door::inbox::{
   State, provider_named, read_run_on, record_of, span_named, span_named_after, waiting_in_inbox,
 };
 use crate::door::liveness::Program;
+use crate::door::looks::{GoneConfirm, send_keys, status_of};
 use crate::door::place_run::{
   HookRecord, PlaceRun, end_run, failure_among, hooks_file, note_pushed, push_run, read_hooks, read_run,
   transcript_since,
@@ -42,13 +43,15 @@ use crate::door::record::{
   word_written_down,
 };
 use crate::door::resident::{
-  AsideOutcome, RestStep, RoundLook, RoundRest, kill_line, kill_looks, rest_end_line, takes_words_mid_send,
+  AsideOutcome, RestStep, RoundLook, RoundRest, between_looks, kill_line, kill_looks, rest_end_line,
+  send_now_keys, takes_words_mid_send,
 };
 use crate::door::stall::CallRun;
 use crate::door::stand::end_program;
 use crate::door::tool_clock::{
   CallVerdict, ClockNote, InProcessCut, RestCall, RestClock, ToolClock, Watch as ToolWatch,
 };
+use crate::door::word_timing::WordTiming;
 use crate::herdr_backend::{RoadWalked, SessionChanged, close_session_run, spent_of};
 use crate::job_listener::{self, Marked, Moment};
 use crate::lines::place::Place;
@@ -1943,9 +1946,15 @@ async fn followed(
       return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
     }
 
-    if let Some(listening) = &listening {
-      took_words(ground, place, own, listening, looked.as_ref(), round.as_ref(), &mut following).await;
-    }
+    // Whether a word went in on this look, after which what was read of the round is from before it.
+    let handed = match &listening {
+      Some(listening) => {
+        let round = round.as_ref();
+
+        took_words(ground, provider, place, own, listening, looked.as_ref(), round, &mut following).await
+      }
+      None => false,
+    };
 
     if !cut && cancelled(&ground.db, &[flight.run.as_str()]).await.unwrap_or(false) {
       cut = true;
@@ -1985,8 +1994,8 @@ async fn followed(
     }
 
     // A pane of its own reads its program on every look above.
-    if pane.is_some() {
-      tokio::time::sleep(every).await;
+    if pane.is_some() || handed {
+      between_looks(listening.as_ref(), every).await;
       continue;
     }
 
@@ -2088,7 +2097,7 @@ async fn followed(
       return end_followed(ground, place, own, flight, &mut following, Came::Failed(GONE.to_owned())).await;
     }
 
-    tokio::time::sleep(every).await;
+    between_looks(listening.as_ref(), every).await;
   }
 }
 
@@ -2196,25 +2205,27 @@ fn target_of(place: &Place, pane: Option<&OwnPane>) -> Option<String> {
 // An offer this look cannot put in is answered by it, so the speaker waits a look and not the send's end. An
 // offer is typed as its speaker composed it, a room's lines among them; only the door's own words are worded for
 // the send's line.
+#[allow(clippy::too_many_arguments)]
 async fn took_words(
   ground: &Ground,
+  provider: &str,
   place: &Place,
   pane: Option<&OwnPane>,
   listening: &aside::Listening,
   looked: Option<&crate::door::looks::Look>,
   round: Option<&HookedRound>,
   following: &mut Following,
-) {
+) -> bool {
   let (Some(herdr), Some(target), Some(looked)) = (&ground.herdr, target_of(place, pane), looked) else {
-    return;
+    return false;
   };
   if !crate::door::resident::takes_word(looked.is("working"), looked.at_rest()) {
     listening.answer_standing(crate::door::resident::standing_outcome(looked.is("blocked")));
 
-    return;
+    return false;
   }
 
-  let Some(offered) = listening.take() else { return };
+  let Some(offered) = listening.take() else { return false };
 
   // Only an open run of this send is marked: the place can stand on another's.
   if round.is_some() {
@@ -2224,6 +2235,7 @@ async fn took_words(
   // The program can read the words and call a tool of the send at once, so the numbers are noted first.
   let _ = note_pushed(&place.path, listening.run(), &offered.answers);
 
+  let typed = tokio::time::Instant::now();
   let outcome = match herdr
     .call("agent.prompt", json!({ "target": target, "text": offered.words }), None)
     .await
@@ -2237,19 +2249,32 @@ async fn took_words(
     if matches!(outcome, AsideOutcome::Delivered) {
       // The keys have only now gone, so the mark's freshness runs from here.
       push_run(&place.path, true);
-      written_down(following, round).await;
+
+      let pace = if offered.now { RESIDENT_RUN.word_look_ms } else { RESIDENT_RUN.poll_ms };
+      let held = written_down(following, round, Duration::from_millis(pace)).await;
+
+      if offered.now && notices_of(place) == Notices::Apart {
+        let timing = WordTiming::new(listening.run(), offered.at, typed);
+
+        press_on(herdr, &target, provider, following, held, round, timing).await;
+      }
     }
 
     push_run(&place.path, false);
   }
 
+  let delivered = outcome == AsideOutcome::Delivered;
+
   listening.said(offered, outcome);
+
+  delivered
 }
 
 // Waits, within the submit pace, until the round's transcript holds a word pushed after the lines it was read
 // with, so the program's end hook finds either the push's mark or the word.
-async fn written_down(following: &mut Following, round: &HookedRound) {
-  let Some(transcript) = &round.transcript else { return };
+// The count of lines the reader held before the word, where it reads the round's transcript.
+async fn written_down(following: &mut Following, round: &HookedRound, pace: Duration) -> Option<usize> {
+  let transcript = round.transcript.as_ref()?;
   let held = following
     .tail
     .as_ref()
@@ -2266,8 +2291,58 @@ async fn written_down(following: &mut Following, round: &HookedRound) {
   };
 
   while !written() && tokio::time::Instant::now() < by {
-    tokio::time::sleep(Duration::from_millis(RESIDENT_RUN.poll_ms)).await;
+    tokio::time::sleep(pace).await;
   }
+
+  held
+}
+
+// As the door does for a send it watches: the keys that have a queued word read go only into a program herdr
+// reads working.
+async fn press_on(
+  herdr: &herdr::Herdr,
+  target: &str,
+  provider: &str,
+  following: &mut Following,
+  held: Option<usize>,
+  round: &HookedRound,
+  mut timing: WordTiming,
+) {
+  let Some(transcript) = &round.transcript else { return };
+  let read = match held {
+    Some(_) => None,
+    None => transcript_since(transcript, round.started_at),
+  };
+  let (at, lines) = match (held, &read, &following.tail) {
+    (Some(at), _, Some(tail)) => (at, tail.lines()),
+    (None, Some(lines), _) => (round.read.lines, lines.as_slice()),
+    _ => return,
+  };
+  let keys = send_now_keys(provider);
+
+  if word_written_down(lines, at) {
+    timing.seen(at);
+  }
+
+  if !keys.is_empty()
+    && sends_owed(lines.get(at..).unwrap_or_default(), Notices::Apart).queued > 0
+    && status_of(herdr, target, GoneConfirm::default()).await.is("working")
+    && let Err(fault) = send_keys(herdr, target, &keys).await
+  {
+    println!("the keys to read a word at once did not go: {fault}");
+  }
+
+  if held.is_some() {
+    following.look();
+  }
+
+  let lines = match (&read, &following.tail) {
+    (Some(lines), _) => lines.as_slice(),
+    (None, Some(tail)) => tail.lines(),
+    _ => return,
+  };
+
+  timing.taken(lines);
 }
 
 /// The program whose process tree a picked-up send's calls are read in: the pane's own program where the

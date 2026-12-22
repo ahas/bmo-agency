@@ -796,7 +796,7 @@ async fn pushed(
 
   comes_to("the door listens for the send's words", || aside::listens(run)).await;
 
-  let offer = aside::offer(run, words, answers).expect("the door listens");
+  let offer = aside::offer(run, words, answers, false).expect("the door listens");
 
   comes_to("the words are typed into the program", || herdr.prompts().len() > before).await;
   offer.answer
@@ -929,6 +929,63 @@ async fn a_send_to_a_working_program_goes_in_at_once_and_answers_with_what_follo
   };
 
   assert_eq!(reply.text, "Both taken in.");
+}
+
+// A word asked to be read at once cuts short the wait between two looks and, once the program holds it queued,
+// is pressed on into it; a word that asks nothing of the kind is left in the queue.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_asked_to_be_read_at_once_is_pressed_on_into_the_working_program() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let mut stage = busy_stage("busy-now").await;
+  stage.send.timings.poll = Duration::from_secs(2);
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let run = stage.send.name.clone();
+  let writing = tokio::spawn(async move {
+    let pressed = || {
+      herdr
+        .keys()
+        .iter()
+        .filter(|(_, keys)| keys == &["ctrl+x".to_owned(), "ctrl+s".to_owned()])
+        .count()
+    };
+
+    comes_to("the prompt goes into the working program", || !herdr.prompts().is_empty()).await;
+    append(&record, &[queued("enqueue", "the work")]);
+    append(&record, &absorbed("the work"));
+    comes_to("the door listens", || aside::listens(&run)).await;
+
+    let typed = pushed(&herdr, &run, "typed words", vec![]).await;
+
+    append(&record, &[queued("enqueue", "typed words")]);
+    assert_eq!(typed.await.unwrap(), AsideOutcome::Delivered);
+    assert_eq!(pressed(), 0, "a word asking nothing is left queued");
+    append(&record, &absorbed("typed words"));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let before = herdr.prompts().len();
+    let offered = tokio::time::Instant::now();
+    let spoken = aside::offer(&run, "spoken words", vec![], true).expect("the door listens");
+
+    comes_to("the spoken words are typed", || herdr.prompts().len() > before).await;
+    assert!(offered.elapsed() < Duration::from_secs(1), "the offer cut the wait short");
+    append(&record, &[queued("enqueue", "spoken words")]);
+    assert_eq!(spoken.answer.await.unwrap(), AsideOutcome::Delivered);
+    assert_eq!(pressed(), 1, "pressed on: {:?}", herdr.keys());
+
+    append(
+      &record,
+      &[queued("dequeue", ""), handed("spoken words"), answer("All taken in."), send_end()],
+    );
+    herdr.agent_status(&pane, "idle");
+  });
+
+  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  assert!(matches!(ended, Ending::Answered { .. }), "the send answers: {ended:?}");
 }
 
 // The program's own work can end with the prompt still queued behind it: that end closes no run and answers no

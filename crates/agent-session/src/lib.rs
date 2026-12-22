@@ -797,7 +797,8 @@ pub trait Sessions: std::marker::Send + Sync {
   fn send(&self, send: Send) -> impl Future<Output = Result<SendEnd, Fault>> + std::marker::Send;
 
   /// Words pushed into the run a session is working, with the files of this machine they hand
-  /// over, as a send's context names them, and the numbers of the room messages they carry. A backend that
+  /// over, as a send's context names them, and the numbers of the room messages they carry; `now` asks the
+  /// working program to read them at once rather than at its next step. A backend that
   /// cannot put words into a working run refuses them, which changes nothing.
   fn push(
     &self,
@@ -805,6 +806,7 @@ pub trait Sessions: std::marker::Send + Sync {
     _words: &str,
     _files: &[String],
     _answers: &[i64],
+    _now: bool,
   ) -> impl Future<Output = Result<Aside, Fault>> + std::marker::Send {
     async { Ok(Aside::Refused) }
   }

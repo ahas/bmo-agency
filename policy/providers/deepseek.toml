@@ -43,6 +43,9 @@ effort = { none = "low", low = "low", medium = "medium", high = "high", max = "m
 # The keys typed into the pane of its standing program, Claude Code, that cut a working send short
 # (docs/agent-control.md, 「Stopping」).
 interrupt = ["escape"]
+# The keys that have its program read at once a word waiting in its queue while it works (docs/agent-control.md,
+# 「Words that arrive while a send is working」).
+send_now = ["ctrl+x", "ctrl+s"]
 # Its surface carries its own sends: put into Claude Code's transcript door and read back out of its record.
 sends = "endpoint"
 # Words put in while a send works are taken into that send.

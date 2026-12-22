@@ -190,6 +190,9 @@ impl Dsh {
 pub struct Resident {
   /// The keys typed into the program's pane that cut a working send short.
   pub interrupt: Vec<String>,
+  /// The keys that have the program read at once a word waiting in its queue; none where it has none.
+  #[serde(default)]
+  pub send_now: Vec<String>,
   /// The program that stands in the agent's pane, by the name this machine's PATH resolves or a path of
   /// its own, where its surface stands one.
   #[serde(default)]

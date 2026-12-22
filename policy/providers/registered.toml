@@ -44,6 +44,9 @@ node_missing = "The registered model {name} has no node {node}."
 # The keys typed into the pane of its standing program, Claude Code pointed at the registered endpoint,
 # that cut a working send short (docs/agent-control.md, 「Stopping」).
 interrupt = ["escape"]
+# The keys that have its program read at once a word waiting in its queue while it works (docs/agent-control.md,
+# 「Words that arrive while a send is working」).
+send_now = ["ctrl+x", "ctrl+s"]
 # Its surface carries its own sends: Claude Code's transcript door, each send on a session of its own
 # unless it goes on in the one the program stands on (docs/own-llm.md, 「Claude Code in the pane」).
 sends = "endpoint"

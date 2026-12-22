@@ -22,6 +22,10 @@ apart_lead = "The text pasted after this line is the task of this run, put in by
 # the watching rather than for the answer.
 poll_ms = 1000
 
+# How often the record is looked at while a word asked to be read at once is not yet in it, so the keys that
+# have it read follow it without a whole pace's wait.
+word_look_ms = 100
+
 # How long a question just answered may still stand on the screen before its answer is read as not taken
 # and typed again: the program redraws within a poll or two of the keys.
 redraw_ms = 5000

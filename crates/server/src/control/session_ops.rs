@@ -1445,8 +1445,9 @@ impl Route for SessionWords {
     let words = text(&body, "words")?.to_owned();
     let files = files_named(&body)?;
     let answers = answers_named(&body)?;
+    let now = now_named(&body)?;
 
-    Ok(match backend(&call)?.push(&session, &words, &files, &answers).await {
+    Ok(match backend(&call)?.push(&session, &words, &files, &answers, now).await {
       Ok(said) => answer(StatusCode::CREATED, json!({ "words": words, "said": said_word(said) })),
       Err(fault) => faulted(fault),
     })
@@ -1471,6 +1472,14 @@ fn answers_named(body: &Value) -> Result<Vec<i64>, Refused> {
     None | Some(Value::Null) => Ok(vec![]),
     Some(answers) => serde_json::from_value(answers.clone())
       .map_err(|_| bad("answers, when named, is a list of message numbers").with_field("answers")),
+  }
+}
+
+// Whether the working program is to read pushed words at once: not where the body says nothing of it.
+fn now_named(body: &Value) -> Result<bool, Refused> {
+  match body.get("now") {
+    None | Some(Value::Null) => Ok(false),
+    Some(now) => now.as_bool().ok_or_else(|| bad("now, when named, is true or false").with_field("now")),
   }
 }
 
