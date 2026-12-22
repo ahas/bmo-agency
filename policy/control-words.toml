@@ -244,6 +244,7 @@ registration = "Choose a registered model with an address."
 not_field = "Not a supervisor setting: {field}"
 thinking = "Thinking is on, off or the default."
 reset_reason = "generation settings saved"
+shares_reset_reason = "memory sharing ended"
 
 # A generation setting's value out of what it takes: its {name}, and the {span} it must stand in, made
 # of a {least} bound above or from its {min} and a {max} it may reach.

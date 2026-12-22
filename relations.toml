@@ -7,7 +7,8 @@
 # hold `act_for` on `agency/user:<that person>` (docs/api.md, 「Who a caller acts for」). The rows of one person,
 # unit or the platform are judged by the owner relations agency writes at run time (`relations::reconcile`): an
 # owner `user:<id>` or `unit:<id>` on each owned row, `system:root` on each row no one owns, and for each open run
-# `(agency/run:<id>, act_for, agency/user:<owner>)` for as long as the run is open.
+# `(agency/run:<id>, act_for, agency/user:<owner>)` for as long as the run is open, and for each pair of supervisors
+# that share their memories `(agency/supervisor:<a>, viewer, agency/memory:<b>)` and its reverse.
 
 # --- The callers of the control port
 

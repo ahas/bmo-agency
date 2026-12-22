@@ -328,3 +328,43 @@ async fn a_run_acts_for_its_owner_from_the_moment_it_opens_to_the_moment_it_ends
   assert!(end(&ground, run, &closing).await.is_err());
   assert!(!stub.written().contains(&acts(run)));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shared_pair_holds_each_memory_until_it_is_taken_off() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let stub = Stub::new().await;
+
+  stub.name_to(&home.path().join("data"));
+
+  let ground = ground_on(db.clone(), home.path());
+
+  for name in ["one", "two"] {
+    rows::supervisor(db, name, &[("owner_account", 8i64.into())]).await;
+  }
+
+  reconcile(&ground).await.unwrap();
+
+  let owners = stub.written();
+  let held = |reader: &str, read: &str| {
+    Tuple::new(Subject::Supervisor(reader.to_owned()), Relation::Viewer, Kind::Memory.object(read))
+  };
+
+  scratch
+    .run(
+      r#"INSERT INTO "supervisor_memory_shares" ("first", "second", "set_by", "set_at")
+         VALUES ('one', 'two', 'tester', 0)"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(reconcile(&ground).await.unwrap().written, 2);
+  assert!(stub.written().contains(&held("one", "two")));
+  assert!(stub.written().contains(&held("two", "one")));
+
+  scratch.run(r#"DELETE FROM "supervisor_memory_shares""#, vec![]).await;
+
+  assert_eq!(reconcile(&ground).await.unwrap().removed, 2);
+  assert_eq!(stub.written(), owners);
+}

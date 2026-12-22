@@ -264,6 +264,7 @@ pub struct SupervisorsWords {
   pub not_field: String,
   pub thinking: String,
   pub reset_reason: String,
+  pub shares_reset_reason: String,
 }
 
 /// A generation setting's value out of what it takes.

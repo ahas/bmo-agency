@@ -68,6 +68,7 @@ pub mod sessions;
 
 mod run_waits;
 pub mod supervisor_accounts;
+pub mod supervisor_memory_shares;
 mod supervisor_removal;
 pub mod supervisor_reset;
 mod supervisor_routes;

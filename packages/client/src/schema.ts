@@ -2501,6 +2501,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supervisors/{supervisorName}/memory-shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The supervisors a supervisor shares its memories with. */
+        get: operations["getSupervisorMemoryShares"];
+        /** Set whom a supervisor shares its memories with. */
+        put: operations["setSupervisorMemoryShares"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supervisors/{supervisorName}/typed-line": {
         parameters: {
             query?: never;
@@ -8517,6 +8535,26 @@ export interface components {
             sleptOn: string | null;
             /** Format: int64 */
             triedAt: number | null;
+        };
+        /**
+         * @description The supervisors a supervisor shares its memories with (docs/supervisors.md, 「Sharing memories」): the partners
+         *     chosen, and those it can read now.
+         */
+        SupervisorMemoryShares: {
+            with: string[];
+            reads: components["schemas"]["SupervisorMemoryRead"][];
+        };
+        /** @description A partner whose memory is read now, with the account its brain is filed under. */
+        SupervisorMemoryRead: {
+            name: string;
+            label: string | null;
+            /** Format: int64 */
+            ownerAccount: number;
+        };
+        /** @description The body that sets whom a supervisor shares its memories with: the whole list, and who saves it. */
+        SupervisorMemorySharesChange: {
+            with: string[];
+            by?: string | null;
         };
         /** @description The line a person typed into a supervisor's program that the program is on now, or none. */
         SupervisorTypedLine: {
@@ -18066,6 +18104,61 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getSupervisorMemoryShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupervisorMemoryShares"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setSupervisorMemoryShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupervisorMemorySharesChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupervisorMemoryShares"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
         };
     };
     getSupervisorTypedLine: {

@@ -86,6 +86,7 @@ mod m20280116_000001_personal_roles;
 mod m20280117_000001_catalogue_registry;
 mod m20280118_000001_supervisor_live_on;
 mod m20280119_000001_session_answered_at;
+mod m20280120_000001_supervisor_memory_shares;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -285,6 +286,8 @@ pub const CATALOGUE_REGISTRY: &str = m20280117_000001_catalogue_registry::NAME;
 pub const SUPERVISOR_LIVE_ON: &str = m20280118_000001_supervisor_live_on::NAME;
 /// The migration that keeps when each held session last answered.
 pub const SESSION_ANSWERED_AT: &str = m20280119_000001_session_answered_at::NAME;
+/// The migration that keeps the pairs of supervisors that share their memories.
+pub const SUPERVISOR_MEMORY_SHARES: &str = m20280120_000001_supervisor_memory_shares::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -298,7 +301,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 85] = [
+pub const OWN_TABLES: [&str; 86] = [
   "supervisors",
   "roles",
   "role_layers",
@@ -354,6 +357,7 @@ pub const OWN_TABLES: [&str; 85] = [
   "supervisor_settings",
   "supervisor_accounts",
   "supervisor_sleep",
+  "supervisor_memory_shares",
   "settings",
   "assignments",
   "jobs",
@@ -589,6 +593,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280117_000001_catalogue_registry::Migration),
       Box::new(m20280118_000001_supervisor_live_on::Migration),
       Box::new(m20280119_000001_session_answered_at::Migration),
+      Box::new(m20280120_000001_supervisor_memory_shares::Migration),
     ]
   }
 

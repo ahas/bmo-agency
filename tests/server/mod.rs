@@ -116,6 +116,7 @@ mod control {
   mod session_reset_clean;
   mod sessions;
   mod slot_asks;
+  mod supervisor_memory_shares;
   mod supervisor_reset;
   mod supervisor_road;
   mod supervisor_settings;

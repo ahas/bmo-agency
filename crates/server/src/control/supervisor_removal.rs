@@ -1,7 +1,7 @@
 //! What a supervisor's removal takes of its own once its reset has run (docs/supervisors.md, 「Adding and
 //! removing a supervisor」): in one write its settings, its base prompt choice, its session reset asks, its
-//! gate switches, its sampling, its reset point and its row; then what stands for it and what is left under
-//! its name.
+//! gate switches, its sampling, its reset point, the pairs it shares its memories in and its row; then what
+//! stands for it and what is left under its name.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -37,6 +37,12 @@ pub(super) async fn remove(written: &DatabaseTransaction, agent: &str) -> Result
       format!("agent_sampling:{agent}").into(),
       store::reset_point::key(agent).into(),
     ],
+  )
+  .await?;
+  run(
+    written,
+    r#"DELETE FROM "supervisor_memory_shares" WHERE "first" = $1 OR "second" = $1"#,
+    vec![agent.into()],
   )
   .await?;
   run(written, r#"DELETE FROM "supervisors" WHERE "name" = $1"#, vec![agent.into()]).await?;

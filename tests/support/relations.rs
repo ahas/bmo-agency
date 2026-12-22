@@ -217,6 +217,7 @@ fn tuple_of(body: &Value) -> Option<Tuple> {
     ("system", "root") => Subject::System,
     ("service", "github") => Subject::Service("github"),
     ("agency/run", id) => Subject::Run(id.parse().ok()?),
+    ("agency/supervisor", name) => Subject::Supervisor(name.to_owned()),
     _ => return None,
   };
   let relation = match body["relation"].as_str()? {
@@ -247,20 +248,20 @@ async fn standing(state: &Shared) -> BTreeSet<Tuple> {
 // the subject is a member of, or, on an object of a service, `admin`, `editor` or `viewer` held by a platform
 // administrator, who governs every object as the account service's rules say.
 fn holds(all: &BTreeSet<Tuple>, asked: &Tuple) -> bool {
-  let direct = |subject: Subject| {
-    all.contains(&Tuple::new(subject, asked.relation, asked.object.clone()))
+  let direct = |subject: &Subject| {
+    all.contains(&Tuple::new(subject.clone(), asked.relation, asked.object.clone()))
       || matches!(asked.relation, Relation::Editor | Relation::Viewer)
         && [Relation::Owner, Relation::Admin]
           .iter()
-          .any(|implying| all.contains(&Tuple::new(subject, *implying, asked.object.clone())))
+          .any(|implying| all.contains(&Tuple::new(subject.clone(), *implying, asked.object.clone())))
   };
   let governs = asked.object != PLATFORM
     && matches!(asked.relation, Relation::Admin | Relation::Editor | Relation::Viewer)
     && matches!(asked.subject, Subject::User(_))
-    && all.contains(&Tuple::new(asked.subject, Relation::Admin, PLATFORM));
+    && all.contains(&Tuple::new(asked.subject.clone(), Relation::Admin, PLATFORM));
 
   governs
-    || direct(asked.subject)
+    || direct(&asked.subject)
     || all.iter().any(|tuple| {
       tuple.subject == asked.subject
         && tuple.relation == Relation::Member
@@ -268,7 +269,7 @@ fn holds(all: &BTreeSet<Tuple>, asked: &Tuple) -> bool {
           .object
           .strip_prefix("unit:")
           .and_then(|id| id.parse().ok())
-          .is_some_and(|unit| direct(Subject::Unit(unit)))
+          .is_some_and(|unit| direct(&Subject::Unit(unit)))
     })
 }
 

@@ -217,6 +217,8 @@ seeds. The other crates and the server reach the store only through it.
     sleep — whether it sleeps, its own hour or none, the day it last slept for and when it last tried
     (`docs/sleep.md`, 「Its setting」);
     the window a room holds open for an agent is the room's owner's, and agency keeps none;
+  - the pairs of supervisors that share their memories: `supervisor_memory_shares`, one row a pair, its two names
+    in byte order, with who set it and when (`docs/supervisors.md`, 「Sharing memories」);
   - the lines one BMO handed another: `relays`, one row a line — the sending and receiving BMOs, the room,
     the line, the kind, `relay` or `chat`, the state it came to, the answer or the reason, and when it was
     sent in epoch milliseconds (`docs/relays.md`, 「The record」);

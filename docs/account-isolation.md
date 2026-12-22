@@ -42,8 +42,8 @@ every node shares are `docs/work-nodes.md`.
 
 - **Who may see, change or use a row is the account service's relation tuples' word,** never a record of agency's
   own: a check names a subject, `user:<id>` or `unit:<id>`, a relation, and an object, `agency/<kind>:<id>` for the
-  kinds `supervisor`, `agent`, `claude-login`, `key`, `model`, `repository` and `node` (`docs/api.md`, 「Calls
-  agency makes」). An owner holds `editor` and `viewer` beside `owner`, and a unit's relation reaches the unit's
+  kinds `supervisor`, `agent`, `claude-login`, `key`, `model`, `repository`, `node` and `memory`
+  (`docs/api.md`, 「Calls agency makes」). An owner holds `editor` and `viewer` beside `owner`, and a unit's relation reaches the unit's
   members. A platform administrator stands `admin` on `platform:root`.
 - **One client module asks them,** `tool_call::relations`: one check, a batch of checks answered in order, and the
   idempotent write and removal of a tuple, each on the account service's own token. The server reaches it through
@@ -60,6 +60,9 @@ every node shares are `docs/work-nodes.md`.
   server starts, which is the backfill of the rows a store already holds. The tuples it wrote stand in the store's
   `relation_writes` (`docs/store.md`), so it removes only its own. A write the service does not take is tried on the
   next pass.
+- **A shared pair of supervisors holds each other's memory:** `(agency/supervisor:<a>, viewer, agency/memory:<b>)`
+  and the reverse, written and removed by `relations::reconcile` as the pair is made and taken off
+  (`docs/supervisors.md`, 「Sharing memories」).
 - **A run acts for its owner as long as it is open:** `(agency/run:<id>, act_for, agency/user:<owner>)` is written as
   the run opens (`run_ledger::start`) for a run whose agent is filed under an account and taken away as it closes
   (`run_ledger::end`); the beat of `relations.run_seconds` is the backfill of a run opened before the tuple was

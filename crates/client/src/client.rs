@@ -1926,6 +1926,27 @@ impl AgencyClient {
       .await
   }
 
+  /// `GET /supervisors/{supervisorName}/memory-shares`: The supervisors a supervisor shares its memories with.
+  pub async fn get_supervisor_memory_shares(
+    &self,
+    supervisor_name: &str,
+  ) -> Answer<SupervisorMemoryShares> {
+    self
+      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "memory-shares"]))
+      .await
+  }
+
+  /// `PUT /supervisors/{supervisorName}/memory-shares`: Set whom a supervisor shares its memories with.
+  pub async fn set_supervisor_memory_shares(
+    &self,
+    supervisor_name: &str,
+    body: &SupervisorMemorySharesChange,
+  ) -> Answer<SupervisorMemoryShares> {
+    self
+      .answered(self.request(Method::PUT, &["supervisors", supervisor_name, "memory-shares"]).json(body))
+      .await
+  }
+
   /// `GET /supervisors/{supervisorName}/typed-line`: The line a person typed into a supervisor's program that
   /// it is on now.
   pub async fn get_supervisor_typed_line(&self, supervisor_name: &str) -> Answer<SupervisorTypedLine> {

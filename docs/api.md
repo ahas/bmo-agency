@@ -336,6 +336,8 @@ performs.
 | POST | `/supervisors/{supervisorName}/roads/{position}/use` | Run a supervisor on one road of its list now, the list's order unchanged. |
 | GET | `/supervisors/{supervisorName}/settings` | A supervisor's settings, its system prompt and its room sessions. |
 | PATCH | `/supervisors/{supervisorName}/settings` | Change a supervisor's reference switch, persona, generation settings, registration or thinking. |
+| GET | `/supervisors/{supervisorName}/memory-shares` | The supervisors a supervisor shares its memories with. |
+| PUT | `/supervisors/{supervisorName}/memory-shares` | Set whom a supervisor shares its memories with. |
 | GET | `/supervisors/{supervisorName}/sleep` | Whether a supervisor sleeps, at what hour, and its record. |
 | PUT | `/supervisors/{supervisorName}/sleep` | Set whether a supervisor sleeps and its own hour. |
 | GET | `/supervisors/{supervisorName}/typed-line` | The line a person typed into a supervisor's program that it is on now. |
@@ -514,6 +516,12 @@ performs.
   tried, or null); a supervisor whose setting was never written answers `on` true and `hour` null. The setting
   takes `on`, required, and `hour`, a whole hour from 0 to 23 or null, each refused 400 otherwise, and answers the
   reading as it then stands. A supervisor the store does not hold is answered 404.
+- **`GET` and `PUT /supervisors/{supervisorName}/memory-shares`** read and set whom the supervisor shares its
+  memories with (`docs/supervisors.md`, 「Sharing memories」). Both answer `with`, the partners chosen, and `reads`,
+  each partner it can read now as `name`, `label` and `ownerAccount`. `PUT` takes `with`, the whole list of
+  partners, and `by`, who saves; a name that is the supervisor's own or of none held, and a pair with a supervisor
+  no account owns, are refused 400, a pair the caller or the owners may not make 403, and a check the account
+  service did not answer 503, with nothing written. A supervisor the store does not hold is answered 404.
 - **`GET /supervisors/{supervisorName}/typed-line`** answers `line`: the line a person typed into the
   supervisor's program while the program is still on it (`docs/agent-control.md`, 「A person's typed send, read」),
   or null. A line is `startedAt` and `typedBy`, the account that alone reaches the pane: the account the

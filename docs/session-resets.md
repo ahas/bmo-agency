@@ -9,8 +9,8 @@
   more send consolidates its brain. A clean reset — the console's "Reset session" — writes no handoff note, and
   the next session opens on nothing carried over: no note, no transcript and no word that memory was
   lost. A reset that is not clean — the console's handover of a room's session, a save of the
-  generation settings, a base prompt — is carried out by the session's handover, whose note the next
-  session opens on. Neither touches a room's record: no message, file or minutes is deleted or hidden.
+  generation settings, a base prompt, a shared pair taken off — is carried out by the session's handover, whose note
+  the next session opens on. Neither touches a room's record: no message, file or minutes is deleted or hidden.
 - **A saved setting and a person's press differ on a cold session.** A reset a saved generation setting or base
   prompt asked replaces a session whose cache has cooled without asking it for a note; one a person pressed asks
   for the note whatever the cache (`docs/sessions.md`, 「A restart hands the session over」). The row's `reason`

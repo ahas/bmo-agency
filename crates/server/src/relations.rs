@@ -110,6 +110,14 @@ const OWNED: &str = r#"
     FROM "custom_providers"
 "#;
 
+// The right each supervisor of a shared pair holds to read the other's memory.
+const SHARED: &str = r#"
+  SELECT 'agency/memory:' || "second" AS "object", 'agency/supervisor:' || "first" AS "subject"
+    FROM "supervisor_memory_shares"
+  UNION
+  SELECT 'agency/memory:' || "first", 'agency/supervisor:' || "second" FROM "supervisor_memory_shares"
+"#;
+
 // The right each open run holds to act for its owner, or of the one run named: the person's object and the run as its
 // subject. A run of no account acts for no one.
 fn acting(run: Option<i64>) -> String {
@@ -131,10 +139,10 @@ pub struct Reconciled {
   pub removed: usize,
 }
 
-/// Sets the account service's owner relations right against the store: each owned row's owner written where agency
-/// has not written it, and each one agency wrote that no row names any longer removed. A relation the service does
-/// not take is left for the next pass; a standalone deployment, where no relation store stands, and one naming no
-/// account service are passed over.
+/// Sets the account service's relations right against the store: each owned row's owner, each open run's right and
+/// each shared pair's rights written where agency has not written it, and each one agency wrote that no row names any
+/// longer removed. A relation the service does not take is left for the next pass; a standalone deployment, where
+/// no relation store stands, and one naming no account service are passed over.
 pub async fn reconcile(ground: &Ground) -> Result<Reconciled, String> {
   let relations = of(ground);
 
@@ -147,6 +155,7 @@ pub async fn reconcile(ground: &Ground) -> Result<Reconciled, String> {
   let mut wanted = pairs(db, OWNED).await?;
 
   wanted.extend(pairs(db, &acting(None)).await?);
+  wanted.extend(pairs(db, SHARED).await?);
 
   settle(ground, &relations, wanted, r#"SELECT "object", "subject" FROM "relation_writes""#).await
 }
@@ -278,14 +287,15 @@ async fn pairs<C: ConnectionTrait>(db: &C, sql: &str) -> Result<BTreeSet<(String
     .collect()
 }
 
-// The tuple of a stored pair: an owner relation of a person, a unit or the platform, or the right of a run to act for
-// its owner; none where its subject is no such.
+// The tuple of a stored pair: an owner relation of a person, a unit or the platform, the right of a run to act for
+// its owner, or of a supervisor to read another's memory; none where its subject is no such.
 fn tuple_of(object: &str, subject: &str) -> Option<Tuple> {
   let (subject, relation) = match subject.split_once(':')? {
     ("user", id) => (Subject::User(id.parse().ok()?), Relation::Owner),
     ("unit", id) => (Subject::Unit(id.parse().ok()?), Relation::Owner),
     ("system", "root") => (Subject::System, Relation::Owner),
     ("agency/run", id) => (Subject::Run(id.parse().ok()?), Relation::ActFor),
+    ("agency/supervisor", name) => (Subject::Supervisor(name.to_owned()), Relation::Viewer),
     _ => return None,
   };
 

@@ -23,8 +23,8 @@ const ASK_SECONDS: u64 = 10;
 pub const PLATFORM: &str = "platform:root";
 
 /// Who stands in a relation: a person's account, an organisation unit, the platform's own subject, one of agency's
-/// runs, by its id in the ledger, or an outside sender named as a service.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// runs, by its id in the ledger, a supervisor, or an outside sender named as a service.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Subject {
   User(i64),
   Unit(i64),
@@ -32,6 +32,8 @@ pub enum Subject {
   System,
   /// A run, `agency/run:<id>`, the subject of the right to act for its owner.
   Run(i64),
+  /// A supervisor, `agency/supervisor:<name>`, the subject of the right to read another's memory.
+  Supervisor(String),
   /// `service:<name>`, a sender from outside judged by a relation the unit declares for it.
   Service(&'static str),
 }
@@ -43,6 +45,7 @@ impl fmt::Display for Subject {
       Self::Unit(unit) => write!(formatter, "unit:{unit}"),
       Self::System => formatter.write_str("system:root"),
       Self::Run(run) => write!(formatter, "agency/run:{run}"),
+      Self::Supervisor(name) => write!(formatter, "agency/supervisor:{name}"),
       Self::Service(name) => write!(formatter, "service:{name}"),
     }
   }
@@ -86,6 +89,8 @@ pub enum Kind {
   Repository,
   Node,
   Provider,
+  /// A supervisor's memory as another supervisor reads it, `agency/memory:<name>`.
+  Memory,
   /// A person as the object of `act_for`, `agency/user:<id>`.
   User,
 }
@@ -102,6 +107,7 @@ impl Kind {
       Self::Repository => "repository",
       Self::Node => "node",
       Self::Provider => "provider",
+      Self::Memory => "memory",
       Self::User => "user",
     }
   }

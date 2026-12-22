@@ -108,6 +108,19 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   The receiver matches a room's members against them (its `docs/wake.md`, 「Who reaches the session」), and a chat
   service sends a supervisor's words through the account the secret signs in.
 
+## Sharing memories
+
+- **A pair is two supervisors that read each other's memories,** kept in `supervisor_memory_shares` until either
+  side takes it off or a supervisor of it is removed. It is not passed on: two partners of one supervisor do not
+  read each other.
+- **Making a pair** takes `editor` on both supervisors, and each owner `viewer` on the other's supervisor, so that
+  no memory reaches another person.
+- **A partner is read** while the reader's brain switch is on, the reader holds `viewer` on the partner's memory
+  (`docs/account-isolation.md`, 「Relations」) and its owner `viewer` on the partner; where the account service
+  does not answer, none is.
+- **Taking a pair off** starts both supervisors' sessions afresh through their handover, since they hold what they
+  read (`docs/session-resets.md`, 「What a reset is」).
+
 ## Its settings
 
 - **Every supervisor holds settings beside its row,** a row of the `supervisor_settings` table keyed by its

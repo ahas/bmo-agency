@@ -5057,6 +5057,31 @@ pub struct SupervisorSleep {
   pub tried_at: Option<i64>,
 }
 
+/// The supervisors a supervisor shares its memories with (docs/supervisors.md, 「Sharing memories」): the partners
+/// chosen, and those it can read now.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SupervisorMemoryShares {
+  pub with: Vec<String>,
+  pub reads: Vec<SupervisorMemoryRead>,
+}
+
+/// A partner whose memory is read now, with the account its brain is filed under.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SupervisorMemoryRead {
+  pub name: String,
+  pub label: Option<String>,
+  pub owner_account: i64,
+}
+
+/// The body that sets whom a supervisor shares its memories with: the whole list, and who saves it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SupervisorMemorySharesChange {
+  pub with: Vec<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub by: Option<String>,
+}
+
 /// The line a person typed into a supervisor's program that the program is on now, or none.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

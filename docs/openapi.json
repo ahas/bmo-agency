@@ -10483,6 +10483,110 @@
         }
       }
     },
+    "/supervisors/{supervisorName}/memory-shares": {
+      "get": {
+        "operationId": "getSupervisorMemoryShares",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "The supervisors a supervisor shares its memories with.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupervisorMemoryShares"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "setSupervisorMemoryShares",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Set whom a supervisor shares its memories with.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupervisorMemoryShares"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupervisorMemorySharesChange"
+              }
+            }
+          }
+        }
+      }
+    },
     "/supervisors/{supervisorName}/typed-line": {
       "get": {
         "operationId": "getSupervisorTypedLine",
@@ -28642,6 +28746,73 @@
           "triedAt"
         ],
         "description": "A supervisor's sleep setting (docs/sleep.md, 「Its setting」): whether it sleeps and its own hour, none for the\npolicy's, beside the policy's hour, the day it last slept for and the moment it last tried."
+      },
+      "SupervisorMemoryShares": {
+        "type": "object",
+        "properties": {
+          "with": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupervisorMemoryRead"
+            }
+          }
+        },
+        "required": [
+          "with",
+          "reads"
+        ],
+        "description": "The supervisors a supervisor shares its memories with (docs/supervisors.md, 「Sharing memories」): the partners\nchosen, and those it can read now."
+      },
+      "SupervisorMemoryRead": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ownerAccount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "ownerAccount"
+        ],
+        "description": "A partner whose memory is read now, with the account its brain is filed under."
+      },
+      "SupervisorMemorySharesChange": {
+        "type": "object",
+        "properties": {
+          "with": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "with"
+        ],
+        "description": "The body that sets whom a supervisor shares its memories with: the whole list, and who saves it."
       },
       "SupervisorTypedLine": {
         "type": "object",
