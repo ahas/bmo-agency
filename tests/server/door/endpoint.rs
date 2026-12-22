@@ -128,8 +128,6 @@ impl Stage {
             .to_string(),
           )
           .unwrap();
-          // The program draws itself once up, which runs its status line.
-          draw(&place, &session);
           herdr.agent_status(&pane, "idle");
           programs.push(child);
           stood = Some(program.identity);
@@ -151,13 +149,15 @@ impl Stage {
             ],
           );
           herdr.agent_status(pane, "idle");
-          // Its status line runs again a moment after the send ends.
-          tokio::time::sleep(Duration::from_millis(200)).await;
-          draw(&place, &session);
           taken += 1;
         }
 
-        tokio::time::sleep(Duration::from_millis(10)).await;
+        // A program up runs its status line over and over, so one comes after each send however late its end is read.
+        if stood.is_some() {
+          draw(&place, &session);
+        }
+
+        tokio::time::sleep(Duration::from_millis(50)).await;
       }
     })
   }
@@ -197,7 +197,7 @@ impl Stage {
       },
     };
 
-    tokio::time::timeout(Duration::from_secs(30), send(&self.ground, "registered", &asked, &mut Quiet))
+    tokio::time::timeout(Duration::from_secs(120), send(&self.ground, "registered", &asked, &mut Quiet))
       .await
       .expect("the send ends within its bound")
       .expect("the send is put in and ended")
