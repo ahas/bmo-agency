@@ -16,6 +16,7 @@ dependencies = [
  "base64 0.22.1",
  "bmo-agency-client",
  "bmo-app-transport",
+ "bmo-brain-client",
  "bmo-chain",
  "bmo-gate-client",
  "bmo-secret-shapes",
