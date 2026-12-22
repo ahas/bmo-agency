@@ -401,11 +401,17 @@ fn hooks_round(
   (lines, session, transcript)
 }
 
+// A file's inode, length and time of writing; none where there is no file.
+type FileStamp = Option<(u64, u64, Option<SystemTime>)>;
+
+// What a round's lines were judged at: the reader's revision and how the program's notices come back.
+type RoundAt = ((u64, u64, usize), Notices);
+
 // A place's hook calls since a moment, read again only where their file is not as it was read.
 #[derive(Default)]
 struct HookCalls {
-  // The file's inode, length and time of writing, taken before the read, and the moment read from.
-  read: Option<(Option<(u64, u64, Option<SystemTime>)>, i64)>,
+  // The file as it stood before the read, and the moment read from.
+  read: Option<(FileStamp, i64)>,
   calls: Arc<Vec<HookRecord>>,
 }
 
@@ -883,7 +889,7 @@ struct Following {
   hooked: bool,
   calls: HookCalls,
   // What the round's lines said when last read, and what they were read at.
-  round: Option<(((u64, u64, usize), Notices), RoundRead)>,
+  round: Option<(RoundAt, RoundRead)>,
   // A dsh pane's record, and how many of the send's progress and answer lines are filed.
   place: Option<PathBuf>,
   place_fed: usize,
