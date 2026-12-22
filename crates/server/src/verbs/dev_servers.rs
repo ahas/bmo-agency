@@ -22,6 +22,7 @@ use serde_json::json;
 use tokio::io::AsyncReadExt;
 
 use super::{Answer, VerbError};
+use crate::now_ms;
 use crate::places::{AgentRow, Ground, dev, process_table};
 use crate::queue::{holds, settings};
 
@@ -471,10 +472,6 @@ fn stamp() -> String {
     || now.format(shown).to_string(),
     |offset| now.with_timezone(&offset).format(shown).to_string(),
   )
-}
-
-fn now_ms() -> i64 {
-  chrono::Utc::now().timestamp_millis()
 }
 
 // The pane's screen and the workbench's log, written together.

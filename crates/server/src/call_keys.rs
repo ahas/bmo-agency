@@ -29,16 +29,8 @@ fn written(at: &Path, key: &str) -> Result<(), Fault> {
   std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o700))
     .map_err(|why| Fault::new(format!("{}: {why}", folder.display())))?;
 
-  let fresh = folder.join(format!(".{}.{}", account_file(at), std::process::id()));
-
-  agent_host::disk::private_file(&fresh)
-    .and_then(|mut file| std::io::Write::write_all(&mut file, format!("{key}\n").as_bytes()))
-    .and_then(|()| std::fs::rename(&fresh, at))
+  agent_host::disk::publish_bytes(at, format!("{key}\n").as_bytes())
     .map_err(|why| Fault::new(format!("{}: {why}", at.display())))
-}
-
-fn account_file(at: &Path) -> String {
-  at.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 // The key the file holds where it holds one the store's live digest names.

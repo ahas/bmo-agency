@@ -4,7 +4,7 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tool_call::{Answer, Asked, Control, Handed, Session};
+use tool_call::{Answer, Control, Handed, Session};
 
 /// The entry the manifest declares.
 pub const NAMESPACE: &str = "bmo";
@@ -30,20 +30,7 @@ pub struct PutInput {
   pub version: Option<String>,
 }
 
-/// One call against the server the record's data root describes.
-pub async fn put(session: &Session, input: PutInput) -> Answer {
-  let control = match session
-    .data_root()
-    .and_then(|root| Control::read(&root, |name| std::env::var(name).ok()))
-  {
-    Ok(control) => control,
-    Err(why) => return Answer::failure(why),
-  };
-
-  put_with(&control, session, input).await
-}
-
-/// The same call against the server the caller names, for a test of the refusals and the round trip.
+/// One call against the server `control` names.
 pub async fn put_with(control: &Control, session: &Session, input: PutInput) -> Answer {
   let Some(account) = session.owner_account.as_deref().map(str::trim).filter(|account| !account.is_empty())
   else {
@@ -60,20 +47,11 @@ pub async fn put_with(control: &Control, session: &Session, input: PutInput) -> 
     "remove" => reqwest::Client::new().delete(base),
     other => return Answer::failure(format!("{other} is no action: one of {}", ACTIONS.join(", "))),
   };
-  let answered = match control.send(request).await {
-    Ok(answered) => answered,
-    Err(why) => {
-      return Answer::failure(format!("agency could not be asked to {action} the app {name}: {why}"));
-    }
+  let done = done_word(action);
+  let body = match control.asked(request, &format!("the app {name}"), action, done).await {
+    Ok(body) => body,
+    Err(refused) => return refused,
   };
-  let status = answered.status();
-  let body: Value = answered.json().await.unwrap_or(Value::Null);
-
-  if !status.is_success() {
-    let why = body.get("error").and_then(Value::as_str).unwrap_or("no reason given");
-
-    return Answer::failure(format!("the app {name} was not {}: {why}", done_word(action)));
-  }
 
   Answer::text(said(action, name, &body))
 }
@@ -128,20 +106,14 @@ pub async fn call(session: &Session, arguments: Value) -> Result<Answer, String>
   let input: PutInput =
     serde_json::from_value(arguments).map_err(|why| format!("invalid arguments: {NAME}: {why}"))?;
 
-  Ok(put(session, input).await)
+  let control = match Control::of(session) {
+    Ok(control) => control,
+    Err(why) => return Ok(Answer::failure(why)),
+  };
+
+  Ok(put_with(&control, session, input).await)
 }
 
 pub async fn answer(handed: Handed) -> Result<Value, String> {
-  let answered = match handed.asked {
-    Asked::Call {
-      entry: asked,
-      arguments,
-    } if asked == entry() => call(&handed.session, arguments).await.unwrap_or_else(Answer::failure),
-    Asked::Call { entry: asked, .. } => Answer::failure(format!("this executable holds no entry {asked}")),
-    Asked::ResourcesList => return Ok(json!({ "resources": [] })),
-    Asked::ResourcesRead { .. } => return Ok(json!({ "error": "this executable serves no resources" })),
-    Asked::Other => return Err("this executable answers calls alone".to_owned()),
-  };
-
-  serde_json::to_value(answered).map_err(|why| format!("the answer could not be written: {why}"))
+  tool_call::answer_entry(handed, &entry(), call).await
 }

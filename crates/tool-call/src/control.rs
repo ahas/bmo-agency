@@ -8,6 +8,10 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use credential::Credential;
+use serde_json::Value;
+
+use crate::answer::Answer;
+use crate::session::Session;
 
 const DEFAULT_PORT: u16 = 3220;
 const PORT: &str = "AGENCY_CONTROL_PORT";
@@ -89,6 +93,11 @@ impl Control {
     })
   }
 
+  /// The server `session`'s data root describes, this process's variables standing first.
+  pub fn of(session: &Session) -> Result<Self, String> {
+    Self::read(&session.data_root()?, |name| std::env::var(name).ok())
+  }
+
   /// The credential a call is made under.
   pub fn credential(&self) -> Credential {
     Credential::new(SERVER, self.token.clone()).or_old(self.old_token.clone())
@@ -98,6 +107,31 @@ impl Control {
   /// 401 or 403.
   pub async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, reqwest::Error> {
     credential::send(Some(&self.credential()), request).await
+  }
+
+  /// `request` sent for `action` on `what` and answered with the route's body; where it could not be asked, or
+  /// the route refused it, the failed call saying so, `done` the word for what was not done.
+  pub async fn asked(
+    &self,
+    request: reqwest::RequestBuilder,
+    what: &str,
+    action: &str,
+    done: &str,
+  ) -> Result<Value, Answer> {
+    let answered = self
+      .send(request)
+      .await
+      .map_err(|why| Answer::failure(format!("agency could not be asked to {action} {what}: {why}")))?;
+    let status = answered.status();
+    let body: Value = answered.json().await.unwrap_or(Value::Null);
+
+    if !status.is_success() {
+      let why = body.get("error").and_then(Value::as_str).unwrap_or("no reason given");
+
+      return Err(Answer::failure(format!("{what} was not {done}: {why}")));
+    }
+
+    Ok(body)
   }
 
   /// The base address the control routes stand at.

@@ -127,7 +127,8 @@ pub fn windows_of_rollout(limits: &Value) -> Vec<Window> {
     .collect()
 }
 
-fn newest_first(path: &Path) -> Vec<String> {
+/// The names in a folder, the greatest first: the order dated folders and rollout files are read newest first in.
+pub fn newest_first(path: &Path) -> Vec<String> {
   let mut names: Vec<String> = std::fs::read_dir(path)
     .map(|entries| {
       entries

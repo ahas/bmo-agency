@@ -4,6 +4,7 @@
 //! until the task it started has completed or been aborted. A thread the program opened for itself is
 //! its thread from then on: the program standing is relabelled as the one on it.
 
+use cache_siren::codex::newest_first;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
@@ -100,21 +101,6 @@ pub fn rollout_of(root: &Path, thread: &str) -> Option<PathBuf> {
     [one] => Some(one.clone()),
     _ => None,
   }
-}
-
-fn newest_first(path: &Path) -> Vec<String> {
-  let mut names: Vec<String> = std::fs::read_dir(path)
-    .map(|entries| {
-      entries
-        .flatten()
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .collect()
-    })
-    .unwrap_or_default();
-
-  names.sort();
-  names.reverse();
-  names
 }
 
 /// Every rollout written in the newest few days, which is where the rollout of a thread opened now is.

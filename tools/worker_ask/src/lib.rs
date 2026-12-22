@@ -10,7 +10,7 @@ use credential::Credential;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tool_call::account_service::identity_key;
-use tool_call::{Answer, Asked, Control, Handed, Run, Session};
+use tool_call::{Answer, Control, Handed, Run, Session};
 
 pub mod ground;
 
@@ -513,18 +513,7 @@ pub async fn call(session: &Session, arguments: Value) -> Result<Answer, String>
 }
 
 pub async fn answer(handed: Handed) -> Result<Value, String> {
-  let answered = match handed.asked {
-    Asked::Call {
-      entry: asked,
-      arguments,
-    } if asked == entry() => call(&handed.session, arguments).await.unwrap_or_else(Answer::failure),
-    Asked::Call { entry: asked, .. } => Answer::failure(format!("this executable holds no entry {asked}")),
-    Asked::ResourcesList => return Ok(json!({ "resources": [] })),
-    Asked::ResourcesRead { .. } => return Ok(json!({ "error": "this executable serves no resources" })),
-    Asked::Other => return Err("this executable answers calls alone".to_owned()),
-  };
-
-  serde_json::to_value(answered).map_err(|why| format!("the answer could not be written: {why}"))
+  tool_call::answer_entry(handed, &entry(), call).await
 }
 
 fn now_ms() -> i64 {

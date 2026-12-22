@@ -4,15 +4,14 @@
 //! row's owner written where it is missing, and one agency wrote for a row gone or moved removed.
 
 use std::collections::BTreeSet;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::http::StatusCode;
 use sea_orm::ConnectionTrait;
 use store::statements::{all, run};
 pub use tool_call::relations::{Kind, PLATFORM, Relation, Relations, Subject, Tuple, Unanswered};
 
-use crate::Refusal;
 use crate::places::Ground;
+use crate::{Refusal, now_ms};
 
 /// The account service's relations, as the ground names the service.
 pub fn of(ground: &Ground) -> Relations {
@@ -229,7 +228,7 @@ async fn settle(
           db,
           r#"INSERT INTO "relation_writes" ("object", "subject", "written_at") VALUES ($1, $2, $3)
              ON CONFLICT DO NOTHING"#,
-          vec![object.clone().into(), subject.clone().into(), now().into()],
+          vec![object.clone().into(), subject.clone().into(), now_ms().into()],
         )
         .await
         .map_err(|fault| fault.to_string())?;
@@ -300,10 +299,6 @@ fn tuple_of(object: &str, subject: &str) -> Option<Tuple> {
   };
 
   Some(Tuple::new(subject, relation, object))
-}
-
-fn now() -> i64 {
-  SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as i64)
 }
 
 /// Whether a person may change or work on an object: `editor` on it, as the account service's relations answer, the

@@ -4,12 +4,12 @@
 //! `/role-agents` or `/providers` route of agency's server, asked at home under agency's key with its control token
 //! behind it.
 
-use reqwest::{Method, RequestBuilder, Url};
+use reqwest::Method;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
-use tool_call::{Answer, Asked, Control, Handed, Session};
+use tool_call::{Agency, Answer, Control, Handed, Refusal, Session};
 
 /// The namespace the entries are shown under.
 pub const NAMESPACE: &str = "agency";
@@ -229,10 +229,7 @@ pub fn full_name(name: &str) -> String {
 
 /// One call against agency's server as the record's data root describes it.
 pub async fn call(session: &Session, entry: &str, arguments: Value) -> Answer {
-  let control = match session
-    .data_root()
-    .and_then(|root| Control::read(&root, |name| std::env::var(name).ok()))
-  {
+  let control = match Control::of(session) {
     Ok(control) => control,
     Err(why) => return Answer::failure(why),
   };
@@ -261,11 +258,11 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
   };
   let answered = match name {
     "role_agent_list" => match read::<ListAgents>(arguments) {
-      Ok(list) => agency.list(list.role.as_deref()).await,
+      Ok(list) => Roles(&agency).list(list.role.as_deref()).await,
       Err(refused) => return refused,
     },
     "role_agent_show" => match read::<NamedAgent>(arguments) {
-      Ok(show) => agency.show(&show.name).await,
+      Ok(show) => Roles(&agency).show(&show.name).await,
       Err(refused) => return refused,
     },
     "role_agent_add" => match read::<AddAgent>(arguments) {
@@ -334,7 +331,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
 
   match answered {
     Ok(answer) => Answer::text(answer.to_string()),
-    Err(refusal) => Answer::failure(refusal.rendered(name)),
+    Err(refusal) => Answer::failure(refusal.rendered(|status, code| next(name, status, code))),
   }
 }
 
@@ -360,114 +357,23 @@ fn read<T: DeserializeOwned>(arguments: Value) -> Result<T, Answer> {
     .map_err(|why| Answer::failure(format!("the arguments are not the shape this tool takes: {why}")))
 }
 
-// Agency's server at the control port, asked with its token; the typed client holds none of the `/role-agents` and
-// `/providers` routes but the fallbacks', so each is asked here through the same HTTP stack.
-struct Agency {
-  http: reqwest::Client,
-  base: Url,
-  control: Control,
-}
+// The routes of the role agents, each asked of agency's server; the typed client holds none of the
+// `/role-agents` and `/providers` routes but the fallbacks', so each is asked through the same HTTP stack.
+struct Roles<'a>(&'a Agency);
 
-impl Agency {
-  fn new(control: &Control) -> Result<Self, String> {
-    let base =
-      Url::parse(&control.base()).map_err(|why| format!("{} is no address: {why}", control.base()))?;
-
-    Ok(Self {
-      http: reqwest::Client::new(),
-      base,
-      control: control.clone(),
-    })
-  }
-
-  fn request(&self, method: Method, segments: &[&str]) -> RequestBuilder {
-    let mut url = self.base.clone();
-
-    if let Ok(mut path) = url.path_segments_mut() {
-      path.clear().extend(segments);
-    }
-
-    self.http.request(method, url)
-  }
-
+impl Roles<'_> {
   async fn list(&self, role: Option<&str>) -> Result<Value, Refusal> {
-    let mut request = self.request(Method::GET, &["role-agents"]);
+    let mut request = self.0.request(Method::GET, &["role-agents"]);
 
     if let Some(role) = role {
       request = request.query(&[("role", role)]);
     }
 
-    self.answered(request).await
+    self.0.answered(request).await
   }
 
   async fn show(&self, name: &str) -> Result<Value, Refusal> {
-    self.answered(self.request(Method::GET, &["role-agents", name])).await
-  }
-
-  // The route's answer, its JSON, or `null` where it answered no body; a refusal with agency's status, code and
-  // sentence otherwise.
-  async fn answered(&self, request: RequestBuilder) -> Result<Value, Refusal> {
-    let answer = self.control.send(request).await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
-    let status = answer.status();
-    let bytes = answer.bytes().await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
-    let body: Option<Value> = serde_json::from_slice(&bytes).ok();
-
-    if status.is_success() {
-      return Ok(body.unwrap_or(Value::Null));
-    }
-
-    let said = |field: &str| body.as_ref().and_then(|body| body[field].as_str()).map(str::to_owned);
-
-    Err(Refusal::Answered {
-      status: status.as_u16(),
-      code: said("code"),
-      field: said("field"),
-      error: said("error").unwrap_or_else(|| format!("agency answered {status}")),
-    })
-  }
-}
-
-// What a call came to short of the route's answer.
-enum Refusal {
-  Answered {
-    status: u16,
-    code: Option<String>,
-    field: Option<String>,
-    error: String,
-  },
-  Unreachable(String),
-}
-
-impl Refusal {
-  // The refusal as the job tools word one, the route's status, code, sentence and the field it names where it
-  // names one, with the step past it.
-  fn rendered(&self, entry: &str) -> String {
-    match self {
-      Self::Answered {
-        status,
-        code,
-        field,
-        error,
-      } => {
-        let mut rendered = json!({
-          "status": status,
-          "code": code,
-          "error": error,
-          "next": next(entry, *status, code.as_deref()),
-        });
-
-        if let Some(field) = field {
-          rendered["field"] = json!(field);
-        }
-
-        rendered.to_string()
-      }
-      Self::Unreachable(why) => json!({
-        "error": format!("agency's server did not answer: {why}"),
-        "next": "Call again once agency's server answers, or tell the owner.",
-      })
-      .to_string(),
-    }
+    self.0.answered(self.0.request(Method::GET, &["role-agents", name])).await
   }
 }
 
@@ -519,12 +425,5 @@ fn provider_next(status: u16, code: Option<&str>) -> &'static str {
 }
 
 pub async fn answer(handed: Handed) -> Result<Value, String> {
-  let answered = match handed.asked {
-    Asked::Call { entry, arguments } => call(&handed.session, &entry, arguments).await,
-    Asked::ResourcesList => return Ok(json!({ "resources": [] })),
-    Asked::ResourcesRead { .. } => return Ok(json!({ "error": "this executable serves no resources" })),
-    Asked::Other => return Err("this executable answers calls alone".to_owned()),
-  };
-
-  serde_json::to_value(answered).map_err(|why| format!("the answer could not be written: {why}"))
+  tool_call::answer_calls(handed, call).await
 }

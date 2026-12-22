@@ -179,6 +179,11 @@ impl Event for RoadWalked {
 }
 
 impl RoadWalked {
+  /// The road a send that came to no answer walked from `started`.
+  pub fn unanswered(chat_id: i64, run: &str, provider: &str, model: &str, started: Instant) -> Self {
+    Self::of(chat_id, run, provider, model, false, started, &[], None)
+  }
+
   /// The road a send walked from `started`, its tokens added over what each model reported.
   #[allow(clippy::too_many_arguments)]
   pub fn of(
@@ -2723,31 +2728,11 @@ impl HerdrSessions {
       Ok(_) | Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
       Err(NoAnswer::Failed(_)) if self.stopped_by_name(run).await => return Ok(Came::Stopped),
       Err(no) => {
-        let (reason, engine) = failure_of(no);
         let _ = sessions::mark_spent(&db, agent, chat_id, Spent::default()).await;
 
-        ground.events.publish(RoadWalked::of(
-          chat_id,
-          run,
-          provider.name(),
-          &model,
-          false,
-          started,
-          &[],
-          None,
-        ));
-        log
-          .write(
-            &db,
-            Line {
-              kind: "end",
-              text: reason.clone(),
-              state: Some("failed"),
-              ..Line::default()
-            },
-          )
-          .await;
-        return Ok(Came::Failed(reason, engine));
+        let road = RoadWalked::unanswered(chat_id, run, provider.name(), &model, started);
+
+        return Ok(self.send_failed(&mut log, road, no).await);
       }
     };
 
@@ -2920,6 +2905,27 @@ impl HerdrSessions {
     }
 
     turned
+  }
+
+  // A send that came to no answer: its road told walked without one and its run's log closed with why.
+  async fn send_failed(&self, log: &mut RunLog, road: RoadWalked, no: NoAnswer) -> Came {
+    let ground = self.ground();
+    let (reason, engine) = failure_of(no);
+
+    ground.events.publish(road);
+    log
+      .write(
+        &ground.db,
+        Line {
+          kind: "end",
+          text: reason.clone(),
+          state: Some("failed"),
+          ..Line::default()
+        },
+      )
+      .await;
+
+    Came::Failed(reason, engine)
   }
 
   // One send of an agent across rooms, carried by its resident program on the chat line around the room
@@ -3173,34 +3179,13 @@ impl HerdrSessions {
       Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
       Err(NoAnswer::Failed(_)) if self.stopped_by_name(run).await => return Ok(Came::Stopped),
       Err(no) => {
-        let (reason, engine) = failure_of(no);
         let road = crate::supervisors::named(&db, agent).await.ok().flatten().and_then(|held| held.road());
         let (provider, model) = road
           .map_or_else(|| (CHAT_PROVIDER.to_owned(), String::new()), |road| (road.provider, road.model));
 
-        ground.events.publish(RoadWalked::of(
-          room.chat_id,
-          run,
-          &provider,
-          &model,
-          false,
-          started,
-          &[],
-          None,
-        ));
-        log
-          .write(
-            &db,
-            Line {
-              kind: "end",
-              text: reason.clone(),
-              state: Some("failed"),
-              ..Line::default()
-            },
-          )
-          .await;
+        let road = RoadWalked::unanswered(room.chat_id, run, &provider, &model, started);
 
-        return Ok(Came::Failed(reason, engine));
+        return Ok(self.send_failed(&mut log, road, no).await);
       }
     };
 
@@ -3298,31 +3283,10 @@ impl HerdrSessions {
       Ok(reply) => reply,
       Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
       Err(no) => {
-        let (reason, engine) = failure_of(no);
+        let road =
+          RoadWalked::unanswered(room.chat_id, run, &conversation.provider, &conversation.model, started);
 
-        ground.events.publish(RoadWalked::of(
-          room.chat_id,
-          run,
-          &conversation.provider,
-          &conversation.model,
-          false,
-          started,
-          &[],
-          None,
-        ));
-        log
-          .write(
-            &ground.db,
-            Line {
-              kind: "end",
-              text: reason.clone(),
-              state: Some("failed"),
-              ..Line::default()
-            },
-          )
-          .await;
-
-        return Ok(Came::Failed(reason, engine));
+        return Ok(self.send_failed(&mut log, road, no).await);
       }
     };
 
@@ -3444,31 +3408,9 @@ impl HerdrSessions {
       Ok(reply) => reply,
       Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
       Err(no) => {
-        let (reason, engine) = failure_of(no);
+        let road = RoadWalked::unanswered(chat_id, run, provider, &prepared.model, started);
 
-        ground.events.publish(RoadWalked::of(
-          chat_id,
-          run,
-          provider,
-          &prepared.model,
-          false,
-          started,
-          &[],
-          None,
-        ));
-        log
-          .write(
-            &ground.db,
-            Line {
-              kind: "end",
-              text: reason.clone(),
-              state: Some("failed"),
-              ..Line::default()
-            },
-          )
-          .await;
-
-        return Ok(Came::Failed(reason, engine));
+        return Ok(self.send_failed(&mut log, road, no).await);
       }
     };
 

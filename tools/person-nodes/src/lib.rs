@@ -3,12 +3,12 @@
 //! 「Working an account's records」). Each call asks the `/person-nodes` routes of agency's server, at home under
 //! agency's key with its control token behind it.
 
-use reqwest::{Method, RequestBuilder, Url};
+use reqwest::Method;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tool_call::{Answer, Asked, Control, Handed, Session};
+use tool_call::{Agency, Answer, Control, Handed, Refusal, Session};
 
 /// The namespace the entries are shown under.
 pub const NAMESPACE: &str = "agency";
@@ -126,10 +126,7 @@ pub fn full_name(name: &str) -> String {
 
 /// One call against agency's server as the record's data root describes it.
 pub async fn call(session: &Session, entry: &str, arguments: Value) -> Answer {
-  let control = match session
-    .data_root()
-    .and_then(|root| Control::read(&root, |name| std::env::var(name).ok()))
-  {
+  let control = match Control::of(session) {
     Ok(control) => control,
     Err(why) => return Answer::failure(why),
   };
@@ -149,19 +146,20 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
     Ok(agency) => agency,
     Err(why) => return Answer::failure(format!("agency's server cannot be named: {why}")),
   };
+  let records = Records(&agency);
   let Some(name) = entry.strip_prefix(&format!("{NAMESPACE}/")) else {
     return Answer::failure(format!("this executable holds no entry {entry}"));
   };
   let answered = match name {
     "person_node_list" => match read::<ListRecords>(arguments) {
       Ok(ListRecords { account }) => match account.as_deref().map(account_only).transpose() {
-        Ok(account) => agency.list(account.as_deref()).await,
+        Ok(account) => records.list(account.as_deref()).await,
         Err(refused) => return refused,
       },
       Err(refused) => return refused,
     },
     "person_node_show" => match read::<NamedRecord>(arguments).and_then(|named| named.checked()) {
-      Ok(show) => agency.record(&show.account, &show.node).await,
+      Ok(show) => records.record(&show.account, &show.node).await,
       Err(refused) => return refused,
     },
     "person_node_add" => match read::<AddRecord>(arguments) {
@@ -178,7 +176,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
             default: add.default.unwrap_or(false),
           };
 
-          agency.add(&named, marks).await
+          records.add(&named, marks).await
         }
         Err(refused) => return refused,
       },
@@ -194,7 +192,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
       })
       .checked()
       {
-        Ok(named) => agency.set(&named, set.own, set.co_owned, set.default).await,
+        Ok(named) => records.set(&named, set.own, set.co_owned, set.default).await,
         Err(refused) => return refused,
       },
       Err(refused) => return refused,
@@ -217,7 +215,9 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
 
   match answered {
     Ok(answer) => Answer::text(answer.to_string()),
-    Err(refusal) => Answer::failure(refusal.rendered(name)),
+    Err(refusal) => {
+      Answer::failure(refusal.without_field().rendered(|status, code| next(name, status, code)))
+    }
   }
 }
 
@@ -271,38 +271,13 @@ struct Marks {
   default: bool,
 }
 
-// Agency's server at the control port, asked with its token through the same HTTP stack every tool here uses.
-struct Agency {
-  http: reqwest::Client,
-  base: Url,
-  control: Control,
-}
+// The routes of the records, each asked of agency's server.
+struct Records<'a>(&'a Agency);
 
-impl Agency {
-  fn new(control: &Control) -> Result<Self, String> {
-    let base =
-      Url::parse(&control.base()).map_err(|why| format!("{} is no address: {why}", control.base()))?;
-
-    Ok(Self {
-      http: reqwest::Client::new(),
-      base,
-      control: control.clone(),
-    })
-  }
-
-  fn request(&self, method: Method, segments: &[&str]) -> RequestBuilder {
-    let mut url = self.base.clone();
-
-    if let Ok(mut path) = url.path_segments_mut() {
-      path.clear().extend(segments);
-    }
-
-    self.http.request(method, url)
-  }
-
+impl Records<'_> {
   // `GET /person-nodes` holds every account's records and takes no account, so the one named is kept from it.
   async fn list(&self, account: Option<&str>) -> Result<Value, Refusal> {
-    let listed = self.answered(self.request(Method::GET, &["person-nodes"])).await?;
+    let listed = self.0.answered(self.0.request(Method::GET, &["person-nodes"])).await?;
     let items: Vec<Value> = listed["items"]
       .as_array()
       .into_iter()
@@ -337,6 +312,7 @@ impl Agency {
       return Err(Refusal::Answered {
         status: 409,
         code: Some("record-stands".to_owned()),
+        field: None,
         error: format!("Account {} already stands on {}.", named.account, named.node),
       });
     }
@@ -372,29 +348,9 @@ impl Agency {
     });
 
     self
-      .answered(self.request(Method::PUT, &["person-nodes", &named.account]).json(&body))
+      .0
+      .answered(self.0.request(Method::PUT, &["person-nodes", &named.account]).json(&body))
       .await
-  }
-
-  // The route's answer, its JSON, or `null` where it answered no body; a refusal with agency's status, code and
-  // sentence otherwise.
-  async fn answered(&self, request: RequestBuilder) -> Result<Value, Refusal> {
-    let answer = self.control.send(request).await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
-    let status = answer.status();
-    let bytes = answer.bytes().await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
-    let body: Option<Value> = serde_json::from_slice(&bytes).ok();
-
-    if status.is_success() {
-      return Ok(body.unwrap_or(Value::Null));
-    }
-
-    let said = |field: &str| body.as_ref().and_then(|body| body[field].as_str()).map(str::to_owned);
-
-    Err(Refusal::Answered {
-      status: status.as_u16(),
-      code: said("code"),
-      error: said("error").unwrap_or_else(|| format!("agency answered {status}")),
-    })
   }
 }
 
@@ -402,41 +358,8 @@ fn not_found(account: &str, node: &str) -> Refusal {
   Refusal::Answered {
     status: 404,
     code: Some("not-found".to_owned()),
+    field: None,
     error: format!("Account {account} has no record on {node}."),
-  }
-}
-
-// What a call came to short of the route's answer.
-enum Refusal {
-  Answered {
-    status: u16,
-    code: Option<String>,
-    error: String,
-  },
-  Unreachable(String),
-}
-
-impl Refusal {
-  // The refusal as the job tools word one, the route's status, code and sentence, with the step past it.
-  fn rendered(&self, entry: &str) -> String {
-    match self {
-      Self::Answered {
-        status,
-        code,
-        error,
-      } => json!({
-        "status": status,
-        "code": code,
-        "error": error,
-        "next": next(entry, *status, code.as_deref()),
-      })
-      .to_string(),
-      Self::Unreachable(why) => json!({
-        "error": format!("agency's server did not answer: {why}"),
-        "next": "Call again once agency's server answers, or tell the owner.",
-      })
-      .to_string(),
-    }
   }
 }
 
@@ -468,12 +391,5 @@ fn next(entry: &str, status: u16, code: Option<&str>) -> &'static str {
 }
 
 pub async fn answer(handed: Handed) -> Result<Value, String> {
-  let answered = match handed.asked {
-    Asked::Call { entry, arguments } => call(&handed.session, &entry, arguments).await,
-    Asked::ResourcesList => return Ok(json!({ "resources": [] })),
-    Asked::ResourcesRead { .. } => return Ok(json!({ "error": "this executable serves no resources" })),
-    Asked::Other => return Err("this executable answers calls alone".to_owned()),
-  };
-
-  serde_json::to_value(answered).map_err(|why| format!("the answer could not be written: {why}"))
+  tool_call::answer_calls(handed, call).await
 }

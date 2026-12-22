@@ -6,8 +6,7 @@
 //! alone. Nothing of the token is printed, logged or kept anywhere else.
 
 use std::io::{IsTerminal, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use policy::fill_marks;
 use policy::verb_words::VERB_WORDS;
@@ -31,20 +30,10 @@ pub fn node_token_fault(token: &str) -> Option<String> {
 /// a reader never sees half of one, and the file's moment is what tells this token from the last.
 pub fn write_node_token(file: &Path, token: &str) -> std::io::Result<()> {
   if let Some(folder) = file.parent() {
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder)?;
+    agent_host::disk::private_dir(folder)?;
   }
 
-  let next = PathBuf::from(format!("{}.{}.next", file.display(), std::process::id()));
-  let mut written = std::fs::OpenOptions::new()
-    .write(true)
-    .create(true)
-    .truncate(true)
-    .mode(0o600)
-    .open(&next)?;
-
-  written.write_all(format!("{token}\n").as_bytes())?;
-  drop(written);
-  std::fs::rename(next, file)
+  agent_host::disk::publish_bytes(file, format!("{token}\n").as_bytes())
 }
 
 // The address the account's directory says it is signed in as, so the browser's sign-in is checked
