@@ -106,6 +106,40 @@ async fn a_finished_notice_is_told_once_to_the_room_its_work_was_launched_in() {
   assert!(std::fs::read_to_string(kept_file(&place)).unwrap().contains("a60"));
 }
 
+/// an MCP tool moved to the background is told once by its end, its notice naming no output file
+#[tokio::test]
+async fn an_mcp_tool_s_end_is_told_once_without_an_output_file() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+  let data = tempfile::tempdir().unwrap();
+  let notice = task_notice(
+    "<task-notification>\n<task-id>k1</task-id>\n<status>completed</status>\n<result>done</result>\n\
+     </task-notification>",
+  )
+  .unwrap();
+
+  place_with(
+    data.path(),
+    1_000,
+    &[
+      launched("k1", "MCP task", Some("-500"), 2_000),
+      BackgroundLine::Notice { at: 3_000, notice },
+    ],
+  );
+  let mut watch = Watch::default();
+
+  pass(scratch.db(), &vars, &Bus::default(), data.path(), &mut watch).await;
+  pass(scratch.db(), &vars, &Bus::default(), data.path(), &mut watch).await;
+
+  let told = peers.lock().unwrap().instructed();
+
+  assert_eq!(told.len(), 1, "told once: {told:?}");
+  assert_eq!(
+    order(&told[0]),
+    "background k1 completed: \"the work of k1\"; its result came with the program's own notice"
+  );
+}
+
 /// a task whose program was stood afresh after it was launched is told once as lost, one a stop ended is told as
 /// stopped, and a task with no room, or one still running under the program that launched it, is told nowhere
 #[tokio::test]

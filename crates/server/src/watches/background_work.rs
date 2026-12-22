@@ -248,7 +248,11 @@ fn tell(events: &Bus, kind: &'static str, work: &BackgroundWork) {
 fn kind_of(task: &Task) -> &'static str {
   let words = &BACKGROUND_WORK.words;
 
-  if task.launch.kind == "shell" { &words.shell } else { &words.subagent }
+  match task.launch.kind.as_str() {
+    "shell" => &words.shell,
+    "MCP task" => &words.mcp_task,
+    _ => &words.subagent,
+  }
 }
 
 /// The line the room's supervisor is handed for a task, as it came to be.
@@ -263,7 +267,7 @@ pub fn order(task: &Task, came: &Came, cuts: &[String]) -> String {
 
   match (came, &task.notice) {
     (Came::Ended, Some(notice)) => fill_marks(
-      &words.ended,
+      if notice.output.is_some() { &words.ended } else { &words.ended_unfiled },
       &[
         ("id", &task.launch.task),
         ("status", notice.status.as_deref().unwrap_or_default()),

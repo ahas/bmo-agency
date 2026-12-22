@@ -1,5 +1,5 @@
 # A supervisor's background work (docs/supervisors.md, 「A supervisor's long work」; docs/agent-control.md,
-# 「Background work on a line that carries it apart」): a shell command or a subagent its program put in its own
+# 「Background work on a line that carries it apart」): a shell command, a subagent or an MCP tool its program put in its own
 # background, followed after the send that launched it has ended. Read by agency's server, which watches every
 # supervisor's place, and by the door, which ends that work on a stop.
 
@@ -35,6 +35,9 @@ output_call_chars = 200
 # the output; telling the room what came of it is the page's rule.
 ended = "background {id} {status}: \"{description}\"; output {output}{cuts}"
 
+# The same for a task whose notice names no output file, an MCP tool's: what it handed back came with the notice.
+ended_unfiled = "background {id} {status}: \"{description}\"; its result came with the program's own notice{cuts}"
+
 # The same once the work was lost before it ended: `{id}`, `{kind}`, `{description}`, `{why}` and `{cuts}`.
 lost = "background lost: {kind} \"{description}\": {why}{cuts}"
 
@@ -45,6 +48,7 @@ stopped = "a stop ended it"
 # What each kind of background work is called in the words above.
 shell = "the shell command"
 subagent = "the subagent"
+mcp_task = "the MCP tool"
 
 # One line of `{cuts}` for each call the clock cut: `{call}` is the call's command, `{minutes}` how long it ran
 # and `{why}` one of the two reasons below.
