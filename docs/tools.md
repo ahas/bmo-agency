@@ -87,6 +87,9 @@ here.
   in its `run.json` — none for a person's send — or else the run's own variables. Its variables are
   `BMO_RUN_AGENT`, the agent the send is; `BMO_RUN_BEGAN`, when it took its words, in epoch
   milliseconds; `BMO_RUN_CHAT`, the room it answers; and `BMO_RUN_VIA`, the road it answers on.
+- **A resident program's record names a variables file,** its place's `session-variables.json`, which the tool host
+  reads afresh at each call into the tool process's environment: the key of the program's session,
+  `BMO_SESSION_KEY` (`docs/agent-control.md`, 「The step recall」). A run's record names none.
 - **The tree a tool reads `prompts/` from** is the nearest folder above the one it runs in that holds
   `prompts/agents/`, agency's own prompt tree, which is the deploy tree the tool is placed in; else the tree
   `BMO_DEPLOY_DIR` names; else agency's deploy link, `$HOME/.local/share/bmo-agency/deploy`. A `prompts/` of

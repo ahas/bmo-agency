@@ -451,6 +451,14 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
   // What was handed over is kept as it came where it is not the JSON the program promises.
   let payload = serde_json::from_str::<Value>(input).unwrap_or_else(|_| Value::String(input.to_owned()));
+  // A compaction takes what the session was handed out of its context, so it opens a new key.
+  if kind == "start" {
+    match payload.get("source").and_then(Value::as_str) {
+      Some("compact") => super::session_key::renew(place, &payload, ground.now_ms),
+      _ => super::session_key::stand(place, &payload),
+    }
+  }
+
   // A person's line, on a line that composes typed lines: asked before the submit is recorded, since
   // recording it opens the person's send.
   let notices = if asked.carry_background { Notices::Apart } else { Notices::Joined };

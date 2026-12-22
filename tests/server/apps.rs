@@ -377,6 +377,19 @@ async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none
   let record = issued.lock().unwrap().pop().expect("a record was issued");
   let file = apps::place_file(&place);
 
+  // A run's record names no variables file, where a resident program's names its place's session key.
+  assert_eq!(record["variablesFile"], Value::Null);
+
+  let resident = agency_server::lines::token::issue(&ground, "chat", "u8", &place, "/tmp".as_ref(), None)
+    .await
+    .unwrap();
+
+  assert!(resident.is_some());
+  assert_eq!(
+    issued.lock().unwrap().pop().expect("a record was issued")["variablesFile"],
+    json!(agency_server::verbs::session_key::variables_file(&place))
+  );
+
   assert_eq!(record["withheldAppsFile"], json!(file));
   assert_eq!(apps::read(&file).unwrap().apps, Some(keys(&["almanac", "ledger"])));
   assert_eq!(apps::read(&file).unwrap().account, OTHER_PERSON);

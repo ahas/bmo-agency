@@ -681,6 +681,8 @@ pub async fn issue(
   let mut request = record(agent, reach, grants, variables, labels, None);
   let issued = issued_for(ground, line, agent, role.as_deref(), &folder).await;
 
+  request.variables_file = Some(crate::verbs::session_key::variables_file(place));
+
   owned(ground, &mut request, caller).await?;
   withhold(ground, &mut request, apps, &issued, || crate::apps::place_file(place)).await;
   issue_record(ground, &request).await.map(Some)

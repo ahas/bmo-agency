@@ -5003,6 +5003,12 @@ Launch adapters require an installed archive before opening included work. Refus
   hands it to the program as added context under "Memories this step calls up:"; the submit hook joins it to the
   context it already adds, the program reading one answer of a hook. A call that failed fires `PostToolUseFailure`
   in place of `PostToolUse`, and the same hook stands on both.
+- **A resident program's session has a key** the brain keeps what it handed under, `BMO_SESSION_KEY`: the
+  program's session id, renewed as `<session id>:<epoch ms>` by the `SessionStart` of a compaction, since what was
+  handed leaves the context with it. A renewed key is kept in the place for its session. The start hook and both
+  recall hooks write the current session's key into the place's `session-variables.json`, which the program's record
+  names as its variables file, so the brain's tools are handed it at each call. A subagent's hooks change nothing.
+  A job's record names `BMO_RUN_NAME`, which the brain's tools take before this key.
 - **A prompt's situation** is its words, the items it names (`Item #N`), the repositories it names (a checkout
   of one), the rooms and senders its chat lines name, the working directory's origin where the session names no
   repository, and the concept `background work finished` for a background task's notice. What is named is kept for

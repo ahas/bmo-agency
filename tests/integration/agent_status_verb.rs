@@ -1076,8 +1076,14 @@ async fn a_call_s_hook_hands_on_what_the_brain_calls_up_and_nothing_for_an_empty
     let stand_in = bin.path().join("bmo");
     let asked = bin.path().join("asked");
 
-    std::fs::write(&stand_in, format!("#!/bin/sh\necho \"$@\" > '{}'\necho '{answer}'\n", asked.display()))
-      .unwrap();
+    let script = format!(
+      "#!/bin/sh\necho \"$@\" > '{}'\ncat '{}' > '{}'\necho '{answer}'\n",
+      asked.display(),
+      hook.path().join("session-variables.json").display(),
+      bin.path().join("key").display()
+    );
+
+    std::fs::write(&stand_in, script).unwrap();
     std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755)).unwrap();
   };
   let called = |file: &str| {
@@ -1114,10 +1120,39 @@ async fn a_call_s_hook_hands_on_what_the_brain_calls_up_and_nothing_for_an_empty
     asked.starts_with("use bmo/brain_recall --json ") && asked.contains("\"step\":true"),
     "{asked}"
   );
+  // The key stands before the brain is asked, so the tool's process reads it.
+  assert_eq!(std::fs::read_to_string(bin.path().join("key")).unwrap(), r#"{"BMO_SESSION_KEY":"s"}"#);
 
   answered("");
 
   assert_eq!(called("/a/two.rs"), "");
+}
+
+/// a session's key is renewed by the start a compaction makes and by no other
+#[tokio::test]
+async fn a_session_s_key_changes_at_a_compaction_alone() {
+  let hook = Hook::new();
+  let started = |source: &'static str| {
+    let hook = &hook;
+
+    async move {
+      hook.call("start", &[], &json!({ "session_id": "s", "source": source })).await;
+
+      let held = std::fs::read_to_string(hook.path().join("session-variables.json")).unwrap();
+
+      serde_json::from_str::<Value>(&held).unwrap()["BMO_SESSION_KEY"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+    }
+  };
+
+  assert_eq!(started("startup").await, "s");
+
+  let compacted = started("compact").await;
+
+  assert!(compacted.starts_with("s:"), "{compacted}");
+  assert_eq!(started("resume").await, compacted);
 }
 
 /// a prompt's recall runs the `bmo` the hook's own environment finds, never one of the process's around it
