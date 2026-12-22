@@ -1759,7 +1759,8 @@ async fn followed(
 
     following.look();
 
-    let records = following.tail.as_ref().map(Tail::lines);
+    // The calls are read off the send's own lines, since the reader keeps a place for every line before them.
+    let records = following.tail.as_ref().and_then(|tail| tail.lines().get(following.begins..));
     let program = tool_program(place, own);
 
     if let (Some(watch), Some(records)) = (tools.as_mut(), records) {
@@ -1926,9 +1927,8 @@ async fn followed(
     let round = (listening.is_some() || pane.is_none())
       .then(|| following.round_in_place(place, flight))
       .flatten();
-    let records = following.tail.as_ref().map(Tail::lines);
     let answered = match pane {
-      Some(_) => records.is_some_and(|records| answer_written(records, following.begins)),
+      Some(_) => answer_written(following.send_lines(), 0),
       None => answered_on_hooks(place, flight, round.as_ref()),
     };
 
@@ -1951,7 +1951,9 @@ async fn followed(
       cut = true;
       stop_seen_at = Some(now);
 
-      if let (Some(watch), Some(records)) = (tools.as_mut(), following.tail.as_ref().map(Tail::lines)) {
+      let records = following.tail.as_ref().and_then(|tail| tail.lines().get(following.begins..));
+
+      if let (Some(watch), Some(records)) = (tools.as_mut(), records) {
         cut_tools(ground, flight, records, program, watch, &mut following.log, now).await;
       }
 
