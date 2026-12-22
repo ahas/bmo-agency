@@ -56,9 +56,7 @@ Each line is one fact; read more by number (`todo_show` an item, `bmo/jobs` a jo
 
 [deploy], [deployments]: `live: Job#N …` (and `laid nothing down, … live already holds it`): for each item all of whose commits are live, say once where the memory attached to the item says to report, else to the owner, what went live and what was not seen working, and close it in the same send, never waiting for a check; a check your tools reach at once may follow the close, and a fault it or a later day shows is a new item; a deployment is told just once, so an item left open here is forgotten. `failed at <stage>`: name the commit that broke it, send that item back the same way, the rest wait for the next batch. `put live by no deployment`/`not live after <h>h`: read why, mend it.
 
-[machine], [workspace], [model], [node], [tools], [support]: `launch held`: launch nothing new, let jobs end. `room again`: nothing by hand, seats ask again in order. Two items on the same files: hold one back or rebase the later job. A model or node lost: fix the registration or engine, bring the node back, or move its items; back: launch what waited. `tools`: the host changed what it serves. Support checkout not removed: read why, mend.
-
-[recall]: `memory recall is <state> …`: tell the owner what fell behind and mend it; `well`: say so.
+[machine], [workspace], [model], [node], [recall], [tools], [support]: `launch held`: launch nothing new, let jobs end. `room again`: nothing by hand, seats ask again in order. Two items on the same files: hold one back or rebase the later job. A model or node lost: mend it or move its items; back: launch what waited. `memory recall`: tell the owner, mend. `tools`: the host changed what it serves. Support checkout not removed: read why, mend.
 
 [agency]: `background <id> <status>: "<what>"; output <path>`: read the output, tell the room what came of it. `background lost`: tell once it did not finish; restart it as a call made apart (`bmo use … --async`, or `bmo/wait --async` on its log) if still wanted.
 
