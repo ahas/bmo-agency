@@ -3527,7 +3527,10 @@ async fn watch_run<W: Watch>(
       if errored {
         let now = door.look(pane, GoneConfirm::default(), prompted_at).await;
 
-        if over_on_error(now.is("working"), true, door.failure_since(failed_from).is_some()) {
+        // A look herdr did not answer says nothing of a menu, so the next one is waited for.
+        if !matches!(now, Look::Silent(_))
+          && over_on_error(now.is("working"), true, door.failure_since(failed_from).is_some())
+        {
           if now.is("blocked") {
             door.watch.note(&DOOR_WORDS.notes.error_menu).await;
             door.interrupt(pane, &send.interrupt).await;
@@ -3955,15 +3958,14 @@ async fn rest_finished<W: Watch>(
   }
 }
 
-// The round's commands and subagents read once by the resting clock and what it says kept in the run log: the
-// moment it read at.
+// The round's commands and subagents read once by the resting clock, and what it says kept in the run log.
 async fn rest_look<W: Watch>(
   door: &mut Door<'_, W>,
   name: &str,
   program: i32,
   calls: &[RestCall],
   resting: &mut RestClock,
-) -> i64 {
+) {
   let now = now_ms();
   let record = door.tail.path().to_path_buf();
 
@@ -3975,8 +3977,6 @@ async fn rest_look<W: Watch>(
     println!("{sentence}");
     door.watch.clock(&sentence, &note).await;
   }
-
-  now
 }
 
 // The round's background commands read once, and what came of it carried out: its lines to the log, each
@@ -3994,10 +3994,10 @@ async fn rest_watch<W: Watch>(
   calls: &[RestCall],
   resting: &mut RestClock,
 ) {
-  let mut now = rest_look(door, name, program, calls, resting).await;
+  rest_look(door, name, program, calls, resting).await;
 
   while let Some(silent) = resting.take_silent() {
-    now = now_ms();
+    let now = now_ms();
 
     let verdict = door.watch.silent_call(&silent).await;
     let answered = resting.answer(name, &silent.id, verdict, now).await;

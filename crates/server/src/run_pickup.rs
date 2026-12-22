@@ -1972,8 +1972,8 @@ async fn followed(
       .flatten();
 
     // A send over on the program's own error writes no closing line and, on a full window, leaves the program at
-    // its own menu, which no notice or background work gets past: it is closed and the send ends here, read as
-    // the send that was never picked up is (docs/agent-control.md, 「Words for a running job」).
+    // its own menu, which no notice or background work gets past: it is closed and the send ends here
+    // (docs/agent-control.md, 「The order for putting in one send and waiting for it to end」).
     if pane.is_none()
       && round.as_ref().is_some_and(|round| round.read.rests_on_error)
       && let Some(now) = looked.as_ref().filter(|now| now.at_rest() || now.is("blocked"))
@@ -2963,6 +2963,11 @@ async fn rest_met_limit(
   if !matches!(failed, claude::failure::Failure::Limit { .. })
     || !harness_providers::provider(provider).is_some_and(|provider| provider.holds_logins())
   {
+    return;
+  }
+
+  // Only a place that carries this send's run holds the readings of this send's program.
+  if run_of(place, flight).is_none() {
     return;
   }
 
