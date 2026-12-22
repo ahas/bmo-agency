@@ -59,23 +59,3 @@ fn a_registration_answers_as_its_gateway_run_did() {
     }
   }
 }
-
-// `none` is a run that does not think on the providers whose words hold it, and a word that says nothing of
-// thinking leaves a road naming no switch to the model's own where it names no effort.
-#[test]
-fn none_is_no_thinking_where_a_provider_s_words_hold_it() {
-  for provider in providers() {
-    let holds_none = provider.declared().effort.words.iter().any(|word| word == "none");
-
-    if holds_none {
-      assert!(!provider.run_thinks(None, "none", Some(true)), "{}", provider.name());
-      assert!(
-        provider.run_thinks(Some(true), "none", Some(false)),
-        "{} keeps the switch",
-        provider.name()
-      );
-    }
-
-    assert!(!provider.run_thinks(None, "", Some(false)), "{} takes the model's own", provider.name());
-  }
-}

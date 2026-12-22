@@ -143,10 +143,9 @@ async fn an_item_s_branch_is_read_its_overlap_named_and_its_landed_branch_cleane
   );
 }
 
-// Two items at work whose changes to one file git cannot merge are told to the later one's orderer once for that
-// file.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_clashing_overlap_is_told_to_the_orderer_once_for_each_set_of_files() {
+// What the orderer is told of two items at work whose branches each rewrite the one file the main holds, the
+// overlaps looked over twice.
+async fn told_of_two_jobs(main: &str, seven: &str, eight: &str) -> Vec<String> {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let base = home.path().join("repo");
@@ -161,11 +160,11 @@ async fn a_clashing_overlap_is_told_to_the_orderer_once_for_each_set_of_files() 
   let ground = Ground::new(&service, &Machine::with_env(env, home.path().join("data")), None);
 
   git(&["init", "-q", "-b", "main", &at(&base)]);
-  std::fs::write(base.join("file.txt"), "one\n").unwrap();
+  std::fs::write(base.join("file.txt"), main).unwrap();
   git(&["-C", &at(&base), "add", "file.txt"]);
   git(&["-C", &at(&base), "commit", "-q", "-m", "start"]);
-  branch_writing(&at(&base), "work/7", "seven\n");
-  branch_writing(&at(&base), "work/8", "eight\n");
+  branch_writing(&at(&base), "work/7", seven);
+  branch_writing(&at(&base), "work/8", eight);
   repository(scratch.db(), "repo", &at(&base), &[]).await;
   job(&scratch, 1, 7, "running").await;
   job(&scratch, 2, 8, "running").await;
@@ -175,43 +174,23 @@ async fn a_clashing_overlap_is_told_to_the_orderer_once_for_each_set_of_files() 
 
   let owed = agency_server::outbox::owed(scratch.db(), "workspace-overlap-").await.unwrap();
 
-  assert_eq!(owed.keys().collect::<Vec<_>>(), ["7:8"], "told once");
+  owed.keys().cloned().collect()
+}
+
+// Two items at work whose changes to one file git cannot merge are told to the later one's orderer once for that
+// file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clashing_overlap_is_told_to_the_orderer_once_for_each_set_of_files() {
+  assert_eq!(told_of_two_jobs("one\n", "seven\n", "eight\n").await, ["7:8"], "told once");
 }
 
 // Two items at work changing different parts of one file merge cleanly and are told to no one.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cleanly_merging_overlap_is_told_to_no_one() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let base = home.path().join("repo");
-  let (_peers, vars) = stand().await;
-  let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
-  let env = [
-    ("HOME".to_owned(), home.path().to_string_lossy().into_owned()),
-    ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
-  ]
-  .into_iter()
-  .chain(vars);
-  let ground = Ground::new(&service, &Machine::with_env(env, home.path().join("data")), None);
-
-  git(&["init", "-q", "-b", "main", &at(&base)]);
   let lines = |first: &str, last: &str| format!("{first}\n2\n3\n4\n5\n6\n7\n8\n{last}\n");
+  let told = told_of_two_jobs(&lines("1", "9"), &lines("seven", "9"), &lines("1", "eight")).await;
 
-  std::fs::write(base.join("file.txt"), lines("1", "9")).unwrap();
-  git(&["-C", &at(&base), "add", "file.txt"]);
-  git(&["-C", &at(&base), "commit", "-q", "-m", "start"]);
-  branch_writing(&at(&base), "work/7", &lines("seven", "9"));
-  branch_writing(&at(&base), "work/8", &lines("1", "eight"));
-  repository(scratch.db(), "repo", &at(&base), &[]).await;
-  job(&scratch, 1, 7, "running").await;
-  job(&scratch, 2, 8, "running").await;
-
-  agency_server::places::workspace::tell_overlaps(&ground).await.unwrap();
-  agency_server::places::workspace::tell_overlaps(&ground).await.unwrap();
-
-  let owed = agency_server::outbox::owed(scratch.db(), "workspace-overlap-").await.unwrap();
-
-  assert!(owed.is_empty(), "{owed:?}");
+  assert!(told.is_empty(), "{told:?}");
 }
 
 fn ground_over(home: &std::path::Path, service: &Service) -> Ground {

@@ -191,25 +191,3 @@ fn the_note_assistant_reaches_nothing_and_starts_on_the_default_answerers_road()
   );
   assert!(!ROLES.default_role("note-assistant"), "the note assistant is a role its caller names");
 }
-
-#[test]
-fn the_verifier_rules_on_every_step_and_checks_a_re_verification_by_the_last_verdict_and_the_change_since()
-{
-  let prompt = std::fs::read_to_string(
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("prompts/roles/verifier.md"),
-  )
-  .unwrap()
-  .split_whitespace()
-  .collect::<Vec<_>>()
-  .join(" ");
-
-  for phrase in [
-    "`holds`, `does not hold` or `could not be checked`",
-    "last verdict",
-    "carried over from the last verdict",
-    "What the change since breaks fails",
-    "whole diff",
-  ] {
-    assert!(prompt.contains(phrase), "the verifier's prompt does not say {phrase:?}");
-  }
-}

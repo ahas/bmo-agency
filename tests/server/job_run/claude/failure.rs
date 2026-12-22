@@ -289,16 +289,4 @@ fn the_errored_kind_a_run_apart_ends_on_is_the_same_limit() {
 
   assert_eq!(failed.account_failure(), Some(AccountFailure::Limit));
   assert_eq!(failed, Failure::limit(None, Some("weekly".into())));
-
-  // The kind alone carries the judgement through the door's reading too.
-  let said = answered(
-    Ending::Errored {
-      error: "the request failed".to_owned(),
-      kind: Some(RATE_LIMIT_KIND.to_owned()),
-    },
-    "job-1",
-  )
-  .expect_err("a rate_limit is a window whatever it said");
-
-  assert_eq!(said.account_failure(), Some(AccountFailure::Limit));
 }

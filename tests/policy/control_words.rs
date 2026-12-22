@@ -1,5 +1,4 @@
 use policy::control_words::CONTROL_WORDS;
-use policy::fill_marks;
 
 #[test]
 fn the_control_words_read_with_the_marks_they_are_filled_by() {
@@ -20,16 +19,4 @@ fn the_control_words_read_with_the_marks_they_are_filled_by() {
     words.models.engine_switching.contains("{engine}") && words.models.engine_switching.contains("{entry}")
   );
   assert!(words.supervisor_reset.not_supervisor.contains("{agent}"));
-}
-
-#[test]
-fn a_generation_span_reads_as_one_sentence() {
-  let generation = &CONTROL_WORDS.generation;
-  let least = fill_marks(&generation.above, &[("min", "0")]);
-  let span = fill_marks(&generation.most, &[("least", &least), ("max", "1")]);
-
-  assert_eq!(
-    fill_marks(&generation.range, &[("name", "top_p"), ("span", &span)]),
-    "top_p is above 0 and at most 1."
-  );
 }

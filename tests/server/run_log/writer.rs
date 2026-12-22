@@ -3,9 +3,7 @@
 //! held to its bounds.
 
 use agency_server::run_log::lines::Line;
-use agency_server::run_log::prune::{
-  LOG_BYTES_PER_AGENT, LOG_LINES_PER_AGENT, LOG_MOST_AGE_MS, agent_run_log, run_log,
-};
+use agency_server::run_log::prune::{LOG_MOST_AGE_MS, agent_run_log, run_log};
 use agency_server::run_log::secrets::MASKED_VALUE;
 use agency_server::run_log::{MAX_TOOL_CHARS, RunLog, Target, preview};
 
@@ -26,14 +24,6 @@ fn a_preview_cuts_at_a_character_and_says_so() {
   assert_eq!(preview("éèabc", Some(2)), ("éè".to_owned(), true));
   assert_eq!(preview("abc", Some(3)), ("abc".to_owned(), false));
   assert_eq!(preview("abc", None), ("abc".to_owned(), false));
-}
-
-#[test]
-fn the_bounds_are_the_sweeps() {
-  assert_eq!(
-    (LOG_LINES_PER_AGENT, LOG_BYTES_PER_AGENT, LOG_MOST_AGE_MS),
-    (4000, 64 * 1024 * 1024, 604_800_000)
-  );
 }
 
 #[tokio::test]

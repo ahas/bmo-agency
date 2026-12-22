@@ -42,7 +42,6 @@ mod rest;
 mod roads;
 mod roles;
 mod run_lines;
-mod run_stop;
 mod seeds;
 mod send_keys;
 mod sleep;

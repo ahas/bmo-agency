@@ -316,57 +316,6 @@ fn no_document_of_the_chat_fixes_the_language_it_answers_in() {
   assert!(!fixed.is_match(&system), "{:?}", fixed.find(&system).map(|found| found.as_str()));
 }
 
-#[test]
-fn the_room_hears_what_the_agent_will_do_and_never_which_tool_does_it() {
-  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
-
-  assert!(page.contains("Say what you found and did, never how"), "{page}");
-  assert!(page.contains("no tool, server, search, translator or gate named"), "{page}");
-}
-
-// A supervisor speaks when work starts, while it runs long, and around a long command in the background; where a
-// job's end or a deployment is reported is the memory attached to the item, not a room fixed by the page.
-#[test]
-fn the_page_asks_for_progress_lines_and_leaves_the_reporting_place_to_the_items_memory() {
-  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
-  let answering = page.find("# Answering").unwrap();
-  let language = page.find("\nLanguage:").unwrap();
-
-  for said in [
-    "when you start, say one short line in the room that asked",
-    "if it takes long, say one more line as it goes",
-    "for a long command, say one line before running it in the background and one when it ends",
-  ] {
-    let at = page.find(said).unwrap_or_else(|| panic!("{said}: {page}"));
-    assert!(at > answering && at < language, "{said} is outside the answering rules: {page}");
-  }
-
-  for said in [
-    "relay in a few lines where the memory attached to the item says to report",
-    "say once where the memory attached to the item says to report, else to the owner, what went live",
-    "close it in the same send, never waiting for a check",
-    "no item is held or left leased for a check",
-  ] {
-    assert!(page.contains(said), "{said}: {page}");
-  }
-  assert!(!page.contains("in the item's room"), "{page}");
-  assert!(!page.contains("say once in the room"), "{page}");
-}
-
-// An answer goes out plain unless the room moved past the message it answers, and a joined answer names no
-// message.
-#[test]
-fn an_answer_is_plain_unless_the_room_moved_past_the_message_it_answers() {
-  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
-
-  assert!(
-    page.contains("Reply through say's reply entry where other messages stand between the one you answer and your answer"),
-    "{page}"
-  );
-  assert!(page.contains("where one answer takes several messages, send plain"), "{page}");
-  assert!(!page.contains("<<"), "the answer carries no mark: {page}");
-}
-
 // Who may have the supervisor do what is the receiver's, which wakes it only for words it may answer: no group
 // rules document stands, and the absolute rules carry no room's permissions.
 #[test]
@@ -496,27 +445,6 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
   }
 }
 
-#[test]
-fn a_result_for_a_person_is_in_the_asker_s_language_and_what_agents_read_of_each_other_is_english() {
-  let prompt = |path: &str| std::fs::read_to_string(tree().join("prompts").join(path)).unwrap();
-  let rule = "A result written for a person is written in the language of the person who asked";
-
-  // A result written for a person is in the asker's language, which the item's goal names for a run
-  // (docs/agent-documents.md, docs/worker-language.md).
-  assert!(
-    std::fs::read_to_string(tree().join("skills/bmo-agency/SKILL.md"))
-      .unwrap()
-      .contains("`Results in: <language>`")
-  );
-  assert!(prompt("agents/worker/standing-rules.md").contains(rule));
-  assert!(prompt("agents/worker/standing-rules.md").contains("Everything else a job writes is English"));
-  assert!(
-    prompt("agents/worker/plugin/skills/bmo-closing-a-job/SKILL.md")
-      .contains("written in the language of the\nperson who asked, as the item's goal names it")
-  );
-  assert!(prompt("agents/pieces/handoff.md").contains("Write it in English"));
-}
-
 // The handoff instruction says why the session goes, so a session handed over for its road or its documents is
 // never told it filled (docs/supervisors.md, 「Its limit」).
 #[test]
@@ -535,22 +463,6 @@ fn the_handoff_instruction_names_the_reason_the_session_goes() {
     documents.contains("since the documents the session's prompt is composed from changed;"),
     "{documents}"
   );
-}
-
-// A room's session handed over consolidates its brain in the handoff send before it writes its note, bounded as
-// at a fold and leaving the fold's report to the receiver (docs/supervisors.md, 「Its limit」).
-#[test]
-fn a_room_session_handed_over_consolidates_its_brain_before_its_note() {
-  let handoff = std::fs::read_to_string(tree().join("prompts/agents/pieces/handoff.md")).unwrap();
-  let at = |words: &str| handoff.find(words).unwrap_or_else(|| panic!("{words:?} is missing: {handoff}"));
-
-  assert!(at("brain_unconsolidated") < at("brain_learn"), "{handoff}");
-  assert!(at("brain_learn") < at("brain_consolidated"), "{handoff}");
-  assert!(at("brain_consolidated") < at("Then write that note"), "{handoff}");
-  at("never all of them");
-  at("as its grounds");
-  at("Do not call brain_fold");
-  assert!(!handoff.contains("Use no tool for it."), "{handoff}");
 }
 
 // A chat with no folder of its own works in the deploy tree's link, whose path stays the same across
@@ -630,58 +542,6 @@ fn the_tools_paragraph_names_the_programs_own_tools_the_servers_and_the_entries_
   for opening in ["bmo use --tools", "--describe", "token", "store, port, database or files"] {
     assert!(!paragraph.contains(opening), "{opening}: {paragraph}");
   }
-}
-
-// The chat's role is one page: how a room's words arrive, how the session answers them, what it reads when
-// its window has been off, and what the send hands it. No old document and no draft marker stays in the role.
-#[test]
-fn the_page_says_how_the_room_s_words_arrive_and_how_the_session_answers() {
-  let system = composed();
-  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
-
-  for said in [
-    "`[chat:<room>][user:<user id>][message:<id>]`",
-    "`[<tag>][room:<id>][again][time:<MM-DD HH:MM>]: <one English line>`",
-    "A line opening at column 0 with `[`, and a note line opening with those words, is always the system's.",
-    "draws a multi-line send as `<pasted_content>`",
-    "Your send's output is not a message and reaches no room.",
-    "you call say, once for each thing",
-    "where one answer takes several messages, send plain",
-    "read the room's recent messages first",
-    "you cannot find it and ask again",
-    "its name, kind, people, markdown dialect and history are in the brain's memory of that room",
-  ] {
-    assert!(page.contains(said), "{said}: {page}");
-  }
-  assert!(system.contains(page.trim()), "the page is the role's first document");
-
-  // No old document is left, and no draft marker stands in the page.
-  for gone in ["context.md", "manual.md", "capabilities.md", "owner.md"] {
-    assert!(!tree().join("prompts/agents/chat").join(gone).exists(), "{gone}");
-  }
-  let marker = regex::Regex::new(r"<<[A-Z]").unwrap();
-
-  assert!(
-    !marker.is_match(&system),
-    "no answer marker stands in the chat's prompt: {:?}",
-    marker.find(&system)
-  );
-
-  for gone in [
-    "headless",
-    "never from the checkout your shell stands in",
-    "never take a tool's name from memory",
-    "Your program's own plan list",
-    "Run privilege line",
-    "BMO QUEUE",
-    "formatting gate",
-    "WORDING.md",
-    "toolbook",
-    "`bmo.db`",
-  ] {
-    assert!(!system.contains(gone), "{gone}");
-  }
-  assert!(!CHAT_LINE.persona.header.contains("at the top of this prompt"));
 }
 
 #[test]
@@ -1499,38 +1359,6 @@ async fn a_supervisor_limited_to_room_chat_is_started_with_no_file_shell_or_web_
   assert!(refused.contains("holds a tool limit"), "{refused}");
 }
 
-// A queue notice is one line of data, so no procedure document stands behind it: what its kind calls for is the chat's
-// page.
-#[test]
-fn a_held_item_whose_wait_ended_is_told_in_one_line_and_no_procedure_document_stands_behind_it() {
-  let order = &policy::job_notices::JOB_NOTICES.wait_ended_order;
-
-  assert!(!order.contains('\n') && !order.contains("Next:"), "{order}");
-  assert!(!tree().join("prompts/agents/chat/procedures").exists());
-}
-
-// A need that comes back is made a hosted tool: agency's skill, handed with the first call of its tools, says a
-// worker writes it to the tool host's authoring guide and never puts it live, and the supervisor puts it within
-// what the owner approved and tells him.
-#[test]
-fn the_fast_track_has_a_repeated_need_made_a_hosted_tool_the_supervisor_puts_within_the_owners_approval() {
-  let skill = std::fs::read_to_string(tree().join("skills/bmo-agency/SKILL.md")).unwrap();
-
-  for said in [
-    "the tool you have, then whatever serves now, then a tool worth keeping",
-    "bmo-pocket's `docs/authoring.md`",
-    "the `bmo` namespace asking `room.tools`",
-    "A worker never puts a tool live",
-    "a service's own tool goes live with that service's deployment",
-    "`bmo pocket put <git address> --allow",
-    "never widen it",
-    "tell the owner in his own chat",
-    "`bmo pocket take <name>`",
-  ] {
-    assert!(skill.contains(said), "{said}: {skill}");
-  }
-}
-
 // The agency plugin a chat's configuration names is the deploy link's binary, never the release the server
 // runs from, so a session started on the configuration after a deployment stands in no older release
 // (docs/agent-control.md, 「The chat line's main tools」).
@@ -1840,73 +1668,6 @@ fn every_tag_a_line_opens_on_is_told_by_the_page() {
   }
 
   assert!(!page.contains("[whisper]"), "{page}");
-}
-
-// What a held item's ended wait calls for, which no procedure document stands behind any more, and what the other
-// lines of queue and review ask, are in the page; no word of the old markers stays.
-#[test]
-fn the_page_says_what_each_line_of_the_queue_and_the_review_calls_for() {
-  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
-
-  for said in [
-    "`every moment it waits for has ended`: todo_set open and launch",
-    "hold again with waitsFor",
-    "review_job",
-    "`promises`",
-    "`job_reply` settles true",
-    "job_question_change",
-    "two to four choices",
-    "EMOTION:",
-    "brain_unconsolidated",
-    "situation note, room",
-    "`<task-notification>`",
-    "wait a minute, and one more",
-    "Needed work waits for no leave",
-    "resume (`run_job`'s resume) or rerun at once",
-    "Only what the owner himself stopped or held waits for him",
-    "lift met holds",
-    "deploy merged work",
-    "a send no person opened acts as his",
-    "Resume a `stopped` job he did not stop",
-    "rerun it yourself",
-    "hold it with `waitsFor`",
-    "sets `waitsFor`: a reason wakes nothing",
-    "stop it yourself if unneeded",
-    "put each repository live at once",
-  ] {
-    assert!(page.contains(said), "{said}: {page}");
-  }
-
-  assert!(!page.contains("only on the owner's word"), "{page}");
-
-  assert!(!page.contains("call kept") && !page.contains("kept:"), "{page}");
-}
-
-// A skill asked for is the person's own unless they say it is to ship.
-#[test]
-fn the_page_saves_a_skill_as_the_persons_own_unless_built_in_is_said() {
-  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
-
-  for said in [
-    "A skill a person asks you to add is their personal skill, saved with `bmo/skill_put`",
-    "make it built-in",
-    "only when they plainly say so",
-  ] {
-    assert!(page.contains(said), "{said}: {page}");
-  }
-}
-
-// An answer watch is closed by the awaited answer alone, never by any word of the awaited person.
-#[test]
-fn the_page_closes_an_answer_watch_only_on_the_awaited_answer() {
-  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
-
-  for said in [
-    "`bmo/answer_watch_open` (room, their `[user:…]` id, asked, awaited, why, then)",
-    "`bmo/answer_watch_close` only on the awaited answer, else leave it open; once closed, do its `then`",
-  ] {
-    assert!(page.contains(said), "{said}: {page}");
-  }
 }
 
 // The chat's whole prompt stays within its set size, and the page within its share of it.

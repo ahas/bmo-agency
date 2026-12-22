@@ -123,32 +123,24 @@ fn an_unreadable_neighbour_is_passed_over_while_a_good_file_stands() {
   assert_eq!(ids(dir.path()), ["claude-opus-5-5"]);
 }
 
-/// a directory that is not there refuses
+/// a directory holding no catalogue that reads refuses, saying which way
 #[test]
-fn a_directory_that_is_not_there_refuses() {
-  let dir = tempfile::tempdir().unwrap();
+fn a_directory_holding_no_catalogue_that_reads_refuses_saying_which_way() {
+  for (folder, file, said) in [
+    ("absent", None, "no model catalogue under"),
+    ("", Some(("notes.txt", "")), "no model catalogue file under"),
+    ("", Some(("abc-cc.json", "{ not json")), "could not be read"),
+  ] {
+    let dir = tempfile::tempdir().unwrap();
 
-  assert!(catalogue(dir.path()).unwrap_err().starts_with("no model catalogue under"));
-}
+    if let Some((name, text)) = file {
+      write(dir.path(), name, text);
+    }
 
-/// a directory holding no file of the surface refuses
-#[test]
-fn a_directory_holding_no_file_of_the_surface_refuses() {
-  let dir = tempfile::tempdir().unwrap();
+    let refused = catalogue(&dir.path().join(folder)).unwrap_err();
 
-  write(dir.path(), "notes.txt", "");
-
-  assert!(catalogue(dir.path()).unwrap_err().starts_with("no model catalogue file under"));
-}
-
-/// a file that does not parse refuses
-#[test]
-fn a_file_that_does_not_parse_refuses() {
-  let dir = tempfile::tempdir().unwrap();
-
-  write(dir.path(), "abc-cc.json", "{ not json");
-
-  assert!(catalogue(dir.path()).unwrap_err().contains("could not be read"));
+    assert!(refused.contains(said), "{refused}");
+  }
 }
 
 /// a catalogue naming no model refuses rather than answering an empty list

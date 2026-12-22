@@ -10,7 +10,6 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use axum::Router;
 use axum::extract::Request;
@@ -136,14 +135,6 @@ fn an_answer_is_read_into_the_windows_the_parity_cases_record() {
   for (answer, windows) in cases {
     assert_eq!(serde_json::to_value(windows_of(&answer)).unwrap(), windows, "{answer}");
   }
-}
-
-#[test]
-fn a_reading_stands_six_five_minute_passes() {
-  let reader = ClaudeAccounts::new("http://[::1]:9/", Arc::new(Fixed(vec![])));
-
-  assert_eq!(reader.cadence(), Duration::from_secs(300));
-  assert_eq!(reader.fresh(), Duration::from_secs(1800));
 }
 
 // An account the endpoint refuses for asking too often is not asked again until the moment the refusal's

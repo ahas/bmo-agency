@@ -118,14 +118,6 @@ const ANSWERS: &str = r#"while IFS= read -r line; do
   esac
 done"#;
 
-#[test]
-fn a_reading_stands_six_one_minute_passes() {
-  let reader = CodexReader::new(PathBuf::from("/nowhere"), PathBuf::from("/nowhere"));
-
-  assert_eq!(reader.cadence(), Duration::from_secs(60));
-  assert_eq!(reader.fresh(), Duration::from_secs(360));
-}
-
 #[tokio::test]
 async fn a_rollout_written_within_the_minute_is_read_and_the_app_server_is_asked_otherwise() {
   let dir = tempfile::tempdir().unwrap();

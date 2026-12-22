@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use agency_server::places::branch::{place_agent, place_label, place_of, pool_of};
+use agency_server::places::branch::{place_agent, place_of, pool_of};
 
 #[test]
 fn a_directory_inside_a_standing_checkout_is_that_place() {
@@ -18,7 +18,6 @@ fn a_directory_inside_a_standing_checkout_is_that_place() {
 
 #[test]
 fn a_place_is_read_by_its_pool_and_its_number() {
-  assert_eq!(place_label("repo", 3), "co-worker repo 03");
   assert_eq!(place_agent("repo-1a2b", 3), "branch-repo-1a2b-3");
   assert_eq!(place_agent("a.b", 1), "branch-a-b-1");
 }

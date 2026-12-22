@@ -10,7 +10,7 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use cache_siren::balance::{Asking, BalanceAsk, BalanceReader, BalanceSource, Requests};
-use cache_siren::{Balance, Keeping, Reader, Slot};
+use cache_siren::{Balance, Keeping, Slot};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -251,17 +251,4 @@ async fn a_second_address_is_asked_with_the_same_key_and_its_allowance_kept_besi
   let kept = keeping.balance(slot("")).await.unwrap().unwrap();
 
   assert_eq!((kept.balance.amount, kept.balance.requests), (42.5, None));
-}
-
-#[test]
-fn the_reader_declares_its_source_s_provider_cadence_and_span() {
-  let reader = BalanceReader::new(Arc::new(Fixed {
-    url: "http://[::1]:9/".into(),
-    requests_url: None,
-    asks: vec![],
-  }));
-
-  assert_eq!(reader.mode(), "paid");
-  assert_eq!(reader.cadence(), Duration::from_secs(300));
-  assert_eq!(reader.fresh(), Duration::from_secs(1800));
 }

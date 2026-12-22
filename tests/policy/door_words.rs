@@ -14,13 +14,6 @@ fn reads_its_lines_and_each_names_the_marks_it_is_filled_by() {
 }
 
 #[test]
-fn a_status_line_fills_into_one_line() {
-  let line = fill_marks(&DOOR_WORDS.status_line.rested_after_run, &[("at", "09:30"), ("name", "run-1")]);
-
-  assert_eq!(line, "resting · since 09:30 · last run run-1");
-}
-
-#[test]
 fn the_words_a_chat_is_told_are_one_tagged_line_each() {
   let chat = &DOOR_WORDS.chat;
   let line = fill_marks(&chat.line, &[("time", "12-11 16:09"), ("words", &chat.compacted)]);

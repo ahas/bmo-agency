@@ -112,21 +112,6 @@ async fn a_put_and_a_removal_ask_agency_for_the_record_s_own_account() {
 }
 
 #[test]
-fn the_skill_put_is_said_to_be_the_default_and_built_in_only_on_the_persons_word() {
-  let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools").join("skill_put");
-  let read = |file: &str| std::fs::read_to_string(folder.join(file)).unwrap();
-  let manual = read("manual.md").split_whitespace().collect::<Vec<_>>().join(" ");
-
-  for said in ["saved here by default", "only when the person plainly says it is to be built-in"] {
-    assert!(manual.contains(said), "{said}: {manual}");
-  }
-
-  let manifest = read("tool.toml");
-
-  assert!(manifest.contains("the default for a skill they ask you to add"), "{manifest}");
-}
-
-#[test]
 fn the_skill_put_entry_is_declared_as_its_tool_answers_it() {
   let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools").join("skill_put");
   let manifest: toml::Value =

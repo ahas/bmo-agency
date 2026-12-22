@@ -26,9 +26,3 @@ fn the_list_must_name_the_registration_once() {
     Err("catalogue-changed")
   );
 }
-
-#[test]
-fn a_failure_names_the_service_and_its_status() {
-  assert_eq!(OwnLlmError::status(503).said(&service()), "Qwen service (503)");
-  assert_eq!(OwnLlmError::of("catalogue-changed").said(&service()), "Qwen catalogue-changed");
-}

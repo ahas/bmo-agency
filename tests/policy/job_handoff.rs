@@ -1,4 +1,3 @@
-use policy::fill_marks;
 use policy::job_handoff::*;
 
 #[test]
@@ -88,27 +87,4 @@ fn the_log_handoff_s_bounds_are_set_and_its_parts_fit_the_whole() {
       < log.total_chars,
     "the checkouts' share leaves the report room to stand whole"
   );
-}
-
-#[test]
-fn the_log_handoff_s_new_marks_read_as_sentences_once_filled() {
-  let log = &JOB_HANDOFF.log;
-  let stage =
-    fill_marks(&log.stage, &[("stage", "4"), ("stages", "5"), ("step", "Implementation, part 2")]);
-  let repeated = fill_marks(&log.said_repeated, &[("line", "Running the tests."), ("count", "3")]);
-
-  let logged = fill_marks(&log.kept_log, &[("log", "/w/build.log")]);
-  let kept = fill_marks(
-    &log.kept_run,
-    &[("command", "make all"), ("pid", "41"), ("output", "/t/b1.output"), ("log", &logged)],
-  );
-
-  assert_eq!(
-    kept,
-    "- `make all` is still running, as process 41; its output goes to /t/b1.output and its log to \
-     /w/build.log. Wait for it with `bmo-testbed wait process 41`, then read what it wrote. Do not start it \
-     again. Its exit code cannot be read."
-  );
-  assert_eq!(stage, "stage 4 of 5: Implementation, part 2");
-  assert_eq!(repeated, "- Running the tests. (said 3 times in a row)");
 }

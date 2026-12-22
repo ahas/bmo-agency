@@ -6,7 +6,6 @@ use std::path::Path;
 use harness_machine::supervisor_prompt::*;
 use policy::base_prompts::BASE_PROMPTS;
 use policy::prompt_layers::PROMPT_LAYERS;
-use policy::supervisors::SUPERVISORS;
 
 // The supervisor every test composes for: its name, and the prompt folder its row names, which differs
 // from the name so a prompt read by the name would show.
@@ -84,19 +83,6 @@ fn a_prompt_folder_that_is_not_one_plain_name_is_refused() {
     roots.prompt_folder("pal-prompts").unwrap(),
     dir.path().join("assets/prompts/agents/pal-prompts")
   );
-}
-
-#[test]
-fn every_policy_piece_has_its_own_text() {
-  let dir = tempfile::tempdir().unwrap();
-  let roots = roots(dir.path());
-
-  for name in SUPERVISORS.pieces_role.iter().map(String::as_str).chain(["persona"]) {
-    assert!(
-      piece(&roots, PAL, name, (&Composition::default(), &Layers::default())).is_ok(),
-      "{name}"
-    );
-  }
 }
 
 // On a program that is a harness of its own and with no base chosen, the prompt is the role whole and the

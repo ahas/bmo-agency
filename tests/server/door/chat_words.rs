@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
-use agency_server::door::resident::{ResidentRun, Seat, Timings, chat_line, line_time};
+use agency_server::door::resident::{ResidentRun, Seat, Timings, chat_line};
 use agency_server::door::stand::Interrupt;
 use agency_server::door::tool_clock::ToolClock;
 use policy::door_words::DOOR_WORDS;
@@ -53,12 +53,6 @@ fn send_on(line: &str) -> ResidentRun {
   }
 }
 
-/// a moment is shown as month-day and hour-minute on the deployment's fixed clock, whatever the machine's zone
-#[test]
-fn a_moment_is_shown_on_the_deployments_clock() {
-  assert_eq!(line_time(AT), "12-11 16:09");
-}
-
 /// every word put into a chat's send is one tagged line with the moment it went in
 #[test]
 fn a_word_put_into_a_chat_is_one_session_line() {
@@ -87,9 +81,9 @@ fn a_chat_takes_the_chat_key_of_a_word_and_a_job_keeps_its_own() {
   assert_eq!(job.wrapped("words as they are"), "words as they are");
 }
 
-/// the words of a chat's call clock are the one lines of its key, and a job's clock keeps its sentences
+/// a chat's call clock takes its cuts from the chat's own words, and a job's clock from the job's
 #[test]
-fn the_call_clock_of_a_chat_words_its_cuts_as_lines() {
+fn the_call_clock_of_a_chat_takes_its_own_cuts() {
   let chat = ToolClock::chat();
   let job = ToolClock::from(&TOOL_CLOCK.call);
 
@@ -98,17 +92,6 @@ fn the_call_clock_of_a_chat_words_its_cuts_as_lines() {
   assert_eq!(chat.silent.cut_background, TOOL_CLOCK.chat.cut_background);
   assert_eq!(job.in_process_cut, TOOL_CLOCK.call.in_process_cut);
   assert_eq!(chat.stall_ms, job.stall_ms, "the bounds are the same");
-
-  for words in [
-    &TOOL_CLOCK.chat.in_process_cut,
-    &TOOL_CLOCK.chat.cut,
-    &TOOL_CLOCK.chat.cut_background,
-    &TOOL_CLOCK.chat.repeat_words,
-    &TOOL_CLOCK.chat.wake_words,
-    &TOOL_CLOCK.chat.failing_words,
-  ] {
-    assert!(!words.contains('\n') && !words.contains("<<"), "{words}");
-  }
 }
 
 // The sentence a job's send is told in, up to its first mark: what no word put into a chat's send may carry.

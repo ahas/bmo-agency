@@ -93,21 +93,15 @@ fn the_calls_count_on_from_what_the_runs_before_spent() {
     None
   );
   assert!(spent_out(&limits, Spent { calls: 10, ms: 0 }).is_some_and(|said| said.contains("10")));
-}
-
-// Words whose runs already spent the send's bound are cut before the next run starts, the reason naming the bound
-// and that the words wait for the next send.
-#[test]
-fn words_past_the_sends_bound_are_cut_before_the_next_run() {
-  let said = spent_out(
-    &limits(),
-    Spent {
-      calls: 3,
-      ms: 30 * 60_000,
-    },
-  )
-  .expect("past its bound");
-
-  assert!(said.contains("30-minute bound"), "{said}");
-  assert!(said.contains("wait for its next send"), "{said}");
+  // Words whose runs already spent the send's time are cut before the next run starts.
+  assert!(
+    spent_out(
+      &limits,
+      Spent {
+        calls: 3,
+        ms: 30 * 60_000
+      }
+    )
+    .is_some_and(|said| said.contains("30-minute bound"))
+  );
 }

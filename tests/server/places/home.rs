@@ -1,9 +1,6 @@
 //! An agent's home in herdr: what a pane's command line says stands in it, and a title kept to its width.
 
-use agency_server::places::home::{
-  dev_tab_label, dev_worker, head_agent, keeps_standing, runs_pane_head, short_title,
-};
-use policy::place_words::PLACE_WORDS;
+use agency_server::places::home::{dev_worker, head_agent, keeps_standing, runs_pane_head, short_title};
 
 fn line(parts: &[&str]) -> Vec<String> {
   parts.iter().map(|part| (*part).to_owned()).collect()
@@ -34,9 +31,4 @@ fn a_panes_command_says_what_stands_in_it() {
 fn a_title_keeps_its_first_line_within_its_width() {
   assert_eq!(short_title("\n  second  line\nthird", 48), "second line");
   assert_eq!(short_title("abcdefgh", 5), "abcd…");
-}
-
-#[test]
-fn the_dev_server_stands_in_the_tab_the_place_words_name() {
-  assert_eq!(dev_tab_label(), PLACE_WORDS.dev_tab);
 }

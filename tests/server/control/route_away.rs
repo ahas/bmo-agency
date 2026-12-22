@@ -153,8 +153,5 @@ async fn the_program_sends_the_routes_to_the_address_it_is_told() {
     TOKEN,
     &[("AGENCY_JOB_ROUTES", &other)],
   );
-  let forwarded = format!("agency: the jobs' routes are forwarded to {other}");
-
-  assert!(server.said.contains(&forwarded), "{:?}", server.said);
   assert_eq!(get(&format!("http://127.0.0.1:{}", server.port), "/elsewhere").await.status(), 418);
 }

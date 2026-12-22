@@ -46,7 +46,8 @@ fn each_program_stays_in_its_own_place_and_takes_it_again_once_let_go() {
 
   board.let_go("gate-rules-1", 10);
 
-  let again = board.take("gate", "rules", 20, BOUNDS).unwrap();
+  // However long it stood unused, a day here.
+  let again = board.take("gate", "rules", 86_400_000, BOUNDS).unwrap();
 
   assert_eq!((again.name.as_str(), again.fresh, again.ended), ("gate-rules-1", false, None));
 }
@@ -81,19 +82,6 @@ fn sends_run_at_once_up_to_the_program_s_bound_and_every_program_s_together() {
       .take("gate", "rules", 11, BOUNDS)
       .is_some_and(|seated| seated.name == "gate-rules-1")
   );
-}
-
-#[test]
-fn a_place_unused_for_however_long_stands_and_is_taken_again() {
-  let mut board = Board::default();
-
-  board.take("gate", "rules", 0, BOUNDS).unwrap();
-  board.let_go("gate-rules-1", 100);
-
-  // A day unused ends nothing: the next send of its program takes the same place, standing as it was.
-  let again = board.take("gate", "rules", 100 + 24 * 3_600_000, BOUNDS).unwrap();
-
-  assert_eq!((again.name.as_str(), again.fresh, again.ended), ("gate-rules-1", false, None));
 }
 
 #[test]
