@@ -585,7 +585,7 @@ When a demotion first catches — when a healthy session first drops — two thi
   job's log and its roads say which road it left and why. A failure of the work itself moves nothing, and neither
   does the service being down; a job's send refused for its context's size alone goes on in a new session
   (`docs/job-review.md`, 「Parts」). An account closed for its limit or its refusal is put to rest as the run leaves
-  it, under that account, so nothing that reads the failure afterwards writes a rest under another. Where a limit, a window read full or the outage closes the last open login of the platform's own
+  it, under that account, so nothing that reads the failure afterwards writes a rest under another. A job's send a restart picked up that ends on a limit rests the same way, on the login the latest status reading of its place names, for the model the send went out on. Where a limit, a window read full or the outage closes the last open login of the platform's own
   work, agency publishes the silence once as `rest.changed` (`docs/api.md`, 「accounts, rest and usage」), and
   the consumer holding the owner's chat says it; a refusal's rest is told as the login notice tells it
   (below), never as a limit.

@@ -448,6 +448,186 @@ async fn a_picked_up_job_send_at_the_limit_menu_hands_back_a_limit_failure() {
   assert!(!kept(scratch.db(), &run).await, "the send is no longer kept in flight");
 }
 
+// The program standing at the limit menu under subagents it ran and notices it queued after them: the send ends
+// once as a limit, the menu is closed with the interrupt alone, and the login it ran on rests for its model.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_send_standing_at_the_limit_menu_closes_it_and_rests_its_login() {
+  picked_up_at_the_menu(true).await;
+  picked_up_at_the_menu(false).await;
+}
+
+async fn picked_up_at_the_menu(failure_hook: bool) {
+  use agency_server::control::claude_accounts::{Judging, accounts, reopens_at};
+  use agency_server::job_listener::{JobMoment, Moment};
+  use agent_session::{Failure, SendEnd};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let config = home.path().join("config");
+  let login_home = home.path().join("login");
+  std::fs::create_dir_all(config.join("herdr")).unwrap();
+
+  let herdr_model = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+  let (_workspace, pane) = herdr_model.workspace("the worker", json!(null), None);
+  herdr_model.agent_status(&pane, "blocked");
+  let at = |path: &Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ("XDG_CONFIG_HOME".to_owned(), at(&config)),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ],
+    home.path().join("data"),
+  );
+  let service = common::service(&scratch, &[]);
+  let ground =
+    Arc::new(Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr_model.socket.clone()))));
+  let told = Arc::new(std::sync::Mutex::new(Vec::<(i64, Moment)>::new()));
+  let taken = told.clone();
+  ground.hooks.register::<JobMoment, _, _>(move |ask| {
+    taken.lock().unwrap().push(ask);
+
+    async { None }
+  });
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
+         VALUES ('met', 'met', 1, 1, 'directory', $1, 0)"#,
+      vec![at(&login_home).into()],
+    )
+    .await;
+
+  let place = Place::of(&ground.roots.data, "worker-1");
+  let started_at = now_ms() - 1_000;
+  let transcript = home.path().join("transcript.jsonl");
+  let session = "worker-session".to_owned();
+  let run = "job-51-1".to_owned();
+  let model = "claude-sonnet-5";
+  let limit_words = "You've hit your weekly limit · resets 2am (Asia/Seoul)";
+  let subagent = |id: &str| {
+    json!({ "type": "assistant", "timestamp": stamp(now_ms()), "message": { "id": id, "model": model,
+      "content": [{ "type": "tool_use", "id": id, "name": "Agent", "input": { "prompt": "look" } }] } })
+  };
+  let notice = |id: &str| {
+    json!({ "type": "queue-operation", "operation": "enqueue", "timestamp": stamp(now_ms()),
+      "content": format!("<task-notification>\n<task-id>{id}</task-id>\n<status>completed</status>\n</task-notification>") })
+  };
+
+  append(
+    &transcript,
+    &[
+      handed("the work", now_ms()),
+      subagent("toolu_1"),
+      subagent("toolu_2"),
+      json!({ "type": "assistant", "timestamp": stamp(now_ms()), "isApiErrorMessage": true,
+        "error": "rate_limit",
+        "message": { "id": "e", "model": "<synthetic>",
+          "content": [{ "type": "text", "text": format!("API Error: {limit_words}") }] } }),
+      json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(now_ms()) }),
+      notice("a1"),
+      notice("a2"),
+    ],
+  );
+
+  let program = Program::stand();
+  let identity = ProcessIdentity::of(program.0.id() as i32).unwrap();
+  std::fs::create_dir_all(&place.path).unwrap();
+  std::fs::write(
+    place.path.join("running.json"),
+    json!({ "identity": "old", "pid": identity.pid, "birth": identity.birth, "loop": identity,
+            "starts": 1, "startedAt": started_at, "paneId": pane, "recent": [] })
+    .to_string(),
+  )
+  .unwrap();
+  std::fs::write(
+    place.path.join("run.json"),
+    json!({ "name": run, "title": "the work", "person": false, "startedAt": started_at, "endedAt": null })
+      .to_string(),
+  )
+  .unwrap();
+  append(
+    &place.path.join("status.jsonl"),
+    &[json!({ "at": now_ms(), "payload": {}, "login": { "configDir": at(&login_home), "token": null } })],
+  );
+  append(
+    &place.path.join("hooks.jsonl"),
+    &[json!({ "at": now_ms(), "kind": "submit",
+              "payload": { "session_id": session, "transcript_path": at(&transcript) } })],
+  );
+
+  if failure_hook {
+    append(
+      &place.path.join("hooks.jsonl"),
+      &[json!({ "at": now_ms(), "kind": "failure",
+                "payload": { "session_id": session, "transcript_path": at(&transcript),
+                             "error": "rate_limit", "last_assistant_message": limit_words } })],
+    );
+  }
+
+  let send = InFlight {
+    session: session.clone(),
+    run: run.clone(),
+    key: None,
+    agent: "worker-1".to_owned(),
+    chat_id: None,
+    ledger: None,
+    job: Some(51),
+    seat: None,
+    started_at,
+  };
+
+  scratch
+    .run(
+      r#"INSERT INTO "agent_executions" ("id", "body") VALUES ('execution-1', $1)"#,
+      vec![
+        json!({ "id": "execution-1", "agent": "worker-1", "provider": "claude-code", "model": model,
+                "paneId": pane, "sessionId": session, "startedAt": started_at,
+                "inboxSend": { "name": run } })
+        .to_string()
+        .into(),
+      ],
+    )
+    .await;
+  keep(scratch.db(), &send).await;
+
+  let clock = send.clock();
+  tokio::time::timeout(Duration::from_secs(10), waited(&ground, &place, None, None, &send, clock))
+    .await
+    .expect("the picked-up job send ends at the menu");
+
+  let ends: Vec<SendEnd> = told
+    .lock()
+    .unwrap()
+    .iter()
+    .filter_map(|(_, moment)| match moment {
+      Moment::PickedUpEnded { end, .. } => Some(end.as_ref().clone()),
+      _ => None,
+    })
+    .collect();
+
+  assert_eq!(ends.len(), 1, "the send's picked-up end is told once");
+  assert!(
+    matches!(&ends[0].failure, Some(Failure::Limit { account: Some(account), .. }) if account == "met"),
+    "the send ends as that login's limit: {:?}",
+    ends[0].failure
+  );
+  assert_eq!(
+    herdr_model.keys(),
+    vec![(pane.clone(), vec!["escape".to_owned()])],
+    "the menu is closed with the interrupt and nothing else is typed"
+  );
+  assert!(herdr_model.prompts().is_empty(), "no words go into the menu");
+
+  let held = accounts(scratch.db()).await.unwrap();
+
+  assert!(
+    reopens_at(Judging::of(&ground), &held, Some(model)).await.unwrap().is_some(),
+    "the login is closed to the model"
+  );
+}
+
 // A word put into a picked-up send just before its turn ends: the stop hook run before the program has written
 // the word down closes nothing, and the mark goes once the record holds it.
 #[tokio::test(flavor = "multi_thread")]

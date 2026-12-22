@@ -3516,9 +3516,25 @@ async fn watch_run<W: Watch>(
       };
 
       // The round is over once its last send wrote its end — or once it stands on the program's own error,
-      // which the program ends without writing a closing line at all, as on a full window.
-      if !working || rests_on_error(door.lines(), answer_from) {
+      // which the program ends without writing a closing line at all, as on a full window. The menu a full
+      // window leaves standing is closed here as for the send itself, before any word could go into it.
+      let errored = rests_on_error(door.lines(), answer_from);
+
+      if !working && !errored {
         break;
+      }
+
+      if errored {
+        let now = door.look(pane, GoneConfirm::default(), prompted_at).await;
+
+        if over_on_error(now.is("working"), true, door.failure_since(failed_from).is_some()) {
+          if now.is("blocked") {
+            door.watch.note(&DOOR_WORDS.notes.error_menu).await;
+            door.interrupt(pane, &send.interrupt).await;
+          }
+
+          break;
+        }
       }
 
       // An interrupt that came while a job still at work rests on its round has no send to cut: it is told to
@@ -3586,7 +3602,7 @@ async fn watch_run<W: Watch>(
       // A word goes into a resting program at once, as into a working one: this send still holds the round, and a
       // word that asks a job to stop the run it waits on comes too late after that run has ended. The round goes
       // on counting its background work as before.
-      if takes_word(now.is("working"), now.at_rest()) {
+      if !errored && takes_word(now.is("working"), now.at_rest()) {
         // What this look read of the record is from before the word, so the rest is judged on a fresh one.
         if door.take_word(pane, from, listening.as_ref()).await? {
           continue;
@@ -3599,8 +3615,18 @@ async fn watch_run<W: Watch>(
       // nothing and stands idle across the silent window opens the same ask on its orderer, and a round that
       // makes no progress for the stall span is told as stalled. Nothing is cut here but what a verdict cuts,
       // whose words go into the resting program (docs/agent-control.md, 「A command the round rests on is held
-      // to the same clock」).
-      if going
+      // to the same clock」). A program standing at a question of its own is told as stalled by the same span, and
+      // nothing is typed into it: no ask, cut or telling that puts words into the program is read there.
+      if now.is("blocked")
+        && let (Some(resting), Some(program)) = (resting.as_mut(), program)
+      {
+        resting.note_records(door.lines(), from, now_ms());
+        rest_look(door, &send.name, program, &shells, resting).await;
+
+        while let Some(change) = resting.take_stall() {
+          door.watch.stalled(&change).await;
+        }
+      } else if going
         && now.at_rest()
         && let (Some(resting), Some(program)) = (resting.as_mut(), program)
       {
@@ -3929,6 +3955,30 @@ async fn rest_finished<W: Watch>(
   }
 }
 
+// The round's commands and subagents read once by the resting clock and what it says kept in the run log: the
+// moment it read at.
+async fn rest_look<W: Watch>(
+  door: &mut Door<'_, W>,
+  name: &str,
+  program: i32,
+  calls: &[RestCall],
+  resting: &mut RestClock,
+) -> i64 {
+  let now = now_ms();
+  let record = door.tail.path().to_path_buf();
+
+  resting.note_subagents(&record, now);
+
+  for note in resting.look(name, program, calls, now).await {
+    let sentence = note.sentence();
+
+    println!("{sentence}");
+    door.watch.clock(&sentence, &note).await;
+  }
+
+  now
+}
+
 // The round's background commands read once, and what came of it carried out: its lines to the log, each
 // command due for an ask handed to the caller's overtime policy, the verdict answered, the round's stall told to
 // whoever the caller tells, and each command whose own log keeps failing told before its run ends. A cut on an
@@ -3944,17 +3994,7 @@ async fn rest_watch<W: Watch>(
   calls: &[RestCall],
   resting: &mut RestClock,
 ) {
-  let mut now = now_ms();
-  let record = door.tail.path().to_path_buf();
-
-  resting.note_subagents(&record, now);
-
-  for note in resting.look(name, program, calls, now).await {
-    let sentence = note.sentence();
-
-    println!("{sentence}");
-    door.watch.clock(&sentence, &note).await;
-  }
+  let mut now = rest_look(door, name, program, calls, resting).await;
 
   while let Some(silent) = resting.take_silent() {
     now = now_ms();

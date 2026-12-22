@@ -293,13 +293,17 @@ async fn closed(walking: &Walking<'_>, key: &str, carried: &[Account]) -> Result
   })
 }
 
-// What a limit met on a login rests as it is passed over (docs/cache-fallback.md, 「Automatic walks only on
-// providers, in order」): the run's model alone where the answer names it, until the reset the answer or the
-// login's windows name; the login where the answer names its reset or the windows confirm its ceiling; and
-// otherwise the run's model, until the next reading decides. The failure is left naming the login the run
-// went out on, so whatever reads it after the walk writes nothing under another, the model where one model
-// rests, and until when; a silence the walk had no road to tell is left on it for whatever reads it.
-async fn rest_limit(walking: &Walking<'_>, account: &Account, failed: &mut Failure) -> Result<(), Failure> {
+/// What a limit met on a login rests as it is passed over (docs/cache-fallback.md, 「Automatic walks only on
+/// providers, in order」): the run's model alone where the answer names it, until the reset the answer or the
+/// login's windows name; the login where the answer names its reset or the windows confirm its ceiling; and
+/// otherwise the run's model, until the next reading decides. The failure is left naming the login the run
+/// went out on, so whatever reads it after the walk writes nothing under another, the model where one model
+/// rests, and until when; a silence the walk had no road to tell is left on it for whatever reads it.
+pub async fn rest_limit(
+  walking: &Walking<'_>,
+  account: &Account,
+  failed: &mut Failure,
+) -> Result<(), Failure> {
   let Failure::Limit {
     resets_at,
     account: on,

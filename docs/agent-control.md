@@ -1855,6 +1855,8 @@ and a send picked up across a restart.
   answering anything is what the supervisor weighs, and silence alone says nothing of it. The ask closes with the
   step to take on it, in the same words as the notices below: read that log, then keep the run, cut it or tell the
   job what is wrong, and never the run's being alive by itself.
+- **A round standing `blocked` is judged for stall by the same span,** so whoever ordered the work hears of a
+  program waiting at a question of its own. Nothing the clock would put into the program is read there.
 - **A command at rest is never cut by the clock.** A call the send works is stopped when its tree burns no
   processor time, begins no process and writes no output for its stall; nothing at rest is stopped so. Only a cut
   on its ask reaches a resting command: its processes are signalled, and words go into the resting program — which
@@ -3134,7 +3136,8 @@ The measured, fixed order.
      stands at rest for the next send, and the send ends on the error, which the walk reads as the full
      window it is. This is read before any question the pane holds is put to anybody, since it is no
      question of the send's, and it holds on a line whose stops no hook holds, where no failure hook
-     reports the request either.
+     reports the request either. A send a restart picked up is read by the same rule, and so is a send's wait
+     on its round's background work, which closes the choice before any word goes into the program.
 5. A state back to rest is not the send's end by itself. The CLI writes the last response's thinking block
    first and the text block after that text's stream ends, and for a long answer the two lines are over a
    minute apart (measured 64 seconds). The moment the pane reads as rest may be before the text line

@@ -19,13 +19,16 @@ use agency_server::door::record::Notices;
 use agency_server::door::resident::{
   AsideOutcome, Ending, ResidentRun, Seat, Timings, Watch, missing_paths,
 };
+use agency_server::door::stall::{StallChange, StallClock};
 use agency_server::door::stand::Interrupt;
+use agency_server::door::tool_clock::ToolClock;
 use agency_server::lines::place::{FAILURE_KIND, Place};
 use agency_server::places::Ground;
 use agent_host::identity::ProcessIdentity;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use policy::run_stop::RUN_STOP;
+use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
 
 use crate::support::common;
@@ -1399,4 +1402,121 @@ async fn a_standing_send_resting_on_its_record_error_ends_errored_without_the_ho
     stage.herdr.keys()
   );
   assert_eq!(stage.herdr.prompts().len(), 1, "no wake words go into the resting program");
+}
+
+// The round wait goes on past the first send over a check left in the background, and the notice it wakes on
+// opens a second send that meets the full window: the menu is closed there too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_the_rounds_notice_opened_ending_at_the_limit_menu_closes_it() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = standing_stage("limit-rest-48").await;
+  let (herdr, record, pane) = (stage.herdr.clone(), stage.record.clone(), stage.pane.clone());
+  let writing = tokio::spawn(async move {
+    comes_to("the prompt goes in", || !herdr.prompts().is_empty()).await;
+    herdr.agent_status(&pane, "working");
+    rests_on_its_check(&herdr, &record, &pane).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    herdr.agent_status(&pane, "working");
+    append(&record, &[taken_notice(), limit_error()]);
+    herdr.agent_status(&pane, "blocked");
+  });
+
+  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  let Ending::Errored { kind, .. } = ended else {
+    panic!("the round ends on the limit its second send met, not {ended:?}");
+  };
+
+  assert_eq!(kind.as_deref(), Some("rate_limit"));
+  assert_eq!(stage.herdr.keys(), vec![(stage.pane.clone(), vec!["escape".to_owned()])]);
+  assert_eq!(stage.herdr.prompts().len(), 1, "no words go into the menu");
+}
+
+// The watch of a job held to a clock whose stall span is the test's own: it counts the stalls told.
+struct Stalls {
+  told: Arc<Mutex<Vec<StallChange>>>,
+  asked: Arc<AtomicBool>,
+}
+
+impl Watch for Stalls {
+  fn note(&mut self, _text: &str) -> impl Future<Output = ()> + Send {
+    async {}
+  }
+
+  fn stopping(&mut self) -> bool {
+    self.asked.load(Ordering::SeqCst)
+  }
+
+  fn job(&self) -> Option<i64> {
+    Some(41)
+  }
+
+  fn cuts_on_stop(&self) -> bool {
+    true
+  }
+
+  fn tool_clock(&self) -> Option<ToolClock> {
+    Some(ToolClock {
+      look_ms: 40,
+      stall_ms: i64::MAX / 4,
+      stop_stall_ms: i64::MAX / 4,
+      ..ToolClock::from(&TOOL_CLOCK.call)
+    })
+  }
+
+  fn stall_clock(&self) -> StallClock {
+    StallClock {
+      after_ms: 1_500,
+      ..StallClock::policy()
+    }
+  }
+
+  fn stalled(&mut self, change: &StallChange) -> impl Future<Output = ()> + Send {
+    if matches!(change, StallChange::Stalled(_)) {
+      self.told.lock().unwrap().push(change.clone());
+    }
+
+    async {}
+  }
+}
+
+// A round left standing at a question of the program's own, with no error to end it on: whoever ordered the work
+// is told once that it stalled, and nothing is typed into the program.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_round_standing_blocked_is_told_as_stalled_once_and_typed_into_by_nothing() {
+  let told = Arc::new(Mutex::new(Vec::new()));
+  let asked = Arc::new(AtomicBool::new(false));
+  let stage = standing_stage("blocked-49").await;
+  let (herdr, record, pane) = (stage.herdr.clone(), stage.record.clone(), stage.pane.clone());
+  let (seen, stop) = (told.clone(), asked.clone());
+  let writing = tokio::spawn(async move {
+    comes_to("the prompt goes in", || !herdr.prompts().is_empty()).await;
+    herdr.agent_status(&pane, "working");
+    rests_on_its_check(&herdr, &record, &pane).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    herdr.agent_status(&pane, "blocked");
+    comes_to("the stall is told", || !seen.lock().unwrap().is_empty()).await;
+    // Many looks past the telling, for a second one to come.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    stop.store(true, Ordering::SeqCst);
+  });
+  let mut watch = Stalls {
+    told: told.clone(),
+    asked,
+  };
+
+  tokio::time::timeout(
+    Duration::from_secs(30),
+    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+  )
+  .await
+  .expect("the send ends within its bound")
+  .expect("the send is put in and ended");
+  writing.await.unwrap();
+
+  assert_eq!(told.lock().unwrap().len(), 1, "one stall is told");
+  assert!(stage.herdr.keys().is_empty(), "no key is typed: {:?}", stage.herdr.keys());
+  assert_eq!(stage.herdr.prompts().len(), 1, "no words go into the program");
 }

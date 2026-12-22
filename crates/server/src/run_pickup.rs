@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use agent_session::{Apart, EngineError, Failure, Outcome, SendEnd, SessionId};
+use policy::door_words::DOOR_WORDS;
 use policy::fill_marks;
 use policy::resident_run::RESIDENT_RUN;
 use policy::supervisor_runner::SUPERVISOR_RUNNER;
@@ -24,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use store::{all, one};
 
+use crate::control::claude_accounts;
 use crate::door::aside;
 use crate::door::background_keep::{Leaving, keep_shells};
 use crate::door::execution::{Row, cancelled, publish_envelope};
@@ -34,7 +36,7 @@ use crate::door::liveness::Program;
 use crate::door::looks::{GoneConfirm, send_keys, status_of};
 use crate::door::place_run::{
   HookRecord, PlaceRun, end_run, failure_among, hooks_file, note_pushed, push_run, read_hooks, read_run,
-  transcript_since,
+  read_status, transcript_since,
 };
 use crate::door::record::{
   CLAUDE_CODE, Notices, Owed, Reply, RoundState, ShellLeft, Tail, UsageSpent, answer_since, answer_written,
@@ -43,8 +45,8 @@ use crate::door::record::{
   word_written_down,
 };
 use crate::door::resident::{
-  AsideOutcome, RestStep, RoundLook, RoundRest, between_looks, kill_line, kill_looks, rest_end_line,
-  send_now_keys, takes_words_mid_send,
+  AsideOutcome, RestStep, RoundLook, RoundRest, account_of_login, between_looks, kill_line, kill_looks,
+  rest_end_line, send_now_keys, takes_words_mid_send,
 };
 use crate::door::stall::CallRun;
 use crate::door::stand::end_program;
@@ -54,6 +56,8 @@ use crate::door::tool_clock::{
 use crate::door::word_timing::{self, WordTiming};
 use crate::herdr_backend::{RoadWalked, SessionChanged, close_session_run, spent_of};
 use crate::job_listener::{self, Marked, Moment};
+use crate::job_run::claude;
+use crate::job_run::claude::walk::{Walking, rest_limit};
 use crate::lines::place::Place;
 use crate::places::Ground;
 use crate::places::locks::{agent_lock_path, hold};
@@ -539,6 +543,8 @@ pub struct RoundRead {
   pub owed: Owed,
   /// How many sends of the round wrote their duration line.
   pub ends: usize,
+  /// Whether the round's latest words are the program's own error, which ends a send that writes no closing line.
+  pub rests_on_error: bool,
 }
 
 impl RoundRead {
@@ -553,6 +559,7 @@ impl RoundRead {
       shells: shells_left(lines),
       owed: sends_owed(lines, notices),
       ends: duration_ends(lines),
+      rests_on_error: rests_on_error(lines, 0),
     }
   }
 }
@@ -1076,6 +1083,26 @@ impl Following {
 
       ended_on_hooks(place, &calls, closed_at, self.send_lines(), &session)
     })
+  }
+
+  // What the send came to off its place's hooks and the transcript they name, its program's error standing for
+  // the end its hooks have not closed.
+  fn came_in_place(&mut self, place: &Place, flight: &InFlight) -> Option<Came> {
+    let run = run_of(place, flight)?;
+    let calls = self.calls.since(place, run.started_at);
+    let (session, transcript) = named_transcript(place, &calls);
+    let failure = failure_among(&calls).map(HookRecord::failure);
+    let notices = notices_of(place);
+
+    if self.reads(transcript.as_deref()) {
+      self.look();
+
+      return Some(came_of(self.send_lines(), &session, failure, notices));
+    }
+
+    let (lines, session, _) = hooks_round(place, &calls, run.started_at);
+
+    Some(came_of(&lines, &session, failure, notices))
   }
 
   // The round the send stands in off its place's hooks, its lines read off the reader where it is armed on the
@@ -1943,6 +1970,28 @@ async fn followed(
     let round = (listening.is_some() || pane.is_none())
       .then(|| following.round_in_place(place, flight))
       .flatten();
+
+    // A send over on the program's own error writes no closing line and, on a full window, leaves the program at
+    // its own menu, which no notice or background work gets past: it is closed and the send ends here, read as
+    // the send that was never picked up is (docs/agent-control.md, 「Words for a running job」).
+    if pane.is_none()
+      && round.as_ref().is_some_and(|round| round.read.rests_on_error)
+      && let Some(now) = looked.as_ref().filter(|now| now.at_rest() || now.is("blocked"))
+      // A job's send being stopped is left to the stop below, which closes the menu with the same keys.
+      && !(flight.job.is_some() && cancelled(&ground.db, &[flight.run.as_str()]).await.unwrap_or(false))
+    {
+      if now.is("blocked") {
+        following.log.write(&ground.db, Line::note(&DOOR_WORDS.notes.error_menu)).await;
+        surface_interrupt(ground, &flight.run, own).await;
+      }
+
+      following.feed(ground, flight, place, pane).await;
+
+      if let Some(came) = following.came_in_place(place, flight) {
+        return end_followed(ground, place, own, flight, &mut following, came).await;
+      }
+    }
+
     let answered = match pane {
       Some(_) => answer_written(following.send_lines(), 0),
       None => answered_on_hooks(place, flight, round.as_ref()),
@@ -2828,9 +2877,12 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
     Came::Failed(why) => (SendEnd::failed(&flight.run, why.clone(), None), None),
     Came::Errored { error, kind } => (
       SendEnd {
-        failure: Some(crate::job_run::claude::send::failure_of(
-          &crate::job_run::claude::failure::of_errored(error, kind.as_deref(), &flight.run),
-        )),
+        failure: Some(crate::job_run::claude::send::failure_of(&{
+          let mut failed = crate::job_run::claude::failure::of_errored(error, kind.as_deref(), &flight.run);
+
+          rest_met_limit(ground, place, flight, &source, &rows, &mut failed).await;
+          failed
+        })),
         engine_error: Some(EngineError { kind: kind.clone() }),
         ending: Some("errored".to_owned()),
         ..SendEnd::failed(&flight.run, error.clone(), None)
@@ -2895,6 +2947,56 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
   }
 
   forget(db, &flight.run, "its end was handed back").await;
+}
+
+// A limit a picked-up send ended on rests its login as one the account walk passes over does: the login its
+// place's latest reading names, for the model its execution row went out on. The failure names the login only
+// once the rest is written.
+async fn rest_met_limit(
+  ground: &Ground,
+  place: &Place,
+  flight: &InFlight,
+  provider: &str,
+  rows: &[Row],
+  failed: &mut claude::failure::Failure,
+) {
+  if !matches!(failed, claude::failure::Failure::Limit { .. })
+    || !harness_providers::provider(provider).is_some_and(|provider| provider.holds_logins())
+  {
+    return;
+  }
+
+  let Some(model) = rows.iter().find_map(|row| row.text("model")).filter(|model| !model.is_empty()) else {
+    return;
+  };
+  let login = read_status(&place.path, flight.started_at)
+    .into_iter()
+    .rev()
+    .find_map(|record| record.login);
+  let Some(login) = login else { return };
+  let accounts = match claude_accounts::accounts(&ground.db).await {
+    Ok(accounts) => accounts,
+    Err(why) => {
+      eprintln!("{}: the accounts were not read, so no login is rested: {}", flight.run, why.error);
+      return;
+    }
+  };
+  let Some(account) = account_of_login(&accounts, &login, &ground.roots.data)
+    .and_then(|id| accounts.iter().find(|account| account.id == id))
+  else {
+    return;
+  };
+  let mut rested = failed.clone();
+  let walking = Walking {
+    ground,
+    model,
+    accounts: &[],
+  };
+
+  match rest_limit(&walking, account, &mut rested).await {
+    Ok(()) => *failed = rested,
+    Err(why) => eprintln!("{}: the login {} was not rested: {}", flight.run, account.id, why.message()),
+  }
 }
 
 /// A send whose program died with its run still open: closed with the moment and the reason, as the
