@@ -2456,8 +2456,8 @@ impl HerdrSessions {
     }
 
     // Asks for the same session are paced, never skipped: one sooner than the pace after the last waits out the
-    // rest of it and is then made, so a send that keeps failing does not leave the room in a handoff loop and no
-    // replacement lets a session go without asking (docs/sessions.md, 「A restart hands the session over」).
+    // rest of it and is then made, so a send that keeps failing does not leave the room in a handoff loop and the
+    // pace lets no session go unasked (docs/sessions.md, 「A restart hands the session over」).
     let key = format!("{}{agent}:0", crate::supervisor_run::replacement::ASKED_PREFIX);
     let pace = i64::try_from(self.handoff_pace.load(Ordering::Relaxed)).unwrap_or(i64::MAX);
     let asked_at = crate::queue::settings::get(&ground.db, &key)
@@ -3029,7 +3029,8 @@ impl HerdrSessions {
         by: reset.by,
       };
 
-      self.handed_off(&mut log, lane, false, held.is_some(), asking).await;
+      // A clean reset is told even where the session went already, so the next one opens on nothing.
+      self.handed_off(&mut log, lane, false, held.is_some() || reset.clean, asking).await;
       lane.keep(&db, None).await.map_err(store_fault)?;
       match lane.reset_room() {
         None => sessions::settle_reset_agent(&db, agent).await,

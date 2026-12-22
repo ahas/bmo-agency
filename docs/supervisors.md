@@ -508,7 +508,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
     otherwise as that room's send ends;
   - a send that finds a handover still owed on the session it holds makes it first and opens on the note,
     and so does a send that finds that session on another road than its own with nothing owed, so no
-    road move opens a generation without asking.
+    road move opens a generation without asking a session still warm.
 - **A new generation is a new harness session,** opened by the send that finds:
   - no session held in the room yet;
   - a reset of the session asked for in the room and not yet carried out, after the handover that carries

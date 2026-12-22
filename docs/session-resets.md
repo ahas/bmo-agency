@@ -47,7 +47,8 @@ flowchart TD
 
 - **A supervisor of the `agent` scope:** the one session every room's rounds go on in (`unified-bmo.md`).
   - A reset is the chat's forced replacement: the next round asks the receiver's handoff while agency
-    still names the session, lets it go, and opens a new one on the note, as every replacement does
+    still names the session, lets it go, and opens a new one on the note, as a replacement does (a saved
+    setting's reset of a cold session asks none, above)
     (`docs/sessions.md`, 「A restart hands the session over」). A clean reset asks the handoff `clean`,
     so the session consolidates and writes no note, and the new session opens on none.
   - That round settles the ask.

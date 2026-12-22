@@ -895,3 +895,40 @@ async fn a_cold_lane_owing_a_road_move_and_a_saved_reset_is_never_asked() {
   assert!(lane.answered_at(stand.scratch.db()).await.unwrap().is_some_and(|at| at > 1));
   program.abort();
 }
+
+// A clean reset waiting for a lane whose session already went still reaches the receiver, which opens on nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clean_reset_of_a_lane_holding_no_session_is_still_told_to_the_receiver() {
+  let (heard, port) = receiver().await;
+  let stand = stand(Some(port)).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+
+  stand
+    .scratch
+    .run(
+      r#"INSERT INTO "session_resets" ("agent", "chat_id", "asked_by", "asked_at", "reason", "clean")
+         VALUES ($1, $2, '7', 1, 'the owner asked', true)"#,
+      vec![AGENT.into(), CHAT.into()],
+    )
+    .await;
+
+  let program = tokio::spawn(
+    OwnProgram {
+      herdr: stand.herdr.clone(),
+      place: Place::of(&stand.ground.roots.data, &lane.place()),
+      pane: stand.pane.clone(),
+    }
+    .run(),
+  );
+  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(send("hello")))
+    .await
+    .expect("the send ends")
+    .unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+  assert_eq!(heard.lock().unwrap().as_slice(), [lane.session()], "the clean reset was told");
+  program.abort();
+}

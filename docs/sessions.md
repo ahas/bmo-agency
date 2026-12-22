@@ -268,7 +268,8 @@ statements below about either are kept for a rollback to the road a deployment l
     session. A fresh session on Claude Code never resumes a session another road left, since no Claude
     Code login holds it;
   - **once a minute at most, and never skipped:** an ask for the same session within a minute of the last
-    one (`policy/handoff.toml`, `again_seconds`) waits out the rest of that minute and is then made, so a send that keeps failing does not ask in a loop and no replacement lets a session go without asking.
+    one (`policy/handoff.toml`, `again_seconds`) waits out the rest of that minute and is then made, so a send that keeps failing does not ask in a loop, and the pace lets no session go unasked (a cold one is not
+    asked at all, below).
     While an owed replacement waits so, the send that comes waits for it as for any replacement being made;
   - **the answer:** 200 with the handoff file's path and its byte count where the old session wrote one,
     204 where there was nothing to ask or it wrote nothing; a 409, a handoff already under way, is waited
