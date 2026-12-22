@@ -2851,14 +2851,12 @@ pub struct SupervisorSettings {
   pub registration: Option<String>,
   /// Every offered registration, each `name` and `label`.
   pub registrations: Vec<Value>,
-  /// The gateway members of its provider its live talk may name beside them, each `name` and `label`.
-  pub members: Vec<Value>,
   /// The model files behind its registration.
   pub entries: Vec<Value>,
   pub serving: Option<String>,
   pub model_use: Option<Value>,
-  /// `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`, `liveModel`,
-  /// `liveRecentOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
+  /// `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
+  /// `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
   /// `generation`, `updatedAt` and `updatedBy`.
   pub settings: Value,
   /// Every generation setting with its bounds.
@@ -2962,29 +2960,6 @@ pub struct Hook {
   pub point: String,
   pub url: String,
   pub token: Option<String>,
-}
-
-/// LiveLine: one line of a live talk or of its room.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LiveLine {
-  /// Whether the supervisor said it.
-  pub own: bool,
-  pub text: String,
-}
-
-/// LiveAnswerAsk: one turn of a supervisor's live talk.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LiveAnswerAsk {
-  /// What the talk said before this turn, oldest first.
-  #[serde(default)]
-  pub talk: Vec<LiveLine>,
-  /// The room's recent messages, oldest first, sent on only where the supervisor's `liveRecentOn` is on.
-  #[serde(default)]
-  pub recent: Vec<LiveLine>,
-  /// What was just said.
-  pub said: String,
 }
 
 /// PublishedEvent:
@@ -5168,13 +5143,6 @@ pub struct SupervisorSettingsChange {
   /// Whether its live talk is on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub live_on: Option<bool>,
-  /// The offered registration or member of its provider that answers its live talk first, or null for the
-  /// supervisor to answer alone.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub live_model: Option<Value>,
-  /// Whether its room's recent messages go with a turn of the live talk.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub live_recent_on: Option<bool>,
   /// The speech-service registration its live talk hears with, or null for the default.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub live_hearing: Option<Value>,
@@ -5425,9 +5393,6 @@ pub struct Supervisor {
   /// whether its live talk is on
   #[serde(default)]
   pub live_on: bool,
-  /// the registration or member that answers its live talk first, none where the supervisor answers alone
-  #[serde(default)]
-  pub live_model: Option<String>,
   /// the speech-service registration its live talk hears with, none for the default
   #[serde(default)]
   pub live_hearing: Option<i64>,

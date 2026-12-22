@@ -21,22 +21,11 @@ pieces_account = ["own-node"]
 # nothing for (docs/supervisors.md, 「Its settings」).
 reference_on = true
 
-# A live talk's answer (docs/supervisors.md, 「The live talk」): how long its model is waited for before its first
-# word or piece and between two pieces after it, in milliseconds, and the most tokens it holds, its reasoning
-# included. A reasoning piece counts as a piece. A model waited out is told as slow, so the caller hands the turn on.
-live_first_word_ms = 5000
-live_stall_ms = 5000
-live_answer_tokens = 1200
-
 # How long a live talk waits, in milliseconds of silence, before it sends a line: one judged finished, and one
 # judged unfinished. A supervisor's settings may hold another within the bounds, the second never shorter than the
 # first.
 live_silence_ms = { min = 300, max = 3000, default = 300 }
-live_patience_ms = { min = 600, max = 10000, default = 2000 }
-
-# A Claude Code subscription has no model the gateway serves, so its supervisor's provider models are the Anthropic
-# API members.
-live_member_roads = { "claude-code" = ["anthropic"] }
+live_patience_ms = { min = 600, max = 10000, default = 1200 }
 
 # How long, in characters, a persona its settings hold may be.
 persona_most = 100000

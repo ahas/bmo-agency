@@ -4,7 +4,6 @@ use agency_server::supervisor_limits::{Limits, offered};
 use policy::roles::ROLES;
 use policy::run_lines::RUN_LINES;
 use serde_json::json;
-use std::path::Path;
 
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
@@ -128,7 +127,6 @@ async fn a_save_keeps_the_switches_and_the_tool_limit_and_refuses_a_capability_n
 
   saved(
     scratch.db(),
-    Path::new("/nonexistent"),
     &json!({
       "agent": "supervisor-a",
       "brainOn": false,
@@ -154,7 +152,6 @@ async fn a_save_keeps_the_switches_and_the_tool_limit_and_refuses_a_capability_n
 
   let refused = saved(
     scratch.db(),
-    Path::new("/nonexistent"),
     &json!({ "agent": "supervisor-a", "toolsAllowed": ["root.everything"] }),
     "tester",
   )
@@ -162,19 +159,13 @@ async fn a_save_keeps_the_switches_and_the_tool_limit_and_refuses_a_capability_n
 
   assert!(refused.unwrap_err().starts_with("A tool limit is null or a list of capabilities among"));
 
-  let refused = saved(
-    scratch.db(),
-    Path::new("/nonexistent"),
-    &json!({ "agent": "supervisor-a", "loopRecallOn": "off" }),
-    "tester",
-  )
-  .await;
+  let refused =
+    saved(scratch.db(), &json!({ "agent": "supervisor-a", "loopRecallOn": "off" }), "tester").await;
 
   assert_eq!(refused.unwrap_err(), "The step recall switch is on or off.");
 
   saved(
     scratch.db(),
-    Path::new("/nonexistent"),
     &json!({ "agent": "supervisor-a", "brainOn": true, "referenceOn": false, "toolsAllowed": null }),
     "tester",
   )
@@ -190,14 +181,9 @@ async fn a_save_keeps_the_switches_and_the_tool_limit_and_refuses_a_capability_n
     "the saved reference switch is the one read"
   );
 
-  saved(
-    scratch.db(),
-    Path::new("/nonexistent"),
-    &json!({ "agent": "supervisor-a", "referenceOn": true }),
-    "tester",
-  )
-  .await
-  .unwrap();
+  saved(scratch.db(), &json!({ "agent": "supervisor-a", "referenceOn": true }), "tester")
+    .await
+    .unwrap();
 
   assert!(
     !Settings::of(scratch.db(), "supervisor-a").await.unwrap().loop_recall_on,

@@ -259,7 +259,6 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
 
   assert_eq!(untagged["nameTag"], Value::Null, "{untagged}");
   assert_eq!(untagged["liveOn"], false, "the live talk is off until it is switched on: {untagged}");
-  assert_eq!(untagged["liveModel"], Value::Null, "{untagged}");
   assert_eq!(
     (&untagged["liveHearing"], &untagged["liveVoice"]),
     (&Value::Null, &Value::Null),
@@ -267,7 +266,7 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   );
   assert_eq!(
     (&untagged["liveSilenceMs"], &untagged["livePatienceMs"]),
-    (&json!(300), &json!(2000)),
+    (&json!(300), &json!(1200)),
     "{untagged}"
   );
 
@@ -287,7 +286,7 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
     page["liveWaits"],
     json!({
       "liveSilenceMs": { "min": 300, "max": 3000, "default": 300 },
-      "livePatienceMs": { "min": 600, "max": 10000, "default": 2000 },
+      "livePatienceMs": { "min": 600, "max": 10000, "default": 1200 },
     })
   );
 

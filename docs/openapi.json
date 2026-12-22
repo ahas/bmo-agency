@@ -10019,59 +10019,6 @@
         }
       }
     },
-    "/supervisors/{supervisorName}/live-answers": {
-      "post": {
-        "operationId": "createLiveAnswer",
-        "tags": [
-          "supervisors"
-        ],
-        "summary": "Answer one turn of a supervisor's live talk as server-sent events: words, handed, passed, claimed, misheard, then ended or failed.",
-        "responses": {
-          "200": {
-            "description": "Answered."
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/LiveOff"
-          }
-        },
-        "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "not-found",
-          "live-off"
-        ],
-        "parameters": [
-          {
-            "name": "supervisorName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "description": ""
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LiveAnswerAsk"
-              }
-            }
-          }
-        }
-      }
-    },
     "/supervisors/{supervisorName}/settings": {
       "get": {
         "operationId": "getSupervisorSettings",
@@ -27642,14 +27589,6 @@
             "description": "whether its live talk is on",
             "default": false
           },
-          "liveModel": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "the registration or member that answers its live talk first, none where the supervisor answers alone",
-            "default": null
-          },
           "liveHearing": {
             "type": [
               "integer",
@@ -27728,7 +27667,6 @@
           "gates",
           "voice",
           "liveOn",
-          "liveModel",
           "liveHearing",
           "liveVoice",
           "liveSilenceMs",
@@ -28448,54 +28386,6 @@
         ],
         "description": "RelayPage: the relays one BMO sent or received, the latest first."
       },
-      "LiveAnswerAsk": {
-        "type": "object",
-        "properties": {
-          "talk": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LiveLine"
-            },
-            "description": "What the talk said before this turn, oldest first.",
-            "default": []
-          },
-          "recent": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LiveLine"
-            },
-            "description": "The room's recent messages, oldest first, sent on only where the supervisor's `liveRecentOn` is on.",
-            "default": []
-          },
-          "said": {
-            "type": "string",
-            "description": "What was just said."
-          }
-        },
-        "required": [
-          "talk",
-          "recent",
-          "said"
-        ],
-        "description": "LiveAnswerAsk: one turn of a supervisor's live talk."
-      },
-      "LiveLine": {
-        "type": "object",
-        "properties": {
-          "own": {
-            "type": "boolean",
-            "description": "Whether the supervisor said it."
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "own",
-          "text"
-        ],
-        "description": "LiveLine: one line of a live talk or of its room."
-      },
       "SupervisorSettings": {
         "type": "object",
         "properties": {
@@ -28543,11 +28433,6 @@
             "items": true,
             "description": "Every offered registration, each `name` and `label`."
           },
-          "members": {
-            "type": "array",
-            "items": true,
-            "description": "The gateway members of its provider its live talk may name beside them, each `name` and `label`."
-          },
           "entries": {
             "type": "array",
             "items": true,
@@ -28561,7 +28446,7 @@
           },
           "modelUse": true,
           "settings": {
-            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`, `liveModel`,\n`liveRecentOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`generation`, `updatedAt` and `updatedBy`."
+            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`generation`, `updatedAt` and `updatedBy`."
           },
           "generationSettings": {
             "type": "array",
@@ -28609,7 +28494,6 @@
           "model",
           "registration",
           "registrations",
-          "members",
           "entries",
           "serving",
           "modelUse",
@@ -28669,16 +28553,6 @@
               "null"
             ],
             "description": "Whether its live talk is on."
-          },
-          "liveModel": {
-            "description": "The offered registration or member of its provider that answers its live talk first, or null for the\nsupervisor to answer alone."
-          },
-          "liveRecentOn": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Whether its room's recent messages go with a turn of the live talk."
           },
           "liveHearing": {
             "description": "The speech-service registration its live talk hears with, or null for the default."
@@ -36461,16 +36335,6 @@
       },
       "LineTakesNone": {
         "description": "line-takes-none",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
-      "LiveOff": {
-        "description": "live-off",
         "content": {
           "application/json": {
             "schema": {

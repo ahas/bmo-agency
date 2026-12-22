@@ -171,15 +171,13 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   of its sends, on where its settings never held it. Off, a record issued for a run that works for that brain, the
   one `BMO_BRAIN_AGENT` names or else the send's agent, names `BMO_BRAIN_LOOP_RECALL` as `off`, and the brain's
   tool answers a step recall empty.
-- **The live talk** (「The live talk」) is set by `liveOn`, `liveModel`, `liveRecentOn`, `liveHearing`,
-  `liveVoice`, `liveSilenceMs` and `livePatienceMs`. `liveOn` says whether it is on, off by default; `liveModel`
-  names what answers a turn first, and none has the supervisor answer alone. `liveHearing` and `liveVoice` are
-  the numbers of speech-service registrations, which the voice service keeps and judges the use of at each call;
-  none is the default hearing and the supervisor's own voice. `liveSilenceMs` and `livePatienceMs` are the
-  silence after which a line judged finished or unfinished is sent, within the bounds of
-  `policy/supervisors.toml`, the second never shorter than the first. A save of any of them starts no session
-  afresh, and `GET /supervisors` states `liveOn`, `liveModel`, `liveHearing`, `liveVoice` and the two waits, their
-  defaults filled in, on each supervisor.
+- **The live talk** (「The live talk」) is set by `liveOn`, `liveHearing`, `liveVoice`, `liveSilenceMs` and
+  `livePatienceMs`. `liveOn` says whether it is on, off by default. `liveHearing` and `liveVoice` are the numbers
+  of speech-service registrations, which the voice service keeps and judges the use of at each call; none is the
+  default hearing and the supervisor's own voice. `liveSilenceMs` and `livePatienceMs` are the silence after
+  which a line judged finished or unfinished is sent, within the bounds of `policy/supervisors.toml`, the second
+  never shorter than the first. A save of any of them starts no session afresh, and `GET /supervisors` states
+  `liveOn`, `liveHearing`, `liveVoice` and the two waits, their defaults filled in, on each supervisor.
 - **The tool limit** narrows what the supervisor's sessions hold, in the shape a role's session's
   `toolsAllowed` has (`docs/api.md`, 「sessions」): a list of capabilities, or none for everything, as every
   supervisor holds by default. A list is the whole of what its sessions keep, on its own sends, and it
@@ -319,8 +317,6 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   such rooms; its row holds `room.send`; and the room's road carries the verb.
 - **It is filed under the supervisor's own number and name** on a road that speaks for several speakers;
   which supervisor is the road's own voice, naming no speaker, is the receiver's setting.
-- **A live talk's answer is the one exception** to the rule below: it reaches the room as the supervisor's with no
-  round and no review (「The live talk」).
 - **Only a supervisor's own round sends, and no send carries words.** Words reach a room only as a round's
   message, which its instruction stages review: a line, a spoken line, a voice note file or a caption the round
   asks into its own room is refused, and one it asks into another room is handed to that room's supervisor,
@@ -339,37 +335,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 ## The live talk
 
-- **A turn is answered first by what `liveModel` names,** where `liveOn` is on: one request through the model
-  gateway, under the owner's call key, streamed, with thinking asked off. It is no session of the supervisor's and
-  no round.
-- **A model may reason all the same:** its reasoning counts toward the answer's token cap, and a reasoning piece
-  counts as a piece for the wait between pieces, never as a word.
-- **What `liveModel` may name** is an offered registration, or a gateway member (`docs/own-llm.md`, 「The
-  gateway's members」) of the supervisor's owner on a road of its own providers, or on the member road
-  `policy/supervisors.toml` names for one of them.
-- **With no `liveModel` the supervisor answers alone:** what was said is handed back whole for its own round,
-  with no model asked and nothing recorded in the run ledger.
-- **Its system prompt** is the supervisor's base persona, unless the delegation chain chooses none, and then
-  `prompts/agents/live/system.md`, which treats whoever speaks as the account's owner until known otherwise. The
-  talk so far follows, then what was just said, with the room's recent messages beside it only where
-  `liveRecentOn` is on, off by default.
-- **What needs records, a look-up, a tool or work is handed back** by the tool `hand_over`, for the caller to give
-  the supervisor's own round; the model answers the rest itself.
-- **The supervisor hears the whole talk too,** and what it says in the room reaches the model among the talk's lines; the
-  prompt tells the model not to hand over again what the supervisor took up, and to carry on from its corrections.
-- **What was not said to the supervisor passes** by the tool `let_pass`: no answer is owed and the turn does not
-  fail.
-- **A speaker's claim of their voice is told** by the tool `claim_voice`, with their name where they are not the
-  account's owner; what is kept of the voice is the caller's.
-- **A correction of a misheard word is told** by the tool `correct_hearing`, with the word as heard and as said;
-  what is learned from it is the caller's.
-- **A model that refuses, is full or does not answer soon** ends the turn under a code of its own, so the caller
-  hands the turn on with no fixed sentence said. The waits stand in `policy/supervisors.toml`.
-- **A model that ran and said nothing** (no words and no tool call it can be read by) has the whole of what was
-  said handed back, as a supervisor answering alone does; the turn does not fail.
-- **A card is held** as a translation holds one where the registration names a card service, and given back with
-  the turn.
-- **The run ledger records each turn a model is asked** and none of its words.
+- **What is said in a live talk is answered by the supervisor's own session,** the one that takes its typed
+  lines: no other model answers it, and no turn waits on an answer.
+- **The words go to that session as they are said** (`docs/agent-control.md`, 「Words that arrive while a send
+  is working」), and the chat's page (`prompts/agents/chat/system.md`, 「Live talk」) says how it answers them.
 
 ## One runner
 

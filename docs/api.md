@@ -477,29 +477,18 @@ performs.
   (`docs/supervisors.md`, 「Its settings」): `agent` and `label`; `icon`; `builtin`, whether the deployment
   seeds it; `promptShape`; `provider` and `model`, its road; `registration`, the registration its road names
   where it stands on the registry's provider, or null, and `registrations`, every offered registration, each
-  `name` and `label`; `members`, the gateway members its live talk may name beside them, shaped the same; `entries`, the model files behind that registration, `serving`, the one its engine
+  `name` and `label`; `entries`, the model files behind that registration, `serving`, the one its engine
   serves now, and `modelUse`, the engine's latest use; `settings` — `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed` (a
-  list of capabilities, or null for everything), `persona`, `liveOn`, `liveModel`, `liveRecentOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs` (each as stored, null for the default), `generation`, `updatedAt` and `updatedBy`; `liveWaits`, the `min`, `max` and `default` of `liveSilenceMs` and `livePatienceMs`; `generationSettings`, every generation setting with its bounds, as a
+  list of capabilities, or null for everything), `persona`, `liveOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs` (each as stored, null for the default), `generation`, `updatedAt` and `updatedBy`; `liveWaits`, the `min`, `max` and `default` of `liveSilenceMs` and `livePatienceMs`; `generationSettings`, every generation setting with its bounds, as a
   repository's `samplingSettings` are answered (「repositories」), `max_tokens` held under the registration's
   window where it holds one of its own; `thinking`, on, off or null for the provider's own; `personaFile`, the persona its prompt folder's
   file holds; `basePrompt` and `basePrompts`; `system`, the system prompt its next send carries —
   `characters`, `hash` and `text` — where its prompt shape is `pieces`, and null for the `window` shape; and
   `sessions`, its room sessions, each `chatId`, the room's `title`, `generation`, `systemResetAt`,
   `resetWaiting` and `lastResetAt`. 404 `not-found` for no supervisor of the name.
-- **`POST /supervisors/{supervisorName}/live-answers`** answers one turn of the supervisor's live talk
-  (`docs/supervisors.md`, 「The live talk」): `said`, with `talk`, what the talk said before, and `recent`, the
-  room's messages, each line `own` and `text`. The answer is server-sent events: `words` (`text`) as they are
-  written, `handed` (`request`) where the turn is handed back, `passed` where what was said was not meant for the
-  supervisor, `claimed` (`name`, or null for the account's owner) where the speaker said the voice is theirs,
-  `misheard` (`heard`, `meant`) where the speaker corrected a word of the talk that was heard wrong, then
-  `ended` (`firstWordMs`, `totalMs`) or `failed` (`code`: `refused`, `full` or `slow`). A caller that closes the connection cuts the model's request. A supervisor answering
-  alone (`liveModel` null) answers `handed` with what was said and then `ended`, `firstWordMs` null and `totalMs`
-  0. 400 `bad-request` for nothing said, 404 `not-found` for no supervisor, 409 `live-off` where `liveOn` is off,
-  or `liveModel` names a model that is not offered or the supervisor is of no account.
 - **`PATCH /supervisors/{supervisorName}/settings`** takes `referenceOn`, `brainOn`, `loopRecallOn`, switches, `toolsAllowed`,
   a list of capabilities the supervisor could hold or null for everything (`docs/supervisors.md`, 「Its
-  settings」), `persona`, `liveOn`, a switch, `liveModel`, an offered registration, one of `members` or null, `liveRecentOn`,
-  a switch, `liveHearing` and `liveVoice`, each a speech-service registration's number or null,
+  settings」), `persona`, `liveOn`, a switch, `liveHearing` and `liveVoice`, each a speech-service registration's number or null,
   `liveSilenceMs` and `livePatienceMs`, each whole milliseconds within `liveWaits` or null, the second never
   shorter than the first,
   `generation`, an object

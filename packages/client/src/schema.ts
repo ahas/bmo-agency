@@ -2412,23 +2412,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/supervisors/{supervisorName}/live-answers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Answer one turn of a supervisor's live talk as server-sent events: words, handed, passed, claimed, misheard, then ended or failed. */
-        post: operations["createLiveAnswer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/supervisors/{supervisorName}/settings": {
         parameters: {
             query?: never;
@@ -8129,11 +8112,6 @@ export interface components {
              */
             liveOn: boolean;
             /**
-             * @description the registration or member that answers its live talk first, none where the supervisor answers alone
-             * @default null
-             */
-            liveModel: string | null;
-            /**
              * Format: int64
              * @description the speech-service registration its live talk hears with, none for the default
              * @default null
@@ -8449,27 +8427,6 @@ export interface components {
             items: components["schemas"]["Relay"][];
             more: boolean;
         };
-        /** @description LiveAnswerAsk: one turn of a supervisor's live talk. */
-        LiveAnswerAsk: {
-            /**
-             * @description What the talk said before this turn, oldest first.
-             * @default []
-             */
-            talk: components["schemas"]["LiveLine"][];
-            /**
-             * @description The room's recent messages, oldest first, sent on only where the supervisor's `liveRecentOn` is on.
-             * @default []
-             */
-            recent: components["schemas"]["LiveLine"][];
-            /** @description What was just said. */
-            said: string;
-        };
-        /** @description LiveLine: one line of a live talk or of its room. */
-        LiveLine: {
-            /** @description Whether the supervisor said it. */
-            own: boolean;
-            text: string;
-        };
         /** @description SupervisorSettings: a supervisor as its settings page shows it. */
         SupervisorSettings: {
             agent: string;
@@ -8485,15 +8442,13 @@ export interface components {
             registration: string | null;
             /** @description Every offered registration, each `name` and `label`. */
             registrations: unknown[];
-            /** @description The gateway members of its provider its live talk may name beside them, each `name` and `label`. */
-            members: unknown[];
             /** @description The model files behind its registration. */
             entries: unknown[];
             serving: string | null;
             modelUse: unknown;
             /**
-             * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`, `liveModel`,
-             *     `liveRecentOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
+             * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
+             *     `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
              *     `generation`, `updatedAt` and `updatedBy`.
              */
             settings: unknown;
@@ -8523,13 +8478,6 @@ export interface components {
             persona?: string | null;
             /** @description Whether its live talk is on. */
             liveOn?: boolean | null;
-            /**
-             * @description The offered registration or member of its provider that answers its live talk first, or null for the
-             *     supervisor to answer alone.
-             */
-            liveModel?: unknown;
-            /** @description Whether its room's recent messages go with a turn of the live talk. */
-            liveRecentOn?: boolean | null;
             /** @description The speech-service registration its live talk hears with, or null for the default. */
             liveHearing?: unknown;
             /** @description The speech-service registration its live talk speaks with, or null for the default. */
@@ -11636,15 +11584,6 @@ export interface components {
         };
         /** @description line-takes-none */
         LineTakesNone: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description live-off */
-        LiveOff: {
             headers: {
                 [name: string]: unknown;
             };
@@ -17895,34 +17834,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
-        };
-    };
-    createLiveAnswer: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                supervisorName: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LiveAnswerAsk"];
-            };
-        };
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["LiveOff"];
         };
     };
     getSupervisorSettings: {

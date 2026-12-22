@@ -1153,7 +1153,6 @@ fn configured(args: &[String]) -> serde_json::Value {
 async fn limited_to(scratch: &Scratch, capabilities: &[String]) {
   agency_server::control::supervisor_settings::saved(
     scratch.db(),
-    Path::new("/nonexistent"),
     &serde_json::json!({ "agent": "chat-agent", "toolsAllowed": capabilities }),
     "tester",
   )

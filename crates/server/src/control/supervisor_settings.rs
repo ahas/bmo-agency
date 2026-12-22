@@ -5,11 +5,8 @@
 //! (docs/harness-machine.md, 「A supervisor's system prompt」), its persona read from the prompt folder its
 //! row names.
 
-use std::path::Path;
-
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use harness_machine::members::{self, Member};
 use harness_machine::supervisor_prompt::{self, Base, Composition, Roots, Supervisor};
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
@@ -34,15 +31,13 @@ use crate::text::{grouped, length};
 use store::{all, one, run};
 
 /// The settings fields a save may change, by the names a save marks as saved.
-const FIELDS: [&str; 12] = [
+const FIELDS: [&str; 10] = [
   "referenceOn",
   "brainOn",
   "loopRecallOn",
   "toolsAllowed",
   "persona",
   "liveOn",
-  "liveModel",
-  "liveRecentOn",
   "liveHearing",
   "liveVoice",
   "liveSilenceMs",
@@ -54,7 +49,7 @@ const FIELDS: [&str; 12] = [
 const STARTING_FIELDS: [&str; 4] = ["referenceOn", "brainOn", "loopRecallOn", "toolsAllowed"];
 
 /// Every field a save's body may name: the supervisor, who saves, its settings, its pin and its thinking.
-const BODY_FIELDS: [&str; 17] = [
+const BODY_FIELDS: [&str; 15] = [
   "agent",
   "by",
   "referenceOn",
@@ -63,8 +58,6 @@ const BODY_FIELDS: [&str; 17] = [
   "toolsAllowed",
   "persona",
   "liveOn",
-  "liveModel",
-  "liveRecentOn",
   "liveHearing",
   "liveVoice",
   "liveSilenceMs",
@@ -90,11 +83,6 @@ pub struct Settings {
   pub tools_allowed: Option<Vec<String>>,
   /// Whether its live talk is on (docs/supervisors.md, 「Its settings」).
   pub live_on: bool,
-  /// The registration or gateway member that answers its live talk first, or none where the supervisor answers
-  /// alone (docs/supervisors.md, 「The live talk」).
-  pub live_model: Option<String>,
-  /// Whether its room's recent messages go with a turn of the live talk.
-  pub live_recent_on: bool,
   /// The speech-service registrations its live talk hears and speaks with, none for the default of each.
   pub live_hearing: Option<i64>,
   pub live_voice: Option<i64>,
@@ -126,8 +114,6 @@ impl Settings {
         loop_recall_on: true,
         tools_allowed: None,
         live_on: false,
-        live_model: None,
-        live_recent_on: false,
         live_hearing: None,
         live_voice: None,
         live_silence_ms: None,
@@ -156,8 +142,6 @@ impl Settings {
       loop_recall_on: row.try_get::<Option<i64>>("", "loop_recall_on")?.is_none_or(|on| on != 0),
       tools_allowed: parsed(text("tools_allowed")?).and_then(|read| serde_json::from_value(read).ok()),
       live_on: row.try_get::<Option<i64>>("", "live_on")?.is_some_and(|on| on != 0),
-      live_model: text("live_model")?,
-      live_recent_on: row.try_get::<Option<i64>>("", "live_recent_on")?.is_some_and(|on| on != 0),
       live_hearing: row.try_get("", "live_hearing")?,
       live_voice: row.try_get("", "live_voice")?,
       live_silence_ms: row.try_get("", "live_silence_ms")?,
@@ -181,8 +165,6 @@ impl Settings {
       "toolsAllowed": self.tools_allowed,
       "persona": self.persona,
       "liveOn": self.live_on,
-      "liveModel": self.live_model,
-      "liveRecentOn": self.live_recent_on,
       "liveHearing": self.live_hearing,
       "liveVoice": self.live_voice,
       "liveSilenceMs": self.live_silence_ms,
@@ -509,10 +491,6 @@ async fn view(
     .filter(|one| one.offered())
     .map(|one| json!({ "name": one.name, "label": one.label }))
     .collect();
-  let members: Vec<Value> = live_members(&roots.data, &crate::supervisors::Supervisor::of(&row)?)
-    .into_iter()
-    .map(|member| json!({ "name": member.name, "label": member.label.as_ref().unwrap_or(&member.name) }))
-    .collect();
   let label: Option<String> = row.try_get("", "label")?;
 
   Ok(json!({
@@ -533,7 +511,6 @@ async fn view(
     },
     "registration": registration_name,
     "registrations": offered,
-    "members": members,
     "entries": behind.iter().map(|one| json!({
       "name": one.name,
       "label": one.shown["label"],
@@ -569,55 +546,6 @@ async fn offered<C: ConnectionTrait>(db: &C, named: &Value) -> Result<Option<Str
   };
 
   Ok(registration(db, name).await?.filter(|held| held.offered()).map(|held| held.name))
-}
-
-/// The gateway members a supervisor's live talk may name: those of its owner on a road of its own providers, or
-/// on the member road a provider's declaration names for it.
-pub fn live_members(data_root: &Path, supervisor: &crate::supervisors::Supervisor) -> Vec<Member> {
-  let Some(owner) = supervisor.owner_account else {
-    return vec![];
-  };
-  let roads: Vec<String> = supervisor
-    .ranked()
-    .into_iter()
-    .flat_map(|road| {
-      let beside = SUPERVISORS.live_member_roads.get(&road.provider).cloned().unwrap_or_default();
-
-      std::iter::once(road.provider).chain(beside)
-    })
-    .collect();
-  // A members file that does not read offers none, as the gateway serves none of it.
-  let members = members::read(&members::path(data_root)).unwrap_or_else(|why| {
-    eprintln!("the live talk's members were not read: {why}");
-    vec![]
-  });
-
-  members
-    .into_iter()
-    .filter(|member| member.account == Some(owner))
-    .filter(|member| member.road.as_ref().is_some_and(|road| roads.contains(road)))
-    .collect()
-}
-
-/// What a body names to answer the live talk: an offered registration, or one of the supervisor's members.
-async fn speaker<C: ConnectionTrait>(
-  db: &C,
-  data_root: &Path,
-  row: &QueryResult,
-  named: &Value,
-) -> Result<Option<String>, Fault> {
-  if let Some(name) = offered(db, named).await? {
-    return Ok(Some(name));
-  }
-
-  let supervisor = crate::supervisors::Supervisor::of(row)?;
-
-  Ok(
-    live_members(data_root, &supervisor)
-      .into_iter()
-      .find(|member| named.as_str() == Some(member.name.as_str()))
-      .map(|member| member.name),
-  )
 }
 
 /// What a save changes of the settings row, each field it names.
@@ -678,7 +606,6 @@ struct Checked {
 
 async fn checked<C: ConnectionTrait>(
   db: &C,
-  data_root: &Path,
   row: &QueryResult,
   body: &Value,
   agent: &str,
@@ -722,26 +649,6 @@ async fn checked<C: ConnectionTrait>(
     }
 
     change.set("liveOn", on.clone());
-  }
-
-  if let Some(model) = body.get("liveModel") {
-    if model.is_null() {
-      change.set("liveModel", Value::Null);
-    } else {
-      let Some(name) = speaker(db, data_root, row, model).await? else {
-        return refused("liveModel", CONTROL_WORDS.supervisors.live_model.as_str());
-      };
-
-      change.set("liveModel", name.into());
-    }
-  }
-
-  if let Some(recent) = body.get("liveRecentOn") {
-    if !recent.is_boolean() {
-      return refused("liveRecentOn", CONTROL_WORDS.supervisors.live_recent.as_str());
-    }
-
-    change.set("liveRecentOn", recent.clone());
   }
 
   for (field, refusal) in [
@@ -981,12 +888,11 @@ async fn write(
     run(
       db,
       "INSERT INTO supervisor_settings (agent, reference_on, brain_on, tools_allowed, pieces, own_pieces, persona,
-       generation, saved_settings, updated_at, updated_by, loop_recall_on, live_model, live_recent_on, live_on,
+       generation, saved_settings, updated_at, updated_by, loop_recall_on, live_on,
        live_hearing, live_voice, live_silence_ms, live_patience_ms)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        ON CONFLICT (agent) DO UPDATE SET reference_on = excluded.reference_on, brain_on = excluded.brain_on,
-       loop_recall_on = excluded.loop_recall_on, live_model = excluded.live_model,
-       live_recent_on = excluded.live_recent_on, live_on = excluded.live_on,
+       loop_recall_on = excluded.loop_recall_on, live_on = excluded.live_on,
        live_hearing = excluded.live_hearing, live_voice = excluded.live_voice,
        live_silence_ms = excluded.live_silence_ms, live_patience_ms = excluded.live_patience_ms,
        tools_allowed = excluded.tools_allowed, pieces = excluded.pieces,
@@ -1009,8 +915,6 @@ async fn write(
         at.into(),
         by.into(),
         i64::from(next("loopRecallOn") != Value::Bool(false)).into(),
-        next("liveModel").as_str().map(str::to_owned).into(),
-        i64::from(next("liveRecentOn") == Value::Bool(true)).into(),
         i64::from(next("liveOn") == Value::Bool(true)).into(),
         next("liveHearing").as_i64().into(),
         next("liveVoice").as_i64().into(),
@@ -1055,17 +959,12 @@ pub async fn shown(
 /// A save of one supervisor's settings, read as a route's body is read and written whole or refused, by a
 /// verb outside a route: whether agency is to carry out the resets it asked, or the sentence of what
 /// stopped it.
-pub async fn saved(
-  db: &DatabaseConnection,
-  data_root: &Path,
-  body: &Value,
-  by: &str,
-) -> Result<bool, String> {
+pub async fn saved(db: &DatabaseConnection, body: &Value, by: &str) -> Result<bool, String> {
   let agent = body.get("agent").and_then(Value::as_str).unwrap_or_default().to_owned();
   let written = db.begin().await.map_err(|why| why.to_string())?;
   let made = async {
     let row = supervisor_row(&written, &agent).await?;
-    let checked = checked(&written, data_root, &row, body, &agent).await?;
+    let checked = checked(&written, &row, body, &agent).await?;
 
     write(&written, &row, &agent, checked, by).await
   }
@@ -1124,7 +1023,7 @@ impl Route for SupervisorSettingsChange {
     let written = db.begin().await?;
     let made = async {
       let row = supervisor_row(&written, &agent).await?;
-      let saved = checked(&written, &roots.data, &row, &body, &agent).await?;
+      let saved = checked(&written, &row, &body, &agent).await?;
 
       write(&written, &row, &agent, saved, &by).await
     }

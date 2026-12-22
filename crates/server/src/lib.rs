@@ -85,7 +85,6 @@ pub mod keepalive {
   pub mod logins;
 }
 pub mod lines;
-pub mod live_answer;
 pub mod local_ai;
 pub mod mcp;
 pub mod minted_token;

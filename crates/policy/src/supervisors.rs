@@ -1,8 +1,6 @@
 //! The pieces role and the supervisors' limits (docs/supervisors.md, 「What a send is given」, 「Its
 //! settings」), and the generation settings their sends are asked with (「Its generation settings」).
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 
 use crate::model_catalogue::NumberBounds;
@@ -30,19 +28,10 @@ pub struct SupervisorRules {
   pub added_icon: String,
   /// Whether a supervisor's sends are given their reference where its settings never held the switch.
   pub reference_on: bool,
-  /// How long, in milliseconds, a live talk's model is waited for before its first word.
-  pub live_first_word_ms: u64,
-  /// How long, in milliseconds, it is waited for between one piece of an answer and the next.
-  pub live_stall_ms: u64,
-  /// The most tokens a live answer holds.
-  pub live_answer_tokens: u64,
   /// The wait after a line judged finished.
   pub live_silence_ms: LiveWait,
   /// The wait after a line judged unfinished.
   pub live_patience_ms: LiveWait,
-  /// By provider, the other member roads whose models answer its live talk: a provider whose own road the gateway
-  /// serves no model of.
-  pub live_member_roads: BTreeMap<String, Vec<String>>,
 }
 
 /// The bounds of one of a live talk's waits and what it is where the settings hold none, in milliseconds.

@@ -30,10 +30,6 @@ pub const JOB_ENDED: &str =
 pub const TRANSLATION_LOST: &str =
   "Closed as cut: no translation was going under this run any more, so nothing else would close it.";
 
-/// Why the run of a live answer is closed by the pass.
-pub const LIVE_ANSWER_LOST: &str =
-  "Closed as cut: no live answer was going under this run any more, so nothing else would close it.";
-
 /// Why the run of a send agency carries is closed by the pass.
 pub const RUN_LOST: &str =
   "Closed as cut: no send was going under this run any more, so nothing else would close it.";
@@ -45,12 +41,9 @@ pub async fn pass(ground: &Ground, above: &dyn Above) -> Result<usize, Refusal> 
     &ground.db,
     r#"SELECT "id", "agent", "work_unit", "chat_id", "started_at", "carried" FROM "runs"
        WHERE "finished_at" IS NULL
-         AND ("work_unit" LIKE 'job-%' OR "carried" OR "work_unit" LIKE $1 OR "work_unit" LIKE $2)
+         AND ("work_unit" LIKE 'job-%' OR "carried" OR "work_unit" LIKE $1)
        ORDER BY "id""#,
-    vec![
-      format!("{}:%", crate::translate::KEY).into(),
-      format!("{}:%", crate::live_answer::KEY).into(),
-    ],
+    vec![format!("{}:%", crate::translate::KEY).into()],
   )
   .await?;
   // The runs the sends kept in flight carry, read once for the pass; where they cannot be read, no carried run is
@@ -84,9 +77,6 @@ pub async fn pass(ground: &Ground, above: &dyn Above) -> Result<usize, Refusal> 
       }
       None if !carried && now - started_at > RUN_GRACE_MS && crate::translate::left_behind(&unit) => {
         TRANSLATION_LOST
-      }
-      None if !carried && now - started_at > RUN_GRACE_MS && crate::live_answer::left_behind(&unit) => {
-        LIVE_ANSWER_LOST
       }
       _ => continue,
     };

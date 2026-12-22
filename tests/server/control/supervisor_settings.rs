@@ -1,127 +1,29 @@
 use agency_server::control::supervisor_settings::*;
 use policy::supervisors::GENERATION;
 use serde_json::json;
-use std::path::Path;
 
-use crate::support::rows::{OWNER, supervisor};
+use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 
 #[tokio::test]
-async fn the_live_talk_starts_off_and_a_save_takes_an_offered_registration_alone() {
+async fn the_live_talk_starts_off_and_a_save_switches_it_alone() {
   let scratch = Scratch::new().await;
 
   supervisor(scratch.db(), "supervisor-a", &[]).await;
-  scratch
-    .run(
-      r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens",
-           "thinking", "walked", "added_at", "keeps_research")
-         VALUES ('talker', 'Talker', 'talker-model', 8192, 512, 0, 0, 1, 0)"#,
-      vec![],
-    )
-    .await;
-  scratch
-    .run(
-      r#"INSERT INTO "registered_model_addresses" ("registration", "node", "url", "position")
-         VALUES ('talker', 'node-a', 'http://model.invalid/v1', 0)"#,
-      vec![],
-    )
-    .await;
 
-  let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
+  assert!(!Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_on);
 
-  assert!(!held.live_on);
-  assert_eq!(held.live_model, None);
-  assert!(!held.live_recent_on);
-
-  let alone = json!({ "agent": "supervisor-a", "liveOn": true, "liveModel": null });
-
-  saved(scratch.db(), Path::new("/nonexistent"), &alone, "tester").await.unwrap();
-
-  let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
-
-  assert!(held.live_on, "on with no model of its own");
-  assert_eq!(held.live_model, None);
-
-  let change = json!({ "agent": "supervisor-a", "liveModel": "talker", "liveRecentOn": true });
-  let resets = saved(scratch.db(), Path::new("/nonexistent"), &change, "tester").await.unwrap();
-  let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
+  let on = json!({ "agent": "supervisor-a", "liveOn": true });
+  let resets = saved(scratch.db(), &on, "tester").await.unwrap();
 
   assert!(!resets, "no session starts afresh over the live talk");
-  assert_eq!(held.live_model.as_deref(), Some("talker"));
-  assert!(held.live_recent_on);
-
-  for (change, refusal) in [
-    (
-      json!({ "agent": "supervisor-a", "liveModel": "nobody" }),
-      "The live talk model is null, an offered registration or a model of the supervisor's provider.",
-    ),
-    (json!({ "agent": "supervisor-a", "liveOn": 1 }), "The live talk switch is on or off."),
-    (
-      json!({ "agent": "supervisor-a", "liveRecentOn": "yes" }),
-      "The live talk's recent messages switch is on or off.",
-    ),
-  ] {
-    assert_eq!(
-      saved(scratch.db(), Path::new("/nonexistent"), &change, "tester").await.unwrap_err(),
-      refusal
-    );
-  }
-
-  saved(
-    scratch.db(),
-    Path::new("/nonexistent"),
-    &json!({ "agent": "supervisor-a", "brainOn": false }),
-    "tester",
-  )
-  .await
-  .unwrap();
+  assert!(Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_on);
   assert_eq!(
-    Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_model.as_deref(),
-    Some("talker"),
-    "a save naming other settings leaves this one"
+    saved(scratch.db(), &json!({ "agent": "supervisor-a", "liveOn": 1 }), "tester")
+      .await
+      .unwrap_err(),
+    "The live talk switch is on or off."
   );
-
-  saved(
-    scratch.db(),
-    Path::new("/nonexistent"),
-    &json!({ "agent": "supervisor-a", "liveModel": null }),
-    "tester",
-  )
-  .await
-  .unwrap();
-  assert_eq!(Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_model, None);
-}
-
-#[tokio::test]
-async fn a_member_of_the_supervisor_s_provider_is_taken_only_where_its_owner_holds_it() {
-  let scratch = Scratch::new().await;
-  let data = tempfile::tempdir().unwrap();
-
-  supervisor(scratch.db(), "supervisor-a", &[]).await;
-  crate::support::members::write(
-    data.path(),
-    &[
-      ("claude-a", "anthropic", Some(OWNER)),
-      ("claude-b", "anthropic", Some(OWNER + 1)),
-      ("ds-a", "deepseek", Some(OWNER)),
-    ],
-  );
-
-  let take = |model: &str| json!({ "agent": "supervisor-a", "liveModel": model });
-
-  saved(scratch.db(), data.path(), &take("claude-a"), "tester").await.unwrap();
-  assert_eq!(
-    Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_model.as_deref(),
-    Some("claude-a")
-  );
-
-  for refused in ["claude-b", "ds-a"] {
-    assert!(saved(scratch.db(), data.path(), &take(refused), "tester").await.is_err(), "{refused}");
-  }
-
-  let pinned = json!({ "agent": "supervisor-a", "registration": "claude-a" });
-
-  assert!(saved(scratch.db(), data.path(), &pinned, "tester").await.is_err(), "a member is no pin");
 }
 
 #[tokio::test]
@@ -138,13 +40,13 @@ async fn the_live_talk_s_registrations_and_waits_are_kept_as_saved_and_cleared_b
   let change = json!({
     "agent": "supervisor-a", "liveHearing": 3, "liveVoice": 4, "liveSilenceMs": 3000, "livePatienceMs": 10000
   });
-  let resets = saved(scratch.db(), Path::new("/nonexistent"), &change, "tester").await.unwrap();
+  let resets = saved(scratch.db(), &change, "tester").await.unwrap();
 
   assert!(!resets, "no session starts afresh over the live talk");
 
   let other = json!({ "agent": "supervisor-a", "brainOn": false });
 
-  saved(scratch.db(), Path::new("/nonexistent"), &other, "tester").await.unwrap();
+  saved(scratch.db(), &other, "tester").await.unwrap();
 
   let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
 
@@ -155,7 +57,7 @@ async fn the_live_talk_s_registrations_and_waits_are_kept_as_saved_and_cleared_b
     "agent": "supervisor-a", "liveHearing": null, "liveVoice": null, "liveSilenceMs": null, "livePatienceMs": null
   });
 
-  saved(scratch.db(), Path::new("/nonexistent"), &cleared, "tester").await.unwrap();
+  saved(scratch.db(), &cleared, "tester").await.unwrap();
 
   let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
 
@@ -171,7 +73,7 @@ async fn a_live_wait_out_of_bounds_or_out_of_order_is_refused() {
 
   let save = async |mut change: serde_json::Value| {
     change["agent"] = json!("supervisor-a");
-    saved(scratch.db(), Path::new("/nonexistent"), &change, "tester").await
+    saved(scratch.db(), &change, "tester").await
   };
 
   for bad in [json!(0), json!("3"), json!(1.5)] {
@@ -198,7 +100,7 @@ async fn a_live_wait_out_of_bounds_or_out_of_order_is_refused() {
     "the default is under the held silence"
   );
   save(json!({ "liveSilenceMs": null, "livePatienceMs": null })).await.unwrap();
-  assert!(save(json!({ "liveSilenceMs": 2001 })).await.is_err(), "over the default patience");
+  assert!(save(json!({ "liveSilenceMs": 1201 })).await.is_err(), "over the default patience");
 }
 
 #[test]

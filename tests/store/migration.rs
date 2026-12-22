@@ -132,6 +132,8 @@ const SUPERVISOR_MEMORY_SHARES_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_memory_shares.sql");
 const SUPERVISOR_LIVE_SPEECH_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_speech.sql");
+const SUPERVISOR_LIVE_ANSWER_SQL: &str =
+  include_str!("../../crates/store/src/migration/supervisor_live_answer.sql");
 const SESSION_ANSWERED_AT_SQL: &str =
   include_str!("../../crates/store/src/migration/session_answered_at.sql");
 const REGISTERED_MODEL_RERANKER_SQL: &str =
@@ -233,14 +235,12 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
   );
   let settings = columns("supervisor_settings").await;
   assert_eq!(
-    settings[settings.len() - 11..],
+    settings[settings.len() - 9..],
     [
       "saved_settings",
       "brain_on",
       "tools_allowed",
       "loop_recall_on",
-      "live_model",
-      "live_recent_on",
       "live_on",
       "live_hearing",
       "live_voice",
@@ -489,6 +489,33 @@ async fn a_live_talk_set_before_its_switch_stays_on_and_one_with_no_model_stays_
 
   assert_eq!(scratch.count(on, vec![]).await, 1);
   assert_eq!(scratch.count(off, vec![]).await, 1);
+}
+
+#[tokio::test]
+async fn dropping_the_live_answer_keeps_the_live_talk_and_closes_the_runs_it_left() {
+  let scratch = Scratch::blank().await;
+  let db = scratch.db();
+
+  db.execute_unprepared(
+    r#"CREATE TABLE "supervisor_settings" ("agent" text, "live_model" text, "live_recent_on" bigint,
+         "live_on" bigint, "live_hearing" bigint, "live_voice" bigint, "live_silence_ms" bigint,
+         "live_patience_ms" bigint);
+       CREATE TABLE "runs" ("work_unit" text, "started_at" bigint, "finished_at" bigint, "outcome" text);
+       INSERT INTO "supervisor_settings" VALUES ('agent-a', 'talker', 1, 1, 3, 4, 300, 2000);
+       INSERT INTO "runs" VALUES ('live:1:0', 5, NULL, NULL), ('job-1', 5, NULL, NULL);"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(SUPERVISOR_LIVE_ANSWER_SQL).await.unwrap();
+
+  let kept = r#"SELECT COUNT(*) FROM "supervisor_settings" WHERE "live_on" = 1 AND "live_hearing" = 3
+    AND "live_voice" = 4 AND "live_silence_ms" = 300 AND "live_patience_ms" = 2000"#;
+  let cut = r#"SELECT COUNT(*) FROM "runs" WHERE "outcome" = 'cut' AND "work_unit" = 'live:1:0'"#;
+  let open = r#"SELECT COUNT(*) FROM "runs" WHERE "finished_at" IS NULL AND "work_unit" = 'job-1'"#;
+
+  assert_eq!(scratch.count(kept, vec![]).await, 1);
+  assert_eq!(scratch.count(cut, vec![]).await, 1);
+  assert_eq!(scratch.count(open, vec![]).await, 1);
 }
 
 #[tokio::test]

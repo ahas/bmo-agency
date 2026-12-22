@@ -522,23 +522,6 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["events"]).json(body)).await
   }
 
-  /// `POST /supervisors/{supervisorName}/live-answers`: one turn of a live talk, its answer's body carrying the
-  /// server-sent events `words`, `handed`, `passed`, `claimed`, `misheard`, then `ended` or `failed`.
-  pub async fn open_live_answer(
-    &self,
-    supervisor_name: &str,
-    body: &LiveAnswerAsk,
-  ) -> Answer<reqwest::Response> {
-    self
-      .sent(
-        self
-          .request(Method::POST, &["supervisors", supervisor_name, "live-answers"])
-          .header(reqwest::header::ACCEPT, "text/event-stream")
-          .json(body),
-      )
-      .await
-  }
-
   /// `GET /hooks`: The hook points and what is registered at each.
   pub async fn list_hooks(&self) -> Answer<HookPage> {
     self.answered(self.request(Method::GET, &["hooks"])).await
