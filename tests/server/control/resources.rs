@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use crate::support::requests::get;
+use crate::support::requests::{call, get};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -24,15 +24,7 @@ async fn session(scratch: &Scratch, role: &str, path: &str, account: &str, answe
 }
 
 async fn send(port: u16, token: &str, method: reqwest::Method, path: &str, body: Value) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .request(method, format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token)
-    .json(&body)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+  call(method, port, token, path, Some(body)).await
 }
 
 #[tokio::test(flavor = "multi_thread")]

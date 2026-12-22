@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use crate::support::grounds::seeded;
+use crate::support::requests::call;
 use crate::support::scratch::Scratch;
 
 const TOKEN: &str = "secret";
@@ -114,18 +115,8 @@ async fn a_role_session_s_send_is_a_run_under_its_title_and_room_closed_as_its_s
   assert_eq!(runs_of(&scratch).await[0].work_unit, "a-unit-of-its-own");
 }
 
-async fn call(port: u16, method: reqwest::Method, path: &str, body: Option<Value>) -> (u16, Value) {
-  let mut request = reqwest::Client::new()
-    .request(method, format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(TOKEN);
-
-  if let Some(body) = body {
-    request = request.json(&body);
-  }
-
-  let answer = request.send().await.unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+async fn ask(port: u16, method: reqwest::Method, path: &str, body: Option<Value>) -> (u16, Value) {
+  call(method, port, TOKEN, path, body).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -167,11 +158,11 @@ async fn a_running_role_session_send_is_listed_among_the_runs_and_its_log_read_b
     "variables": {},
   });
   let path = format!("/sessions/{}/messages", session.0);
-  let sent = tokio::spawn(async move { call(port, reqwest::Method::POST, &path, Some(body)).await });
+  let sent = tokio::spawn(async move { ask(port, reqwest::Method::POST, &path, Some(body)).await });
   let mut listed = Value::Null;
 
   for _ in 0..200 {
-    let (_, page) = call(port, reqwest::Method::GET, "/runs?live=true&agentName=helper", None).await;
+    let (_, page) = ask(port, reqwest::Method::GET, "/runs?live=true&agentName=helper", None).await;
 
     if page["items"].as_array().is_some_and(|items| !items.is_empty()) {
       listed = page["items"][0].clone();
@@ -188,7 +179,7 @@ async fn a_running_role_session_send_is_listed_among_the_runs_and_its_log_read_b
 
   // The session says the send it carries, by the id words are pushed into and the run it goes out as.
   let held_path = format!("/sessions/{}", session.0);
-  let (status, held) = call(port, reqwest::Method::GET, &held_path, None).await;
+  let (status, held) = ask(port, reqwest::Method::GET, &held_path, None).await;
 
   assert_eq!(status, 200, "{held}");
   assert_eq!(held["runGoing"], run, "{held}");
@@ -206,7 +197,7 @@ async fn a_running_role_session_send_is_listed_among_the_runs_and_its_log_read_b
   .write(scratch.db(), Line::note("drew the first figure"))
   .await;
 
-  let (status, lines) = call(port, reqwest::Method::GET, &format!("/log-lines?runId={id}"), None).await;
+  let (status, lines) = ask(port, reqwest::Method::GET, &format!("/log-lines?runId={id}"), None).await;
 
   assert_eq!(status, 200, "{lines}");
   assert!(
@@ -225,12 +216,12 @@ async fn a_running_role_session_send_is_listed_among_the_runs_and_its_log_read_b
     .expect("the send ended")
     .unwrap();
 
-  let (_, closed) = call(port, reqwest::Method::GET, &format!("/runs/{id}"), None).await;
+  let (_, closed) = ask(port, reqwest::Method::GET, &format!("/runs/{id}"), None).await;
 
   assert_eq!(closed["state"], "closed", "{closed}");
   assert!(closed["outcome"].is_string(), "{closed}");
 
-  let (_, ended) = call(port, reqwest::Method::GET, &held_path, None).await;
+  let (_, ended) = ask(port, reqwest::Method::GET, &held_path, None).await;
 
   assert_eq!(ended.get("runGoing"), Some(&Value::Null), "{ended}");
 }

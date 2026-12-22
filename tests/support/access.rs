@@ -70,6 +70,30 @@ pub async fn rows(scratch: &Scratch, home: &std::path::Path) {
   }
 }
 
+pub async fn call(
+  port: u16,
+  method: reqwest::Method,
+  path: &str,
+  key: Option<&str>,
+  role: Option<&str>,
+) -> (u16, Value) {
+  let mut request = reqwest::Client::new()
+    .request(method, format!("http://127.0.0.1:{port}{path}"))
+    .bearer_auth(TOKEN);
+
+  if let Some(key) = key {
+    request = request.header("Owner-Key", key);
+  }
+
+  if let Some(role) = role {
+    request = request.header("Owner-Role", role);
+  }
+
+  let answer = request.send().await.unwrap();
+
+  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+}
+
 pub async fn send(
   port: u16,
   method: reqwest::Method,

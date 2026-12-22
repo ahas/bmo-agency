@@ -17,6 +17,7 @@ use tokio::net::TcpListener;
 
 use crate::support::git::{at, git};
 use crate::support::peers::stand;
+use crate::support::requests::call;
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
 
@@ -43,15 +44,8 @@ async fn front(scratch: &Scratch, home: &std::path::Path) -> u16 {
   port
 }
 
-async fn call(port: u16, method: reqwest::Method, path: &str) -> (u16, Value) {
-  let answer = reqwest::Client::new()
-    .request(method, format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(TOKEN)
-    .send()
-    .await
-    .unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+async fn ask(port: u16, method: reqwest::Method, path: &str) -> (u16, Value) {
+  call(method, port, TOKEN, path, None).await
 }
 
 // A branch cut from main in the base that writes `text` into the one shared file.
@@ -91,7 +85,7 @@ async fn an_item_s_branch_is_read_its_overlap_named_and_its_landed_branch_cleane
   job(&scratch, 2, 8, "running").await;
 
   let port = front(&scratch, home.path()).await;
-  let (status, workspace) = call(port, reqwest::Method::GET, "/items/7/workspace").await;
+  let (status, workspace) = ask(port, reqwest::Method::GET, "/items/7/workspace").await;
 
   assert_eq!(status, 200, "{workspace}");
   assert_eq!(
@@ -115,17 +109,17 @@ async fn an_item_s_branch_is_read_its_overlap_named_and_its_landed_branch_cleane
   assert_eq!(workspace["overlaps"][0]["items"], serde_json::json!([7, 8]), "{workspace}");
   assert_eq!(workspace["overlaps"][0]["clash"], serde_json::json!(["file.txt"]), "{workspace}");
 
-  let (status, overlaps) = call(port, reqwest::Method::GET, "/workspace-overlaps").await;
+  let (status, overlaps) = ask(port, reqwest::Method::GET, "/workspace-overlaps").await;
 
   assert_eq!((status, overlaps["overlaps"].as_array().map(Vec::len)), (200, Some(1)), "{overlaps}");
 
-  let (status, refused) = call(port, reqwest::Method::POST, "/items/7/workspace/clean").await;
+  let (status, refused) = ask(port, reqwest::Method::POST, "/items/7/workspace/clean").await;
 
   assert_eq!((status, refused["code"].as_str()), (409, Some("job-at-work")), "{refused}");
 
   // Item 9's branch holds nothing main lacks and no job of it works: the clean deletes it, and an open branch is
   // kept.
-  let (status, cleaned) = call(port, reqwest::Method::POST, "/items/9/workspace/clean").await;
+  let (status, cleaned) = ask(port, reqwest::Method::POST, "/items/9/workspace/clean").await;
 
   assert_eq!(status, 200, "{cleaned}");
   assert_eq!(cleaned["lines"].as_array().map(Vec::len), Some(1), "{cleaned}");
@@ -133,7 +127,7 @@ async fn an_item_s_branch_is_read_its_overlap_named_and_its_landed_branch_cleane
 
   scratch.run(r#"UPDATE "jobs" SET "state" = 'ended'"#, vec![]).await;
 
-  let (status, cleaned) = call(port, reqwest::Method::POST, "/items/7/workspace/clean").await;
+  let (status, cleaned) = ask(port, reqwest::Method::POST, "/items/7/workspace/clean").await;
 
   assert_eq!(status, 200, "{cleaned}");
   assert_eq!(

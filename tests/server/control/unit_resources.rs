@@ -21,6 +21,7 @@ use axum::routing::{get, put};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
+use crate::support::access::call;
 use crate::support::grounds::seeded;
 use crate::support::relations::Stub as Relations;
 use crate::support::scratch::Scratch;
@@ -265,30 +266,6 @@ async fn stand(scratch: &Scratch, home: &std::path::Path) -> (u16, Stub, Arc<Gro
   let (ground, relations) = ground(scratch, home, stub.clone()).await;
 
   (front(ground.clone()).await, stub, ground, relations)
-}
-
-async fn call(
-  port: u16,
-  method: reqwest::Method,
-  path: &str,
-  key: Option<&str>,
-  role: Option<&str>,
-) -> (u16, Value) {
-  let mut request = reqwest::Client::new()
-    .request(method, format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(TOKEN);
-
-  if let Some(key) = key {
-    request = request.header("Owner-Key", key);
-  }
-
-  if let Some(role) = role {
-    request = request.header("Owner-Role", role);
-  }
-
-  let answer = request.send().await.unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
 }
 
 async fn send(

@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+use crate::support::requests;
 use agency_server::control::{Front, router};
 use agency_server::hooks::{Remote, register_remote};
 use agency_server::places::Ground;
@@ -207,17 +208,7 @@ pub async fn front(ground: Arc<Ground>) -> Serving {
 
 /// A call of the deployment's own to the front: its status and what it answered.
 pub async fn call(port: u16, method: reqwest::Method, path: &str, body: Option<Value>) -> (u16, Value) {
-  let mut asked = reqwest::Client::new()
-    .request(method, format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(TOKEN);
-
-  if let Some(body) = body {
-    asked = asked.json(&body);
-  }
-
-  let answer = asked.send().await.unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+  requests::call(method, port, TOKEN, path, body).await
 }
 
 /// One ask the consumer was posted: the whole body as it came, the ask itself, and the bearer it came under.

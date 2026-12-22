@@ -12,7 +12,7 @@ use axum::response::Json;
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use serde_json::{Value, json};
-use store::one;
+use store::{all, one};
 
 use crate::support::scratch::Scratch;
 use crate::support::standing::{Standing, stand_server_with};
@@ -187,6 +187,25 @@ impl Stage {
     answer
   }
 
+  // A supervisor's reset marks in the order asked: the room, who asked, why, and whether it is done.
+  async fn reset_marks(&self, agent: &str) -> Vec<(i64, String, String, bool)> {
+    let sql = r#"SELECT "chat_id", "asked_by", "reason", "done_at" FROM "session_resets" WHERE "agent" = $1 ORDER BY "id""#;
+
+    all(self.scratch.db(), sql, vec![agent.into()])
+      .await
+      .unwrap()
+      .iter()
+      .map(|row| {
+        (
+          row.try_get("", "chat_id").unwrap(),
+          row.try_get("", "asked_by").unwrap(),
+          row.try_get("", "reason").unwrap(),
+          row.try_get::<Option<i64>>("", "done_at").unwrap().is_some(),
+        )
+      })
+      .collect()
+  }
+
   fn asked(&self) -> Vec<String> {
     std::mem::take(&mut *self.asks.lock().unwrap())
   }
@@ -259,6 +278,16 @@ async fn a_preview_changes_nothing(stage: &Stage) {
 
 async fn the_conversation_range_keeps_what_it_remembers(stage: &Stage) {
   let stood = stage.stand("tester-talk", 720).await;
+
+  stage
+    .scratch
+    .run(
+      r#"INSERT INTO "session_resets" ("agent", "chat_id", "asked_by", "asked_at", "reason")
+         VALUES ($1, $2, 'tester', 1, 'generation settings saved')"#,
+      vec![stood.agent.into(), stood.alone.into()],
+    )
+    .await;
+
   let done = stage
     .done(
       stood.agent,
@@ -275,6 +304,14 @@ async fn the_conversation_range_keeps_what_it_remembers(stage: &Stage) {
   assert_eq!(stage.count(r#""runs" WHERE "agent" = 'other' AND "chat_id" = -721"#).await, 1);
   assert_eq!((stand_of(&stood.home), stand_of(&stood.brain_folder)), (0, 4));
   assert_eq!((done["brain"].clone(), stage.asked()), (Value::Null, vec![]));
+  assert_eq!(
+    stage.reset_marks(stood.agent).await,
+    [
+      (stood.alone, "tester".to_owned(), "generation settings saved".to_owned(), true),
+      (stood.shared, "tester".to_owned(), "supervisor reset".to_owned(), true),
+      (stood.alone, "tester".to_owned(), "supervisor reset".to_owned(), true),
+    ]
+  );
 }
 
 async fn the_person_range_keeps_the_conversation(stage: &Stage) {
@@ -301,6 +338,7 @@ async fn the_person_range_keeps_the_conversation(stage: &Stage) {
   assert_eq!((stand_of(&stood.home), stand_of(&stood.brain_folder)), (4, 0));
   assert_eq!(stage.count(r#""room_sessions" WHERE "agent" = 'tester-mind'"#).await, 2);
   assert_eq!(stage.count(r#""runs" WHERE "agent" = 'tester-mind'"#).await, 2);
+  assert_eq!(stage.count(r#""session_resets" WHERE "agent" = 'tester-mind'"#).await, 0);
 }
 
 async fn a_refused_ask_takes_nothing(stage: &Stage) {

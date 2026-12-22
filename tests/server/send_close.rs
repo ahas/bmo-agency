@@ -8,6 +8,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use agency_server::door::place_run::handed_file;
 use agency_server::herdr_backend::HerdrSessions;
 use agency_server::lines::place::Place;
 use agency_server::now_ms;
@@ -207,15 +208,14 @@ async fn an_interrupt_while_the_reading_after_a_send_is_waited_on_ends_the_send_
   let send = stand.send();
   let sent = tokio::spawn(async move { sessions.send(send).await });
 
-  // The program has ended its send; the door now waits on the status line's call that does not come.
+  // The program has ended its send and the door has read the round to its end, taking its mark of the send
+  // off the place: it now waits on the status line's call that does not come.
   let deadline = Instant::now() + Duration::from_secs(60);
 
-  while !stand.stopped_since(since) {
-    assert!(Instant::now() < deadline, "the program ends its send");
+  while !stand.stopped_since(since) || handed_file(&stand.place.path).exists() {
+    assert!(Instant::now() < deadline, "the program's send is read to its end");
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
-
-  tokio::time::sleep(Duration::from_secs(2)).await;
 
   let going = stand.sessions.output(&stand.session).await.unwrap();
 

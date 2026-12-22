@@ -25,6 +25,7 @@ use axum::Json;
 use serde_json::{Value, json};
 
 use crate::support::relations::Stub;
+use crate::support::requests::call;
 use crate::support::rows::seats;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
@@ -1073,8 +1074,17 @@ async fn a_composed_start_stands_as_its_body_says_and_is_the_control_token_holde
     "model": "deepseek-flash", "effort": "high", "cwd": "/checkouts/composed", "fresh": true
   });
   let started = front.posted("/sessions", &body).await.unwrap();
+  let answered = |id: &Value, scope: &str, provider: &str, model: &str, place: &Value| {
+    json!({
+      "id": id, "agentName": "a-checkout", "scope": scope, "roomId": null, "provider": provider,
+      "model": model, "place": place, "generation": 1, "holder": null, "prefixChangeReason": null,
+      "options": {}, "context": null, "runGoing": null, "foldRatio": null, "supervisor": null, "role": null,
+      "foldsItself": false, "handoffLost": false, "handoffSkipped": false, "replacementOwed": null,
+    })
+  };
+  let expected = answered(&started["id"], "role", "deepseek", "deepseek-flash", &started["place"]);
 
-  assert_eq!(started["agentName"], json!("a-checkout"), "{started}");
+  assert_eq!(started, expected);
 
   let id = SessionId(started["id"].as_str().unwrap().to_owned());
   let (agent, scope) = front.sessions().unwrap().held_scope(&id).await.unwrap();
@@ -1101,6 +1111,15 @@ async fn a_composed_start_stands_as_its_body_says_and_is_the_control_token_holde
   let app = router(front.clone());
 
   tokio::spawn(async move { axum::serve(listener, app).await });
+
+  let read = reqwest::Client::new()
+    .get(format!("{address}/sessions/{}", id.0))
+    .bearer_auth("secret")
+    .send()
+    .await
+    .unwrap();
+
+  assert_eq!(read.json::<Value>().await.unwrap(), expected);
 
   let refused = reqwest::Client::new()
     .post(format!("{address}/sessions"))
@@ -1274,18 +1293,8 @@ async fn a_roles_run_a_supervisor_asks_with_no_slot_goes_out_on_that_supervisors
   );
 }
 
-async fn call(port: u16, method: reqwest::Method, path: &str, body: Option<Value>) -> (u16, Value) {
-  let mut asked = reqwest::Client::new()
-    .request(method, format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth("secret");
-
-  if let Some(body) = body {
-    asked = asked.json(&body);
-  }
-
-  let answered = asked.send().await.unwrap();
-
-  (answered.status().as_u16(), answered.json().await.unwrap_or(Value::Null))
+async fn ask(port: u16, method: reqwest::Method, path: &str, body: Option<Value>) -> (u16, Value) {
+  call(method, port, "secret", path, body).await
 }
 
 // The job pipeline standing in a process of its own: it fails each ask until `answers` is set, then takes it.
@@ -1318,7 +1327,7 @@ async fn a_hand_over_the_job_pipeline_did_not_take_is_refused_and_the_session_st
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), "secret");
   let port = server.port;
-  let (status, started) = call(
+  let (status, started) = ask(
     port,
     reqwest::Method::POST,
     "/sessions",
@@ -1349,7 +1358,7 @@ async fn a_hand_over_the_job_pipeline_did_not_take_is_refused_and_the_session_st
 
   let answers = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
   let url = pipeline(answers.clone()).await;
-  let (status, registered) = call(
+  let (status, registered) = ask(
     port,
     reqwest::Method::PUT,
     "/hooks/job-session-handed-over",
@@ -1360,19 +1369,19 @@ async fn a_hand_over_the_job_pipeline_did_not_take_is_refused_and_the_session_st
   assert_eq!(status, 200, "{registered}");
 
   let hand_over = json!({ "holder": "runner" });
-  let (status, refused) = call(port, reqwest::Method::PATCH, &path, Some(hand_over.clone())).await;
+  let (status, refused) = ask(port, reqwest::Method::PATCH, &path, Some(hand_over.clone())).await;
 
   assert_eq!((status, refused["code"].as_str()), (503, Some("job-pipeline-unanswered")), "{refused}");
   assert!(!kept(scratch.db(), "kept-1").await.unwrap().unwrap().dropped);
 
-  let (status, standing) = call(port, reqwest::Method::GET, &path, None).await;
+  let (status, standing) = ask(port, reqwest::Method::GET, &path, None).await;
 
   assert_eq!((status, standing["holder"].as_str()), (200, None), "{standing}");
 
   // Asked again once the pipeline answers, the session is handed over.
   answers.store(true, std::sync::atomic::Ordering::SeqCst);
 
-  let (status, handed) = call(port, reqwest::Method::PATCH, &path, Some(hand_over)).await;
+  let (status, handed) = ask(port, reqwest::Method::PATCH, &path, Some(hand_over)).await;
 
   assert_eq!((status, handed["holder"].as_str()), (200, Some("runner")), "{handed}");
   assert!(kept(scratch.db(), "kept-1").await.unwrap().unwrap().dropped);

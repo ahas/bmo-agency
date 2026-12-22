@@ -4,6 +4,16 @@
 use reqwest::{Method, RequestBuilder};
 use serde_json::Value;
 
+pub async fn call(method: Method, port: u16, token: &str, path: &str, body: Option<Value>) -> (u16, Value) {
+  let asked = request(method, port, token, path);
+
+  answered(match body {
+    Some(body) => asked.json(&body),
+    None => asked,
+  })
+  .await
+}
+
 pub async fn get(port: u16, token: &str, path: &str) -> (u16, Value) {
   answered(request(Method::GET, port, token, path)).await
 }

@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::support::access::{self, TOKEN};
 use crate::support::grounds::deepseek_balance;
 use crate::support::relations::Stub;
+use crate::support::requests::call;
 use crate::support::scratch::Scratch;
 
 struct Line {
@@ -57,18 +58,8 @@ async fn line() -> Line {
   }
 }
 
-async fn call(port: u16, bearer: &str, method: Method, path: &str, body: Option<Value>) -> (u16, Value) {
-  let mut asked = reqwest::Client::new()
-    .request(method, format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(bearer);
-
-  if let Some(body) = body {
-    asked = asked.json(&body);
-  }
-
-  let answer = asked.send().await.unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+async fn ask_as(port: u16, bearer: &str, method: Method, path: &str, body: Option<Value>) -> (u16, Value) {
+  call(method, port, bearer, path, body).await
 }
 
 fn ask(key: &str) -> Value {
@@ -80,13 +71,13 @@ fn ask(key: &str) -> Value {
 
 // A request asked and then asked for its admission: its token and what the admission answered.
 async fn admitted(port: u16, key: &str) -> (String, Value) {
-  let (status, asked) = call(port, TOKEN, Method::POST, "/slot-requests", Some(ask(key))).await;
+  let (status, asked) = ask_as(port, TOKEN, Method::POST, "/slot-requests", Some(ask(key))).await;
 
   assert_eq!(status, 201, "{asked}");
 
   let token = asked["token"].as_str().unwrap().to_owned();
   let path = format!("/slot-requests/{token}");
-  let (status, admission) = call(port, TOKEN, Method::PATCH, &path, Some(json!({}))).await;
+  let (status, admission) = ask_as(port, TOKEN, Method::PATCH, &path, Some(json!({}))).await;
 
   assert_eq!(status, 200, "{admission}");
 
@@ -94,7 +85,7 @@ async fn admitted(port: u16, key: &str) -> (String, Value) {
 }
 
 async fn open(port: u16) -> Vec<Value> {
-  let (status, page) = call(port, TOKEN, Method::GET, "/slot-requests", None).await;
+  let (status, page) = ask_as(port, TOKEN, Method::GET, "/slot-requests", None).await;
 
   assert_eq!(status, 200, "{page}");
 
@@ -111,7 +102,7 @@ async fn the_control_token_s_ask_keeps_the_agent_account_effort_and_place_it_nam
   body["effort"] = json!("low");
   body["seatPlace"] = json!("a-queue");
 
-  let (status, asked) = call(line.port, TOKEN, Method::POST, "/slot-requests", Some(body.clone())).await;
+  let (status, asked) = ask_as(line.port, TOKEN, Method::POST, "/slot-requests", Some(body.clone())).await;
 
   assert_eq!(status, 201, "{asked}");
   assert_eq!(
@@ -129,7 +120,7 @@ async fn the_control_token_s_ask_keeps_the_agent_account_effort_and_place_it_nam
   body["requestKey"] = json!("job-7-2-0");
   body["effort"] = json!("");
 
-  let (status, bare) = call(line.port, TOKEN, Method::POST, "/slot-requests", Some(body)).await;
+  let (status, bare) = ask_as(line.port, TOKEN, Method::POST, "/slot-requests", Some(body)).await;
 
   assert_eq!((status, &bare["effort"]), (201, &Value::Null), "{bare}");
 }
@@ -147,7 +138,7 @@ async fn a_key_names_no_account_and_an_effort_is_named_with_its_road_alone() {
 
   named["account"] = json!("7");
 
-  let (status, refused) = call(line.port, "key-a", Method::POST, "/slot-requests", Some(named)).await;
+  let (status, refused) = ask_as(line.port, "key-a", Method::POST, "/slot-requests", Some(named)).await;
 
   assert_eq!(
     (status, &refused["error"]),
@@ -157,7 +148,7 @@ async fn a_key_names_no_account_and_an_effort_is_named_with_its_road_alone() {
   let roadless = json!({
     "role": "worker", "requestKey": "job-7-1-0", "owner": "job-7", "source": "job", "effort": "low",
   });
-  let (status, refused) = call(line.port, TOKEN, Method::POST, "/slot-requests", Some(roadless)).await;
+  let (status, refused) = ask_as(line.port, TOKEN, Method::POST, "/slot-requests", Some(roadless)).await;
 
   assert_eq!(status, 400, "{refused}");
   assert_eq!(open(line.port).await, Vec::<Value>::new());
@@ -179,16 +170,16 @@ async fn the_slots_read_names_the_place_of_the_seat_each_run_was_let_in_on() {
 
   body["seatPlace"] = json!("project-3");
 
-  let (status, asked) = call(line.port, TOKEN, Method::POST, "/slot-requests", Some(body)).await;
+  let (status, asked) = ask_as(line.port, TOKEN, Method::POST, "/slot-requests", Some(body)).await;
 
   assert_eq!(status, 201, "{asked}");
 
   let path = format!("/slot-requests/{}", asked["token"].as_str().unwrap());
-  let (status, admission) = call(line.port, TOKEN, Method::PATCH, &path, Some(json!({}))).await;
+  let (status, admission) = ask_as(line.port, TOKEN, Method::PATCH, &path, Some(json!({}))).await;
 
   assert_eq!(status, 200, "{admission}");
 
-  let (status, slots) = call(line.port, TOKEN, Method::GET, "/slots", None).await;
+  let (status, slots) = ask_as(line.port, TOKEN, Method::GET, "/slots", None).await;
 
   assert_eq!(status, 200, "{slots}");
 
@@ -206,7 +197,7 @@ async fn the_slots_read_names_the_place_of_the_seat_each_run_was_let_in_on() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_judgement_says_whether_a_first_ask_would_wait_and_writes_nothing() {
   let line = line().await;
-  let judge = || call(line.port, TOKEN, Method::POST, "/slot-judgements", Some(ask("job-7-first")));
+  let judge = || ask_as(line.port, TOKEN, Method::POST, "/slot-judgements", Some(ask("job-7-first")));
 
   assert_eq!(judge().await, (200, json!({ "waits": false })));
   assert_eq!(open(line.port).await, Vec::<Value>::new());
@@ -227,14 +218,14 @@ async fn an_owner_release_keeps_the_outcome_its_owner_gives() {
   assert_eq!(admission["request"], Value::Null, "{admission}");
 
   let path = "/slot-requests?owner=job-7&outcome=its%20job%20ended%3A%20done";
-  let (status, done) = call(line.port, TOKEN, Method::DELETE, path, None).await;
+  let (status, done) = ask_as(line.port, TOKEN, Method::DELETE, path, None).await;
 
   assert_eq!(status, 200, "{done}");
   assert_eq!((&done["released"], &done["cancelled"]), (&json!(1), &json!(1)), "{done}");
 
   for (token, state) in [(held, "released"), (waiting, "cancelled")] {
     let path = format!("/slot-requests/{token}");
-    let (_, request) = call(line.port, TOKEN, Method::GET, &path, None).await;
+    let (_, request) = ask_as(line.port, TOKEN, Method::GET, &path, None).await;
 
     assert_eq!(
       (&request["state"], &request["outcome"], &request["endedBy"]),

@@ -25,8 +25,8 @@
   - A tool a room's session starts carries only the session mark.
   - The bot's and the console's services, and the runner through which the bot starts a job's send,
     carry no session mark.
-- **The second layer below stands only for a process carrying both marks.** A room's tools have
-  nothing to do with this guard.
+- **A job's refusal in the second layer below stands only for a process carrying both marks.** A room's
+  tools have nothing to do with this guard.
 - **Tool runs the bot starts as a unit or a pane** (search, browse, speaking and the like) are not
   a job's processes.
   - They receive only the environment the bot picked by name, and inherit neither mark.
@@ -372,67 +372,35 @@ This is what the hook does on every line, whether or not it judges as the job gu
 
 ## Second layer: the guard in agency's code
 
-- **Why it exists:** the shell hook cannot see what a script file calls. If a job writes a script
-  that uses agency's code to open a session or put words into a pane, the command line shows only
-  `bun <file>`. So agency's code blocks it once more.
-- **One guard for every launch.** Every place that starts a Claude Code process — directly through a
-  pipe or inside a herdr pane — and every place that puts words into a CLI in a pane goes through
-  one guard. In a job's process the guard throws with the reason, and the process does not start.
-- **The herdr client asks too.**
-  - Calls that put words or keys into a pane, and calls that open a pane carrying the CLI as its
-    command, are blocked before they reach the socket.
-  - The function that opens a pane asks before it creates the workspace.
-  - So a script that calls the pane-opening function or the herdr client directly, bypassing the
-    function that runs a send, meets the same guard.
-- **What it blocks:** the lines that hold a session or write a prefix the next run will read — job,
-  room, a pieces-shaped send, search, browse, plain, and a session inside a pane.
-- **A pane holding another provider's program** — Codex's, standing in a supervisor's or a run's pane — is
-  still a pane a job does not put words into, so the job refusal holds there too. No Claude session is
-  written by it, so Claude being off does not refuse it and nothing is recorded as a Claude run.
-- **Agency's server's resident door asks the same marks.** In a test it reaches only a stand-in herdr under
-  the test's home or the temporary directory; in a process carrying both of a job's marks it refuses,
-  since the opening a job makes is read by the bun guard alone; and Claude Code switched off
-  closes its sends on a Claude Code program as the bun guard does.
-  - **It reads the marks off the ground the send stands on.** Both of a job's marks and the test mark are
-    read from the environment of the ground's machine, never from the process beside it. A service or a
-    verb stands its ground on the process's own environment, so a job's process is refused as above. A
-    test stands its ground on an environment of its own that carries neither of a job's marks, so a test
-    the testbed runs from inside a job's shell is not a job; the shared test ground also names the test's
-    home in the test mark, which holds it to the stand-ins under that home.
-- **A test holds the list of files that start the CLI.** A file that starts the CLI without going
-  through the guard fails that test.
-- **Tests:** a process carrying the test mark follows the test rules instead of this one
-  (the operations repository's `test-suite.md`).
+- **Why it exists:** the shell hook cannot see what a program run from a command goes on to start. So the
+  code of agency's server that starts a Claude Code program, or puts words into one in a pane, refuses a
+  job's process once more.
+- **A run apart** is refused before anything stands where the process carries both marks and the command
+  starts `claude` on a line that keeps a session: worker, chat, search, browse, plain or pane.
+- **Words into a pane.** A send of agency's resident door is refused in a process carrying both marks, and so
+  is a send onto another provider's program standing in a pane, Codex's. A send on a Claude Code program is
+  also refused while Claude Code is switched off, unless the program stands on a registration's road or a
+  configuration home of its own.
+- **In a test** agency reaches only a stand-in: a `claude` or a `herdr` under the test's home or the
+  temporary directory, started or reached through its socket.
+- **It reads the marks off the ground the send stands on,** from the environment of the ground's machine. A
+  service or a verb stands its ground on the process's own environment. A test stands its ground on an
+  environment of its own that carries neither of a job's marks and names the test's home in the test mark, so
+  a test the testbed runs from inside a job's shell is not a job.
+- **No opening lets a job past this layer.**
 
 ## A job opens it by saying what for
 
-- **The way in:** when the guard blocks, the refusal names it. The job runs
+- **The way in:** when the shell hook blocks one of the four things, the refusal names it. The job runs
   `bmo-agency live-claude --purpose '<what it measures and why>'` and goes on; nobody is asked
   and nothing waits.
-- **What it lets through:** the interactive program, a fork, a write into the records and words put
-  into a pane. Print mode stays refused, and its refusal names no way in.
+- **What it lets through:** the shell commands of the four things above. Print mode stays refused, and its
+  refusal names no way in.
 - **Scope:** the opening stands for the one job whose run name it was made under, found by that
   name as for everything else here. The stages of a work order are separate jobs, so each stage
   opens it separately. A process outside a job has nothing to open, and the script refuses it.
-- **Both layers read the same opening.** An opening is kept in agency's store under the run name it
-  was made under; the guard looks for an opening of its run's name there. Which job and item a run is,
-  agency does not read: a job's rows are the job unit's.
-- **A copy is still the same job.** A script a job points at a copy of the store — `BMO_DB_PATH`
-  or `BMO_DATA_DIR` naming a workbench copy — reads the store it was named first, and where that
-  holds no job of the run's name, agency's own store, which holds the job and its opening. The
-  opening is made there too, and every run it lets through is recorded where it was found.
-- **Agency's own store is found where agency reads it**, whatever data root the script is
-  pointed at: the PostgreSQL database the own data root's store setting names, and that root's
-  `bmo.db` file only where the setting names none.
-- **Every run it lets through is recorded** against that opening: the line or the command, and
-  when. The hook records each shell command it passes because of the opening; agency's code
-  records each launch or pane prompt it passes, a launch once however many places on its way ask
-  the guard about the same command line.
-- **The count reaches the report.** `bmo-agency live-claude --list` prints what this job has
-  opened and run, and agency's run routes serve the same to the job unit, whose close adds one line
-  to the report
-  for each opening made by any of the item's jobs — its purpose and how many runs it let through —
-  so the record says what was spent even when the job's own words leave it out.
+- **Every command it lets through is recorded** against that opening, in agency's store: the command and
+  when. `bmo-agency live-claude --list` prints what this job has opened and run.
 
 ## What the guard is not
 

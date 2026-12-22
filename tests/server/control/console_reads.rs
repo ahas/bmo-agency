@@ -9,33 +9,10 @@
 
 use serde_json::{Value, json};
 
+use crate::support::requests::{call, get};
 use crate::support::rows::{repository, supervisor};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
-
-async fn call(
-  port: u16,
-  token: &str,
-  method: reqwest::Method,
-  path: &str,
-  body: Option<Value>,
-) -> (u16, Value) {
-  let mut request = reqwest::Client::new()
-    .request(method, format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(token);
-
-  if let Some(body) = body {
-    request = request.json(&body);
-  }
-
-  let answer = request.send().await.unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
-
-async fn get(port: u16, token: &str, path: &str) -> (u16, Value) {
-  call(port, token, reqwest::Method::GET, path, None).await
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_server_answers_the_fields_the_console_reads() {
@@ -168,7 +145,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   );
 
   let (status, refused) =
-    call(port, token, reqwest::Method::POST, "/repositories", Some(json!({ "name": "pathless" }))).await;
+    call(reqwest::Method::POST, port, token, "/repositories", Some(json!({ "name": "pathless" }))).await;
 
   assert_eq!((status, refused["field"].clone()), (400, json!("path")), "{refused}");
 
@@ -176,9 +153,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   assert_eq!(get(port, token, "/nodes").await, (200, json!({ "items": [], "more": false })));
 
   let (status, refused) = call(
+    reqwest::Method::PATCH,
     port,
     token,
-    reqwest::Method::PATCH,
     "/repositories/kept",
     Some(json!({ "nodeCheckouts": [{ "nodeName": "far", "path": null }] })),
   )
@@ -198,9 +175,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
     .await;
 
   let (status, refused) = call(
+    reqwest::Method::PATCH,
     port,
     token,
-    reqwest::Method::PATCH,
     "/repositories/kept",
     Some(json!({ "nodeCheckouts": [], "sampling": { "no_such_setting": 1 } })),
   )
@@ -217,9 +194,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   // provider and drops the old model's effort, a provider agency does not carry is refused by its field, and a
   // body naming an order is refused for the field it names.
   let (status, added) = call(
+    reqwest::Method::POST,
     port,
     token,
-    reqwest::Method::POST,
     "/supervisors",
     Some(json!({
       "name": "pal",
@@ -244,9 +221,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   );
 
   let (status, moved) = call(
+    reqwest::Method::PATCH,
     port,
     token,
-    reqwest::Method::PATCH,
     "/supervisors/pal",
     Some(json!({ "model": "claude-sonnet-4-6" })),
   )
@@ -260,9 +237,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   );
 
   let (status, refused) = call(
+    reqwest::Method::PATCH,
     port,
     token,
-    reqwest::Method::PATCH,
     "/supervisors/pal",
     Some(json!({ "provider": "nowhere", "model": "x" })),
   )
@@ -271,9 +248,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   assert_eq!((status, refused["field"].clone()), (400, json!("provider")), "{refused}");
 
   let (status, refused) = call(
+    reqwest::Method::POST,
     port,
     token,
-    reqwest::Method::POST,
     "/supervisors",
     Some(json!({
       "name": "pal-two",
@@ -290,7 +267,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   assert_eq!((status, refused["field"].clone()), (400, json!("order")), "{refused}");
 
   // A seeded supervisor's removal is refused as seeded.
-  let (status, refused) = call(port, token, reqwest::Method::DELETE, "/supervisors/seeded-one", None).await;
+  let (status, refused) = call(reqwest::Method::DELETE, port, token, "/supervisors/seeded-one", None).await;
 
   assert_eq!((status, refused["code"].clone()), (409, json!("seeded")), "{refused}");
 
@@ -309,9 +286,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   assert_eq!(person.status().as_u16(), 403);
 
   let (status, refused) = call(
+    reqwest::Method::PATCH,
     port,
     token,
-    reqwest::Method::PATCH,
     "/supervisors/seeded-one",
     Some(json!({ "seeded": true })),
   )
@@ -320,9 +297,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   assert_eq!((status, refused["field"].clone()), (400, json!("seeded")), "{refused}");
 
   let (status, unseeded) = call(
+    reqwest::Method::PATCH,
     port,
     token,
-    reqwest::Method::PATCH,
     "/supervisors/seeded-one",
     Some(json!({ "seeded": false })),
   )
@@ -330,7 +307,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
 
   assert_eq!((status, unseeded["seeded"].clone()), (200, json!(false)), "{unseeded}");
 
-  let (status, ended) = call(port, token, reqwest::Method::DELETE, "/supervisors/seeded-one", None).await;
+  let (status, ended) = call(reqwest::Method::DELETE, port, token, "/supervisors/seeded-one", None).await;
 
   assert_ne!(ended["code"], json!("seeded"), "{ended}");
   assert!(status < 400, "{status}: {ended}");
@@ -342,9 +319,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
 
   let entry = roles["agents"][0].clone();
   let (status, asked) = call(
+    reqwest::Method::POST,
     port,
     token,
-    reqwest::Method::POST,
     "/slot-requests",
     Some(
       json!({ "role": "producer", "requestKey": "console:one", "owner": "console", "model": entry["model"] }),
@@ -356,9 +333,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   assert_eq!(asked["provider"], entry["provider"], "{asked}");
 
   let (status, refused) = call(
+    reqwest::Method::POST,
     port,
     token,
-    reqwest::Method::POST,
     "/slot-requests",
     Some(
       json!({ "role": "producer", "requestKey": "console:two", "owner": "console", "provider": "deepseek" }),
@@ -371,7 +348,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   // The owner gives back everything it holds in one ask, and an admission then says who gave it back.
   let token_of = asked["token"].as_str().unwrap().to_owned();
   let (status, released) =
-    call(port, token, reqwest::Method::DELETE, "/slot-requests?owner=console", None).await;
+    call(reqwest::Method::DELETE, port, token, "/slot-requests?owner=console", None).await;
 
   assert_eq!(status, 200, "{released}");
   assert_eq!(
@@ -382,9 +359,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   assert_eq!(released["sessionsEnded"], json!([]));
 
   let (status, admission) = call(
+    reqwest::Method::PATCH,
     port,
     token,
-    reqwest::Method::PATCH,
     &format!("/slot-requests/{token_of}"),
     Some(json!({})),
   )
@@ -394,7 +371,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   assert_eq!(admission["request"], Value::Null);
   assert!(["released", "cancelled"].contains(&admission["state"].as_str().unwrap()), "{admission}");
   assert_eq!(admission["endedBy"], "owner");
-  assert_eq!(call(port, token, reqwest::Method::DELETE, "/slot-requests", None).await.0, 400);
+  assert_eq!(call(reqwest::Method::DELETE, port, token, "/slot-requests", None).await.0, 400);
 
   // Every role's slots are typed, each run let in naming its token.
   let (status, slots) = get(port, token, "/slots").await;
@@ -428,9 +405,9 @@ async fn tile(port: u16, token: &str, slot: &str) -> Value {
 // repository's worker address is refused.
 async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
   let (status, asked) = call(
+    reqwest::Method::POST,
     port,
     token,
-    reqwest::Method::POST,
     "/slot-requests",
     Some(json!({
       "role": "producer", "requestKey": "console:sessions", "owner": "console-sessions", "askedBy": "chat-agent",
@@ -443,12 +420,12 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
 
   let slot = asked["token"].as_str().unwrap().to_owned();
   let (status, admission) =
-    call(port, token, reqwest::Method::PATCH, &format!("/slot-requests/{slot}"), Some(json!({}))).await;
+    call(reqwest::Method::PATCH, port, token, &format!("/slot-requests/{slot}"), Some(json!({}))).await;
 
   assert_eq!((status, admission["state"].as_str()), (200, Some("active")), "{admission}");
 
   let start = |slot: &str| json!({ "scope": "role", "slot": slot });
-  let (status, first) = call(port, token, reqwest::Method::POST, "/sessions", Some(start(&slot))).await;
+  let (status, first) = call(reqwest::Method::POST, port, token, "/sessions", Some(start(&slot))).await;
 
   assert_eq!(status, 201, "{first}");
 
@@ -466,7 +443,7 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
   );
 
   // The next session starts on the slot before the first ends.
-  let (status, second) = call(port, token, reqwest::Method::POST, "/sessions", Some(start(&slot))).await;
+  let (status, second) = call(reqwest::Method::POST, port, token, "/sessions", Some(start(&slot))).await;
 
   assert_eq!(status, 201, "{second}");
 
@@ -475,7 +452,7 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
   assert_ne!(first, second);
   assert_eq!(tile(port, token, &slot).await["session"], json!(second));
 
-  let (status, _) = call(port, token, reqwest::Method::DELETE, &format!("/sessions/{first}"), None).await;
+  let (status, _) = call(reqwest::Method::DELETE, port, token, &format!("/sessions/{first}"), None).await;
 
   assert!((200..300).contains(&status), "the first session ends: {status}");
 
@@ -485,9 +462,9 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
 
   // A run a binding names stands on the tile.
   let (status, bound) = call(
+    reqwest::Method::PATCH,
     port,
     token,
-    reqwest::Method::PATCH,
     &format!("/slot-requests/{slot}"),
     Some(json!({ "state": "bound", "childId": "console-review" })),
   )
@@ -504,7 +481,7 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
 
   // The owner's release ends the session the slot is bound to.
   let (status, released) =
-    call(port, token, reqwest::Method::DELETE, "/slot-requests?owner=console-sessions", None).await;
+    call(reqwest::Method::DELETE, port, token, "/slot-requests?owner=console-sessions", None).await;
 
   assert_eq!(status, 200, "{released}");
   assert_eq!(
@@ -518,9 +495,9 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
 
   // The forms that are gone.
   let (status, refused) = call(
+    reqwest::Method::POST,
     port,
     token,
-    reqwest::Method::POST,
     "/sessions/kept@worker/messages",
     Some(json!({ "prompt": "do it" })),
   )
