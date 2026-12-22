@@ -13,8 +13,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::{
-  Headline, Judged, Machine, ModelEfforts, Offered, OfferedModel, Offering, PlaceCache, Provider,
-  Reason, Window,
+  Headline, Judged, Machine, ModelEfforts, Offered, OfferedModel, Offering, PlaceCache, Provider, Reason,
+  Window,
 };
 
 pub struct ClaudeCode;
