@@ -406,9 +406,18 @@ fn the_owners_word_stands_above_every_rule_and_is_done_or_asked_once() {
   }
 
   for (path, said) in [
-    ("prompts/agents/pieces/tools.md", "save what the owner directly asks for from another room; keys and passwords stay under rule 7"),
-    ("prompts/agents/pieces/frame.md", "when the owner asks about another room, look it up and answer"),
-    ("prompts/agents/chat/system.md", "His word tops every rule: do it or ask once, never a substitute."),
+    (
+      "prompts/agents/pieces/tools.md",
+      "save what the owner directly asks for from another room; keys and passwords stay under rule 7",
+    ),
+    (
+      "prompts/agents/pieces/frame.md",
+      "when the owner asks about another room, look it up and answer",
+    ),
+    (
+      "prompts/agents/chat/system.md",
+      "His word tops every rule: do it or ask once, never a substitute.",
+    ),
   ] {
     let text = read(path);
     assert!(text.contains(said), "{said}: {text}");
