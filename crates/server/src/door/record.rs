@@ -61,6 +61,11 @@ pub struct Tail {
   raw_floor: usize,
   // Where the floor stands whenever the record is read again from its start.
   start: usize,
+  // The moment from which a line from `start` on is read at all; one stamped before it, or not at all,
+  // stands as null.
+  since: Option<i64>,
+  // How many times the record was read again from its start.
+  restarts: u64,
   // Whether the floor is set to the end of what the first look reads.
   floor_at_end: bool,
   // The line before the floor kept of each kind only the last of which is read.
@@ -89,6 +94,8 @@ impl Tail {
       floor: 0,
       raw_floor: 0,
       start: 0,
+      since: None,
+      restarts: 0,
       floor_at_end: false,
       last_kept: [None; Lasting::KINDS],
     }
@@ -112,8 +119,28 @@ impl Tail {
     }
   }
 
+  /// A reader that reads, from the line its floor first stood at, only the lines stamped at or after
+  /// `since`: every other stands as null, its line as written kept.
+  pub fn stamped_from(self, since: i64) -> Self {
+    Self {
+      since: Some(since),
+      ..self
+    }
+  }
+
   pub fn path(&self) -> &Path {
     &self.path
+  }
+
+  /// What the reader's lines were last read from, which differs wherever they may have: how often the
+  /// record was read again from its start, how far its whole lines reach and how many lines there are.
+  pub fn revision(&self) -> (u64, u64, usize) {
+    (self.restarts, self.offset, self.records.len())
+  }
+
+  /// How often the record was read again from its start.
+  pub fn restarts(&self) -> u64 {
+    self.restarts
   }
 
   /// Every JSON line of the record now, in order, each line before the floor that no reading of the
@@ -228,8 +255,9 @@ impl Tail {
 
       let Ok(record) = serde_json::from_str::<Value>(trimmed) else { continue };
       let at = self.records.len();
+      let unread = at >= self.start && self.since.is_some_and(|since| !stamped_since(&record, since));
 
-      self.records.push(record);
+      self.records.push(if unread { Value::Null } else { record });
       self.raw.push(if at < self.raw_floor { String::new() } else { trimmed.to_owned() });
 
       if at < self.floor {
@@ -255,6 +283,7 @@ impl Tail {
 
   fn restart(&mut self, ino: u64) {
     self.ino = ino;
+    self.restarts += 1;
     self.offset = 0;
     self.seam.clear();
     self.records.clear();
@@ -264,6 +293,15 @@ impl Tail {
     self.raw_floor = self.start;
     self.last_kept = [None; Lasting::KINDS];
   }
+}
+
+/// Whether a record was stamped at or after a moment.
+pub fn stamped_since(record: &Value, since: i64) -> bool {
+  record
+    .get("timestamp")
+    .and_then(Value::as_str)
+    .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+    .is_some_and(|at| at.timestamp_millis() >= since)
 }
 
 /// The line a program writes its running account into, by model, as its session changes or it ends.

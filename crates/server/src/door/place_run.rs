@@ -512,13 +512,7 @@ pub fn transcript_since(transcript: &Path, since: i64) -> Option<Vec<Value>> {
   let mut kept = vec![];
 
   crate::door::record::each_line(transcript, |_, record| {
-    let stamped = record
-      .get("timestamp")
-      .and_then(Value::as_str)
-      .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
-      .is_some_and(|at| at.timestamp_millis() >= since);
-
-    if stamped {
+    if crate::door::record::stamped_since(&record, since) {
       kept.push(record);
     }
   });
@@ -530,8 +524,13 @@ pub fn transcript_since(transcript: &Path, since: i64) -> Option<Vec<Value>> {
 /// or a prompt came after its end. A background task's notice the program handed itself is no prompt: it
 /// bounds nothing, and the failure its send ended on stands under it.
 pub fn latest_failure(place: &Path, since: i64) -> Option<HookRecord> {
-  read_hooks(place, since)
-    .into_iter()
+  failure_among(&read_hooks(place, since)).cloned()
+}
+
+/// [`latest_failure`] read off hook calls already in hand, oldest first.
+pub fn failure_among(hooks: &[HookRecord]) -> Option<&HookRecord> {
+  hooks
+    .iter()
     .rev()
     .find(|hook| hook.ends_send() || (hook.kind == "submit" && !notice_submitted(&hook.payload)))
     .filter(|hook| hook.kind == FAILURE_KIND)

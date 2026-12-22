@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use agency_server::door::place_run::transcript_since;
 use agency_server::door::record::*;
 
 fn assistant(text: Option<&str>, model: &str, sidechain: bool, usage: [i64; 4]) -> Value {
@@ -752,6 +753,86 @@ fn history(rounds: usize) -> Vec<Value> {
   (0..rounds)
     .flat_map(|at| [words(&format!("prompt {at}")), response(&format!("r{at}"), &long), end()])
     .collect()
+}
+
+// The reader a picked-up send is judged off reads what the whole-record reading of the lines since its start
+// reads, however the record grows: a compaction summary stamped before the send, lines with no stamp, queue lines
+// and a background shell with its notice among them.
+#[test]
+fn a_reader_stamped_from_a_moment_reads_what_the_lines_since_then_say() {
+  let dir = tempfile::tempdir().unwrap();
+  let path = dir.path().join("s.jsonl");
+  let since = chrono::DateTime::parse_from_rfc3339("2026-01-01T10:00:00Z").unwrap().timestamp_millis();
+  let at = |time: &str, mut line: Value| {
+    line["timestamp"] = json!(format!("2026-01-01T{time}Z"));
+    line
+  };
+  let call = json!({ "type": "assistant", "message": { "id": "a", "content": [{ "type": "tool_use", "id": "t",
+    "name": "Bash", "input": { "command": "make", "run_in_background": true } }] } });
+  let launched = json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": "t",
+    "content": "Command running in background with ID: b1" }] } });
+  let notice = "<task-notification><task-id>b1</task-id><status>completed</status></task-notification>";
+  let taken =
+    |operation: &str| json!({ "type": "queue-operation", "operation": operation, "content": notice });
+  let parts = [
+    vec![
+      at("09:00:00", words("an earlier send")),
+      at("09:00:01", response("o", "old")),
+      at("09:00:02", end()),
+    ],
+    vec![at("10:00:00", words("the work")), json!({ "type": "summary" }), at("10:00:01", call)],
+    vec![
+      at("10:00:02", launched),
+      at("09:19:00", words("a summary of what was compacted")),
+      queue("enqueue"),
+    ],
+    vec![
+      at("10:00:03", response("b", "Waiting on the build.")),
+      at("10:00:04", end()),
+      words("unstamped"),
+    ],
+    vec![
+      at("10:00:05", taken("enqueue")),
+      at("10:00:06", taken("dequeue")),
+      at("10:00:07", words(notice)),
+    ],
+    vec![
+      at("10:00:08", response("c", "Built.")),
+      at("10:00:09", end()),
+      json!({ "type": "summary" }),
+    ],
+  ];
+  let mut tail = Tail::from_line(&path, 3).stamped_from(since);
+
+  for part in parts {
+    appended(&path, &part);
+
+    let held = tail.look().get(3..).unwrap_or_default();
+    let whole = transcript_since(&path, since).unwrap();
+    let read: Vec<&Value> = held.iter().filter(|line| !line.is_null()).collect();
+
+    assert_eq!(read, whole.iter().collect::<Vec<_>>());
+
+    for notices in [Notices::Joined, Notices::Apart] {
+      assert_eq!(at_round_end(held, notices), at_round_end(&whole, notices));
+      assert_eq!(send_coming(held, notices), send_coming(&whole, notices));
+      assert_eq!(sends_owed(held, notices), sends_owed(&whole, notices));
+      assert_eq!(read_round(held, notices), read_round(&whole, notices));
+    }
+
+    assert_eq!(read_send(held, 0), read_send(&whole, 0));
+
+    assert_eq!(background_going(held), background_going(&whole));
+    assert_eq!(shells_left(held), shells_left(&whole));
+    assert_eq!(answer_written(held, 0), answer_written(&whole, 0));
+    assert_eq!(duration_ends(held), duration_ends(&whole));
+  }
+
+  assert_eq!(tail.raw().len(), tail.lines().len());
+  assert!(
+    tail.raw().iter().skip(3).all(|line| !line.is_empty()),
+    "every line as written is kept to be filed"
+  );
 }
 
 #[test]

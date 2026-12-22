@@ -10,9 +10,10 @@
 //! handed back and ended then, one no job holds cut at the bound of an adopted send, and a send nothing names,
 //! or its program never took, is ended as lost.
 
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use agent_session::{Apart, EngineError, Failure, Outcome, SendEnd, SessionId};
 use policy::fill_marks;
@@ -31,12 +32,14 @@ use crate::door::inbox::{
 };
 use crate::door::liveness::Program;
 use crate::door::place_run::{
-  HookRecord, end_run, latest_failure, note_pushed, push_run, read_hooks, read_run, transcript_since,
+  HookRecord, PlaceRun, end_run, failure_among, hooks_file, note_pushed, push_run, read_hooks, read_run,
+  transcript_since,
 };
 use crate::door::record::{
-  CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answer_written, answered_since,
-  at_round_end, background_going, duration_ends, prompted_since, read_round, read_send, rests_on_error,
-  send_closed_since, send_coming, send_error, sends_owed, shells_left, word_written_down,
+  CLAUDE_CODE, Notices, Owed, Reply, RoundState, ShellLeft, Tail, UsageSpent, answer_since, answer_written,
+  answered_since, at_round_end, background_going, duration_ends, prompted_since, read_round, read_send,
+  rests_on_error, send_closed_since, send_coming, send_error, sends_owed, shells_left, stamped_since,
+  word_written_down,
 };
 use crate::door::resident::{
   AsideOutcome, RestStep, RoundLook, RoundRest, kill_line, kill_looks, rest_end_line, takes_words_mid_send,
@@ -299,13 +302,18 @@ pub fn place_name_of(data: &std::path::Path, flight: &InFlight) -> String {
 /// sends down: a dsh pane's in its record and its inbox, a Claude Code pane's in the place's run and the
 /// hooks' calls (docs/sessions.md, 「A restart hands the session over」).
 pub fn standing(place: &Place, flight: &InFlight) -> Standing {
+  standing_with(place, flight, || standing_on_hooks(place, flight))
+}
+
+// Where a kept send stands as its place's record or inbox say it, else as its hooks do.
+fn standing_with(place: &Place, flight: &InFlight, on_hooks: impl FnOnce() -> Standing) -> Standing {
   let records = record_of(&place.path).1;
   let Some(span) = span_named(&records, &flight.run) else {
     if waiting_in_inbox(&place.path, &flight.run) {
       return Standing::Going;
     }
 
-    return standing_on_hooks(place, flight);
+    return on_hooks();
   };
 
   standing_in(&records[span])
@@ -317,35 +325,64 @@ pub fn standing(place: &Place, flight: &InFlight) -> Standing {
 // run, its answer or its error read from the transcript the hooks name, from the run's start; lost where
 // the run is another's or the program never took it.
 fn standing_on_hooks(place: &Place, flight: &InFlight) -> Standing {
-  let Some(run) =
-    read_run(&place.path).filter(|run| !run.person && run.name.as_deref() == Some(flight.run.as_str()))
-  else {
+  let Some(run) = run_of(place, flight) else {
     return Standing::Lost;
   };
   let hooks = read_hooks(&place.path, run.started_at);
-
-  if !hooks.iter().any(|hook| hook.kind == "submit") {
-    return Standing::Lost;
-  }
-
-  let Some(closed_at) = run.ended_at else {
-    return Standing::Going;
+  let closed_at = match closed_on_hooks(&run, &hooks) {
+    Ok(closed_at) => closed_at,
+    Err(standing) => return standing,
   };
   let (lines, session, _) = hooks_round(place, &hooks, run.started_at);
-  let failure = latest_failure(&place.path, run.started_at).map(|failure| failure.failure());
+
+  ended_on_hooks(place, &hooks, closed_at, &lines, &session)
+}
+
+// The place's run, where it is the send's.
+fn run_of(place: &Place, flight: &InFlight) -> Option<PlaceRun> {
+  read_run(&place.path).filter(|run| !run.person && run.name.as_deref() == Some(flight.run.as_str()))
+}
+
+// When the hooks closed the send's run, else where the send stands without that.
+fn closed_on_hooks(run: &PlaceRun, hooks: &[HookRecord]) -> Result<i64, Standing> {
+  if !hooks.iter().any(|hook| hook.kind == "submit") {
+    return Err(Standing::Lost);
+  }
+
+  run.ended_at.ok_or(Standing::Going)
+}
+
+// Where a send whose run the hooks closed stands, its transcript's lines from the run's start in hand.
+fn ended_on_hooks(
+  place: &Place,
+  hooks: &[HookRecord],
+  closed_at: i64,
+  lines: &[Value],
+  session: &str,
+) -> Standing {
+  let failure = failure_among(hooks).map(HookRecord::failure);
 
   // The hooks close the run as the send ends, and the program's last lines can reach its transcript after them:
   // until the transcript ends on the send's end the round is done with, or the program reported the failure that
   // ended it, the answer read would be the one before — a notice taken up at that end opens a send of its own,
   // whose lines are still to come. A transcript that never gets that line is read as it stands once the bound
   // is past.
-  let written = at_round_end(&lines, notices_of(place)) || failure.is_some();
+  let written = at_round_end(lines, notices_of(place)) || failure.is_some();
 
   if !written && now_ms() - closed_at < RESIDENT_RUN.hooks_end_wait_ms as i64 {
     return Standing::Going;
   }
 
-  Standing::Ended(came_of(&lines, &session, failure, notices_of(place)))
+  Standing::Ended(came_of(lines, session, failure, notices_of(place)))
+}
+
+// The session a place's hooks name and the transcript they name for it, the latest naming each.
+fn named_transcript(place: &Place, hooks: &[HookRecord]) -> (String, Option<PathBuf>) {
+  let named = |key: &str| hooks.iter().rev().find_map(|hook| hook.payload.get(key).and_then(Value::as_str));
+  let session = named("session_id").unwrap_or_default().to_owned();
+  let transcript = named("transcript_path").map(|named| transcript_here(place, named, &session));
+
+  (session, transcript)
 }
 
 // The round a Claude Code pane's run holds, read from the transcript its hooks name from the run's start, the
@@ -355,20 +392,36 @@ fn hooks_round(
   hooks: &[HookRecord],
   started_at: i64,
 ) -> (Vec<Value>, String, Option<PathBuf>) {
-  let named = |key: &str| {
-    hooks
-      .iter()
-      .rev()
-      .find_map(|hook| hook.payload.get(key).and_then(Value::as_str).map(str::to_owned))
-  };
-  let session = named("session_id").unwrap_or_default();
-  let transcript = named("transcript_path").map(|named| transcript_here(place, &named, &session));
+  let (session, transcript) = named_transcript(place, hooks);
   let lines = transcript
     .as_deref()
     .and_then(|transcript| transcript_since(transcript, started_at))
     .unwrap_or_default();
 
   (lines, session, transcript)
+}
+
+// A place's hook calls since a moment, read again only where their file is not as it was read.
+#[derive(Default)]
+struct HookCalls {
+  // The file's inode, length and time of writing, taken before the read, and the moment read from.
+  read: Option<(Option<(u64, u64, Option<SystemTime>)>, i64)>,
+  calls: Arc<Vec<HookRecord>>,
+}
+
+impl HookCalls {
+  fn since(&mut self, place: &Place, since: i64) -> Arc<Vec<HookRecord>> {
+    let file = std::fs::metadata(hooks_file(&place.path))
+      .ok()
+      .map(|meta| (meta.ino(), meta.len(), meta.modified().ok()));
+
+    if self.read != Some((file, since)) {
+      self.calls = Arc::new(read_hooks(&place.path, since));
+      self.read = Some((file, since));
+    }
+
+    self.calls.clone()
+  }
 }
 
 // How the line a place's program stands on reads its background work's notices.
@@ -415,21 +468,15 @@ pub fn hook_round_end(
   rest: &mut RoundRest,
   every: Duration,
 ) -> Option<HookEnd> {
-  let Some(HookedRound {
-    started_at,
-    lines,
-    notices,
-    ..
-  }) = round.filter(|_| span_named(&record_of(&place.path).1, &flight.run).is_none())
+  let Some(HookedRound { failed, read, .. }) =
+    round.filter(|_| span_named(&record_of(&place.path).1, &flight.run).is_none())
   else {
     *rest = RoundRest::default();
     crate::run_waits::park(&flight.run, false);
 
     return None;
   };
-  let (lines, notices) = (lines.as_slice(), *notices);
-  let failure = latest_failure(&place.path, *started_at).is_some();
-  let going = work_going(lines, notices);
+  let going = read.work_going;
 
   // A program resting while the round waits only for its own background work is no work of its agent's, on a
   // picked-up send as on a live one (docs/role-agents.md, 「When an agent is busy」).
@@ -438,65 +485,89 @@ pub fn hook_round_end(
   // This wait reads the place's hooks with no door standing: it holds no road to the program, so it waits no
   // wake out — the silence bound ends the round, or the session where one can be ended.
   let step = rest.step(RoundLook {
-    lines: lines.len(),
+    lines: read.lines,
     at_rest,
-    at_end: at_round_end(lines, notices),
-    failure_reported: failure,
+    at_end: read.at_end,
+    failure_reported: *failed,
     work_going: going,
-    send_coming: send_coming(lines, notices),
+    send_coming: read.send_coming,
     wake_after: None,
     kill_after: kill_looks(every),
   });
 
   match step {
-    RestStep::Over => {
-      Some(HookEnd::Round(rest_end_line(&sends_owed(lines, notices), duration_ends(lines))))
-    }
-    RestStep::Kill => Some(HookEnd::Session(kill_line(&sends_owed(lines, notices), duration_ends(lines)))),
+    RestStep::Over => Some(HookEnd::Round(rest_end_line(&read.owed, read.ends))),
+    RestStep::Kill => Some(HookEnd::Session(kill_line(&read.owed, read.ends))),
     RestStep::Wake | RestStep::Waiting => None,
   }
 }
 
 /// The round a picked-up send stands in, read off its place's hooks once a look and handed to every reading of
-/// that look: when its run opened, the lines its round holds, the transcript they were read from and how its
-/// notices come back.
+/// that look: when its run opened, the transcript its lines were read from, how its notices come back, whether
+/// the program reported a failure and what the lines say.
 #[derive(Clone, Debug)]
 pub struct HookedRound {
   pub started_at: i64,
-  pub lines: Vec<Value>,
   pub transcript: Option<PathBuf>,
   pub notices: Notices,
+  pub failed: bool,
+  pub read: RoundRead,
 }
 
-impl HookedRound {
-  /// Whether the round waits on background work of its own that still goes.
-  fn work_going(&self) -> bool {
-    work_going(&self.lines, self.notices)
+/// What the lines a round holds say of it.
+#[derive(Clone, Debug)]
+pub struct RoundRead {
+  /// How many lines the round holds.
+  pub lines: usize,
+  pub at_end: bool,
+  /// Whether the round waits on background work of its own that still goes: the program resting on that stands
+  /// in an open round rather than at its end, and a word for the job goes into it then (docs/agent-control.md,
+  /// 「Words for a running job」).
+  pub work_going: bool,
+  pub send_coming: bool,
+  pub answered: bool,
+  pub shells: Vec<ShellLeft>,
+  pub owed: Owed,
+  /// How many sends of the round wrote their duration line.
+  pub ends: usize,
+}
+
+impl RoundRead {
+  // `lines` are a round's, a null among them standing for a line the round does not hold.
+  fn of(lines: &[Value], notices: Notices) -> Self {
+    Self {
+      lines: lines.iter().filter(|line| !line.is_null()).count(),
+      at_end: at_round_end(lines, notices),
+      work_going: notices == Notices::Joined && background_going(lines),
+      send_coming: send_coming(lines, notices),
+      answered: answer_written(lines, 0),
+      shells: shells_left(lines),
+      owed: sends_owed(lines, notices),
+      ends: duration_ends(lines),
+    }
   }
 }
 
-/// The round a picked-up send stands in, read off its place's hooks. None where the place holds no open run of
-/// this send.
+// The place's run, where it is the send's and still open.
+fn open_run(place: &Place, flight: &InFlight) -> Option<PlaceRun> {
+  run_of(place, flight).filter(|run| run.ended_at.is_none())
+}
+
+/// The round a picked-up send stands in, read off its place's hooks and the transcript they name, read whole.
+/// None where the place holds no open run of this send.
 pub fn hooked_round(place: &Place, flight: &InFlight) -> Option<HookedRound> {
-  let run = read_run(&place.path).filter(|run| {
-    !run.person && run.ended_at.is_none() && run.name.as_deref() == Some(flight.run.as_str())
-  })?;
+  let run = open_run(place, flight)?;
   let hooks = read_hooks(&place.path, run.started_at);
   let (lines, _, transcript) = hooks_round(place, &hooks, run.started_at);
+  let notices = notices_of(place);
 
   Some(HookedRound {
     started_at: run.started_at,
-    lines,
     transcript,
-    notices: notices_of(place),
+    notices,
+    failed: failure_among(&hooks).is_some(),
+    read: RoundRead::of(&lines, notices),
   })
-}
-
-/// Whether a round waits on background work of its own that still goes: the program resting on that stands in
-/// an open round rather than at its end, and a word for the job goes into it then (docs/agent-control.md,
-/// 「Words for a running job」).
-fn work_going(lines: &[Value], notices: Notices) -> bool {
-  notices == Notices::Joined && background_going(lines)
 }
 
 /// The transcript a Claude Code pane in a place writes its send into, as this machine holds it: the one its hooks
@@ -805,6 +876,14 @@ struct Following {
   tail: Option<Tail>,
   fed: usize,
   begins: usize,
+  // The moment the send's lines begin at, how often the reader had read its record from the start when they
+  // were last found, and whether the reader is armed on the transcript a place's hooks name.
+  since: i64,
+  restarts: u64,
+  hooked: bool,
+  calls: HookCalls,
+  // What the round's lines said when last read, and what they were read at.
+  round: Option<(((u64, u64, usize), Notices), RoundRead)>,
   // A dsh pane's record, and how many of the send's progress and answer lines are filed.
   place: Option<PathBuf>,
   place_fed: usize,
@@ -826,6 +905,11 @@ impl Following {
       tail: None,
       fed: 0,
       begins: 0,
+      since: 0,
+      restarts: 0,
+      hooked: false,
+      calls: HookCalls::default(),
+      round: None,
       place: None,
       place_fed: 0,
       said: Said::Nothing,
@@ -845,11 +929,9 @@ impl Following {
     if let Some(pane) = pane {
       self.source = CLAUDE_CODE.to_owned();
 
-      let (tail, fed, begins) = reading(ground, flight, &pane.transcript, pane.started_at).await;
+      let read = reading(ground, flight, &pane.transcript, pane.started_at, false).await;
 
-      self.begins = begins;
-      self.tail = Some(tail);
-      self.fed = fed;
+      self.armed(read, pane.started_at, false);
 
       return;
     }
@@ -869,17 +951,162 @@ impl Following {
     if let Some((transcript, since)) = claude_place(place, flight) {
       self.source = CLAUDE_CODE.to_owned();
 
-      let (tail, fed, begins) = reading(ground, flight, &transcript, since).await;
+      let read = reading(ground, flight, &transcript, since, true).await;
 
-      self.begins = begins;
-      self.tail = Some(tail);
-      self.fed = fed;
+      self.armed(read, since, true);
     }
+  }
+
+  fn armed(&mut self, (tail, fed, begins): (Tail, usize, usize), since: i64, hooked: bool) {
+    self.restarts = tail.restarts();
+    self.tail = Some(tail);
+    self.fed = fed;
+    self.begins = begins;
+    self.since = since;
+    self.hooked = hooked;
+    self.round = None;
+  }
+
+  // One look at the record the reader is armed on, the send's beginning found again wherever the record was
+  // read again from its start.
+  fn look(&mut self) {
+    let Some(tail) = &mut self.tail else { return };
+
+    tail.look();
+
+    if tail.restarts() == self.restarts {
+      return;
+    }
+
+    let begins = Spots::of(tail.path(), self.since, None).begins;
+
+    if begins != self.begins {
+      let mut again = Tail::from_line(tail.path(), begins.min(self.fed));
+
+      if self.hooked {
+        again = again.stamped_from(self.since);
+      }
+
+      again.look();
+      *tail = again;
+      self.begins = begins;
+    }
+
+    self.restarts = tail.restarts();
+    self.round = None;
+  }
+
+  // The lines of the send the reader holds, as its last look read them.
+  fn send_lines(&self) -> &[Value] {
+    self.tail.as_ref().and_then(|tail| tail.lines().get(self.begins..)).unwrap_or_default()
+  }
+
+  // Whether the reader is armed on the transcript a place's hooks name now.
+  fn reads(&self, transcript: Option<&Path>) -> bool {
+    self.hooked && transcript.is_some() && self.tail.as_ref().map(Tail::path) == transcript
+  }
+
+  // Turns a reader armed off a place's hooks to the transcript they name now, what the one it leaves still
+  // holds unfiled filed first.
+  async fn follow_hooks(&mut self, ground: &Ground, flight: &InFlight, place: &Place) {
+    if !self.hooked {
+      return;
+    }
+
+    let Some(run) = run_of(place, flight) else { return };
+    let calls = self.calls.since(place, run.started_at);
+    let Some(transcript) = named_transcript(place, &calls).1 else { return };
+
+    if self.reads(Some(&transcript)) {
+      return;
+    }
+
+    self.file(ground, flight).await;
+
+    let read = reading(ground, flight, &transcript, run.started_at, true).await;
+
+    self.armed(read, run.started_at, true);
+  }
+
+  // Where the send stands off its place's record or hooks, the lines of a closed run read off the reader where
+  // it is armed on the transcript the hooks name.
+  fn standing_in_place(&mut self, place: &Place, flight: &InFlight) -> Standing {
+    if !self.hooked {
+      return standing(place, flight);
+    }
+
+    standing_with(place, flight, || {
+      let Some(run) = run_of(place, flight) else {
+        return Standing::Lost;
+      };
+      let calls = self.calls.since(place, run.started_at);
+      let closed_at = match closed_on_hooks(&run, &calls) {
+        Ok(closed_at) => closed_at,
+        Err(standing) => return standing,
+      };
+      let (session, transcript) = named_transcript(place, &calls);
+
+      if !self.reads(transcript.as_deref()) {
+        return standing_on_hooks(place, flight);
+      }
+
+      self.look();
+
+      ended_on_hooks(place, &calls, closed_at, self.send_lines(), &session)
+    })
+  }
+
+  // The round the send stands in off its place's hooks, its lines read off the reader where it is armed on the
+  // transcript they name, and judged again only where they changed.
+  fn round_in_place(&mut self, place: &Place, flight: &InFlight) -> Option<HookedRound> {
+    if self.tail.is_none() {
+      return hooked_round(place, flight);
+    }
+
+    let run = open_run(place, flight)?;
+    let calls = self.calls.since(place, run.started_at);
+    // A pane of its own is read off the record its program writes, any other off the one the hooks name.
+    let transcript = if self.hooked {
+      named_transcript(place, &calls).1
+    } else {
+      self.tail.as_ref().map(|tail| tail.path().to_owned())
+    };
+
+    if self.hooked && !self.reads(transcript.as_deref()) {
+      return hooked_round(place, flight);
+    }
+
+    self.look();
+
+    let notices = notices_of(place);
+    let at = (self.tail.as_ref()?.revision(), notices);
+    let read = match &self.round {
+      Some((held, read)) if *held == at => read.clone(),
+      _ => {
+        let read = RoundRead::of(self.send_lines(), notices);
+
+        self.round = Some((at, read.clone()));
+        read
+      }
+    };
+
+    Some(HookedRound {
+      started_at: run.started_at,
+      transcript,
+      notices,
+      failed: failure_among(&calls).is_some(),
+      read,
+    })
   }
 
   /// Files what the send's record gained since the last look, saying once where the log stands with it.
   async fn feed(&mut self, ground: &Ground, flight: &InFlight, place: &Place, pane: Option<&OwnPane>) {
     self.arm(ground, flight, place, pane).await;
+
+    // The hooks can name another transcript between a look's start and here, where a send's end is read.
+    if pane.is_none() {
+      self.follow_hooks(ground, flight, place).await;
+    }
 
     let armed = self.tail.is_some() || self.place.is_some();
     let say = match (armed, self.said) {
@@ -893,29 +1120,14 @@ impl Following {
       self.said = said;
     }
 
-    if let Some(tail) = &mut self.tail {
-      let count = tail.look().len();
-
-      // A record replaced under the reader is read again from where its newest filed line stands.
-      if count < self.fed {
-        let newest = newest_source(ground, flight).await;
-
-        self.fed = Spots::of(tail.path(), i64::MAX, newest.as_deref()).resumed.unwrap_or(0);
-      }
-
-      let raw = tail.raw();
-
-      if raw.len() > self.fed {
-        self.log.feed(&ground.db, &raw[self.fed..], &self.source).await;
-        self.fed = raw.len();
-      }
-
-      // The reader holds the send's lines from its beginning, and the lines as written until they are filed.
-      tail.forget_before(self.begins.min(self.fed));
-      tail.forget_raw_before(self.fed);
+    if self.tail.is_some() {
+      self.file(ground, flight).await;
+      self.look();
 
       // What the send has written so far answers the output read under its own run.
-      shown(ground, flight, answer_since(tail.look(), self.begins));
+      if let Some(tail) = &self.tail {
+        shown(ground, flight, answer_since(tail.lines(), self.begins));
+      }
 
       return;
     }
@@ -947,13 +1159,38 @@ impl Following {
 }
 
 impl Following {
+  // Files the lines the reader's record gained, as they were written.
+  async fn file(&mut self, ground: &Ground, flight: &InFlight) {
+    self.look();
+
+    let Some(tail) = &mut self.tail else { return };
+
+    // A record replaced under the reader is read again from where its newest filed line stands.
+    if tail.lines().len() < self.fed {
+      let newest = newest_source(ground, flight).await;
+
+      self.fed = Spots::of(tail.path(), i64::MAX, newest.as_deref()).resumed.unwrap_or(0);
+    }
+
+    let raw = tail.raw();
+
+    if raw.len() > self.fed {
+      self.log.feed(&ground.db, &raw[self.fed..], &self.source).await;
+      self.fed = raw.len();
+    }
+
+    // The reader holds the send's lines from its beginning, and the lines as written until they are filed.
+    tail.forget_before(self.begins.min(self.fed));
+    tail.forget_raw_before(self.fed);
+  }
+
   // Where the send in a pane of its own stands, read off the lines its reader holds rather than the transcript
   // parsed again; the transcript is read whole only where no reader is armed on it.
   fn standing_in(&mut self, pane: &OwnPane) -> Standing {
-    let begins = self.begins;
+    self.look();
 
-    match self.tail.as_mut() {
-      Some(tail) => standing_in_lines(pane, tail.look().get(begins..).unwrap_or_default()),
+    match self.tail {
+      Some(_) => standing_in_lines(pane, self.send_lines()),
       None => standing_in_pane(pane),
     }
   }
@@ -977,12 +1214,17 @@ async fn reading(
   flight: &InFlight,
   transcript: &Path,
   since: i64,
+  stamped: bool,
 ) -> (Tail, usize, usize) {
   let newest = newest_source(ground, flight).await;
   let _one = WHOLE_READS.acquire().await;
   let spots = Spots::of(transcript, since, newest.as_deref());
   let fed = spots.resumed.unwrap_or(spots.begins).min(spots.count);
   let mut tail = Tail::from_line(transcript, spots.begins.min(fed));
+
+  if stamped {
+    tail = tail.stamped_from(since);
+  }
 
   tail.look();
 
@@ -1048,32 +1290,13 @@ fn names_source(record: &Value, newest: &str) -> bool {
     || record.get("uuid").and_then(Value::as_str) == Some(newest)
 }
 
-// Whether a record was stamped at or after a moment.
-fn stamped_since(record: &Value, since: i64) -> bool {
-  record
-    .get("timestamp")
-    .and_then(Value::as_str)
-    .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
-    .is_some_and(|at| at.timestamp_millis() >= since)
-}
-
 // The transcript a Claude Code pane in a place writes its send into, and when that run began, where the
 // place's run is the send's and its hooks name the session's transcript.
 fn claude_place(place: &Place, flight: &InFlight) -> Option<(PathBuf, i64)> {
-  let run =
-    read_run(&place.path).filter(|run| !run.person && run.name.as_deref() == Some(flight.run.as_str()))?;
+  let run = run_of(place, flight)?;
   let hooks = read_hooks(&place.path, run.started_at);
-  let transcript = hooks
-    .iter()
-    .rev()
-    .find_map(|hook| hook.payload.get("transcript_path").and_then(Value::as_str))?;
-  let session = hooks
-    .iter()
-    .rev()
-    .find_map(|hook| hook.payload.get("session_id").and_then(Value::as_str))
-    .unwrap_or_default();
 
-  Some((transcript_here(place, transcript, session), run.started_at))
+  Some((named_transcript(place, &hooks).1?, run.started_at))
 }
 
 /// Every send the process before this one left in flight, read at start from the place its program carries
@@ -1491,9 +1714,14 @@ async fn followed(
 
   loop {
     let now = now_ms();
+
+    if pane.is_none() {
+      following.follow_hooks(ground, flight, place).await;
+    }
+
     let standing = match pane {
       Some(pane) => following.standing_in(pane),
-      None => standing(place, flight),
+      None => following.standing_in_place(place, flight),
     };
 
     match standing {
@@ -1523,7 +1751,9 @@ async fn followed(
       watch.subagent_records(tail.path(), now);
     }
 
-    let records = following.tail.as_mut().map(Tail::look);
+    following.look();
+
+    let records = following.tail.as_ref().map(Tail::lines);
     let program = tool_program(place, own);
 
     if let (Some(watch), Some(records)) = (tools.as_mut(), records) {
@@ -1687,7 +1917,10 @@ async fn followed(
     let looked = program_look(ground, place, own).await;
     // The round off the place's hooks is read once a look, where anything of this look reads it: the words
     // offered to the send, and on a pane not its own the commands it rests on and its rest rule.
-    let round = (listening.is_some() || pane.is_none()).then(|| hooked_round(place, flight)).flatten();
+    let round = (listening.is_some() || pane.is_none())
+      .then(|| following.round_in_place(place, flight))
+      .flatten();
+    let records = following.tail.as_ref().map(Tail::lines);
     let answered = match pane {
       Some(_) => records.is_some_and(|records| answer_written(records, following.begins)),
       None => answered_on_hooks(place, flight, round.as_ref()),
@@ -1705,14 +1938,14 @@ async fn followed(
     }
 
     if let Some(listening) = &listening {
-      took_words(ground, place, own, listening, looked.as_ref(), round.as_ref()).await;
+      took_words(ground, place, own, listening, looked.as_ref(), round.as_ref(), &mut following).await;
     }
 
     if !cut && cancelled(&ground.db, &[flight.run.as_str()]).await.unwrap_or(false) {
       cut = true;
       stop_seen_at = Some(now);
 
-      if let (Some(watch), Some(records)) = (tools.as_mut(), records) {
+      if let (Some(watch), Some(records)) = (tools.as_mut(), following.tail.as_ref().map(Tail::lines)) {
         cut_tools(ground, flight, records, program, watch, &mut following.log, now).await;
       }
 
@@ -1756,13 +1989,16 @@ async fn followed(
       let waited = round
         .as_ref()
         .filter(|_| looked.as_ref().is_some_and(|looked| looked.at_rest()))
-        .filter(|round| round.work_going());
+        .filter(|round| round.read.work_going);
       let shells: Vec<RestCall> = round
         .as_ref()
-        .filter(|round| round.work_going())
+        .filter(|round| round.read.work_going)
         .map(|round| {
-          shells_left(&round.lines)
-            .into_iter()
+          round
+            .read
+            .shells
+            .iter()
+            .cloned()
             .map(|shell| RestCall {
               task: shell.task,
               command: shell.command,
@@ -1773,8 +2009,8 @@ async fn followed(
         })
         .unwrap_or_default();
 
-      if let (Some(HookedRound { lines, .. }), Some(program)) = (waited, program) {
-        resting.note_records(lines, 0, now);
+      if let (Some(_), Some(program)) = (waited, program) {
+        resting.note_records(following.send_lines(), 0, now);
 
         if let Some(record) = following.tail.as_ref().map(Tail::path) {
           resting.note_subagents(record, now);
@@ -1893,8 +2129,13 @@ async fn keep_left(
     .and_then(|own| own.cwd.clone())
     .or_else(|| place.program().map(|program| program.command.cwd.to_string_lossy().into_owned()))
     .unwrap_or_default();
-  let Some(tail) = following.tail.as_mut() else { return };
-  let round = tail.look().get(following.begins..).unwrap_or_default();
+  if following.tail.is_none() {
+    return;
+  }
+
+  following.look();
+
+  let round = following.send_lines();
   let leaving = Leaving {
     job,
     run: &flight.run,
@@ -1910,7 +2151,7 @@ async fn keep_left(
 // lines.
 fn answered_on_hooks(place: &Place, flight: &InFlight, round: Option<&HookedRound>) -> bool {
   match round {
-    Some(round) => answer_written(&round.lines, 0),
+    Some(round) => round.read.answered,
     None => read_run(&place.path)
       .is_some_and(|run| run.name.as_deref() == Some(flight.run.as_str()) && run.ended_at.is_some()),
   }
@@ -1954,6 +2195,7 @@ async fn took_words(
   listening: &aside::Listening,
   looked: Option<&crate::door::looks::Look>,
   round: Option<&HookedRound>,
+  following: &mut Following,
 ) {
   let (Some(herdr), Some(target), Some(looked)) = (&ground.herdr, target_of(place, pane), looked) else {
     return;
@@ -1987,7 +2229,7 @@ async fn took_words(
     if matches!(outcome, AsideOutcome::Delivered) {
       // The keys have only now gone, so the mark's freshness runs from here.
       push_run(&place.path, true);
-      written_down(round).await;
+      written_down(following, round).await;
     }
 
     push_run(&place.path, false);
@@ -1998,12 +2240,21 @@ async fn took_words(
 
 // Waits, within the submit pace, until the round's transcript holds a word pushed after the lines it was read
 // with, so the program's end hook finds either the push's mark or the word.
-async fn written_down(round: &HookedRound) {
+async fn written_down(following: &mut Following, round: &HookedRound) {
   let Some(transcript) = &round.transcript else { return };
+  let held = following
+    .tail
+    .as_ref()
+    .filter(|tail| tail.path() == transcript)
+    .map(|tail| tail.lines().len());
   let by = tokio::time::Instant::now() + Duration::from_millis(RESIDENT_RUN.submit_ms);
-  let written = || {
-    transcript_since(transcript, round.started_at)
-      .is_some_and(|lines| word_written_down(&lines, round.lines.len()))
+  let mut written = || match held {
+    Some(from) => {
+      following.look();
+      following.tail.as_ref().is_some_and(|tail| word_written_down(tail.lines(), from))
+    }
+    None => transcript_since(transcript, round.started_at)
+      .is_some_and(|lines| word_written_down(&lines, round.read.lines)),
   };
 
   while !written() && tokio::time::Instant::now() < by {
