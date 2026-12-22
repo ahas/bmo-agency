@@ -35,7 +35,7 @@ async fn the_live_talk_s_registrations_and_waits_are_kept_as_saved_and_cleared_b
   let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
 
   assert_eq!((held.live_hearing, held.live_voice), (None, None));
-  assert_eq!((held.silence_ms(), held.patience_ms()), (300, 2000));
+  assert_eq!((held.silence_ms(), held.patience_ms()), (300, 1200));
 
   let change = json!({
     "agent": "supervisor-a", "liveHearing": 3, "liveVoice": 4, "liveSilenceMs": 3000, "livePatienceMs": 10000
@@ -62,7 +62,7 @@ async fn the_live_talk_s_registrations_and_waits_are_kept_as_saved_and_cleared_b
   let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
 
   assert_eq!((held.live_hearing, held.live_voice), (None, None));
-  assert_eq!((held.silence_ms(), held.patience_ms()), (300, 2000));
+  assert_eq!((held.silence_ms(), held.patience_ms()), (300, 1200));
 }
 
 #[tokio::test]

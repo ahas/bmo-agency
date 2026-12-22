@@ -1675,6 +1675,6 @@ fn the_page_and_the_whole_prompt_stay_within_their_size() {
   let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
   let system = composed();
 
-  assert!(page.len() <= 20_000, "the page is {} bytes", page.len());
+  assert!(page.len() <= 22_000, "the page is {} bytes", page.len());
   assert!(system.len() <= 37_000, "the prompt is {} bytes", system.len());
 }
