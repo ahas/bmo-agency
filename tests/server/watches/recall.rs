@@ -49,6 +49,8 @@ impl Brain for Reading {
           late: 3,
           unranked: 0,
           words_only: 0,
+          read: 0,
+          unread: 0,
           longest: None,
         })),
         Some(Err(())) => Err(PeerFault::Unreachable {
