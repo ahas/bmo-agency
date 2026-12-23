@@ -1,7 +1,11 @@
+use policy::door_words::DOOR_WORDS;
+use policy::resident_run::RESIDENT_RUN;
+use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
 
 use agency_server::door::place_run::transcript_since;
 use agency_server::door::record::*;
+use agency_server::door::resident::chat_line;
 use agency_server::door::word_timing::{WordTiming, note_taken};
 
 fn assistant(text: Option<&str>, model: &str, sidechain: bool, usage: [i64; 4]) -> Value {
@@ -344,11 +348,11 @@ fn a_round_hands_on_each_sends_answer_with_what_opened_the_send() {
     step("a"),
     queue("enqueue"),
     response("b", "the first reply"),
-    end(),
+    end_at("1970-01-01T00:00:01Z"),
     queue("dequeue"),
     words("MORE FOR THIS SEND."),
     response("c", "the second reply"),
-    end(),
+    end_at("1970-01-01T00:00:02Z"),
     notice,
     response("d", "the task finished"),
     end(),
@@ -362,17 +366,122 @@ fn a_round_hands_on_each_sends_answer_with_what_opened_the_send() {
       agent_session::SpannedAnswer {
         text: "the first reply".into(),
         opened: agent_session::Opened::Handed,
+        ended_at: Some(1_000),
       },
       agent_session::SpannedAnswer {
         text: "the second reply".into(),
         opened: agent_session::Opened::Handed,
+        ended_at: Some(2_000),
       },
       agent_session::SpannedAnswer {
         text: "the task finished".into(),
         opened: agent_session::Opened::Program,
+        ended_at: None,
       },
     ]
   );
+}
+
+fn end_at(stamp: &str) -> Value {
+  let mut line = end();
+
+  line["timestamp"] = json!(stamp);
+  line
+}
+
+fn notice_words() -> Value {
+  words(&format!("{} \n\n{}", RESIDENT_RUN.notice_lead, DOOR_WORDS.notes.compacted))
+}
+
+// A send that answered, then the one a queued word opened.
+fn then_queued(word: Value, reply: &str) -> Vec<Value> {
+  vec![
+    words("ROUND"),
+    step("a"),
+    queue("enqueue"),
+    response("b", "the plan"),
+    end_at("1970-01-01T00:00:01Z"),
+    queue("dequeue"),
+    word,
+    response("c", reply),
+    end_at("1970-01-01T00:00:02Z"),
+  ]
+}
+
+fn answers_of(round: &Round) -> Vec<(&str, agent_session::Opened, Option<i64>)> {
+  round.answers.iter().map(|one| (one.text.as_str(), one.opened, one.ended_at)).collect()
+}
+
+#[test]
+fn a_notice_s_send_adds_to_the_answer_before_it_and_never_takes_its_place() {
+  use agent_session::Opened::Handed;
+
+  let lines = then_queued(notice_words(), "noted");
+  let joined = read_round(&lines, Notices::Joined);
+
+  assert_eq!(joined.text, "the plan\n\nnoted");
+  assert_eq!(answers_of(&joined), [("the plan\n\nnoted", Handed, Some(2_000))]);
+
+  let chat = chat_line(&DOOR_WORDS.chat.compacted, 0);
+  let apart = read_round(&then_queued(words(&chat), "noted"), Notices::Apart);
+
+  assert_eq!(apart.text, "the plan");
+  assert_eq!(answers_of(&apart), [("the plan", Handed, Some(1_000))]);
+
+  // With no answer before it, the notice's send is all the round has.
+  let alone = [notice_words(), response("a", "noted"), end()];
+
+  assert_eq!(read_round(&alone, Notices::Joined).text, "noted");
+  assert_eq!(read_round(&alone, Notices::Apart).text, "noted");
+}
+
+#[test]
+fn words_that_are_more_than_a_notice_are_read_as_handed() {
+  let summary = json!({ "type": "user", "isCompactSummary": true, "message": { "content": "This session is being continued" } });
+  let handed = [
+    words("a word handed over from outside"),
+    words(&format!("{} \n\n{}", RESIDENT_RUN.joined_lead, TOOL_CLOCK.round.wake_words)),
+    words(&chat_line(&TOOL_CLOCK.chat.wake_words, 0)),
+    words(&format!("{}\nand a person's line", chat_line(&DOOR_WORDS.chat.compacted, 0))),
+  ];
+
+  for word in handed {
+    assert_eq!(read_round(&then_queued(word, "rewritten"), Notices::Joined).text, "rewritten");
+  }
+
+  let mut beside = then_queued(notice_words(), "rewritten");
+  beside.insert(7, words("a person's word"));
+
+  assert_eq!(read_round(&beside, Notices::Joined).text, "rewritten");
+
+  // The summary a compaction writes into the notice's send is nobody's word.
+  let mut compacted = then_queued(notice_words(), "noted");
+  compacted.insert(7, summary);
+
+  assert_eq!(read_round(&compacted, Notices::Joined).text, "the plan\n\nnoted");
+}
+
+#[test]
+fn a_notice_taken_inside_a_task_notification_s_send_leaves_it_the_program_s_own() {
+  let notification =
+    json!({ "type": "user", "message": { "content": "<task-notification>done</task-notification>" } });
+  let absorbed = json!({
+    "type": "attachment",
+    "attachment": { "type": "queued_command", "commandMode": "prompt", "prompt": notice_words()["message"]["content"] },
+  });
+  let lines = [
+    words("ROUND"),
+    response("a", "the plan"),
+    end(),
+    notification,
+    absorbed,
+    response("b", "it ran"),
+    end(),
+  ];
+  let round = read_round(&lines, Notices::Joined);
+
+  assert_eq!(round.answers[1].opened, agent_session::Opened::Program);
+  assert_eq!(round.text, "the plan\n\nit ran");
 }
 
 #[test]

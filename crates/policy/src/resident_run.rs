@@ -13,6 +13,10 @@ pub struct ResidentRun {
   pub round_lead: String,
   /// What it says about a run apart's task pasted after it.
   pub apart_lead: String,
+  /// What it says about a notice of agency's own put into a working send.
+  pub notice_lead: String,
+  /// What it says about words added to a working send.
+  pub joined_lead: String,
   pub poll_ms: u64,
   /// How often the record is looked at for a word asked to be read at once.
   pub word_look_ms: u64,

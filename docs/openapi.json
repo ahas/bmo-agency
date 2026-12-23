@@ -18024,6 +18024,14 @@
           "opened": {
             "$ref": "#/components/schemas/SpannedAnswerOpened",
             "description": "What opened that send."
+          },
+          "endedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When that send ended, in epoch milliseconds, where its record stamps it."
           }
         },
         "required": [

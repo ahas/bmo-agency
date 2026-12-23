@@ -4,14 +4,20 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use agency_server::door::endpoint::*;
+use agency_server::door::execution::Identity;
 use agency_server::door::record::Reply;
-use agency_server::door::resident::Watch;
+use agency_server::door::resident::{Ending, ResidentRun, Seat, Timings, Watch, put};
+use agency_server::door::stand::Interrupt;
 use agency_server::door::surface::{Clocks, Run, SurfaceEnding, SurfaceSend, send};
+use agency_server::door::tool_clock::ToolClock;
 use agency_server::places::Ground;
 use agent_host::identity::ProcessIdentity;
 use agent_host::place::{Place, ResidentCommand};
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
+use policy::door_words::DOOR_WORDS;
+use policy::resident_run::RESIDENT_RUN;
+use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
 
 use super::stop_rest::Program;
@@ -25,6 +31,14 @@ const AGENT: &str = "tester-road";
 struct Quiet;
 
 impl Watch for Quiet {}
+
+struct Clocked;
+
+impl Watch for Clocked {
+  fn tool_clock(&self) -> Option<ToolClock> {
+    Some(ToolClock::from(&TOOL_CLOCK.call))
+  }
+}
 
 struct Stage {
   _scratch: Scratch,
@@ -99,6 +113,12 @@ impl Stage {
   // The agent's program as its pane's loop and the CLI in it would play it: each program written into the
   // place is started, and every words put into it are written into its session's record with `answer`.
   fn played(&self, answer: Value) -> tokio::task::JoinHandle<()> {
+    self.playing(answer, false)
+  }
+
+  // The same, where `compacts` has the program compact its session on the first words instead of answering them,
+  // and answer on the next.
+  fn playing(&self, answer: Value, compacts: bool) -> tokio::task::JoinHandle<()> {
     let (herdr, config, cwd) = (self.herdr.clone(), self.config(), self.home.path().join("work"));
     let place = Place::named(&self.ground.roots.data, AGENT);
 
@@ -137,18 +157,21 @@ impl Stage {
 
         if let Some((pane, words)) = prompts.get(taken) {
           let record = ClaudeCode::records_under(&config, &cwd, &session).swap_remove(0);
-          let typed: String = herdr.typed().into_iter().map(|(_, words)| words).collect();
+          let typed = herdr.typed().get(taken).map(|(_, lead)| lead.clone()).unwrap_or_default();
+          let said =
+            json!({ "type": "user", "message": { "role": "user", "content": format!("{typed}{words}") } });
 
           herdr.agent_status(pane, "working");
-          append(
-            &record,
-            &[
-              json!({ "type": "user", "message": { "role": "user", "content": format!("{typed}{words}") } }),
-              answer.clone(),
-              json!({ "type": "system", "subtype": "turn_duration" }),
-            ],
-          );
-          herdr.agent_status(pane, "idle");
+
+          if compacts && taken == 0 {
+            append(&record, &[said, json!({ "type": "system", "subtype": "compact_boundary" })]);
+          } else {
+            append(
+              &record,
+              &[said, answer.clone(), json!({ "type": "system", "subtype": "turn_duration" })],
+            );
+            herdr.agent_status(pane, "idle");
+          }
           taken += 1;
         }
 
@@ -230,6 +253,60 @@ async fn a_send_on_the_gateway_opens_a_session_of_its_own_and_a_later_one_goes_o
     assert_eq!(reply.session_id.as_deref(), Some(session.as_str()));
   }
 
+  playing.abort();
+  let _ = playing.await;
+}
+
+// A send that runs the call clock, as a job's does: the one a compaction puts its words into.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_words_put_in_beside_a_compaction_go_in_as_a_notice_and_not_as_the_task() {
+  let stage = stage().await;
+  let playing = stage.playing(answered("done"), true);
+  let session = format!("road-compacted-{}", std::process::id());
+  let cwd = stage.home.path().join("work").to_string_lossy().into_owned();
+  let env = BTreeMap::from([
+    ("CLAUDE_CONFIG_DIR".to_owned(), stage.config().to_string_lossy().into_owned()),
+    ("HOME".to_owned(), stage.home.path().to_string_lossy().into_owned()),
+  ]);
+  let send = ResidentRun {
+    name: "bmo-job-1".into(),
+    title: "a job".into(),
+    seat: Seat::Standing(stage.ground.home_of(AGENT, AGENT).unwrap()),
+    cwd,
+    command: ["claude-program", "--session-id", &session].map(str::to_owned).to_vec(),
+    env,
+    prompt: "the work".into(),
+    session: session.clone(),
+    identity: Identity {
+      agent: None,
+      root: None,
+      parent: None,
+      role: None,
+      model: None,
+      effort: None,
+    },
+    line: "worker".into(),
+    provider: "claude-code".into(),
+    lead: RESIDENT_RUN.pasted_lead.clone(),
+    trusts_folder: true,
+    ends_what_it_starts: false,
+    clock: None,
+    interrupt: Interrupt::Keys(vec!["escape".into()]),
+    timings: Timings {
+      poll: Duration::from_millis(30),
+      ..Timings::default()
+    },
+  };
+
+  let ending = tokio::time::timeout(Duration::from_secs(120), put(&stage.ground, &send, &mut Clocked))
+    .await
+    .expect("the send ends within its bound")
+    .expect("the send is put in and ended");
+  let Ending::Answered { reply, .. } = ending else { panic!("the send is answered") };
+
+  assert_eq!(reply.text, "done");
+  assert_eq!(stage.herdr.prompts()[1].1, DOOR_WORDS.notes.compacted);
+  assert_eq!(stage.herdr.typed()[1].1, format!("{} ", RESIDENT_RUN.notice_lead));
   playing.abort();
   let _ = playing.await;
 }

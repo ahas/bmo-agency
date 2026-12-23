@@ -16,6 +16,9 @@ use std::sync::LazyLock;
 
 use agent_session::{Opened, SpannedAnswer};
 use indexmap::IndexMap;
+use policy::door_words::DOOR_WORDS;
+use policy::resident_run::RESIDENT_RUN;
+use policy::tool_clock::TOOL_CLOCK;
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
@@ -297,11 +300,15 @@ impl Tail {
 
 /// Whether a record was stamped at or after a moment.
 pub fn stamped_since(record: &Value, since: i64) -> bool {
+  stamp_ms(record).is_some_and(|at| at >= since)
+}
+
+fn stamp_ms(record: &Value) -> Option<i64> {
   record
     .get("timestamp")
     .and_then(Value::as_str)
     .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
-    .is_some_and(|at| at.timestamp_millis() >= since)
+    .map(|at| at.timestamp_millis())
 }
 
 /// The line a program writes its running account into, by model, as its session changes or it ends.
@@ -1981,10 +1988,83 @@ pub enum RoundState {
   Interrupted,
 }
 
+// What one send of a round was opened by, for what its answer does to the round's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SendOf {
+  Handed,
+  Program,
+  /// A notice of agency's own, and no other word handed over.
+  Notice,
+}
+
+// The summary a compaction writes stands as a user line, and is nobody's words.
+fn send_of(send: &[Value]) -> SendOf {
+  let own = |record: &&Value| !is_true(record, "isCompactSummary");
+  let mut words = send.iter().filter(own).filter(|record| handed_words(record)).peekable();
+
+  if words.peek().is_none() {
+    return SendOf::Program;
+  }
+
+  if !words.all(agency_notice) {
+    return SendOf::Handed;
+  }
+
+  let opener = send.iter().filter(own).find(|record| opens_send(record));
+
+  if opener.is_some_and(agency_notice) { SendOf::Notice } else { SendOf::Program }
+}
+
+// Whether words handed over are a notice of agency's own and nothing else, told by their text alone: a job's by
+// the lead it went in behind, a chat's by the line and the words it stands in.
+fn agency_notice(record: &Value) -> bool {
+  let spoken = match absorbed_words(record) {
+    Some(words) => words.to_owned(),
+    None => spoken_text(record),
+  };
+  let text = spoken.trim();
+  let lead = &RESIDENT_RUN.notice_lead;
+
+  if text.starts_with(lead.as_str()) {
+    return [&RESIDENT_RUN.joined_lead, &RESIDENT_RUN.pasted_lead, &RESIDENT_RUN.apart_lead]
+      .iter()
+      .all(|other| !text.contains(other.as_str()));
+  }
+
+  !text.is_empty() && text.lines().all(chat_notice)
+}
+
+fn chat_notice(line: &str) -> bool {
+  let chat = &TOOL_CLOCK.chat;
+  let notices = [
+    &DOOR_WORDS.chat.compacted,
+    &chat.in_process_cut,
+    &chat.cut,
+    &chat.cut_background,
+    &chat.repeat_words,
+    &chat.failing_words,
+  ];
+
+  chat_words(line).is_some_and(|words| {
+    notices
+      .iter()
+      .any(|notice| words.starts_with(notice.split('{').next().unwrap_or_default()))
+  })
+}
+
+// The words of a line standing in the chat's one-line shape.
+fn chat_words(line: &str) -> Option<&str> {
+  let (head, rest) = DOOR_WORDS.chat.line.split_once("{time}")?;
+  let (between, _) = rest.split_once("{words}")?;
+
+  line.strip_prefix(head)?.split_once(between).map(|(_, words)| words)
+}
+
 /// A round of the program read out of what its record gained since it went in: where it stands, and
 /// the answer built from its sends — a send opened by words handed over writes the reply again whole and
-/// replaces it, and a send the program opened on a background task's notice adds to it, or, read with
-/// notices apart, is passed over — with each send's answer it was built from, in order. A round with an
+/// replaces it, a send the program opened on a background task's notice adds to it, or, read with notices
+/// apart, is passed over, and a send a notice of agency's own opened adds to the answer before it, or, read
+/// with notices apart, is passed over where one stands — with each send's answer it was built from, in order. A round with an
 /// error in the answer's place answers nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Round {
@@ -2002,7 +2082,7 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
   let mut last_end: Option<usize> = None;
   let mut last_interrupt: Option<usize> = None;
   let mut answer = String::new();
-  let mut answers = Vec::new();
+  let mut answers: Vec<SpannedAnswer> = Vec::new();
   let mut from = 0;
 
   for (at, record) in records.iter().enumerate() {
@@ -2013,16 +2093,35 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
       let send = &records[from..=at];
       let text = answer_since(send, 0);
 
-      let opened = if send.iter().any(handed_words) { Opened::Handed } else { Opened::Program };
+      if !text.is_empty() {
+        let ended_at = stamp_ms(record);
 
-      // Read with notices apart, a send the program opened on its own is no round's.
-      if !text.is_empty() && !(notices == Notices::Apart && opened == Opened::Program) {
-        answer = if answer.is_empty() || opened == Opened::Handed {
-          text.clone()
-        } else {
-          format!("{answer}\n\n{text}")
-        };
-        answers.push(SpannedAnswer { text, opened });
+        match (send_of(send), answers.last_mut()) {
+          // A notice asks for no answer of its own, so what it drew never takes the place of one before it.
+          (SendOf::Notice, Some(before)) => {
+            if notices == Notices::Joined {
+              answer = format!("{answer}\n\n{text}");
+              before.text = format!("{}\n\n{text}", before.text);
+              before.ended_at = ended_at;
+            }
+          }
+          // Read with notices apart, a send the program opened on its own is no round's.
+          (SendOf::Program, _) if notices == Notices::Apart => {}
+          (by, _) => {
+            let opened = if by == SendOf::Program { Opened::Program } else { Opened::Handed };
+
+            answer = if answer.is_empty() || opened == Opened::Handed {
+              text.clone()
+            } else {
+              format!("{answer}\n\n{text}")
+            };
+            answers.push(SpannedAnswer {
+              text,
+              opened,
+              ended_at,
+            });
+          }
+        }
       }
 
       from = at + 1;

@@ -340,11 +340,15 @@ pub struct Reply {
 }
 
 /// One send's answer among those a round spanned (docs/agent-control.md, 「The round's answer」): its last
-/// response, and what opened the send.
+/// response, what opened the send and when it ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SpannedAnswer {
   pub text: String,
   pub opened: Opened,
+  /// When the send wrote its end, in epoch milliseconds, where its record stamps it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub ended_at: Option<i64>,
 }
 
 /// What opened a send of a round.

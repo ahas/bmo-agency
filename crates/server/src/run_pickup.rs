@@ -33,7 +33,7 @@ use crate::door::inbox::{
   State, provider_named, read_run_on, record_of, span_named, span_named_after, waiting_in_inbox,
 };
 use crate::door::liveness::Program;
-use crate::door::looks::{GoneConfirm, send_keys, status_of};
+use crate::door::looks::{GoneConfirm, prompt_with_lead, send_keys, status_of};
 use crate::door::place_run::{
   HookRecord, PlaceRun, end_run, failure_among, hooks_file, note_pushed, push_run, read_hooks, read_run,
   read_status, transcript_since,
@@ -45,8 +45,8 @@ use crate::door::record::{
   word_written_down,
 };
 use crate::door::resident::{
-  AsideOutcome, RestStep, RoundLook, RoundRest, account_of_login, between_looks, kill_line, kill_looks,
-  rest_end_line, send_now_keys, takes_words_mid_send,
+  AsideOutcome, Put, RestStep, RoundLook, RoundRest, account_of_login, between_looks, kill_line,
+  kill_looks, rest_end_line, send_now_keys, takes_words_mid_send,
 };
 use crate::door::stall::CallRun;
 use crate::door::stand::end_program;
@@ -1825,9 +1825,13 @@ async fn followed(
 
         if takes_words_mid_send(provider) {
           if let (Some(herdr), Some(target)) = (&ground.herdr, target.as_deref()) {
-            let _ = herdr
-              .call("agent.prompt", json!({ "target": target, "text": flight.wrapped(&cut.words) }), None)
-              .await;
+            let _ = prompt_with_lead(
+              herdr,
+              target,
+              Put::Notice.lead(flight.on_chat()),
+              &flight.wrapped(&cut.words),
+            )
+            .await;
           }
         } else {
           surface_interrupt(ground, &flight.run, own).await;
@@ -1856,9 +1860,9 @@ async fn followed(
         if let (Some(words), true, Some(herdr), Some(target)) =
           (answered.words, takes_words_mid_send(provider), &ground.herdr, target.as_deref())
         {
-          let _ = herdr
-            .call("agent.prompt", json!({ "target": target, "text": flight.wrapped(&words) }), None)
-            .await;
+          let _ =
+            prompt_with_lead(herdr, target, Put::Notice.lead(flight.on_chat()), &flight.wrapped(&words))
+              .await;
         }
       }
 
@@ -1901,9 +1905,9 @@ async fn followed(
             },
             &[("count", &count.to_string())],
           );
-          let _ = herdr
-            .call("agent.prompt", json!({ "target": target, "text": flight.wrapped(&words) }), None)
-            .await;
+          let _ =
+            prompt_with_lead(herdr, target, Put::Notice.lead(flight.on_chat()), &flight.wrapped(&words))
+              .await;
           println!("{}: {count} alike tool calls in a row told in its send", flight.run);
         }
       }
@@ -2013,7 +2017,18 @@ async fn followed(
       Some(listening) => {
         let round = round.as_ref();
 
-        took_words(ground, provider, place, own, listening, looked.as_ref(), round, &mut following).await
+        took_words(
+          ground,
+          provider,
+          flight.on_chat(),
+          place,
+          own,
+          listening,
+          looked.as_ref(),
+          round,
+          &mut following,
+        )
+        .await
       }
       None => false,
     };
@@ -2271,6 +2286,7 @@ fn target_of(place: &Place, pane: Option<&OwnPane>) -> Option<String> {
 async fn took_words(
   ground: &Ground,
   provider: &str,
+  on_chat: bool,
   place: &Place,
   pane: Option<&OwnPane>,
   listening: &aside::Listening,
@@ -2298,10 +2314,7 @@ async fn took_words(
   let _ = note_pushed(&place.path, listening.run(), &offered.answers);
 
   let typed = tokio::time::Instant::now();
-  let outcome = match herdr
-    .call("agent.prompt", json!({ "target": target, "text": offered.words }), None)
-    .await
-  {
+  let outcome = match prompt_with_lead(herdr, &target, Put::Joined.lead(on_chat), &offered.words).await {
     Ok(_) => AsideOutcome::Delivered,
     Err(fault) if crate::door::looks::is_blocked(&fault) => AsideOutcome::Waiting,
     Err(_) => AsideOutcome::Refused,
@@ -2504,9 +2517,9 @@ async fn rest_tools(
       if takes_words_mid_send(told.provider)
         && let (Some(herdr), Some(target)) = (&ground.herdr, told.target)
       {
-        let _ = herdr
-          .call("agent.prompt", json!({ "target": target, "text": flight.wrapped(&words) }), None)
-          .await;
+        let _ =
+          prompt_with_lead(herdr, target, Put::Notice.lead(flight.on_chat()), &flight.wrapped(&words))
+            .await;
       }
     }
   }
@@ -2552,9 +2565,8 @@ async fn rest_tools(
     if takes_words_mid_send(told.provider)
       && let (Some(herdr), Some(target)) = (&ground.herdr, told.target)
     {
-      let _ = herdr
-        .call("agent.prompt", json!({ "target": target, "text": flight.wrapped(&words) }), None)
-        .await;
+      let _ =
+        prompt_with_lead(herdr, target, Put::Notice.lead(flight.on_chat()), &flight.wrapped(&words)).await;
     }
   }
 }
@@ -2594,13 +2606,9 @@ async fn told_looping(
   if takes_words_mid_send(provider)
     && let (Some(herdr), Some(target)) = (&ground.herdr, target)
   {
-    let _ = herdr
-      .call(
-        "agent.prompt",
-        json!({ "target": target, "text": flight.wrapped(&looping.words) }),
-        None,
-      )
-      .await;
+    let _ =
+      prompt_with_lead(herdr, target, Put::Notice.lead(flight.on_chat()), &flight.wrapped(&looping.words))
+        .await;
   }
 }
 
@@ -2702,7 +2710,7 @@ async fn interrupt(ground: &Ground, run: &str, pane: Option<&OwnPane>) {
 
   if let Some(pane) = pane.and_then(|pane| pane.pane.as_deref()) {
     let words = &policy::run_stop::RUN_STOP.instruction;
-    let _ = herdr.call("agent.prompt", json!({ "target": pane, "text": words }), None).await;
+    let _ = prompt_with_lead(herdr, pane, Put::Joined.lead(false), words).await;
 
     return;
   }

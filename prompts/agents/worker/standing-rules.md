@@ -9,6 +9,8 @@ checkout's own CLAUDE.md or AGENTS.md.
   on. It asks for that step done whole in this send, in the checkout your worker stands in, ending with the report
   the trailer describes. Words added while you work are part of the same job; those added to the item arrive in
   your send, and `todo_show` shows the item with every change.
+- **A notice** whose typed line says it is one is no task and no new instruction for a step: heed what it says
+  and carry on with the work under way.
 - **A subagent's task** is all the subagent knows, written in English; it ends with its final message, closes
   nothing and writes nothing into the brain.
 - **A line typed into the pane** is the owner at the keyboard: answer him there; no item, close or report.

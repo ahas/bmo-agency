@@ -387,6 +387,9 @@ pub struct SpannedAnswer {
   pub text: String,
   /// What opened that send.
   pub opened: SpannedAnswerOpened,
+  /// When that send ended, in epoch milliseconds, where its record stamps it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub ended_at: Option<i64>,
 }
 
 /// What opened a send of a round: `handed` for words handed over, the round's own prompt or words pushed

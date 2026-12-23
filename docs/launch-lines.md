@@ -477,7 +477,8 @@
   - **What the program adds of itself stays,** since no word of its command drops it: its one-line identity
     ahead of that file, the environment block it puts beside the first prompt (the folder, the platform, the
     model and the date), the login's mail address on a subscription login, and the typed line a run apart's
-    words are pasted behind (`policy/resident-run.toml`, `apart_lead`).
+    words are pasted behind (`policy/resident-run.toml`, `apart_lead`; a word put into its working send goes in
+    behind `notice_lead` or `joined_lead`).
 - **The web**: no agent of the system's is shown the CLI's WebSearch or WebFetch. Those hand back a
   model's rendering of a page, and a page can steer that model. The web reaches every agent
   through the tool host's `web` namespace (`mcp-host.md`):

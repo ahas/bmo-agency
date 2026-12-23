@@ -4337,6 +4337,11 @@ export interface components {
             text: string;
             /** @description What opened that send. */
             opened: components["schemas"]["SpannedAnswerOpened"];
+            /**
+             * Format: int64
+             * @description When that send ended, in epoch milliseconds, where its record stamps it.
+             */
+            endedAt?: number | null;
         };
         /**
          * @description What opened a send of a round: `handed` for words handed over, the round's own prompt or words pushed

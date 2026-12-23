@@ -1308,7 +1308,8 @@ with the reason `released`.
 A send's end carries `answers` beside `answer`: the answer of each send of its program the round spanned, in
 order, each `text`, that send's last response, and `opened`, what opened that send — `handed` for words handed
 over, the round's own prompt or words pushed into it, and `program` for a send the program opened on its own, a
-background task's notice. `answer` is the round's answer built from them (`docs/agent-control.md`, 「The round's
+background task's notice. Each carries `endedAt`, when that send ended in epoch milliseconds, where its record
+stamps it; the answer a notice of agency's own drew stands in the entry before it, under its own end. `answer` is the round's answer built from them (`docs/agent-control.md`, 「The round's
 answer」); agency judges none of them, and a consumer that weighs what a later send answered against an earlier
 one reads them here. A send whose road reads no such sends carries `answers` empty, and `answer` alone stands. A send on a line that carries its background apart, the chat line, spans no send the program opened on its own, so
 its `answers` hold no `program` entry (`docs/agent-control.md`, 「Background work on a line that carries it

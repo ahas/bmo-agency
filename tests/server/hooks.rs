@@ -246,6 +246,7 @@ fn every_moment() -> Vec<Moment> {
       vec![SpannedAnswer {
         text: "done".into(),
         opened: Opened::Program,
+        ended_at: None,
       }],
     )
   };

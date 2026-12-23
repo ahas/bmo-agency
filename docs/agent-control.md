@@ -1133,9 +1133,13 @@ The owner's words:
     blank line. Such a send answers the notice, and the answer it came after stands. A round read with
     notices apart, as a line that carries its background apart reads every round (「Background work on a
     line that carries it apart」), takes nothing from such a send: it is no round's.
+  - A send a notice of agency's own opened, with no other word handed over in it, adds to the answer before it
+    and never takes its place: the answer is joined to that one after a blank line, or, read with notices apart,
+    passed over. With no answer before it, it stands as the send's own. A notice taken inside the send of a
+    background task's notice leaves that send the program's own.
   - A send that wrote no answer leaves it as it was.
-  - Each send's answer is handed on beside the one built from them, in order and with what opened the send
-    (`docs/api.md`, a send's end, `answers`). Agency reads no words of an answer, so whether a later answer
+  - Each send's answer is handed on beside the one built from them, in order, with what opened the send
+    and when it ended (`docs/api.md`, a send's end, `answers`). Agency reads no words of an answer, so whether a later answer
     that says nothing a consumer counts as an answer leaves an earlier one standing is the consumer's to
     judge, and it judges from these.
 - **What a round owes, read off the record.** A round ends only when the program is at rest with
@@ -1780,7 +1784,12 @@ it names a job.
   - **Words put into a working send are kept in the record.** Every word the platform puts into a send from
     outside it — the alike-call telling, a cut call's words, the reading-again words put in when the program
     compacted its session — is written to the run's record beside the fact that it went in, or beside the
-    refusal that kept it out, so what a job was told stands in its record beside what it did.
+    refusal that kept it out, so what a job was told stands in its record beside what it did. A word goes in
+    behind a typed lead that says what it is (`policy/resident-run.toml`): `notice_lead` for a notice of agency's
+    own, which asks for no work of its own (the reading-again words, a cut call's, the alike-call telling, a
+    failing or looping background run), and `joined_lead` for words that add to the work under way. A chat's word
+    takes no lead. The record tells a notice by that text alone: the lead, or a chat's line standing on a
+    notice's words.
   - **When nothing is told.** While a call of the send stands under an overtime ask, a keep, or a wait on the
     job's own question, the supervisor already holds that wait, so no stall is told; one that outlasts them is
     told at the next read. A send picked up across a restart counts its last progress from the time of the
