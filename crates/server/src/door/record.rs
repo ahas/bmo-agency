@@ -403,8 +403,18 @@ fn kind(record: &Value) -> Option<&str> {
   text_of(record, "type")
 }
 
+// A line repeating a request's call or answer under no timestamp, at any distance behind what it repeats,
+// so none of it is read as conversation.
+fn is_request_copy(record: &Value) -> bool {
+  kind(record) == Some("api-request-blob")
+}
+
 // The content blocks of a record's message.
 pub(super) fn blocks_of(record: &Value) -> &[Value] {
+  if is_request_copy(record) {
+    return &[];
+  }
+
   record.pointer("/message/content").and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
@@ -1135,6 +1145,7 @@ fn each_notification(record: &Value, found: &mut dyn FnMut(&str)) {
       }
     }
     Value::Array(values) => values.iter().for_each(|value| each_notification(value, found)),
+    Value::Object(_) if is_request_copy(record) => {}
     Value::Object(fields) => fields.values().for_each(|value| each_notification(value, found)),
     _ => {}
   }
@@ -1421,13 +1432,13 @@ pub fn background_going(records: &[Value]) -> bool {
 }
 
 /// A shell a record put in its program's background that no notice has ended yet: the task the program named
-/// it, its command and when it was called.
+/// it, its command and when it was called, none where the record names no moment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShellLeft {
   pub task: String,
   pub command: String,
   pub description: Option<String>,
-  pub at: i64,
+  pub at: Option<i64>,
 }
 
 /// The shells a record put in the background and no notice in it ended, read as a subagent's own record holds
@@ -1435,14 +1446,14 @@ pub struct ShellLeft {
 /// status it ended on, or the program's own stop of that task, which may end it with no notice.
 pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
   static TASK: LazyLock<Regex> = LazyLock::new(|| tag("task-id"));
-  let mut called: HashMap<String, (String, Option<String>, i64)> = HashMap::new();
+  let mut called: HashMap<String, (String, Option<String>, Option<i64>)> = HashMap::new();
   let mut launched: IndexMap<String, ShellLeft> = IndexMap::new();
   let mut ended: std::collections::HashSet<String> = std::collections::HashSet::new();
 
   for record in records {
     let at = text_of(record, "timestamp")
       .and_then(|stamp| chrono::DateTime::parse_from_rfc3339(stamp).ok())
-      .map_or(0, |stamp| stamp.timestamp_millis());
+      .map(|stamp| stamp.timestamp_millis());
 
     for block in blocks_of(record) {
       if text_of(block, "type") == Some("tool_use")

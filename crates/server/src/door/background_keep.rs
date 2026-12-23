@@ -57,7 +57,7 @@ pub async fn keep_shells(data: &Path, leaving: Leaving<'_>, program: &Program, r
         task,
         command,
         description,
-        backgrounded_at: at,
+        backgrounded_at: at.unwrap_or(kept_at),
         kept_at,
         processes: pids.iter().filter_map(|pid| ProcessIdentity::of(*pid)).collect(),
         output,

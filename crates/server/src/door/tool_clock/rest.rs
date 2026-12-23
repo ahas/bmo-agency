@@ -33,13 +33,14 @@ use super::{
 use crate::run_waits::LogFacts;
 
 /// One command a resting round waits on, as its record names it: the task the program runs it under, the
-/// command it runs, and the moment the call that moved it into the background was made.
+/// command it runs, and the moment the call that moved it into the background was made, none where the
+/// record names no moment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RestCall {
   pub task: String,
   pub command: String,
   pub description: Option<String>,
-  pub started_at: i64,
+  pub started_at: Option<i64>,
 }
 
 impl RestCall {
@@ -55,7 +56,7 @@ impl RestCall {
       id: self.id(),
       name: SHELL.to_owned(),
       input: json!({ "command": self.command }),
-      started_at: Some(self.started_at),
+      started_at: self.started_at,
     }
   }
 }
@@ -119,6 +120,16 @@ impl RestClock {
   /// say, as the lines a log keeps. [`RestClock::note_records`] is called with the round's record before this.
   pub async fn look(&mut self, name: &str, program: i32, calls: &[RestCall], now: i64) -> Vec<ClockNote> {
     let uses: Vec<ToolUse> = calls.iter().map(RestCall::as_use).collect();
+    // A command whose record names no moment began, as far as the clock can tell, when it first saw it.
+    let starts: Vec<i64> = calls
+      .iter()
+      .map(|handed| {
+        handed
+          .started_at
+          .or_else(|| self.watch.calls.get(&handed.id()).map(|call| call.started_at))
+          .unwrap_or(now)
+      })
+      .collect();
 
     // What the round rests on is kept as the record names it, before any gate of this look: a person reading what
     // the job waits on is told each command and from when whether the look reads its log yet or not.
@@ -126,23 +137,19 @@ impl RestClock {
       name,
       calls
         .iter()
-        .map(|handed| crate::run_waits::RestRun {
+        .zip(&starts)
+        .map(|(handed, &at)| crate::run_waits::RestRun {
           task: handed.task.clone(),
           command: handed.command.clone(),
           description: handed.description.clone(),
-          at: if handed.started_at > 0 { handed.started_at } else { now },
+          at,
         })
         .collect(),
     );
 
     self.retire(calls, now);
 
-    for (used, handed) in uses.iter().zip(calls) {
-      // A command whose record names no moment it was moved, as the hooks' reading of a picked-up round leaves
-      // one, began as far as the clock can tell when the clock first sees it: its time is never counted from
-      // the epoch.
-      let started_at = if handed.started_at > 0 { handed.started_at } else { now };
-
+    for ((used, handed), &started_at) in uses.iter().zip(calls).zip(&starts) {
       self.watch.calls.entry(used.id.clone()).or_insert_with(|| Call {
         name: SHELL.to_owned(),
         summary: used.summary(),

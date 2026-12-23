@@ -151,15 +151,26 @@ pub fn read_calls(run: &str, records: &[Value], from: usize) {
     !open.is_empty() && open.iter().all(|used| used.input.get("command").and_then(Value::as_str).is_some());
 
   note(&IN_COMMAND, run, in_command);
+
+  // A shell whose record names no moment keeps the one it was first read at.
+  let before = background(run);
+
   note_background(
     run,
     shells_left(records.get(from..).unwrap_or_default())
       .into_iter()
-      .map(|shell| RestRun {
-        task: shell.task,
-        command: shell.command,
-        description: shell.description,
-        at: shell.at,
+      .map(|shell| {
+        let at = shell
+          .at
+          .or_else(|| before.iter().find(|held| held.task == shell.task).map(|held| held.at))
+          .unwrap_or_else(crate::now_ms);
+
+        RestRun {
+          task: shell.task,
+          command: shell.command,
+          description: shell.description,
+          at,
+        }
       })
       .collect(),
   );

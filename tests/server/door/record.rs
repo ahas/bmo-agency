@@ -1535,6 +1535,41 @@ fn a_launch_line_quoted_in_a_command_s_output_is_no_background_work() {
   );
 }
 
+// The program writes a request's call and answer once more, untimed, lines or whole sends after them.
+#[test]
+fn a_copy_of_a_request_is_not_read_as_the_call_or_the_launch_again() {
+  let call =
+    json!([ { "type": "tool_use", "id": "t1", "name": "Bash", "input": { "command": "bmo check" } } ]);
+  let answer = json!([
+    { "type": "tool_result", "tool_use_id": "t1", "content": "Command running in background with ID: bq1" }
+  ]);
+  let line = |kind: &str, content: &Value| {
+    let message = json!({ "content": content });
+
+    json!({ "type": kind, "timestamp": "2026-12-20T10:00:00Z", "message": message })
+  };
+  let copy = |role: &str, content: &Value| {
+    let message = json!({ "role": role, "content": content });
+
+    json!({ "type": "api-request-blob", "hash": "h", "message": message })
+  };
+  let at = chrono::DateTime::parse_from_rfc3339("2026-12-20T10:00:00Z").unwrap().timestamp_millis();
+  let starts = |records: &[Value]| shells_left(records).iter().map(|shell| shell.at).collect::<Vec<_>>();
+  let copied_after = [
+    line("assistant", &call),
+    line("user", &answer),
+    copy("assistant", &call),
+    copy("user", &answer),
+  ];
+  let copied_first = [copy("assistant", &call), line("assistant", &call), line("user", &answer)];
+  let copies = [copy("assistant", &call), copy("user", &answer)];
+
+  assert_eq!(starts(&copied_after), [Some(at)]);
+  assert_eq!(starts(&copied_first), [Some(at)]);
+  assert!(shells_left(&copies).is_empty());
+  assert!(!background_going(&copies));
+}
+
 // A coder printing a transcript, a log or a table gets back another call's launch line opening a line of the
 // output, with output after it; only the program's own answer, at the place it writes it, launches anything.
 #[test]

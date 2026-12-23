@@ -364,7 +364,7 @@ fn subagent_calls(launch: &Launch, records: &[Value]) -> Vec<BackgroundCall> {
     id: format!("{}/{}", launch.task, shell.task),
     command: shell.command,
     owns: Owns::Output(shell.task),
-    started_at: shell.at,
+    started_at: shell.at.unwrap_or(launch.at),
   });
 
   in_flight.chain(left).collect()
