@@ -1441,9 +1441,7 @@ struct Stalls {
 }
 
 impl Watch for Stalls {
-  fn note(&mut self, _text: &str) -> impl Future<Output = ()> + Send {
-    async {}
-  }
+  async fn note(&mut self, _text: &str) {}
 
   fn stopping(&mut self) -> bool {
     self.asked.load(Ordering::SeqCst)
