@@ -24,8 +24,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   no step, or that has none, is one stage: its goal whole.
 - **A report** is the words a work send of the job ended on: what the worker says it did. A send that ends while
   background work the job left running still goes ends no work send: the round waits for that work's notice and
-  the send it wakes, and the report is the words the last of its sends ended on (`docs/agent-control.md`, 「What
-  a round owes, read off the record」).
+  the send it wakes (`docs/agent-control.md`, 「What a round owes, read off the record」). The report is the
+  answers from the first that ended once `bmo job done` was said, joined, or else the last alone; where that
+  answer is to words handed in, the answers before it are joined to it, so an answer after the report never
+  pushes it out.
 - **A round** is one report and the examination of it. The first report of a stage opens its first round, and
   each rework the supervisor sends back opens the next.
 
@@ -237,8 +239,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **A part goes on in the session of the part directly before it.** The part before is the implementation one run
   earlier of the same repeated node, and it stands directly before when only review and tool nodes lie between the
   two; a node that works a send of its own, such as the verification, breaks it. Where the part before left a
-  session, the next part's send goes on in it, on the head, its step and the word it is asked for, and neither the
-  job's prompt nor the investigation's report is sent again, since that session holds them. That holds where the
+  session, the next part's send goes on in it, on the head, the investigation's report, its step and the word it
+  is asked for. The job's prompt is not sent again, since that session holds it; the report is, since the session
+  may have been compacted. That holds where the
   report ran on and where the orderer passed it. The first send of a part opens a new session instead, on the
   handoff the session before it writes when asked (`docs/sessions.md`, 「The handoff a job's session leaves」),
   where the two parts name different repositories or ran on different seats; that session's first prompt carries the
@@ -266,7 +269,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **Nothing starts on a title alone.** `next_part` and `verifier_ask` have a send that holds no body of its steps
   change nothing and tell the supervisor what is missing with `bmo job done --blocked`; `plan_missing` says the
   same where the investigation's plan did not reach a send at all, and `run_on_no_plan` names an investigation
-  whose report holds no body of its steps.
+  whose own answer, without the words said into its send, is empty, or no longer than the titles of its parts
+  together, which is not handed on.
 - **Screens are looked at in the last part alone.** `part_ask` has the investigation put the parts that change a
   screen last and write screen looks and browser tests into the last part, and `next_part` has a part that others
   follow end with its fast tests and one check that leaves the browser files out.
@@ -274,7 +278,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   stands on is the latest of the stage's verifications, whichever part's implementation the work went back to, and
   the change since is the whole job's branch since it.
 - **What a part's sends are given:** each implementation the investigation's report and its part's step; the
-  verification the report of the last implementation, the investigation's report as the plan, and the diff of the
+  verification the report of the last implementation, the investigation's report as the plan (a send that opens
+  without its session holds it once), and the diff of the
   job's checkouts against their mains. A part may change any repository the job holds, its own and those lent to
   it, and the implementation commits in every checkout it changed.
 - **A part's implementation runs as the coder and the verification as the verifier,** so `agent-implementation`
@@ -626,7 +631,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   stands, the content that stage is given and its step (`policy/job-review.toml`, `[texts]`, `stage_report` and
   `stage_diff`). The session of the stage before is not continued: what a stage is to know of the stage before it
   is that stage's report, and nothing else of it. The one exception is a part directly after another part of the
-  same work, in the sense of 「Parts」, which goes on in the session of the part before it. The investigation is given its item's goal, background, what was
+  same work, in the sense of 「Parts」, which goes on in the session of the part before it and is given the
+  investigation's report again. The investigation is given its item's goal, background, what was
   found before filing it, under a heading saying to start from it, and conversation; the implementation its goal and the investigation's report, or its own part of it; the
   verification its goal, the report of the implementation it checks, the investigation's report as the plan the
   work was to follow (`plan_told`), what the orderer said of the work since, each sending back and correction it
@@ -722,7 +728,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   send wrote is dropped, no handoff is asked of the session, what the send spent is added to the job, and the
   stage's send goes out again on the stage's new seat, the seat of the old one given back as any stage's is. Its
   session is a new one, opened on the words the send went out with — the handoff last saved among them; where the send had continued the stage's session, those words follow the job's prompt and the stage's record, as a send
-  does whose session cannot be resumed. It runs in the same checkouts on the same job branch, so the work already
+  does whose session cannot be resumed, with the plan where the stage is an implementation or a verification and
+  the words do not hold it already. It runs in the same checkouts on the same job branch, so the work already
   committed is there and the investigation is not done again. The handing back starts only once the move's request to
   cancel the run has been answered, so a cancel mark written late never cuts the run the new seat starts.
 - **A stop outranks a move,** the job then ending stopped as it does. A stage not yet under way, or a job no send
@@ -754,7 +761,7 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   in the item's checkouts on the same job branch, so what was committed is there, and the stopped job's handoff
   stands ahead of its prompt.
 - **A stage that goes on is given what a stage handed over is.** An implementation is given the investigation's
-  finding; a verification the last report the stopped job's review recorded for the stage before it, the finding as
+  finding, or the word that the plan is missing where there is none; a verification the last report the stopped job's review recorded for the stage before it, the finding as
   the plan, what the orderer said of the stopped job's work, and the change so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
   request the stage's step ends with. The investigation is not done again.
 - **A verification of a resumed job reads the verdicts of the jobs before it,** along the same `resumedFrom` chain
