@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use agency_server::door::place_run::transcript_since;
 use agency_server::door::record::*;
+use agency_server::door::word_timing::{WordTiming, note_taken};
 
 fn assistant(text: Option<&str>, model: &str, sidechain: bool, usage: [i64; 4]) -> Value {
   let [read, made, input, output] = usage;
@@ -2300,4 +2301,27 @@ fn a_word_that_cuts_into_a_send_leaves_one_send_working_until_one_end_line() {
 
   assert_eq!(round.state, RoundState::Ended);
   assert_eq!(round.text, "yes, here");
+}
+
+#[test]
+fn a_word_read_at_once_is_held_until_a_later_look_shows_it_taken() {
+  let mut records =
+    vec![json!({ "type": "queue-operation", "operation": "enqueue", "content": "[chat] hello",
+    "timestamp": "2026-12-22T12:09:41.851Z" })];
+  let mut timing = WordTiming::new("run", tokio::time::Instant::now(), tokio::time::Instant::now());
+
+  timing.seen(0);
+
+  let mut held = vec![timing];
+
+  note_taken(&mut held, &records);
+  assert_eq!(held.len(), 1, "queued and not read yet");
+
+  records.push(
+    json!({ "type": "queue-operation", "operation": "dequeue", "timestamp": "2026-12-22T12:09:42.588Z" }),
+  );
+  records.push(json!({ "type": "user", "message": { "content": "[chat] hello" } }));
+
+  note_taken(&mut held, &records);
+  assert!(held.is_empty(), "read, so its times are logged");
 }

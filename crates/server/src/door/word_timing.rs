@@ -53,6 +53,11 @@ impl WordTiming {
   }
 }
 
+/// Lets go of each held word the record now shows read, which logs it.
+pub fn note_taken(held: &mut Vec<WordTiming>, records: &[Value]) {
+  held.retain_mut(|timing| !timing.taken(records));
+}
+
 impl Drop for WordTiming {
   fn drop(&mut self) {
     let said = |time: Option<String>| time.unwrap_or_else(|| "-".to_owned());

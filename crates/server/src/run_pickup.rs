@@ -51,7 +51,7 @@ use crate::door::stand::end_program;
 use crate::door::tool_clock::{
   CallVerdict, ClockNote, InProcessCut, RestCall, RestClock, ToolClock, Watch as ToolWatch,
 };
-use crate::door::word_timing::WordTiming;
+use crate::door::word_timing::{self, WordTiming};
 use crate::herdr_backend::{RoadWalked, SessionChanged, close_session_run, spent_of};
 use crate::job_listener::{self, Marked, Moment};
 use crate::lines::place::Place;
@@ -891,6 +891,8 @@ struct Following {
   restarts: u64,
   hooked: bool,
   calls: HookCalls,
+  // The words put in to be read at once that the record does not show taken yet.
+  timed: Vec<WordTiming>,
   // What the round's lines said when last read, and what they were read at.
   round: Option<(RoundAt, RoundRead)>,
   // A dsh pane's record, and how many of the send's progress and answer lines are filed.
@@ -918,6 +920,7 @@ impl Following {
       restarts: 0,
       hooked: false,
       calls: HookCalls::default(),
+      timed: vec![],
       round: None,
       place: None,
       place_fed: 0,
@@ -974,11 +977,21 @@ impl Following {
     self.since = since;
     self.hooked = hooked;
     self.round = None;
+    // Their places are lines of the record left behind.
+    self.timed.clear();
   }
 
-  // One look at the record the reader is armed on, the send's beginning found again wherever the record was
-  // read again from its start.
+  // One look at the record the reader is armed on, each held word judged against what it read.
   fn look(&mut self) {
+    self.read_on();
+
+    if let Some(tail) = &self.tail {
+      word_timing::note_taken(&mut self.timed, tail.lines());
+    }
+  }
+
+  // The send's beginning found again wherever the record was read again from its start.
+  fn read_on(&mut self) {
     let Some(tail) = &mut self.tail else { return };
 
     tail.look();
@@ -2271,8 +2284,8 @@ async fn took_words(
 }
 
 // Waits, within the submit pace, until the round's transcript holds a word pushed after the lines it was read
-// with, so the program's end hook finds either the push's mark or the word.
-// The count of lines the reader held before the word, where it reads the round's transcript.
+// with, so the program's end hook finds either the push's mark or the word. Answers how many lines the reader held
+// before the word, where it reads that transcript.
 async fn written_down(following: &mut Following, round: &HookedRound, pace: Duration) -> Option<usize> {
   let transcript = round.transcript.as_ref()?;
   let held = following
@@ -2332,17 +2345,15 @@ async fn press_on(
     println!("the keys to read a word at once did not go: {fault}");
   }
 
-  if held.is_some() {
-    following.look();
+  match read {
+    Some(lines) => {
+      timing.taken(&lines);
+    }
+    None => {
+      following.timed.push(timing);
+      following.look();
+    }
   }
-
-  let lines = match (&read, &following.tail) {
-    (Some(lines), _) => lines.as_slice(),
-    (None, Some(tail)) => tail.lines(),
-    _ => return,
-  };
-
-  timing.taken(lines);
 }
 
 /// The program whose process tree a picked-up send's calls are read in: the pane's own program where the

@@ -59,7 +59,7 @@ use super::stand::{
   Interrupt, end_program, interrupt_program, person_send_done, stand_resident, stood_again,
 };
 use super::tool_clock::{RestCall, RestClock};
-use super::word_timing::WordTiming;
+use super::word_timing::{self, WordTiming};
 use crate::control::claude_accounts;
 use crate::lines::place::{Place, resident_of};
 use crate::now_ms;
@@ -1882,7 +1882,7 @@ impl<W: Watch> Door<'_, W> {
 
     let records = self.tail.look();
 
-    self.timed.retain_mut(|timing| !timing.taken(records));
+    word_timing::note_taken(&mut self.timed, records);
   }
 
   // One word this run is owed, put into its program and answered with what became of it: the offer that
