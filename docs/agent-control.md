@@ -4253,10 +4253,10 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
 ### An idle agent with nothing to take is told to those it works for
 
 - **A seat is kept from work** where its agent is free and can be used, could take no open item, and at least one
-  item keeps it: an open or paused item of its place and its role that its orderer has not made wait and that either
-  is for no account or has a launch that may take the seat. A free seat with no such item, one copied to a project
-  with nothing to do among them, has nothing anyone must decide and is told to nobody. A seat at rest is not free
-  here.
+  item keeps it: an open or paused item of its place, its role and its receiver (「Whom a notice is for」) that its
+  orderer has not made wait and that either is a project's item for no account or has a launch that may take the
+  seat. A free seat with no such item, one copied to a project with nothing to do among them, has nothing anyone
+  must decide and is told to nobody. A seat at rest is not free here.
 - **The time and the telling are kept by pair,** an item with the role and model of a seat it keeps. Once a pair has
   stood for `unused_seconds` (`policy/queue-idle.toml`, fifteen minutes) the receiver of those seats
   (「Whom a notice is for」) is told one instruction of them, `agents-unused:<key>`, and each pair is what makes it
