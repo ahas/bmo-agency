@@ -185,7 +185,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   `bmo-code-clean` third and last, `bmo-code-test-writing` before a test is written or changed,
   `bmo-docs-git` and `bmo-docs-conventions` for the documents and the commit, and `bmo-ux-design-rules`
   for a screen. Its prompt names them; the worker's run carries the `worker` bundle, which holds none of
-  them.
+  them, and its plugin is handed `bmo-code-clean` and `bmo-code-test-writing` singly, since the worker's
+  change rules name them.
 - **Its plugin holds the worker bundle's skills as well,** the ones every job needs whatever its work —
   closing a job, asking the owner, reaching beyond the checkout — placed beside its own, so a coder's job
   ends the way any job does. The producer's plugin holds all of them; the coder's holds five, `bmo-asking`,

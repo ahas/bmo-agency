@@ -26,6 +26,10 @@ shared="bmo-asking bmo-beyond-the-checkout bmo-closing-a-job bmo-docs-plain-writ
 case "$bundle" in
   worker)
     place --bundle worker --into "$agents/worker/plugin"
+    # The worker's change rules name these two.
+    for name in bmo-code-clean bmo-code-test-writing; do
+      place --skill "$name" --into "$agents/worker/plugin/skills"
+    done
     ;;
   coder)
     place --bundle coder --into "$agents/coder/plugin"
