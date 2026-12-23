@@ -23,18 +23,8 @@ pub const REVIEW: &str = "review";
 /// The machine has no room for what it asks: memory, load or disk.
 pub const ROOM: &str = "room";
 /// Every kind the answer gives out, each named by the reader that opens the wait it stands for.
-pub const KINDS: [&str; 10] = [
-  BACKGROUND_WORK,
-  COMMAND,
-  ANSWER,
-  SEAT,
-  ROAD,
-  CARD,
-  SUPPLY,
-  CHECKOUT,
-  ROOM,
-  REVIEW,
-];
+pub const KINDS: [&str; 10] =
+  [BACKGROUND_WORK, COMMAND, ANSWER, SEAT, ROAD, CARD, SUPPLY, CHECKOUT, ROOM, REVIEW];
 
 /// A hold one of the waiters puts on a job's row: which wait it is, the one thing that kind names where it names
 /// one, and the sentence the job's log and its orderer's notice carry.
