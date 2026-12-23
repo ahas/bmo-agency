@@ -35,6 +35,20 @@ fn the_plugin_offer_is_declined_for_every_plugin_by_moving_down_from_the_cursor(
   assert_eq!(plugin_offer_keys(&PLUGIN_OFFER.replace('❯', " ")), None);
 }
 
+// The question as a room's pane drew it in the morning, its session of the night before resumed
+// (docs/agent-control.md, 「A program resumed after hours stops at the resume question」).
+const RESUME_QUESTION: &str = "  This session is 8h 44m old and 352.7k tokens.\n\n  Resuming the full session uses a \
+                               lot of your usage limits. Resuming from a summary uses less.\n\n  ❯ 1. Resume from \
+                               summary (instant, recommended)\n    2. Resume full session as-is\n    3. Don't ask \
+                               again\n\n  enter to confirm · esc to cancel\n";
+
+#[test]
+fn the_resume_question_is_settled_for_good_by_moving_down_from_the_cursor() {
+  assert_eq!(resume_keys(RESUME_QUESTION), Some(vec!["down", "down", "enter"]));
+  assert_eq!(resume_keys(&RESUME_QUESTION.replace("Resuming the full session", "A question")), None);
+  assert_eq!(resume_keys(&RESUME_QUESTION.replace('❯', " ")), None);
+}
+
 // A screen read with its history holds the trust question drawn several times, the first one's top cut off: the
 // question answered is the last one drawn, its cursor read there (docs/agent-control.md, 「A first interactive run
 // stops at the trust-this-folder check」).

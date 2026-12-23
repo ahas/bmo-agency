@@ -207,11 +207,12 @@ pub(super) async fn watch_run<W: Watch>(
       // A question nobody is coming to answer, or no state at all: a wedge, given its one reset. The
       // folder-trust question in a run that trusts its folder is nobody's to answer: the trust is
       // written again and the program stood up again, and where even that leaves it standing the send
-      // names it. A plugin offer or a question about the key the run is handed its answers did not clear is
+      // names it. A plugin offer or a question about the key the run is handed its answers did not clear, or how its session is resumed, is
       // nobody's either: a wedge like any other.
       let untrusted = send.trusts_folder && ready.is("blocked") && folder_trust_keys(&screen).is_some();
       let offered = ready.is("blocked")
         && (plugin_offer_keys(&screen).is_some()
+          || resume_keys(&screen).is_some()
           || (handed_key(&send.env).is_some() && api_key_keys(&screen).is_some()));
       // A question is left standing for whoever is to answer it, and only a send that can put one to
       // somebody has such a question; for any other send a blocked program is a wedge like any other.

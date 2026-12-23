@@ -222,6 +222,14 @@ const PLUGIN_OFFER: SettledChoice = SettledChoice {
   chosen: "Disable all LSP recommendations",
 };
 
+// The question a program asks as it resumes a long session hours after its last answer: resumed whole, and never
+// asked again (docs/agent-control.md, 「A program resumed after hours stops at the resume question」).
+const RESUME: SettledChoice = SettledChoice {
+  heading: Some("Resuming the full session"),
+  offered: "Resume from summary",
+  chosen: "Don't ask again",
+};
+
 // The question whether to use the API key the environment hands the program: the cursor stands on not using
 // it, which leaves the program with no login. Answered only in a run agency handed that key itself
 // (docs/agent-control.md, 「A run on an api-key account stops at the custom API key question」).
@@ -241,6 +249,12 @@ pub fn folder_trust_keys(screen: &str) -> Option<Vec<&'static str>> {
 /// screen is not that offer.
 pub fn plugin_offer_keys(screen: &str) -> Option<Vec<&'static str>> {
   PLUGIN_OFFER.keys(screen)
+}
+
+/// The keys that have the program resume its session whole and never ask again, read off the screen — or none,
+/// where the screen is not that question.
+pub fn resume_keys(screen: &str) -> Option<Vec<&'static str>> {
+  RESUME.keys(screen)
 }
 
 /// The keys that tell the program to use the API key its environment hands it, read off the screen — or none,

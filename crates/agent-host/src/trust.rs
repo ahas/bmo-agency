@@ -1,7 +1,8 @@
 //! A folder trusted in a login's configuration, the way the CLI itself keeps it (docs/agent-control.md,
 //! 「A first interactive run stops at the trust-this-folder check」): the folder's entry in the login's
 //! global configuration file, so an interactive program never stops on the question, and the CLI's plugin
-//! recommendation declined in the same file (「A send's end stops at a plugin recommendation」).
+//! recommendation (「A send's end stops at a plugin recommendation」) and its question how an old session is
+//! resumed (「A program resumed after hours stops at the resume question」) settled in the same file.
 //!
 //! The file is the CLI's own, so it is changed by that one entry and written back whole in its own key
 //! order, under the CLI's own lock — a directory beside it.
@@ -18,9 +19,10 @@ use serde_json::value::RawValue;
 const CONFIG_NAME: &str = ".claude.json";
 const TRUST_KEY: &str = "hasTrustDialogAccepted";
 const ONBOARDED_KEY: &str = "hasCompletedOnboarding";
-// The CLI's own top-level mark declining its plugin recommendation for every session of the login
-// (docs/agent-control.md, 「A send's end stops at a plugin recommendation」).
-const DECLINED_KEY: &str = "lspRecommendationDisabled";
+// The CLI's own top-level marks, each settling one of its questions for every session of the login: its plugin
+// recommendation declined (docs/agent-control.md, 「A send's end stops at a plugin recommendation」), and an old,
+// long session resumed whole without asking (「A program resumed after hours stops at the resume question」).
+const SETTLED_KEYS: [&str; 2] = ["lspRecommendationDisabled", "resumeReturnDismissed"];
 
 // How old a lock may be before it is taken as one its holder left behind: the CLI's holder touches its
 // lock every few seconds while it holds it, so an untouched one is a holder gone, not a slow one.
@@ -144,10 +146,12 @@ fn write_trusted(file: &Path, folder: &str) -> Trust {
     .and_then(|projects| serde_json::from_str(projects.get()).ok())
     .unwrap_or_default();
 
-  let declined = config.get(DECLINED_KEY).is_some_and(|declined| declined.get() == "true");
+  let settled = SETTLED_KEYS
+    .iter()
+    .all(|key| config.get(*key).is_some_and(|settled| settled.get() == "true"));
   let trusted = entry_trusts(projects.get(folder));
 
-  if trusted && declined {
+  if trusted && settled {
     return Trust::Trusted;
   }
 
@@ -167,20 +171,20 @@ fn write_trusted(file: &Path, folder: &str) -> Trust {
     config.insert("projects".into(), projects);
   }
 
-  if !declined {
+  for key in SETTLED_KEYS {
     let Ok(yes) = RawValue::from_string("true".to_owned()) else {
       return Trust::Unreadable;
     };
 
-    config.insert(DECLINED_KEY.into(), yes);
+    config.insert(key.into(), yes);
   }
 
   write_back(file, present, &config)
 }
 
-/// The folder written as trusted in the file and the plugin recommendation declined there, every other
-/// entry kept as it stood. Nothing is written where the folder is already trusted and the recommendation
-/// already declined, where the configuration directory is not there — no login
+/// The folder written as trusted in the file and the CLI's settled questions marked there, every other
+/// entry kept as it stood. Nothing is written where the folder is already trusted and the questions
+/// already marked, where the configuration directory is not there — no login
 /// lives in it — where the file is there and is not the CLI's configuration, or where the CLI's lock beside
 /// it could not be taken (docs/agent-control.md, 「A first interactive run stops at the trust-this-folder
 /// check」).

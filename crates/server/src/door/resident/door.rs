@@ -654,6 +654,10 @@ impl<W: Watch> Door<'_, W> {
       return Some((keys, DOOR_WORDS.notes.approved_key.as_str()));
     }
 
+    if let Some(keys) = resume_keys(screen) {
+      return Some((keys, DOOR_WORDS.notes.resumed_whole.as_str()));
+    }
+
     plugin_offer_keys(screen).map(|keys| (keys, DOOR_WORDS.notes.declined_offer.as_str()))
   }
 

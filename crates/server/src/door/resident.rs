@@ -52,7 +52,7 @@ use super::liveness::{
 use super::local_take::LocalTake;
 use super::looks::{
   GoneConfirm, Look, api_key_keys, folder_trust_keys, is_blocked, pane_listed, plugin_offer_keys, prompt,
-  prompt_with_lead, screen_of, send_keys, status_of,
+  prompt_with_lead, resume_keys, screen_of, send_keys, status_of,
 };
 use super::node_take::{NodeTake, Take};
 use super::place_run::{

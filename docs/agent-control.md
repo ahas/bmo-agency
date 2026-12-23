@@ -3025,6 +3025,23 @@ was coming to answer and the job ended `blocked` with its report on screen.
   (`docs/api.md`, 「The harness plugin」), and an offer to install another is a question no person is
   meant to answer.
 
+### A program resumed after hours stops at the resume question
+
+Measured. A room's resident program, started again in the morning on its session of the night before,
+stood at a choice before its prompt box: `Resume from summary`, `Resume full session as-is` or
+`Don't ask again`. herdr reads that screen as `blocked`, so every round of the room ended `blocked` and
+three messages went unanswered.
+
+- The CLI asks it where the session is both old and long, unless its global configuration file holds
+  the top-level `resumeReturnDismissed: true`, which resumes every session whole. agency folds a session
+  by its own rules, so whole is what it wants.
+- **It is settled wherever a folder is trusted**, in the same write as the plugin recommendation
+  (「A send's end stops at a plugin recommendation」), and lost the same way to a program that writes the
+  file back from its memory.
+- **One on screen all the same is answered from the screen**, in every run, as the plugin offer is: the
+  heading `Resuming the full session` shows with the choices, and the cursor is moved to
+  `Don't ask again` and confirmed. One that will not clear is a wedge.
+
 ### A run under a login directory stops at the external-imports question
 
 Measured. A run apart started in a folder under the home, on a login's own configuration directory, with

@@ -17,6 +17,7 @@ pub struct Notes {
   pub trusted_folder: String,
   pub approved_key: String,
   pub declined_offer: String,
+  pub resumed_whole: String,
   pub person_send: String,
   pub unready_again: String,
   pub stand_again: String,
