@@ -439,10 +439,8 @@ async fn main() -> ExitCode {
         }
       }
     }));
-    let serving = bmo_app_transport::serving(listener, app)
-      .with_graceful_shutdown(stopped)
-      .with_stop_grace(drain)
-      .into_future();
+    // No stop grace of the serving's own: ending first, it would leave `let_go` unset as the children stop.
+    let serving = bmo_app_transport::serving(listener, app).with_graceful_shutdown(stopped).into_future();
     tokio::pin!(serving);
     tokio::select! {
       biased;
