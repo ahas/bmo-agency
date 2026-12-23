@@ -546,6 +546,26 @@ fn a_place_standing_on_a_node_has_its_status_line_and_hooks_answered_at_home() {
   );
 }
 
+/// only the program a send stood in its own folder is taken as what an unanswered send left, never a room's
+/// nor one standing before the send
+#[test]
+fn a_send_stood_only_the_new_program_in_its_own_folder() {
+  let machine = Machine::with_env([("HOME".to_owned(), "/fixture/home".to_owned())], "/data");
+  let program = |folder: &str, session: &str| {
+    let opening = ["claude".to_owned(), "--session-id".to_owned(), session.to_owned()];
+    let place = Path::new("/data/agent-places/agent-a");
+
+    resident_of(&machine, place, folder, &opening, &BTreeMap::new(), session)
+  };
+  let room = program("/room", "room-session");
+  let sleep = program("/sleep", "sleep-session");
+  let stood = |before: &Program, now: &Program| stood_by(Some(before), Some(now), "/sleep");
+
+  assert_eq!(stood(&room, &sleep), Some("sleep-session".to_owned()));
+  assert_eq!(stood(&sleep, &room), None);
+  assert_eq!(stood(&sleep, &sleep), None);
+}
+
 /// a standing program on an account's isolation node starts with its folder trusted in the login that node's program
 /// reads: the login's file is named in its command, for the node's own host to ready as the node's user
 /// (docs/agent-control.md, 「A first interactive run stops at the trust-this-folder check」)

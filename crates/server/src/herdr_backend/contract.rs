@@ -77,6 +77,7 @@ impl HerdrSessions {
             HeldConversation {
               conversation: conversation.clone(),
               harness: None,
+              unanswered: None,
             },
           ),
         );
@@ -511,10 +512,15 @@ impl Sessions for HerdrSessions {
         }
       }
       Scope::Conversation(_) => {
-        let harness = self.conversations().remove(session).and_then(|(_, held)| held.harness);
+        let held = self.conversations().remove(session);
+        let stood: Vec<String> = held
+          .into_iter()
+          .flat_map(|(_, held)| [held.harness, held.unanswered])
+          .flatten()
+          .collect();
 
-        if let Some(harness) = harness {
-          let_go(ground, &agent, &[harness]).await;
+        if !stood.is_empty() {
+          let_go(ground, &agent, &stood).await;
         }
       }
     }

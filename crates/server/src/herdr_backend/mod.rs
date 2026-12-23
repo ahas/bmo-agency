@@ -279,12 +279,14 @@ impl Drop for RoomsHeld<'_> {
   }
 }
 
-/// A conversation the caller opened: what its sends go out on, and the session its last answered send on
-/// a road that keeps one left for the next send to resume.
+/// A conversation the caller opened: what its sends go out on, the session its last answered send on a road
+/// that keeps one left for the next send to resume, and the session a send that did not answer stood a
+/// program on, which no send resumes and the conversation's end takes down.
 #[derive(Clone, Debug)]
 struct HeldConversation {
   conversation: Conversation,
   harness: Option<String>,
+  unanswered: Option<String>,
 }
 
 fn fault(kind: FaultKind, message: impl Into<String>) -> Fault {

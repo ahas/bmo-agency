@@ -1,6 +1,7 @@
 //! A send of each kind: across rooms, in a room, of an agent, in a conversation, to a gate and of a role's run.
 
 use super::*;
+use crate::lines::place::{Place, stood_by};
 
 impl HerdrSessions {
   // The handoff asked for where a chat-line send is about to open a fresh session in place of one the agent
@@ -890,6 +891,8 @@ impl HerdrSessions {
       job_id: None,
     });
     let started = Instant::now();
+    let place = Place::of(&ground.roots.data, agent);
+    let before = place.program();
     let mut asked = self
       .conversation_asked(&mut log, agent, &launch, conversation, send, began, shown)
       .await;
@@ -909,6 +912,13 @@ impl HerdrSessions {
         Some(&conversation.cwd),
       );
       asked = self.conversation_asked(&mut log, agent, &fresh, conversation, send, began, shown).await;
+    }
+
+    if asked.is_err()
+      && let Some(stood) = stood_by(before.as_ref(), place.program().as_ref(), &conversation.cwd)
+      && let Some((_, held)) = self.conversations().get_mut(&send.session)
+    {
+      held.unanswered = Some(stood);
     }
 
     let reply = match asked {

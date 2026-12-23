@@ -516,10 +516,24 @@ impl Program {
   /// Whether the program stands on the session named: its restart, the form that resumes the session it
   /// stands on, names it.
   pub fn resumes(&self, session: &str) -> bool {
-    self.restart.as_ref().is_some_and(|restart| {
-      restart.args.windows(2).any(|pair| pair[0] == "--resume" && pair[1] == session)
-    })
+    self.resumed() == Some(session)
   }
+
+  /// The session the program stands on, as its restart names it.
+  pub fn resumed(&self) -> Option<&str> {
+    let args = &self.restart.as_ref()?.args;
+
+    args.windows(2).find(|pair| pair[0] == "--resume").map(|pair| pair[1].as_str())
+  }
+}
+
+/// The session a send in `folder` stood its place's program on: that of the program standing now, where it
+/// stands in the folder and on another session than the one standing before the send.
+pub fn stood_by(before: Option<&Program>, now: Option<&Program>, folder: &str) -> Option<String> {
+  let now = now.filter(|program| program.command.cwd == Path::new(folder))?;
+  let session = now.resumed()?;
+
+  (before.and_then(Program::resumed) != Some(session)).then(|| session.to_owned())
 }
 
 /// A command that opens a session under a name it chose, as the command that resumes that session.

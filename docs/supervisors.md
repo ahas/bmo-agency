@@ -638,6 +638,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   stands it on its room's session, and between sends it stays standing there, its pane showing that
   conversation.
 - **Ending a session takes its program down at once,** rather than leaving it to the next send:
+  - a conversation its caller ends, such as a sleep's, for the session its last answered send left and the
+    one a send that did not answer stood the program on;
   - a send its guard cut short, for the session the cut ended (「A send that goes nowhere」 below);
   - a reset of a room's session carried out, for the session that room held, once its handover is made
     (「Clearing it」 above);
