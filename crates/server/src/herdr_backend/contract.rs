@@ -2,8 +2,10 @@
 
 use super::*;
 
-impl Sessions for HerdrSessions {
-  async fn start(&self, request: Start) -> Result<Session, Fault> {
+impl HerdrSessions {
+  /// A session started as the contract starts it, with whether a live talk's went on in the session it kept; none
+  /// for a session of any other scope.
+  pub async fn start_told(&self, request: Start) -> Result<(Session, Option<bool>), Fault> {
     // A send runs under a name. A role's run may name a node checkout `base@node`, whose thrown-away session
     // `base@node@run:<n>` reads its scope after the id's last `@`, so an `@` stands in that name.
     if matches!(&request.scope, Scope::Apart(_) | Scope::Conversation(_)) && request.agent.trim().is_empty()
@@ -20,6 +22,15 @@ impl Sessions for HerdrSessions {
     }
 
     self.admitted(&request.agent, &request.scope).await?;
+
+    let resumed = match &request.scope {
+      Scope::LiveTalk(room) => {
+        let chat_id = room_number(room)?;
+
+        Some(crate::on_heap(|| self.live_start(&request.agent, chat_id)).await?)
+      }
+      _ => None,
+    };
 
     let (id, scope) = match &request.scope {
       Scope::Apart(apart) => {
@@ -79,11 +90,19 @@ impl Sessions for HerdrSessions {
       ),
     };
 
-    Ok(Session {
+    let session = Session {
       id,
       agent: request.agent,
       scope,
-    })
+    };
+
+    Ok((session, resumed))
+  }
+}
+
+impl Sessions for HerdrSessions {
+  async fn start(&self, request: Start) -> Result<Session, Fault> {
+    Ok(self.start_told(request).await?.0)
   }
 
   async fn switch(
@@ -151,7 +170,7 @@ impl Sessions for HerdrSessions {
         FaultKind::Refused,
         format!("{session} is handed over on its change route, not switched"),
       )),
-      Scope::Agent | Scope::Room(_) | Scope::OwnRoom(_) => Err(fault(
+      Scope::Agent | Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_) => Err(fault(
         FaultKind::Refused,
         format!("{session} goes out on the provider and model its agent's row names"),
       )),
@@ -213,6 +232,26 @@ impl Sessions for HerdrSessions {
     let place = crate::lines::place::place_of(&ground.roots.data, &key).to_string_lossy().into_owned();
 
     match &scope {
+      // A live talk's session is readable from its start too, on what it last answered on, or the road its
+      // supervisor names; it keeps no generation.
+      Scope::LiveTalk(room) => {
+        let lane = Lane::Live {
+          agent: &agent,
+          chat_id: room_number(room)?,
+        };
+        let (provider, model) = match lane.last_answered(&ground.db).await {
+          Some(answered) => answered,
+          None => match pinned(ground, &agent).await? {
+            Some(pinned) => {
+              pinned.supervisor.road().map(|road| (road.provider, road.model)).unwrap_or_default()
+            }
+            None => Default::default(),
+          },
+        };
+        let context = self.resident_context(&key, &provider).or_else(|| self.left_of(session));
+
+        Ok(State::standing(session.clone(), provider, model, place, 1, context))
+      }
       // A room's session is readable from its start, before its first send opens a generation: it stands
       // then on the provider and model its agent's row names, at generation 0.
       Scope::Room(room) | Scope::OwnRoom(room) => {
@@ -416,6 +455,15 @@ impl Sessions for HerdrSessions {
           lane.keep(&ground.db, None).await.map_err(store_fault)?;
         }
       }
+      Scope::LiveTalk(room) => {
+        if self.live_busy(session).await? {
+          return Err(fault(FaultKind::Busy, format!("{session} is in a run")));
+        }
+
+        let chat_id = room_number(room)?;
+
+        crate::on_heap(|| self.live_clear(&agent, chat_id)).await?;
+      }
       Scope::Room(room) | Scope::OwnRoom(room) => {
         let chat_id = room_number(room)?;
         let held = sessions::session(&ground.db, &agent, chat_id).await.map_err(store_fault)?;
@@ -476,7 +524,9 @@ impl Sessions for HerdrSessions {
     // session's harness may have named the agent itself rather than the session's id.
     let mut holders = vec![session.0.as_str()];
 
-    if matches!(scope, Scope::Room(_) | Scope::OwnRoom(_)) && agent.as_str() != session.0.as_str() {
+    if matches!(scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_))
+      && agent.as_str() != session.0.as_str()
+    {
       holders.push(agent.as_str());
     }
 
@@ -513,7 +563,8 @@ impl Sessions for HerdrSessions {
 
     let own = all(
       db,
-      r#"SELECT "agent", "chat_id" FROM "own_room_sessions" WHERE "session_id" IS NOT NULL ORDER BY "session""#,
+      r#"SELECT "session", "agent", "chat_id" FROM "own_room_sessions" WHERE "session_id" IS NOT NULL
+           ORDER BY "session""#,
       vec![],
     )
     .await
@@ -523,7 +574,11 @@ impl Sessions for HerdrSessions {
       let agent: String = row.try_get("", "agent").map_err(|why| store_fault(why.into()))?;
       let chat_id: i64 = row.try_get("", "chat_id").map_err(|why| store_fault(why.into()))?;
 
-      sessions.extend(listed(agent, Scope::OwnRoom(chat_id.to_string())));
+      let kept: String = row.try_get("", "session").map_err(|why| store_fault(why.into()))?;
+      let room = chat_id.to_string();
+      let live = matches!(scope_of(&SessionId(kept)).1, Scope::LiveTalk(_));
+
+      sessions.extend(listed(agent, if live { Scope::LiveTalk(room) } else { Scope::OwnRoom(room) }));
     }
 
     let across = all(

@@ -13,7 +13,9 @@ impl HerdrSessions {
     words: &str,
     files: &[String],
   ) -> String {
-    if files.is_empty() || !matches!(scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::Agent) {
+    if files.is_empty()
+      || !matches!(scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_) | Scope::Agent)
+    {
       return words.to_owned();
     }
 
@@ -46,7 +48,7 @@ impl HerdrSessions {
 
     let at = now_ms();
     let room = match &scope {
-      Scope::Room(room) | Scope::OwnRoom(room) => Some(room.clone()),
+      Scope::Room(room) | Scope::OwnRoom(room) | Scope::LiveTalk(room) => Some(room.clone()),
       Scope::Agent => send.context.room.as_ref().map(|room| room.chat_id.to_string()),
       Scope::Worker | Scope::Apart(_) | Scope::Conversation(_) => None,
     };
@@ -332,6 +334,15 @@ impl HerdrSessions {
         None => crate::on_heap(|| self.conversation_send(&send, &agent, conversation, &run, shown)).await,
       },
       (Scope::Worker, _) => Err(no_worker_scope(&send.session)),
+      (Scope::LiveTalk(room), _) => match room_number(room) {
+        Ok(chat_id) => {
+          crate::on_heap(|| {
+            self.live_sent(&agent, chat_id, &run, ledger, &send.prompt, &send.context, shown)
+          })
+          .await
+        }
+        Err(refused) => Err(refused),
+      },
       (Scope::OwnRoom(room), _) if self.keeps_one(&agent).await => match room_number(room) {
         Ok(chat_id) => {
           let send_of = crate::on_heap(|| {
@@ -350,8 +361,10 @@ impl HerdrSessions {
             )
           });
 
-          crate::on_heap(|| supplied_send(self.ground(), &agent, Some(chat_id), &run, ledger, send_of))
-            .await
+          crate::on_heap(|| {
+            supplied_send(self.ground(), &agent, Some(chat_id), None, &run, ledger, send_of)
+          })
+          .await
         }
         Err(refused) => Err(refused),
       },
@@ -364,8 +377,10 @@ impl HerdrSessions {
           let send_of =
             crate::on_heap(|| self.room_send(&agent, room, &run, &send.prompt, &send.context, shown));
 
-          crate::on_heap(|| supplied_send(self.ground(), &agent, Some(chat_id), &run, ledger, send_of))
-            .await
+          crate::on_heap(|| {
+            supplied_send(self.ground(), &agent, Some(chat_id), None, &run, ledger, send_of)
+          })
+          .await
         }
         Err(refused) => Err(refused),
       },
@@ -374,18 +389,18 @@ impl HerdrSessions {
           self.agent_send(Lane::Main(&agent), &run, &send.prompt, &send.context, shown, lent)
         });
 
-        crate::on_heap(|| supplied_send(self.ground(), &agent, None, &run, ledger, send_of)).await
+        crate::on_heap(|| supplied_send(self.ground(), &agent, None, None, &run, ledger, send_of)).await
       }
     };
 
     self.ended(&send.session, &run);
 
-    if let Scope::OwnRoom(room) = &scope {
+    if matches!(scope, Scope::OwnRoom(_) | Scope::LiveTalk(_)) {
       self
         .own_used
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(crate::supervisor_run::own_rooms::place_key(&agent, room), Instant::now());
+        .insert(program_place(&agent, &scope), Instant::now());
     }
 
     // A session opened without its handoff is told so until a send begun after it has answered.
@@ -468,7 +483,9 @@ impl HerdrSessions {
         let spent = came.spent();
         let context = came.context();
 
-        if let (Some(context), Scope::Room(_) | Scope::OwnRoom(_) | Scope::Agent) = (context, &scope) {
+        if let (Some(context), Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_) | Scope::Agent) =
+          (context, &scope)
+        {
           self
             .left
             .lock()

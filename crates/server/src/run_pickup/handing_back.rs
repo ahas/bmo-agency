@@ -418,12 +418,35 @@ fn road_walked(chat_id: i64, flight: &InFlight, provider: &str, reply: Option<&R
   }
 }
 
+// The answer of a picked-up send noted on the row its session is kept on: a live talk's own, else the
+// supervisor's. A live talk's session is kept from here, the send that opened it having never kept it.
+async fn note_carried(ground: &Ground, flight: &InFlight, reply: &Reply) -> Result<(), Refusal> {
+  let (model, effort) = (reply.model.as_deref(), reply.effort.as_deref());
+  let (agent, scope) = crate::herdr_backend::scope_of(&SessionId(flight.session.clone()));
+  let live = match &scope {
+    agent_session::Scope::LiveTalk(room) => room.parse().ok(),
+    _ => None,
+  };
+  let Some(chat_id) = live else {
+    return note_answer(&ground.db, &flight.agent, &reply.mode, model, effort).await;
+  };
+  let lane = Lane::Live {
+    agent: &agent,
+    chat_id,
+  };
+
+  lane.note_answer(&ground.db, &reply.mode, model, effort).await?;
+
+  if let Some(session) = &reply.session_id {
+    lane.keep(&ground.db, Some((session, chat_id))).await?;
+  }
+
+  Ok(())
+}
+
 // What a picked-up chat send spent, written and published as a live send's is.
 async fn spend_told(ground: &Ground, flight: &InFlight, reply: &Reply) {
-  if let Err(why) =
-    note_answer(&ground.db, &flight.agent, &reply.mode, reply.model.as_deref(), reply.effort.as_deref())
-      .await
-  {
+  if let Err(why) = note_carried(ground, flight, reply).await {
     eprintln!("{}: its last answer was not written: {}", flight.agent, why.detail);
   }
 

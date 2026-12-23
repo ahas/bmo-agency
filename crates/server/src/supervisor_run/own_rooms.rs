@@ -2,7 +2,9 @@
 //! own」): a room's session id, `<supervisor>@own-<room>`, names the room and its supervisor, and the place its
 //! program stands in is keyed `own-<room>_<supervisor>`, a plain name the place folder and the lock take as it
 //! is, which no supervisor's name can be, since none holds an underscore, and no checkout's key, which begins
-//! with its own mark.
+//! with its own mark. The session that answers a room's live talk apart from the supervisor's own is named the
+//! same way, `<supervisor>@live-<room>` in the place `live-<room>_<supervisor>`, and keeps its row in the same
+//! table without being one of the rooms with a program of their own.
 
 use std::path::Path;
 
@@ -19,6 +21,28 @@ const SESSION_MARK: &str = "own-";
 /// The mark a place of a room's own program begins with.
 const PLACE_MARK: &str = "own-";
 
+/// The mark of a live talk's own session, in its id and in its place alike.
+const LIVE_MARK: &str = "live-";
+
+/// The id of a supervisor's session that answers a room's live talk apart from its own.
+pub fn live_session_id(agent: &str, room: &str) -> String {
+  format!("{agent}@{LIVE_MARK}{room}")
+}
+
+/// The room a session id's part after its last `@` names as a live talk's; none for any other.
+pub fn live_room_marked(marker: &str) -> Option<&str> {
+  marker.strip_prefix(LIVE_MARK).filter(|room| is_room(room))
+}
+
+/// The key of the place a live talk's own program stands in.
+pub fn live_place_key(agent: &str, room: &str) -> String {
+  format!("{LIVE_MARK}{room}_{agent}")
+}
+
+fn is_room(room: &str) -> bool {
+  !room.is_empty() && room.bytes().all(|byte| byte.is_ascii_digit() || byte == b'-')
+}
+
 /// The id of a supervisor's session in a room with a program of its own.
 pub fn session_id(agent: &str, room: &str) -> String {
   format!("{agent}@{SESSION_MARK}{room}")
@@ -26,9 +50,7 @@ pub fn session_id(agent: &str, room: &str) -> String {
 
 /// The room a session id's part after its last `@` names as one with a program of its own; none for any other.
 pub fn room_marked(marker: &str) -> Option<&str> {
-  marker
-    .strip_prefix(SESSION_MARK)
-    .filter(|room| !room.is_empty() && room.bytes().all(|byte| byte.is_ascii_digit() || byte == b'-'))
+  marker.strip_prefix(SESSION_MARK).filter(|room| is_room(room))
 }
 
 /// The key of the place a supervisor's program of one room stands in.
@@ -36,20 +58,23 @@ pub fn place_key(agent: &str, room: &str) -> String {
   format!("{PLACE_MARK}{room}_{agent}")
 }
 
-/// The supervisor and the room a place key names, where it is the key of a room's own program.
+/// The supervisor and the room a place key names, where it is the key of a room's own program or of a live
+/// talk's.
 pub fn place_named(key: &str) -> Option<(&str, &str)> {
-  let (room, agent) = key.strip_prefix(PLACE_MARK)?.split_once('_')?;
+  let marked = key.strip_prefix(PLACE_MARK).or_else(|| key.strip_prefix(LIVE_MARK))?;
+  let (room, agent) = marked.split_once('_')?;
 
-  (!agent.is_empty() && room_marked(&format!("{SESSION_MARK}{room}")).is_some()).then_some((agent, room))
+  (!agent.is_empty() && is_room(room)).then_some((agent, room))
 }
 
-/// The supervisor a place stands for: the one a room's own program is of, or the place's own name.
+/// The supervisor a place stands for: the one a room's own or a live talk's program is of, or the place's own
+/// name.
 pub fn supervisor_of(key: &str) -> &str {
   place_named(key).map_or(key, |(agent, _)| agent)
 }
 
-/// The key of every place a supervisor's programs stand in now: its main place first, then the places of the
-/// rooms that keep a program of their own, as their folders stand under the agent places.
+/// The key of every place a supervisor's programs stand in now: its main place first, then the places of its
+/// rooms' own programs and live talks, as their folders stand under the agent places.
 pub fn places_of(data: &Path, agent: &str) -> Vec<String> {
   let suffix = format!("_{agent}");
   let mut own: Vec<String> = std::fs::read_dir(crate::lines::place::places_dir(data))
@@ -154,13 +179,15 @@ pub enum Lane<'a> {
   Main(&'a str),
   /// The session of one room with a program of its own.
   Own { agent: &'a str, chat_id: i64 },
+  /// The session that answers one room's live talk apart from the others.
+  Live { agent: &'a str, chat_id: i64 },
 }
 
 impl Lane<'_> {
   /// The supervisor the lane is of.
   pub fn agent(&self) -> &str {
     match self {
-      Self::Main(agent) | Self::Own { agent, .. } => agent,
+      Self::Main(agent) | Self::Own { agent, .. } | Self::Live { agent, .. } => agent,
     }
   }
 
@@ -169,6 +196,7 @@ impl Lane<'_> {
     match self {
       Self::Main(agent) => (*agent).to_owned(),
       Self::Own { agent, chat_id } => session_id(agent, &chat_id.to_string()),
+      Self::Live { agent, chat_id } => live_session_id(agent, &chat_id.to_string()),
     }
   }
 
@@ -177,6 +205,7 @@ impl Lane<'_> {
     match self {
       Self::Main(agent) => (*agent).to_owned(),
       Self::Own { agent, chat_id } => place_key(agent, &chat_id.to_string()),
+      Self::Live { agent, chat_id } => live_place_key(agent, &chat_id.to_string()),
     }
   }
 
@@ -184,7 +213,7 @@ impl Lane<'_> {
   pub fn reset_room(&self) -> Option<i64> {
     match self {
       Self::Main(_) => None,
-      Self::Own { chat_id, .. } => Some(*chat_id),
+      Self::Own { chat_id, .. } | Self::Live { chat_id, .. } => Some(*chat_id),
     }
   }
 
@@ -192,7 +221,9 @@ impl Lane<'_> {
   pub async fn held(&self, db: &DatabaseConnection) -> Result<Option<String>, Refusal> {
     match self {
       Self::Main(agent) => crate::herdr_backend::agent_session(db, agent).await,
-      Self::Own { .. } => Ok(self.read(db, "session_id").await?.filter(|session| !session.is_empty())),
+      Self::Own { .. } | Self::Live { .. } => {
+        Ok(self.read(db, "session_id").await?.filter(|session| !session.is_empty()))
+      }
     }
   }
 
@@ -200,7 +231,9 @@ impl Lane<'_> {
   pub async fn last_mode(&self, db: &DatabaseConnection) -> Result<Option<String>, Refusal> {
     match self {
       Self::Main(agent) => crate::herdr_backend::agent_last_mode(db, agent).await,
-      Self::Own { .. } => Ok(self.read(db, "last_mode").await?.filter(|mode| !mode.is_empty())),
+      Self::Own { .. } | Self::Live { .. } => {
+        Ok(self.read(db, "last_mode").await?.filter(|mode| !mode.is_empty()))
+      }
     }
   }
 
@@ -212,7 +245,9 @@ impl Lane<'_> {
 
         (held.last_mode, held.last_model)
       }
-      Self::Own { .. } => (self.read(db, "last_mode").await.ok()?, self.read(db, "last_model").await.ok()?),
+      Self::Own { .. } | Self::Live { .. } => {
+        (self.read(db, "last_mode").await.ok()?, self.read(db, "last_model").await.ok()?)
+      }
     };
 
     Some((mode.filter(|mode| !mode.is_empty())?, model.filter(|model| !model.is_empty())?))
@@ -224,7 +259,7 @@ impl Lane<'_> {
       Self::Main(agent) => {
         (r#"SELECT "answered_at" FROM "supervisors" WHERE "name" = $1"#, (*agent).to_owned())
       }
-      Self::Own { .. } => {
+      Self::Own { .. } | Self::Live { .. } => {
         (r#"SELECT "answered_at" FROM "own_room_sessions" WHERE "session" = $1"#, self.session())
       }
     };
@@ -240,7 +275,7 @@ impl Lane<'_> {
   pub async fn keep(&self, db: &DatabaseConnection, kept: Option<(&str, i64)>) -> Result<(), Refusal> {
     match self {
       Self::Main(agent) => crate::herdr_backend::keep_agent_session(db, agent, kept).await,
-      Self::Own { agent, chat_id } => run(
+      Self::Own { agent, chat_id } | Self::Live { agent, chat_id } => run(
         db,
         r#"INSERT INTO "own_room_sessions" ("session", "agent", "chat_id", "session_id", "answered_at")
            VALUES ($1, $2, $3, $4, $5)
@@ -264,7 +299,7 @@ impl Lane<'_> {
   pub async fn system_hash(&self, db: &DatabaseConnection) -> Result<Option<String>, Refusal> {
     match self {
       Self::Main(agent) => super::sessions::agent_system_hash(db, agent).await,
-      Self::Own { .. } => self.read(db, "system_hash").await,
+      Self::Own { .. } | Self::Live { .. } => self.read(db, "system_hash").await,
     }
   }
 
@@ -272,7 +307,7 @@ impl Lane<'_> {
   pub async fn mark_system(&self, db: &DatabaseConnection, hash: &str) -> Result<(), Refusal> {
     match self {
       Self::Main(agent) => super::sessions::mark_agent_system(db, agent, hash).await,
-      Self::Own { .. } => self.write(db, "system_hash", Some(hash.to_owned())).await,
+      Self::Own { .. } | Self::Live { .. } => self.write(db, "system_hash", Some(hash.to_owned())).await,
     }
   }
 
@@ -288,7 +323,7 @@ impl Lane<'_> {
       Self::Main(agent) => {
         crate::worker_session::records::note_answer(db, agent, mode, model, effort).await
       }
-      Self::Own { .. } => {
+      Self::Own { .. } | Self::Live { .. } => {
         self.write(db, "last_mode", Some(mode.to_owned())).await?;
         self.write(db, "last_model", model.map(str::to_owned)).await?;
         self.write(db, "last_effort", effort.map(str::to_owned)).await
@@ -315,7 +350,9 @@ impl Lane<'_> {
     column: &'static str,
     value: Option<String>,
   ) -> Result<(), Refusal> {
-    let Self::Own { agent, chat_id } = self else { return Ok(()) };
+    let (Self::Own { agent, chat_id } | Self::Live { agent, chat_id }) = self else {
+      return Ok(());
+    };
 
     run(
       db,
@@ -335,7 +372,8 @@ impl Lane<'_> {
 pub async fn held_rooms(db: &DatabaseConnection, agent: &str) -> Vec<i64> {
   store::all(
     db,
-    r#"SELECT "chat_id" FROM "own_room_sessions" WHERE "agent" = $1 AND "session_id" IS NOT NULL ORDER BY "chat_id""#,
+    r#"SELECT "chat_id" FROM "own_room_sessions" WHERE "agent" = $1 AND "session_id" IS NOT NULL
+         AND "session" NOT LIKE '%@live-%' ORDER BY "chat_id""#,
     vec![agent.into()],
   )
   .await

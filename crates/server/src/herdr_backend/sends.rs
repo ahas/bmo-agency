@@ -302,6 +302,7 @@ impl HerdrSessions {
         &prompt,
         &generation,
         guarded,
+        true,
         began,
         context,
         shown,
@@ -343,6 +344,7 @@ impl HerdrSessions {
           &aside::carried(run, &prompt),
           &generation,
           guarded,
+          true,
           began,
           context,
           shown,
@@ -428,7 +430,7 @@ impl HerdrSessions {
   }
 
   #[allow(clippy::too_many_arguments)]
-  async fn room_run(
+  pub(super) async fn room_run(
     &self,
     log: &mut RunLog,
     place: &str,
@@ -441,6 +443,8 @@ impl HerdrSessions {
     prompt: &str,
     generation: &IndexMap<String, Value>,
     guarded: bool,
+    // Whether what the run spends is tallied on the room's session.
+    tallied: bool,
     began: i64,
     context: &SendContext,
     shown: OutputWatch<'_>,
@@ -514,7 +518,7 @@ impl HerdrSessions {
         resume.map(|(id, _)| id),
         log,
         guarded,
-        Some(&tally),
+        tallied.then_some(&tally),
         Some(send_bound(&SUPERVISOR_RUNNER.limits)),
         Some(shown),
       )
@@ -536,7 +540,7 @@ impl HerdrSessions {
   }
 
   // A send that came to no answer: its road told walked without one and its run's log closed with why.
-  async fn send_failed(&self, log: &mut RunLog, road: RoadWalked, no: NoAnswer) -> Came {
+  pub(super) async fn send_failed(&self, log: &mut RunLog, road: RoadWalked, no: NoAnswer) -> Came {
     let ground = self.ground();
     let (reason, engine) = failure_of(no);
 
@@ -1141,7 +1145,7 @@ impl HerdrSessions {
   }
 
   #[allow(clippy::too_many_arguments)]
-  async fn agent_run(
+  pub(super) async fn agent_run(
     &self,
     log: &mut RunLog,
     lane: Lane<'_>,

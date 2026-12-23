@@ -931,12 +931,16 @@ a choice among options, which that shape cannot answer; no run on the worker lin
 job asks its supervisor through the job service's question, which the supervisor settles or puts to the owner
 (`docs/launch-lines.md`, 「Worker line」).
 
-A job's run is a role's run at its checkout. A session is started at one scope — `agent`, `room` or `own-room`
-for a supervisor, `role` for a role's run, or `conversation` — and the scope says what is kept. `own-room` names
+A job's run is a role's run at its checkout. A session is started at one scope — `agent`, `room`, `own-room` or
+`live-talk` for a supervisor, `role` for a role's run, or `conversation` — and the scope says what is kept. `own-room` names
 a room, `roomId`, whose sends stand on a program of their own beside the supervisor's other rooms, in the shape
-of the supervisor's own scope (`docs/supervisors.md`, 「A room with a program of its own」). Its id names its
+of the supervisor's own scope (`docs/supervisors.md`, 「A room with a program of its own」). `live-talk` names
+the session that answers a room's live talk apart from the supervisor's own, which is not folded; its start
+answers `resumed`, whether it goes on in the session kept, and its sends follow that start
+(`docs/supervisors.md`, 「The live talk's own session」). Its id names its
 owner and the scope: the supervisor's name alone for its session, `<supervisor>@<room>` for a room's,
-`<supervisor>@own-<room>` for a room with a program of its own, and a
+`<supervisor>@own-<room>` for a room with a program of its own,
+`<supervisor>@live-<room>` for a live talk's, and a
 number the service gives it for a role's run (`<role>@run:<n>`) and a conversation
 (`<supervisor>@conversation:<n>`), so every start of one of those is a session of its own; a number whose
 role's session's place the process before left standing for a send picked up across a restart is passed over.

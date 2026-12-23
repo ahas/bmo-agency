@@ -34,6 +34,8 @@ pub(super) async fn supplied_send<F>(
   ground: &Ground,
   agent: &str,
   room: Option<i64>,
+  // The road the send goes out on where it is not the supervisor's own.
+  on: Option<crate::road::Road>,
   run: &str,
   ledger: Option<i64>,
   send: F,
@@ -44,9 +46,11 @@ where
   use crate::supply::meter::Reading;
 
   let supervisor = crate::supervisors::named(&ground.db, agent).await.ok().flatten();
-  let Some((supervisor, road)) =
-    supervisor.and_then(|supervisor| supervisor.road().map(|road| (supervisor, road)))
-  else {
+  let Some((supervisor, road)) = supervisor.and_then(|supervisor| {
+    let own = supervisor.road().map(|road| crate::road::Road::of(&road));
+
+    on.or(own).map(|road| (supervisor, road))
+  }) else {
     return send.await;
   };
   let asked = crate::supply::Asked {

@@ -25,7 +25,8 @@ use agency_server::now_ms;
 use agency_server::places::locks::{agent_lock_path, try_hold};
 use agency_server::places::{Ground, Places};
 use agency_server::supervisor_run::own_rooms::{
-  Lane, held_rooms, mark, moved_to, place_key, place_named, places_of, room_place, supervisor_of,
+  Lane, held_rooms, live_place_key, mark, moved_to, place_key, place_named, places_of, room_place,
+  supervisor_of,
 };
 use agency_server::supervisor_run::replacement;
 use agency_server::supervisor_run::sessions::{self, open_generation};
@@ -78,6 +79,40 @@ fn a_rooms_own_place_names_its_supervisor_and_room_and_no_other_name_reads_as_on
   for other in ["supervisor-a", "own-7", "checkout_own-7_a", "own-x_supervisor-a"] {
     assert_eq!(place_named(other), None, "{other}");
   }
+}
+
+#[test]
+fn a_live_talk_s_session_and_place_read_back_as_its_own_and_not_as_a_room_s() {
+  let live = id_of("supervisor-a", &Scope::LiveTalk("-1001".into())).unwrap();
+
+  assert_eq!(live, SessionId("supervisor-a@live--1001".into()));
+  assert_eq!(scope_of(&live), ("supervisor-a".to_owned(), Scope::LiveTalk("-1001".into())));
+
+  let key = live_place_key("supervisor-a", "-1001");
+
+  assert_eq!(key, "live--1001_supervisor-a");
+  assert_eq!(place_named(&key), Some(("supervisor-a", "-1001")));
+  assert_eq!(supervisor_of(&key), "supervisor-a");
+}
+
+#[tokio::test]
+async fn a_live_lane_keeps_its_session_apart_from_the_room_s_and_is_no_room_with_a_program_of_its_own() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let live = Lane::Live {
+    agent: "supervisor-a",
+    chat_id: 7,
+  };
+  let own = Lane::Own {
+    agent: "supervisor-a",
+    chat_id: 7,
+  };
+
+  live.keep(db, Some(("harness-live", 7))).await.unwrap();
+
+  assert_eq!(live.held(db).await.unwrap().as_deref(), Some("harness-live"));
+  assert_eq!(own.held(db).await.unwrap(), None);
+  assert!(held_rooms(db, "supervisor-a").await.is_empty());
 }
 
 // Two programs of one supervisor stand at once: the room's own place keeps a lock of its own, so a send holding
@@ -171,24 +206,24 @@ async fn a_rooms_own_lane_keeps_its_session_and_its_road_apart_from_another_room
 // that finds its lane owing a replacement must settle it before going out, so it stands the road the row
 // names now rather than resuming the session that just went (docs/sessions.md, 「Session replacement」).
 
-const AGENT: &str = "own-room-supervisor";
-const CHAT: i64 = 7;
+pub const AGENT: &str = "own-room-supervisor";
+pub const CHAT: i64 = 7;
 // The harness session the room held on the road its supervisor's row moved off.
 const OLD_SESSION: &str = "harness-old";
 
 // A deployment of the test's own: a supervisor of the agent scope whose room keeps a program of its own, a
 // herdr of the test's own, and a tool host issuing the program its session token. Where `receiver` names a
 // port, the handoff asks go there.
-struct Stand {
-  scratch: Scratch,
-  _home: tempfile::TempDir,
-  ground: Arc<Ground>,
-  sessions: Arc<HerdrSessions>,
-  herdr: HerdrModel,
-  pane: String,
+pub struct Stand {
+  pub scratch: Scratch,
+  pub _home: tempfile::TempDir,
+  pub ground: Arc<Ground>,
+  pub sessions: Arc<HerdrSessions>,
+  pub herdr: HerdrModel,
+  pub pane: String,
 }
 
-async fn stand(receiver: Option<u16>) -> Stand {
+pub async fn stand(receiver: Option<u16>) -> Stand {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
@@ -284,10 +319,10 @@ where
 // status line's calls and its stop hook where those commands are told to write, as the `bmo agent status` and
 // hook verbs do with their `--place`. Where the composition named the supervisor's main place instead, the
 // door reading the room's own place never sees the program drawn, and its prompt goes unsubmitted.
-struct OwnProgram {
-  herdr: HerdrModel,
-  place: Place,
-  pane: String,
+pub struct OwnProgram {
+  pub herdr: HerdrModel,
+  pub place: Place,
+  pub pane: String,
 }
 
 impl OwnProgram {
@@ -368,7 +403,7 @@ impl OwnProgram {
     self.herdr.agent_status(&self.pane, "idle");
   }
 
-  async fn run(self) {
+  pub async fn run(self) {
     let mut seen = 0;
 
     loop {

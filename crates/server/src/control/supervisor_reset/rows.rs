@@ -126,6 +126,12 @@ pub fn picks(scope: &Scope, ranges: &[Range]) -> Vec<Pick> {
       condition: mine(crate::run_log::NOT_A_CHECKOUT),
     },
     of_agent("room_sessions", scope),
+    // A talk's kept session would bring back what the reset took.
+    Pick {
+      table: "own_room_sessions",
+      range: Range::Conversation,
+      condition: Condition::default().say("agent = ").agent(scope).say(" AND session LIKE '%@live-%'"),
+    },
   ];
 
   all.retain(|one| ranges.contains(&one.range));

@@ -82,6 +82,10 @@ impl HerdrSessions {
           )
           .await
       }
+      Scope::LiveTalk(_) => Err(fault(
+        FaultKind::Refused,
+        format!("{session} is a live talk's session, which is not folded"),
+      )),
       Scope::Room(room) | Scope::OwnRoom(room) => {
         let chat_id = room_number(room)?;
         let Some(pinned) = pinned(ground, &agent).await? else {

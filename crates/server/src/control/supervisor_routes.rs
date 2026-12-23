@@ -87,7 +87,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
   let road = supervisor.road.as_ref();
   let settings = Settings::of(db, &supervisor.name).await?;
 
-  Ok(json!({
+  let mut view = json!({
     "name": supervisor.name,
     "label": supervisor.label,
     "ownerAccount": supervisor.owner_account,
@@ -127,7 +127,13 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "seeded": supervisor.builtin,
     "servesPlatform": supervisor.serves_platform,
     "resetPoint": crate::supervisor_run::overtaken::point(db, &supervisor.name).await,
-  }))
+  });
+
+  view["liveAnswer"] = json!(settings.answers_live());
+  view["liveRoad"] = json!(settings.live_road);
+  view["liveExchange"] = json!(settings.live_exchange());
+
+  Ok(view)
 }
 
 /// `GET /supervisors`: every supervisor the caller reaches. The platform's call, every one; a member's, the
@@ -408,6 +414,24 @@ async fn road_of(ground: &Ground, body: &Value, held: Option<&Entry>) -> Result<
     })?;
 
   Ok(judged.entries.into_iter().next())
+}
+
+/// The road a save names for a supervisor's separate live talk session, judged as a supervisor's road is, its
+/// account against the supervisor's owner.
+pub(super) async fn live_road_judged(
+  ground: &Ground,
+  named: &Value,
+  owner: Option<i64>,
+) -> Result<(), Refused> {
+  let judged = async {
+    if let Some(road) = road_of(ground, named, None).await? {
+      super::role_agents::account_judged(ground, &road, owner, None).await?;
+    }
+
+    Ok(())
+  };
+
+  judged.await.map_err(|refused: Refused| refused.with_field("liveRoad"))
 }
 
 // The road the researches a supervisor asks go out on as a body names it (docs/supervisors.md, 「The road its

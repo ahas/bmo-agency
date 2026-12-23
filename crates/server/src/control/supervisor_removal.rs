@@ -18,9 +18,14 @@ use crate::peers::brain::Brain;
 use crate::places::home::Home;
 
 /// The tables keyed by the agent alone whose rows a removal takes after the reset: its settings, its base
-/// prompt choice and the asks of its session resets.
-const AGENT_TABLES: [&str; 4] =
-  ["supervisor_settings", "agent_base_prompts", "session_resets", "supervisor_sleep"];
+/// prompt choice, the asks of its session resets and the sessions its rooms' own lanes keep.
+const AGENT_TABLES: [&str; 5] = [
+  "supervisor_settings",
+  "agent_base_prompts",
+  "session_resets",
+  "supervisor_sleep",
+  "own_room_sessions",
+];
 
 /// What the reset keeps of an agent taken out, in one write, its row last.
 pub(super) async fn remove(written: &DatabaseTransaction, agent: &str) -> Result<(), Fault> {

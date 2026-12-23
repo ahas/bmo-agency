@@ -33,6 +33,7 @@ pub use scopes::*;
 pub use seating::*;
 
 mod folds;
+mod live;
 mod replacement;
 mod sends;
 
@@ -426,12 +427,13 @@ impl HerdrSessions {
   pub fn room_moved(&self, from: i64) {
     let room = Scope::Room(from.to_string());
     let own = Scope::OwnRoom(from.to_string());
+    let live = Scope::LiveTalk(from.to_string());
 
     self
       .left
       .lock()
       .unwrap_or_else(|poisoned| poisoned.into_inner())
-      .retain(|session, _| ![&room, &own].contains(&&scope_of(session).1));
+      .retain(|session, _| ![&room, &own, &live].contains(&&scope_of(session).1));
   }
 
   fn deaf(&self) -> std::sync::MutexGuard<'_, HashSet<SessionId>> {
@@ -775,6 +777,10 @@ impl HerdrSessions {
       Scope::Room(_) => Err(fault(FaultKind::Refused, format!("{agent} is not a conversational agent"))),
       Scope::OwnRoom(room) if conversational.is_some() => room_number(room).map(|_| row),
       Scope::OwnRoom(_) => Err(fault(FaultKind::Refused, format!("{agent} is not a conversational agent"))),
+      Scope::LiveTalk(room) if conversational.is_some() => room_number(room).map(|_| row),
+      Scope::LiveTalk(_) => {
+        Err(fault(FaultKind::Refused, format!("{agent} is not a conversational agent")))
+      }
       Scope::Agent
         if conversational
           .as_ref()

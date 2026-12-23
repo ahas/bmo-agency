@@ -171,13 +171,17 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   of its sends, on where its settings never held it. Off, a record issued for a run that works for that brain, the
   one `BMO_BRAIN_AGENT` names or else the send's agent, names `BMO_BRAIN_LOOP_RECALL` as `off`, and the brain's
   tool answers a step recall empty.
-- **The live talk** (「The live talk」) is set by `liveOn`, `liveHearing`, `liveVoice`, `liveSilenceMs` and
-  `livePatienceMs`. `liveOn` says whether it is on, off by default. `liveHearing` and `liveVoice` are the numbers
-  of speech-service registrations, which the voice service keeps and judges the use of at each call; none is the
+- **The live talk** (「The live talk」) is set by `liveOn`, `liveAnswer`, `liveRoad`, `liveExchange`, `liveHearing`,
+  `liveVoice`, `liveSilenceMs` and `livePatienceMs`. `liveOn` says whether it is on, off by default. `liveAnswer`
+  names who answers it: `separate`, a session of the talk's own and also what null stands for, or `working`, the
+  supervisor's own. `liveRoad` is the provider and model the separate session takes, null to follow the
+  supervisor's. `liveExchange` says whether the two sessions pass words to each other, on where it is null.
+  `liveRoad` and `liveExchange` act on the separate session alone. `liveHearing` and `liveVoice` are the numbers of
+  speech-service registrations, which the voice service keeps and judges the use of at each call; none is the
   default hearing and the supervisor's own voice. `liveSilenceMs` and `livePatienceMs` are the silence after
   which a line judged finished or unfinished is sent, within the bounds of `policy/supervisors.toml`, the second
   never shorter than the first. A save of any of them starts no session afresh, and `GET /supervisors` states
-  `liveOn`, `liveHearing`, `liveVoice` and the two waits, their defaults filled in, on each supervisor.
+  all eight on each supervisor, the defaults of all but the road and the two registrations filled in.
 - **The output languages** (`messageLanguage`, `voiceLanguage`, `briefingLanguage`) each hold one kind of outgoing
   words, its messages, voice messages or voice briefings, to one language of the supervisors policy's list for it.
   Null, the default, holds it to none, so the supervisor answers each person in theirs. A set one comes before the
@@ -341,10 +345,25 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 ## The live talk
 
-- **What is said in a live talk is answered by the supervisor's own session,** the one that takes its typed
-  lines: no other model answers it, and no turn waits on an answer.
-- **The words go to that session as they are said** (`docs/agent-control.md`, 「Words that arrive while a send
-  is working」), and the chat's page (`prompts/agents/chat/system.md`, 「Live talk」) says how it answers them.
+- **Who answers is the supervisor's setting:** a session of the talk's own, or the supervisor's own session,
+  the one that takes its typed lines. Either is a full session of the supervisor, and no turn waits on an answer.
+- **The words go to the answering session as they are said** (`docs/agent-control.md`, 「Words that arrive while
+  a send is working」), and the chat's page (`prompts/agents/chat/system.md`, 「Live talk」) says how each session
+  answers them.
+
+### The live talk's own session
+
+- **It is a third lane beside the supervisor's rooms,** one per room, at the scope `live-talk`, on the road
+  `liveRoad` names or else the supervisor's own, in the shape of the supervisor's own scope.
+- **A start decides whether the talk goes on in the session kept.** It does while the model's cache is warm (an
+  hour where its provider declares no lifetime), the road and login are those it opened on, what its prefix is
+  composed of has not changed and its window is under the fold ratio. Otherwise what was kept is cleared and a
+  new session opens. The start answers which (`resumed`).
+- **A send stays on the road its session opened on.** Only the send that opens it goes out on the supervisor's
+  road where the chosen one does not answer. A send of a session no start made ready is refused.
+- **It takes no part in the supervisor's replacement, handoff, reset asks, fold or cache warming.** A program idle
+  past a room's idle span is taken down and the session kept; a cooled session, an ended one, a reset
+  supervisor's and a removed supervisor's are cleared.
 
 ## One runner
 

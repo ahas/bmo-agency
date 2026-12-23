@@ -7,6 +7,7 @@
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
+use bmo_agency_client::LiveRoad;
 use harness_machine::supervisor_prompt::{self, Base, Composition, Roots, Supervisor};
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
@@ -30,14 +31,21 @@ use crate::places::RoomTitle;
 use crate::text::{grouped, length};
 use store::{all, one, run};
 
+/// Who answers a live talk where the settings name nobody, and the other answer.
+const SEPARATE: &str = "separate";
+const WORKING: &str = "working";
+
 /// The settings fields a save may change, by the names a save marks as saved.
-const FIELDS: [&str; 13] = [
+const FIELDS: [&str; 16] = [
   "referenceOn",
   "brainOn",
   "loopRecallOn",
   "toolsAllowed",
   "persona",
   "liveOn",
+  "liveAnswer",
+  "liveRoad",
+  "liveExchange",
   "liveHearing",
   "liveVoice",
   "liveSilenceMs",
@@ -52,7 +60,7 @@ const FIELDS: [&str; 13] = [
 const STARTING_FIELDS: [&str; 4] = ["referenceOn", "brainOn", "loopRecallOn", "toolsAllowed"];
 
 /// Every field a save's body may name: the supervisor, who saves, its settings, its pin and its thinking.
-const BODY_FIELDS: [&str; 18] = [
+const BODY_FIELDS: [&str; 21] = [
   "agent",
   "by",
   "referenceOn",
@@ -61,6 +69,9 @@ const BODY_FIELDS: [&str; 18] = [
   "toolsAllowed",
   "persona",
   "liveOn",
+  "liveAnswer",
+  "liveRoad",
+  "liveExchange",
   "liveHearing",
   "liveVoice",
   "liveSilenceMs",
@@ -89,6 +100,12 @@ pub struct Settings {
   pub tools_allowed: Option<Vec<String>>,
   /// Whether its live talk is on (docs/supervisors.md, 「Its settings」).
   pub live_on: bool,
+  // Who answers its live talk, on what road and whether the two sessions pass words, as the row holds them;
+  // `answers_live` and `live_exchange` fill in the defaults.
+  live_answer: Option<String>,
+  /// The provider and model its separate live talk session takes, none to follow the supervisor's.
+  pub live_road: Option<LiveRoad>,
+  live_exchange: Option<bool>,
   /// The speech-service registrations its live talk hears and speaks with, none for the default of each.
   pub live_hearing: Option<i64>,
   pub live_voice: Option<i64>,
@@ -125,6 +142,9 @@ impl Settings {
         loop_recall_on: true,
         tools_allowed: None,
         live_on: false,
+        live_answer: None,
+        live_road: None,
+        live_exchange: None,
         live_hearing: None,
         live_voice: None,
         live_silence_ms: None,
@@ -156,6 +176,9 @@ impl Settings {
       loop_recall_on: row.try_get::<Option<i64>>("", "loop_recall_on")?.is_none_or(|on| on != 0),
       tools_allowed: parsed(text("tools_allowed")?).and_then(|read| serde_json::from_value(read).ok()),
       live_on: row.try_get::<Option<i64>>("", "live_on")?.is_some_and(|on| on != 0),
+      live_answer: text("live_answer")?,
+      live_road: parsed(text("live_road")?).and_then(|read| serde_json::from_value(read).ok()),
+      live_exchange: row.try_get::<Option<i64>>("", "live_exchange")?.map(|on| on != 0),
       live_hearing: row.try_get("", "live_hearing")?,
       live_voice: row.try_get("", "live_voice")?,
       live_silence_ms: row.try_get("", "live_silence_ms")?,
@@ -182,6 +205,9 @@ impl Settings {
       "toolsAllowed": self.tools_allowed,
       "persona": self.persona,
       "liveOn": self.live_on,
+      "liveAnswer": self.live_answer,
+      "liveRoad": self.live_road,
+      "liveExchange": self.live_exchange,
       "liveHearing": self.live_hearing,
       "liveVoice": self.live_voice,
       "liveSilenceMs": self.live_silence_ms,
@@ -193,6 +219,16 @@ impl Settings {
       "updatedAt": self.updated_at,
       "updatedBy": self.updated_by,
     })
+  }
+
+  /// Which session answers its live talk: `separate`, one of its own, or `working`, the supervisor's.
+  pub fn answers_live(&self) -> &str {
+    self.live_answer.as_deref().unwrap_or(SEPARATE)
+  }
+
+  /// Whether the two sessions of a separate live talk pass words to each other.
+  pub fn live_exchange(&self) -> bool {
+    self.live_exchange.unwrap_or(true)
   }
 
   /// How long its live talk waits after a line judged finished.
@@ -569,6 +605,24 @@ async fn offered<C: ConnectionTrait>(db: &C, named: &Value) -> Result<Option<Str
   Ok(registration(db, name).await?.filter(|held| held.offered()).map(|held| held.name))
 }
 
+// The road a body names for the separate live talk session: none to follow the supervisor's, or a provider and a
+// model and nothing else; nothing where it reads as neither.
+fn live_road_named(named: &Value) -> Option<Option<LiveRoad>> {
+  if named.is_null() {
+    return Some(None);
+  }
+
+  let road: LiveRoad = serde_json::from_value(named.clone()).ok()?;
+  let (provider, model) = (road.provider.trim(), road.model.trim());
+
+  (!provider.is_empty() && !model.is_empty()).then(|| {
+    Some(LiveRoad {
+      provider: provider.to_owned(),
+      model: model.to_owned(),
+    })
+  })
+}
+
 /// What a save changes of the settings row, each field it names.
 #[derive(Default)]
 struct Change {
@@ -670,6 +724,30 @@ async fn checked<C: ConnectionTrait>(
     }
 
     change.set("liveOn", on.clone());
+  }
+
+  if let Some(answer) = body.get("liveAnswer") {
+    if !matches!(answer.as_str(), Some(SEPARATE | WORKING)) && !answer.is_null() {
+      return refused("liveAnswer", CONTROL_WORDS.supervisors.live_answer.as_str());
+    }
+
+    change.set("liveAnswer", answer.clone());
+  }
+
+  if let Some(named) = body.get("liveRoad") {
+    let Some(road) = live_road_named(named) else {
+      return refused("liveRoad", CONTROL_WORDS.supervisors.live_road.as_str());
+    };
+
+    change.set("liveRoad", json!(road));
+  }
+
+  if let Some(exchange) = body.get("liveExchange") {
+    if !exchange.is_boolean() && !exchange.is_null() {
+      return refused("liveExchange", CONTROL_WORDS.supervisors.live_exchange.as_str());
+    }
+
+    change.set("liveExchange", exchange.clone());
   }
 
   for (field, refusal) in [
@@ -931,14 +1009,15 @@ async fn write(
       "INSERT INTO supervisor_settings (agent, reference_on, brain_on, tools_allowed, pieces, own_pieces, persona,
        generation, saved_settings, updated_at, updated_by, loop_recall_on, live_on,
        live_hearing, live_voice, live_silence_ms, live_patience_ms, message_language, voice_language,
-       briefing_language)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+       briefing_language, live_answer, live_road, live_exchange)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
        ON CONFLICT (agent) DO UPDATE SET reference_on = excluded.reference_on, brain_on = excluded.brain_on,
        loop_recall_on = excluded.loop_recall_on, live_on = excluded.live_on,
        live_hearing = excluded.live_hearing, live_voice = excluded.live_voice,
        live_silence_ms = excluded.live_silence_ms, live_patience_ms = excluded.live_patience_ms,
        message_language = excluded.message_language, voice_language = excluded.voice_language,
-       briefing_language = excluded.briefing_language,
+       briefing_language = excluded.briefing_language, live_answer = excluded.live_answer,
+       live_road = excluded.live_road, live_exchange = excluded.live_exchange,
        tools_allowed = excluded.tools_allowed, pieces = excluded.pieces,
        own_pieces = excluded.own_pieces, persona = excluded.persona, generation = excluded.generation,
        saved_settings = excluded.saved_settings, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
@@ -967,6 +1046,13 @@ async fn write(
         next("messageLanguage").as_str().map(str::to_owned).into(),
         next("voiceLanguage").as_str().map(str::to_owned).into(),
         next("briefingLanguage").as_str().map(str::to_owned).into(),
+        next("liveAnswer").as_str().map(str::to_owned).into(),
+        match next("liveRoad") {
+          Value::Null => Option::<String>::None,
+          road => Some(road.to_string()),
+        }
+        .into(),
+        next("liveExchange").as_bool().map(i64::from).into(),
       ],
     )
     .await?;
@@ -1067,10 +1153,20 @@ impl Route for SupervisorSettingsChange {
     }
     let agent = body.get("agent").and_then(Value::as_str).unwrap_or_default().to_owned();
     let by = asked_by(&body);
+    // Taken out of the call first: its body is not shared between threads, so no await may hold the call.
+    let ground = call.ground();
     let written = db.begin().await?;
     let made = async {
       let row = supervisor_row(&written, &agent).await?;
       let saved = checked(&written, &row, &body, &agent).await?;
+
+      if let Some(road) = saved.change.get("liveRoad").filter(|road| !road.is_null()) {
+        let owner = crate::supervisors::Supervisor::of(&row)?.owner_account;
+
+        super::supervisor_routes::live_road_judged(ground, road, owner)
+          .await
+          .map_err(Fault::Failed)?;
+      }
 
       write(&written, &row, &agent, saved, &by).await
     }

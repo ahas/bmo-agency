@@ -4088,6 +4088,8 @@ export interface components {
             holder: string | null;
             prefixChangeReason: string | null;
             options: unknown;
+            /** @description On the answer to a live talk's start, whether it went on in the session it kept rather than opening one. */
+            resumed?: boolean | null;
             /**
              * Format: double
              * @description The share of its model's window the session may fill before it is folded once the send that crossed it is
@@ -4140,7 +4142,7 @@ export interface components {
          * @description One of the values the API accepts.
          * @enum {string}
          */
-        SessionScope: "room" | "agent" | "role" | "conversation";
+        SessionScope: "room" | "own-room" | "live-talk" | "agent" | "role" | "conversation";
         /**
          * @description The body that starts a session: the agent, the scope, the room and the options, with the older
          *     top-level names read where the options name none.
@@ -8164,6 +8166,15 @@ export interface components {
              * @default false
              */
             liveOn: boolean;
+            /** @description which session answers its live talk, `separate` or `working`, the default filled in */
+            liveAnswer: string;
+            /**
+             * @description the provider and model its separate live talk session takes, none to follow the supervisor's
+             * @default null
+             */
+            liveRoad: components["schemas"]["LiveRoad"] | null;
+            /** @description whether its two sessions pass words during a live talk, the default filled in */
+            liveExchange: boolean;
             /**
              * Format: int64
              * @description the speech-service registration its live talk hears with, none for the default
@@ -8279,6 +8290,11 @@ export interface components {
         };
         /** @description Which road a supervisor's researches take. */
         ResearchRoadKind: "agent" | "supervisor" | "chosen";
+        /** @description The provider and model a supervisor's separate live talk session takes. */
+        LiveRoad: {
+            provider: string;
+            model: string;
+        };
         /** @description SupervisorRegistered: a supervisor registered, and what became of its brain. */
         SupervisorRegistered: {
             supervisor: components["schemas"]["Supervisor"];
@@ -8516,6 +8532,7 @@ export interface components {
             modelUse: unknown;
             /**
              * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
+             *     `liveAnswer`, `liveRoad`, `liveExchange`,
              *     `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
              *     `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
              */
@@ -8548,6 +8565,12 @@ export interface components {
             persona?: string | null;
             /** @description Whether its live talk is on. */
             liveOn?: boolean | null;
+            /** @description Which session answers its live talk, `separate` or `working`, or null for `separate`. */
+            liveAnswer?: unknown;
+            /** @description The provider and model its separate live talk session takes, or null to follow the supervisor's. */
+            liveRoad?: unknown;
+            /** @description Whether its two sessions pass words during a live talk, or null for on. */
+            liveExchange?: unknown;
             /** @description The speech-service registration its live talk hears with, or null for the default. */
             liveHearing?: unknown;
             /** @description The speech-service registration its live talk speaks with, or null for the default. */

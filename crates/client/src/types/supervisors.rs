@@ -57,6 +57,7 @@ pub struct SupervisorSettings {
   pub serving: Option<String>,
   pub model_use: Option<Value>,
   /// `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
+  /// `liveAnswer`, `liveRoad`, `liveExchange`,
   /// `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
   /// `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
   pub settings: Value,
@@ -182,6 +183,14 @@ pub struct SupervisorAccountChange {
   pub secret: Option<String>,
 }
 
+/// The provider and model a supervisor's separate live talk session takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LiveRoad {
+  pub provider: String,
+  pub model: String,
+}
+
 /// The body that changes a supervisor's settings.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -204,6 +213,15 @@ pub struct SupervisorSettingsChange {
   /// Whether its live talk is on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub live_on: Option<bool>,
+  /// Which session answers its live talk, `separate` or `working`, or null for `separate`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_answer: Option<Value>,
+  /// The provider and model its separate live talk session takes, or null to follow the supervisor's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_road: Option<Value>,
+  /// Whether its two sessions pass words during a live talk, or null for on.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_exchange: Option<Value>,
   /// The speech-service registration its live talk hears with, or null for the default.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub live_hearing: Option<Value>,
@@ -317,6 +335,13 @@ pub struct Supervisor {
   /// whether its live talk is on
   #[serde(default)]
   pub live_on: bool,
+  /// which session answers its live talk, `separate` or `working`, the default filled in
+  pub live_answer: String,
+  /// the provider and model its separate live talk session takes, none to follow the supervisor's
+  #[serde(default)]
+  pub live_road: Option<LiveRoad>,
+  /// whether its two sessions pass words during a live talk, the default filled in
+  pub live_exchange: bool,
   /// the speech-service registration its live talk hears with, none for the default
   #[serde(default)]
   pub live_hearing: Option<i64>,

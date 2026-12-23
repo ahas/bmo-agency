@@ -17418,6 +17418,13 @@
             ]
           },
           "options": true,
+          "resumed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "On the answer to a live talk's start, whether it went on in the session it kept rather than opening one."
+          },
           "foldRatio": {
             "type": [
               "number",
@@ -17505,6 +17512,8 @@
         "type": "string",
         "enum": [
           "room",
+          "own-room",
+          "live-talk",
           "agent",
           "role",
           "conversation"
@@ -27866,6 +27875,26 @@
             "description": "whether its live talk is on",
             "default": false
           },
+          "liveAnswer": {
+            "type": "string",
+            "description": "which session answers its live talk, `separate` or `working`, the default filled in"
+          },
+          "liveRoad": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveRoad"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the provider and model its separate live talk session takes, none to follow the supervisor's",
+            "default": null
+          },
+          "liveExchange": {
+            "type": "boolean",
+            "description": "whether its two sessions pass words during a live talk, the default filled in"
+          },
           "liveHearing": {
             "type": [
               "integer",
@@ -27968,6 +27997,9 @@
           "gates",
           "voice",
           "liveOn",
+          "liveAnswer",
+          "liveRoad",
+          "liveExchange",
           "liveHearing",
           "liveVoice",
           "liveSilenceMs",
@@ -28137,6 +28169,23 @@
           }
         ],
         "description": "Which road a supervisor's researches take."
+      },
+      "LiveRoad": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ],
+        "description": "The provider and model a supervisor's separate live talk session takes."
       },
       "SupervisorRegistered": {
         "type": "object",
@@ -28750,7 +28799,7 @@
           },
           "modelUse": true,
           "settings": {
-            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
+            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveAnswer`, `liveRoad`, `liveExchange`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
           },
           "generationSettings": {
             "type": "array",
@@ -28861,6 +28910,15 @@
               "null"
             ],
             "description": "Whether its live talk is on."
+          },
+          "liveAnswer": {
+            "description": "Which session answers its live talk, `separate` or `working`, or null for `separate`."
+          },
+          "liveRoad": {
+            "description": "The provider and model its separate live talk session takes, or null to follow the supervisor's."
+          },
+          "liveExchange": {
+            "description": "Whether its two sessions pass words during a live talk, or null for on."
           },
           "liveHearing": {
             "description": "The speech-service registration its live talk hears with, or null for the default."

@@ -1,9 +1,12 @@
 use agency_server::control::supervisor_settings::*;
+use bmo_agency_client::LiveRoad;
 use policy::supervisors::GENERATION;
 use serde_json::json;
 
+use crate::support::grounds;
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
+use crate::support::standing;
 
 #[tokio::test]
 async fn the_live_talk_starts_off_and_a_save_switches_it_alone() {
@@ -23,6 +26,126 @@ async fn the_live_talk_starts_off_and_a_save_switches_it_alone() {
       .await
       .unwrap_err(),
     "The live talk switch is on or off."
+  );
+}
+
+#[tokio::test]
+async fn who_answers_a_live_talk_reads_as_a_separate_session_until_saved_and_starts_no_session() {
+  let scratch = Scratch::new().await;
+
+  supervisor(scratch.db(), "supervisor-a", &[]).await;
+
+  let held = async || {
+    let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
+
+    (held.answers_live().to_owned(), held.live_road.clone(), held.live_exchange())
+  };
+  let save = async |mut change: serde_json::Value| {
+    change["agent"] = json!("supervisor-a");
+    saved(scratch.db(), &change, "tester").await
+  };
+
+  assert_eq!(held().await, ("separate".to_owned(), None, true));
+
+  let change = json!({
+    "liveAnswer": "working",
+    "liveRoad": { "provider": "provider-a", "model": "model-a" },
+    "liveExchange": false
+  });
+
+  assert!(!save(change).await.unwrap(), "no session starts afresh over the live talk");
+
+  let road = LiveRoad {
+    provider: "provider-a".to_owned(),
+    model: "model-a".to_owned(),
+  };
+
+  assert_eq!(held().await, ("working".to_owned(), Some(road), false));
+
+  save(json!({ "liveAnswer": null, "liveRoad": null, "liveExchange": null }))
+    .await
+    .unwrap();
+  assert_eq!(held().await, ("separate".to_owned(), None, true));
+
+  for (change, refusal) in [
+    (
+      json!({ "liveAnswer": "both" }),
+      "The live talk is answered by null, \"separate\" or \"working\".",
+    ),
+    (
+      json!({ "liveRoad": { "provider": "provider-a" } }),
+      "The live talk's road is null or a provider and a model.",
+    ),
+    (
+      json!({ "liveRoad": { "provider": "provider-a", "model": "model-a", "effort": "high" } }),
+      "The live talk's road is null or a provider and a model.",
+    ),
+    (
+      json!({ "liveExchange": 1 }),
+      "The exchange between the live talk's two sessions is null, on or off.",
+    ),
+  ] {
+    assert_eq!(save(change).await.unwrap_err(), refusal);
+  }
+
+  assert_eq!(held().await, ("separate".to_owned(), None, true));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_road_no_supervisor_could_run_on_is_refused_and_one_it_could_is_listed() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+  grounds::deepseek_road(home.path());
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), "secret");
+
+  supervisor(
+    scratch.db(),
+    "supervisor-a",
+    &[("provider", "deepseek".into()), ("model", "deepseek-flash".into())],
+  )
+  .await;
+
+  let asked = async |method: reqwest::Method, path: &str, body: serde_json::Value| {
+    let answer = reqwest::Client::new()
+      .request(method, format!("http://127.0.0.1:{}{path}", server.port))
+      .bearer_auth("secret")
+      .json(&body)
+      .send()
+      .await
+      .unwrap();
+
+    (answer.status().as_u16(), answer.json::<serde_json::Value>().await.unwrap())
+  };
+  let settings = "/supervisors/supervisor-a/settings";
+  let unknown = json!({ "liveRoad": { "provider": "nobody", "model": "model-a" } });
+  let (status, refused) = asked(reqwest::Method::PATCH, settings, unknown).await;
+
+  assert_eq!((status >= 400, refused["field"].as_str()), (true, Some("liveRoad")), "{refused}");
+
+  let chosen = json!({ "liveRoad": { "provider": "deepseek", "model": "deepseek-flash" } });
+  let (status, answered) = asked(reqwest::Method::PATCH, settings, chosen).await;
+
+  assert_eq!(status, 200, "{answered}");
+
+  let (_, listed) = asked(reqwest::Method::GET, "/supervisors", serde_json::Value::Null).await;
+  let held = listed["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|one| one["name"] == "supervisor-a")
+    .unwrap_or_else(|| panic!("{listed}"));
+
+  assert_eq!(
+    (
+      held["liveAnswer"].as_str(),
+      held["liveExchange"].as_bool(),
+      held["liveRoad"]["model"].as_str()
+    ),
+    (Some("separate"), Some(true), Some("deepseek-flash"))
   );
 }
 

@@ -15,7 +15,10 @@ fn the_conversation_range_takes_agency_s_own_tables_and_the_person_range_none() 
   let both = scope(vec![-7]);
   let tables = |ranges: &[Range]| picks(&both, ranges).iter().map(|one| one.table).collect::<Vec<_>>();
 
-  assert_eq!(tables(&[Range::Conversation]), ["agent_log", "runs", "room_sessions"]);
+  assert_eq!(
+    tables(&[Range::Conversation]),
+    ["agent_log", "runs", "room_sessions", "own_room_sessions"]
+  );
   assert!(tables(&[Range::Person]).is_empty());
 }
 
@@ -34,6 +37,8 @@ fn placeholders_are_numbered_as_written_and_no_room_is_a_list_nothing_is_in() {
     r#"(agent = $1 AND "agent_kind" IS DISTINCT FROM 'checkout') OR chat_id IN ($2, $3)"#
   );
   assert_eq!(of("room_sessions"), "agent = $1");
+  // Of the lanes' rows a reset takes the live talks' alone.
+  assert_eq!(of("own_room_sessions"), "agent = $1 AND session LIKE '%@live-%'");
 
   let none = super::supervisor_reset_picks(&scope(vec![]));
 

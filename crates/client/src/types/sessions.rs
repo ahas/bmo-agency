@@ -7,6 +7,10 @@ use super::*;
 pub enum SessionScope {
   #[serde(rename = "room")]
   Room,
+  #[serde(rename = "own-room")]
+  OwnRoom,
+  #[serde(rename = "live-talk")]
+  LiveTalk,
   #[serde(rename = "agent")]
   Agent,
   #[serde(rename = "role")]
@@ -59,6 +63,9 @@ pub struct Session {
   pub holder: Option<String>,
   pub prefix_change_reason: Option<String>,
   pub options: Value,
+  /// On the answer to a live talk's start, whether it went on in the session it kept rather than opening one.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub resumed: Option<bool>,
   /// The share of its model's window the session may fill before it is folded once the send that crossed it is
   /// over: the compaction threshold of its supervisor or its role, read afresh with each read.
   #[serde(default, skip_serializing_if = "Option::is_none")]

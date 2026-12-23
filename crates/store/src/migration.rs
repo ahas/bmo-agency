@@ -94,6 +94,8 @@ mod m20280122_000002_catalogue_owners;
 mod m20280123_000001_supervisor_output_language;
 mod m20280124_000001_rest_windows;
 mod m20280125_000001_agent_provider_prompts;
+mod m20280125_000002_supervisor_live_session;
+mod m20280125_000003_live_talk_session;
 mod m20280126_000001_old_rest_hours_gone;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
@@ -308,6 +310,10 @@ pub const SUPERVISOR_OUTPUT_LANGUAGE: &str = m20280123_000001_supervisor_output_
 pub const REST_WINDOWS: &str = m20280124_000001_rest_windows::NAME;
 /// The migration that keeps the provider prompts an agent lays over its role's.
 pub const AGENT_PROVIDER_PROMPTS: &str = m20280125_000001_agent_provider_prompts::NAME;
+/// The migration that keeps who answers a supervisor's live talk.
+pub const SUPERVISOR_LIVE_SESSION: &str = m20280125_000002_supervisor_live_session::NAME;
+/// The migration that keeps what a live talk's session is kept by.
+pub const LIVE_TALK_SESSION: &str = m20280125_000003_live_talk_session::NAME;
 /// The migration that drops the rest hours kept a provider at a time.
 pub const OLD_REST_HOURS_GONE: &str = m20280126_000001_old_rest_hours_gone::NAME;
 /// The migration that keeps a supervisor's step recall switch.
@@ -625,6 +631,8 @@ impl MigratorTrait for Migrator {
       Box::new(m20280123_000001_supervisor_output_language::Migration),
       Box::new(m20280124_000001_rest_windows::Migration),
       Box::new(m20280125_000001_agent_provider_prompts::Migration),
+      Box::new(m20280125_000002_supervisor_live_session::Migration),
+      Box::new(m20280125_000003_live_talk_session::Migration),
       Box::new(m20280126_000001_old_rest_hours_gone::Migration),
     ]
   }

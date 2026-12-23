@@ -3,6 +3,7 @@
 mod account_isolation;
 mod account_mark;
 mod deployed;
+mod live_talk;
 mod one_road_send;
 mod outbox;
 mod pin_model;

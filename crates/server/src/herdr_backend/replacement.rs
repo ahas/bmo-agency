@@ -407,6 +407,7 @@ impl HerdrSessions {
   /// over while it carries no send. Run at the server's start, when documents are reloaded, and on the
   /// keepalive clock, so a moved document is settled before anyone asks.
   pub async fn settle_pass(&self) {
+    crate::on_heap(|| self.clear_cooled_live()).await;
     self.release_idle_own().await;
     self.settle_rooms().await;
 

@@ -14,16 +14,16 @@ use store::migration::{
   DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_HELD_KIND, JOB_LINE_STAGE,
   JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS, JOB_REVIEW_NODES, JOB_REVIEW_PART_REPOSITORIES,
   JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN, JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD,
-  MCP_SERVER_PLUGIN, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OLD_REST_HOURS_GONE, OWN_ROOMS, OWN_TABLES,
-  OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES, PIPELINES, PLATFORM_SUPERVISORS, POST_BASELINE,
-  PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REGISTERED_MODEL_RERANKER, REPOSITORY_HOST,
-  REST_WINDOWS, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE,
-  RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SESSION_ANSWERED_AT, SUBAGENT_MODEL, SUBJECT_SETTINGS,
-  SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_ANSWER, SUPERVISOR_LIVE_ON, SUPERVISOR_LIVE_SPEECH,
-  SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL, SUPERVISOR_MEMORY_SHARES, SUPERVISOR_NAME_TAG,
-  SUPERVISOR_OUTPUT_LANGUAGE, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT,
-  SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD,
-  TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
+  LIVE_TALK_SESSION, MCP_SERVER_PLUGIN, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OLD_REST_HOURS_GONE,
+  OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES, PIPELINES,
+  PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
+  REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REST_WINDOWS, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
+  ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SESSION_ANSWERED_AT,
+  SUBAGENT_MODEL, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_ANSWER, SUPERVISOR_LIVE_ON,
+  SUPERVISOR_LIVE_SESSION, SUPERVISOR_LIVE_SPEECH, SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL,
+  SUPERVISOR_MEMORY_SHARES, SUPERVISOR_NAME_TAG, SUPERVISOR_OUTPUT_LANGUAGE, SUPERVISOR_RESEARCH_ROAD,
+  SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
+  TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
 };
 
 use crate::support::scratch::Scratch;
@@ -147,6 +147,9 @@ const AGENT_PROVIDER_PROMPTS_SQL: &str =
   include_str!("../../crates/store/src/migration/agent_provider_prompts.sql");
 const SESSION_ANSWERED_AT_SQL: &str =
   include_str!("../../crates/store/src/migration/session_answered_at.sql");
+const SUPERVISOR_LIVE_SESSION_SQL: &str =
+  include_str!("../../crates/store/src/migration/supervisor_live_session.sql");
+const LIVE_TALK_SESSION_SQL: &str = include_str!("../../crates/store/src/migration/live_talk_session.sql");
 const REGISTERED_MODEL_RERANKER_SQL: &str =
   include_str!("../../crates/store/src/migration/registered_model_reranker.sql");
 
@@ -246,7 +249,7 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
   );
   let settings = columns("supervisor_settings").await;
   assert_eq!(
-    settings[settings.len() - 12..],
+    settings[settings.len() - 15..],
     [
       "saved_settings",
       "brain_on",
@@ -259,7 +262,10 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
       "live_patience_ms",
       "message_language",
       "voice_language",
-      "briefing_language"
+      "briefing_language",
+      "live_answer",
+      "live_road",
+      "live_exchange"
     ]
   );
   let room_sessions = columns("room_sessions").await;
@@ -460,6 +466,8 @@ fn every_run() -> Vec<String> {
       SUPERVISOR_OUTPUT_LANGUAGE.to_owned(),
       REST_WINDOWS.to_owned(),
       AGENT_PROVIDER_PROMPTS.to_owned(),
+      SUPERVISOR_LIVE_SESSION.to_owned(),
+      LIVE_TALK_SESSION.to_owned(),
       OLD_REST_HOURS_GONE.to_owned(),
     ])
     .collect()
@@ -709,6 +717,8 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(SUPERVISOR_OUTPUT_LANGUAGE_SQL).await.unwrap();
   laid.db().execute_unprepared(REST_WINDOWS_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_PROVIDER_PROMPTS_SQL).await.unwrap();
+  laid.db().execute_unprepared(SUPERVISOR_LIVE_SESSION_SQL).await.unwrap();
+  laid.db().execute_unprepared(LIVE_TALK_SESSION_SQL).await.unwrap();
   laid.db().execute_unprepared(OLD_REST_HOURS_GONE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);

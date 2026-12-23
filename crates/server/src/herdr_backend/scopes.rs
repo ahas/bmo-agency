@@ -24,6 +24,7 @@ pub fn id_of(agent: &str, scope: &Scope) -> Option<SessionId> {
     Scope::Agent => agent.to_owned(),
     Scope::Room(room) => format!("{agent}@{room}"),
     Scope::OwnRoom(room) => crate::supervisor_run::own_rooms::session_id(agent, room),
+    Scope::LiveTalk(room) => crate::supervisor_run::own_rooms::live_session_id(agent, room),
     Scope::Worker => format!("{agent}@{WORKER}"),
     Scope::Apart(_) | Scope::Conversation(_) => return None,
   };
@@ -41,6 +42,7 @@ pub(super) fn listed(agent: String, scope: Scope) -> Option<Session> {
 pub fn program_place(agent: &str, scope: &Scope) -> String {
   match scope {
     Scope::OwnRoom(room) => crate::supervisor_run::own_rooms::place_key(agent, room),
+    Scope::LiveTalk(room) => crate::supervisor_run::own_rooms::live_place_key(agent, room),
     _ => agent.to_owned(),
   }
 }
@@ -51,10 +53,17 @@ pub fn scope_of(id: &SessionId) -> (String, Scope) {
   match id.0.rsplit_once('@') {
     None => (id.0.clone(), Scope::Agent),
     Some((agent, WORKER)) => (agent.to_owned(), Scope::Worker),
-    Some((agent, marker)) => match crate::supervisor_run::own_rooms::room_marked(marker) {
-      Some(room) => (agent.to_owned(), Scope::OwnRoom(room.to_owned())),
-      None => (agent.to_owned(), Scope::Room(marker.to_owned())),
-    },
+    Some((agent, marker)) => {
+      use crate::supervisor_run::own_rooms::{live_room_marked, room_marked};
+
+      let scope = match (room_marked(marker), live_room_marked(marker)) {
+        (Some(room), _) => Scope::OwnRoom(room.to_owned()),
+        (None, Some(room)) => Scope::LiveTalk(room.to_owned()),
+        (None, None) => Scope::Room(marker.to_owned()),
+      };
+
+      (agent.to_owned(), scope)
+    }
   }
 }
 

@@ -40,6 +40,9 @@ pub enum Scope {
   /// by the room's id; it keeps the shape of the agent's own scope (docs/supervisors.md, 「A room with a program
   /// of its own」).
   OwnRoom(String),
+  /// The session that answers a room's live talk apart from the agent's own, named by the room's id
+  /// (docs/supervisors.md, 「The live talk」).
+  LiveTalk(String),
   /// A worker's session, kept for the work it is given.
   Worker,
   /// A session apart: a co-work branch's or a runner line's, ended by its caller; a branch's send opens a
