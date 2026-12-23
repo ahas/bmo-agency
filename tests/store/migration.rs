@@ -22,7 +22,7 @@ use store::migration::{
   SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL, SUPERVISOR_MEMORY_SHARES, SUPERVISOR_NAME_TAG,
   SUPERVISOR_OUTPUT_LANGUAGE, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT,
   SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD,
-  TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
+  TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS, MCP_SERVER_PLUGIN,
 };
 
 use crate::support::scratch::Scratch;
@@ -135,6 +135,7 @@ const SUPERVISOR_LIVE_SPEECH_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_speech.sql");
 const SUPERVISOR_LIVE_ANSWER_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_answer.sql");
+const MCP_SERVER_PLUGIN_SQL: &str = include_str!("../../crates/store/src/migration/mcp_server_plugin.sql");
 const SUPERVISOR_OUTPUT_LANGUAGE_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_output_language.sql");
 const SESSION_ANSWERED_AT_SQL: &str =
@@ -447,6 +448,7 @@ fn every_run() -> Vec<String> {
       SUPERVISOR_MEMORY_SHARES.to_owned(),
       SUPERVISOR_LIVE_SPEECH.to_owned(),
       SUPERVISOR_LIVE_ANSWER.to_owned(),
+      MCP_SERVER_PLUGIN.to_owned(),
       SUPERVISOR_OUTPUT_LANGUAGE.to_owned(),
     ])
     .collect()
@@ -646,6 +648,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(SUPERVISOR_MEMORY_SHARES_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_LIVE_SPEECH_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_LIVE_ANSWER_SQL).await.unwrap();
+  laid.db().execute_unprepared(MCP_SERVER_PLUGIN_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_OUTPUT_LANGUAGE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);

@@ -81,6 +81,15 @@ impl Resolved {
   fn of(mut apps: BTreeSet<String>, mcp: Result<crate::attachments::WithheldMcp, String>) -> Self {
     match mcp {
       Ok(mcp) => {
+        // A plugin withheld takes its MCP servers with it, whatever is attached.
+        let theirs: Vec<String> = mcp
+          .of_plugins
+          .into_iter()
+          .filter(|(plugin, _)| apps.contains(plugin))
+          .map(|(_, key)| key)
+          .collect();
+
+        apps.extend(theirs);
         apps.extend(mcp.keys);
         Self {
           apps: Some(apps),

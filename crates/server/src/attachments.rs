@@ -38,6 +38,9 @@ pub const SUPERVISOR_LINE: &str = "chat";
 /// The head of the key the person's own MCP server stands under at home.
 pub const OWN_KEY_HEAD: &str = "own-";
 
+/// The head of the key an MCP server held in a shared plugin stands under at home.
+pub const PART_KEY_HEAD: &str = "part-";
+
 /// The head of a shared app's key.
 const SHARED_KEY_HEAD: &str = "shared-";
 
@@ -71,10 +74,20 @@ impl Holder {
 /// `own-<account>-<name>`, `_` written `-`, the name written as the first twelve hex digits of its SHA-256 where the
 /// whole is longer than an app key holds.
 pub fn own_key(account: &str, name: &str) -> String {
+  keyed(OWN_KEY_HEAD, account, name)
+}
+
+/// The key a copy of an MCP server held in a shared plugin stands under, so its switching off leaves the plugin's
+/// apps standing: `part-<account>-<name>`, held to the length of an own key.
+pub fn part_key(account: &str, name: &str) -> String {
+  keyed(PART_KEY_HEAD, account, name)
+}
+
+fn keyed(head: &str, account: &str, name: &str) -> String {
   use sha2::{Digest, Sha256};
 
   let lower = |text: &str| text.to_ascii_lowercase().replace('_', "-");
-  let whole = format!("{OWN_KEY_HEAD}{}-{}", lower(account), lower(name));
+  let whole = format!("{head}{}-{}", lower(account), lower(name));
 
   if whole.len() <= APP_KEY_MOST {
     return whole;
@@ -86,7 +99,7 @@ pub fn own_key(account: &str, name: &str) -> String {
     .map(|byte| format!("{byte:02x}"))
     .collect();
 
-  format!("{OWN_KEY_HEAD}{}-{digest}", lower(account))
+  format!("{head}{}-{digest}", lower(account))
 }
 
 /// The holders an item of the account's is attached to, by name.
@@ -302,16 +315,22 @@ pub struct McpItem {
   pub titles: BTreeMap<String, String>,
 }
 
-// The kind of each shared key read so far: a shared item never changes its kind.
-static KINDS: LazyLock<std::sync::Mutex<BTreeMap<String, String>>> = LazyLock::new(Default::default);
+// The kind read for each tool under a shared key, by the key, the tool's name and the version put at home.
+static KINDS: LazyLock<std::sync::Mutex<BTreeMap<(String, String, String), String>>> =
+  LazyLock::new(Default::default);
+
+// The company a shared app's key names.
+fn company_of(key: &str) -> Option<&str> {
+  key.strip_prefix(SHARED_KEY_HEAD).and_then(|rest| rest.split('-').next())
+}
 
 /// The account's MCP servers (docs/person-nodes.md, 「MCP servers」): of its personal tools as the tool host lists
-/// them, each standing under an own key, and each whose shared key is a catalogue record's of the kind `mcp`, its
-/// company read off the key. `texts` reads each shared one's text from the catalogue as well.
+/// them, each standing under an own key or a plugin's MCP server's, and each whose shared key is a catalogue record's
+/// holding an MCP server of its name, its company read off the key. `texts` reads each shared one's text from the catalogue as well.
 pub async fn mcp_items(ground: &Ground, account: &str, texts: bool) -> Result<Vec<McpItem>, String> {
   let tools = listed(ground, account).await?;
 
-  Ok(mcp_items_of(ground, &tools, texts).await)
+  Ok(mcp_items_of(ground, account, &tools, texts).await)
 }
 
 // The account's personal tools as the tool host lists them, or why they were not read.
@@ -322,62 +341,74 @@ async fn listed(ground: &Ground, account: &str) -> Result<Vec<Value>, String> {
 }
 
 // The MCP servers among the personal tools listed.
-async fn mcp_items_of(ground: &Ground, tools: &[Value], texts: bool) -> Vec<McpItem> {
+async fn mcp_items_of(ground: &Ground, account: &str, tools: &[Value], texts: bool) -> Vec<McpItem> {
   let mut items = Vec::new();
+  let plugins = if texts {
+    server_plugins(&ground.db, account).await.unwrap_or_default()
+  } else {
+    BTreeMap::new()
+  };
 
   for tool in tools {
     let (Some(name), Some(key)) = (tool["name"].as_str(), tool["app"].as_str()) else {
       continue;
     };
+    let item = |own: bool, title: Option<String>, titles: BTreeMap<String, String>| McpItem {
+      name: name.to_owned(),
+      key: key.to_owned(),
+      own,
+      title,
+      titles,
+    };
 
     if key.starts_with(OWN_KEY_HEAD) {
-      items.push(McpItem {
-        name: name.to_owned(),
-        key: key.to_owned(),
-        own: true,
-        title: first_title(tool),
-        titles: BTreeMap::new(),
+      items.push(item(true, first_title(tool), BTreeMap::new()));
+      continue;
+    }
+
+    // A plugin's MCP server's own key is an MCP server's by that alone; its plugin names its text.
+    if key.starts_with(PART_KEY_HEAD) {
+      let plugin = plugins.get(key);
+      let record = match plugin.and_then(|plugin| Some((company_of(plugin)?, plugin))) {
+        Some((company, plugin)) => {
+          crate::catalogue::item_of_key(ground, company, plugin, account, name).await
+        }
+        None => None,
+      };
+
+      items.push(match record {
+        Some(record) => item(false, Some(record.title), record.titles),
+        None => item(false, first_title(tool), BTreeMap::new()),
       });
       continue;
     }
 
-    let Some(company) = key.strip_prefix(SHARED_KEY_HEAD).and_then(|rest| rest.split('-').next()) else {
+    let Some(company) = company_of(key) else {
       continue;
     };
-    let known = KINDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(key).cloned();
+    let read = (key.to_owned(), name.to_owned(), tool["version"].as_str().unwrap_or_default().to_owned());
+    let known = KINDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&read).cloned();
 
     if known.as_deref().is_some_and(|kind| kind != MCP) {
       continue;
     }
 
     if known.is_some() && !texts {
-      items.push(McpItem {
-        name: name.to_owned(),
-        key: key.to_owned(),
-        own: false,
-        title: None,
-        titles: BTreeMap::new(),
-      });
+      items.push(item(false, None, BTreeMap::new()));
       continue;
     }
 
-    let Some(record) = crate::catalogue::record_of_key(ground, company, key).await else {
+    let Some(record) = crate::catalogue::item_of_key(ground, company, key, account, name).await else {
       continue;
     };
 
     KINDS
       .lock()
       .unwrap_or_else(std::sync::PoisonError::into_inner)
-      .insert(key.to_owned(), record.kind.clone());
+      .insert(read, record.kind.clone());
 
     if record.kind == MCP {
-      items.push(McpItem {
-        name: name.to_owned(),
-        key: key.to_owned(),
-        own: false,
-        title: Some(record.title),
-        titles: record.titles,
-      });
+      items.push(item(false, Some(record.title), record.titles));
     }
   }
 
@@ -405,6 +436,41 @@ pub async fn recorded_servers<C: ConnectionTrait>(
   .collect()
 }
 
+/// The plugin each of the account's plugin MCP servers came in, by the server's key.
+pub async fn server_plugins<C: ConnectionTrait>(
+  db: &C,
+  account: &str,
+) -> Result<BTreeMap<String, String>, store::Fault> {
+  all(
+    db,
+    r#"SELECT "key", "plugin" FROM "mcp_servers" WHERE "account" = $1 AND "plugin" IS NOT NULL"#,
+    vec![account.into()],
+  )
+  .await?
+  .iter()
+  .map(|row| Ok((row.try_get("", "key")?, row.try_get("", "plugin")?)))
+  .collect()
+}
+
+/// A plugin's MCP server recorded with the plugin it came in.
+pub async fn record_part<C: ConnectionTrait>(
+  db: &C,
+  account: &str,
+  name: &str,
+  key: &str,
+  plugin: &str,
+) -> Result<(), store::Fault> {
+  run(
+    db,
+    r#"INSERT INTO "mcp_servers" ("account", "name", "key", "recorded_at", "plugin") VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT ("account", "name") DO UPDATE SET "key" = EXCLUDED."key", "recorded_at" = EXCLUDED."recorded_at",
+                                                     "plugin" = EXCLUDED."plugin""#,
+    vec![account.into(), name.into(), key.into(), crate::now_ms().into(), plugin.into()],
+  )
+  .await?;
+  Ok(())
+}
+
 /// The account's MCP server of the name recorded under its key, as it is put at home.
 pub async fn record_server<C: ConnectionTrait>(
   db: &C,
@@ -415,7 +481,8 @@ pub async fn record_server<C: ConnectionTrait>(
   run(
     db,
     r#"INSERT INTO "mcp_servers" ("account", "name", "key", "recorded_at") VALUES ($1, $2, $3, $4)
-       ON CONFLICT ("account", "name") DO UPDATE SET "key" = EXCLUDED."key", "recorded_at" = EXCLUDED."recorded_at""#,
+       ON CONFLICT ("account", "name") DO UPDATE SET "key" = EXCLUDED."key", "recorded_at" = EXCLUDED."recorded_at",
+         "plugin" = CASE WHEN "mcp_servers"."key" = EXCLUDED."key" THEN "mcp_servers"."plugin" END"#,
     vec![account.into(), name.into(), key.into(), crate::now_ms().into()],
   )
   .await?;
@@ -473,6 +540,8 @@ async fn reconcile(
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WithheldMcp {
   pub keys: BTreeSet<String>,
+  /// Each plugin's MCP server's key with its plugin's, withheld as well where the plugin's is.
+  pub of_plugins: BTreeSet<(String, String)>,
   pub why: Option<String>,
 }
 
@@ -496,7 +565,7 @@ pub async fn withheld_mcp(
 
   match listed(ground, account).await {
     Ok(tools) => {
-      listed_items = mcp_items_of(ground, &tools, false).await;
+      listed_items = mcp_items_of(ground, account, &tools, false).await;
 
       if let Err(fault) = reconcile(ground, account, &mut recorded, &tools, &listed_items).await {
         eprintln!(
@@ -523,6 +592,7 @@ pub async fn withheld_mcp(
   if servers.is_empty() {
     return Ok(WithheldMcp {
       keys: held_off,
+      of_plugins: BTreeSet::new(),
       why,
     });
   }
@@ -543,10 +613,22 @@ pub async fn withheld_mcp(
     None => BTreeSet::new(),
   };
 
+  let plugins = server_plugins(&ground.db, account)
+    .await
+    .map_err(|why| format!("agency's record of the account's MCP servers was not read: {}", why.detail))?;
+  let of_plugins = servers
+    .iter()
+    .filter_map(|(_, key)| Some((plugins.get(key)?.clone(), key.clone())))
+    .collect();
+
   Ok(WithheldMcp {
+    of_plugins,
     keys: servers
       .into_iter()
-      .filter(|(name, _)| !attached.contains(name))
+      // A plugin's server whose plugin is not known cannot be switched with it, so it is withheld.
+      .filter(|(name, key)| {
+        !attached.contains(name) || (key.starts_with(PART_KEY_HEAD) && !plugins.contains_key(key))
+      })
       .map(|(_, key)| key)
       .chain(held_off)
       .collect(),

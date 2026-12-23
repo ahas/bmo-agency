@@ -490,7 +490,7 @@ pub async fn install(
   language: Option<&str>,
 ) -> Result<CatalogueApp, Fault> {
   let source = parse(asked).map_err(Fault::BadRequest)?;
-  let (files, commit, read) = read_of(ground, &source).await?;
+  let (files, commit, _) = read_of(ground, &source).await?;
   let language = language
     .map(str::trim)
     .filter(|one| !one.is_empty())
@@ -503,7 +503,6 @@ pub async fn install(
     )));
   }
   let (id, key) = shared(ground, reader, &files, &source.version(&commit), language).await?;
-  let kind = read["kind"].as_str().unwrap_or("app").to_owned();
 
   stand(&ground.db, reader.company(), &id, &source, &commit, &reader.account()).await?;
   catalogue::offer_to_company(ground, &key, reader.company(), reader.person()).await?;
@@ -511,14 +510,7 @@ pub async fn install(
   let installed = catalogue::install(ground, reader, &id).await;
 
   if installed.is_ok() {
-    catalogue::spawn_review(
-      ground,
-      reader.company(),
-      Some(reader.person()),
-      &id,
-      &source.version(&commit),
-      &kind,
-    );
+    catalogue::spawn_review(ground, reader.company(), Some(reader.person()), &id, &source.version(&commit));
     catalogue::spawn_keep(ground, vec![reader.account()]);
   }
 

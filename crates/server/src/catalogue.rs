@@ -18,6 +18,7 @@ use policy::organisation::ORGANISATION;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use futures_util::stream::{self, StreamExt};
 use sea_orm::ConnectionTrait;
 use store::{all, run};
 
@@ -26,6 +27,10 @@ use crate::chain::{self, Subject};
 use crate::control::Refused;
 use crate::personal_apps::{self, Fault as AppFault};
 use crate::places::Ground;
+
+mod parts;
+
+pub use parts::{Part, review_inputs};
 
 /// Where a share stages the bundle it hands the catalogue, under the data root.
 pub(crate) const STAGING: &str = "agency/catalogue";
@@ -44,10 +49,6 @@ pub const MEMORY_PACK: &str = "memory-pack";
 /// The kinds whose whole is a text an agent is given: nothing of theirs is placed on a PC or written into a folder,
 /// and what stands of them stands in a brain or in a prompt while the copy stands.
 pub const CONTENT: [&str; 3] = [PERSONA, SYSTEM_PROMPT, MEMORY_PACK];
-
-/// The file a content item's piece is read off, by kind.
-const PERSONA_FILE: &str = "persona.md";
-const PROMPT_FILE: &str = "prompt.md";
 
 /// The locales an item's text is written in, each with the language's name a translation is asked in.
 pub const LOCALES: [(&str, &str); 4] =
@@ -191,6 +192,8 @@ struct KeptVersion {
   source_hash: String,
   permissions: Asks,
   #[serde(default)]
+  parts: Vec<Part>,
+  #[serde(default)]
   memories: Vec<Value>,
   #[serde(default)]
   extension: Option<bmo_agency_client::CatalogueExtension>,
@@ -258,7 +261,7 @@ fn app_kind() -> String {
   APP.to_owned()
 }
 
-/// What the catalogue's record of a key says of its item: its kind and its text.
+/// What the catalogue's record of a key says of the item of a name it holds: its kind and its text.
 #[derive(Clone, Debug)]
 pub struct Facts {
   pub kind: String,
@@ -266,15 +269,47 @@ pub struct Facts {
   pub titles: BTreeMap<String, String>,
 }
 
-/// The record of the company's catalogue standing for the key, where one does.
-pub async fn record_of_key(ground: &Ground, company: &str, key: &str) -> Option<Facts> {
+/// The item of that name in the record of the company's catalogue standing for the key, where one does: as the
+/// account's installed version says it, else the newest version holding it.
+pub async fn item_of_key(
+  ground: &Ground,
+  company: &str,
+  key: &str,
+  account: &str,
+  name: &str,
+) -> Option<Facts> {
   let company: i64 = company.parse().ok()?;
   let (apps, _) = listed(ground, company, None).await.ok()?;
+  let app = apps.into_iter().find(|app| app.key == key)?;
+  let installed = app.installs.get(account).and_then(|copy| app.version(&copy.version));
+  let held = installed.into_iter().chain(app.versions.iter().rev()).find_map(|version| {
+    let parts = app.parts(version);
+    let alone = parts.len() == 1;
 
-  apps.into_iter().find(|app| app.key == key).map(|app| Facts {
-    kind: app.kind,
-    title: app.title,
-    titles: app.titles,
+    parts
+      .into_iter()
+      .find(|part| part.name == name && part.on_pc())
+      .map(|part| (part, alone))
+  });
+  let (kind, own) = match held {
+    // An item alone is the plugin, whose text its publisher sets.
+    Some((part, alone)) => (part.kind, (!alone).then_some(part.titles)),
+    None => (app.kind, None),
+  };
+  let (title, titles) = match own {
+    Some(titles) => {
+      let language = app.language.as_deref().unwrap_or(DEFAULT_LANGUAGE);
+      let title = titles.get(language).or_else(|| titles.values().next()).cloned();
+
+      (title.unwrap_or_else(|| name.to_owned()), titles)
+    }
+    None => (app.title, app.titles),
+  };
+
+  Some(Facts {
+    kind,
+    title,
+    titles,
   })
 }
 
@@ -662,7 +697,7 @@ async fn view(
   let copy = app.installs.get(&account);
   let from = copy.and_then(|copy| app.version(&copy.version));
   let update_waiting = copy.is_some_and(|copy| copy.version != latest.version);
-  let grown = from.is_some_and(|from| latest.permissions.grows_over(&from.permissions));
+  let grown = from.is_some_and(|from| app.grows(from, latest));
   let maker_unit = app.unit().unwrap_or_default();
   let heads_maker = !administrator && asked.heads(ground, person, maker_unit).await;
   let open = app.withdrawn.is_none() && latest.approved();
@@ -675,9 +710,7 @@ async fn view(
     may.install = copy.is_none() && app.maker != account && open && install && offered;
     may.update = update_waiting && latest.approved();
     may.uninstall = copy.is_some();
-    // A content item — a persona, a system prompt, a memory pack — has no copy of one's own to adopt: nothing of it
-    // stands on a PC or as a home skill, so there is nothing to take as one's own once the shared copy is let go.
-    may.clone = copy.is_some() && !CONTENT.contains(&app.kind.as_str());
+    may.clone = from.is_some_and(|from| adoptable(&app.parts(from)));
   }
 
   if !administrator {
@@ -1362,13 +1395,12 @@ pub async fn share(
 
   let shared = kept_json(ground, &words).await?;
   let id = shared["id"].as_str().unwrap_or_default().to_owned();
-  let kind = shared["kind"].as_str().unwrap_or(APP).to_owned();
   let key = shared["key"].as_str().unwrap_or_default().to_owned();
 
   offer_to_company(ground, &key, maker.company, maker.person).await?;
 
   drop(staged);
-  spawn_review(ground, maker.company, account.parse().ok(), &id, &version, &kind);
+  spawn_review(ground, maker.company, account.parse().ok(), &id, &version);
 
   let holders: Vec<String> = shared["installs"]
     .as_object()
@@ -1424,50 +1456,64 @@ pub(crate) async fn offer_to_company(
   if written.ok() { Ok(()) } else { Err(Fault::Unchecked) }
 }
 
-// The review asked once a version is kept, in the background, its report written onto the version.
+/// The review asked once a version is kept, in the background, its report written onto the version: each item it
+/// holds reviewed on its own, the report failed where any one was.
 pub(crate) fn spawn_review(
   ground: &Arc<Ground>,
   company: i64,
   maker: Option<i64>,
   id: &str,
   version: &str,
-  kind: &str,
 ) {
   let ground = ground.clone();
-  let (id, version, kind) = (id.to_owned(), version.to_owned(), kind.to_owned());
+  let (id, version) = (id.to_owned(), version.to_owned());
 
   tokio::spawn(async move {
-    let company = company.to_string();
-    let (state, report) =
-      match kept_json(&ground, &["source", "--company", &company, &id, "--version", &version]).await {
-        Ok(source) => {
-          let (manifest_asks, lessons) = one(&ground, company.parse().unwrap_or_default(), &id)
-            .await
-            .ok()
-            .and_then(|app| app.version(&version).map(|one| (one.permissions.clone(), one.memories.len())))
-            .unwrap_or_default();
+    let (state, report) = match reviewed(&ground, company, maker, &id, &version).await {
+      Ok(report) => ("written", report),
+      Err(why) => ("failed", why),
+    };
 
-          let reviewed = match crate::translate::reviewer(&ground, maker).await {
-            Ok(supervisor) => {
-              crate::translate::review_app(
-                &ground,
-                &supervisor,
-                &review_input(&kind, &manifest_asks, lessons, &source["files"]),
-              )
-              .await
-            }
-            Err(why) => Err(why),
-          };
-
-          match reviewed {
-            Ok(report) => ("written", report),
-            Err(why) => ("failed", why),
-          }
-        }
-        Err(why) => ("failed", Refused::from(why).error),
-      };
-    write_review(&ground, &company, &id, &version, state, &report).await;
+    write_review(&ground, &company.to_string(), &id, &version, state, &report).await;
   });
+}
+
+// How many of a version's items are reviewed at once.
+const REVIEWS_AT_ONCE: usize = 3;
+
+async fn reviewed(
+  ground: &Ground,
+  company: i64,
+  maker: Option<i64>,
+  id: &str,
+  version: &str,
+) -> Result<String, String> {
+  let said = |fault: Fault| Refused::from(fault).error;
+  let (_, files) = source_files(ground, &company.to_string(), id, version).await.map_err(said)?;
+  let app = one(ground, company, id).await.map_err(said)?;
+  let kept = app.version(version).ok_or_else(|| format!("the app {id} has no version {version}"))?;
+  let inputs = review_inputs(&app.parts(kept), &kept.permissions, kept.memories.len(), &files);
+  let supervisor = &crate::translate::reviewer(ground, maker).await?;
+  let reports: Vec<(String, Result<String, String>)> = stream::iter(inputs)
+    .map(|(heading, input)| async move {
+      (heading, crate::translate::review_app(ground, supervisor, &input).await)
+    })
+    .buffered(REVIEWS_AT_ONCE)
+    .collect()
+    .await;
+
+  if let [(_, only)] = reports.as_slice() {
+    return only.clone();
+  }
+
+  let failed = reports.iter().any(|(_, report)| report.is_err());
+  let joined = reports
+    .into_iter()
+    .map(|(heading, report)| format!("## {heading}\n\n{}", report.unwrap_or_else(|why| why)))
+    .collect::<Vec<_>>()
+    .join("\n\n");
+
+  if failed { Err(joined) } else { Ok(joined) }
 }
 
 /// A review's report written onto its version; one that cannot be written is said and left pending.
@@ -1582,8 +1628,14 @@ async fn source_files(
   Ok((source, files))
 }
 
-// The account's copy of the app's version received on their PC, placed, put at home standing for the shared app,
-// pointed at and recorded — a skill's written into their skills at home instead; `how` is `self` or `unit`.
+// The hold every change of an account's copy of a plugin is made under, its items placed or dropped one at a time.
+fn plugin_hold(account: &str, id: &str) -> Arc<tokio::sync::Mutex<()>> {
+  personal_apps::hold(account, &format!("plugin:{id}"))
+}
+
+// The account's copy moved onto a version, every item it holds placed and what it holds no more dropped; `how` is
+// `self` or `unit`. A name already taken or a PC not connected places nothing; a first install that fails takes back
+// what it placed, and a failed update stays as it stands until it is asked again.
 async fn install_version(
   ground: &Ground,
   account: &str,
@@ -1592,89 +1644,108 @@ async fn install_version(
   how: &str,
   company: i64,
 ) -> Result<(), Fault> {
-  let company = company.to_string();
-  let installed = [
-    "install",
-    "--company",
-    company.as_str(),
-    app.id.as_str(),
-    "--account",
-    account,
-    "--version",
-    version,
-    "--how",
-    how,
-  ];
+  let held = plugin_hold(account, &app.id);
+  let _held = held.lock().await;
+  // Read again under the hold: another change of this copy may have ended since the caller read it.
+  let app = &one(ground, company, &app.id).await?;
+  let kept = app
+    .version(version)
+    .ok_or_else(|| Fault::NotFound(format!("the app {} has no version {version}", app.id)))?;
+  let parts = app.parts(kept);
 
-  // A content item places nothing: its piece stands for the account while its copy does, and its lessons are settled
-  // from the version the catalogue keeps (docs/person-nodes.md, 「Shared apps」).
-  if CONTENT.contains(&app.kind.as_str()) {
-    if app.kind != MEMORY_PACK {
-      let (_, files) = source_files(ground, &company, &app.id, version).await?;
-      let file = if app.kind == PERSONA { PERSONA_FILE } else { PROMPT_FILE };
-      let text = files
-        .get(file)
-        .ok_or_else(|| Fault::App(AppFault::Refused(format!("the item {} carries no {file}", app.id))))?;
+  parts::check_names(ground, account, app, &parts).await?;
 
-      stand_piece(ground, account, &app.key, &app.kind, text, version).await?;
+  let before = parts::standing(ground, account, app).await?;
+  let moved = async {
+    let company = company.to_string();
+
+    // A memory pack places nothing, so a plugin of one alone needs no source.
+    if parts.iter().any(|part| part.kind != MEMORY_PACK) {
+      let (source, files) = source_files(ground, &company, &app.id, version).await?;
+      let hash = source["sourceHash"].as_str().unwrap_or_default();
+      let mut ordered: Vec<&Part> = parts.iter().collect();
+
+      // The PC's items first: theirs are the places likeliest to refuse.
+      ordered.sort_by_key(|part| !part.on_pc());
+
+      for part in ordered {
+        parts::place(ground, account, app, part, version, &files, hash).await?;
+      }
     }
 
-    return kept_json(ground, &installed).await.map(|_| ());
-  }
+    for part in before.iter().filter(|old| !parts.iter().any(|part| part.same(old))) {
+      parts::drop(ground, account, part).await?;
+    }
 
-  if app.kind == SKILL {
-    let held = personal_apps::hold(account, &format!("skill:{}", app.name));
-    let _held = held.lock().await;
-    let (source, files) = source_files(ground, &company, &app.id, version).await?;
+    forget_pieces(ground, account, &app.key, &parts::pieces(app, &parts)).await;
 
-    crate::skills::receive(
-      &ground.roots.data,
+    let installed = [
+      "install",
+      "--company",
+      company.as_str(),
+      app.id.as_str(),
+      "--account",
       account,
-      &app.name,
-      &files,
-      source["sourceHash"].as_str().unwrap_or_default(),
-      (&app.id, version),
-    )?;
+      "--version",
+      version,
+      "--how",
+      how,
+    ];
 
-    return kept_json(ground, &installed).await.map(|_| ());
+    kept_json(ground, &installed).await.map(|_| ())
+  }
+  .await;
+
+  if moved.is_err() && !app.installs.contains_key(account) {
+    take_back(ground, account, app, &before).await;
   }
 
-  let runner = personal_apps::runner(ground, account).await?;
-  let held = personal_apps::hold(account, &app.name);
-  let _held = held.lock().await;
-  let source = kept_json(ground, &["source", "--company", &company, &app.id, "--version", version]).await?;
-  let received = personal_apps::ask(
-    &runner,
-    &json!({
-      "owner": account,
-      "receive": { "tool": app.name, "files": source["files"], "hash": source["sourceHash"], "app": app.id },
-    }),
-  )
-  .await?;
-
-  personal_apps::expect(&received, "received")?;
-
-  // An MCP server's place carries what its version asks for (docs/person-nodes.md, 「MCP servers」).
-  let asks = app.version(version).map(|one| one.permissions.clone()).unwrap_or_default();
-  let carried = (app.kind == MCP).then_some((asks.network.as_slice(), asks.secrets.as_slice()));
-
-  personal_apps::put_received(ground, &runner, account, &app.name, Some(&app.key), carried).await?;
-  kept_json(ground, &installed).await.map(|_| ())
+  moved
 }
 
-// A copy taken off the account's PC and let go in the catalogue.
-async fn drop_copy(ground: &Ground, account: &str, app: &Kept, company: i64) -> Result<(), Fault> {
-  if CONTENT.contains(&app.kind.as_str()) {
-    forget_piece(ground, account, &app.key).await;
-  } else if app.kind == SKILL {
-    crate::skills::drop_copy(ground, account, &app.name).await?;
-  } else {
-    personal_apps::remove(ground, account, &app.name).await?;
+// What a first install placed before it failed, taken away; what cannot be is said, and the first failure stands.
+async fn take_back(ground: &Ground, account: &str, app: &Kept, before: &[Part]) {
+  let said = |fault: Fault| {
+    eprintln!(
+      "catalogue: {account}'s install of {} was not taken back whole: {}",
+      app.id,
+      Refused::from(fault).error
+    )
+  };
+
+  match parts::standing(ground, account, app).await {
+    Ok(standing) => {
+      for part in standing.iter().filter(|part| !before.iter().any(|old| old.same(part))) {
+        if let Err(why) = parts::drop(ground, account, part).await {
+          said(why);
+        }
+      }
+    }
+    Err(why) => said(why),
   }
 
+  forget_pieces(ground, account, &app.key, &[]).await;
+}
+
+// A copy taken off the account whole and let go in the catalogue.
+async fn drop_copy(ground: &Ground, account: &str, app: &Kept, company: i64) -> Result<(), Fault> {
+  let held = plugin_hold(account, &app.id);
+  let _held = held.lock().await;
+
+  for part in parts::standing(ground, account, app).await? {
+    parts::drop(ground, account, &part).await?;
+  }
+
+  forget_pieces(ground, account, &app.key, &[]).await;
   kept_json(ground, &["uninstall", "--company", &company.to_string(), &app.id, "--account", account])
     .await?;
   Ok(())
+}
+
+// Whether a copy of these items holds any to take as one's own: nothing of a content item stands on a PC or as a home
+// skill.
+fn adoptable(parts: &[Part]) -> bool {
+  parts.iter().any(|part| !CONTENT.contains(&part.kind.as_str()))
 }
 
 // The person's own link of the app's `on` written, refused where a lock above holds it.
@@ -1759,6 +1830,12 @@ pub async fn install(ground: &Ground, reader: &Reader, id: &str) -> Result<Catal
   // shares, so the publisher a dependency names is read off the target's own manifest.
   let resolver = members_of(ground, reader).await?;
   let members = needing(&resolver, ground, &mut asked, place.person, &account, &app).await?;
+
+  for one in members.iter().chain([&app]) {
+    if let Some(version) = one.latest() {
+      parts::check_names(ground, &account, one, &one.parts(version)).await?;
+    }
+  }
 
   for member in &members {
     let Some(version) = member.latest() else {
@@ -1977,35 +2054,43 @@ pub async fn uninstall(ground: &Ground, reader: &Reader, id: &str) -> Result<Cat
   entry(ground, reader, id).await
 }
 
-/// The reader's copy adopted as their own personal app: no update reaches it again.
+/// The reader's copy adopted as their own: every item of it that can be, its content pieces let go, and no update
+/// reaches it again.
 pub async fn adopt(ground: &Ground, reader: &Reader, id: &str) -> Result<CatalogueApp, Fault> {
   let (place, app, account) = held_copy(ground, reader, id).await?;
+  let copy = app.installs.get(&account).and_then(|copy| app.version(&copy.version));
 
-  // Nothing of a content item stands on a PC or as a home skill, so there is no copy to take as one's own.
-  if CONTENT.contains(&app.kind.as_str()) {
-    return Err(Fault::Forbidden(format!("a {} has no copy to adopt as one's own", app.kind)));
+  if !copy.is_some_and(|copy| adoptable(&app.parts(copy))) {
+    return Err(Fault::Forbidden(format!("{id} holds nothing to adopt as one's own")));
   }
 
   own_is_open(ground, &app, place.person).await?;
   personal_apps::may_make(ground, &account).await?;
 
-  if app.kind == SKILL {
-    crate::skills::adopt(&ground.roots.data, &account, &app.name)?;
-  } else {
-    let runner = personal_apps::runner(ground, &account).await?;
-    let adopted =
-      personal_apps::ask(&runner, &json!({ "owner": account, "adopt": { "tool": app.name } })).await?;
+  let held = plugin_hold(&account, &app.id);
+  let _held = held.lock().await;
 
-    personal_apps::expect(&adopted, "adopted")?;
-    personal_apps::put(ground, &account, &app.name).await?;
+  for part in parts::standing(ground, &account, &app).await? {
+    if part.kind == SKILL {
+      crate::skills::adopt(&ground.roots.data, &account, &part.name)?;
+    } else {
+      let runner = personal_apps::runner(ground, &account).await?;
+      let adopted =
+        personal_apps::ask(&runner, &json!({ "owner": account, "adopt": { "tool": part.name } })).await?;
+
+      personal_apps::expect(&adopted, "adopted")?;
+      personal_apps::put(ground, &account, &part.name).await?;
+    }
   }
 
+  forget_pieces(ground, &account, &app.key, &[]).await;
   write_own(ground, &app, place.person, Value::Bool(false)).await?;
   kept_json(
     ground,
     &["uninstall", "--company", &place.company.to_string(), &app.id, "--account", &account],
   )
   .await?;
+  settle_one(ground, &account, place.company, &app.id).await;
   entry(ground, reader, id).await
 }
 
@@ -2418,25 +2503,29 @@ async fn keep_now(ground: &Ground, account: &str) -> Result<(), String> {
 
   for app in &apps {
     let Some(latest) = app.latest() else { continue };
-
-    if app.kind != SKILL && !CONTENT.contains(&app.kind.as_str()) && !pc {
-      continue;
-    }
-
     let copy = app.installs.get(account);
+    let from = copy.and_then(|copy| app.version(&copy.version));
     // A copy is taken away only on the chain's word that the app is no longer offered, never on its silence.
     let Ok(offered) = asked.resolved(ground, person, &app.setting("offered")).await else {
       continue;
     };
     let offered = chain::flag(offered.as_ref(), true);
+    // Nothing that stands or would stand on the PC is touched while it is not heard.
+    let on_pc = |version: &KeptVersion| app.parts(version).iter().any(Part::on_pc);
+    let needs_pc = match copy {
+      Some(_) if !offered => from.is_some_and(on_pc),
+      Some(_) => from.is_some_and(on_pc) || on_pc(latest),
+      None => on_pc(latest),
+    };
+
+    if needs_pc && !pc {
+      continue;
+    }
+
     let done = match copy {
       Some(_) if !offered => drop_copy(ground, account, app, place.company).await,
       Some(copy) if copy.version != latest.version && latest.approved() => {
-        let grows = app
-          .version(&copy.version)
-          .is_none_or(|from| latest.permissions.grows_over(&from.permissions));
-
-        if grows {
+        if from.is_none_or(|from| app.grows(from, latest)) {
           Ok(())
         } else {
           install_version(ground, account, app, &latest.version, &copy.how, place.company).await
@@ -2542,16 +2631,22 @@ async fn stand_piece(
   Ok(())
 }
 
-// The pieces of one item taken away, as its copy went.
-async fn forget_piece(ground: &Ground, account: &str, item: &str) {
-  if let Err(why) = run(
-    &ground.db,
-    r#"DELETE FROM "catalogue_pieces" WHERE "account" = $1 AND "item" = $2"#,
-    vec![account.into(), item.into()],
-  )
-  .await
-  {
-    eprintln!("catalogue: the pieces of {item} for {account} were not taken away: {why}");
+// The pieces of a plugin taken away for the account, those named `kept` aside: its one piece stands under the app's
+// key, and each of several under a path below it.
+async fn forget_pieces(ground: &Ground, account: &str, key: &str, kept: &[String]) {
+  let under = format!("{key}/");
+  let mut words = r#"DELETE FROM "catalogue_pieces" WHERE "account" = $1
+                     AND ("item" = $2 OR starts_with("item", $3))"#
+    .to_owned();
+  let mut values = vec![account.into(), key.into(), under.into()];
+
+  for item in kept {
+    values.push(item.as_str().into());
+    words.push_str(&format!(r#" AND "item" <> ${}"#, values.len()));
+  }
+
+  if let Err(why) = run(&ground.db, &words, values).await {
+    eprintln!("catalogue: the pieces of {key} for {account} were not taken away: {why}");
   }
 }
 
@@ -2571,18 +2666,22 @@ pub async fn prompt_pieces<C: ConnectionTrait>(db: &C, account: &str) -> Vec<Str
   .collect()
 }
 
-// The persona piece of one item that stands for an account, where its copy stands.
-async fn persona_piece<C: ConnectionTrait>(db: &C, account: &str, item: &str) -> Option<String> {
+// The persona pieces of a plugin that stand for an account, each with the item it stands under.
+async fn persona_pieces<C: ConnectionTrait>(db: &C, account: &str, key: &str) -> Vec<(String, String)> {
   all(
     db,
-    r#"SELECT "text" FROM "catalogue_pieces" WHERE "account" = $1 AND "item" = $2 AND "kind" = $3"#,
-    vec![account.into(), item.into(), PERSONA.into()],
+    r#"SELECT "item", "text" FROM "catalogue_pieces" WHERE "account" = $1 AND "kind" = $2
+       AND ("item" = $3 OR starts_with("item", $4)) ORDER BY "item""#,
+    vec![account.into(), PERSONA.into(), key.into(), format!("{key}/").into()],
   )
   .await
   .unwrap_or_default()
-  .first()
-  .and_then(|row| row.try_get::<String>("", "text").ok())
-  .filter(|text| !text.trim().is_empty())
+  .iter()
+  .filter_map(|row| {
+    Some((row.try_get::<String>("", "item").ok()?, row.try_get::<String>("", "text").ok()?))
+  })
+  .filter(|(_, text)| !text.trim().is_empty())
+  .collect()
 }
 
 // One item's memory pack settled for an account as its copy now stands, after a change the person asked for.
@@ -2604,7 +2703,10 @@ fn lessons_holder(app: &Kept, account: &str) -> String {
 /// another holder's, and only tips and checks stand, as the catalogue checked them.
 async fn settle_lessons(ground: &Ground, account: &str, apps: &[Kept]) {
   for app in apps {
-    let content = app.kind == PERSONA;
+    let content = app
+      .versions
+      .iter()
+      .any(|version| app.parts(version).iter().any(|part| part.kind == PERSONA));
 
     if !content && !app.versions.iter().any(|version| !version.memories.is_empty()) {
       continue;
@@ -2618,10 +2720,15 @@ async fn settle_lessons(ground: &Ground, account: &str, apps: &[Kept]) {
       .map(|version| pack_lessons(&app.key, &holder, &version.memories))
       .unwrap_or_default();
 
-    // An installed persona stands as one row of the brain's persona, which the holder takes away with the copy.
-    if content && let Some(text) = persona_piece(&ground.db, account, &app.key).await {
+    // Each installed persona stands as one row of the brain's persona, which the holder takes away with the copy.
+    for (item, text) in persona_pieces(&ground.db, account, &app.key).await {
+      let key = match item.strip_prefix(&format!("{}/{PERSONA}/", app.key)) {
+        Some(name) => format!("{}.persona.{name}", app.key),
+        None => format!("{}.persona", app.key),
+      };
+
       lessons.push(DeclaredMemory {
-        key: format!("{}.persona", app.key),
+        key,
         kind: "persona".to_owned(),
         text,
         actor_name: Some(holder.clone()),
