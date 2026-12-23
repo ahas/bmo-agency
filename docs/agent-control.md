@@ -4396,11 +4396,11 @@ told beside the instruction its orderer has in the private room of the account o
 it, since that account's supervisor keeps its rooms' broken work in view and a room may not mend it alone.
 
 - **Every notice of an item is spoken by the supervisor that ordered it**, named as its `agentName` by the
-  `ordered-by` label of the item its room was found on (the label agency files an item with, and that a
-  follow-up raised from its job inherits): the receiver keeps that supervisor where it answers the room, so the
-  one that ordered the work hears of it in its own voice in a room several answer, while an item that names no
-  such supervisor, and a notice telling one run to the rooms of several orderers at once, names none and the
-  room's own voice speaks it.
+  `ordered-by` label of the item its room was found on (the label agency files an item with, and that a follow-up
+  raised from its job inherits): the receiver keeps that supervisor where it answers the room, so the one that
+  ordered the work hears of it in its own voice in a room several answer, while a notice telling one run to the
+  rooms of several orderers goes out once for each room and ordering supervisor, naming that supervisor. Only an
+  item that names no such supervisor names none, and the room's own voice speaks it.
 - **The item's `requesterName` is the person the work was asked for, never its speaker**: it decides whether a
   move of the item was its orderer's own (「An item closed by somebody else is told to its orderer」), and a
   notice names no person as the one telling it.
@@ -4793,18 +4793,18 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     finds the same commits tells nothing more, and one that finds another commit waiting tells again. The
     set told stands in the settings row `deploy_stalls` (`docs/store.md`).
   - **A commit that waits too long is told.** Each commit waiting for its repository's batch deployment is timed
-    from the first flush that reads it waiting, the moment kept in `deploy_stalls`, so the time reads at most
-    one flush's minutes short. A flush that finds it still waiting `deployStaleMinutes`
-    (agency's setting, six hours unless the owner sets another) after that moment tells the orderer of its item, and tells it again
-    each further `deployStaleMinutes` it waits, the second telling and every later one raised to the owner's
-    private room of the account owning the ordering supervisor as well (not for an item whose orderer's room is
-    bound to its scope), one instruction a room and ordering supervisor for the items the flush finds so, naming
-    each item, the repository, the commit, how long it has waited and why it is not going live as that flush read
-    it: agency holds no checkout of it here, its declaration places no deployment, its main could not be read, its
-    last deployment failed at main's commit and main waits for a mend (that run's unit, outcome and reason), the
-    testbed refused the deployment the flush asked (its words), or the flush asks its deployment and none has put
-    the commit live yet. How many times each commit was told stands beside its moment in `deploy_stalls`. A commit
-    that no longer waits leaves the row, and one that waits again is timed afresh.
+    from the first flush that reads it waiting, the moment kept in `deploy_stalls`, so the time reads at most one
+    flush's minutes short. A flush that finds it still waiting `deployStaleMinutes` (agency's setting, six hours
+    unless the owner sets another) after that moment tells the orderer of its item, and tells it again each further
+    `deployStaleMinutes` it waits, the second telling and every later one raised to the private room of the account
+    owning the ordering supervisor as well (not for an item whose orderer's room is bound to its scope), one
+    instruction a room and ordering supervisor for the items the flush finds so, naming each item, the repository,
+    the commit, how long it has waited and why it is not going live as that flush read it: agency holds no checkout
+    of it here, its declaration places no deployment, its main could not be read, its last deployment failed at
+    main's commit and main waits for a mend (that run's unit, outcome and reason), the testbed refused the
+    deployment the flush asked (its words), or the flush asks its deployment and none has put the commit live yet.
+    How many times each commit was told stands beside its moment in `deploy_stalls`. A commit that no longer waits
+    leaves the row, and one that waits again is timed afresh.
 - **A deployment's end is told.** A deployment is told whoever started it: the supervisor's
   own deploy tool, a script, the console or a shell. A supervisor's own call answers it as well, but that
   answer is lost where the call ends first, as a call whose session ended does, while the deployment goes on.

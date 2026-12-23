@@ -340,7 +340,7 @@ seeds. The other crates and the server reach the store only through it.
   - the queue's notices (`docs/agent-control.md`, 「A free seat asks for the top item of its place」,
     「An idle agent with nothing to take is told to those it works for」 and 「An item's change is told to its
     orderer」): the moment an item was first seen keeping a free agent of a role and
-    model from work, `queue_agent_unused:*`, and the mark that the owner was told of it,
+    model from work, `queue_agent_unused:*`, and the mark that its receiver was told of it,
     `queue_agent_unused_told:*`, both by the item, role and model (`<item>:<role>:<model>`); the label
     values last published to the job service, `label_values:*`
     by the label (「A label agency does not hold is refused as it is set」); the marks of a notice owed once, by

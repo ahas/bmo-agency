@@ -310,8 +310,8 @@ pub fn owner_instruction(event: &str, key: &str, summary: String, order: String,
 /// Each registration's and each node's change since the state kept for it told once to the account that owns it, a
 /// node's being the account it is the machine of, and to the deployment's owner where none does, and the state kept
 /// anew. The notice names the global seats of that account alone. An account with nobody to tell is told nothing and
-/// its state kept; one that could not be read keeps its old state, to be told by a later pass. A registration that
-/// appears or goes is told as moving from or to `absent`, once a state of one has been kept before; a node first
+/// the new state is kept; one that could not be read keeps its old state, to be told by a later pass. A registration
+/// that appears or goes is told as moving from or to `absent`, once a state of one has been kept before; a node first
 /// read keeps its state and tells nothing, and one no longer read lets its row go. A registration whose health was
 /// not read keeps its state. A deployment that names no receiver keeps and tells nothing.
 pub async fn tell_changes(
@@ -403,7 +403,6 @@ pub async fn tell_changes(
           // The global seats of the account told; a seat of no account is the platform's.
           let theirs = |agent: &RoleAgent| {
             agent.counted_place() == crate::queue::GLOBAL_PLACE
-              && agent.owner_unit.is_none()
               && agent.owner_account.or(platform) == owner.or(platform)
           };
           let (event, order, on) = if prefix == MODEL_STATE_PREFIX {
