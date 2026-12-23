@@ -34,18 +34,27 @@ async fn a_running_server_opens_a_conversation_on_a_named_road_and_switches_both
   .await;
 
   assert_eq!(status, 201, "{started}");
-  assert_eq!(started["id"], "chat-agent@conversation:1");
-  assert_eq!(started["scope"], json!("conversation"));
-  assert_eq!(started["provider"], "openrouter");
-  assert_eq!(started["model"], "deepseek/deepseek-chat");
+
+  let expected = json!({
+    "id": "chat-agent@conversation:1", "agentName": "chat-agent", "scope": "conversation", "roomId": null,
+    "provider": "openrouter", "model": "deepseek/deepseek-chat", "place": "/tmp/run-a", "generation": 1,
+    "holder": null, "prefixChangeReason": null,
+    "options": { "provider": "openrouter", "model": "deepseek/deepseek-chat", "cwd": "/tmp/run-a" },
+    "context": null, "runGoing": null, "foldRatio": 0.85, "supervisor": "chat-agent", "role": null,
+    "foldsItself": false, "handoffLost": false, "handoffSkipped": false, "replacementOwed": null,
+  });
+
+  assert_eq!(started, expected);
 
   let (status, state) = get(port, token, "/sessions/chat-agent@conversation:1").await;
 
   assert_eq!(status, 200, "{state}");
-  assert_eq!(state["scope"], json!("conversation"));
-  assert_eq!(state["provider"], "openrouter");
-  assert_eq!(state["model"], "deepseek/deepseek-chat");
-  assert_eq!(state["place"], "/tmp/run-a");
+
+  // A read names no options: they were the start's alone.
+  let mut read = expected;
+  read["options"] = json!({});
+
+  assert_eq!(state, read);
 
   let (_, listed) = get(port, token, "/sessions?agentName=chat-agent").await;
 

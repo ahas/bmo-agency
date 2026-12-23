@@ -1074,15 +1074,13 @@ async fn a_composed_start_stands_as_its_body_says_and_is_the_control_token_holde
     "model": "deepseek-flash", "effort": "high", "cwd": "/checkouts/composed", "fresh": true
   });
   let started = front.posted("/sessions", &body).await.unwrap();
-  let answered = |id: &Value, scope: &str, provider: &str, model: &str, place: &Value| {
-    json!({
-      "id": id, "agentName": "a-checkout", "scope": scope, "roomId": null, "provider": provider,
-      "model": model, "place": place, "generation": 1, "holder": null, "prefixChangeReason": null,
-      "options": {}, "context": null, "runGoing": null, "foldRatio": null, "supervisor": null, "role": null,
-      "foldsItself": false, "handoffLost": false, "handoffSkipped": false, "replacementOwed": null,
-    })
-  };
-  let expected = answered(&started["id"], "role", "deepseek", "deepseek-flash", &started["place"]);
+  let expected = json!({
+    "id": started["id"], "agentName": "a-checkout", "scope": "role", "roomId": null, "provider": "deepseek",
+    "model": "deepseek-flash", "place": "/checkouts/composed", "generation": 1, "holder": null,
+    "prefixChangeReason": null, "options": {}, "context": null, "runGoing": null, "foldRatio": null,
+    "supervisor": null, "role": null, "foldsItself": false, "handoffLost": false, "handoffSkipped": false,
+    "replacementOwed": null,
+  });
 
   assert_eq!(started, expected);
 
