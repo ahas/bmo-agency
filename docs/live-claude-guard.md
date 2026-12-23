@@ -52,6 +52,7 @@
   on, the shell habits that stall a job and a command that would print a saved value (「The same hook
   refuses a removal the CLI would stop on」, 「The same hook refuses the shell habits that stall a job」,
   「The same hook refuses a command that prints a saved value」), a write into another worker's checkout — then a
+  look at a screen the job's send may not take (「A job looks at a screen once, and once more after a mend」), a
   heavy command started
   outside the testbed (「The same hook sends a heavy command to the testbed」), then the four things below
   unless the job has opened the guard. A command none of them refuses goes to the tool with its standard
@@ -367,6 +368,27 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **What it answers with:** the refusal names the tree and its repository and says a change goes live with its
   repository's batch deployment, through the hosted deploy tool.
 - **Nothing opens it.**
+
+## A job looks at a screen once, and once more after a mend
+
+- **The mark:** agency keeps one settings row for a job, `job_browser:<job>`: which part of the job's plan the
+  send carries out, of how many, and how often the send has run each browser file and stood each screen up.
+  Whoever hands a send writes it anew. A job with no mark is held to nothing here.
+- **What a look is,** judged by the program each command runs, so reading, searching or committing a browser
+  file is none: a test runner or `bun` run of a file under `tests/browser`, the console script
+  `browser-console.ts`, the browser tool `playwright-cli` (its `open` counts, the actions after it do not), and a
+  check that runs the browser files. The testbed's run verb, a shell's `-c` text, a heredoc fed to a shell and
+  a script file handed to one are looked through.
+- **A part others follow** takes no look, and its `bmo check` leaves the browser files out with
+  `--leave-browser`.
+- **Every other send** runs one browser file, or stands one screen up, twice at most. A run naming its files by
+  folder, glob or variable is refused, since it cannot be counted.
+- **Old code is not stood up to compare with:** `git archive`, `git worktree add`, a `git checkout` or
+  `git restore` of paths from a commit in a command that also runs a check, and a screen or browser file run
+  from outside the job's checkouts.
+- **Only a command let through is counted.** A refusal names `bmo job done --blocked` as the way on where the
+  work cannot go on without the look. The words and numbers stand in `policy/job-checks.toml`.
+- **A reading of text:** a program that stands a screen up by itself is out of its sight.
 
 ## The same hook sends a heavy command to the testbed
 

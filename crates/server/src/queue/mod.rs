@@ -6,6 +6,7 @@
 
 pub mod cancels;
 pub mod holds;
+pub mod job_browser;
 pub mod leftovers;
 pub mod orderer;
 pub mod paths;

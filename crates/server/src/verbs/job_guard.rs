@@ -20,6 +20,7 @@ use crate::command_reading::writes::{
 use crate::control::claude_accounts::{accounts, named_machine_config_dir};
 use crate::places::job_trees::MAINS;
 use crate::queue::holds::JOB_HOLDER;
+use crate::queue::job_browser::{self, BrowserMark};
 use crate::queue::paths::resolve;
 use crate::queue::workers::{Worker, job_tree_of, workers};
 use store::{all, one, run};
@@ -150,6 +151,25 @@ impl JobGround for StoreGround {
     .await
     {
       eprintln!("job-guard: {why}");
+    }
+  }
+
+  async fn browser_mark(&self) -> Option<BrowserMark> {
+    let (job, db) = (self.job().await?, self.db().await?);
+
+    job_browser::read(db, job.id)
+      .await
+      .inspect_err(|why| eprintln!("job-guard: {}", why.detail))
+      .ok()?
+  }
+
+  async fn count_browser(&self, ran: &[String]) {
+    let (Some(job), Some(db)) = (self.job().await, self.db().await) else {
+      return;
+    };
+
+    if let Err(why) = job_browser::count(db, job.id, ran).await {
+      eprintln!("job-guard: {}", why.detail);
     }
   }
 

@@ -6,6 +6,7 @@
 //! handed and the refusal it answers with.
 
 pub mod alongside;
+pub mod browser;
 pub mod habits;
 pub mod job_guard;
 pub mod reading;

@@ -1,0 +1,393 @@
+//! What a job's command looks at a screen with, and what a send may look at (docs/live-claude-guard.md, 「A job
+//! looks at a screen once, and once more after a mend」). It is judged by the program each simple command runs,
+//! never by the text, so reading, searching or committing a browser file is no look. The testbed's run verb, a
+//! shell's `-c` text, a heredoc fed to a shell and a script file handed to one are looked through.
+
+use policy::job_checks::JOB_CHECKS;
+
+use super::reading::{Run, expand_assigned, program_of, read_command, shortly};
+use super::records::INNER_TEXT_DEPTH;
+use super::shell::{Heredoc, SHELLS};
+use super::writes::{Standing, handed_text, resolved, within};
+use crate::queue::job_browser::BrowserMark;
+
+/// A test runner's options that take the next word as their value, so it names no file.
+const RUNNER_OPTIONS_WITH_VALUE: [&str; 5] = ["-t", "--test-name-pattern", "--timeout", "--project", "-c"];
+
+/// The most of a script file the reading takes.
+const SCRIPT_BYTES: u64 = 64 * 1024;
+
+/// One thing a command does that a send's mark judges.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Look {
+  /// A browser test file run, or a screen stood up: what it is counted as, and the directory or file it runs
+  /// from where the reading knows it.
+  Screen {
+    counts: Option<String>,
+    what: String,
+    at: Option<String>,
+  },
+  /// A browser test run whose files the reading cannot name.
+  Unnamed(String),
+  /// A copy of older code made.
+  OldCode(String),
+  /// Older files put back into the checkout.
+  Restore(String),
+  /// A check run, and whether it runs the browser files with the rest.
+  Check { what: String, browser: bool },
+}
+
+impl Look {
+  pub fn standing_at(&self) -> Option<&str> {
+    match self {
+      Self::Screen { at, .. } => at.as_deref(),
+      _ => None,
+    }
+  }
+}
+
+/// What the command looks at, in order. A restore stands only beside a check of the same command.
+pub fn looks(command: &str, standing: &Standing) -> Vec<Look> {
+  let mut reader = Reader {
+    looks: Vec::new(),
+    checks: false,
+  };
+
+  reader.read(command, standing, 0);
+
+  if !reader.checks {
+    reader.looks.retain(|look| !matches!(look, Look::Restore(_)));
+  }
+
+  reader.looks
+}
+
+/// What the looks count as, or why the send may not take one. `own` is the checkouts the job works in; where
+/// none is known, no place is outside them.
+pub fn verdict(looks: &[Look], mark: &BrowserMark, own: &[String]) -> Result<Vec<String>, String> {
+  let policy = &*JOB_CHECKS;
+  let refused = |sentence: &str, what: &str| {
+    sentence.replace("{what}", what).replace("{runs}", &policy.browser_runs.to_string())
+  };
+  let mut ran: Vec<String> = Vec::new();
+
+  for look in looks {
+    match look {
+      Look::OldCode(what) | Look::Restore(what) => return Err(refused(&policy.browser_old_code, what)),
+      Look::Check { what, browser } if *browser && mark.middle() => {
+        return Err(refused(&policy.browser_middle, what));
+      }
+      Look::Check { .. } => {}
+      Look::Screen { what, .. } | Look::Unnamed(what) if mark.middle() => {
+        return Err(refused(&policy.browser_middle, what));
+      }
+      Look::Unnamed(what) => return Err(refused(&policy.browser_unnamed, what)),
+      Look::Screen { counts, what, at } => {
+        if let Some(at) = at
+          && !own.is_empty()
+          && !own.iter().any(|root| within(at, root))
+        {
+          return Err(refused(&policy.browser_old_code, what));
+        }
+
+        if let Some(counts) = counts {
+          let before = mark.run_count(counts) + ran.iter().filter(|held| *held == counts).count() as u32;
+
+          if before >= policy.browser_runs {
+            return Err(refused(&policy.browser_again, counts));
+          }
+
+          ran.push(counts.clone());
+        }
+      }
+    }
+  }
+
+  Ok(ran)
+}
+
+struct Reader {
+  looks: Vec<Look>,
+  checks: bool,
+}
+
+impl Reader {
+  fn read(&mut self, text: &str, standing: &Standing, depth: usize) {
+    let command = expand_assigned(text);
+    let read = read_command(&command);
+    let mut standing = standing.clone();
+
+    for segment in &read.commands {
+      let Some(run) = program_of(&segment.words) else {
+        continue;
+      };
+
+      if run.program == "cd" || run.program == "pushd" {
+        standing.at = standing.after_cd(&run.args);
+        continue;
+      }
+
+      self.run(run, &command, &read.heredocs, &standing, depth);
+    }
+  }
+
+  fn run(&mut self, run: Run, command: &str, heredocs: &[Heredoc], standing: &Standing, depth: usize) {
+    let policy = &*JOB_CHECKS;
+    let run = unwrapped(run);
+    let program = run.program.as_str();
+    let line = format!(" {program} {} ", run.args.join(" "));
+    let what = shortly(&line);
+
+    if program == "git" {
+      self.git(&run.args, what);
+      return;
+    }
+
+    self.checks |= policy.check_words.iter().any(|word| line.contains(&format!(" {word} ")));
+
+    if matches!(program, "bmo" | "bmo-testbed") && run.args.first().is_some_and(|arg| arg == "check") {
+      let rest = &run.args[1..];
+      let untested = rest.iter().any(|arg| arg == "--help" || policy.check_parts_untested.contains(arg));
+
+      if !untested {
+        self.checks = true;
+        self.looks.push(Look::Check {
+          what,
+          browser: !rest.iter().any(|arg| arg == "--leave-browser"),
+        });
+      }
+
+      return;
+    }
+
+    if program == policy.browser_tool {
+      let opens = run.args.contains(&policy.browser_tool_opens);
+
+      self.looks.push(Look::Screen {
+        counts: opens.then(|| format!("{program} {}", policy.browser_tool_opens)),
+        what,
+        at: None,
+      });
+      return;
+    }
+
+    if let Some((dir, args)) = test_run(program, &run.args, standing) {
+      // Playwright's runner runs nothing but browser tests, so a bare run of it is every one of them.
+      self.tests(&args, dir.as_deref(), program == "playwright", command, what);
+      return;
+    }
+
+    if matches!(program, "bun" | "node" | "tsx")
+      && let Some(script) = run.args.iter().find(|arg| !arg.starts_with('-') && *arg != "run")
+    {
+      if basename(script) == policy.browser_console {
+        self.checks = true;
+        self.looks.push(Look::Screen {
+          counts: Some(policy.browser_console.clone()),
+          what,
+          at: placed(script, standing.at.as_deref()),
+        });
+        return;
+      }
+
+      // A browser file run as a script, without the test runner.
+      if under(script, &policy.browser_folder).is_some() {
+        self.checks = true;
+        self.tests(std::slice::from_ref(script), standing.at.as_deref(), false, command, what);
+        return;
+      }
+    }
+
+    if depth >= INNER_TEXT_DEPTH {
+      return;
+    }
+
+    if let Some(inner) = handed_text(&run) {
+      self.read(&inner, standing, depth + 1);
+      return;
+    }
+
+    let shell = SHELLS.contains(&program);
+    let script = if shell || matches!(program, "source" | ".") {
+      run.args.iter().find(|arg| !arg.starts_with('-'))
+    } else {
+      run.word.contains('/').then_some(&run.word).filter(|word| word.ends_with(".sh"))
+    };
+
+    match script {
+      Some(script) => {
+        if let Some(text) = script_text(script, standing.at.as_deref(), heredocs) {
+          self.read(&text, standing, depth + 1);
+        }
+      }
+      None if shell => {
+        for held in heredocs {
+          self.read(&held.text, standing, depth + 1);
+        }
+      }
+      None => {}
+    }
+  }
+
+  // A run of a test runner: the browser files its words name, or that it names them in no way the guard reads.
+  fn tests(&mut self, args: &[String], dir: Option<&str>, all_browser: bool, command: &str, what: String) {
+    let folder = JOB_CHECKS.browser_folder.as_str();
+    let mut paths = Vec::new();
+    let mut skip = false;
+
+    for arg in args {
+      if skip {
+        skip = false;
+      } else if arg.starts_with('-') {
+        skip = RUNNER_OPTIONS_WITH_VALUE.contains(&arg.as_str());
+      } else {
+        paths.push(arg);
+      }
+    }
+
+    // A bare run from inside the folder runs every file there.
+    if paths.is_empty() && (all_browser || dir.is_some_and(|dir| under(dir, folder).is_some())) {
+      self.looks.push(Look::Unnamed(what));
+      return;
+    }
+
+    for path in paths {
+      let unread = path.contains(['$', '*', '?', '[', '{', '`']);
+      let at = placed(path, dir);
+      let full = at.as_deref().unwrap_or(path);
+
+      match under(full, folder) {
+        Some(rest) if !unread && rest.contains('.') => self.looks.push(Look::Screen {
+          counts: Some(format!("{folder}/{rest}")),
+          what: what.clone(),
+          at,
+        }),
+        Some(_) => self.looks.push(Look::Unnamed(what.clone())),
+        None if unread && command.contains(folder) => self.looks.push(Look::Unnamed(what.clone())),
+        None => {}
+      }
+    }
+  }
+
+  fn git(&mut self, args: &[String], what: String) {
+    let mut at = 0;
+
+    while at < args.len() && args[at].starts_with('-') {
+      at += if args[at] == "-C" || args[at] == "-c" { 2 } else { 1 };
+    }
+
+    let Some(verb) = args.get(at) else { return };
+    let rest = &args[at + 1..];
+    let plain = |words: &[String]| words.iter().filter(|word| !word.starts_with('-')).count();
+
+    match verb.as_str() {
+      "archive" => self.looks.push(Look::OldCode(what)),
+      "worktree" if rest.first().is_some_and(|word| word == "add") => self.looks.push(Look::OldCode(what)),
+      // A commit stands before `--`, or before the paths where the line writes no `--`.
+      "checkout" => {
+        let from_commit = match rest.iter().position(|word| word == "--") {
+          Some(end) => plain(&rest[..end]) > 0,
+          None => plain(rest) > 1 && !rest.iter().any(|word| word == "-b" || word == "-B"),
+        };
+
+        if from_commit {
+          self.looks.push(Look::Restore(what));
+        }
+      }
+      "restore" if rest.iter().any(|word| word.starts_with("-s") || word.starts_with("--source")) => {
+        self.looks.push(Look::Restore(what));
+      }
+      _ => {}
+    }
+  }
+}
+
+// The command behind the testbed's run verb or a package runner.
+fn unwrapped(mut run: Run) -> Run {
+  loop {
+    let skip = match run.program.as_str() {
+      "bmo-testbed" if run.args.first().is_some_and(|arg| arg == "run") => {
+        run.args.iter().position(|arg| arg == "--").map(|end| end + 1)
+      }
+      "bunx" | "npx" => run.args.iter().position(|arg| !arg.starts_with('-')),
+      _ => None,
+    };
+    let Some(inner) = skip.and_then(|skip| program_of(&run.args[skip..])) else {
+      return run;
+    };
+
+    run = inner;
+  }
+}
+
+// Where a test runner runs and the words that name its files, where the program is one.
+fn test_run(program: &str, args: &[String], standing: &Standing) -> Option<(Option<String>, Vec<String>)> {
+  let mut dir = standing.at.clone();
+  let mut words = Vec::new();
+  let mut left = args.iter();
+
+  while let Some(arg) = left.next() {
+    if arg == "--cwd" {
+      dir = left.next().and_then(|to| placed(to, standing.at.as_deref()));
+    } else if let Some(to) = arg.strip_prefix("--cwd=") {
+      dir = placed(to, standing.at.as_deref());
+    } else {
+      words.push(arg.clone());
+    }
+  }
+
+  let first = words.iter().position(|word| !word.starts_with('-'));
+  let subcommand = first.map(|at| words[at].as_str());
+  let files = match (program, subcommand) {
+    ("bun" | "playwright", Some("test")) => words.split_off(first? + 1),
+    ("vitest" | "jest", Some("run")) => words.split_off(first? + 1),
+    ("vitest" | "jest", _) => words,
+    _ => return None,
+  };
+
+  Some((dir, files))
+}
+
+// A path as the shell would read it from the directory, where that can be told.
+fn placed(word: &str, at: Option<&str>) -> Option<String> {
+  if word.starts_with('/') {
+    Some(resolved("/", word))
+  } else if word.starts_with(['~', '$']) {
+    None
+  } else {
+    at.map(|at| resolved(at, word))
+  }
+}
+
+// What follows the folder in a path that lies in it or is it.
+fn under<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
+  let path = path.strip_prefix("./").unwrap_or(path).trim_end_matches('/');
+  let rest = match path.strip_prefix(folder) {
+    Some(rest) => rest,
+    None => &path[path.find(&format!("/{folder}"))? + folder.len() + 1..],
+  };
+
+  match rest.strip_prefix('/') {
+    Some(rest) => Some(rest),
+    None => rest.is_empty().then_some(""),
+  }
+}
+
+fn basename(word: &str) -> &str {
+  word.rsplit('/').next().unwrap_or(word)
+}
+
+// The text of a script handed to a shell: what a heredoc of the same command writes into it, else the file as
+// it stands.
+fn script_text(word: &str, at: Option<&str>, heredocs: &[Heredoc]) -> Option<String> {
+  if let Some(written) =
+    heredocs.iter().find(|held| held.opener.contains('>') && held.opener.contains(word))
+  {
+    return Some(written.text.clone());
+  }
+
+  let path = placed(word, at)?;
+  let size = std::fs::metadata(&path).ok().filter(|held| held.is_file())?.len();
+
+  (size <= SCRIPT_BYTES).then(|| std::fs::read_to_string(&path).ok()).flatten()
+}

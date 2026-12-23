@@ -31,6 +31,22 @@ pub struct JobChecks {
   pub looping_words: String,
   /// The line the job's log keeps: `{command}`, `{runs}` and `{since}`.
   pub looping_note: String,
+  /// The folder a repository's browser tests stand in, as the end of a directory's path.
+  pub browser_folder: String,
+  /// The file name of the script that stands a console up.
+  pub browser_console: String,
+  /// The browser tool, and its subcommand that opens a browser.
+  pub browser_tool: String,
+  pub browser_tool_opens: String,
+  /// The parts of a check that run no test.
+  pub check_parts_untested: Vec<String>,
+  /// How often one send may run one browser file or stand one screen up.
+  pub browser_runs: u32,
+  /// The job guard's refusals: `{what}` the file, screen or command, `{runs}` the runs a send has.
+  pub browser_middle: String,
+  pub browser_again: String,
+  pub browser_unnamed: String,
+  pub browser_old_code: String,
 }
 
 crate::part!(pub JOB_CHECKS: JobChecks = "job-checks.toml");

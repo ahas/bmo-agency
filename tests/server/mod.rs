@@ -237,6 +237,7 @@ mod places {
 }
 mod queue {
   mod cancels;
+  mod job_browser;
   mod leftovers;
   mod orderer;
   mod paths;

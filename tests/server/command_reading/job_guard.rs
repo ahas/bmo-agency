@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use agency_server::command_reading::job_guard::JobGround;
 use agency_server::command_reading::testbed::Classified;
 use agency_server::command_reading::writes::{Checkouts, DeployTree, ForeignCheckout, SealedTree};
+use agency_server::queue::job_browser::BrowserMark;
 use agency_server::verbs::agent_status::{CLOSED_INPUT, Refuses, shell_hook};
 use agency_server::verbs::job_guard::{through_trees, with_main_copies};
 use serde_json::{Value, json};
@@ -25,6 +26,7 @@ struct Stand {
   asked_dirs: Mutex<usize>,
   asked_checkouts: Mutex<usize>,
   recorded: Mutex<Vec<(i64, String)>>,
+  mark: Mutex<Option<BrowserMark>>,
 }
 
 impl JobGround for Stand {
@@ -50,6 +52,18 @@ impl JobGround for Stand {
     *self.asked_checkouts.lock().unwrap() += 1;
 
     self.checkouts.clone()
+  }
+
+  async fn browser_mark(&self) -> Option<BrowserMark> {
+    self.mark.lock().unwrap().clone()
+  }
+
+  async fn count_browser(&self, ran: &[String]) {
+    if let Some(mark) = self.mark.lock().unwrap().as_mut() {
+      for what in ran {
+        *mark.runs.entry(what.clone()).or_default() += 1;
+      }
+    }
   }
 
   async fn deploy_trees(&self) -> Vec<DeployTree> {
@@ -591,4 +605,158 @@ async fn a_command_that_would_print_a_saved_value_is_refused_without_asking_the_
     0,
     "and it is judged before the records are asked about"
   );
+}
+
+// A job working in one checkout of `web`, its send carrying out the given part.
+fn looking(part: Option<(u32, u32)>) -> Stand {
+  Stand {
+    checkouts: Checkouts {
+      own: vec!["/home/tester/repos/web".into()],
+      ..Checkouts::default()
+    },
+    mark: Mutex::new(Some(BrowserMark {
+      part,
+      ..BrowserMark::default()
+    })),
+    ..Stand::default()
+  }
+}
+
+// The guard's refusal of a shell command run from the client folder of that checkout, or nothing.
+async fn look(command: &str, stand: &Stand) -> Option<String> {
+  let call = json!({
+    "tool_name": "Bash",
+    "cwd": "/home/tester/repos/web/client",
+    "tool_input": { "command": command },
+  });
+  let answer = shell_hook(&call.to_string(), JOB, HOME, stand).await?;
+  let answer: Value = serde_json::from_str(&answer).unwrap();
+  let out = &answer["hookSpecificOutput"];
+
+  (out["permissionDecision"] == "deny")
+    .then(|| out["permissionDecisionReason"].as_str().unwrap().to_owned())
+}
+
+#[tokio::test]
+async fn the_runs_that_repeated_a_screen_are_refused() {
+  let script = tempfile::NamedTempFile::new().unwrap();
+
+  std::fs::write(
+    script.path(),
+    r#"set -u
+repo=/home/tester/repos/web
+cd "$repo" || exit 1
+git checkout -q 6d9c5ec4c -- client/apps client/tests || exit 1
+cd client
+bun tests/support/browser-console.ts > console.log 2>&1 &
+bmo-testbed run -- bun test tests/browser/organization-group.test.ts > baseline.log 2>&1
+"#,
+  )
+  .unwrap();
+
+  let baseline = format!("bash {}", script.path().display());
+
+  for (command, said) in [
+    (
+      "BMO_CONSOLE_TEST_URL=http://127.0.0.1:1/console /home/tester/bin/bmo-testbed run -- bun test tests/browser/{own-roles,provider-usage}.test.ts > rerun.log 2>&1",
+      "names no browser file",
+    ),
+    (
+      "for f in own-agents app-catalogue; do bmo-testbed run -- bun test tests/browser/$f.test.ts; done",
+      "names no browser file",
+    ),
+    ("bun test tests/browser", "names no browser file"),
+    (
+      "git checkout -q HEAD~1 -- client/apps/web/app client/apps/web/i18n && cd client && for f in settings; do bmo-testbed run -- bun test tests/browser/$f.test.ts; done",
+      "old code",
+    ),
+    (baseline.as_str(), "old code"),
+    ("git archive HEAD~1 client | tar -x -C /tmp/base", "old code"),
+    ("git worktree add /tmp/base HEAD~1", "old code"),
+    ("cd /tmp/base/client && bun tests/support/browser-console.ts", "old code"),
+    (
+      "cat > /tmp/absent/run.sh <<'END'\nbun test tests/browser/\nEND\nbash /tmp/absent/run.sh",
+      "names no browser file",
+    ),
+  ] {
+    let reason = look(command, &looking(None)).await.expect(command);
+
+    assert!(reason.contains(said), "{command}: {reason}");
+  }
+}
+
+#[tokio::test]
+async fn a_send_looks_once_and_once_more_after_a_mend() {
+  let stand = looking(Some((3, 3)));
+
+  for command in [
+    "bun tests/support/browser-console.ts > console.log 2>&1",
+    "bmo-testbed run -- bun test tests/browser/sign-in.test.ts",
+    "timeout -k 10 100 bun tests/browser/sign-in.test.ts",
+    "playwright-cli open http://127.0.0.1:1/console",
+    "playwright-cli click e3",
+    "playwright-cli click e4",
+    "playwright-cli screenshot",
+    "bun tests/support/browser-console.ts",
+    "git checkout -q HEAD -- tests/support/browser-console.ts",
+    "bmo check --checkout /home/tester/repos/web",
+  ] {
+    assert_eq!(look(command, &stand).await, None, "{command}");
+  }
+
+  for command in [
+    "bun test ./tests/browser/sign-in.test.ts",
+    "cd .. && bun test client/tests/browser/sign-in.test.ts",
+    "bash -c 'bun tests/support/browser-console.ts'",
+  ] {
+    let reason = look(command, &stand).await.expect(command);
+
+    assert!(reason.contains("already run 2 times"), "{command}: {reason}");
+  }
+
+  // A command refused for something else is no run of its file.
+  let heavy = Stand {
+    heavy: Some(Classified {
+      heavy: true,
+      ..Classified::default()
+    }),
+    ..looking(None)
+  };
+
+  assert!(look("bun test tests/browser/sign-in.test.ts", &heavy).await.is_some());
+  assert!(heavy.mark.lock().unwrap().as_ref().unwrap().runs.is_empty());
+}
+
+#[tokio::test]
+async fn a_middle_part_takes_no_look_and_a_job_with_no_mark_is_held_to_none() {
+  let middle = looking(Some((1, 3)));
+
+  for command in [
+    "bun test tests/browser/sign-in.test.ts",
+    "bun tests/support/browser-console.ts",
+    "playwright-cli open",
+    "bunx playwright test",
+    "bmo check --checkout /home/tester/repos/web",
+    "bmo-testbed check",
+  ] {
+    let reason = look(command, &middle).await.expect(command);
+
+    assert!(reason.contains("others follow"), "{command}: {reason}");
+  }
+
+  for command in [
+    "bun test tests/unit/words.test.ts",
+    "cat tests/browser/sign-in.test.ts",
+    "rg -n 'bun test tests/browser' docs",
+    "git add tests/browser/sign-in.test.ts && git commit -m 'Run tests/browser once'",
+    "bmo check --leave-browser --checkout /home/tester/repos/web",
+    "bmo check quick",
+  ] {
+    assert_eq!(look(command, &middle).await, None, "{command}");
+  }
+
+  let unmarked = Stand::default();
+
+  assert_eq!(look("bun test tests/browser", &unmarked).await, None);
+  assert_eq!(look("git archive HEAD~1 | tar -x -C /tmp/base", &unmarked).await, None);
 }

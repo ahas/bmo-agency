@@ -25,6 +25,10 @@ fn every_sentence_names_the_marks_it_is_filled_with() {
     (&JOB_CHECKS.looping_checkout, &["name", "head", "state"][..]),
     (&JOB_CHECKS.looping_words, &["command", "runs", "since", "changed"][..]),
     (&JOB_CHECKS.looping_note, &["command", "runs", "since"][..]),
+    (&JOB_CHECKS.browser_middle, &["what"][..]),
+    (&JOB_CHECKS.browser_again, &["what", "runs"][..]),
+    (&JOB_CHECKS.browser_unnamed, &["what"][..]),
+    (&JOB_CHECKS.browser_old_code, &["what"][..]),
   ] {
     for mark in marks {
       assert!(sentence.contains(&format!("{{{mark}}}")), "{{{mark}}} in {sentence}");
