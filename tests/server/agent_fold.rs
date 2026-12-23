@@ -419,6 +419,14 @@ async fn a_session_across_rooms_folds_in_its_program_keeping_its_id() {
   assert_eq!(stand.stands.load(Ordering::SeqCst), stands);
   assert_eq!(stand.context().await, None, "what its last send left is no longer what it carries");
   assert_eq!(folded.ready().map(|told| told.session), Some(held.clone()));
+
+  let next = tokio::time::timeout(Duration::from_secs(60), stand.sessions.send(stand.send()))
+    .await
+    .expect("the send after a fold ends")
+    .unwrap();
+
+  assert_eq!(next.outcome, agent_session::Outcome::Answered, "{next:?}");
+  assert!(stand.context().await.is_some(), "the send after a fold fills its context again");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -441,7 +449,6 @@ async fn a_fold_cut_short_stands_the_program_again_on_the_same_session() {
   assert_eq!(again.outcome, agent_session::Outcome::Answered, "{again:?}");
   assert!(stand.stands.load(Ordering::SeqCst) > stands, "the program stood again");
   assert_eq!(stand.held().await, held, "on the same session");
-  assert!(stand.context().await.is_some(), "the send after a fold fills its context again");
 }
 
 #[test]

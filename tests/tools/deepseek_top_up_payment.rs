@@ -498,8 +498,8 @@ fn machine_firefox(root: &std::path::Path) -> Option<Firefox> {
 }
 
 // Several `xvfb-run` started at once can take the same display, and the one that loses ends its browser before it
-// listens, so every payer's search for a screen starts at a number of its own.
-static NEXT_DISPLAY: AtomicU32 = AtomicU32::new(200);
+// listens, so every payer's search for a screen starts at a number of its own, apart from another test run's.
+static NEXT_DISPLAY: AtomicU32 = AtomicU32::new(0);
 
 /// A payer on the fake platform, paying in `firefox` from the profiles folder `profiles`, reading the fake mail
 /// service, its waits short: `confirm` for a confirmation nobody gives, and two seconds for a mail.
@@ -517,7 +517,9 @@ async fn payer(
   payer.platform.mail.wait = Duration::from_secs(2);
   payer.platform.mail.look = Duration::from_millis(100);
 
-  payer.platform.place.display = Some(NEXT_DISPLAY.fetch_add(10, Ordering::Relaxed));
+  let first = 200 + std::process::id() % 100 * 100;
+
+  payer.platform.place.display = Some(first + NEXT_DISPLAY.fetch_add(10, Ordering::Relaxed));
   payer.platform.place.firefox = firefox.executable.clone();
   payer.platform.place.scope = firefox.scope.clone();
   payer.platform.place.profiles = profiles.to_owned();
