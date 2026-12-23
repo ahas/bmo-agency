@@ -18,8 +18,9 @@ command_chars = 120
 # How long the testbed may take to say where a checkout stands in its line.
 testbed_seconds = 5
 
-# The words a standing command is known by, each standing between spaces of the command line. A command holding
-# a wait or an uncounted word is read by it before any check word, since `bmo-testbed wait` holds one too.
+# The words a standing command is known by, each standing between spaces of the command line. A wait word is
+# read before any check word, since `bmo-testbed wait` holds one too; an uncounted word only where no check or
+# merge word stands.
 wait_words = ["bmo wait", "bmo-testbed wait"]
 # The job waits on a person or on another job's checkout: nothing is counted.
 uncounted_words = ["bmo job ask", "bmo job borrow"]

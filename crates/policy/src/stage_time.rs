@@ -17,8 +17,8 @@ pub struct StageTime {
   pub command_chars: usize,
   /// The seconds a reading of the testbed's line may take.
   pub testbed_seconds: u64,
-  /// The words that mark a standing command, each standing between spaces of the command line. Wait and
-  /// uncounted words are read before any check word.
+  /// The words that mark a standing command, each standing between spaces of the command line. Wait words are
+  /// read before any check word, uncounted words only where no check or merge word stands.
   pub wait_words: Vec<String>,
   pub uncounted_words: Vec<String>,
   pub merge_words: Vec<String>,
