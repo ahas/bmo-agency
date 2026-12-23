@@ -516,7 +516,7 @@ fn soft_timeout_refusal() -> String {
   )
 }
 
-fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Option<String> {
+fn read_habits(text: &str, bounded: bool, depth: usize) -> Option<String> {
   if depth > 3 {
     return None;
   }
@@ -572,12 +572,7 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
     });
 
     if let Some(within) = script.and_then(|script| {
-      read_habits(
-        &script,
-        call,
-        bounded || run.runners.iter().any(|runner| runner == "timeout"),
-        depth + 1,
-      )
+      read_habits(&script, bounded || run.runners.iter().any(|runner| runner == "timeout"), depth + 1)
     }) {
       return Some(within);
     }
@@ -587,10 +582,10 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
     return Some(wait_refusal());
   }
 
-  read.inner.iter().find_map(|inner| read_habits(&inner.text, call, bounded, depth + 1))
+  read.inner.iter().find_map(|inner| read_habits(&inner.text, bounded, depth + 1))
 }
 
 /// Why this call may not run as written, or nothing.
 pub fn habit_refusal(command: &str, call: ShellCall) -> Option<String> {
-  read_habits(command, call, false, 0).or_else(|| long_wait_refusal(command, call))
+  read_habits(command, false, 0).or_else(|| long_wait_refusal(command, call))
 }
