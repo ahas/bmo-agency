@@ -35,7 +35,8 @@ not_ready = "The program did not come to wait for input"
 not_taken = "The program did not take the words put in"
 enter_pressed = "The words put in stayed on the input line unsubmitted, so Enter was pressed again"
 overrun_unasked = "The send ran past its clock and nothing could be asked about it, so it goes on and is asked again: {why}"
-# Put into a working send when the program compacted its session: the detail of earlier sends may
+# Handed to the program when it compacted its session mid-send, by its start hook, or typed into a send with no
+# hook place: the detail of earlier sends may
 # stand outside what the compacted context kept, so a result is read again rather than remembered, and a
 # document or skill read before is read again rather than taken as read.
 compacted = "Your session was compacted: the detail of earlier sends may no longer stand in what you kept. Before you cite any result, read it again from where it stands — its file, log, diff, check output or record — and go on from what the reading says, not from what you remember of it. A document, rulebook or skill you read before the compaction stands in your context as a summary alone: before you act on it, read it again whole, even where you remember having read it."
@@ -119,7 +120,7 @@ rested_after_run = "resting · since {at} · last run {name}"
 # The words a job's send is put into keep their texts above.
 [chat]
 line = "[session][time:{time}]: {words}"
-# Put in beside a compaction boundary, once the record shows one.
+# The same for a chat's send.
 compacted = "compacted"
 # Put in where a send is stopped from outside: the page says how the session ends then.
 stop = "stop"

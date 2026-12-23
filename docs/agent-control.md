@@ -3129,11 +3129,12 @@ The measured, fixed order.
    - Every word the bot puts into a Claude Code program goes in this way — a job's stop request and
      the words handed in mid-send included — except a command of the program's own, such as the fold
      word, which is read as a command only when it stands alone.
-   - **A chat's words are lines.** What the door puts into a chat's working send, and the compaction line its start hook adds — a stop, a refusal
-     of a command, a call the clock cut, an alike call repeated, background work unread or failing — goes in as one
-     line `[session][time:MM-DD HH:MM]: <words>` from the chat keys of `policy/door-words.toml` and
-     `policy/tool-clock.toml`, a person's typed line the hook cannot compose as `[typed][time:…]: <line>`, and
-     another BMO's word as `[bmo:<sender>][time:…]: <words>`; the chat's page says what each calls for. Words that
+   - **A chat's words are lines.** What the door puts into a chat's working send (a stop, a refusal of a command,
+     a call the clock cut, an alike call repeated, background work unread or failing) and the compaction line its
+     start hook adds each go in as one line `[session][time:MM-DD HH:MM]: <words>` from the chat keys of
+     `policy/door-words.toml` and `policy/tool-clock.toml`, a person's typed line the hook cannot compose as
+     `[typed][time:…]: <line>`, and another BMO's word as `[bmo:<sender>][time:…]: <words>`; the chat's page says
+     what each calls for. Words that
      stand on several lines are joined into one, so each word is exactly one line, and none carries a lead, a
      sentence of a job's send or a `<<` marker. The moment is the deployment's fixed clock, UTC+9, whatever the
      machine's zone. A send picked up across a restart is told the same: a room's send is held to the chat's call

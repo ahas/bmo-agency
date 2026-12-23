@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use agency_server::door::endpoint::*;
@@ -18,6 +19,7 @@ use harness_providers::claude_code::ClaudeCode;
 use policy::resident_run::RESIDENT_RUN;
 use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 use super::stop_rest::Program;
 use crate::server::lines::token::issuing_host;
@@ -31,9 +33,16 @@ struct Quiet;
 
 impl Watch for Quiet {}
 
-struct Clocked;
+// Signals once the door has noted that the send's session was compacted.
+struct Clocked(Arc<Notify>);
 
 impl Watch for Clocked {
+  async fn note(&mut self, text: &str) {
+    if text.contains("was compacted") {
+      self.0.notify_one();
+    }
+  }
+
   fn tool_clock(&self) -> Option<ToolClock> {
     Some(ToolClock::from(&TOOL_CLOCK.call))
   }
@@ -112,12 +121,12 @@ impl Stage {
   // The agent's program as its pane's loop and the CLI in it would play it: each program written into the
   // place is started, and every words put into it are written into its session's record with `answer`.
   fn played(&self, answer: Value) -> tokio::task::JoinHandle<()> {
-    self.playing(answer, false)
+    self.playing(answer, None)
   }
 
   // The same, where `compacts` has the program answer the first words with a compaction of its session and one
   // call made again and again, and write its answer on the next words put in.
-  fn playing(&self, answer: Value, compacts: bool) -> tokio::task::JoinHandle<()> {
+  fn playing(&self, answer: Value, compacts: Option<Arc<Notify>>) -> tokio::task::JoinHandle<()> {
     let (herdr, config, cwd) = (self.herdr.clone(), self.config(), self.home.path().join("work"));
     let place = Place::named(&self.ground.roots.data, AGENT);
 
@@ -162,10 +171,12 @@ impl Stage {
 
           herdr.agent_status(pane, "working");
 
-          if compacts && taken == 0 {
+          if let Some(noted) = compacts.as_ref().filter(|_| taken == 0) {
             append(&record, &[said, json!({ "type": "system", "subtype": "compact_boundary" })]);
-            // The door's first read only learns the calls it finds, so these come after it.
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            // The call clock's first read only learns the calls it finds, so these come once the door has read.
+            tokio::time::timeout(Duration::from_secs(60), noted.notified())
+              .await
+              .expect("the boundary is noted");
             append(&record, &alike_calls(TOOL_CLOCK.stall.repeat_say));
           } else {
             append(
@@ -279,8 +290,9 @@ async fn a_send_on_the_gateway_opens_a_session_of_its_own_and_a_later_one_goes_o
 // the program: the door types none, and what it does type, the alike-call telling, goes in as a notice.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_compaction_types_nothing_where_a_hook_hands_its_words_and_a_notice_goes_in_as_one() {
+  let noted = Arc::new(Notify::new());
   let stage = stage().await;
-  let playing = stage.playing(answered("done"), true);
+  let playing = stage.playing(answered("done"), Some(noted.clone()));
   let session = format!("road-compacted-{}", std::process::id());
   let cwd = stage.home.path().join("work").to_string_lossy().into_owned();
   let env = BTreeMap::from([
@@ -317,10 +329,11 @@ async fn a_compaction_types_nothing_where_a_hook_hands_its_words_and_a_notice_go
     },
   };
 
-  let ending = tokio::time::timeout(Duration::from_secs(120), put(&stage.ground, &send, &mut Clocked))
-    .await
-    .expect("the send ends within its bound")
-    .expect("the send is put in and ended");
+  let ending =
+    tokio::time::timeout(Duration::from_secs(120), put(&stage.ground, &send, &mut Clocked(noted.clone())))
+      .await
+      .expect("the send ends within its bound")
+      .expect("the send is put in and ended");
   let Ending::Answered { reply, .. } = ending else { panic!("the send is answered") };
 
   assert_eq!(reply.text, "done");
