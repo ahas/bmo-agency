@@ -831,12 +831,13 @@ performs.
   agent rests for no peak), and the settings `followsAsker`, `sessions`, `keepsCache`, `foldRatio`, `prompt`,
   `providerPrompts`, `bundles`, `skills` and `mcpOff`, each judged as `PATCH /role-agents/{agentName}` judges it
   (422): null has `prompt`, `bundles`, `skills` and `followsAsker` follow the role again and `foldRatio` and `mcpOff`
-  take their default, `providerPrompts` takes null by provider only, and `sessions` and `keepsCache` take none; 403 `own-roles-withheld` and
-  `agent-extensions-withheld` for a setting the person's chain withholds (`docs/role-agents.md`, 「A person's own
-  agents」), 404 `not-found` for no agent of the person's, 403
+  take their default, `providerPrompts` takes null by provider only, and `sessions` and `keepsCache` take none; 403
+  `own-roles-withheld` and `agent-extensions-withheld` for a setting the person's chain withholds
+  (`docs/role-agents.md`, 「A person's own agents」), 404 `not-found` for no agent of the person's, 403
   `road-choice-withheld` and 409 `road-not-supplied` for a road, 403 `own-agents-withheld` for a supplied agent
-  switched off, 403 `declared-fixed` for a group held fixed on it, and 409 `project-use-off` for a
-  copy switched on while its source's project use is off, and 409 `source-removed` for a copy whose source is gone (`docs/role-agents.md`, 「A seat copied into a place」).
+  switched off, 403 `declared-fixed` for a group held fixed on it, 409 `project-use-off` for a copy switched on
+  while its source's project use is off, and 409 `source-removed` for a copy whose source is gone
+  (`docs/role-agents.md`, 「A seat copied into a place」).
 - **`POST /own-agents/{ownerAccount}/{agentName}/back`** answers the agent standing as supplied; 404 `not-supplied`
   for a name no seat supplied to the person holds. **`DELETE`** answers 204; 409 `supplied-agent` for a seat
   supplied and 409 `agent-busy` while it carries a run.
