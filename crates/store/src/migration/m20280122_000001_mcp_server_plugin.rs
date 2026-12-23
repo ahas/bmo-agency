@@ -2,7 +2,7 @@
 
 use sea_orm_migration::prelude::*;
 
-pub const NAME: &str = "m20280121_000001_mcp_server_plugin";
+pub const NAME: &str = "m20280122_000001_mcp_server_plugin";
 
 pub struct Migration;
 

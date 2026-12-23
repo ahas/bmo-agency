@@ -2218,6 +2218,8 @@ fn serve_keeping_runner(socket: &Path) {
         json!({ "t": "placed", "version": "v1", "files": placed })
       } else if asked.get("point").is_some() {
         json!({ "t": "pointed", "version": "v1", "kept": [] })
+      } else if asked.get("adopt").is_some() {
+        json!({ "t": "adopted" })
       } else {
         json!({ "t": "taken" })
       };
@@ -2546,4 +2548,53 @@ fn each_item_of_a_plugin_is_reviewed_on_its_own_files_and_the_memory_pack_beside
   assert!(inputs[0].1.contains("=== main.py ===") && !inputs[0].1.contains("SKILL.md"));
   assert!(inputs[1].1.contains("=== SKILL.md ===") && !inputs[1].1.contains("main.py"));
   assert!(inputs[2].1.contains("=== memory.toml ===") && inputs[2].1.contains("leaves 1 lesson "));
+}
+
+#[tokio::test]
+async fn a_recalled_plugins_skill_goes_with_no_pc_and_an_adopted_one_is_the_persons_own() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+
+  stood.keeping_pc(TEAMMATE).await;
+
+  let teammate = reader(&stood, TEAMMATE).await;
+  let voice = vec![(
+    "personas/voice/persona.md".to_owned(),
+    "---\nname: voice\ndescription: Speaks.\n---\nSpeak plainly.\n".to_owned(),
+  )];
+
+  keep_plugin(
+    &stood,
+    "kit",
+    "v1",
+    &bundle_of("kit", &[app_item("kit_app"), skill_item("kit-skill"), voice]),
+  )
+  .await;
+  catalogue::install(ground, &teammate, "17-kit").await.unwrap();
+  assert_eq!(pieces(ground, "21").await[0].0, "shared-3-17-kit/persona/voice");
+
+  catalogue::adopt(ground, &teammate, "17-kit").await.unwrap();
+  assert_eq!(home_pointer(&stood, TEAMMATE, "kit_app").unwrap()["app"], Value::Null);
+  assert_eq!(skill_of(&stood, "kit-skill").unwrap().origin(), "own");
+  assert!(pieces(ground, "21").await.is_empty());
+  assert!(installed_version(&stood, "17-kit").await.is_none());
+
+  keep_plugin(&stood, "bag", "v1", &bundle_of("bag", &[app_item("bag_app"), skill_item("bag-skill")]))
+    .await;
+  catalogue::install(ground, &teammate, "17-bag").await.unwrap();
+  stood
+    .chain
+    .links
+    .lock()
+    .unwrap()
+    .insert(("app.shared-3-17-bag.offered".to_owned(), "unit:40".to_owned()), json!(false));
+  sea_orm::ConnectionTrait::execute_unprepared(
+    &ground.db,
+    r#"DELETE FROM "person_nodes" WHERE "owner_account" = '21'"#,
+  )
+  .await
+  .unwrap();
+  catalogue::keep(ground, &TEAMMATE.to_string()).await.unwrap();
+  assert!(skill_of(&stood, "bag-skill").is_none());
+  assert!(home_pointer(&stood, TEAMMATE, "bag_app").is_none());
 }

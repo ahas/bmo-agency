@@ -1635,7 +1635,8 @@ fn plugin_hold(account: &str, id: &str) -> Arc<tokio::sync::Mutex<()>> {
 
 // The account's copy moved onto a version, every item it holds placed and what it holds no more dropped; `how` is
 // `self` or `unit`. A name already taken or a PC not connected places nothing; a first install that fails takes back
-// what it placed, and a failed update stays as it stands until it is asked again.
+// what it placed, and a failed update stays as it stands until it is asked again. `seen` is the installed version the
+// caller decided on: where the copy has moved since, nothing is done.
 async fn install_version(
   ground: &Ground,
   account: &str,
@@ -1643,11 +1644,17 @@ async fn install_version(
   version: &str,
   how: &str,
   company: i64,
+  seen: Option<&str>,
 ) -> Result<(), Fault> {
   let held = plugin_hold(account, &app.id);
   let _held = held.lock().await;
   // Read again under the hold: another change of this copy may have ended since the caller read it.
   let app = &one(ground, company, &app.id).await?;
+
+  if app.installs.get(account).map(|copy| copy.version.as_str()) != seen {
+    return Ok(());
+  }
+
   let kept = app
     .version(version)
     .ok_or_else(|| Fault::NotFound(format!("the app {} has no version {version}", app.id)))?;
@@ -1731,6 +1738,8 @@ async fn take_back(ground: &Ground, account: &str, app: &Kept, before: &[Part]) 
 async fn drop_copy(ground: &Ground, account: &str, app: &Kept, company: i64) -> Result<(), Fault> {
   let held = plugin_hold(account, &app.id);
   let _held = held.lock().await;
+  // Read again under the hold, so what a version shared since holds goes too.
+  let app = &one(ground, company, &app.id).await?;
 
   for part in parts::standing(ground, account, app).await? {
     parts::drop(ground, account, &part).await?;
@@ -1842,12 +1851,12 @@ pub async fn install(ground: &Ground, reader: &Reader, id: &str) -> Result<Catal
       continue;
     };
 
-    install_version(ground, &account, member, &version.version, "self", place.company).await?;
+    install_version(ground, &account, member, &version.version, "self", place.company, None).await?;
     settle_one(ground, &account, place.company, &member.id).await;
     write_own(ground, member, place.person, Value::Bool(true)).await?;
   }
 
-  install_version(ground, &account, &app, &latest.version, "self", place.company).await?;
+  install_version(ground, &account, &app, &latest.version, "self", place.company, None).await?;
   settle_one(ground, &account, place.company, &app.id).await;
   write_own(ground, &app, place.person, Value::Bool(true)).await?;
   entry(ground, reader, id).await
@@ -2015,7 +2024,8 @@ pub async fn update(ground: &Ground, reader: &Reader, id: &str) -> Result<Catalo
   }
 
   if copy.version != latest.version {
-    install_version(ground, &account, &app, &latest.version, &copy.how, place.company).await?;
+    install_version(ground, &account, &app, &latest.version, &copy.how, place.company, Some(&copy.version))
+      .await?;
     settle_one(ground, &account, place.company, &app.id).await;
   }
 
@@ -2069,17 +2079,27 @@ pub async fn adopt(ground: &Ground, reader: &Reader, id: &str) -> Result<Catalog
 
   let held = plugin_hold(&account, &app.id);
   let _held = held.lock().await;
+  let app = one(ground, place.company, &app.id).await?;
+  let mut standing = parts::standing(ground, &account, &app).await?;
 
-  for part in parts::standing(ground, &account, &app).await? {
-    if part.kind == SKILL {
-      crate::skills::adopt(&ground.roots.data, &account, &part.name)?;
-    } else {
-      let runner = personal_apps::runner(ground, &account).await?;
-      let adopted =
-        personal_apps::ask(&runner, &json!({ "owner": account, "adopt": { "tool": part.name } })).await?;
+  // The PC is asked for once and its items adopted first, so one not connected leaves every item as it was.
+  standing.sort_by_key(|part| !part.on_pc());
 
-      personal_apps::expect(&adopted, "adopted")?;
-      personal_apps::put(ground, &account, &part.name).await?;
+  let runner = match standing.iter().any(Part::on_pc) {
+    true => Some(personal_apps::runner(ground, &account).await?),
+    false => None,
+  };
+
+  for part in standing {
+    match &runner {
+      Some(runner) if part.on_pc() => {
+        let adopted =
+          personal_apps::ask(runner, &json!({ "owner": account, "adopt": { "tool": part.name } })).await?;
+
+        personal_apps::expect(&adopted, "adopted")?;
+        personal_apps::put(ground, &account, &part.name).await?;
+      }
+      _ => crate::skills::adopt(&ground.roots.data, &account, &part.name)?,
     }
   }
 
@@ -2513,7 +2533,8 @@ async fn keep_now(ground: &Ground, account: &str) -> Result<(), String> {
     // Nothing that stands or would stand on the PC is touched while it is not heard.
     let on_pc = |version: &KeptVersion| app.parts(version).iter().any(Part::on_pc);
     let needs_pc = match copy {
-      Some(_) if !offered => from.is_some_and(on_pc),
+      // A recall waits for the PC only where all the copy holds is there: a skill or a prompt goes whatever it is.
+      Some(_) if !offered => from.is_some_and(|from| app.parts(from).iter().all(Part::on_pc)),
       Some(_) => from.is_some_and(on_pc) || on_pc(latest),
       None => on_pc(latest),
     };
@@ -2528,7 +2549,16 @@ async fn keep_now(ground: &Ground, account: &str) -> Result<(), String> {
         if from.is_none_or(|from| app.grows(from, latest)) {
           Ok(())
         } else {
-          install_version(ground, account, app, &latest.version, &copy.how, place.company).await
+          install_version(
+            ground,
+            account,
+            app,
+            &latest.version,
+            &copy.how,
+            place.company,
+            Some(&copy.version),
+          )
+          .await
         }
       }
       Some(_) => Ok(()),
@@ -2539,7 +2569,7 @@ async fn keep_now(ground: &Ground, account: &str) -> Result<(), String> {
         });
 
         if by_unit && offered && may_install && app.withdrawn.is_none() && latest.approved() {
-          install_version(ground, account, app, &latest.version, "unit", place.company).await
+          install_version(ground, account, app, &latest.version, "unit", place.company, None).await
         } else {
           Ok(())
         }
