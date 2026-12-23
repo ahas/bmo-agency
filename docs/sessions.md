@@ -343,8 +343,7 @@ statements below about either are kept for a rollback to the road a deployment l
 - Where several chats share one session, a changed file is announced to that session once rather
   than once per chat; a room's own document is announced only to that room.
 - A reload that names the agent whose documents moved and the rooms they concern is told only to that
-  agent's sessions in those rooms; the brain names both for its own documents, having worked out which
-  rooms each changed document concerns (`docs/api.md`, 「Sessions」).
+  agent's sessions in those rooms (`docs/api.md`, 「Sessions」).
 - The session stays as it is: no restart, no `--resume` into a fresh session, no break in the
   conversation.
 - **Common system-prompt documents are reloaded without waking chats.** They mark the shared chat
@@ -359,18 +358,18 @@ statements below about either are kept for a rollback to the road a deployment l
     from the one it was last sent hands itself over (`docs/supervisors.md`, 「A session in each
     room」);
   - a document a chat send carries is neither marked nor announced: the next send carries its text;
-  - every other document is handed to the running server (`POST /documents/reload`), which publishes
-    `documents-moved` with the paths and whether the notice is due at once (`docs/api.md`);
+  - every other document is handed to the running server (`POST /document-moves`), which publishes
+    `document-move.created` with the paths and whether the notice is due at once (`docs/api.md`); the verb
+    fails where the server does not take them;
   - a file a role's prefix is built from is answered with the advice to let the sessions of that
     prefix go, since a run reads its prefix only when a session opens.
 - Which chats a file concerns, the hour a chat is told at most once in, and the gathering of what
   changes within that hour are the consumer's: it holds the rooms, their people and the queued
-  instructions. It hears `documents-moved` and tells only chats that already hold a session — a chat
+  instructions. It hears `document-move.created` and tells only chats that already hold a session — a chat
   without one has no memory to go stale.
-- Who reloads follows from where the document lives. A brain document is runtime data: the brain
-  calls `POST /documents/reload` for its own changes whenever a run succeeds, and work that edits one
-  by hand runs `bmo-agency reload --path <file> [--path <file>...]` afterwards; with `--now` the
-  notice is due at once rather than after the hour.
+- A brain document is runtime data: work that edits one by hand runs
+  `bmo-agency reload --path <file> [--path <file>...]` afterwards; with `--now` the notice is due at once
+  rather than after the hour.
 - A document that ships with the code — a rulebook under `prompts/rules/`, an agent document under
   `prompts/agents/`, or the platform's harness opening `prompts/harness.md`, which is part of the chat
   session's system prompt and of a role's prefix — is read out of the deploy tree: the next send of every

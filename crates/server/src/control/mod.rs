@@ -18,7 +18,7 @@ pub mod claude_accounts;
 pub mod claude_logins;
 mod credential_routes;
 pub mod custom_providers;
-mod documents;
+pub(crate) mod documents;
 pub mod events_stream;
 mod executions;
 pub mod fallback;

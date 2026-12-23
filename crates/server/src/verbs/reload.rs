@@ -1,4 +1,4 @@
-//! Agency told that documents moved (docs/sessions.md, 「Telling a session a document moved」): every
+//! Agency told that documents moved (docs/sessions.md, 「Document reload」): every
 //! conversational agent whose system prompt a changed document is part of counted, a worker whose prefix
 //! moved told how to fold it, and the move told to the running server, which publishes it for the consumer
 //! holding the rooms to tell the sessions there.
@@ -15,7 +15,9 @@ use std::path::{Component, Path, PathBuf};
 use sea_orm::DatabaseConnection;
 use serde_json::json;
 
-use super::{VerbError, tell_server};
+use super::{CONTROL_TOKEN, VerbError, control_call, control_token};
+use crate::control::Route;
+use crate::control::documents::DocumentsReload;
 use crate::lines::prefix::touches_prefix;
 
 /// What `bmo-agency reload` takes, as its refusal of a call naming no document says.
@@ -100,7 +102,7 @@ impl Places {
       return lexical(Path::new(value)).to_string_lossy().into_owned();
     }
 
-    for root in std::iter::once(&self.tree).chain(&self.checkouts) {
+    for root in [&self.tree, &self.deploy].into_iter().chain(&self.checkouts) {
       if let Ok(inside) = whole.strip_prefix(lexical(root)) {
         return inside.to_string_lossy().into_owned();
       }
@@ -202,12 +204,15 @@ pub async fn reload(
   // What a session reads with its sends or with a tool is told by the consumer holding its rooms.
   let spoken: Vec<&String> = paths.iter().filter(|path| !is_chat_prompt_document(path)).collect();
 
+  let mut untold = None;
+
   if !spoken.is_empty() {
-    tell_server("/documents/reload", json!({ "paths": spoken, "now": immediate })).await;
-    said.push(format!(
-      "reload: told agency {} moved",
-      spoken.iter().map(|path| path.as_str()).collect::<Vec<_>>().join(", ")
-    ));
+    let named = spoken.iter().map(|path| path.as_str()).collect::<Vec<_>>().join(", ");
+
+    match tell_moved(&spoken, immediate).await {
+      Ok(()) => said.push(format!("reload: told agency {named} moved")),
+      Err(why) => untold = Some(format!("reload: agency was not told {named} moved: {why}")),
+    }
   }
 
   // A role's session cannot be told: what moved is the prefix it was opened on, read only when a session is
@@ -221,9 +226,31 @@ pub async fn reload(
     ));
   }
 
+  if let Some(refusal) = untold {
+    return Err(VerbError::Partly {
+      lines: said,
+      refusal,
+    });
+  }
+
   if said.is_empty() {
     said.push("reload: no session holds these documents; nothing told".to_owned());
   }
 
   Ok(said)
+}
+
+// The move told to the running server: why it was not, where the server did not take it.
+async fn tell_moved(paths: &[&String], immediate: bool) -> Result<(), String> {
+  let token = control_token().ok_or_else(|| format!("{CONTROL_TOKEN} is not set in this process"))?;
+  let body = json!({ "paths": paths, "now": immediate });
+  let (status, _) = control_call(&token, DocumentsReload::METHOD, DocumentsReload::PATH, Some(&body))
+    .await
+    .map_err(|why| why.to_string())?;
+
+  if (200..300).contains(&status) {
+    Ok(())
+  } else {
+    Err(format!("the server answered {status}"))
+  }
 }

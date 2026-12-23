@@ -7,9 +7,9 @@
   clippy::unnecessary_to_owned
 )]
 //! Documents a session relies on, moved (docs/sessions.md, 「Document reload」): the paths named published
-//! as `documents-moved` for the consumer that holds the rooms to tell the sessions concerned — the named
-//! agent's in the named rooms where the reload names them — with whether the notice is due at once. Agency
-//! tells no session itself. And the rulebooks more than one writer shares, read by a consumer that composes
+//! as `document-move.created` for the consumer that holds the rooms to tell the sessions concerned — the
+//! named agent's in the named rooms where the reload names them — with whether the notice is due at once.
+//! Agency tells no session itself. And the rulebooks more than one writer shares, read by a consumer that composes
 //! a run's whole prompt itself (docs/api.md, 「Agents」).
 
 use axum::http::{Method, StatusCode};
