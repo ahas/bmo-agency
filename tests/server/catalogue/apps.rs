@@ -8,6 +8,22 @@
 
 use super::*;
 
+// The maker's app in their PC's 'my apps', what it does `said`.
+fn app(pc: &Path, name: &str, said: &str) {
+  let dir = pc.join(node_link::runner::MY_APPS).join(name);
+
+  std::fs::create_dir_all(&dir).unwrap();
+  std::fs::write(
+    dir.join("tool.toml"),
+    format!(
+      "[tool]\nname = \"{name}\"\nprotocol = 1\nrun = [\"python3\", \"main.py\"]\n\n[[entry]]\nnamespace = \"my\"\nname = \"{name}\"\ndescription = \"{said}\"\ninput = \"input.json\"\ncapabilities = [\"my.own\"]\n"
+    ),
+  )
+  .unwrap();
+  std::fs::write(dir.join("input.json"), r#"{ "type": "object" }"#).unwrap();
+  std::fs::write(dir.join("main.py"), "print('{}')").unwrap();
+}
+
 const STRANGER: i64 = 51;
 
 // The same app with a `bmo-extension.toml` at its root, so the manifest's publisher and dependencies reach the
