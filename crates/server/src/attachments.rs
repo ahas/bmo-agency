@@ -315,9 +315,11 @@ pub struct McpItem {
   pub titles: BTreeMap<String, String>,
 }
 
-// The kind read for each tool under a shared key, by the key, the tool's name and the version put at home.
-static KINDS: LazyLock<std::sync::Mutex<BTreeMap<(String, String, String), String>>> =
-  LazyLock::new(Default::default);
+// A tool under a shared key as it stands at home: the key, its name and the version put there.
+type HomedTool = (String, String, String);
+
+// The kind read for each.
+static KINDS: LazyLock<std::sync::Mutex<BTreeMap<HomedTool, String>>> = LazyLock::new(Default::default);
 
 // The company a shared app's key names.
 fn company_of(key: &str) -> Option<&str> {
