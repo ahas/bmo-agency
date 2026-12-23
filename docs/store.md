@@ -261,12 +261,14 @@ seeds. The other crates and the server reach the store only through it.
     for (none is every one), whether it runs once a job, whether it is on, how many seconds it may run and when
     it was last changed — and `work_check_seeded`, the name of every check the policy has given
     (`docs/job-review.md`, 「The worker's word that the work is done」);
-  - the providers' peak hours: `provider_peak_hours`, one row a window — its provider, the ISO weekdays it starts
-    on (a JSON list), its start and end as `HH:MM`, its IANA time zone and when it was last written — and
-    `provider_peak_seeded`, the name of every window the policy has given; an agent keeps `peak_rest` and
+  - the rest windows: `rest_windows`, one row a window — the account it is the own of (none for the platform's),
+    whether it is for every provider, the ISO weekdays it starts on (a JSON list), its start and end as `HH:MM`, its
+    IANA time zone and when it was last written —, `rest_window_providers`, the providers a window names, and
+    `account_rest_without_defaults`, the providers an account takes none of the platform's windows for;
+    `provider_peak_seeded` holds the name of every window the policy has given; an agent keeps `peak_rest` and
     `peak_work_until`, a slot request `under_way` (`docs/peak-hours.md`);
-  - an account's own rest hours: `account_rest_hours`, one row an account and provider it set — the windows as a
-    JSON list and when it was last written — gone with the account or the custom provider;
+  - rest hours kept a provider at a time: `provider_peak_hours`, one row a window of a provider, and
+    `account_rest_hours`, one row an account and provider with its windows as a JSON list;
   - the settings, below.
 - **The run records are the receiver's,** not this store's: what a send wrote down beside its run is
   kept by the receiver, beside the run it was written under (`docs/api.md`, 「Tables a consumer

@@ -16,7 +16,7 @@ use store::migration::{
   JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD, MCP_SERVER_PLUGIN, MIGRATIONS_TABLE, Migrator,
   NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES, PIPELINES,
   PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
-  REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
+  REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REST_WINDOWS, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
   ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SESSION_ANSWERED_AT,
   SUBAGENT_MODEL, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_ANSWER, SUPERVISOR_LIVE_ON,
   SUPERVISOR_LIVE_SPEECH, SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL, SUPERVISOR_MEMORY_SHARES,
@@ -106,6 +106,7 @@ const WORK_CHECKS_SQL: &str = include_str!("../../crates/store/src/migration/wor
 const PEAK_HOURS_SQL: &str = include_str!("../../crates/store/src/migration/peak_hours.sql");
 const ACCOUNT_REST_HOURS_SQL: &str =
   include_str!("../../crates/store/src/migration/account_rest_hours.sql");
+const REST_WINDOWS_SQL: &str = include_str!("../../crates/store/src/migration/rest_windows.sql");
 const CATALOGUE_REGISTRY_SQL: &str =
   include_str!("../../crates/store/src/migration/catalogue_registry.sql");
 const PERSONAL_ROLES_SQL: &str = include_str!("../../crates/store/src/migration/personal_roles.sql");
@@ -452,6 +453,7 @@ fn every_run() -> Vec<String> {
       MCP_SERVER_PLUGIN.to_owned(),
       CATALOGUE_OWNERS.to_owned(),
       SUPERVISOR_OUTPUT_LANGUAGE.to_owned(),
+      REST_WINDOWS.to_owned(),
     ])
     .collect()
 }
@@ -564,6 +566,49 @@ async fn a_held_session_is_seeded_with_its_latest_finished_run_and_one_held_by_n
 }
 
 #[tokio::test]
+async fn the_rest_hours_set_a_provider_at_a_time_are_copied_to_windows_at_the_same_times() {
+  let scratch = Scratch::blank().await;
+  let db = scratch.db();
+
+  db.execute_unprepared(
+    r#"CREATE TABLE "provider_peak_hours" ("id" bigint, "provider" text, "days" text, "starts" text,
+         "ends" text, "timezone" text, "updated_at" bigint);
+       INSERT INTO "provider_peak_hours" VALUES
+         (9, 'second', '[1,2]', '01:00', '04:00', 'UTC', 6),
+         (3, 'first', '[1,2]', '01:00', '04:00', 'UTC', 5);"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(ACCOUNT_REST_HOURS_SQL).await.unwrap();
+  db.execute_unprepared(
+    r#"INSERT INTO "account_rest_hours" VALUES
+         (7, 'first', '[{"days":[6,7],"starts":"22:00","ends":"02:00","timezone":"Asia/Seoul"},
+           {"days":[3],"starts":"09:00","ends":"10:00","timezone":"UTC"}]', 8),
+         (7, 'second', '[]', 9)"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(REST_WINDOWS_SQL).await.unwrap();
+
+  let windows = r#"SELECT concat_ws(' ', COALESCE("account"::text, 'platform'), "every_provider", "provider",
+      "days", "starts", "ends", "timezone", "updated_at")
+    FROM "rest_windows" JOIN "rest_window_providers" ON "window_id" = "id" ORDER BY "id""#;
+  assert_eq!(
+    texts(db, windows).await,
+    [
+      "platform 0 first [1,2] 01:00 04:00 UTC 5",
+      "platform 0 second [1,2] 01:00 04:00 UTC 6",
+      "7 0 first [6,7] 22:00 02:00 Asia/Seoul 8",
+      "7 0 first [3] 09:00 10:00 UTC 8",
+    ]
+  );
+  let without = r#"SELECT "account" || ' ' || "provider" FROM "account_rest_without_defaults" ORDER BY 1"#;
+  assert_eq!(texts(db, without).await, ["7 first", "7 second"]);
+  assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "provider_peak_hours""#, vec![]).await, 2);
+  assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "account_rest_hours""#, vec![]).await, 2);
+}
+
+#[tokio::test]
 async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   let migrated = Scratch::blank().await;
   assert!(store::migration::up(migrated.db()).await.unwrap());
@@ -653,6 +698,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(MCP_SERVER_PLUGIN_SQL).await.unwrap();
   laid.db().execute_unprepared(CATALOGUE_OWNERS_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_OUTPUT_LANGUAGE_SQL).await.unwrap();
+  laid.db().execute_unprepared(REST_WINDOWS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

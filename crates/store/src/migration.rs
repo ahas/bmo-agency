@@ -92,6 +92,7 @@ mod m20280121_000002_supervisor_live_answer;
 mod m20280122_000001_mcp_server_plugin;
 mod m20280122_000002_catalogue_owners;
 mod m20280123_000001_supervisor_output_language;
+mod m20280124_000001_rest_windows;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -302,6 +303,7 @@ pub const MCP_SERVER_PLUGIN: &str = m20280122_000001_mcp_server_plugin::NAME;
 pub const CATALOGUE_OWNERS: &str = m20280122_000002_catalogue_owners::NAME;
 /// The migration that keeps a supervisor's output languages.
 pub const SUPERVISOR_OUTPUT_LANGUAGE: &str = m20280123_000001_supervisor_output_language::NAME;
+pub const REST_WINDOWS: &str = m20280124_000001_rest_windows::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -315,7 +317,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 87] = [
+pub const OWN_TABLES: [&str; 90] = [
   "supervisors",
   "roles",
   "role_layers",
@@ -403,6 +405,9 @@ pub const OWN_TABLES: [&str; 87] = [
   "provider_peak_hours",
   "provider_peak_seeded",
   "account_rest_hours",
+  "rest_windows",
+  "rest_window_providers",
+  "account_rest_without_defaults",
 ];
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema is
@@ -614,6 +619,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280122_000001_mcp_server_plugin::Migration),
       Box::new(m20280122_000002_catalogue_owners::Migration),
       Box::new(m20280123_000001_supervisor_output_language::Migration),
+      Box::new(m20280124_000001_rest_windows::Migration),
     ]
   }
 
