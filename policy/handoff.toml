@@ -13,6 +13,12 @@ again_seconds = 60
 # record still runs, before it takes that record back.
 calls_look_seconds = 30
 
+# The line a room's own session is sent before a fresh one replaces it: the handoff note asked for, or a clean
+# reset's, which writes none. `{why}` is one of the reasons below.
+[lines]
+note = "consolidate, then your handoff note: {why}"
+clean = "consolidate, then answer none: {why}"
+
 [reasons]
 full = "its window is nearly full"
 lost = "the kept session is gone: the program no longer holds it"

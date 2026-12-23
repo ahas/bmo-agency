@@ -559,11 +559,13 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   context — its last request, as its harness reports it — has reached its compaction threshold
   (`docs/sessions.md`, 「Session compaction」), so with a margin of the window left, is followed by one
   more send of the same session, after its answer has gone out and before the room's next send:
-  - the send is the session itself asked for its handoff: its prompt is the handoff instruction,
-    `prompts/agents/pieces/handoff.md`, sent as an ordinary send on the very run the room's sends go out
-    as, so the engine reads only the instruction past what it already holds and the session writes the
-    note with the whole conversation in front of it;
-  - the instruction says why the session goes, by the handover's own reason as `policy/handoff.toml` words
+  - the send is the session itself asked for its handoff: its prompt is one `[session]` line
+    (`policy/handoff.toml`, `lines`), sent as an ordinary send on the very run the room's sends go out
+    as, so the engine reads only the line past what it already holds and the session writes the
+    note with the whole conversation in front of it. How to consolidate stands on the chat page
+    (`prompts/agents/chat/system.md`) and how to write the note in the frame
+    (`prompts/agents/pieces/frame.md`);
+  - the line says why the session goes, by the handover's own reason as `policy/handoff.toml` words
     it — its window nearly full at the mark, its documents changed, its road changed or a reset asked — so a
     session handed over for another reason is never told it filled;
   - the session consolidates its brain first, in the same send and with its brain tools: the first of its
@@ -610,7 +612,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 - **A reset of a room's session is an ask, carried out by the session's handover**
   (`docs/session-resets.md`): the session consolidates and writes its note in one more send and the new
-  generation opens on it — a clean reset's send, sent `prompts/agents/pieces/handoff-clean.md`, consolidates
+  generation opens on it — a clean reset's send, sent the `clean` line of `policy/handoff.toml`, consolidates
   the same way and writes none, and the generation opens on nothing, no handoff lost — at once where the room carries no send and otherwise once its send ends, so a send running when the
   ask comes ends on the session it began on. A room whose session holds no harness session has nothing to
   hand over, and its next send opens the new generation before anything else.

@@ -17,6 +17,7 @@ use super::overtaken::{self, ResetHold};
 use super::run::{NoAnswer, Reply, run_send};
 use super::sessions::{self};
 use crate::door::record::UsageSpent;
+use crate::door::resident::chat_line;
 use crate::lines::pieces::{SupervisorSend, compose};
 use crate::places::Ground;
 use crate::run_log::lines::Line;
@@ -70,9 +71,16 @@ impl Why {
     }
   }
 
-  /// The handoff instruction a session is sent, its reason filled in.
-  pub fn instruction(self, template: &str) -> String {
-    fill_marks(template, &[("why", self.reason())])
+  /// The `[session]` line the session is sent at `at`, in milliseconds (policy/handoff.toml, `lines`).
+  pub fn instruction(self, at: i64) -> String {
+    let lines = &HANDOFF.lines;
+    let line = if self == Self::CleanReset {
+      &lines.clean
+    } else {
+      &lines.note
+    };
+
+    chat_line(&fill_marks(line, &[("why", self.reason())]), at)
   }
 
   /// The cause the receiver's room line names for it.
@@ -187,10 +195,6 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
   })
   .keeping_launch();
   let percent = (due.ratio * 100.0).round().to_string();
-  let roots = harness_machine::supervisor_prompt::Roots {
-    assets: ground.code_root(),
-    data: ground.roots.data.clone(),
-  };
   let took = Instant::now();
   let end = |text: String, state: &'static str| Line {
     kind: "end",
@@ -200,14 +204,7 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
   };
 
   let clean = due.why == Why::CleanReset;
-  let piece = if clean { "handoff-clean.md" } else { "handoff.md" };
-  let instruction = match roots.agent_file("pieces", piece) {
-    Ok(instruction) => due.why.instruction(&instruction),
-    Err(why) => {
-      eprintln!("supervisor {} in chat {chat_id}: the handoff instruction: {why}", supervisor.name);
-      return false;
-    }
-  };
+  let instruction = due.why.instruction(began);
   let model = due.model.clone();
   let run_name = log.run().to_owned();
   let machine = harness_providers::Machine::of_process(ground.roots.data.clone());

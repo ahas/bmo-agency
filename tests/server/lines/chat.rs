@@ -445,24 +445,24 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
   }
 }
 
-// The handoff instruction says why the session goes, so a session handed over for its road or its documents is
-// never told it filled (docs/supervisors.md, 「Its limit」).
+// A session going away is sent one `[session]` line that says why, so a session handed over for its road or
+// its documents is never told it filled, and only a clean reset's asks for no note (docs/supervisors.md,
+// 「Its limit」).
 #[test]
-fn the_handoff_instruction_names_the_reason_the_session_goes() {
+fn the_handoff_line_names_the_reason_the_session_goes() {
   use agency_server::supervisor_run::handoff::Why;
 
-  let handoff = std::fs::read_to_string(tree().join("prompts/agents/pieces/handoff.md")).unwrap();
-  let road = Why::Road.instruction(&handoff);
-  let full = Why::Limit.instruction(&handoff);
-  let documents = Why::Documents.instruction(&handoff);
+  for why in [Why::Limit, Why::Documents, Why::Road, Why::Reset, Why::CleanReset] {
+    let line = why.instruction(0);
+    let asks = if why == Why::CleanReset {
+      "consolidate, then answer none"
+    } else {
+      "consolidate, then your handoff note"
+    };
 
-  assert!(road.contains("since the road its session went out on changed;"), "{road}");
-  assert!(!road.contains("nearly full") && !road.contains("{why}"), "{road}");
-  assert!(full.contains("since its window is nearly full;"), "{full}");
-  assert!(
-    documents.contains("since the documents the session's prompt is composed from changed;"),
-    "{documents}"
-  );
+    assert!(line.starts_with("[session][time:") && !line.contains('\n'), "{line}");
+    assert!(line.ends_with(&format!("]: {asks}: {}", why.reason())), "{line}");
+  }
 }
 
 // A chat with no folder of its own works in the deploy tree's link, whose path stays the same across

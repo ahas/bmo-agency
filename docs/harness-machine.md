@@ -126,7 +126,7 @@ flowchart TD
   where it has any, the pieces role whole in its fixed order, then its persona unless its layers leave it out,
   joined by a blank line.
 - **Read out of the asset root for every call:** the platform's harness opening `prompts/harness.md`, the
-  rulebooks under `prompts/rules/` and the platform's under `prompts/platform/`, the frame, handoff, handoff-clean and tools under `prompts/agents/pieces/`, and the
+  rulebooks under `prompts/rules/` and the platform's under `prompts/platform/`, the frame and tools under `prompts/agents/pieces/`, and the
   `persona.md` of the supervisor's own prompt folder.
 - **What the caller hands it:** the supervisor's name; its label and its call names, which the frame tells it
   it is called by (`docs/supervisors.md`, 「What a send is given」); the prompt folder its supervisor row names

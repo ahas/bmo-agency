@@ -14,7 +14,18 @@ pub struct Handoff {
   pub again_seconds: u64,
   /// How often a replaced program's tool record is looked at for asynchronous calls still running, in seconds.
   pub calls_look_seconds: u64,
+  pub lines: Lines,
   pub reasons: Reasons,
+}
+
+/// The lines a room's own session is sent before it is replaced, `{why}` standing for the reason.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lines {
+  /// Consolidate, then write the handoff note.
+  pub note: String,
+  /// Consolidate, then answer none: a clean reset's.
+  pub clean: String,
 }
 
 /// The reasons a handoff is asked with.
