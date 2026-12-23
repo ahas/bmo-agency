@@ -307,9 +307,8 @@ impl Stand {
   }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_session_across_rooms_folds_in_its_program_keeping_its_id_and_a_fold_that_did_not_happen_leaves_its_context()
- {
+// A supervisor's session with one send ended, and the context that send left.
+async fn after_a_send() -> (Stand, agent_session::Context) {
   let stand = Stand::up().await;
 
   // A send's end leaves the session with its context, on the provider's own road.
@@ -321,13 +320,14 @@ async fn a_session_across_rooms_folds_in_its_program_keeping_its_id_and_a_fold_t
   assert_eq!(ended.outcome, agent_session::Outcome::Answered, "{ended:?}");
 
   let left = stand.context().await.expect("the send's end left its context");
-  let held = stand.held().await;
-  let standing = stand.place.program().unwrap();
-  let pid = stand.place.running().unwrap().pid;
-  let stands = stand.stands.load(Ordering::SeqCst);
-  let typed = stand.herdr.typed().len();
 
-  assert_eq!(session_named(&standing.command.args), Some(held.as_str()));
+  (stand, left)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fold_refused_leaves_the_session_its_context() {
+  let (stand, left) = after_a_send().await;
+  let held = stand.held().await;
 
   // While a send goes, the fold is told so and nothing is typed.
   *stand.held_send.lock().unwrap() = true;
@@ -346,7 +346,6 @@ async fn a_session_across_rooms_folds_in_its_program_keeping_its_id_and_a_fold_t
   going.await.unwrap().unwrap();
 
   let left = stand.context().await.unwrap_or(left);
-  let typed = stand.herdr.typed().len().max(typed);
 
   // The program has too little to fold: a failed compaction, not a silent success.
   stand.compacts(Compact::TooShort);
@@ -374,6 +373,19 @@ async fn a_session_across_rooms_folds_in_its_program_keeping_its_id_and_a_fold_t
   assert_eq!(stand.fold_words(), words, "nothing is typed");
   assert_eq!(stand.context().await, Some(left));
   keep_agent_session(stand.scratch.db(), AGENT, Some((held.as_str(), -5))).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_across_rooms_folds_in_its_program_keeping_its_id() {
+  let (stand, _) = after_a_send().await;
+  let held = stand.held().await;
+  let standing = stand.place.program().unwrap();
+  let pid = stand.place.running().unwrap().pid;
+  let stands = stand.stands.load(Ordering::SeqCst);
+  let typed = stand.herdr.typed().len();
+  let words = stand.fold_words();
+
+  assert_eq!(session_named(&standing.command.args), Some(held.as_str()));
 
   // The fold word goes in: bare, into the program standing, whose send ends on its record.
   let mut folded = stand.ground.events.subscribe::<agency_server::worker_session::told::SessionFolded>();
@@ -407,6 +419,13 @@ async fn a_session_across_rooms_folds_in_its_program_keeping_its_id_and_a_fold_t
   assert_eq!(stand.stands.load(Ordering::SeqCst), stands);
   assert_eq!(stand.context().await, None, "what its last send left is no longer what it carries");
   assert_eq!(folded.ready().map(|told| told.session), Some(held.clone()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fold_cut_short_stands_the_program_again_on_the_same_session() {
+  let (stand, _) = after_a_send().await;
+  let held = stand.held().await;
+  let stands = stand.stands.load(Ordering::SeqCst);
 
   // Cut short the word stands back in the box, so the program is stood again on the same session and the next
   // send finds it empty.

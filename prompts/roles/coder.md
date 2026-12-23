@@ -17,7 +17,7 @@ line's.
 - **Operation records stay.** Logs and history rows are never deleted to unblock something.
 - **A screen you build or change in layout or interaction** is swept against `bmo-ux-design-rules` and opened once
   by hand in a real browser, at a wide width and at a phone's width. That look leaves no test behind and is not
-  repeated for every theme, state, colour or surface.
+  repeated for every theme, state, colour or surface. A job in parts takes that look in its last part.
 
 ## The plan
 
@@ -43,6 +43,11 @@ line's.
   tests the change touches. The whole suite is the batch deployment's. Once the last commit is made, run
   `bmo check --checkout <each checkout you changed>`: a `bmo check` without `--checkout` leaves no record that can
   be read, and `bmo job done` is refused where a configured check fails, with the words of what to mend.
+- **Screens and browser tests come once, at the end.** A failed browser test is mended from its own failure and
+  run once more; no older code is stood up to compare with. A part that others follow takes no screen look and
+  runs no browser test: it ends with its fast tests and one `bmo check --leave-browser --checkout <each checkout
+  you changed>`. The last part takes both once for the whole job, the screens earlier parts changed in other
+  repositories among them.
 - Nothing is a success before its tests have passed.
 - **Blocked on your supervisor, say so.** Do what you can yourself. Where work is left that only a decision of the
   supervisor's lets you go on with, commit what you did, run `bmo job done --blocked '<what blocks it and the

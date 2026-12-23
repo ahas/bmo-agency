@@ -102,6 +102,7 @@ impl Payer {
           profiles: home.join(&policy.platform.profiles),
           scope: policy.platform.scope.clone(),
           screen: policy.platform.screen.clone(),
+          display: None,
           start: Duration::from_secs(waits.start),
         },
         waits: Waits {

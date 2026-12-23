@@ -730,6 +730,7 @@ fn firefox_starts_in_the_snaps_scope_with_no_bus_display_or_remote_of_the_owners
     profiles: PathBuf::from("/profiles"),
     scope: "snap.firefox.firefox".to_owned(),
     screen: "1280x900x24".to_owned(),
+    display: None,
     start: Duration::from_secs(1),
   };
   let line = launch_line(&place, Path::new("/profiles/.call"), Path::new("/profiles/a.default"), "unique");
@@ -779,6 +780,20 @@ fn firefox_starts_in_the_snaps_scope_with_no_bus_display_or_remote_of_the_owners
       "about:blank"
     ]
   );
+
+  let started = launch_line(
+    &Place {
+      display: Some(210),
+      ..place.clone()
+    },
+    Path::new("/profiles/.call"),
+    Path::new("/profiles/a.default"),
+    "unique",
+  );
+  let run = started.iter().position(|said| said == "xvfb-run").unwrap();
+
+  assert_eq!(started[run + 1..run + 4], ["--server-num", "210", "--auto-servernum"]);
+  assert!(!line.contains(&"--server-num".to_owned()), "{line:?}");
 
   let unscoped = launch_line(
     &Place {

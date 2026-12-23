@@ -13,6 +13,7 @@
 //! read it; anything else leaves it where it stood. Every call ends its browser and the browser's screen with it,
 //! gives the profile's session back as it was planted, and leaves no saved value in the profile.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -496,6 +497,10 @@ fn machine_firefox(root: &std::path::Path) -> Option<Firefox> {
   })
 }
 
+// Several `xvfb-run` started at once can take the same display, and the one that loses ends its browser before it
+// listens, so every payer's search for a screen starts at a number of its own.
+static NEXT_DISPLAY: AtomicU32 = AtomicU32::new(200);
+
 /// A payer on the fake platform, paying in `firefox` from the profiles folder `profiles`, reading the fake mail
 /// service, its waits short: `confirm` for a confirmation nobody gives, and two seconds for a mail.
 async fn payer(
@@ -512,6 +517,7 @@ async fn payer(
   payer.platform.mail.wait = Duration::from_secs(2);
   payer.platform.mail.look = Duration::from_millis(100);
 
+  payer.platform.place.display = Some(NEXT_DISPLAY.fetch_add(10, Ordering::Relaxed));
   payer.platform.place.firefox = firefox.executable.clone();
   payer.platform.place.scope = firefox.scope.clone();
   payer.platform.place.profiles = profiles.to_owned();
@@ -611,10 +617,6 @@ async fn pay_on(fake: &Fake, root: &std::path::Path, confirm: Duration) -> Optio
 /// One call paid on the fake platform in `firefox` from the profiles folder `profiles`, and its answer, checked
 /// for what no answer holds, for the processes it left, for the session and settings it gave back, and for any saved
 /// value the profile kept.
-// One browser at a time on the machine: several `xvfb-run` started at once can take the same display, and the one
-// that loses ends its browser before it listens. The tool never starts two, since a call holds the owner's profile.
-static ONE_BROWSER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 async fn pay_in(
   fake: &Fake,
   root: &std::path::Path,
@@ -622,7 +624,6 @@ async fn pay_in(
   confirm: Duration,
   firefox: &Firefox,
 ) -> String {
-  let _one = ONE_BROWSER.lock().await;
   let stand = Stand::reading(fake.balance.clone());
   let payer = payer(fake, root, profiles, confirm, firefox).await;
 

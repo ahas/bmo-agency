@@ -40,6 +40,9 @@ for something else, the plan is the whole of your work: you change no repository
   holding most of its change. Keep a part to one repository where you can, and put the parts of one repository next
   to each other. A part in the repository of the one before it goes on in that coder's session, which spares the
   tokens of a new one; a part in another repository opens a new session that is handed what the one before it left.
+- **Screens are checked at the end.** Put the parts that change a screen last where the order allows, and write
+  looking at screens and running browser tests into the last part's steps alone: a part that others follow takes
+  neither.
 - **A piece that has to be live before the rest can start goes live on its own,** so it is an item of its own: put
   that to the supervisor with `bmo job ask`, naming the piece, and plan the rest. Write that piece's steps in full
   too, in a section of the report of their own, and keep them out of this item's list and its parts.
