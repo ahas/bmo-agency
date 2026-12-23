@@ -830,7 +830,8 @@ performs.
   null to follow the asker —, `enabled`, `projectUse`, `peakRest`, `peakWork` (409 `not-peak-resting` where the
   agent rests for no peak), and the settings `followsAsker`, `sessions`, `keepsCache`, `foldRatio`, `prompt`,
   `providerPrompts`, `bundles`, `skills` and `mcpOff`, each judged as `PATCH /role-agents/{agentName}` judges it
-  (422) and null following the role or taking the default again; 403 `own-roles-withheld` and
+  (422): null has `prompt`, `bundles`, `skills` and `followsAsker` follow the role again and `foldRatio` and `mcpOff`
+  take their default, `providerPrompts` takes null by provider only, and `sessions` and `keepsCache` take none; 403 `own-roles-withheld` and
   `agent-extensions-withheld` for a setting the person's chain withholds (`docs/role-agents.md`, 「A person's own
   agents」), 404 `not-found` for no agent of the person's, 403
   `road-choice-withheld` and 409 `road-not-supplied` for a road, 403 `own-agents-withheld` for a supplied agent

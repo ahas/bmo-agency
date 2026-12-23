@@ -7926,7 +7926,8 @@ pub struct OwnAgentAsk {
 
 /// A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch,
 /// whether it is used in projects, what it does at its provider's peak hours, and the settings it lays over its
-/// role's, a field given as null following the role or taking the default again. A field left out stands.
+/// role's. A field left out stands. `prompt`, `bundles`, `skills` and `followsAsker` given as null follow the role
+/// again, and `foldRatio` and `mcpOff` take their default; `sessions` and `keepsCache` take no null.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnAgentChange {
