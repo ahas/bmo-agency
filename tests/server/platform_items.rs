@@ -1,4 +1,4 @@
-//! The platform's tools and skills as the route answers them (docs/api.md, 「platform items」): every entry the
+//! The platform's apps, tools and skills as the route answers them (docs/api.md, 「platform items」): every entry the
 //! tool host serves and every skill agency knows, each with the holders the caller reaches that use it; a person's
 //! own items beside them and no other's; and an error, never a short list, where the tool host does not answer. The
 //! tool host stands in on a socket and on files the test writes.
@@ -25,7 +25,7 @@ use crate::support::scratch::Scratch;
 const POCKET: &str = r#"#!/usr/bin/env python3
 import sys
 if "extension" in sys.argv:
-    print('[{"name":"drive","publisher":"bmo","contributes":{"skills":["bmo-drive"]},"about":{"skills":{"bmo-drive":"Files."}}}]')
+    print('[{"name":"drive","publisher":"bmo","title":"Drive","repository":"https://example.com/drive","contributes":{"skills":["bmo-drive"],"mcp_servers":["files"]},"about":{"skills":{"bmo-drive":"Files."}}}]')
 else:
     print("[]")
 "#;
@@ -51,13 +51,16 @@ fn tool_host(socket: &std::path::Path) {
       get(|| async {
         let namespace = |name: &str| json!({ "name": name, "facts": {}, "toolCount": 2 });
 
-        axum::Json(json!({ "items": [namespace("bmo"), namespace("worker")], "more": false }))
+        let items = ["agency", "bmo", "worker"].map(namespace);
+
+        axum::Json(json!({ "items": items, "more": false }))
       }),
     )
     .route(
       "/namespaces/{namespace}/tools",
       get(|Path(namespace): Path<String>| async move {
         let items = match namespace.as_str() {
+          "agency" => vec![entry("agency", "publish", "deploy", json!({}))],
           "bmo" => vec![
             entry("bmo", "drive_list", "room.tools", json!({ "app": "drive" })),
             entry("bmo", "todo_show", "room.tools", json!({ "bundles": ["web.read"] })),
@@ -120,6 +123,8 @@ async fn stood(with_host: bool, with_kinds: bool) -> Stood {
   rows::supervisor(db, "mine", &[("owner_account", 40i64.into()), ("mcp_off", r#"["drive"]"#.into())])
     .await;
   rows::supervisor(db, "theirs", &[("owner_account", 41i64.into())]).await;
+  rows::supervisor(db, "boss", &[("owner_account", 42i64.into())]).await;
+  relations.admin(42);
 
   let mut agent = role_agents::of_role(db, "coder").await.unwrap().remove(0);
 
@@ -210,6 +215,55 @@ async fn each_item_says_who_uses_it_among_those_the_caller_reaches() {
   let text = answer.to_string();
 
   assert!(!text.contains("theirs") && !text.contains("hidden"), "{text}");
+}
+
+fn item<'a>(answer: &'a Value, name: &str) -> &'a Value {
+  let found = answer["items"].as_array().unwrap().iter().find(|item| item["name"] == name);
+
+  found.unwrap_or_else(|| panic!("{name} is not listed: {answer}"))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn who_of_the_supervisors_has_an_item_is_said_without_naming_the_unreached() {
+  let stood = stood(true, true).await;
+  let (status, answer) = listed(&stood).await;
+
+  assert_eq!(status, 200, "{answer}");
+  assert_eq!(item(&answer, "agency/publish")["supervisors"], "administrator", "{answer}");
+  assert_eq!(item(&answer, "bmo/todo_show")["supervisors"], "all", "{answer}");
+  assert!(users(&answer, "agency/publish").is_empty());
+  assert!(!answer.to_string().contains("boss"), "{answer}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_an_account_owns_is_no_user_even_to_its_owner() {
+  let stood = stood(true, true).await;
+
+  stood
+    ._scratch
+    .run(r#"UPDATE "roles" SET "owner_account" = 40 WHERE "name" = 'coder'"#, vec![])
+    .await;
+
+  let (status, answer) = listed(&stood).await;
+
+  assert_eq!(status, 200, "{answer}");
+  assert!(!users(&answer, "bmo/todo_show").contains(&"role:coder".to_owned()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_built_in_app_is_listed_with_what_it_holds() {
+  let stood = stood(true, true).await;
+  let (_, answer) = listed(&stood).await;
+  let app = item(&answer, "drive");
+
+  assert_eq!(
+    (&app["kind"], &app["plugin"], &app["maker"], &app["repository"]),
+    (&json!("app"), &json!("bmo-drive"), &json!("bmo"), &json!("https://example.com/drive")),
+  );
+  assert_eq!(
+    app["holds"],
+    json!([{ "kind": "skill", "name": "bmo-drive" }, { "kind": "mcp", "name": "files" }])
+  );
 }
 
 #[tokio::test(flavor = "multi_thread")]

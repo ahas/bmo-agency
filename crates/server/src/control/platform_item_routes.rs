@@ -1,4 +1,4 @@
-//! The platform's tools and skills across the boundary (docs/api.md, 「platform items」), through
+//! The platform's apps, tools and skills across the boundary (docs/api.md, 「platform items」), through
 //! `crate::platform_items`: every item to any caller, its users and the personal items narrowed to what the caller
 //! reaches.
 
@@ -11,7 +11,7 @@ use crate::access::Acting;
 use crate::organisation::resources::{Reach, chain};
 use crate::platform_items;
 
-/// `GET /platform-items`: every tool and skill, with who uses each.
+/// `GET /platform-items`: every app, tool and skill, with who uses each.
 pub struct ListPlatformItems;
 
 impl Route for ListPlatformItems {

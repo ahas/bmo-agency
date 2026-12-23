@@ -5448,34 +5448,53 @@ pub struct SupervisorResetPoint {
   pub reset_point: Option<i64>,
 }
 
-/// PlatformItems: every tool and skill the platform holds, and with an account in reach that account's own skills
-/// and MCP servers.
+/// PlatformItems: every app, tool and skill the platform holds, and with an account in reach that account's own
+/// skills and MCP servers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlatformItems {
   pub items: Vec<PlatformItem>,
 }
 
-/// PlatformItem: one tool or skill, where it comes from, and which of the holders the caller reaches use it.
+/// PlatformItem: one app, tool or skill, where it comes from, and which of the holders the caller reaches use it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlatformItem {
-  /// `tool` or `skill`.
+  /// `app`, `tool` or `skill`.
   pub kind: String,
-  /// A tool's full name, `namespace/name`, or the skill's or MCP server's name.
+  /// An app's key, a tool's full name, `namespace/name`, or the skill's or MCP server's name.
   pub name: String,
   pub title: Option<String>,
   pub titles: BTreeMap<String, String>,
   pub description: Option<String>,
-  /// The key of the app it belongs to, none where it belongs to none.
+  pub descriptions: BTreeMap<String, String>,
+  /// The key of the app it is or belongs to, none where it belongs to none.
   pub app: Option<String>,
   /// `tool-host`, `agency`, `extension`, or `own` and `installed` for the account's own.
   pub source: String,
   /// Who made it: a service, a publisher or an account's id; none where nothing says.
   pub maker: Option<String>,
+  /// The repository a built-in app is made in.
+  pub repository: Option<String>,
+  /// The marketplace's id of a built-in app.
+  pub plugin: Option<String>,
+  /// The skills and MCP servers a built-in app holds.
+  pub holds: Vec<PlatformPart>,
   /// Whether it is for the system alone, which no holder is shown.
   pub system: bool,
   pub users: Vec<PlatformUser>,
+  /// Who of all the platform's supervisors have it, reached or not: `all` where one of anyone's has, `administrator`
+  /// where the administrator's alone have, none where no supervisor has.
+  pub supervisors: Option<String>,
+}
+
+/// PlatformPart: one item an app holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformPart {
+  /// `skill` or `mcp`.
+  pub kind: String,
+  pub name: String,
 }
 
 /// PlatformUser: a role, a supervisor or a role agent that uses an item; an agent stands only where its role

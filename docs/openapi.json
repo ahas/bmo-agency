@@ -14326,7 +14326,7 @@
         "tags": [
           "platform items"
         ],
-        "summary": "Every tool and skill, with the roles, supervisors and agents the caller reaches that use each, and an account's own skills and MCP servers.",
+        "summary": "Every app, tool and skill, with the roles, supervisors and agents the caller reaches that use each, and an account's own skills and MCP servers.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -14341,7 +14341,7 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "422": {
+          "503": {
             "$ref": "#/components/responses/ToolHostUnread"
           }
         },
@@ -33108,18 +33108,18 @@
         "required": [
           "items"
         ],
-        "description": "PlatformItems: every tool and skill the platform holds, and with an account in reach that account's own skills\nand MCP servers."
+        "description": "PlatformItems: every app, tool and skill the platform holds, and with an account in reach that account's own\nskills and MCP servers."
       },
       "PlatformItem": {
         "type": "object",
         "properties": {
           "kind": {
             "type": "string",
-            "description": "`tool` or `skill`."
+            "description": "`app`, `tool` or `skill`."
           },
           "name": {
             "type": "string",
-            "description": "A tool's full name, `namespace/name`, or the skill's or MCP server's name."
+            "description": "An app's key, a tool's full name, `namespace/name`, or the skill's or MCP server's name."
           },
           "title": {
             "type": [
@@ -33139,12 +33139,18 @@
               "null"
             ]
           },
+          "descriptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "app": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The key of the app it belongs to, none where it belongs to none."
+            "description": "The key of the app it is or belongs to, none where it belongs to none."
           },
           "source": {
             "type": "string",
@@ -33157,6 +33163,27 @@
             ],
             "description": "Who made it: a service, a publisher or an account's id; none where nothing says."
           },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The repository a built-in app is made in."
+          },
+          "plugin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The marketplace's id of a built-in app."
+          },
+          "holds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformPart"
+            },
+            "description": "The skills and MCP servers a built-in app holds."
+          },
           "system": {
             "type": "boolean",
             "description": "Whether it is for the system alone, which no holder is shown."
@@ -33166,6 +33193,13 @@
             "items": {
               "$ref": "#/components/schemas/PlatformUser"
             }
+          },
+          "supervisors": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who of all the platform's supervisors have it, reached or not: `all` where one of anyone's has, `administrator`\nwhere the administrator's alone have, none where no supervisor has."
           }
         },
         "required": [
@@ -33174,13 +33208,35 @@
           "title",
           "titles",
           "description",
+          "descriptions",
           "app",
           "source",
           "maker",
+          "repository",
+          "plugin",
+          "holds",
           "system",
-          "users"
+          "users",
+          "supervisors"
         ],
-        "description": "PlatformItem: one tool or skill, where it comes from, and which of the holders the caller reaches use it."
+        "description": "PlatformItem: one app, tool or skill, where it comes from, and which of the holders the caller reaches use it."
+      },
+      "PlatformPart": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`skill` or `mcp`."
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "description": "PlatformPart: one item an app holds."
       },
       "PlatformUser": {
         "type": "object",

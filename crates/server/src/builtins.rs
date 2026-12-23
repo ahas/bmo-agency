@@ -27,11 +27,15 @@ const TOOLS_POINT: &str = "tools";
 pub(crate) struct Extension {
   pub(crate) name: String,
   #[serde(default)]
-  title: Option<String>,
+  pub(crate) title: Option<String>,
   #[serde(default)]
-  description: Option<String>,
+  pub(crate) description: Option<String>,
   #[serde(default)]
-  titles: BTreeMap<String, String>,
+  pub(crate) titles: BTreeMap<String, String>,
+  #[serde(default)]
+  pub(crate) descriptions: BTreeMap<String, String>,
+  #[serde(default)]
+  pub(crate) repository: Option<String>,
   #[serde(default)]
   pub(crate) contributes: BTreeMap<String, Vec<String>>,
   /// What the tool host tells of each item it contributes, by point and name.

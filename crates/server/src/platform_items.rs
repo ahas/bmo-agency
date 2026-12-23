@@ -1,12 +1,14 @@
-//! Every tool and skill the platform holds, with who uses each (docs/api.md, 「platform items」): the tool host's
-//! entries, the skills of agency's own, of the release's plugins and of the built-in extensions, and, for an account
-//! in reach, its own skills and MCP servers. A holder is judged by what its record would be handed: its line's
-//! namespaces and capabilities, its bundles, its settings, what it is held off and the apps off for its account.
+//! Every app, tool and skill the platform holds, with who uses each (docs/api.md, 「platform items」): the built-in
+//! extensions, the tool host's entries, the skills of agency's own, of the release's plugins and of those
+//! extensions, and, for an account in reach, its own skills and MCP servers. A holder is judged by what its record
+//! would be handed: its line's namespaces and capabilities, its bundles, its settings, what it is held off and the
+//! apps off for its account.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
-use bmo_agency_client::{PlatformItem, PlatformItems, PlatformUser};
+use bmo_agency_client::{PlatformItem, PlatformItems, PlatformPart, PlatformUser};
 use bmo_pocket_client::Tool;
 use policy::run_lines::RUN_LINES;
 use tool_call::account_service::Mode;
@@ -15,6 +17,7 @@ use crate::attachments::{AGENT, Holder, MCP, SKILL, SUPERVISOR};
 use crate::control::Refused;
 use crate::lines::{Trees, agent_plugin};
 use crate::organisation::resources::Reach;
+use crate::person_nodes::{Caller, acting_for};
 use crate::places::Ground;
 use crate::{agent_roles, builtins, role_agents, skills, supervisors};
 
@@ -38,15 +41,47 @@ struct User {
 }
 
 impl User {
-  // As the tool host shows a record an entry: in its namespace, held whole or in one of its bundle forms, and of no
-  // app the record is held off.
-  fn sees(&self, tool: &Tool) -> bool {
+  // Whether the record's capabilities show it an entry: in its namespace, held whole or in one of its bundle forms.
+  fn permitted(&self, tool: &Tool) -> bool {
     !tool.system
       && self.namespaces.contains(&tool.namespace)
       && (tool.capabilities.iter().all(|one| self.capabilities.contains(one))
         || tool.bundles.iter().any(|one| self.capabilities.contains(one)))
-      && tool.app.as_ref().is_none_or(|app| !self.apps_off.contains(app))
   }
+
+  // As the tool host shows a record an entry: permitted, and of no app the record is held off.
+  fn sees(&self, tool: &Tool) -> bool {
+    self.permitted(tool) && tool.app.as_ref().is_none_or(|app| !self.apps_off.contains(app))
+  }
+}
+
+// Every supervisor of the platform, whether the caller reaches it or not, each with whether it is the
+// administrator's: what says who of them an item is for without naming one.
+#[derive(Default)]
+struct Supervisors(Vec<(bool, User)>);
+
+impl Supervisors {
+  // `all` where a supervisor of anyone else's has it, `administrator` where the administrator's alone do.
+  fn having(&self, has: impl Fn(&User) -> bool) -> Option<String> {
+    let having: Vec<bool> = self
+      .0
+      .iter()
+      .filter(|(_, user)| has(user))
+      .map(|(administrator, _)| *administrator)
+      .collect();
+
+    match having.as_slice() {
+      [] => None,
+      having if having.iter().all(|administrator| *administrator) => Some("administrator".to_owned()),
+      _ => Some("all".to_owned()),
+    }
+  }
+}
+
+// The holders the caller reaches, and every supervisor beside them.
+struct Holders {
+  users: Vec<User>,
+  supervisors: Supervisors,
 }
 
 // The holders among `every` that have an item, an agent only where its role does not.
@@ -113,49 +148,65 @@ async fn attached(
   Ok(crate::attachments::attached_to(&ground.db, &holder).await?.into_iter().collect())
 }
 
-// Every supervisor, role and role agent the caller reaches, a role with no owner being everyone's.
-async fn users(ground: &Ground, reach: &mut Reach<'_>, account: Option<i64>) -> Result<Vec<User>, Refused> {
+// Every supervisor, role and role agent the caller reaches, a role an account owns being no platform role.
+async fn users(ground: &Ground, reach: &mut Reach<'_>, account: Option<i64>) -> Result<Holders, Refused> {
   let mut apps = AppsOff::default();
   let mut found = Vec::new();
+  let mut supervisors = Supervisors::default();
+  let relations = crate::relations::of(ground);
 
   for supervisor in supervisors::every(&ground.db).await? {
+    let (capabilities, namespaces) =
+      crate::lines::token::supervisor_reach(ground, &supervisor.name).await?;
+    let built = builtins::of_supervisor(ground, &supervisor.name, &[]).await?;
+    let caller = Caller {
+      agent: &supervisor.name,
+      role: None,
+      checkout: None,
+    };
+    let acting = acting_for(&ground.db, &ground.roots.data, caller, Some(&relations)).await?;
+    let mut user = User {
+      kind: SUPERVISOR,
+      name: supervisor.name.clone(),
+      label: supervisor.label.clone(),
+      namespaces: names(&namespaces),
+      capabilities: names(&capabilities),
+      own_skills: built.skills.into_iter().filter(|skill| skill.on).map(|skill| skill.name).collect(),
+      ..User::default()
+    };
+
+    supervisors.0.push((
+      acting.administrator || acting.platform,
+      User {
+        namespaces: user.namespaces.clone(),
+        capabilities: user.capabilities.clone(),
+        own_skills: user.own_skills.clone(),
+        ..User::default()
+      },
+    ));
+
     if !reach.reaches_row(supervisor.owner_account, None).await? {
       continue;
     }
 
-    let (capabilities, namespaces) =
-      crate::lines::token::supervisor_reach(ground, &supervisor.name).await?;
-    let built = builtins::of_supervisor(ground, &supervisor.name, &[]).await?;
-    let mut apps_off = apps
-      .of(ground, supervisor.owner_account.filter(|_| !supervisor.serves_platform))
-      .await?;
     let holder = Holder {
       kind: SUPERVISOR.to_owned(),
       name: supervisor.name.clone(),
     };
 
-    apps_off.extend(builtins::mcp_held_off(ground, Some(&holder)).await.map_err(Refused::failed)?);
-    found.push(User {
-      kind: SUPERVISOR,
-      attached: attached(ground, SUPERVISOR, &supervisor.name).await?,
-      name: supervisor.name,
-      label: supervisor.label,
-      namespaces: names(&namespaces),
-      capabilities: names(&capabilities),
-      apps_off,
-      own_skills: built.skills.into_iter().filter(|skill| skill.on).map(|skill| skill.name).collect(),
-      ..User::default()
-    });
+    user.apps_off = apps
+      .of(ground, supervisor.owner_account.filter(|_| !supervisor.serves_platform))
+      .await?;
+    user
+      .apps_off
+      .extend(builtins::mcp_held_off(ground, Some(&holder)).await.map_err(Refused::failed)?);
+    user.attached = attached(ground, SUPERVISOR, &supervisor.name).await?;
+    found.push(user);
   }
 
   let roles = agent_roles::every(&ground.db).await?;
 
-  for role in &roles {
-    if role.owner_account.is_some() && !reach.reaches_row(role.owner_account, None).await? {
-      continue;
-    }
-
-    let account = role.owner_account.or(account);
+  for role in roles.iter().filter(|role| role.owner_account.is_none()) {
     let carries = RUN_LINES.carries(&role.line);
     let release_skills = match carries.takes_role_skills() {
       true => names(&builtins::role_skills(ground, &role.name, account).await?),
@@ -213,7 +264,10 @@ async fn users(ground: &Ground, reach: &mut Reach<'_>, account: Option<i64>) -> 
     });
   }
 
-  Ok(found)
+  Ok(Holders {
+    users: found,
+    supervisors,
+  })
 }
 
 // An item with nothing told of it beyond its kind, name and source.
@@ -224,11 +278,16 @@ fn item(kind: &str, name: &str, source: &str) -> PlatformItem {
     title: None,
     titles: BTreeMap::new(),
     description: None,
+    descriptions: BTreeMap::new(),
     app: None,
     source: source.to_owned(),
     maker: None,
+    repository: None,
+    plugin: None,
+    holds: Vec::new(),
     system: false,
     users: Vec::new(),
+    supervisors: None,
   }
 }
 
@@ -283,7 +342,60 @@ async fn personal(ground: &Ground, account: &str, users: &[User]) -> Result<Vec<
   Ok(found)
 }
 
-/// Every tool and skill, its users those `reach` holds; `account`'s own items beside them where it is given.
+// A built-in extension as the app it is, holding the skills and MCP servers it names.
+fn app_item(extension: &builtins::Extension) -> PlatformItem {
+  let holds = [("skills", "skill"), ("mcp_servers", "mcp")]
+    .into_iter()
+    .flat_map(|(point, kind)| {
+      extension.contributes.get(point).into_iter().flatten().map(move |name| PlatformPart {
+        kind: kind.to_owned(),
+        name: name.clone(),
+      })
+    })
+    .collect();
+
+  PlatformItem {
+    title: extension.title.clone(),
+    titles: extension.titles.clone(),
+    description: extension.description.clone(),
+    descriptions: extension.descriptions.clone(),
+    app: Some(extension.name.clone()),
+    maker: extension.publisher.clone(),
+    repository: extension.repository.clone(),
+    plugin: extension.publisher.as_ref().map(|publisher| format!("{publisher}-{}", extension.name)),
+    holds,
+    ..item("app", &extension.name, "extension")
+  }
+}
+
+// Every skill by name, one that several places carry standing once with the users of each.
+#[derive(Default)]
+struct Skills(BTreeMap<String, PlatformItem>);
+
+impl Skills {
+  fn add(&mut self, skill: PlatformItem) {
+    match self.0.entry(skill.name.clone()) {
+      Entry::Vacant(free) => {
+        free.insert(skill);
+      }
+      Entry::Occupied(mut held) => {
+        let held = held.get_mut();
+
+        held.description = held.description.take().or(skill.description);
+        held.app = held.app.take().or(skill.app);
+        held.supervisors = held.supervisors.take().or(skill.supervisors);
+
+        for user in skill.users {
+          if !held.users.contains(&user) {
+            held.users.push(user);
+          }
+        }
+      }
+    }
+  }
+}
+
+/// Every app, tool and skill, its users those `reach` holds; `account`'s own items beside them where it is given.
 pub async fn listing(
   ground: &Ground,
   reach: &mut Reach<'_>,
@@ -291,9 +403,10 @@ pub async fn listing(
 ) -> Result<PlatformItems, Refused> {
   let tools = crate::lines::token::every_tool(ground).await.map_err(|why| unread(HOST_UNREAD, why))?;
   let extensions = builtins::extensions(ground).await.map_err(|why| unread(HOST_UNREAD, why))?;
-  let users = users(ground, reach, account).await?;
+  let Holders { users, supervisors } = users(ground, reach, account).await?;
   let trees = Trees::of(ground);
-  let mut items = Vec::new();
+  let mut items: Vec<PlatformItem> = extensions.iter().map(app_item).collect();
+  let mut skills = Skills::default();
 
   for tool in &tools {
     let name = format!("{}/{}", tool.namespace, tool.name);
@@ -305,21 +418,23 @@ pub async fn listing(
       maker: tool.service.clone(),
       system: tool.system,
       users: using(&users, |user| user.sees(tool)),
+      supervisors: supervisors.having(|user| user.permitted(tool)),
       ..item("tool", &name, "tool-host")
     });
   }
 
   for (name, folder) in agent_plugin::own(&trees) {
-    items.push(PlatformItem {
+    skills.add(PlatformItem {
       description: described(&folder),
       maker: Some("agency".to_owned()),
       users: using(&users, |user| user.own_skills.contains(&name)),
+      supervisors: supervisors.having(|user| user.own_skills.contains(&name)),
       ..item("skill", &name, "agency")
     });
   }
 
   for (name, folder) in agent_plugin::carried_folders(&trees) {
-    items.push(PlatformItem {
+    skills.add(PlatformItem {
       description: described(&folder),
       maker: Some("agency".to_owned()),
       users: using(&users, |user| user.release_skills.contains(&name)),
@@ -327,9 +442,9 @@ pub async fn listing(
     });
   }
 
-  for extension in extensions {
+  for extension in &extensions {
     for name in extension.contributes.get("skills").into_iter().flatten() {
-      items.push(PlatformItem {
+      skills.add(PlatformItem {
         description: extension.about.get("skills").and_then(|said| said.get(name)).cloned(),
         app: Some(extension.name.clone()),
         maker: extension.publisher.clone(),
@@ -337,6 +452,8 @@ pub async fn listing(
       });
     }
   }
+
+  items.extend(skills.0.into_values());
 
   if let Some(account) = account {
     items.extend(personal(ground, &account.to_string(), &users).await?);

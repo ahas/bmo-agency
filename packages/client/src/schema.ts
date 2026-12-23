@@ -3298,7 +3298,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every tool and skill, with the roles, supervisors and agents the caller reaches that use each, and an account's own skills and MCP servers. */
+        /** Every app, tool and skill, with the roles, supervisors and agents the caller reaches that use each, and an account's own skills and MCP servers. */
         get: operations["listPlatformItems"];
         put?: never;
         post?: never;
@@ -10047,32 +10047,52 @@ export interface components {
             name: string;
         };
         /**
-         * @description PlatformItems: every tool and skill the platform holds, and with an account in reach that account's own skills
-         *     and MCP servers.
+         * @description PlatformItems: every app, tool and skill the platform holds, and with an account in reach that account's own
+         *     skills and MCP servers.
          */
         PlatformItems: {
             items: components["schemas"]["PlatformItem"][];
         };
-        /** @description PlatformItem: one tool or skill, where it comes from, and which of the holders the caller reaches use it. */
+        /** @description PlatformItem: one app, tool or skill, where it comes from, and which of the holders the caller reaches use it. */
         PlatformItem: {
-            /** @description `tool` or `skill`. */
+            /** @description `app`, `tool` or `skill`. */
             kind: string;
-            /** @description A tool's full name, `namespace/name`, or the skill's or MCP server's name. */
+            /** @description An app's key, a tool's full name, `namespace/name`, or the skill's or MCP server's name. */
             name: string;
             title: string | null;
             titles: {
                 [key: string]: string;
             };
             description: string | null;
-            /** @description The key of the app it belongs to, none where it belongs to none. */
+            descriptions: {
+                [key: string]: string;
+            };
+            /** @description The key of the app it is or belongs to, none where it belongs to none. */
             app: string | null;
             /** @description `tool-host`, `agency`, `extension`, or `own` and `installed` for the account's own. */
             source: string;
             /** @description Who made it: a service, a publisher or an account's id; none where nothing says. */
             maker: string | null;
+            /** @description The repository a built-in app is made in. */
+            repository: string | null;
+            /** @description The marketplace's id of a built-in app. */
+            plugin: string | null;
+            /** @description The skills and MCP servers a built-in app holds. */
+            holds: components["schemas"]["PlatformPart"][];
             /** @description Whether it is for the system alone, which no holder is shown. */
             system: boolean;
             users: components["schemas"]["PlatformUser"][];
+            /**
+             * @description Who of all the platform's supervisors have it, reached or not: `all` where one of anyone's has, `administrator`
+             *     where the administrator's alone have, none where no supervisor has.
+             */
+            supervisors: string | null;
+        };
+        /** @description PlatformPart: one item an app holds. */
+        PlatformPart: {
+            /** @description `skill` or `mcp`. */
+            kind: string;
+            name: string;
         };
         /**
          * @description PlatformUser: a role, a supervisor or a role agent that uses an item; an agent stands only where its role
@@ -20294,7 +20314,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            422: components["responses"]["ToolHostUnread"];
+            503: components["responses"]["ToolHostUnread"];
         };
     };
     listAttachments: {
