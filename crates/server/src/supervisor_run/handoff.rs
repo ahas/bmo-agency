@@ -74,11 +74,7 @@ impl Why {
   /// The `[session]` line the session is sent at `at`, in milliseconds (policy/handoff.toml, `lines`).
   pub fn instruction(self, at: i64) -> String {
     let lines = &HANDOFF.lines;
-    let line = if self == Self::CleanReset {
-      &lines.clean
-    } else {
-      &lines.note
-    };
+    let line = if self == Self::CleanReset { &lines.clean } else { &lines.note };
 
     chat_line(&fill_marks(line, &[("why", self.reason())]), at)
   }

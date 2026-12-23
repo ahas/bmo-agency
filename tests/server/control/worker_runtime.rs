@@ -3,12 +3,27 @@
 //! documents read with the trailer's marks filled and a support checkout's handoff instruction its
 //! repository's, the files of a change that touch the prefix, and a session handed to another holder.
 
+use std::path::Path;
+
 use serde_json::{Value, json};
 
 use crate::support::requests::{delete, get, patch, post};
 use crate::support::rows::{repository, supports};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
+
+// Links every entry of `from` but `except` into a new folder `to`.
+fn mirror(from: &Path, to: &Path, except: &str) {
+  std::fs::create_dir(to).unwrap();
+
+  for entry in std::fs::read_dir(from).unwrap() {
+    let entry = entry.unwrap();
+
+    if entry.file_name() != except {
+      std::os::unix::fs::symlink(entry.path(), to.join(entry.file_name())).unwrap();
+    }
+  }
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_server_answers_what_a_job_s_run_asks_of_its_worker() {
@@ -27,12 +42,28 @@ async fn a_running_server_answers_what_a_job_s_run_asks_of_its_worker() {
     scratch.db(),
     "kept-apart",
     &home.path().join("supervisor").to_string_lossy(),
-    &[("prompts", "pieces".into())],
+    &[("prompts", "kept".into())],
   )
   .await;
   supports(scratch.db(), "kept-apart", 1).await;
 
-  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  // The code tree the server reads: this one, with that folder added among its agents' prompts.
+  let code = home.path().join("code");
+
+  mirror(Path::new(crate::ROOT), &code, "prompts");
+  mirror(&Path::new(crate::ROOT).join("prompts"), &code.join("prompts"), "agents");
+  mirror(&Path::new(crate::ROOT).join("prompts/agents"), &code.join("prompts/agents"), "kept");
+  std::fs::create_dir(code.join("prompts/agents/kept")).unwrap();
+  std::fs::write(code.join("prompts/agents/kept/handoff.md"), "Write the note.\n").unwrap();
+
+  let code = code.to_string_lossy().into_owned();
+  let server = standing::stand_server_with(
+    home.path(),
+    &data,
+    &scratch.address(),
+    token,
+    &[("BMO_DEPLOY_DIR", &code)],
+  );
   let port = server.port;
 
   // The bench made ready: the workbench stands, and a job before's request for its dev server is taken back.
@@ -55,7 +86,7 @@ async fn a_running_server_answers_what_a_job_s_run_asks_of_its_worker() {
 
   let (_, support) = get(port, token, "/repositories/kept-apart-w2/definition").await;
 
-  assert!(support["handoff"].as_str().is_some_and(|text| !text.is_empty()), "{support}");
+  assert_eq!(support["handoff"], "Write the note.", "{support}");
 
   // Which of a change's files a worker session's prefix is built from, in the order given.
   assert_eq!(
