@@ -438,7 +438,8 @@ pub fn is_run_variable(name: &str) -> bool {
 /// and the status command the settings file it is handed names now, with every guard the place's own verb
 /// stands before a tool call and the env that file sets, in a fixed order. Two commands with one digest start
 /// the same program; a program keeps the status line, hooks and env it started with, so one whose settings
-/// came to call another command, to guard its tools otherwise, or to set another env, is another program.
+/// came to call another command, to guard its tools otherwise, to set another env, or to deny what it would
+/// have asked about, is another program.
 pub fn command_digest(command: &ResidentCommand) -> String {
   #[derive(Serialize)]
   struct Hashed<'a> {
@@ -468,8 +469,16 @@ pub fn command_digest(command: &ResidentCommand) -> String {
             .filter(|command| command.contains(STATUS_VERB));
 
           let env = settings.get("env").map(Value::to_string);
+          let denies = settings.pointer("/permissions/denyInsteadOfPrompting").map(Value::to_string);
 
-          Some(std::iter::once(status).chain(guards).chain(env).collect::<Vec<_>>().join("\n"))
+          Some(
+            std::iter::once(status)
+              .chain(guards)
+              .chain(env)
+              .chain(denies)
+              .collect::<Vec<_>>()
+              .join("\n"),
+          )
         })
         .unwrap_or_default()
     })

@@ -3354,6 +3354,8 @@ and the supervisor settles it or puts it to the owner through the job service's 
     anywhere in it. The same removal in a plain command whose variable the command assigned itself
     ran without a question. A target written `"${S:?}"/*.md` ran without a question in both shapes.
   - A write with the Write tool into `.claude/` in the working directory did not ask.
+  - On 2.1.356, a command the CLI cannot read; the shapes are in `docs/live-claude-guard.md`, 「The same hook
+    refuses a supervisor's command the CLI cannot read」.
   - The screen, in a pane 180 columns wide:
 
     ```

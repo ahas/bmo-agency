@@ -1,4 +1,4 @@
-//! A removal a job's shell may not run as written (docs/live-claude-guard.md, 「The same hook refuses a
+//! A removal an agent's shell may not run as written (docs/live-claude-guard.md, 「The same hook refuses a
 //! removal the CLI would stop on」).
 //!
 //! Claude Code stops on a confirmation before an `rm` whose target it cannot resolve, whatever the

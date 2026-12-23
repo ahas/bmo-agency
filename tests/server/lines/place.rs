@@ -72,6 +72,26 @@ fn a_program_whose_settings_came_to_set_another_env_is_another_program() {
 }
 
 #[test]
+fn a_program_whose_settings_came_to_deny_what_it_asked_about_is_another_program() {
+  let dir = tempfile::tempdir().unwrap();
+  let settings = dir.path().join("settings.json");
+  let command = ResidentCommand {
+    args: vec!["claude".into(), "--settings".into(), settings.to_string_lossy().into_owned()],
+    cwd: dir.path().to_path_buf(),
+    env: BTreeMap::new(),
+    login_file: None,
+  };
+  let digest = |permissions: Value| {
+    let text = json!({ "statusLine": { "command": "s" }, "permissions": permissions }).to_string();
+
+    std::fs::write(&settings, text).unwrap();
+    command_digest(&command)
+  };
+
+  assert_ne!(digest(json!({})), digest(json!({ "denyInsteadOfPrompting": true })));
+}
+
+#[test]
 fn a_command_opening_its_session_is_compared_by_the_form_that_resumes_it() {
   let machine = Machine::with_env([("HOME".to_owned(), "/fixture/home".to_owned())], "/data");
   let place = Path::new("/data/agent-places/worker");
