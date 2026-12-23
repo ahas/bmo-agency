@@ -428,6 +428,10 @@ fn a_notice_s_send_adds_to_the_answer_before_it_and_never_takes_its_place() {
   assert_eq!(apart.text, "the plan");
   assert_eq!(answers_of(&apart), [("the plan", Handed, Some(1_000))]);
 
+  let wrapped = format!("<pasted_content id=\"1a\">\n{chat}\n</pasted_content id=\"1a\">");
+
+  assert_eq!(read_round(&then_queued(words(&wrapped), "noted"), Notices::Apart).text, "the plan");
+
   // With no answer before it, the notice's send is all the round has.
   let alone = [notice_words(), response("a", "noted"), end()];
 

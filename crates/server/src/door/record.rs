@@ -2031,7 +2031,13 @@ fn agency_notice(record: &Value) -> bool {
       .all(|other| !text.contains(other.as_str()));
   }
 
-  !text.is_empty() && text.lines().all(chat_notice)
+  // A chat's words go in with nothing typed before them, so the program's tag around a paste can stand first.
+  let mut lines = text
+    .lines()
+    .filter(|line| !line.starts_with("<pasted_content") && !line.starts_with("</pasted_content"))
+    .peekable();
+
+  lines.peek().is_some() && lines.all(chat_notice)
 }
 
 fn chat_notice(line: &str) -> bool {
