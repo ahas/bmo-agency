@@ -3781,7 +3781,7 @@ notices carry it」).
 `code` is the reason as one word, for a screen that has fixed words for it: `supervisor-answer`, an item an open
 ask holds; `launch-refused`, an item whose `start` answer could not be carried out, which keeps its place in the
 order and is asked about again once the span an unanswered ask is told of over has passed; `machine-room-held`, a
-seat held from asking, or an item whose kept answer waits, while the machine has no room for a launch, each reason
+seat held from asking about an item, or an item whose kept answer waits, while the machine has no room for a launch, each reason
 with its figure; `checkout-held`, an item whose kept answer waits for a checkout of its repository to free;
 `start-kept`, an item whose kept answer is being carried out on this very look; `seat-wait`, an item whose `wait`
 answer has not come; `server-concurrency`, a seat or a job held because its engine serves all of its runs at once;
