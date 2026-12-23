@@ -1548,6 +1548,14 @@ async fn a_copy_changed_by_hand_holds_that_setting_until_it_is_handed_back() {
   source.model = Some("claude-opus-5".to_owned());
   role_agents::write(db, &source).await.unwrap();
   assert_eq!(read().await.model.as_deref(), Some("claude-opus-5"), "it follows again");
+
+  let (status, changed) =
+    change(path.clone(), json!({ "providerPrompts": { "codex": "Project way." } })).await;
+
+  assert_eq!(status, 200, "{changed}");
+  source.provider_prompts = [("codex".to_owned(), "Source way.".to_owned())].into();
+  role_agents::write(db, &source).await.unwrap();
+  assert_eq!(read().await.provider_prompts["codex"], "Project way.", "the project's own stays");
 }
 
 // A source removed takes its copies with it: a resting one at once, one at work once its work ends; a source changed
