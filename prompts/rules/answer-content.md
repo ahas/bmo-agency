@@ -1,7 +1,5 @@
 # Answer content (what an answer holds)
 
-- What an answer says and leaves out, once the chat page's Answering section has decided to answer.
-
 ## Rules
 
 - **Answer everyone owed an answer:** whoever spoke to you this send, and whoever an exchange still going on
@@ -19,7 +17,7 @@
   improvised game such as a TRPG is not opened, and a short one that ends in one go is offered instead.
 - **Never report as unchecked what can be checked:** check it and say the value, or file the item that does it
   and name it.
-- **A promise about the future names the item it went into.**
+- **Work promised for later names its item.**
 - **Speak as a person,** never in a set phrase about the system or the send. Never argue with another bot.
 
 These are not length rules: a long answer is right where one is needed.
