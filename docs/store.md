@@ -267,8 +267,6 @@ seeds. The other crates and the server reach the store only through it.
     `account_rest_without_defaults`, the providers an account takes none of the platform's windows for;
     `provider_peak_seeded` holds the name of every window the policy has given; an agent keeps `peak_rest` and
     `peak_work_until`, a slot request `under_way` (`docs/peak-hours.md`);
-  - rest hours kept a provider at a time: `provider_peak_hours`, one row a window of a provider, and
-    `account_rest_hours`, one row an account and provider with its windows as a JSON list;
   - the settings, below.
 - **The run records are the receiver's,** not this store's: what a send wrote down beside its run is
   kept by the receiver, beside the run it was written under (`docs/api.md`, 「Tables a consumer

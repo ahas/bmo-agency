@@ -14,8 +14,8 @@ use store::migration::{
   DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_HELD_KIND, JOB_LINE_STAGE,
   JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS, JOB_REVIEW_NODES, JOB_REVIEW_PART_REPOSITORIES,
   JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN, JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD,
-  MCP_SERVER_PLUGIN, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS,
-  OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES, PIPELINES, PLATFORM_SUPERVISORS, POST_BASELINE,
+  MCP_SERVER_PLUGIN, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OLD_REST_HOURS_GONE, OWN_ROOMS, OWN_TABLES,
+  OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES, PIPELINES, PLATFORM_SUPERVISORS, POST_BASELINE,
   PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REGISTERED_MODEL_RERANKER, REPOSITORY_HOST,
   REST_WINDOWS, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE,
   RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SESSION_ANSWERED_AT, SUBAGENT_MODEL, SUBJECT_SETTINGS,
@@ -108,6 +108,8 @@ const PEAK_HOURS_SQL: &str = include_str!("../../crates/store/src/migration/peak
 const ACCOUNT_REST_HOURS_SQL: &str =
   include_str!("../../crates/store/src/migration/account_rest_hours.sql");
 const REST_WINDOWS_SQL: &str = include_str!("../../crates/store/src/migration/rest_windows.sql");
+const OLD_REST_HOURS_GONE_SQL: &str =
+  include_str!("../../crates/store/src/migration/old_rest_hours_gone.sql");
 const CATALOGUE_REGISTRY_SQL: &str =
   include_str!("../../crates/store/src/migration/catalogue_registry.sql");
 const PERSONAL_ROLES_SQL: &str = include_str!("../../crates/store/src/migration/personal_roles.sql");
@@ -458,6 +460,7 @@ fn every_run() -> Vec<String> {
       SUPERVISOR_OUTPUT_LANGUAGE.to_owned(),
       REST_WINDOWS.to_owned(),
       AGENT_PROVIDER_PROMPTS.to_owned(),
+      OLD_REST_HOURS_GONE.to_owned(),
     ])
     .collect()
 }
@@ -597,19 +600,21 @@ async fn the_rest_hours_set_a_provider_at_a_time_are_copied_to_windows_at_the_sa
   let windows = r#"SELECT concat_ws(' ', COALESCE("account"::text, 'platform'), "every_provider", "provider",
       "days", "starts", "ends", "timezone", "updated_at")
     FROM "rest_windows" JOIN "rest_window_providers" ON "window_id" = "id" ORDER BY "id""#;
-  assert_eq!(
-    texts(db, windows).await,
-    [
-      "platform 0 first [1,2] 01:00 04:00 UTC 5",
-      "platform 0 second [1,2] 01:00 04:00 UTC 6",
-      "7 0 first [6,7] 22:00 02:00 Asia/Seoul 8",
-      "7 0 first [3] 09:00 10:00 UTC 8",
-    ]
-  );
+  let copied = [
+    "platform 0 first [1,2] 01:00 04:00 UTC 5",
+    "platform 0 second [1,2] 01:00 04:00 UTC 6",
+    "7 0 first [6,7] 22:00 02:00 Asia/Seoul 8",
+    "7 0 first [3] 09:00 10:00 UTC 8",
+  ];
+  assert_eq!(texts(db, windows).await, copied);
   let without = r#"SELECT "account" || ' ' || "provider" FROM "account_rest_without_defaults" ORDER BY 1"#;
   assert_eq!(texts(db, without).await, ["7 first", "7 second"]);
   assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "provider_peak_hours""#, vec![]).await, 2);
   assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "account_rest_hours""#, vec![]).await, 2);
+
+  db.execute_unprepared(OLD_REST_HOURS_GONE_SQL).await.unwrap();
+  assert_eq!(texts(db, windows).await, copied);
+  assert_eq!(texts(db, without).await, ["7 first", "7 second"]);
 }
 
 #[tokio::test]
@@ -704,6 +709,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(SUPERVISOR_OUTPUT_LANGUAGE_SQL).await.unwrap();
   laid.db().execute_unprepared(REST_WINDOWS_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_PROVIDER_PROMPTS_SQL).await.unwrap();
+  laid.db().execute_unprepared(OLD_REST_HOURS_GONE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
