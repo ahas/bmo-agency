@@ -3647,6 +3647,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalogue/{ownerAccount}/apps/{appId}/listing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the plugin's listing, with no new version, for its owner. */
+        post: operations["setCatalogueAppListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalogue/{ownerAccount}/apps/{appId}/translate": {
         parameters: {
             query?: never;
@@ -10164,7 +10181,7 @@ export interface components {
         /** @description CatalogueApp: a shared app as its reader sees it in their company's catalogue. */
         CatalogueApp: {
             id: string;
-            /** @description `app`, `skill` or `mcp`. */
+            /** @description The kind of the one item it holds, `plugin` where it holds several. */
             kind: string;
             key: string;
             name: string;
@@ -10197,6 +10214,32 @@ export interface components {
              * @default null
              */
             server: components["schemas"]["CatalogueServer"] | null;
+            /**
+             * @description The items the newest version holds.
+             * @default []
+             */
+            parts: components["schemas"]["CataloguePart"][];
+            /**
+             * @description What the newest version's bundle holds that is neither installed nor run.
+             * @default []
+             */
+            leftOut: components["schemas"]["CatalogueLeftOut"][];
+            /**
+             * @default {
+             *       "category": null,
+             *       "details": {},
+             *       "icon": null,
+             *       "links": {},
+             *       "developer": null
+             *     }
+             */
+            listing: components["schemas"]["CatalogueListing"];
+            /**
+             * Format: int64
+             * @description When it was first shared, or when a built-in was registered; 0 where that is not recorded.
+             * @default 0
+             */
+            sharedAt: number;
             /**
              * @description The newest version's extension manifest, null where it carries none.
              * @default null
@@ -10270,6 +10313,86 @@ export interface components {
             command: string[] | null;
         };
         /**
+         * @description CataloguePart: one item a plugin's version holds: its kind (`app`, `skill`, `mcp`, `persona`, `system-prompt` or
+         *     `memory-pack`), its folder in the bundle (empty where it is the whole bundle), its texts by locale, what it asks
+         *     for, the tools it serves and the events a skill runs commands on.
+         */
+        CataloguePart: {
+            kind: string;
+            name: string;
+            /** @default  */
+            path: string;
+            /** @default {} */
+            titles: {
+                [key: string]: string;
+            };
+            /** @default {} */
+            descriptions: {
+                [key: string]: string;
+            };
+            permissions: components["schemas"]["PersonalAppPermissions"];
+            /** @default [] */
+            tools: components["schemas"]["CataloguePartTool"][];
+            /** @default [] */
+            hooks: string[];
+            /**
+             * @description How an MCP server is reached, told for the newest version's alone.
+             * @default null
+             */
+            server: components["schemas"]["CatalogueServer"] | null;
+        };
+        /** @description CataloguePartTool: one tool an item serves. */
+        CataloguePartTool: {
+            name: string;
+            /** @default null */
+            title: string | null;
+            /** @default  */
+            description: string;
+        };
+        /**
+         * @description CatalogueLeftOut: something a bundle holds that there is no place for, so it is neither installed nor run:
+         *     a `hook`, a `command`, an `agent`, an `mcp` or an `lsp` server declaration.
+         */
+        CatalogueLeftOut: {
+            kind: string;
+            name: string;
+            /** @default  */
+            path: string;
+        };
+        /** @description CatalogueListing: how a plugin presents itself beside its name and one-line description. */
+        CatalogueListing: {
+            /**
+             * @description What it is used for, none where its publisher names no category.
+             * @default null
+             */
+            category: string | null;
+            /**
+             * @description The long description by locale.
+             * @default {}
+             */
+            details: {
+                [key: string]: string;
+            };
+            /** @default null */
+            icon: components["schemas"]["CatalogueIcon"] | null;
+            /** @default {} */
+            links: components["schemas"]["CatalogueLinks"];
+            /** @default null */
+            developer: string | null;
+        };
+        /** @description CatalogueIcon: an SVG's text, or the name of an icon the screen draws; one of the two. */
+        CatalogueIcon: {
+            svg?: string | null;
+            name?: string | null;
+        };
+        /** @description CatalogueLinks: the `https` addresses a listing names. */
+        CatalogueLinks: {
+            documentation?: string | null;
+            support?: string | null;
+            website?: string | null;
+            privacy?: string | null;
+        };
+        /**
          * @description CatalogueVersion: one version of a shared app: when it was shared, its source hash, what it asks for beyond its
          *     CatalogueExtension: the newest version's extension manifest as the tool host read it (the tool host's
          *     `docs/catalogue.md`, 「The extension manifest」), its texts standing as the entry's title and description.
@@ -10335,6 +10458,16 @@ export interface components {
              */
             memories: components["schemas"]["CatalogueLesson"][];
             review: components["schemas"]["CatalogueReview"];
+            /**
+             * @description The items it holds.
+             * @default []
+             */
+            parts: components["schemas"]["CataloguePart"][];
+            /**
+             * @description What its bundle holds that is neither installed nor run.
+             * @default []
+             */
+            leftOut: components["schemas"]["CatalogueLeftOut"][];
         };
         /**
          * @description CatalogueLesson: one lesson of a version's memory pack as its maker wrote it, which stands in the brain of every
@@ -10456,12 +10589,16 @@ export interface components {
             };
         };
         /**
-         * @description CatalogueShare: one of the reader's personal apps shared by its name, with whom: each target `{"team": true}`,
+         * @description CatalogueShare: a plugin of the reader's own items shared under its name, with whom: each target `{"team": true}`,
          *     `{"heads": true}`, `{"company": true}`, `{"person": <user>}`, `{"group": <id>}` or `{"unit": <id>}`; none shares
-         *     with the team and the heads.
+         *     with the team and the heads. Naming no `parts`, it holds the one item of that name and `kind`.
          */
         CatalogueShare: {
             name: string;
+            /** @default [] */
+            parts: components["schemas"]["CataloguePartRef"][];
+            /** @default null */
+            listing: components["schemas"]["CatalogueListingEdit"] | null;
             /** @default [] */
             targets: unknown[];
             /**
@@ -10474,6 +10611,30 @@ export interface components {
              * @default null
              */
             language: string | null;
+        };
+        /**
+         * @description CataloguePartRef: one of the reader's own items a share names, `app` and `mcp` of their PC's 'my apps' and
+         *     `skill` of their skills at home.
+         */
+        CataloguePartRef: {
+            kind: string;
+            name: string;
+        };
+        /**
+         * @description CatalogueListingEdit: what a publisher sets of a plugin's listing, texts in one language: a key left out stays as
+         *     it is, `null` takes away what may be empty, and `links` replaces the links whole. What it names is the
+         *     publisher's from then on, so only what they set or changed is sent.
+         */
+        CatalogueListingEdit: {
+            /** @description The locale the texts are written in, the record's own where left out. */
+            language?: string | null;
+            title?: string | null;
+            description?: string | null;
+            details?: string | null;
+            category?: string | null;
+            icon?: components["schemas"]["CatalogueIcon"] | null;
+            links?: components["schemas"]["CatalogueLinks"] | null;
+            developer?: string | null;
         };
         /**
          * @description CataloguePreview: what the store shows of a repository before it installs anything — the item as its own manifest
@@ -10499,6 +10660,20 @@ export interface components {
             memories: components["schemas"]["CatalogueLesson"][];
             /** @default null */
             extension: components["schemas"]["CatalogueExtension"] | null;
+            /** @default [] */
+            parts: components["schemas"]["CataloguePart"][];
+            /** @default [] */
+            leftOut: components["schemas"]["CatalogueLeftOut"][];
+            /**
+             * @default {
+             *       "category": null,
+             *       "details": {},
+             *       "icon": null,
+             *       "links": {},
+             *       "developer": null
+             *     }
+             */
+            listing: components["schemas"]["CatalogueListing"];
         };
         /**
          * @description CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to
@@ -20659,6 +20834,38 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CatalogueText"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueApp"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    setCatalogueAppListing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueListingEdit"];
             };
         };
         responses: {

@@ -358,7 +358,11 @@ async fn checkout(ground: &Ground, source: &Source) -> Result<(BTreeMap<String, 
 
 // The bundle handed to the tool host to read as an item, which keeps nothing of it (the tool host's
 // `docs/catalogue.md`, 「A source bundle」).
-pub(crate) async fn previewed(ground: &Ground, files: &BTreeMap<String, String>) -> Result<Value, Fault> {
+pub(crate) async fn previewed(
+  ground: &Ground,
+  files: &BTreeMap<String, String>,
+  name: Option<&str>,
+) -> Result<Value, Fault> {
   let root = ground.roots.data.join(catalogue::STAGING);
   let file = root.join(reading("preview"));
 
@@ -366,8 +370,14 @@ pub(crate) async fn previewed(ground: &Ground, files: &BTreeMap<String, String>)
   std::fs::write(&file, json!({ "files": files }).to_string())
     .map_err(|why| Fault::BadRequest(format!("{}: {why}", file.display())))?;
 
-  let read =
-    personal_apps::pocket(ground, &["catalogue", "preview", "--bundle", &file.to_string_lossy()]).await;
+  let bundle = file.to_string_lossy();
+  let mut words = vec!["catalogue", "preview", "--bundle", &bundle];
+
+  if let Some(name) = name {
+    words.extend(["--name", name]);
+  }
+
+  let read = personal_apps::pocket(ground, &words).await;
 
   std::fs::remove_file(&file).ok();
 
@@ -382,7 +392,7 @@ async fn read_of(
   source: &Source,
 ) -> Result<(BTreeMap<String, String>, String, Value), Fault> {
   let (files, commit) = checkout(ground, source).await?;
-  let read = previewed(ground, &files).await?;
+  let read = previewed(ground, &files, Some(&source.name)).await?;
 
   Ok((files, commit, read))
 }
@@ -408,6 +418,9 @@ pub async fn preview(ground: &Ground, asked: &str) -> Result<CataloguePreview, F
     "permissions": read["permissions"],
     "memories": read["memories"],
     "extension": read["extension"],
+    "parts": read.get("parts").cloned().unwrap_or_else(|| json!([])),
+    "leftOut": read.get("leftOut").cloned().unwrap_or_else(|| json!([])),
+    "listing": read.get("listing").cloned().unwrap_or_else(|| json!({})),
   });
 
   serde_json::from_value(one).map_err(|why| Fault::BadRequest(format!("the preview does not hold: {why}")))
@@ -421,6 +434,7 @@ pub(crate) async fn shared(
   files: &BTreeMap<String, String>,
   version: &str,
   language: &str,
+  name: Option<&str>,
 ) -> Result<(String, String), Fault> {
   let place = reader
     .member()
@@ -463,6 +477,10 @@ pub(crate) async fn shared(
     words.push("--review-required");
   }
 
+  if let Some(name) = name {
+    words.extend(["--name", name]);
+  }
+
   let said = personal_apps::pocket(ground, &words).await;
 
   std::fs::remove_file(&file).ok();
@@ -476,6 +494,8 @@ pub(crate) async fn shared(
   if id.is_empty() {
     return Err(Fault::BadRequest("the share answered no item".to_owned()));
   }
+
+  catalogue::file_owner(ground, reader.company(), id, kept["owner"].as_str().unwrap_or(&account)).await;
 
   Ok((id.to_owned(), key.to_owned()))
 }
@@ -502,7 +522,8 @@ pub async fn install(
       catalogue::LOCALES.map(|(locale, _)| locale).join(", ")
     )));
   }
-  let (id, key) = shared(ground, reader, &files, &source.version(&commit), language).await?;
+  let version = source.version(&commit);
+  let (id, key) = shared(ground, reader, &files, &version, language, Some(&source.name)).await?;
 
   stand(&ground.db, reader.company(), &id, &source, &commit, &reader.account()).await?;
   catalogue::offer_to_company(ground, &key, reader.company(), reader.person()).await?;
@@ -548,7 +569,17 @@ pub async fn share_newest(ground: &Ground, reader: &Reader, id: &str) -> Result<
     ));
   }
 
-  shared(ground, reader, &files, &source.version(&commit), "en").await?;
+  let read = previewed(ground, &files, Some(&source.name)).await?;
+  let now_named = format!("{}-{}", reader.account(), read["name"].as_str().unwrap_or_default());
+
+  // A repository that renamed its plugin would share another item and leave this one's copy behind.
+  if now_named != id {
+    return Err(Fault::BadRequest(format!("the repository now holds {now_named}, which is not {id}")));
+  }
+
+  let language = catalogue::language_of(ground, reader.company(), id).await?;
+
+  shared(ground, reader, &files, &source.version(&commit), &language, Some(&source.name)).await?;
 
   // The copy now stands on what was just shared, so the store stops telling of an update it has already made.
   stand(&ground.db, reader.company(), id, &source, &commit, &held.installed_by).await?;

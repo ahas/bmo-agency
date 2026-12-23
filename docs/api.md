@@ -2794,7 +2794,7 @@ where the shell stands in an agent's program, else the owner.
 |---|---|---|
 | GET | `/catalogue/{ownerAccount}` | The apps of the account's company's catalogue the account sees, what each lets it do, its notices and its share ceiling; `company` names the company for the administrator. |
 | GET | `/catalogue/{ownerAccount}/apps/{appId}/source` | The newest version's source, checked against its hash, for a reader who sees the app; `version` names another. |
-| POST | `/catalogue/{ownerAccount}/apps` | Share one of the account's items: `name`, `targets`, `kind` and `language`. |
+| POST | `/catalogue/{ownerAccount}/apps` | Share a plugin of the account's items: `name`, `parts` (each `kind` and `name`), `targets`, `language` and `listing`; with no `parts`, the one item of `name` and `kind`. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/install` | Install the app's newest version for the account. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/update` | Move the account's copy onto the newest version, confirming what it asks for. |
 | DELETE | `/catalogue/{ownerAccount}/apps/{appId}/install` | Drop the account's copy. |
@@ -2804,7 +2804,8 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/withdraw` | Withdraw the app, for its owner or maker. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/approve` | Approve a version, `version`, for a head of the maker's home unit. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/promote` | Ask for the app to be made a platform app, with a `note`. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/text` | Set one locale's text, `locale`, `title` and `description`, or clear it with both null, for the maker or the owner. |
+| POST | `/catalogue/{ownerAccount}/apps/{appId}/listing` | Set the plugin's listing, with no new version, for its owner: `language`, `title`, `description`, `details`, `category`, `icon`, `links` and `developer`; a key left out stays, `null` takes away. |
+| POST | `/catalogue/{ownerAccount}/apps/{appId}/text` | Set one locale's text, `locale`, `title` and `description`, or clear it with both null, for the owner. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/translate` | Fill each locale holding no text by the translator role, for the maker, the owner or a head of the maker's home unit. |
 | POST | `/catalogue/{ownerAccount}/github/preview` | Read an item of a GitHub repository and show it, keeping nothing: its kind, name, texts, publisher, icon, categories, what it contributes and asks for, the commit it would pin to, its README. |
 | POST | `/catalogue/{ownerAccount}/github/install` | Install an item of a GitHub repository: shared into the company's catalogue aimed at the account alone, offered at its home unit, installed, pinned to its commit and reviewed. |

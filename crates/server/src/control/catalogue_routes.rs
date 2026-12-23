@@ -5,9 +5,9 @@
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::{
-  CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CataloguePromote, CataloguePromotions,
-  CatalogueRecall, CatalogueRegistryPick, CatalogueSeen, CatalogueShare, CatalogueText,
-  CatalogueUnitSwitch,
+  CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CatalogueListingEdit, CataloguePromote,
+  CataloguePromotions, CatalogueRecall, CatalogueRegistryPick, CatalogueSeen, CatalogueShare,
+  CatalogueText, CatalogueUnitSwitch,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -112,14 +112,7 @@ impl Route for ShareCatalogueApp {
     let (account, company, ground) = asked_of(&call).await?;
     let asked: CatalogueShare = body_of(&mut call).await?;
     let reader = catalogue::reader(&ground, &account, company).await?;
-    let shared = catalogue::share(
-      &ground,
-      &reader,
-      asked.name.trim(),
-      &asked.targets,
-      (asked.kind.as_deref(), asked.language.as_deref()),
-    )
-    .await?;
+    let shared = catalogue::share(&ground, &reader, &asked).await?;
 
     Ok(answer(StatusCode::OK, json(&shared)))
   }
@@ -406,6 +399,18 @@ app_route!(
     asked.description.as_deref(),
   )
   .await?
+);
+
+app_route!(
+  ListingCatalogueApp,
+  Method::POST,
+  "/catalogue/{ownerAccount}/apps/{appId}/listing",
+  "`POST /catalogue/{ownerAccount}/apps/{appId}/listing`: the plugin's listing set, with no new version.",
+  |call, ground, reader, id, asked| {
+    let edit: CatalogueListingEdit = body_of(&mut call).await?;
+
+    edit
+  } => catalogue::set_listing(&ground, &reader, &id, &asked).await?
 );
 
 app_route!(

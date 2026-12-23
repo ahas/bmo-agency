@@ -15908,6 +15908,80 @@
         }
       }
     },
+    "/catalogue/{ownerAccount}/apps/{appId}/listing": {
+      "post": {
+        "operationId": "setCatalogueAppListing",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "Set the plugin's listing, with no new version, for its owner.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueApp"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "access-unchecked",
+          "app-refused"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the app's id in its company's catalogue"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueListingEdit"
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalogue/{ownerAccount}/apps/{appId}/translate": {
       "post": {
         "operationId": "translateCatalogueApp",
@@ -33267,7 +33341,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`app`, `skill` or `mcp`."
+            "description": "The kind of the one item it holds, `plugin` where it holds several."
           },
           "key": {
             "type": "string"
@@ -33324,6 +33398,38 @@
             ],
             "description": "How an MCP server is reached; none for any other kind.",
             "default": null
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePart"
+            },
+            "description": "The items the newest version holds.",
+            "default": []
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLeftOut"
+            },
+            "description": "What the newest version's bundle holds that is neither installed nor run.",
+            "default": []
+          },
+          "listing": {
+            "$ref": "#/components/schemas/CatalogueListing",
+            "default": {
+              "category": null,
+              "details": {},
+              "icon": null,
+              "links": {},
+              "developer": null
+            }
+          },
+          "sharedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was first shared, or when a built-in was registered; 0 where that is not recorded.",
+            "default": 0
           },
           "extension": {
             "anyOf": [
@@ -33458,6 +33564,10 @@
           "descriptions",
           "machine",
           "server",
+          "parts",
+          "leftOut",
+          "listing",
+          "sharedAt",
           "extension",
           "builtIn",
           "on",
@@ -33536,6 +33646,221 @@
           "command"
         ],
         "description": "CatalogueServer: how a shared MCP server is reached, read off its newest version's `mcp.toml`: `local`, its\n`command`; or `remote`, its `url`, its `auth` (`none`, `bearer` or `header`), the `header` it is sent in and the\nname of the `secret` each receiver holds, never its value."
+      },
+      "CataloguePart": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "default": ""
+          },
+          "titles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {}
+          },
+          "descriptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {}
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/PersonalAppPermissions"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePartTool"
+            },
+            "default": []
+          },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueServer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an MCP server is reached, told for the newest version's alone.",
+            "default": null
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "path",
+          "titles",
+          "descriptions",
+          "permissions",
+          "tools",
+          "hooks",
+          "server"
+        ],
+        "description": "CataloguePart: one item a plugin's version holds: its kind (`app`, `skill`, `mcp`, `persona`, `system-prompt` or\n`memory-pack`), its folder in the bundle (empty where it is the whole bundle), its texts by locale, what it asks\nfor, the tools it serves and the events a skill runs commands on."
+      },
+      "CataloguePartTool": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "description"
+        ],
+        "description": "CataloguePartTool: one tool an item serves."
+      },
+      "CatalogueLeftOut": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "path"
+        ],
+        "description": "CatalogueLeftOut: something a bundle holds that there is no place for, so it is neither installed nor run:\na `hook`, a `command`, an `agent`, an `mcp` or an `lsp` server declaration."
+      },
+      "CatalogueListing": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it is used for, none where its publisher names no category.",
+            "default": null
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The long description by locale.",
+            "default": {}
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueIcon"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "links": {
+            "$ref": "#/components/schemas/CatalogueLinks",
+            "default": {}
+          },
+          "developer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "category",
+          "details",
+          "icon",
+          "links",
+          "developer"
+        ],
+        "description": "CatalogueListing: how a plugin presents itself beside its name and one-line description."
+      },
+      "CatalogueIcon": {
+        "type": "object",
+        "properties": {
+          "svg": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "CatalogueIcon: an SVG's text, or the name of an icon the screen draws; one of the two."
+      },
+      "CatalogueLinks": {
+        "type": "object",
+        "properties": {
+          "documentation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "support": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "privacy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "CatalogueLinks: the `https` addresses a listing names."
       },
       "CatalogueExtension": {
         "type": "object",
@@ -33670,6 +33995,22 @@
           },
           "review": {
             "$ref": "#/components/schemas/CatalogueReview"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePart"
+            },
+            "description": "The items it holds.",
+            "default": []
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLeftOut"
+            },
+            "description": "What its bundle holds that is neither installed nor run.",
+            "default": []
           }
         },
         "required": [
@@ -33678,7 +34019,9 @@
           "sourceHash",
           "permissions",
           "memories",
-          "review"
+          "review",
+          "parts",
+          "leftOut"
         ],
         "description": "own folders, and its review report's state and text."
       },
@@ -33976,6 +34319,24 @@
           "name": {
             "type": "string"
           },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePartRef"
+            },
+            "default": []
+          },
+          "listing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueListingEdit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "targets": {
             "type": "array",
             "items": true,
@@ -34000,11 +34361,93 @@
         },
         "required": [
           "name",
+          "parts",
+          "listing",
           "targets",
           "kind",
           "language"
         ],
-        "description": "CatalogueShare: one of the reader's personal apps shared by its name, with whom: each target `{\"team\": true}`,\n`{\"heads\": true}`, `{\"company\": true}`, `{\"person\": <user>}`, `{\"group\": <id>}` or `{\"unit\": <id>}`; none shares\nwith the team and the heads."
+        "description": "CatalogueShare: a plugin of the reader's own items shared under its name, with whom: each target `{\"team\": true}`,\n`{\"heads\": true}`, `{\"company\": true}`, `{\"person\": <user>}`, `{\"group\": <id>}` or `{\"unit\": <id>}`; none shares\nwith the team and the heads. Naming no `parts`, it holds the one item of that name and `kind`."
+      },
+      "CataloguePartRef": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "description": "CataloguePartRef: one of the reader's own items a share names, `app` and `mcp` of their PC's 'my apps' and\n`skill` of their skills at home."
+      },
+      "CatalogueListingEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The locale the texts are written in, the record's own where left out."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueIcon"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "links": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueLinks"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "developer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "CatalogueListingEdit: what a publisher sets of a plugin's listing, texts in one language: a key left out stays as\nit is, `null` takes away what may be empty, and `links` replaces the links whole. What it names is the\npublisher's from then on, so only what they set or changed is sent."
       },
       "CataloguePreview": {
         "type": "object",
@@ -34063,6 +34506,30 @@
               }
             ],
             "default": null
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePart"
+            },
+            "default": []
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLeftOut"
+            },
+            "default": []
+          },
+          "listing": {
+            "$ref": "#/components/schemas/CatalogueListing",
+            "default": {
+              "category": null,
+              "details": {},
+              "icon": null,
+              "links": {},
+              "developer": null
+            }
           }
         },
         "required": [
@@ -34078,7 +34545,10 @@
           "language",
           "permissions",
           "memories",
-          "extension"
+          "extension",
+          "parts",
+          "leftOut",
+          "listing"
         ],
         "description": "CataloguePreview: what the store shows of a repository before it installs anything — the item as its own manifest\ngives it, what it contributes and asks for, the publisher and icon, the commit it would be pinned to, and its\nREADME where the repository carries one."
       },

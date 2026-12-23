@@ -42,7 +42,7 @@ every node shares are `docs/work-nodes.md`.
 
 - **Who may see, change or use a row is the account service's relation tuples' word,** never a record of agency's
   own: a check names a subject, `user:<id>` or `unit:<id>`, a relation, and an object, `agency/<kind>:<id>` for the
-  kinds `supervisor`, `agent`, `claude-login`, `key`, `model`, `repository`, `node` and `memory`
+  kinds `supervisor`, `agent`, `claude-login`, `key`, `model`, `repository`, `node`, `plugin` and `memory`
   (`docs/api.md`, 「Calls agency makes」). An owner holds `editor` and `viewer` beside `owner`, and a unit's relation reaches the unit's
   members. A platform administrator stands `admin` on `platform:root`.
 - **One client module asks them,** `tool_call::relations`: one check, a batch of checks answered in order, and the

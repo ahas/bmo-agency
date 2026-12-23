@@ -429,7 +429,7 @@
   thinking off. No other provider carries the line. The answer is the translation whole. A translation
   through the gateway leaves a run of the translator role and its log lines (`docs/run-records.md`, 「The run
   ledger」), as a run apart on Claude Code leaves its own.
-- **The app review**: one shared item's review (`docs/person-nodes.md`, 「Shared apps」) goes out as a translation
+- **The app review**: the review of each item a shared plugin holds (`docs/person-nodes.md`, 「Shared apps」) goes out as a translation
   does, on the same runner and its key, as a supervisor: the maker's own, the first of theirs by name, else the
   research supervisor in force for the maker; on the first of that supervisor's roads the line carries that can
   answer. Its whole system prompt is the platform's review prompt, `prompts/platform/app-review.md`, and its input

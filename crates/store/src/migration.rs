@@ -90,6 +90,7 @@ mod m20280120_000001_supervisor_memory_shares;
 mod m20280121_000001_supervisor_live_speech;
 mod m20280121_000002_supervisor_live_answer;
 mod m20280122_000001_mcp_server_plugin;
+mod m20280122_000002_catalogue_owners;
 mod m20280123_000001_supervisor_output_language;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
@@ -297,6 +298,8 @@ pub const SUPERVISOR_LIVE_SPEECH: &str = m20280121_000001_supervisor_live_speech
 pub const SUPERVISOR_LIVE_ANSWER: &str = m20280121_000002_supervisor_live_answer::NAME;
 /// The migration that keeps the plugin each MCP server came in.
 pub const MCP_SERVER_PLUGIN: &str = m20280122_000001_mcp_server_plugin::NAME;
+/// The migration that keeps who owns each shared plugin.
+pub const CATALOGUE_OWNERS: &str = m20280122_000002_catalogue_owners::NAME;
 /// The migration that keeps a supervisor's output languages.
 pub const SUPERVISOR_OUTPUT_LANGUAGE: &str = m20280123_000001_supervisor_output_language::NAME;
 /// The migration that keeps a supervisor's step recall switch.
@@ -608,6 +611,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280121_000001_supervisor_live_speech::Migration),
       Box::new(m20280121_000002_supervisor_live_answer::Migration),
       Box::new(m20280122_000001_mcp_server_plugin::Migration),
+      Box::new(m20280122_000002_catalogue_owners::Migration),
       Box::new(m20280123_000001_supervisor_output_language::Migration),
     ]
   }

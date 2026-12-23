@@ -10,7 +10,8 @@ use std::sync::{Arc, LazyLock};
 
 use axum::http::StatusCode;
 use bmo_agency_client::{
-  CatalogueApp, CatalogueApproval, CatalogueCopy, CatalogueList, CatalogueMay, CatalogueNotice,
+  CatalogueApp, CatalogueApproval, CatalogueCopy, CatalogueIcon, CatalogueLeftOut, CatalogueLinks,
+  CatalogueList, CatalogueListing, CatalogueListingEdit, CatalogueMay, CatalogueNotice, CataloguePart,
   CatalogueReview, CatalogueServer, CatalogueSource, CatalogueVersion, PersonalAppPermissions,
 };
 use bmo_brain_client::DeclaredMemory;
@@ -28,9 +29,12 @@ use crate::control::Refused;
 use crate::personal_apps::{self, Fault as AppFault};
 use crate::places::Ground;
 
+mod owners;
 mod parts;
+mod publish;
 
 pub use parts::{Part, review_inputs};
+pub use publish::share;
 
 /// Where a share stages the bundle it hands the catalogue, under the data root.
 pub(crate) const STAGING: &str = "agency/catalogue";
@@ -200,6 +204,8 @@ struct KeptVersion {
   shared_at: i64,
   review: Value,
   approval: KeptApproval,
+  #[serde(default)]
+  left_out: Vec<CatalogueLeftOut>,
 }
 
 impl KeptVersion {
@@ -255,6 +261,11 @@ struct Kept {
   installs: BTreeMap<String, KeptCopy>,
   #[serde(default)]
   promotion: Option<Value>,
+  #[serde(default)]
+  listing: CatalogueListing,
+  /// When it was first shared.
+  #[serde(default)]
+  shared_at: i64,
 }
 
 fn app_kind() -> String {
@@ -684,6 +695,7 @@ async fn view(
   reader: &Reader,
   app: &Kept,
   headed: &[String],
+  editable: bool,
 ) -> Option<CatalogueApp> {
   let latest = app.latest()?;
 
@@ -719,16 +731,22 @@ async fn view(
   }
 
   may.withdraw = app.withdrawn.is_none() && (administrator || app.maker == account || app.owner == account);
-  may.text = app.maker == account || app.owner == account;
+  may.text = editable;
   may.translate = may.text || heads_maker;
   may.recall = headed.to_vec();
   may.turn_on = if open && !administrator { headed.to_vec() } else { Vec::new() };
 
-  let server = if app.kind == MCP {
-    server_of(ground, reader.company(), &app.id, &latest.version).await
-  } else {
-    None
-  };
+  let mut parts: Vec<CataloguePart> = app.parts(latest).iter().map(Part::wire).collect();
+
+  if parts.iter().any(|part| part.kind == MCP) {
+    let mut servers = servers_of(ground, reader.company(), &app.id, &latest.version).await;
+
+    for part in parts.iter_mut().filter(|part| part.kind == MCP) {
+      part.server = servers.remove(&part.path);
+    }
+  }
+
+  let server = parts.first().filter(|_| app.kind == MCP).and_then(|part| part.server.clone());
 
   Some(CatalogueApp {
     id: app.id.clone(),
@@ -742,6 +760,10 @@ async fn view(
     descriptions: app.descriptions.clone(),
     machine: app.machine.clone(),
     server,
+    parts,
+    left_out: latest.left_out.clone(),
+    listing: app.listing.clone(),
+    shared_at: app.shared_at,
     extension: latest.extension.clone(),
     maker: app.maker.clone(),
     owner: app.owner.clone(),
@@ -757,6 +779,8 @@ async fn view(
         permissions: one.permissions.wire(),
         memories: one.lessons(),
         review: review_of(&one.review),
+        parts: app.parts(one).iter().map(Part::wire).collect(),
+        left_out: one.left_out.clone(),
       })
       .collect(),
     permissions: latest.permissions.wire(),
@@ -783,9 +807,11 @@ async fn view(
   })
 }
 
-// How each MCP server's version is reached, read once off its source's `mcp.toml`: a version's source never changes.
-static SERVERS: LazyLock<std::sync::Mutex<BTreeMap<String, Option<CatalogueServer>>>> =
-  LazyLock::new(Default::default);
+// How each MCP server of a version is reached, by its folder, read once off their `mcp.toml`: a version's source never
+// changes.
+static SERVERS: LazyLock<std::sync::Mutex<BTreeMap<String, Servers>>> = LazyLock::new(Default::default);
+
+type Servers = BTreeMap<String, CatalogueServer>;
 
 // The `[server]` of an MCP server's `mcp.toml`, as the console shows how it is reached.
 #[derive(Deserialize)]
@@ -823,7 +849,7 @@ pub fn server_in(mcp_toml: &str) -> Option<CatalogueServer> {
   })
 }
 
-async fn server_of(ground: &Ground, company: i64, id: &str, version: &str) -> Option<CatalogueServer> {
+async fn servers_of(ground: &Ground, company: i64, id: &str, version: &str) -> Servers {
   let held = format!("{company}/{id}@{version}");
 
   if let Some(known) = SERVERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&held) {
@@ -831,16 +857,29 @@ async fn server_of(ground: &Ground, company: i64, id: &str, version: &str) -> Op
   }
 
   let company = company.to_string();
-  let source = kept_json(ground, &["source", "--company", &company, id, "--version", version])
-    .await
-    .ok()?;
-  let server = source["files"]["mcp.toml"].as_str().and_then(server_in);
+  let Ok(source) = kept_json(ground, &["source", "--company", &company, id, "--version", version]).await
+  else {
+    return Servers::new();
+  };
+  let servers: Servers = source["files"]
+    .as_object()
+    .into_iter()
+    .flatten()
+    .filter_map(|(path, text)| {
+      let folder = match path.strip_suffix("mcp.toml")? {
+        "" => "",
+        folder => folder.strip_suffix('/')?,
+      };
+
+      Some((folder.to_owned(), server_in(text.as_str()?)?))
+    })
+    .collect();
 
   SERVERS
     .lock()
     .unwrap_or_else(std::sync::PoisonError::into_inner)
-    .insert(held, server.clone());
-  server
+    .insert(held, servers.clone());
+  servers
 }
 
 // Every app whose owner left passed to a head of the maker's home unit, the nearest unit up its line holding one
@@ -926,13 +965,19 @@ pub async fn list(ground: &Ground, reader: &Reader) -> Result<CatalogueList, Fau
   let (mut apps, seen_at) = listed(ground, reader.company(), Some(&account)).await?;
 
   pass_departed(ground, reader.company(), &mut apps).await;
+  let owned: Vec<(&str, &str)> = apps.iter().map(|app| (app.id.as_str(), app.owner.as_str())).collect();
 
+  owners::file(ground, reader.company(), &owned).await;
+
+  let editable = owners::editable(ground, reader, &apps).await;
   let mut asked = Asked::default();
   let headed = headed_links(ground, &mut asked, reader).await;
   let mut seen = Vec::new();
 
   for app in &apps {
-    if let Some(view) = view(ground, &mut asked, reader, app, &headed).await {
+    let editable = editable.contains(&app.id);
+
+    if let Some(view) = view(ground, &mut asked, reader, app, &headed, editable).await {
       seen.push(view);
     }
   }
@@ -1030,11 +1075,58 @@ struct Built {
   #[serde(default)]
   memories: Vec<bmo_agency_client::CatalogueLesson>,
   service: String,
+  #[serde(default)]
+  category: Option<String>,
+  #[serde(default)]
+  details: BTreeMap<String, String>,
+  #[serde(default)]
+  links: CatalogueLinks,
+  #[serde(default)]
+  developer: Option<String>,
+  #[serde(default)]
+  registered_at: i64,
+}
+
+impl Built {
+  // What it contributes as the items it holds, each with what the tool host told of it.
+  fn parts(&self) -> Vec<CataloguePart> {
+    BUILT_POINTS
+      .iter()
+      .flat_map(|(point, kind)| {
+        self.contributes.get(*point).into_iter().flatten().map(|name| {
+          let said = self.about.get(*point).and_then(|ones| ones.get(name));
+
+          CataloguePart {
+            kind: (*kind).to_owned(),
+            name: name.clone(),
+            descriptions: said.map(|said| (self.language.clone(), said.clone())).into_iter().collect(),
+            ..CataloguePart::default()
+          }
+        })
+      })
+      .collect()
+  }
+
+  fn listing(&self) -> CatalogueListing {
+    let icon = (self.icon_svg.is_some() || self.icon_name.is_some()).then(|| CatalogueIcon {
+      svg: self.icon_svg.clone(),
+      name: self.icon_name.clone().filter(|_| self.icon_svg.is_none()),
+    });
+
+    CatalogueListing {
+      category: self.category.clone(),
+      details: self.details.clone(),
+      icon,
+      links: self.links.clone(),
+      developer: self.developer.clone(),
+    }
+  }
 }
 
 // The point a kind is listed under, and what a service names there.
-const BUILT_POINTS: [(&str, &str); 6] = [
+const BUILT_POINTS: [(&str, &str); 7] = [
   ("apps", APP),
+  ("tools", APP),
   ("skills", SKILL),
   ("mcp_servers", MCP),
   ("personas", PERSONA),
@@ -1085,6 +1177,10 @@ async fn builtins(
       descriptions: one.descriptions.clone(),
       machine: Vec::new(),
       server: None,
+      parts: one.parts(),
+      left_out: Vec::new(),
+      listing: one.listing(),
+      shared_at: one.registered_at,
       extension: Some(bmo_agency_client::CatalogueExtension {
         publisher: Some(one.publisher.clone()),
         version: one.version.clone(),
@@ -1184,7 +1280,8 @@ async fn seen_app(ground: &Ground, reader: &Reader, id: &str) -> Result<(Kept, C
   let app = one(ground, reader.company(), id).await?;
   let mut asked = Asked::default();
   let headed = headed_links(ground, &mut asked, reader).await;
-  let view = view(ground, &mut asked, reader, &app, &headed)
+  let editable = !owners::editable(ground, reader, std::slice::from_ref(&app)).await.is_empty();
+  let view = view(ground, &mut asked, reader, &app, &headed, editable)
     .await
     .ok_or_else(|| Fault::NotFound(format!("the catalogue holds no app {id}")))?;
 
@@ -1293,144 +1390,9 @@ async fn needs(
   )))
 }
 
-// A bundle staged under the data root for the catalogue to read; taken away after.
-struct Staged(std::path::PathBuf);
-
-impl Drop for Staged {
-  fn drop(&mut self) {
-    let _ = std::fs::remove_file(&self.0);
-  }
-}
-
-/// One of the maker's items shared with the targets named: judged against their ceiling, its version in place read
-/// with the source it was placed from — an app's or an MCP server's from their PC, a skill's from their skills at home
-/// — kept in the catalogue under the maker's language, `en` where none is named, and reviewed after.
-pub async fn share(
-  ground: &Arc<Ground>,
-  reader: &Reader,
-  name: &str,
-  targets: &[Value],
-  (kind, language): (Option<&str>, Option<&str>),
-) -> Result<CatalogueApp, Fault> {
-  let Reader::Person(maker) = reader else {
-    return Err(Fault::Forbidden("the administrator shares no personal app".to_owned()));
-  };
-  let kind = kind.map(str::trim).filter(|kind| !kind.is_empty()).unwrap_or(APP);
-  let language = language
-    .map(str::trim)
-    .filter(|language| !language.is_empty())
-    .unwrap_or(DEFAULT_LANGUAGE);
-
-  match kind {
-    APP | MCP if personal_apps::app_name(name) => {}
-    SKILL if crate::skills::skill_name(name) => {}
-    APP | MCP | SKILL => return Err(Fault::BadRequest(format!("{name:?} is no {kind}'s name"))),
-    other => return Err(Fault::BadRequest(format!("{other} is no kind: app, skill or mcp"))),
-  }
-
-  if !LOCALES.iter().any(|(locale, _)| *locale == language) {
-    return Err(Fault::BadRequest(format!("{language} is no language: ko, en, ja or zh-CN")));
-  }
-
-  personal_apps::may_make(ground, &reader.account()).await?;
-
-  let targets: Vec<Value> = if targets.is_empty() {
-    DEFAULT_TARGETS.iter().map(|scope| json!({ *scope: true })).collect()
-  } else {
-    targets.to_vec()
-  };
-  let mut asked = Asked::default();
-
-  for target in &targets {
-    for scope in needs(ground, &mut asked, maker, target).await? {
-      if !maker.ceiling.contains(&scope) {
-        return Err(Fault::ScopeWithheld(scope));
-      }
-    }
-  }
-
-  let account = reader.account();
-  let (version, files) = if kind == SKILL {
-    let (version, files) = crate::skills::own_source(&ground.roots.data, &account, name)?;
-
-    (version, json!(files))
-  } else {
-    pc_source(ground, &account, name).await?
-  };
-
-  let review_required = share_reviewed(ground, maker.person).await;
-  let folder = ground.roots.data.join(STAGING);
-  let file = folder.join(format!("{account}-{name}-{}.json", crate::now_ms()));
-
-  std::fs::create_dir_all(&folder)
-    .and_then(|()| std::fs::write(&file, json!({ "files": files }).to_string()))
-    .map_err(|why| Fault::App(AppFault::Refused(format!("the source could not be staged: {why}"))))?;
-
-  let staged = Staged(file);
-  let company = maker.company.to_string();
-  let unit = maker.home().to_string();
-  let targets_said = Value::Array(targets).to_string();
-  let bundle = staged.0.to_string_lossy().into_owned();
-  let mut words = vec![
-    "share",
-    "--company",
-    &company,
-    "--maker",
-    &account,
-    "--unit",
-    &unit,
-    "--version",
-    &version,
-    "--targets",
-    &targets_said,
-    "--bundle",
-    &bundle,
-    "--language",
-    language,
-  ];
-
-  if review_required {
-    words.push("--review-required");
-  }
-
-  let shared = kept_json(ground, &words).await?;
-  let id = shared["id"].as_str().unwrap_or_default().to_owned();
-  let key = shared["key"].as_str().unwrap_or_default().to_owned();
-
-  offer_to_company(ground, &key, maker.company, maker.person).await?;
-
-  drop(staged);
-  spawn_review(ground, maker.company, account.parse().ok(), &id, &version);
-
-  let holders: Vec<String> = shared["installs"]
-    .as_object()
-    .map(|copies| copies.keys().cloned().collect())
-    .unwrap_or_default();
-
-  spawn_keep(ground, holders);
-  entry(ground, reader, &id).await
-}
-
-// The version of an app or an MCP server the person's PC points at, and the source it was placed from.
-async fn pc_source(ground: &Ground, account: &str, name: &str) -> Result<(String, Value), Fault> {
-  let runner = personal_apps::runner(ground, account).await?;
-  let kept = personal_apps::ask(&runner, &json!({ "owner": account, "versions": {} })).await?;
-
-  personal_apps::expect(&kept, "versions")?;
-
-  let version = kept.last["tools"][name]["current"]
-    .as_str()
-    .ok_or_else(|| Fault::NotFound(format!("the account {account} has no app {name} in place")))?
-    .to_owned();
-  let source = personal_apps::ask(
-    &runner,
-    &json!({ "owner": account, "source": { "tool": name, "version": version } }),
-  )
-  .await?;
-
-  personal_apps::expect(&source, "source")?;
-
-  Ok((version, source.last["files"].clone()))
+/// Files who owns a plugin an install from outside shared.
+pub(crate) async fn file_owner(ground: &Ground, company: i64, id: &str, owner: &str) {
+  owners::file(ground, company, &[(id, owner)]).await;
 }
 
 // The app offered to its maker's company alone: the platform's rule naming the company, written in the maker's
@@ -2351,15 +2313,19 @@ async fn write_text(
   company: i64,
   id: &str,
   locale: &str,
-  text: Option<(&str, &str)>,
+  text: Option<(&str, &str, Option<&str>)>,
   machine: bool,
 ) -> Result<(), Fault> {
   let company = company.to_string();
   let mut words = vec!["text", "--company", company.as_str(), id, "--locale", locale];
 
   match text {
-    Some((title, description)) => {
+    Some((title, description, details)) => {
       words.extend(["--title", title, "--description", description]);
+
+      if let Some(details) = details {
+        words.extend(["--details", details]);
+      }
 
       if machine {
         words.push("--machine");
@@ -2399,16 +2365,34 @@ pub async fn text(
 
   let text = match (title, description) {
     (None, None) => None,
-    (title, description) => Some((title.unwrap_or_default(), description.unwrap_or_default())),
+    (title, description) => Some((title.unwrap_or_default(), description.unwrap_or_default(), None)),
   };
 
   write_text(ground, reader.company(), id, locale, text, false).await?;
   entry(ground, reader, id).await
 }
 
-/// Each locale of the four the item holds no title in filled by `translate`, from the maker's title and description,
-/// and written with the machine mark (docs/person-nodes.md, 「Shared apps」); a locale whose translation fails is left
-/// out. `translate` is handed the language's name and the text, and answers the translation.
+/// What a publisher sets of a plugin's listing written on the record, with no new version.
+pub async fn set_listing(
+  ground: &Ground,
+  reader: &Reader,
+  id: &str,
+  edit: &CatalogueListingEdit,
+) -> Result<CatalogueApp, Fault> {
+  seen_app(ground, reader, id).await?;
+  owners::may_edit(ground, reader, id).await?;
+
+  let file = publish::Staged::write(ground, "listing", &json!(edit).to_string())?;
+  let company = reader.company().to_string();
+
+  kept_json(ground, &["listing", "--company", &company, id, "--listing", &file.path()]).await?;
+  entry(ground, reader, id).await
+}
+
+/// Each locale of the four the item holds no title in filled by `translate`, from the maker's title, description and
+/// long description, and written with the machine mark (docs/person-nodes.md, 「Shared apps」); a locale a
+/// translation wrote that lacks the long description is given it, and one whose translation fails is left out.
+/// `translate` is handed the language's name and the text, and answers the translation.
 pub async fn fill_languages<F, Done>(
   ground: &Ground,
   reader: &Reader,
@@ -2425,30 +2409,58 @@ where
     return Err(Fault::Forbidden(format!("the languages of {id} are not the person's to fill")));
   }
 
+  let own = app.language.as_deref().unwrap_or(DEFAULT_LANGUAGE);
+  let long = app.listing.details.get(own);
+
+  // A locale's text holds a title and a description, so a plugin with no one-line description has nothing to fill.
+  if app.description.trim().is_empty() {
+    return entry(ground, reader, id).await;
+  }
+
   for (locale, language) in LOCALES {
-    if app.titles.contains_key(locale) || app.language.as_deref() == Some(locale) {
+    let held = app.titles.get(locale);
+    let details_missing = long.is_some() && !app.listing.details.contains_key(locale);
+    let ours = app.machine.iter().any(|one| one == locale);
+
+    if app.language.as_deref() == Some(locale) || (held.is_some() && !(ours && details_missing)) {
       continue;
     }
 
-    let title = translate(language, app.title.clone()).await;
-    let description = if app.description.trim().is_empty() {
-      Ok(String::new())
-    } else {
-      translate(language, app.description.clone()).await
-    };
+    let filled: Result<(String, String, Option<String>), String> = async {
+      let (title, description) = match held {
+        Some(title) => (title.clone(), app.descriptions.get(locale).cloned().unwrap_or_default()),
+        None => (
+          translate(language, app.title.clone()).await?,
+          translate(language, app.description.clone()).await?,
+        ),
+      };
+      let details = match long.filter(|_| details_missing) {
+        Some(long) => Some(translate(language, long.clone()).await?),
+        None => None,
+      };
 
-    match (title, description) {
-      (Ok(title), Ok(description)) => {
-        write_text(ground, reader.company(), id, locale, Some((title.trim(), description.trim())), true)
-          .await?;
+      Ok((title, description, details))
+    }
+    .await;
+
+    match filled {
+      Ok((title, description, details)) => {
+        let text = (title.trim(), description.trim(), details.as_deref().map(str::trim));
+
+        write_text(ground, reader.company(), id, locale, Some(text), true).await?;
       }
-      (Err(why), _) | (_, Err(why)) => {
-        eprintln!("catalogue: {id} was not translated into {language}: {why}")
-      }
+      Err(why) => eprintln!("catalogue: {id} was not translated into {language}: {why}"),
     }
   }
 
   entry(ground, reader, id).await
+}
+
+/// The language a plugin's plain text is written in.
+pub(crate) async fn language_of(ground: &Ground, company: i64, id: &str) -> Result<String, Fault> {
+  let app = one(ground, company, id).await?;
+
+  Ok(app.language.unwrap_or_else(|| DEFAULT_LANGUAGE.to_owned()))
 }
 
 /// The reader's looking at what was shared with them kept as now.

@@ -282,7 +282,7 @@ async fn read_of(
   }
 
   let files = fetched(ground, registry, &described).await?;
-  let item = catalogue_github::previewed(ground, &files).await?;
+  let item = catalogue_github::previewed(ground, &files, None).await?;
 
   if item["kind"] != "skill" {
     return Err(Fault::BadRequest(format!(
@@ -411,7 +411,7 @@ async fn pin(
     Some(held) if !held.withdrawn && held.version == read.version() && held.source_hash == read.hash => {
       (item_id(reader, read), held.key)
     }
-    _ => catalogue_github::shared(ground, reader, &read.files, read.version(), language).await?,
+    _ => catalogue_github::shared(ground, reader, &read.files, read.version(), language, None).await?,
   };
 
   stand(&ground.db, company, &id, registry, read, &reader.account()).await?;

@@ -6322,7 +6322,7 @@ pub struct PersonalAppEntry {
 }
 
 /// What a personal app's manifest asks for beyond its own folders.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonalAppPermissions {
   pub network: Vec<String>,
@@ -6430,6 +6430,130 @@ pub struct CatalogueVersion {
   #[serde(default)]
   pub memories: Vec<CatalogueLesson>,
   pub review: CatalogueReview,
+  /// The items it holds.
+  #[serde(default)]
+  pub parts: Vec<CataloguePart>,
+  /// What its bundle holds that is neither installed nor run.
+  #[serde(default)]
+  pub left_out: Vec<CatalogueLeftOut>,
+}
+
+/// CataloguePart: one item a plugin's version holds: its kind (`app`, `skill`, `mcp`, `persona`, `system-prompt` or
+/// `memory-pack`), its folder in the bundle (empty where it is the whole bundle), its texts by locale, what it asks
+/// for, the tools it serves and the events a skill runs commands on.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePart {
+  pub kind: String,
+  pub name: String,
+  #[serde(default)]
+  pub path: String,
+  #[serde(default)]
+  pub titles: BTreeMap<String, String>,
+  #[serde(default)]
+  pub descriptions: BTreeMap<String, String>,
+  pub permissions: PersonalAppPermissions,
+  #[serde(default)]
+  pub tools: Vec<CataloguePartTool>,
+  #[serde(default)]
+  pub hooks: Vec<String>,
+  /// How an MCP server is reached, told for the newest version's alone.
+  #[serde(default)]
+  pub server: Option<CatalogueServer>,
+}
+
+/// CataloguePartTool: one tool an item serves.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePartTool {
+  pub name: String,
+  #[serde(default)]
+  pub title: Option<String>,
+  #[serde(default)]
+  pub description: String,
+}
+
+/// CatalogueLeftOut: something a bundle holds that there is no place for, so it is neither installed nor run:
+/// a `hook`, a `command`, an `agent`, an `mcp` or an `lsp` server declaration.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueLeftOut {
+  pub kind: String,
+  pub name: String,
+  #[serde(default)]
+  pub path: String,
+}
+
+/// CatalogueListing: how a plugin presents itself beside its name and one-line description.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueListing {
+  /// What it is used for, none where its publisher names no category.
+  #[serde(default)]
+  pub category: Option<String>,
+  /// The long description by locale.
+  #[serde(default)]
+  pub details: BTreeMap<String, String>,
+  #[serde(default)]
+  pub icon: Option<CatalogueIcon>,
+  #[serde(default)]
+  pub links: CatalogueLinks,
+  #[serde(default)]
+  pub developer: Option<String>,
+}
+
+/// CatalogueIcon: an SVG's text, or the name of an icon the screen draws; one of the two.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CatalogueIcon {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub svg: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
+}
+
+/// CatalogueLinks: the `https` addresses a listing names.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CatalogueLinks {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub documentation: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub support: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub website: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub privacy: Option<String>,
+}
+
+// A key that stands in the body, `null` included, as against one left out.
+fn given<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+  from: D,
+) -> Result<Option<Option<T>>, D::Error> {
+  Option::deserialize(from).map(Some)
+}
+
+/// CatalogueListingEdit: what a publisher sets of a plugin's listing, texts in one language: a key left out stays as
+/// it is, `null` takes away what may be empty, and `links` replaces the links whole. What it names is the
+/// publisher's from then on, so only what they set or changed is sent.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CatalogueListingEdit {
+  /// The locale the texts are written in, the record's own where left out.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub language: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub title: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub description: Option<String>,
+  #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+  pub details: Option<Option<String>>,
+  #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+  pub category: Option<Option<String>>,
+  #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+  pub icon: Option<Option<CatalogueIcon>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub links: Option<CatalogueLinks>,
+  #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+  pub developer: Option<Option<String>>,
 }
 
 /// CatalogueOrigin: what the store installed of a company from a GitHub repository: the ref and commit the
@@ -6542,7 +6666,7 @@ pub struct CatalogueServer {
 #[serde(rename_all = "camelCase")]
 pub struct CatalogueApp {
   pub id: String,
-  /// `app`, `skill` or `mcp`.
+  /// The kind of the one item it holds, `plugin` where it holds several.
   pub kind: String,
   pub key: String,
   pub name: String,
@@ -6563,6 +6687,17 @@ pub struct CatalogueApp {
   /// How an MCP server is reached; none for any other kind.
   #[serde(default)]
   pub server: Option<CatalogueServer>,
+  /// The items the newest version holds.
+  #[serde(default)]
+  pub parts: Vec<CataloguePart>,
+  /// What the newest version's bundle holds that is neither installed nor run.
+  #[serde(default)]
+  pub left_out: Vec<CatalogueLeftOut>,
+  #[serde(default)]
+  pub listing: CatalogueListing,
+  /// When it was first shared, or when a built-in was registered; 0 where that is not recorded.
+  #[serde(default)]
+  pub shared_at: i64,
   /// The newest version's extension manifest, null where it carries none.
   #[serde(default)]
   pub extension: Option<CatalogueExtension>,
@@ -6634,13 +6769,26 @@ pub struct CatalogueSource {
   pub files: BTreeMap<String, String>,
 }
 
-/// CatalogueShare: one of the reader's personal apps shared by its name, with whom: each target `{"team": true}`,
+/// CataloguePartRef: one of the reader's own items a share names, `app` and `mcp` of their PC's 'my apps' and
+/// `skill` of their skills at home.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePartRef {
+  pub kind: String,
+  pub name: String,
+}
+
+/// CatalogueShare: a plugin of the reader's own items shared under its name, with whom: each target `{"team": true}`,
 /// `{"heads": true}`, `{"company": true}`, `{"person": <user>}`, `{"group": <id>}` or `{"unit": <id>}`; none shares
-/// with the team and the heads.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+/// with the team and the heads. Naming no `parts`, it holds the one item of that name and `kind`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogueShare {
   pub name: String,
+  #[serde(default)]
+  pub parts: Vec<CataloguePartRef>,
+  #[serde(default)]
+  pub listing: Option<CatalogueListingEdit>,
   #[serde(default)]
   pub targets: Vec<Value>,
   /// `app` where left out, for an app or an MCP server of the PC's 'my apps'; `skill` for an own skill at home.
@@ -6792,6 +6940,12 @@ pub struct CataloguePreview {
   pub memories: Vec<CatalogueLesson>,
   #[serde(default)]
   pub extension: Option<CatalogueExtension>,
+  #[serde(default)]
+  pub parts: Vec<CataloguePart>,
+  #[serde(default)]
+  pub left_out: Vec<CatalogueLeftOut>,
+  #[serde(default)]
+  pub listing: CatalogueListing,
 }
 
 /// CatalogueBuiltin: a built-in extension switched off or on: for the reader themselves where `unit` is left out.

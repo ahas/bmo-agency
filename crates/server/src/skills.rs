@@ -350,7 +350,7 @@ pub fn files(data: &Path, account: &str, name: &str) -> Result<(Held, BTreeMap<S
 }
 
 // A version's name: the moment it is saved and a random suffix, as the runner names an app's.
-fn fresh_version() -> String {
+pub(crate) fn fresh_version() -> String {
   let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
   let suffix = (now.subsec_nanos() ^ std::process::id().rotate_left(16)) & 0x00ff_ffff;
 

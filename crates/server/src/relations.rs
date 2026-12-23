@@ -107,6 +107,9 @@ const OWNED: &str = r#"
               WHEN "owner_account" IS NOT NULL THEN 'user:' || "owner_account"::text
               ELSE 'system:root' END
     FROM "custom_providers"
+  UNION
+  SELECT "object", 'user:' || "owner_account"
+    FROM "catalogue_owners"
 "#;
 
 // The right each supervisor of a shared pair holds to read the other's memory.

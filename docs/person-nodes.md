@@ -476,7 +476,7 @@ bmo-ui the console runs, which the console attaches for that person alone (the t
 
 ## Shared apps
 
-A person shares an item they made with people of their own company: its source is copied into the company's
+A person shares a plugin of items they made with people of their own company: its source is copied into the company's
 catalogue at home (the tool host's `docs/catalogue.md`), and each receiver holds a copy of their own. Nothing of it
 reaches another company.
 
@@ -503,9 +503,9 @@ reaches another company.
   `docs/catalogue.md`, 「Text in several languages」): a share names the maker's language as the share request
   names it, else `en`, and nothing translates at share and nothing fills an item shared before. The maker, the
   owner or a head of the maker's home unit asks for the other languages to be filled: each of `ko`, `en`, `ja` and
-  `zh-CN` holding no title is translated from the maker's title and description by the translator role
+  `zh-CN` holding no title is translated from the maker's title, description and long description by the translator role
   (`docs/launch-lines.md`, 「Translate runner」), as a document's part is, and written with `catalogue text
-  --machine`. The maker or the owner sets one locale's text, which takes its machine mark away, or clears it.
+  --machine`. The owner sets one locale's text, which takes its machine mark away, or clears it.
 
 - **The runner keeps each version's source, and receives a shared one,** beside its other keepings:
 
@@ -535,14 +535,23 @@ reaches another company.
     anybody installs it, a flag the nearest link decides, off until a company turns it on;
   - `personal-apps.install`, whether a person may install a received app, a flag narrowing down the chain, on.
   A person who may not make personal apps (「Personal apps」) shares none.
-- **A share** names the app and its targets: a person, a group of the chain, a unit, or the words `team`, `heads`
+- **A plugin holds the items its share names,** `parts` of kind `app`, `skill` or `mcp`: apps and MCP servers from
+  the person's PC, skills from their skills at home, never a copy installed from a plugin. A share naming no `parts`
+  holds the one item of its name. One item of the plugin's own name is the bundle itself; anything else is filed in
+  a folder each under a manifest agency writes, carrying their one memory pack and the dependencies their manifests
+  name, and a plugin once filed so stays filed so. Each share is a version of its own, so items come and go between
+  versions while install, update and removal act on the plugin whole.
+- **A plugin's listing is its owner's to set,** as it is shared or later with no new version (`catalogue listing`):
+  its title, one-line and long description, category, icon, links and developer. Who sets it is the `editor` relation
+  on `agency/plugin:<company>-<id>` (`docs/account-isolation.md`, 「Relations」).
+- **A share** names the plugin and its targets: a person, a group of the chain, a unit, or the words `team`, `heads`
   and `company` (the tool host's `docs/catalogue.md`, 「Targets」). Each target is judged against the maker's ceiling:
   `team` and a unit at or under their home unit need `team`; `heads`, and a person heading their home unit, need
   `heads`; a person of their home unit needs `team`; any other person or unit of the company, a group by its
   widest member, and `company` need `company`. A person, a unit or a group of another company is refused, whatever
-  the ceiling. The version shared is the one the person's PC points at, its source read from the runner and put in
+  the ceiling. An app's source is read from the version the person's PC points at; the bundle is put in
   the catalogue with `bmo-pocket catalogue share`, naming the maker's language, which records its hash and kind and
-  declares the app on the chain, neither offered nor on; a skill's version is its own at home, read from there
+  declares the app on the chain, neither offered nor on; a skill's source is read from the skills at home
   (「Skills at home」); agency then offers it to the maker's company alone, the platform's rule naming the company written
   as the platform's administrator, the platform link's one writer, so nobody of another company is offered it. The
   review is asked once it is kept.
@@ -602,10 +611,12 @@ reaches another company.
   `<owner>/<name>@<ref>`. Only `github.com` is read; an address carrying a user, a port, a query or another host is
   refused. The repository is cloned shallowly at the ref it names — its default branch where none is named, a commit
   fetched directly where the ref is one — and its files are read as the item's source: text files only, no `.git`,
-  within the bounds one bundle holds.
+  within the bounds one bundle holds. A repository holding several items, ours or another tool's, is one plugin,
+  named by the repository where it names none itself; what it holds that has no place here, hooks among it, is shown
+  and neither installed nor run.
 - **What it is is shown before anything is kept:** the tool host reads the bundle as a share would, and the store
-  answers the kind, the name, the texts, the publisher, the icon, the categories, what it contributes and what it
-  asks for, with the commit it stands on and the repository's README where it carries one. The person confirms that
+  answers the kind, the name, the texts, the items it holds, what is left out, its listing, what it contributes
+  and what it asks for, with the commit it stands on and the repository's README where it carries one. The person confirms that
   list — nothing is installed on a name alone.
 - **An install is a share aimed at the installer alone:** the bundle is shared into their company's catalogue with
   them as its maker and its only target, offered to their company by the platform's own rule as every share is so
@@ -633,7 +644,7 @@ reaches another company.
   whose name carries a `+` is refused, since the catalogue keeps none. The preview shows what a repository's does,
   with the version, the source hash, the registry's verdict and the skill's page on the registry.
 - **An install names the publisher, version and source hash it was shown,** and is refused where what is read now
-  differs.
+  differs. A registry's skill is a plugin holding that one skill.
 - **Three gates stand before anything is kept:** the files' hashes; the registry's malware flag, which refuses a
   `malicious` verdict alone; and our reviewer's verdict on the same source, which must say to install. Where no
   review comes back, nothing is installed.
@@ -739,6 +750,8 @@ it with `bmo/app_put`.
   A `[permissions]` table beside it names the network and the secrets as an app's does. What a version asks for is
   that table's, and for a remote server its address's host, with its port where it names one, among the network and
   its `secret` among the secrets.
+- **A shared plugin's MCP server** reads its `mcp.toml` in its folder of the bundle, and the catalogue's answer
+  tells how each of the newest version's is reached.
 - **A place of a folder holding `mcp.toml`:**
   - it is built where `build` is named, confined as an app's build, and copied as an app is, its source kept;
   - its tools are listed by running the runner's own binary confined as a call runs, at `/.bmo/node-link`, as

@@ -17,9 +17,12 @@ use agency_server::catalogue_github;
 use agency_server::catalogue_registry::{self, Registry};
 use agency_server::personal_apps;
 use agency_server::places::Ground;
+use agency_server::relations::{Kind, Relation, Subject, Tuple};
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{HeaderMap, StatusCode};
-use bmo_agency_client::CatalogueRegistryPick;
+use bmo_agency_client::{
+  CatalogueApp, CatalogueListingEdit, CataloguePartRef, CatalogueRegistryPick, CatalogueShare,
+};
 use serde_json::{Value, json};
 
 use crate::support::grounds::{ground_with, seeded_with};
@@ -91,11 +94,26 @@ def plugin_of(files, language):
     if not folders:
         kind, name, title, description, permissions, extension = read_of(files)
         return kind, name, title, description, permissions, extension, [part_of(files, "", language)]
-    extension = tomllib.loads(files["bmo-extension.toml"])
+    # A repository written for another tool carries no manifest and is named by --name.
+    extension = tomllib.loads(files["bmo-extension.toml"]) if "bmo-extension.toml" in files else None
     parts = [part_of({path[len(one) + 1:]: text for path, text in files.items() if path.startswith(one + "/")}, one, language) for one in folders]
     permissions = {key: sorted({value for part in parts for value in part["permissions"][key]}) for key in ("network", "secrets")}
-    name = extension["name"]
+    name = extension["name"] if extension else opt("--name")
     return (parts[0]["kind"] if len(parts) == 1 else "plugin"), name, name, name, permissions, extension, parts
+def left_out(files):
+    events = json.loads(files.get("hooks/hooks.json", "{}")).get("hooks", {})
+    return [{"kind": "hook", "name": event, "path": "hooks/hooks.json"} for event in events]
+def apply_listing(record, edit):
+    language = edit.get("language") or record.get("language") or "en"
+    for key, held in (("title", "titles"), ("description", "descriptions")):
+        if key in edit:
+            record[held][language] = edit[key]
+    listing = record.setdefault("listing", {})
+    if edit.get("details"):
+        listing.setdefault("details", {})[language] = edit["details"]
+    for key in ("category", "icon", "links", "developer"):
+        if key in edit:
+            listing[key] = edit[key]
 def source_hash(files):
     digest = hashlib.sha256()
     for path in sorted(files, key=lambda one: one.encode()):
@@ -110,7 +128,7 @@ if args[2] == "catalogue":
     if verb == "preview":
         # A read of a bundle names no company and keeps nothing.
         files = json.load(open(opt("--bundle")))["files"]
-        kind, name, title, description, permissions, extension = read_of(files)
+        kind, name, title, description, permissions, extension, parts = plugin_of(files, "en")
         kept = {"name": name, "publisher": None, "version": None, "iconSvg": None, "iconName": None,
                 "categories": [], "repository": None, "engines": {}, "dependencies": [], "contributes": {}}
         if extension is not None:
@@ -126,7 +144,7 @@ if args[2] == "catalogue":
         print(json.dumps({"kind": kind, "name": name, "title": {"en": title}, "description": {"en": description},
                           "language": "en",
                           "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])},
-                          "memories": memories, "extension": kept}))
+                          "memories": memories, "extension": kept, "parts": parts, "leftOut": left_out(files), "listing": {}}))
         sys.exit(0)
     company = opt("--company")
     kept = os.path.join(root, "tool-host", "catalogue", company) if company else None
@@ -165,7 +183,9 @@ if args[2] == "catalogue":
         write_json(os.path.join(kept, "sources", id_, version + ".json"), bundle)
         record["targets"] = json.loads(opt("--targets"))
         record["withdrawn"] = None
-        record["versions"].append({"version": version, "sourceHash": source_hash(bundle["files"]), "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])}, "sharedAt": int(time.time() * 1000), "review": {"state": "pending"}, "approval": {"required": "--review-required" in args, "by": None}, "parts": parts})
+        record["versions"].append({"version": version, "sourceHash": source_hash(bundle["files"]), "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])}, "sharedAt": int(time.time() * 1000), "review": {"state": "pending"}, "approval": {"required": "--review-required" in args, "by": None}, "parts": parts, "leftOut": left_out(files)})
+        if opt("--listing"):
+            apply_listing(record, json.load(open(opt("--listing"))))
         if "memory.toml" in files:
             record["versions"][-1]["memories"] = [{"key": one["key"], "type": one["type"], "text": one["text"], "recallCondition": one["recall_condition"], "importance": one.get("importance")} for one in tomllib.loads(files["memory.toml"])["memory"]]
         if extension is not None:
@@ -182,6 +202,17 @@ if args[2] == "catalogue":
                 "contributes": extension.get("contributes", {}),
             }
         save(record)
+    elif verb == "listing":
+        record = load(positional[0])
+        apply_listing(record, json.load(open(opt("--listing"))))
+        save(record)
+    elif verb == "pass":
+        for file in os.listdir(os.path.join(kept, "apps")):
+            record = json.load(open(os.path.join(kept, "apps", file)))
+            if record["owner"] == opt("--from"):
+                record["owner"] = opt("--to")
+                write_json(os.path.join(kept, "apps", file), record)
+        print("[]")
     elif verb == "source":
         record = load(positional[0])
         version = opt("--version") or record["versions"][-1]["version"]
@@ -211,6 +242,8 @@ if args[2] == "catalogue":
             record["titles"].pop(locale, None); record["descriptions"].pop(locale, None)
         else:
             record["titles"][locale] = opt("--title"); record["descriptions"][locale] = opt("--description")
+            if opt("--details"):
+                record.setdefault("listing", {}).setdefault("details", {})[locale] = opt("--details")
         record["machine"] = [one for one in record["machine"] if one != locale] + ([locale] if "--machine" in args else [])
         save(record)
     elif verb == "seen":
@@ -459,6 +492,7 @@ struct Stood {
   home: tempfile::TempDir,
   ground: Arc<Ground>,
   chain: Chain,
+  relations: Stub,
 }
 
 impl Stood {
@@ -578,7 +612,61 @@ async fn stood_with(more: BTreeMap<String, String>) -> Stood {
     home,
     ground: Arc::new(ground),
     chain,
+    relations,
   }
+}
+
+// A share of one item by its name, as the console's first form asks it.
+async fn share(
+  ground: &Arc<Ground>,
+  reader: &Reader,
+  name: &str,
+  targets: &[Value],
+  (kind, language): (Option<&str>, Option<&str>),
+) -> Result<CatalogueApp, Fault> {
+  let asked = CatalogueShare {
+    name: name.to_owned(),
+    targets: targets.to_vec(),
+    kind: kind.map(str::to_owned),
+    language: language.map(str::to_owned),
+    ..CatalogueShare::default()
+  };
+
+  catalogue::share(ground, reader, &asked).await
+}
+
+// A share of a plugin holding the skills named.
+async fn share_skills(
+  ground: &Arc<Ground>,
+  reader: &Reader,
+  name: &str,
+  skills: &[&str],
+) -> Result<CatalogueApp, Fault> {
+  let asked = CatalogueShare {
+    name: name.to_owned(),
+    parts: skills
+      .iter()
+      .map(|skill| CataloguePartRef {
+        kind: "skill".to_owned(),
+        name: (*skill).to_owned(),
+      })
+      .collect(),
+    ..CatalogueShare::default()
+  };
+
+  catalogue::share(ground, reader, &asked).await
+}
+
+async fn skills_at_home(stood: &Stood, account: i64, names: &[&str]) {
+  for name in names {
+    agency_server::skills::save(&stood.ground, &account.to_string(), name, &skill_files(name, "Says how."))
+      .await
+      .unwrap();
+  }
+}
+
+fn held_parts(app: &CatalogueApp) -> Vec<(&str, &str)> {
+  app.parts.iter().map(|part| (part.kind.as_str(), part.name.as_str())).collect()
 }
 
 async fn reader(stood: &Stood, person: i64) -> Reader {
@@ -653,21 +741,21 @@ async fn an_app_is_shared_seen_installed_updated_and_recalled_within_the_company
   app(&maker_pc, "weekly", "Sums up the week.");
 
   // The maker's app is placed and pointed at on their PC first, as their BMO's put does.
-  let put = personal_apps::put(ground, &MAKER.to_string(), "weekly").await.unwrap();
-  let first = put.version.clone().unwrap();
+  personal_apps::put(ground, &MAKER.to_string(), "weekly").await.unwrap();
+
   let maker = reader(&stood, MAKER).await;
 
   // A target beyond the maker's ceiling, and one of another company, are refused.
   assert!(matches!(
-    catalogue::share(ground, &maker, "weekly", &[json!({ "company": true })], (None, None)).await,
+    share(ground, &maker, "weekly", &[json!({ "company": true })], (None, None)).await,
     Err(Fault::ScopeWithheld(scope)) if scope == "company"
   ));
   assert!(matches!(
-    catalogue::share(ground, &maker, "weekly", &[json!({ "person": STRANGER })], (None, None)).await,
+    share(ground, &maker, "weekly", &[json!({ "person": STRANGER })], (None, None)).await,
     Err(Fault::OtherCompany(_))
   ));
 
-  let shared = catalogue::share(ground, &maker, "weekly", &[], (None, None)).await.unwrap();
+  let shared = share(ground, &maker, "weekly", &[], (None, None)).await.unwrap();
 
   // It is offered to the maker's company alone, by the platform's rule naming it.
   assert_eq!(
@@ -675,7 +763,8 @@ async fn an_app_is_shared_seen_installed_updated_and_recalled_within_the_company
     Some(&json!([{ "who": "unit:3", "value": true }]))
   );
   assert_eq!(shared.id, "17-weekly");
-  assert_eq!(shared.version, first);
+  let first = shared.version.clone();
+
   assert_eq!(shared.targets, vec![json!({ "team": true }), json!({ "heads": true })]);
   assert!(!shared.may.install, "a maker installs no copy of their own app");
 
@@ -703,14 +792,19 @@ async fn an_app_is_shared_seen_installed_updated_and_recalled_within_the_company
   );
   assert_eq!(home_pointer(&stood, TEAMMATE, "weekly").unwrap()["app"], "shared-3-17-weekly");
   assert_eq!(stood.chain.said("app.shared-3-17-weekly.on", "person:21"), Some(json!(true)));
+  // The installed copy is not the teammate's to share on.
+  assert!(matches!(
+    share(ground, &teammate, "weekly", &[], (None, None)).await,
+    Err(Fault::Forbidden(_))
+  ));
 
   // A new version asking for nothing more reaches the copy as the copies are kept.
   tokio::time::sleep(std::time::Duration::from_millis(3)).await;
   app(&maker_pc, "weekly", "Sums up the week, shorter.");
 
-  let second = personal_apps::put(ground, &MAKER.to_string(), "weekly").await.unwrap().version.unwrap();
+  personal_apps::put(ground, &MAKER.to_string(), "weekly").await.unwrap();
 
-  catalogue::share(ground, &maker, "weekly", &[], (None, None)).await.unwrap();
+  let second = share(ground, &maker, "weekly", &[], (None, None)).await.unwrap().version;
   catalogue::keep(ground, &TEAMMATE.to_string()).await.unwrap();
 
   let moved = catalogue::entry(ground, &teammate, "17-weekly").await.unwrap();
@@ -745,7 +839,7 @@ async fn a_head_turns_an_app_on_for_their_unit_and_a_copy_is_dropped_or_adopted(
 
   let maker = reader(&stood, MAKER).await;
 
-  catalogue::share(ground, &maker, "tally", &[], (None, None)).await.unwrap();
+  share(ground, &maker, "tally", &[], (None, None)).await.unwrap();
 
   // The head turns it on for unit 40, locked: the teammate's copy is installed as their copies are kept, and they may
   // neither drop it nor adopt it.
@@ -803,14 +897,12 @@ async fn the_administrator_installs_in_their_own_company_alone() {
   // An app of the administrator's own company, and one of another.
   app(&own_pc, "daily", "Says the day.");
   personal_apps::put(ground, &STRANGER.to_string(), "daily").await.unwrap();
-  catalogue::share(ground, &reader(&stood, STRANGER).await, "daily", &[], (None, None))
+  share(ground, &reader(&stood, STRANGER).await, "daily", &[], (None, None))
     .await
     .unwrap();
   app(&other_pc, "weekly", "Sums up the week.");
   personal_apps::put(ground, &MAKER.to_string(), "weekly").await.unwrap();
-  catalogue::share(ground, &reader(&stood, MAKER).await, "weekly", &[], (None, None))
-    .await
-    .unwrap();
+  share(ground, &reader(&stood, MAKER).await, "weekly", &[], (None, None)).await.unwrap();
 
   let own = catalogue::reader(ground, ADMINISTRATOR, Some(5)).await.unwrap();
   let other = catalogue::reader(ground, ADMINISTRATOR, Some(3)).await.unwrap();
@@ -973,9 +1065,7 @@ async fn a_skill_is_shared_installed_moved_dropped_and_adopted_at_home_with_no_p
   .unwrap();
 
   let maker = reader(&stood, MAKER).await;
-  let shared = catalogue::share(ground, &maker, "tidy-notes", &[], (Some("skill"), Some("ko")))
-    .await
-    .unwrap();
+  let shared = share(ground, &maker, "tidy-notes", &[], (Some("skill"), Some("ko"))).await.unwrap();
 
   assert_eq!(shared.kind, "skill");
   assert_eq!(shared.language.as_deref(), Some("ko"));
@@ -1017,10 +1107,7 @@ async fn a_skill_is_shared_installed_moved_dropped_and_adopted_at_home_with_no_p
   .await
   .unwrap();
 
-  let second = catalogue::share(ground, &maker, "tidy-notes", &[], (Some("skill"), None))
-    .await
-    .unwrap()
-    .version;
+  let second = share(ground, &maker, "tidy-notes", &[], (Some("skill"), None)).await.unwrap().version;
 
   catalogue::keep(ground, &TEAMMATE.to_string()).await.unwrap();
   assert_eq!(
@@ -1110,7 +1197,7 @@ async fn an_mcp_server_is_put_under_its_own_key_shared_and_installed_carrying_it
 
   // Shared as an app is, its kind read off its source, and shown with how it is reached.
   let maker = reader(&stood, MAKER).await;
-  let shared = catalogue::share(ground, &maker, "tracker", &[], (None, None)).await.unwrap();
+  let shared = share(ground, &maker, "tracker", &[], (None, None)).await.unwrap();
   let server = shared.server.clone().unwrap();
 
   assert_eq!(shared.kind, "mcp");
@@ -1194,9 +1281,7 @@ async fn filled_languages_are_marked_machine_and_a_correction_takes_the_mark_awa
 
   let maker = reader(&stood, MAKER).await;
 
-  catalogue::share(ground, &maker, "tidy-notes", &[], (Some("skill"), Some("ko")))
-    .await
-    .unwrap();
+  share(ground, &maker, "tidy-notes", &[], (Some("skill"), Some("ko"))).await.unwrap();
 
   let translated = |language: &'static str, text: String| async move {
     Ok::<String, String>(format!("[{language}] {text}"))
@@ -1320,9 +1405,7 @@ async fn an_entry_carries_its_newest_version_s_extension_manifest() {
     .unwrap();
 
   let maker = reader(&stood, MAKER).await;
-  let shared = catalogue::share(ground, &maker, "tidy-notes", &[], (Some("skill"), None))
-    .await
-    .unwrap();
+  let shared = share(ground, &maker, "tidy-notes", &[], (Some("skill"), None)).await.unwrap();
   let extension = shared.extension.expect("the entry carries the manifest");
 
   assert_eq!(extension.publisher.as_deref(), Some("team-tools"));
@@ -1348,9 +1431,7 @@ async fn an_entry_carries_its_versions_memory_pack_as_shared() {
     .unwrap();
 
   let maker = reader(&stood, MAKER).await;
-  let shared = catalogue::share(ground, &maker, "tidy-notes", &[], (Some("skill"), None))
-    .await
-    .unwrap();
+  let shared = share(ground, &maker, "tidy-notes", &[], (Some("skill"), None)).await.unwrap();
   let lesson = shared.memories.first().expect("the entry carries the pack");
 
   assert_eq!(shared.memories.len(), 1);
@@ -1628,6 +1709,7 @@ async fn the_store_lists_the_platform_s_own_services_and_a_person_switches_one_o
   ))
   .unwrap();
 
+  note_record["registeredAt"] = json!(7);
   note_record["about"] = json!({
     "apps": { "note": "Keeping and finding one's notes." },
     "memory_packs": { "note.when": "Keep and find notes with bmo/note_*." },
@@ -1651,6 +1733,8 @@ async fn the_store_lists_the_platform_s_own_services_and_a_person_switches_one_o
     .expect("the store lists its own services");
 
   assert!(note.built_in);
+  assert_eq!(held_parts(note), [("app", "note"), ("memory-pack", "note.when")]);
+  assert_eq!(note.shared_at, 7);
   assert_eq!(note.kind, "app");
   assert_eq!(note.key, "note");
   assert_eq!(note.maker, "note", "the service that declares it stands as its maker");
@@ -1784,7 +1868,7 @@ async fn an_app_installs_its_dependencies_and_refuses_a_missing_member_and_a_cyc
     "name = \"calendar\"\npublisher = \"team-tools\"\n",
   );
   personal_apps::put(ground, &MAKER.to_string(), "calendar").await.unwrap();
-  catalogue::share(ground, &maker, "calendar", &[], (None, None)).await.unwrap();
+  share(ground, &maker, "calendar", &[], (None, None)).await.unwrap();
 
   // The app needing it, `team-tools.weekly`, naming that one dependency.
   app_with(
@@ -1794,7 +1878,7 @@ async fn an_app_installs_its_dependencies_and_refuses_a_missing_member_and_a_cyc
     "name = \"weekly\"\npublisher = \"team-tools\"\ndependencies = [\"team-tools.calendar\"]\n",
   );
   personal_apps::put(ground, &MAKER.to_string(), "weekly").await.unwrap();
-  catalogue::share(ground, &maker, "weekly", &[], (None, None)).await.unwrap();
+  share(ground, &maker, "weekly", &[], (None, None)).await.unwrap();
 
   // Installing the one app pulls its dependency in with it, and its own copy stands for the reader.
   let installed = catalogue::install(ground, &teammate, "17-weekly").await.unwrap();
@@ -1815,7 +1899,7 @@ async fn an_app_installs_its_dependencies_and_refuses_a_missing_member_and_a_cyc
     "name = \"orphan\"\npublisher = \"team-tools\"\ndependencies = [\"team-tools.missing\"]\n",
   );
   personal_apps::put(&lonely.ground, &MAKER.to_string(), "orphan").await.unwrap();
-  catalogue::share(&lonely.ground, &reader(&lonely, MAKER).await, "orphan", &[], (None, None))
+  share(&lonely.ground, &reader(&lonely, MAKER).await, "orphan", &[], (None, None))
     .await
     .unwrap();
   let refused = catalogue::install(&lonely.ground, &reader(&lonely, TEAMMATE).await, "17-orphan").await;
@@ -1844,8 +1928,8 @@ async fn an_app_installs_its_dependencies_and_refuses_a_missing_member_and_a_cyc
   personal_apps::put(&ring.ground, &MAKER.to_string(), "bb").await.unwrap();
   let ring_maker = reader(&ring, MAKER).await;
 
-  catalogue::share(&ring.ground, &ring_maker, "aa", &[], (None, None)).await.unwrap();
-  catalogue::share(&ring.ground, &ring_maker, "bb", &[], (None, None)).await.unwrap();
+  share(&ring.ground, &ring_maker, "aa", &[], (None, None)).await.unwrap();
+  share(&ring.ground, &ring_maker, "bb", &[], (None, None)).await.unwrap();
 
   assert!(matches!(
     catalogue::install(&ring.ground, &reader(&ring, TEAMMATE).await, "17-aa").await,
@@ -2597,4 +2681,149 @@ async fn a_recalled_plugins_skill_goes_with_no_pc_and_an_adopted_one_is_the_pers
   catalogue::keep(ground, &TEAMMATE.to_string()).await.unwrap();
   assert!(skill_of(&stood, "bag-skill").is_none());
   assert!(home_pointer(&stood, TEAMMATE, "bag_app").is_none());
+}
+
+#[tokio::test]
+async fn a_plugin_of_the_makers_items_gains_and_loses_them_under_one_record() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+  let maker = reader(&stood, MAKER).await;
+  let teammate = reader(&stood, TEAMMATE).await;
+
+  skills_at_home(&stood, MAKER, &["tidy-notes", "sort-mail"]).await;
+
+  // The first form of the ask, and then the same plugin with a second item: one record.
+  let alone = share(ground, &maker, "tidy-notes", &[], (Some("skill"), None)).await.unwrap();
+  let both = share_skills(ground, &maker, "tidy-notes", &["tidy-notes", "sort-mail"]).await.unwrap();
+
+  assert_eq!(both.id, alone.id);
+  assert_eq!(both.kind, "plugin");
+  assert_eq!(held_parts(&both), [("skill", "sort-mail"), ("skill", "tidy-notes")]);
+  assert_eq!(both.versions.len(), 2);
+
+  let fewer = share(ground, &maker, "tidy-notes", &[], (Some("skill"), None)).await.unwrap();
+
+  assert_eq!(fewer.id, alone.id);
+  assert_eq!(held_parts(&fewer), [("skill", "tidy-notes")]);
+  assert_eq!(fewer.parts[0].path, "skills/tidy-notes", "a plugin filed in folders stays so");
+
+  // A copy installed from somebody's plugin is not the holder's to share, alone or among their own.
+  catalogue::install(ground, &teammate, &alone.id).await.unwrap();
+  skills_at_home(&stood, TEAMMATE, &["sort-mail"]).await;
+
+  for asked in [&["tidy-notes"][..], &["sort-mail", "tidy-notes"]] {
+    assert!(matches!(share_skills(ground, &teammate, "mine", asked).await, Err(Fault::Forbidden(_))));
+  }
+
+  assert!(matches!(
+    share_skills(ground, &maker, "twice", &["sort-mail", "sort-mail"]).await,
+    Err(Fault::BadRequest(_))
+  ));
+}
+
+#[tokio::test]
+async fn a_listing_is_set_by_the_owner_alone_with_no_new_version() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+  let maker = reader(&stood, MAKER).await;
+  let teammate = reader(&stood, TEAMMATE).await;
+  let edit: CatalogueListingEdit = serde_json::from_value(json!({
+    "language": "en", "category": "utilities", "details": "Keeps notes in order.", "developer": null,
+  }))
+  .unwrap();
+
+  skills_at_home(&stood, MAKER, &["tidy-notes"]).await;
+
+  let shared = share(ground, &maker, "tidy-notes", &[], (Some("skill"), None)).await.unwrap();
+  let owner = |person: i64| {
+    Tuple::new(Subject::User(person), Relation::Owner, Kind::Plugin.object(format!("3-{}", shared.id)))
+  };
+
+  assert!(shared.may.text && stood.relations.written().contains(&owner(MAKER)));
+  assert!(!catalogue::entry(ground, &teammate, &shared.id).await.unwrap().may.text);
+  assert!(matches!(
+    catalogue::set_listing(ground, &teammate, &shared.id, &edit).await,
+    Err(Fault::Forbidden(_))
+  ));
+
+  let listed = catalogue::set_listing(ground, &maker, &shared.id, &edit).await.unwrap();
+
+  assert_eq!(listed.listing.category.as_deref(), Some("utilities"));
+  assert_eq!(listed.versions.len(), 1);
+
+  let filled = catalogue::fill_languages(ground, &maker, &shared.id, |language, text| async move {
+    Ok(format!("{language}: {text}"))
+  })
+  .await
+  .unwrap();
+
+  assert_eq!(
+    filled.listing.details.get("ja").map(String::as_str),
+    Some("Japanese: Keeps notes in order.")
+  );
+
+  // While the account service does not answer, the catalogue is listed and nothing of it is set.
+  stood.relations.answering(false);
+
+  let silent = catalogue::list(ground, &maker).await.unwrap();
+
+  assert!(silent.apps.iter().any(|app| app.id == shared.id && !app.may.text));
+  assert!(matches!(
+    catalogue::set_listing(ground, &maker, &shared.id, &edit).await,
+    Err(Fault::Unchecked)
+  ));
+
+  stood.relations.answering(true);
+
+  // Passed on, the plugin is the new owner's to set and the old one's no more.
+  personal_apps::pocket(ground, &["catalogue", "pass", "--company", "3", "--from", "17", "--to", "21"])
+    .await
+    .unwrap();
+  catalogue::list(ground, &teammate).await.unwrap();
+
+  let written = stood.relations.written();
+
+  assert!(written.contains(&owner(TEAMMATE)) && !written.contains(&owner(MAKER)));
+  assert!(catalogue::set_listing(ground, &teammate, &shared.id, &edit).await.is_ok());
+  assert!(matches!(
+    catalogue::set_listing(ground, &maker, &shared.id, &edit).await,
+    Err(Fault::Forbidden(_))
+  ));
+}
+
+#[tokio::test]
+async fn a_repository_of_several_skills_installs_as_one_plugin_and_its_hook_is_left_out() {
+  let mirror = tempfile::tempdir().unwrap();
+  let base = mirror.path().to_path_buf();
+  let files: BTreeMap<String, String> = skill_item("plan-work")
+    .into_iter()
+    .chain(skill_item("test-first"))
+    .chain([("hooks/hooks.json".to_owned(), r#"{ "hooks": { "SessionStart": [] } }"#.to_owned())])
+    .collect();
+
+  repository(&base, "team", "powers", &files);
+
+  let stood = stood_with(BTreeMap::from([(
+    "BMO_CATALOGUE_GITHUB_BASE".to_owned(),
+    base.to_string_lossy().into_owned(),
+  )]))
+  .await;
+  let ground = &stood.ground;
+  let teammate = reader(&stood, TEAMMATE).await;
+  let preview = catalogue_github::preview(ground, "team/powers").await.unwrap();
+  let left: Vec<&str> = preview.left_out.iter().map(|one| one.name.as_str()).collect();
+
+  assert_eq!((preview.name.as_str(), preview.parts.len()), ("powers", 2));
+  assert_eq!(left, ["SessionStart"]);
+
+  let installed = catalogue_github::install(ground, &teammate, "team/powers", None).await.unwrap();
+
+  assert_eq!(installed.name, "powers");
+  assert_eq!(held_parts(&installed), [("skill", "plan-work"), ("skill", "test-first")]);
+  assert!(skill_of(&stood, "plan-work").is_some() && skill_of(&stood, "test-first").is_some());
+
+  let at_home = ground.roots.data.join(format!("agency/skills/{TEAMMATE}"));
+
+  assert!(!at_home.join("hooks").exists());
+  assert!(!at_home.join("plan-work/hooks").exists() && !at_home.join("test-first/hooks").exists());
 }

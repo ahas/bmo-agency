@@ -8,8 +8,8 @@ use sea_orm_migration::MigratorTrait;
 use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, ACCOUNT_REST_HOURS, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS,
   AGENT_FOLLOWS_SOURCE, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PROJECT_USE,
-  AGENT_ROAD_IN_USE, BASELINE, BEFORE, BUILTIN_HOLDS, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES,
-  CATALOGUE_REGISTRY, CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS,
+  AGENT_ROAD_IN_USE, BASELINE, BEFORE, BUILTIN_HOLDS, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_OWNERS,
+  CATALOGUE_PIECES, CATALOGUE_REGISTRY, CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS,
   DECLARATION_DECLARED_BY, DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED,
   JOB_END_CAUSE, JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
   JOB_REVIEW_NODES, JOB_REVIEW_PART_REPOSITORIES, JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN,
@@ -136,6 +136,7 @@ const SUPERVISOR_LIVE_SPEECH_SQL: &str =
 const SUPERVISOR_LIVE_ANSWER_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_answer.sql");
 const MCP_SERVER_PLUGIN_SQL: &str = include_str!("../../crates/store/src/migration/mcp_server_plugin.sql");
+const CATALOGUE_OWNERS_SQL: &str = include_str!("../../crates/store/src/migration/catalogue_owners.sql");
 const SUPERVISOR_OUTPUT_LANGUAGE_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_output_language.sql");
 const SESSION_ANSWERED_AT_SQL: &str =
@@ -449,6 +450,7 @@ fn every_run() -> Vec<String> {
       SUPERVISOR_LIVE_SPEECH.to_owned(),
       SUPERVISOR_LIVE_ANSWER.to_owned(),
       MCP_SERVER_PLUGIN.to_owned(),
+      CATALOGUE_OWNERS.to_owned(),
       SUPERVISOR_OUTPUT_LANGUAGE.to_owned(),
     ])
     .collect()
@@ -649,6 +651,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(SUPERVISOR_LIVE_SPEECH_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_LIVE_ANSWER_SQL).await.unwrap();
   laid.db().execute_unprepared(MCP_SERVER_PLUGIN_SQL).await.unwrap();
+  laid.db().execute_unprepared(CATALOGUE_OWNERS_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_OUTPUT_LANGUAGE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);

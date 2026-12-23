@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bmo_agency_client::{CataloguePart, CataloguePartTool};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -24,11 +25,27 @@ pub struct Part {
   pub name: String,
   pub path: String,
   pub titles: BTreeMap<String, String>,
+  pub descriptions: BTreeMap<String, String>,
   pub permissions: Asks,
+  pub tools: Vec<CataloguePartTool>,
   pub hooks: Vec<String>,
 }
 
 impl Part {
+  pub(super) fn wire(&self) -> CataloguePart {
+    CataloguePart {
+      kind: self.kind.clone(),
+      name: self.name.clone(),
+      path: self.path.clone(),
+      titles: self.titles.clone(),
+      descriptions: self.descriptions.clone(),
+      permissions: self.permissions.wire(),
+      tools: self.tools.clone(),
+      hooks: self.hooks.clone(),
+      server: None,
+    }
+  }
+
   /// Whether it is placed on the person's PC.
   pub(super) fn on_pc(&self) -> bool {
     self.kind != SKILL && !CONTENT.contains(&self.kind.as_str())
@@ -89,6 +106,7 @@ impl Kept {
       name: self.name.clone(),
       permissions: version.permissions.clone(),
       titles: self.titles.clone(),
+      descriptions: self.descriptions.clone(),
       ..Part::default()
     }]
   }

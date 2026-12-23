@@ -241,7 +241,8 @@ seeds. The other crates and the server reach the store only through it.
   - what the store of extensions holds beside the tool host's catalogue: `catalogue_pieces`, one row an instruction
     piece an installed content item left with an account — the item's key, whether it is that item's persona or its
     system prompt, the text, the version it came with and when it was stood (`docs/person-nodes.md`, 「Shared
-    apps」); `catalogue_github`, one row an item a company's store installed from a GitHub repository — its
+    apps」); `catalogue_owners`, one row a shared plugin — its relation object and the account that owns it
+    (`docs/account-isolation.md`, 「Relations」); `catalogue_github`, one row an item a company's store installed from a GitHub repository — its
     catalogue id, where it came from, the ref and commit it is pinned to, who installed it, when the repository was
     last looked at, what stands there now and whether that makes an update wait (`docs/person-nodes.md`,
     「Installing from a repository」); and `catalogue_registry`, one row an item a company's store installed from an
