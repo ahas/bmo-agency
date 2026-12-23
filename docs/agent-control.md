@@ -3382,6 +3382,10 @@ and the supervisor settles it or puts it to the owner through the job service's 
 - **Prevention comes first.** The worker's tool hook refuses the removal shapes above before the CLI
   sees them (`docs/live-claude-guard.md`), so the job rewrites the command instead of stopping, and
   the worker's own trailer tells a job how to write a removal.
+- **A supervisor's program raises none.** Its settings carry `permissions.denyInsteadOfPrompting`, so what the
+  CLI would ask about is refused at once, the model reads why and the same send goes on; the setting only
+  refuses and never allows. It needs Claude Code 2.1.319 or later. Its shell hook refuses the removals and the
+  unread shapes before that, with how to write them (`docs/live-claude-guard.md`).
 - **What the send does when one appears anyway.** The pane's place watches for `blocked` for the
   whole send, not only before the prompt.
   - On a blocked look it reads the screen. A numbered choice with a `Yes` and a `No` row is a
@@ -3394,8 +3398,8 @@ and the supervisor settles it or puts it to the owner through the job service's 
   - **Who is asked is the scope's.** On a role's run the caller is the one that sent it over the
     session contract: the question stands on the session's state, is published as `question.created`, and
     is answered through `POST /session/answer` (`docs/api.md`, 「sessions」, 「A question in the middle
-    of a send」). On a supervisor's send nothing is put to anybody and the question stands for a person
-    in the pane.
+    of a send」). On a supervisor's send nothing is put to anybody, and a question that still appears stands
+    for a person in the pane.
   - **Agency judges no question.** Which command a job may run of itself, which question goes to the
     owner, what is recommended and what a question nobody answers settles on are the caller's: a job's
     runner holds the job's places and the owner's chat, and agency holds neither (「A command the runner

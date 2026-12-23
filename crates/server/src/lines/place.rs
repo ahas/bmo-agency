@@ -345,6 +345,15 @@ pub fn write_place_settings(
 
   settings.insert("enabledPlugins".to_owned(), Value::Object(plugins));
 
+  // Nobody presses a confirmation for a supervisor's program, so it refuses what it would ask about.
+  if holds.shell_guard {
+    let mut permissions =
+      settings.get("permissions").and_then(Value::as_object).cloned().unwrap_or_default();
+
+    permissions.insert("denyInsteadOfPrompting".to_owned(), Value::Bool(true));
+    settings.insert("permissions".to_owned(), Value::Object(permissions));
+  }
+
   // A job's limits stand over any value the given settings hold for them.
   if holds.job_guard {
     let mut env = settings.get("env").and_then(Value::as_object).cloned().unwrap_or_default();

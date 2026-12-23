@@ -40,7 +40,8 @@ fn a_heredoc_body_is_text_beside_the_line_that_opened_it() {
     read.heredocs,
     [Heredoc {
       opener: "cat > x <<'EOF' | wc -l".into(),
-      text: "ls\npkill -f x".into()
+      text: "ls\npkill -f x".into(),
+      quoted: true,
     }]
   );
   assert!(read.commands[1].stdin_given);

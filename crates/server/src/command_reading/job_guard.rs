@@ -22,6 +22,7 @@ use super::records::{CliRecords, command_refusal, print_mode_refusal};
 use super::removal::removal_refusal;
 use super::saved_values::print_refusal;
 use super::testbed::{Classified, testbed_refusal};
+use super::unread::unread_refusal;
 use super::writes::{
   Checkouts, DeployTree, Standing, deploy_command_write, deploy_file_write, foreign_command_write,
   foreign_file_write, foreign_refusal, may_write, sealed_command_write, sealed_file_write, sealed_refusal,
@@ -210,8 +211,9 @@ pub fn deploy_refusal(tree: &DeployTree, why: &str) -> String {
   )
 }
 
-/// Why a supervisor's shell command or file tool's call may not run as asked, or nothing: a write into a deploy
-/// tree of a repository agency holds, or a change through git there. Nothing opens it.
+/// Why a supervisor's shell command or file tool's call may not run as asked, or nothing: a command the CLI
+/// would stop on a confirmation before, a write into a deploy tree of a repository agency holds, or a change
+/// through git there. Nothing opens it.
 pub async fn supervisor_refusal(
   command: Option<&str>,
   path: Option<&str>,
@@ -219,6 +221,12 @@ pub async fn supervisor_refusal(
   cwd: Option<&str>,
   ground: &impl JobGround,
 ) -> Option<String> {
+  if let Some(refused) =
+    command.and_then(|command| removal_refusal(command).or_else(|| unread_refusal(command)))
+  {
+    return Some(refused);
+  }
+
   let standing = Standing {
     at: cwd.map(str::to_owned),
     home: home.to_owned(),

@@ -288,6 +288,11 @@ fn a_worker_s_place_guards_its_shell_as_a_job_s() {
     )
   );
   assert_eq!(settings["hooks"]["PreToolUse"][0]["matcher"], "Bash|Edit|Write|MultiEdit|NotebookEdit");
+  assert_eq!(
+    settings["permissions"]["denyInsteadOfPrompting"],
+    Value::Null,
+    "a job's questions are answered"
+  );
   assert!(!Holds::of_line("chat").job_guard, "a supervisor's line is no job's");
 }
 
@@ -295,9 +300,10 @@ fn a_worker_s_place_guards_its_shell_as_a_job_s() {
 fn a_supervisor_s_place_guards_its_shell_and_carries_its_background_on_its_stop_and_submit() {
   let dir = tempfile::tempdir().unwrap();
   let place = dir.path().join("place");
+  let given = json!({ "permissions": { "deny": ["WebFetch"] } });
   let path = write_place_settings(
     &place,
-    Map::new(),
+    given.as_object().unwrap().clone(),
     Path::new("/deploy"),
     Holds {
       shell_guard: true,
@@ -314,6 +320,7 @@ fn a_supervisor_s_place_guards_its_shell_and_carries_its_background_on_its_stop_
     )
   };
 
+  assert_eq!(settings["permissions"], json!({ "deny": ["WebFetch"], "denyInsteadOfPrompting": true }));
   // The file tools' writes go to the same hook, which keeps a supervisor out of code checkouts.
   assert_eq!(guard["matcher"], "Bash|Edit|Write|MultiEdit|NotebookEdit");
   assert_eq!(guard["hooks"][0]["command"], hook("shell", " '--refuse-claude'"));
@@ -358,6 +365,7 @@ fn a_pieces_supervisor_s_place_carries_its_background_and_composes_no_typed_line
     settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"],
     hook("shell", " '--refuse-claude'")
   );
+  assert_eq!(settings["permissions"]["denyInsteadOfPrompting"], true);
   assert!(carries_background(&place));
 }
 

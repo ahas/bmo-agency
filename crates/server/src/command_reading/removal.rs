@@ -2,7 +2,7 @@
 //! removal the CLI would stop on」).
 //!
 //! Claude Code stops on a confirmation before an `rm` whose target it cannot resolve, whatever the
-//! permission mode, and a job's pane has nobody to answer it. The same removal is a real danger on its own:
+//! permission mode, and an agent's pane has nobody to answer it. The same removal is a real danger on its own:
 //! through an empty variable it reaches the root. So a removal target is refused where it holds a command
 //! substitution or a parameter expansion that does not stop on an empty value, and the refusal says how to
 //! write it. What a script file hides is out of this reading's sight, and the CLI's own confirmation stands
@@ -101,7 +101,7 @@ fn refusal_for(target: &str, unsafe_part: Unsafe) -> String {
   };
 
   format!(
-    "refused: {what}. Claude Code stops on a confirmation before such a removal even in bypass mode, and a job's pane has nobody to answer it; an empty variable would also turn the target into a path at the root. {GUIDANCE} (docs/live-claude-guard.md, 「The same hook refuses a removal the CLI would stop on」)"
+    "refused: {what}. Claude Code stops on a confirmation before such a removal even in bypass mode, and an agent's pane, a job's or a supervisor's, has nobody to answer it; an empty variable would also turn the target into a path at the root. {GUIDANCE} (docs/live-claude-guard.md, 「The same hook refuses a removal the CLI would stop on」)"
   )
 }
 

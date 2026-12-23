@@ -46,6 +46,8 @@ pub struct Substitution {
 pub struct Heredoc {
   pub opener: String,
   pub text: String,
+  /// Whether its delimiter was quoted, so the shell expands nothing in the text.
+  pub quoted: bool,
 }
 
 /// A command line read: its simple commands in order, the substitutions standing in their words, and the
@@ -177,6 +179,7 @@ pub fn split(text: &str) -> Split {
             _ => String::new(),
           };
           let plain = brush_parser::unquote_str(&tag);
+          let tag_quoted = tag != plain;
           let mut next = at + 2;
           let mut body = String::new();
 
@@ -196,6 +199,7 @@ pub fn split(text: &str) -> Split {
           read.heredocs.push(Heredoc {
             opener: line_at(text, byte(span.start.index)),
             text: body,
+            quoted: tag_quoted,
           });
           descriptor = None;
           at = next;

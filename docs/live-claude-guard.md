@@ -135,8 +135,9 @@
 
 ## The same hook refuses a removal the CLI would stop on
 
-- **Why:** Claude Code asks a person before some removals even in bypass mode, and a job's pane has
-  nobody to answer (`docs/agent-control.md`, 「A confirmation in the middle of a send」). A removal
+- **Whom it holds:** a job's program and a supervisor's.
+- **Why:** Claude Code asks a person before some removals even in bypass mode, and neither pane has
+  anybody to answer (`docs/agent-control.md`, 「A confirmation in the middle of a send」). A removal
   through an empty variable is also a real danger: `rm -f $S/*.md` becomes `rm -f /*.md` and
   `rm -rf $S/` becomes `rm -rf /`.
 - **What it refuses:** an `rm` or `rmdir` — behind assignments and runners, inside `bash -c`,
@@ -149,6 +150,19 @@
   targets come from elsewhere (`xargs rm`, `find … -delete`).
 - **Nothing opens it.** The refusal says how to write the removal instead: guard the
   variable, quote the path, or name the path outright, and leave files under `~/.claude` alone.
+
+## The same hook refuses a supervisor's command the CLI cannot read
+
+- **Why:** Claude Code asks a person before a command it cannot read, even in bypass mode. Behind the hook, a
+  supervisor's program refuses whatever it would ask about (`permissions.denyInsteadOfPrompting` in its
+  settings), and the program's own reason reaches the model.
+- **What it refuses:**
+  - `$$(`, `$${` or `$$[` anywhere in the command, quoted text and heredoc bodies included;
+  - outside single quotes, `$'…'`, comments and a quoted heredoc: `${` followed by `(`, `$`, `"` or a
+    backquote; `${#${`; a subscript opening with a bracket, `${a[(…`; `${x:#…}` and `${x:|…}`; three or more
+    colon modifiers that start with a letter, `${P:h:h:h}`.
+- **What it does not read:** the script handed to a shell's `-c`.
+- **Nothing opens it.** The refusal says how to write the command instead.
 
 ## The same hook keeps a job to its own checkout
 

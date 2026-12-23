@@ -545,6 +545,24 @@ async fn a_supervisor_writes_into_no_deploy_tree() {
   );
 }
 
+// A supervisor's pane has nobody to press a confirmation either, so what would raise one is refused first.
+#[tokio::test]
+async fn a_supervisors_command_that_would_stop_on_a_confirmation_is_refused_with_the_rewrite() {
+  let stand = Stand::default();
+
+  for (command, rewrite) in
+    [("rm -f $S/*", "${S:?}"), ("for f in ${(f)x}; do echo $f; done", "while IFS= read -r")]
+  {
+    let why = refused(answered(command, SUPERVISOR, &stand).await);
+
+    assert!(why.contains(rewrite), "{why}");
+  }
+
+  for command in [r#"rm -f "${S:?}"/*.md"#, "cat notes.md | head -5"] {
+    assert!(matches!(answered(command, SUPERVISOR, &stand).await, Answered::Sent(_)), "{command}");
+  }
+}
+
 #[tokio::test]
 async fn a_supervisors_kill_or_install_runs() {
   let stand = Stand::default();

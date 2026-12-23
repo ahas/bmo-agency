@@ -37,6 +37,7 @@ mod command_reading {
   mod removal;
   mod saved_values;
   mod shell;
+  mod unread;
   mod writes;
 }
 

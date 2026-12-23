@@ -2,7 +2,7 @@
 //! docs/agents.md, 「No print mode」): the words it runs, read the way a POSIX shell splits them by a
 //! maintained shell parser, the programs it starts, whether one of them is a command the send runs alongside,
 //! and whether one of them is the Claude Code CLI or
-//! writes into its session records; the job guard's readings of a job's command; and the hook's input it is
+//! writes into its session records; the shapes the CLI cannot read; the job guard's readings of a job's command; and the hook's input it is
 //! handed and the refusal it answers with.
 
 pub mod alongside;
@@ -14,6 +14,7 @@ pub mod removal;
 pub mod saved_values;
 pub mod shell;
 pub mod testbed;
+pub mod unread;
 pub mod writes;
 
 use serde_json::{Map, Value, json};
