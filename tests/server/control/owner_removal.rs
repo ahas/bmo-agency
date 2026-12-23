@@ -86,7 +86,7 @@ async fn three_owners(scratch: &Scratch, data: &Path) {
   }
 
   for account in [7i64, 8] {
-    crate::support::rows::rest_window(&scratch, Some(account), Some(&["codex"]), "01:00", "02:00").await;
+    crate::support::rows::rest_window(scratch, Some(account), Some(&["codex"]), "01:00", "02:00").await;
     scratch
       .run(
         r#"INSERT INTO "account_rest_without_defaults" ("account", "provider") VALUES ($1, 'codex')"#,
