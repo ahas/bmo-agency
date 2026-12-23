@@ -18,6 +18,7 @@ fn the_sleep_falls_in_a_day_and_its_instruction_names_the_date_the_budget_and_th
     "brain_duplicates",
     "brain_merge",
     "brain_move",
+    "brain_confirm",
     "state",
     "followup",
     "promise",

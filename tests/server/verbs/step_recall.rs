@@ -4,7 +4,9 @@
 use std::io::Write;
 use std::path::Path;
 
+use agency_server::peers::gate::attach;
 use agency_server::verbs::step_recall::{asked_after_call, asked_at_prompt, memories_in};
+use bmo_gate_client::Entry;
 use serde_json::{Value, json};
 
 fn prompt(text: &str) -> Value {
@@ -40,6 +42,20 @@ fn a_prompt_s_items_and_checkouts_are_its_subjects_and_the_origin_stands_where_n
   let unnamed = asked_at_prompt(other.path(), &prompt("Go on."), Some("origin-repo")).unwrap();
 
   assert_eq!(unnamed["subjects"], json!([{ "type": "repository", "key": "origin-repo" }]));
+}
+
+// The gate picks no instruction for the words of a launch's sheet or a job's send, so the brain is asked for them.
+#[test]
+fn the_first_prompt_after_a_launch_still_asks_for_its_tied_instructions() {
+  let place = tempfile::tempdir().unwrap();
+  let sheet = Entry {
+    path: "holders/sheet.md".to_owned(),
+    text: "Standing instructions.".to_owned(),
+    source: "memory".to_owned(),
+  };
+  let ask = asked_at_prompt(place.path(), &prompt(&attach("Item #12", &[sheet])), None).unwrap();
+
+  assert_eq!(ask.get("only"), None, "{ask}");
 }
 
 #[test]

@@ -5069,6 +5069,8 @@ Launch adapters require an installed archive before opening included work. Refus
 - **A call's situation** is the tool's name and its short input values, a shell command's first two words, which
   are also its concept, the top folders of a file it names and the first line of a failure's error, about what the
   session's words named.
+- **The ask takes instructions too:** what a launch put into the system prompt, or a job's send carries under
+  its reference heading, is no pick by the gate for this step's words, so it leaves nothing out.
 - **Nothing is asked** for a subagent's call, whose context is its own, for an interrupted call, where the words are
   those the session last asked by, or where the program holds no session token. Words are cut to 4,000 characters,
   a value shaped as a secret written as `[redacted]`.

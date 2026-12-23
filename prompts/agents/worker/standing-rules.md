@@ -31,8 +31,11 @@ checkout's own CLAUDE.md or AGENTS.md.
 
 - `bmo use bmo/brain_list` with `situation` reads lessons before the work; `bmo/brain_similar` then
   `bmo/brain_learn` writes one lesson after it, only where a later job would do something differently.
-- A lesson is one short English instruction with a `recallCondition`; type `tip` or `check`; source `inferred` or
-  `owner`. Progress, results and secrets never go into the brain.
+- A lesson is one short English instruction; type `tip` or `check`; source `inferred` or `owner`. It is tied to
+  when it is needed by `situations` (a broad frame naming no person or thing) and `matters`: a node
+  `brain_similar` answered by its `id`, else a new one's `text` and `phrasings`. A call refused as near a
+  standing node is made again with that `id`, or with `new` true once yours is judged another. Progress, results
+  and secrets never go into the brain.
 - Work owed once the job has ended, other than a check (those stay `--live-check`), is one `followup` memory
   written with `bmo/brain_learn`, its `subjects` `[{"type": "item", "key": "<item number>"}]`. It goes to the
   supervisor's brain and comes back to the supervisor as the job ends, the item closes or the change goes live.

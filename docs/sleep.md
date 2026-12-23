@@ -39,8 +39,9 @@ clock is what starts a sleep, and agency writes its summary and tells the owner.
   unconsolidated episode, as many readings as it takes and within the budget, write what each comes to through the
   write judgement and mark each consolidated; read the duplicate candidates and merge the rows that say one thing,
   write the fuller of two as a new version, and for a contradiction keep the newer or the better grounded and
-  invalidate the other; list the live `state`, `followup` and `promise` rows and move each whose release condition
-  has come true to `done`; say nothing in any room; and answer one JSON object, `summary` (what was learned, merged
+  invalidate the other; walk the live `state`, `followup`, `promise` and `situation` rows and the rows an ending
+  situation is tied to, longest unchecked first, move to `done` what something shows has ended and confirm what
+  still holds; say nothing in any room; and answer one JSON object, `summary` (what was learned, merged
   and closed, in English) and the counts `learned`, `merged` and `closed`.
 - **What agency writes of it.** An answer that reads is written into the supervisor's brain as one `reflection`,
   its text the summary, labelled `sleep` with the date, written as `sleep`; the owner is then told in one record-only
