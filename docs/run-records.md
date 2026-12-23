@@ -192,10 +192,8 @@ about a message is not agency's: the judgement records belong to the units that 
   among the questions is read run by run.
 - **The message its answer went out as** is attached by the receiver once it files the answer, which
   replaces the message the send answered; an attach leaves the closing as it stands.
-- **What reads it:** the console's chip line under a message finds the round's runs by the round and
-  reads each run's log lines by the run's id: what the send spent, the tools it called and what it wrote.
-  The usage records group the chat sends' spend by round (`docs/api.md`, 「accounts, rest and usage」),
-  beside the jobs' grouping by model, role, repository, holder and room.
+- **What reads it:** the usage records group the chat sends' spend by round (`docs/api.md`, 「accounts, rest
+  and usage」), beside the jobs' grouping by model, role, repository, holder and room.
 
 ## The roads a send walked
 

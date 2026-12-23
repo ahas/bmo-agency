@@ -1147,7 +1147,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   outcome (answered, timed out, size refused, error, none), the time taken, and the input, output,
   cache-read and cache-write tokens the run reported (empty where it reported none), and, on a line of a
   session's own run, the share of its context window that run ended carrying (empty on a request with no
-  tools and wherever the session reported none). The room screen's context chip reads it.
+  tools and wherever the session reported none).
 - **What a registration reports:** the chat completions path answers with its token usage, and that is
   kept.
 - **A supervisor's send is a line,** under its supervisor, with the room and the last message the send
