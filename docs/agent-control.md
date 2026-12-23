@@ -3923,6 +3923,9 @@ them run a browser, and whose a place is.
   | `launch_jobs` | none | the jobs in progress number at least the owner's count |
   | `launch_browser_jobs` | none | the jobs with a browser running number at least the owner's count |
 
+- **`launch_jobs` holds new work alone.** A stage of a job already under way is asked about and goes out while the
+  count is met. A stage coming back can therefore take the jobs in progress past the count, and new work stays held
+  meanwhile.
 - **A launch waits only on memory the machine lacks now:** nothing is reckoned ahead for what the jobs at work
   may still grow into, so a launch is held only while the machine is truly short, and its reason says so with the
   figure read. A `machine_limit:launch_job_memory_gb` row an older deployment may hold is read by nothing.
@@ -3950,9 +3953,10 @@ them run a browser, and whose a place is.
   figure.
 - **A held launch is no refusal of the item:** it keeps its place, its approval and its launch wait
   untouched, and no run is counted against it.
-- **While the room is held, no seat asks.** The ordered take reads the machine's room by this same reading — the
-  machine's own reasons beside any notice a launcher left (`launch_room`) — and a seat puts no ask while it is
-  held, so no supervisor's answer is spent on a launch that could not start. Each waiting item's reason in the
+- **While the room is held, no seat asks about a new item.** The ordered take reads the machine's room by this same
+  reading — the machine's own reasons beside any notice a launcher left (`launch_room`) — and a seat puts no item's
+  ask while it is held, so no supervisor's answer is spent on a launch that could not start. A stage of a job already
+  under way launches nothing, and is asked about all the same. Each waiting item's reason in the
   queue's standing then says the machine has no room, with each reason and its figure, under the code
   `machine-room-held` (「A free seat asks for the top item of its place」).
 - **A launcher's hold is kept, and its end published.** A launcher may tell agency the launches it held and
@@ -3960,8 +3964,8 @@ them run a browser, and whose a place is.
   it lets the notice go and publishes `launch-room.changed` on its event stream. A notice the launcher
   withdraws is let go without a word. The launcher's read — the machine's own reasons beside the notice it left —
   is the one the queue stands by: while it is held a checkout asked for is refused `machine-room-held` and no seat
-  puts an ask, and this is the queue's one reason of room; a repository's checkouts never stand in for it, since
-  each launch is given a checkout of its own (`docs/worker-slots.md`, 「A checkout for every launch」).
+  puts an item's ask, and this is the queue's one reason of room; a repository's checkouts never stand in for it,
+  since each launch is given a checkout of its own (`docs/worker-slots.md`, 「A checkout for every launch」).
 - **The machine's room is told to the owner only when a shortage lasts.** The same watch reads the room every
   `held_watch_seconds` whether or not a launcher held anything. A machine whose limits stay unmet for
   `held_long_seconds` (900) is told once to the owner's private room as `machine-room-held`, with each reason and
@@ -3982,19 +3986,20 @@ them run a browser, and whose a place is.
   could take, the order being the job service's own: the lowest priority (a negative one first of all), then the
   earliest place, then the lowest number. Nothing is launched because a seat is free: the seat asks first, and the
   supervisor answers.
-- **A seat asks where all of these hold.** The machine has room for a launch (「A launch waits for room」 above); it
-  is switched on, and for an item it would ask about it is a seat of the account that item is for, which the
-  item's launch, made for that account, may take, and its road names a provider and a model; it can be used now
-  (「An agent that cannot be used now」 below) and is not held back by its engine serving all of its runs at once
-  (「A seat whose engine is full asks for nothing」); it is free, carrying no run at work, read as the launch
-  reads it (`docs/role-agents.md`, 「When an agent is busy」); it belongs to a place and is not at rest
-  (`docs/role-agents.md`, 「The place a seat belongs to」 and 「A seat at rest」); and it holds no ask already. An
-  item it could take stands open (approved, or raised with an unattended label), its queue is open and holds
-  nothing, and it is the seat's: the seat's place serves the item (below), and its
-  `agent`, `role` and `model` labels admit the seat (`docs/repositories.md`, 「An agent an item names」). What a
-  job of agency's is at work on, what its close merged and only waits to go live, unless a run that carried it
-  ended without going live (`docs/api.md`, 「assignments and jobs」), and what has its notices switched off are no
-  items to ask for.
+- **A seat asks where all of these hold.** It is switched on, and for an item it would ask about it is a seat of the
+  account that item is for, which the item's launch, made for that account, may take, and its road names a provider
+  and a model; it can be used now (「An agent that cannot be used now」 below) and is not held back by its engine
+  serving all of its runs at once (「A seat whose engine is full asks for nothing」); it is free, carrying no run at
+  work, read as the launch reads it (`docs/role-agents.md`, 「When an agent is busy」); it belongs to a place and is not
+  at rest (`docs/role-agents.md`, 「The place a seat belongs to」 and 「A seat at rest」); and it holds no ask already,
+  save that a seat whose `start` answer is kept (「A kept answer is carried out when the block has passed」) may put a
+  stage's ask beside it. To ask about an item the machine has room for a launch too (「A launch waits for room」 above);
+  a stage of a job under way is asked about whether or not it has. An item it could take stands open (approved, or
+  raised with an unattended label), its queue is open and holds nothing, and it is the seat's: the seat's place serves
+  the item (below), and its `agent`, `role` and `model` labels admit the seat (`docs/repositories.md`, 「An agent an
+  item names」). What a job of agency's is at work on, what its close merged and only waits to go live, unless a run
+  that carried it ended without going live (`docs/api.md`, 「assignments and jobs」), and what has its notices switched
+  off are no items to ask for.
 - **A seat's place serves its own items alone.** An item is served by its queue's seats
   (`docs/role-agents.md`, 「The place a seat belongs to」), so a global seat never asks over a project's item, and
   the queue's standing, its reasons and the items no agent runs are read by the same rule. An ask is taken back,
@@ -4021,11 +4026,10 @@ them run a browser, and whose a place is.
   stands on it. The reason and conditions are shown on the job in the item's states (`docs/api.md`, 「item states」),
   and the answer publishes `job.changed`.
   A stage ask whose wait is gone or whose seat no longer serves it is taken back. Waits of ended jobs are
-  forgotten. One seat holds one ask and one item stands one ask, so a job's stage and its item never hold two open
-  asks at once.
-  A wait row that names a busy agent is a stage still in that agent's line: the question says it goes out there if
-  that agent frees first, and `start` moves it as a stage under way is moved (`docs/job-review.md`, 「A stage moved
-  to another seat」).
+  forgotten. One seat holds one open ask and one item stands one ask, so a job's stage and its item never hold two
+  open asks at once. A wait row that names a busy agent is a stage still in that agent's line: the question says it
+  goes out there if that agent frees first, and `start` moves it as a stage under way is moved (`docs/job-review.md`,
+  「A stage moved to another seat」).
 - **A seat promised to a moved stage asks for nothing.** A live job whose current stage names an agent that holds
   no active slot request of the job's own promises that seat; until the job is let in on it the queue's take asks
   no item and no other job's stage of that seat, whatever its place or role. The promise is read from the job's
@@ -4035,7 +4039,7 @@ them run a browser, and whose a place is.
   item, `addressee` the supervisor and `supervisorOnly` true, so it never stands before a person; it carries
   the two choices `start` and `wait`, and no recommendation, because whether the work may start is the
   supervisor's judgement and not a default. `toldByAsker` is true: the notice is agency's to put, so it can see
-  the failure and close the question `unsent`. One seat holds one ask and one item stands one ask, so an item is
+  the failure and close the question `unsent`. One seat holds one open ask and one item stands one ask, so an item is
   asked about once however many seats could take it; the seat asks nothing else while its ask stands open, and
   the next seat asks when that one closes.
 - **The ask goes out under the supervisors' own caller, and nothing else of the take does.** The caller is one
@@ -4175,16 +4179,17 @@ them run a browser, and whose a place is.
   can be at work. Those two
   blocks pass by themselves, and neither is the supervisor's to answer twice. The answer stands kept, with the
   sentence of what stopped it and the moment the item last changed, and nothing is held meanwhile: no lease, no
-  checkout, no seat taken up. The take carries it out on its own next look, once the room has returned and, for a
-  repository whose base stands on a work node, its one checkout there stands free, and puts no question again. Any other refusal — a road or a login
-  missing, an answer that was not read, the item gone — is refused as an answer that could not be taken: the ask
-  records the sentence, tells it once to the orderer, and the item is asked about again once `ask_again_seconds` has
-  passed since the answer, so a launch that keeps failing does not put a fresh question to the supervisor every
-  look.
+  checkout, no seat taken up, so the seat may still be asked about a stage. The take carries it out on its own next
+  look, once the room has returned and, for a repository whose base stands on a work node, its one checkout there
+  stands free, and puts no question again. It does not carry it out while the seat holds an open ask about a stage.
+  Any other refusal — a road or a login missing, an answer that was not read, the item gone — is refused as an answer
+  that could not be taken: the ask records the sentence, tells it once to the orderer, and the item is asked about
+  again once `ask_again_seconds` has passed since the answer, so a launch that keeps failing does not put a fresh
+  question to the supervisor every look.
 - **A kept answer lapses, and then the item is asked about again,** where the item changed, was taken or was put on
-  hold, or where its seat rests, is switched off, has gone or has moved to another place. A lapse takes the ask
-  back without touching the question the supervisor already answered; the seat asks on its next look, in the
-  queue's order.
+  hold, or where its seat rests, is switched off, has gone, has moved to another place, or carries or is promised
+  other work. A lapse takes the ask back without touching the question the supervisor already answered; the seat asks
+  on its next look, in the queue's order.
 
 ### A take that cannot work an item says so
 

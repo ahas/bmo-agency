@@ -274,12 +274,14 @@
 
   A support checkout not made yet is made first, as a launch makes it (「Names and places」).
 - **A launch takes its loans together or waits.** Before the job's first send every repository its item
-  names is lent in one pass. Where any of them has no checkout to give, every loan the pass took is given
-  back and the job waits `starting`, its `heldFor` naming the repositories it waits for, told to its item's
-  orderer once, with no clock, as a launch waits for its seat (`docs/role-slots.md`). It looks again
-  whenever a job or an assignment changes, and at least every `loan_look_seconds` (`policy/workers.toml`).
-  A job stopped while it waits goes no further. Taking all or none keeps a launch from holding one
-  repository while it waits on another.
+  names is lent in one pass. Where any of them cannot be lent, every loan the pass took is given back and the job
+  waits `starting`, its `heldFor` saying what it waits for, told to its item's orderer once, with no clock, as a
+  launch waits for its seat (`docs/role-slots.md`). Its hold is `room` where the machine has no room for the loan, the
+  sentence naming each reason with its figure, and `checkout` where a repository has no checkout to give
+  (`docs/api.md`, 「assignments and jobs」). It is written again only as what holds the loan changes, so a figure that
+  moves does not restart the wait. It looks again whenever a job or an assignment changes, and at least every
+  `loan_look_seconds` (`policy/workers.toml`). A job stopped while it waits goes no further. Taking all or none keeps
+  a launch from holding one repository while it waits on another.
 - **Each lent checkout is put on the job's branch** before it is handed over, `work/<item>`, on this machine:
   1. where it stands on a branch other than main and the job's with something open, that is committed onto
      the branch it stands on: the earlier job's work, parked;

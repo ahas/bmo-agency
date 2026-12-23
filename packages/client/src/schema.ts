@@ -6287,14 +6287,16 @@ export interface components {
             come: boolean | null;
         };
         /**
-         * @description JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,
+         * @description JobWaiting: what a job under way waits on, as one kind and its facts (docs/api.md,
          *     「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,
-         *     `road`, `card`, `supply`, `checkout` or `review`. `since` is the epoch milliseconds the wait began; a live job
+         *     `road`, `card`, `supply`, `checkout`, `room` or `review`. `since` is the epoch milliseconds the wait began; a live job
          *     that is not on the model answers one for every kind. The kind's own value stands under the key that names the thing it names and under no
          *     other: `seat` for the agent or role behind a seat, beside `place`, the queue whose seat of a role is waited for, `checkout` for the repository, `service` for the card
          *     service, `check` and `orderer` for a report before its orderer and `owes` for the send a review owes of its
          *     own (`close` or `live`). `resting` tells a round resting on its own background work (`true`) from a send holding its commands
-         *     open (`false`), and `waits` names each thing it stands on.
+         *     open (`false`), and `waits` names each thing it stands on. `reason` is the code of why a `seat` wait of a stage
+         *     stands, null on every other kind and where none is read. `said` is the words that go with it: the supervisor's
+         *     own for `seat-wait`, and for a `room` wait the refusal with its figures; null otherwise.
          */
         JobWaiting: {
             for: string;
@@ -6309,6 +6311,10 @@ export interface components {
             place: string | null;
             checkout: string | null;
             service: string | null;
+            /** @default null */
+            reason: string | null;
+            /** @default null */
+            said: string | null;
             /** Format: int64 */
             question: number | null;
             parked: boolean | null;

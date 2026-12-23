@@ -3676,8 +3676,8 @@ service.
   under the key that names it; and `waits`, each
   thing it stands on. A hold's kind is written by whoever opens the hold, each naming its own: `seat` (the agent
   its item named, else its role, under `seat`, a role's beside `place`, the queue whose seat of it is waited for),
-  `road`, `card` (the card service under `service`), `supply`
-  and `checkout` (the repository under `checkout`); its `since` is the moment the hold was written,
+  `road`, `card` (the card service under `service`), `supply`, `checkout` (the repository under `checkout`) and `room`
+  (a checkout the job borrows that the machine has no room for); its `since` is the moment the hold was written,
   where no wait stood. A review that gave its checkout up waits under a `checkout` hold too while its next send
   takes the checkout again, so a rejected job never reads as a review while it waits for a place. Two more kinds are
   read of what resting holds rather than of a hold: `background-work`, its round resting on the shell
@@ -3690,14 +3690,35 @@ service.
   a workflow) answers no `waits` and the moment this server first read it resting as its `since`. A command is no
   wait until it has stood as long as `command_wait_seconds` (`policy/resting.toml`) asks, and a job whose
   send goes out on the model answers `jobWaiting` null; no other live job does, and none answers a null `since`.
-  `answer` is the one a person owes: the question under `question`, `parked` where the job gave its checkout up
-  while that question waits, and `since` the moment the question was put. `review` is a report standing before
-  its orderer, or a send the review owes of its own: the check under `check` and the supervisor that ordered the
-  item under `orderer`, or, where no check is due, the send owed under `owes` (`close` or `live`); its `since` is
-  the moment the check came due or the send became owed, and `parked` tells whether the job gave its checkout up
-  meanwhile. A job under review waits on its orderer's examination, which its `review` object says with `waits`: `close` where the
-  examination reached the close and the close's send is owed, `live` where a stage that works on the live system
-  waits for its deployment, null at any other moment of the review (`docs/job-review.md`, 「The close's send」).
+  A `seat` wait of a stage says why under `reason` and `said` (below), and carries the question under `question` while
+  that stage's own ask is open. `answer` is the one a person owes: the question under `question`, `parked` where the
+  job gave its checkout up while that question waits, and `since` the moment the question was put. `review` is a
+  report standing before its orderer, or a send the review owes of its own: the check under `check` and the supervisor
+  that ordered the item under `orderer`, or, where no check is due, the send owed under `owes` (`close` or `live`);
+  its `since` is the moment the check came due or the send became owed, and `parked` tells whether the job gave its
+  checkout up meanwhile. A job under review waits on its orderer's examination, which its `review` object says with
+  `waits`: `close` where the examination reached the close and the close's send is owed, `live` where a stage that
+  works on the live system waits for its deployment, null at any other moment of the review (`docs/job-review.md`,
+  「The close's send」).
+- **A wait for a seat or for room says why.** `reason` is one code telling why a stage waiting for its supervisor
+  to give it a seat still waits, and `said` the words that go with it. The code is the first of these that holds:
+  1. `supervisor-answer`, the stage's own ask is open.
+  2. `seat-wait`, the supervisor answered `wait` with a reason; `said` is that reason.
+  3. `launch-refused`, the stage's answer was refused less than `ask_again_seconds` ago.
+  4. `take-failed`, the take's last look could not put the stage's ask.
+  5. `supervisor-answer`, another ask is open under the job's item.
+  6. `no-seat-of-place`, no switched-on seat may take it.
+  7. `could_start`, a seat is ready for it, neither promised to other work nor holding an open ask.
+  8. `agents_asking`, every ready seat holds another ask open.
+  9. `server-concurrency`, the engine of every seat that may take it serves all of its runs at once.
+  10. `agents_peak_resting`, every such seat rests for its peak hours; else `agents_resting`, every one rests.
+  11. `agents_unusable`, a seat that neither rests nor works cannot be used now.
+  12. `agents_busy`, otherwise: the seats are at work, promised, or waiting for their own work to end.
+
+  Where none of these has been read yet, a stage waiting for a seat answers `could_start`, and one still in a busy
+  agent's line answers a null `reason`. `reason` is null as well on a `seat` wait no stage waits under and on every
+  other kind. A `room` wait answers a null `reason` and, under `said`, the refusal with each figure. `said` is null
+  everywhere else.
 - **A job never moves to another road.** A send that fails for its provider's availability — its quota,
   window, balance or credential refused, its last login closing under it, or its road found unable to answer
   as the send ends, a provider that answers it cannot serve now (a 5xx such as a service bench's 503, or a
@@ -3837,7 +3858,7 @@ stands behind either:
 | `closing` | its close is under way: its examination passed and permitted the commit, or the close stands in its checks |
 | `awaiting-deploy` | its commit stands on its repository's main and waits for that repository's batch deployment, no run that carried it having ended without going live |
 | `deploying` | a deployment run carrying that commit is under way |
-| `waiting-seat` | its job waits for the seat it runs on, or for a checkout of a repository its item lends |
+| `waiting-seat` | its job waits for the seat it runs on, for a checkout of a repository its item lends, or for the machine's room to lend one |
 | `waiting-model` | its job waits for the engine its send runs on: a road, the supply that road runs on, its card |
 | `starting` | its job is being launched |
 | `reviewing` | its report stands under its orderer's examination |
@@ -3902,9 +3923,10 @@ The facts beside the code:
   program left running; `command`, its send holding nothing open but shell commands, told only once the oldest of
   them has stood as long as `command_wait_seconds` (`policy/resting.toml`) asks, since a short command is a
   step of the work going on and no wait; `answer`, the answer its own question or the owner's word still owes it;
-  `seat`, `road`, `card`, `supply` and `checkout`, the five waits written before a send goes out; and `review`,
+  `seat`, `road`, `card`, `supply`, `checkout` and `room`, the six waits written before a send goes out; and `review`,
   a report before its orderer or a send the review owes (`check`, `orderer` and `owes` stand beside the key
-  of the other kinds). A job that stands under review with no send going out never answers null. The
+  of the other kinds; `reason` and `said` of a `seat` or `room` wait are read as 「assignments and jobs」 says). A job
+  that stands under review with no send going out never answers null. The
   facts of a resting run are read of agency's watches, so a wait held of a place on a node,
   or of a mark no watch of agency's names, is answered with its kind alone and no items;
 - `jobStalled` and `jobLooping`, the two marks of the job of it under way that makes no progress, the same objects
