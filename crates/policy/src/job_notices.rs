@@ -220,11 +220,11 @@ pub struct JobNotices {
   pub failed_order: String,
   /// How often agency's sender sends the notices due, in seconds.
   pub send_seconds: u64,
-  /// How often a notice told once and held for its delivery has its instruction's state asked, in seconds.
+  /// How often a notice held for its delivery has its instruction's state asked, in seconds.
   pub confirm_seconds: u64,
-  /// How many times a notice the receiver let go without a send carrying it is told again.
+  /// How many times a notice told once that the receiver let go without a send carrying it is told again.
   pub resend_most: i64,
-  /// How long a notice told once is held for its delivery at most, in seconds.
+  /// How long a notice is held for its delivery at most, in seconds.
   pub confirm_most_seconds: i64,
   /// The wait after a notice's first failed try, in seconds, doubled after each try that fails after it.
   pub retry_first_seconds: u64,

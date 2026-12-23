@@ -4454,9 +4454,12 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     agency's log and let go. One still pending or handed `confirm_most_seconds` after it was first taken, or whose
     state could not be read for that long, is let go, so a room nobody answers keeps no row for good. A row held
     for its delivery is let go as the receiver takes another row's instruction of the same kind in the same room,
-    which replaces its copy there. A refusal of the first telling ends the row at once;
+    which replaces its copy there; a kept one in that place stays and is followed no longer. A refusal of the first telling ends the row at once;
   - **kept** with the instruction's id until what it tells of has moved on, then withdrawn with the receiver's
-    `DELETE /instructions/{id}`, and never told again while it is kept: a job's question, withdrawn once a
+    `DELETE /instructions/{id}`. It is followed for its delivery as one let go is, and is not told again once
+    delivered; let go by the receiver with no send carrying it, it is told again `noticeRetellSeconds` later, however
+    often, until `confirm_most_seconds` after it was first taken, past which it is followed no longer and its row
+    stays: a job's question, withdrawn once a
     settling reply comes; a job's commit waiting for its repository's batch deployment, withdrawn once the
     item no longer waits for it; a seat's ask,
     withdrawn once its supervisor answers or the item leaves the open state; an ended job's item left

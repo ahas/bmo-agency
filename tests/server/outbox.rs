@@ -1,6 +1,10 @@
-//! The outbox's notices: one that rides, one first sent after a wait, and one written as told by another line.
+//! The outbox's notices: one that rides, one first sent after a wait, one written as told by another line, and a
+//! kept one followed until a send carried it.
+
+use std::collections::BTreeMap;
 
 use agency_server::outbox::{Keep, Notice, let_go, owe, owe_told, send_due};
+use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
 
 use crate::support::peers::stand;
@@ -80,4 +84,62 @@ async fn a_notice_written_as_told_is_neither_sent_nor_withdrawn() {
     peers.lock().unwrap().withdrawn().is_empty(),
     "a row never carried by a send has nothing to withdraw"
   );
+}
+
+// One pass of the sender with every row that waits due now; a row followed no longer stays so.
+async fn pass(scratch: &Scratch, vars: &BTreeMap<String, String>) {
+  scratch
+    .run(r#"UPDATE "notices" SET "due_at" = 0 WHERE "due_at" IS NOT NULL"#, vec![])
+    .await;
+  send_due(scratch.db(), vars).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_kept_notice_the_receiver_lets_go_is_told_until_a_send_carried_it() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+  let tellings = JOB_NOTICES.resend_most + 3;
+
+  peers.lock().unwrap().dropped = (1..=tellings).collect();
+  owe(scratch.db(), &vars, notice("stall:1")).await.unwrap();
+
+  for _ in 0..tellings {
+    pass(&scratch, &vars).await;
+    assert!(
+      due_at(&scratch, "stall:1")
+        .await
+        .is_some_and(|due| due > agency_server::now_ms() + 60_000)
+    );
+    pass(&scratch, &vars).await;
+  }
+
+  let told = tellings + 1;
+
+  assert_eq!(peers.lock().unwrap().instructed().len() as i64, told);
+
+  pass(&scratch, &vars).await;
+
+  assert_eq!(due_at(&scratch, "stall:1").await, None, "delivered, so followed no longer");
+  assert_eq!(peers.lock().unwrap().instructed().len() as i64, told);
+
+  let_go(scratch.db(), &vars, "stall:1").await.unwrap();
+
+  assert_eq!(peers.lock().unwrap().withdrawn(), [told.to_string()]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_kept_notice_replaced_by_a_newer_one_is_not_told_again() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+
+  peers.lock().unwrap().dropped = [1].into();
+  owe(scratch.db(), &vars, notice("stall:1")).await.unwrap();
+  pass(&scratch, &vars).await;
+  owe(scratch.db(), &vars, notice("stall:1").keyed("newer")).await.unwrap();
+
+  assert_eq!(due_at(&scratch, "stall:1").await, None, "its row stays, told no more");
+
+  pass(&scratch, &vars).await;
+
+  assert_eq!(peers.lock().unwrap().instructed().len(), 2);
 }

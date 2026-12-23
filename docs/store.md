@@ -226,7 +226,7 @@ seeds. The other crates and the server reach the store only through it.
     — the receiver's route it goes by (an instruction or a withdrawal), the body it is told
     with as JSON, how it is kept once told (let go, kept or standing), the mark it was owed for, the
     receiver's id of the copy told last, when it was owed, when it was last told, when it is due next, how
-    many tries it took and the last one's failure, and, for a notice told once, whether it waits for the receiver to
+    many tries it took and the last one's failure, and, for a notice told once or kept, whether it waits for the receiver to
     say a send carried it, when the receiver first took it and how often it was told again — written as a notice is
     owed and sent until the receiver takes it (`docs/agent-control.md`, 「An item's change is told to its orderer」);
   - the queue's reasons and its asks (`docs/agent-control.md`, 「The queue's standing, and why each item waits」 and 「A free seat asks for the top item of its place」): `queue_reasons`, one row a waiting item

@@ -279,7 +279,7 @@ impl Route {
 pub enum Keep {
   /// Let go: told at least once, and done.
   Once,
-  /// Kept with the instruction's id until it is let go, then withdrawn.
+  /// Told until a send carried it, then kept with the instruction's id until it is let go, then withdrawn.
   Kept,
   /// Told again every `retell_seconds` and at every start while it is owed, then let go and withdrawn.
   Standing,
@@ -692,7 +692,7 @@ async fn tried(db: &DatabaseConnection, receiver: &Receiver, key: &str, now: i64
       resends: row.try_get("", "resends").unwrap_or_default(),
     };
 
-    if let Err(why) = confirmed(db, receiver, key, version, tries, &held, now).await {
+    if let Err(why) = confirmed(db, receiver, key, version, keep, tries, &held, now).await {
       eprintln!("outbox: what became of {key}'s delivery was not written: {why}");
     }
 
@@ -718,7 +718,7 @@ async fn tried(db: &DatabaseConnection, receiver: &Receiver, key: &str, now: i64
   taken
 }
 
-// A row told once and held until a send carried it: its instruction's id, when the receiver first took it and how
+// A row told and held until a send carried it: its instruction's id, when the receiver first took it and how
 // often it was told again.
 struct Held {
   id: i64,
@@ -726,62 +726,76 @@ struct Held {
   resends: i64,
 }
 
-// A row held for its delivery, its instruction's state asked: let go once delivered, or once held past the most;
-// told again where the receiver let it go with no send carrying it, until the most resends; else asked again later.
+// A row held for its delivery, its instruction's state asked. One told once is let go once delivered, once held
+// past the most or once the receiver let it go more often than it is told again; a kept one stands through each of
+// those, only no longer followed, and is told again for as long as the receiver lets it go. A row whose due time was
+// taken from it while the receiver was asked is left so.
+#[allow(clippy::too_many_arguments)]
 async fn confirmed(
   db: &DatabaseConnection,
   receiver: &Receiver,
   key: &str,
   version: i64,
+  keep: Keep,
   tries: i64,
   held: &Held,
   now: i64,
 ) -> Result<(), String> {
-  let gone = || {
+  let aged = now - held.taken_at > JOB_NOTICES.confirm_most_seconds.saturating_mul(1000);
+  let done = || {
+    let statement = match keep {
+      Keep::Kept => {
+        r#"UPDATE "notices" SET "confirming" = false, "due_at" = NULL WHERE "key" = $1 AND "version" = $2"#
+      }
+      _ => r#"DELETE FROM "notices" WHERE "key" = $1 AND "version" = $2"#,
+    };
+
+    run(db, statement, vec![key.into(), version.into()])
+  };
+  // Due again as one not taken yet, after the wait given.
+  let again = async |wait: i64| {
+    println!("outbox: {key} was let go with no send carrying it, so it is told again");
     run(
       db,
-      r#"DELETE FROM "notices" WHERE "key" = $1 AND "version" = $2"#,
-      vec![key.into(), version.into()],
+      r#"UPDATE "notices" SET "confirming" = false, "instruction_id" = NULL, "resends" = "resends" + 1,
+           "due_at" = $3, "tries" = 0
+         WHERE "key" = $1 AND "version" = $2 AND "due_at" IS NOT NULL"#,
+      vec![key.into(), version.into(), (now + wait).into()],
     )
+    .await
+    .map(|_| ())
+    .map_err(fault)
   };
 
   match receiver.instruction_state(held.id).await {
-    Ok(Some(state)) if state == "delivered" => gone().await.map(|_| ()).map_err(fault),
-    Ok(Some(_)) if now - held.taken_at > JOB_NOTICES.confirm_most_seconds.saturating_mul(1000) => {
-      eprintln!("outbox: {key} was never carried to a send, and is let go");
-      gone().await.map(|_| ()).map_err(fault)
+    Ok(Some(state)) if state == "delivered" => done().await.map(|_| ()).map_err(fault),
+    Ok(Some(_)) if aged => {
+      eprintln!("outbox: {key} was never carried to a send, and its delivery is followed no longer");
+      done().await.map(|_| ()).map_err(fault)
     }
     Ok(Some(_)) => run(
       db,
-      r#"UPDATE "notices" SET "due_at" = $3, "tries" = 0 WHERE "key" = $1 AND "version" = $2"#,
+      r#"UPDATE "notices" SET "due_at" = $3, "tries" = 0
+         WHERE "key" = $1 AND "version" = $2 AND "due_at" IS NOT NULL"#,
       vec![key.into(), version.into(), (now + confirm_wait()).into()],
     )
     .await
     .map(|_| ())
     .map_err(fault),
-    Ok(None) if held.resends >= JOB_NOTICES.resend_most => {
+    Ok(None) if keep == Keep::Kept && !aged => {
+      again(crate::notice_settings::NOTICE_RETELL_SECONDS.millis(db).await).await
+    }
+    Ok(None) if keep == Keep::Kept || held.resends >= JOB_NOTICES.resend_most => {
       eprintln!(
-        "outbox: {key} was let go with no send carrying it {} times, and is let go",
+        "outbox: {key} was let go with no send carrying it {} times, and is told no more",
         held.resends + 1
       );
-      gone().await.map(|_| ()).map_err(fault)
+      done().await.map(|_| ()).map_err(fault)
     }
-    Ok(None) => {
-      println!("outbox: {key} was let go with no send carrying it, so it is told again");
-      run(
-        db,
-        r#"UPDATE "notices" SET "confirming" = false, "instruction_id" = NULL, "resends" = "resends" + 1,
-             "due_at" = $3, "tries" = 0
-           WHERE "key" = $1 AND "version" = $2"#,
-        vec![key.into(), version.into(), now.into()],
-      )
-      .await
-      .map(|_| ())
-      .map_err(fault)
-    }
-    Err(why) if now - held.taken_at > JOB_NOTICES.confirm_most_seconds.saturating_mul(1000) => {
-      eprintln!("outbox: {key}'s delivery could not be read for its whole hold, and it is let go: {why}");
-      gone().await.map(|_| ()).map_err(fault)
+    Ok(None) => again(0).await,
+    Err(why) if aged => {
+      eprintln!("outbox: {key}'s delivery could not be read for its whole hold: {why}");
+      done().await.map(|_| ()).map_err(fault)
     }
     Err(why) => failed(db, key, version, tries, &why).await,
   }
@@ -803,19 +817,8 @@ async fn told(
 ) -> Result<(), String> {
   let now = crate::now_ms();
   let next = match keep {
-    Keep::Once if id.is_some() => {
-      // The receiver replaces a pending instruction of the same kind in the same room, so a copy of another row
-      // held for its delivery under that kind there is no longer this outbox's to confirm or tell again.
-      run(
-        db,
-        r#"DELETE FROM "notices" WHERE "key" <> $1 AND "confirming"
-             AND ("body"::jsonb ->> 'kind') = (SELECT "body"::jsonb ->> 'kind' FROM "notices" WHERE "key" = $1)
-             AND ("body"::jsonb -> 'room') IS NOT DISTINCT FROM
-               (SELECT "body"::jsonb -> 'room' FROM "notices" WHERE "key" = $1)"#,
-        vec![key.into()],
-      )
-      .await
-      .map_err(fault)?;
+    Keep::Once | Keep::Kept if id.is_some() => {
+      replaced(db, key).await?;
 
       return run(
         db,
@@ -854,6 +857,28 @@ async fn told(
   .map_err(fault)
 }
 
+// The receiver replaces a pending instruction of the same kind in the same room, so a copy of another row followed
+// for its delivery or waiting to be told again under that kind there is no longer this outbox's to tell: one told
+// once is let go, a kept one stands and is followed no longer.
+async fn replaced(db: &DatabaseConnection, key: &str) -> Result<(), String> {
+  const SAME: &str = r#""key" <> $1
+    AND ("body"::jsonb ->> 'kind') = (SELECT "body"::jsonb ->> 'kind' FROM "notices" WHERE "key" = $1)
+    AND ("body"::jsonb -> 'room') IS NOT DISTINCT FROM
+      (SELECT "body"::jsonb -> 'room' FROM "notices" WHERE "key" = $1)"#;
+
+  for statement in [
+    format!(
+      r#"UPDATE "notices" SET "confirming" = false, "due_at" = NULL
+         WHERE "keep" = 'kept' AND "told_at" IS NOT NULL AND "due_at" IS NOT NULL AND {SAME}"#
+    ),
+    format!(r#"DELETE FROM "notices" WHERE "keep" <> 'kept' AND "confirming" AND {SAME}"#),
+  ] {
+    run(db, &statement, vec![key.into()]).await.map_err(fault)?;
+  }
+
+  Ok(())
+}
+
 // A try that failed, the `tries`-th before it having failed too: the row due again after a wait that doubles with
 // each failed try.
 async fn failed(
@@ -866,7 +891,7 @@ async fn failed(
   run(
     db,
     r#"UPDATE "notices" SET "tries" = "tries" + 1, "failure" = $3, "due_at" = $4
-       WHERE "key" = $1 AND "version" = $2"#,
+       WHERE "key" = $1 AND "version" = $2 AND "due_at" IS NOT NULL"#,
     vec![key.into(), version.into(), why.into(), (crate::now_ms() + backoff(tries)).into()],
   )
   .await

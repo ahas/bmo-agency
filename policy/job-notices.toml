@@ -183,8 +183,9 @@ failed_order = "Job#{item} failed: {outcome}"
 # default of agency's setting `noticeRetellSeconds` (docs/api.md, 「settings」); and how long one try waits for the
 # receiver's answer.
 send_seconds = 5
-# A notice told once is held until the receiver says a send carried it: how often its instruction's state is asked,
-# how many times one the receiver let go without a send is told again, and how long it is held at most, in seconds.
+# A notice told once or kept is followed until the receiver says a send carried it: how often its instruction's
+# state is asked, how many times one told once that the receiver let go without a send is told again, and how long
+# it is followed at most, in seconds.
 confirm_seconds = 30
 resend_most = 3
 confirm_most_seconds = 86400
