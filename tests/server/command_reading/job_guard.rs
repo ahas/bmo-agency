@@ -760,3 +760,58 @@ async fn a_middle_part_takes_no_look_and_a_job_with_no_mark_is_held_to_none() {
   assert_eq!(look("bun test tests/browser", &unmarked).await, None);
   assert_eq!(look("git archive HEAD~1 | tar -x -C /tmp/base", &unmarked).await, None);
 }
+
+#[tokio::test]
+async fn a_run_cannot_be_repeated_around_the_count() {
+  let repository = tempfile::tempdir().unwrap();
+  let root = repository.path().to_string_lossy().into_owned();
+  let client = format!("{root}/client");
+
+  std::fs::create_dir_all(format!("{client}/tests/browser")).unwrap();
+  std::fs::create_dir_all(format!("{root}/plain/tests")).unwrap();
+  std::fs::write(format!("{client}/tests/browser/sign-in.test.ts"), "").unwrap();
+
+  let answer = async |command: &str, at: &str, part: (u32, u32)| {
+    let stand = looking(Some(part));
+
+    let stand = Stand {
+      checkouts: Checkouts {
+        own: vec![root.clone()],
+        ..Checkouts::default()
+      },
+      ..stand
+    };
+    let call = json!({ "tool_name": "Bash", "cwd": at, "tool_input": { "command": command } });
+
+    shell_hook(&call.to_string(), JOB, HOME, &stand)
+      .await
+      .filter(|answer| answer.contains("\"deny\""))
+  };
+
+  for command in [
+    "for i in 1 2 3; do bun test tests/browser/sign-in.test.ts; done",
+    "until bun test tests/browser/sign-in.test.ts; do echo again; done",
+    "bun test",
+    "bun test tests",
+    "bun test sign-in",
+    "bunx playwright test e2e/*.spec.ts",
+  ] {
+    let refused = answer(command, &client, (3, 3)).await.expect(command);
+
+    assert!(refused.contains("names no browser file"), "{command}: {refused}");
+  }
+
+  for command in [
+    "bun run test tests/browser/sign-in.test.ts",
+    "npm test -- tests/browser/sign-in.test.ts",
+    "bunx playwright test e2e/login.spec.ts",
+    "bmo test suite sign-in",
+  ] {
+    assert!(answer(command, &client, (1, 3)).await.is_some(), "{command}");
+  }
+
+  let plain = format!("{root}/plain");
+
+  assert_eq!(answer("bun test", &plain, (1, 3)).await, None);
+  assert_eq!(answer("bun test tests/unit/words.test.ts", &client, (1, 3)).await, None);
+}

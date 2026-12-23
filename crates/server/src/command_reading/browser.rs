@@ -3,6 +3,8 @@
 //! never by the text, so reading, searching or committing a browser file is no look. The testbed's run verb, a
 //! shell's `-c` text, a heredoc fed to a shell and a script file handed to one are looked through.
 
+use std::path::{Path, PathBuf};
+
 use policy::job_checks::JOB_CHECKS;
 
 use super::reading::{Run, expand_assigned, program_of, read_command, shortly};
@@ -12,7 +14,8 @@ use super::writes::{Standing, handed_text, resolved, within};
 use crate::queue::job_browser::BrowserMark;
 
 /// A test runner's options that take the next word as their value, so it names no file.
-const RUNNER_OPTIONS_WITH_VALUE: [&str; 5] = ["-t", "--test-name-pattern", "--timeout", "--project", "-c"];
+const RUNNER_OPTIONS_WITH_VALUE: [&str; 8] =
+  ["-t", "--test-name-pattern", "--timeout", "--project", "-c", "--config", "-g", "--grep"];
 
 /// The most of a script file the reading takes.
 const SCRIPT_BYTES: u64 = 64 * 1024;
@@ -116,8 +119,15 @@ impl Reader {
     let command = expand_assigned(text);
     let read = read_command(&command);
     let mut standing = standing.clone();
+    let mut loops = 0usize;
 
     for segment in &read.commands {
+      match segment.words.first().map(String::as_str) {
+        Some("for" | "while" | "until" | "select") => loops += 1,
+        Some("done") => loops = loops.saturating_sub(1),
+        _ => {}
+      }
+
       let Some(run) = program_of(&segment.words) else {
         continue;
       };
@@ -127,7 +137,23 @@ impl Reader {
         continue;
       }
 
+      let before = self.looks.len();
+
       self.run(run, &command, &read.heredocs, &standing, depth);
+
+      // A run in a loop runs any number of times, so it cannot be counted.
+      if loops > 0 {
+        for look in &mut self.looks[before..] {
+          if let Look::Screen {
+            counts: Some(_),
+            what,
+            ..
+          } = look
+          {
+            *look = Look::Unnamed(std::mem::take(what));
+          }
+        }
+      }
     }
   }
 
@@ -158,6 +184,23 @@ impl Reader {
       }
 
       return;
+    }
+
+    // The suite's verbs run every browser file of the repository.
+    if matches!(program, "bmo" | "bmo-testbed") {
+      let verb = run.args.iter().find(|arg| *arg != "test");
+
+      if verb.is_some_and(|verb| verb == "suite" || verb == "full")
+        && !run.args.iter().any(|arg| arg == "--help")
+      {
+        self.checks = true;
+        self.looks.push(Look::Screen {
+          counts: Some("test suite".to_owned()),
+          what,
+          at: None,
+        });
+        return;
+      }
     }
 
     if program == policy.browser_tool {
@@ -245,8 +288,10 @@ impl Reader {
       }
     }
 
-    // A bare run from inside the folder runs every file there.
-    if paths.is_empty() && (all_browser || dir.is_some_and(|dir| under(dir, folder).is_some())) {
+    // A bare run from inside the folder, or from above it, runs every file there.
+    let holds = |dir: &str| under(dir, folder).is_some() || folder_below(dir, folder).is_some();
+
+    if paths.is_empty() && (all_browser || dir.is_some_and(holds)) {
       self.looks.push(Look::Unnamed(what));
       return;
     }
@@ -263,7 +308,21 @@ impl Reader {
           at,
         }),
         Some(_) => self.looks.push(Look::Unnamed(what.clone())),
-        None if unread && command.contains(folder) => self.looks.push(Look::Unnamed(what.clone())),
+        None if unread && (all_browser || command.contains(folder)) => {
+          self.looks.push(Look::Unnamed(what.clone()));
+        }
+        // A folder above the browser files, or a bare word a runner filters file names by.
+        None
+          if folder_below(full, folder).is_some()
+            || (!Path::new(full).exists() && dir.is_some_and(|dir| names_one(dir, folder, path))) =>
+        {
+          self.looks.push(Look::Unnamed(what.clone()));
+        }
+        None if all_browser => self.looks.push(Look::Screen {
+          counts: Some(path.clone()),
+          what: what.clone(),
+          at,
+        }),
         None => {}
       }
     }
@@ -339,6 +398,23 @@ fn test_run(program: &str, args: &[String], standing: &Standing) -> Option<(Opti
   let first = words.iter().position(|word| !word.starts_with('-'));
   let subcommand = first.map(|at| words[at].as_str());
   let files = match (program, subcommand) {
+    // A package script is read only for the browser files its words name.
+    ("bun", Some("run")) | ("npm" | "pnpm" | "yarn", Some("run" | "test")) => {
+      let named: Vec<String> = words
+        .into_iter()
+        .skip(first? + 1)
+        .filter(|word| under(word, &JOB_CHECKS.browser_folder).is_some_and(|rest| !rest.is_empty()))
+        .collect();
+
+      // A file run as a script is the script reading's.
+      if named.is_empty()
+        || (program == "bun" && named.len() == 1 && !args.iter().any(|arg| arg.starts_with("test")))
+      {
+        return None;
+      }
+
+      named
+    }
     ("bun" | "playwright", Some("test")) => words.split_off(first? + 1),
     ("vitest" | "jest", Some("run")) => words.split_off(first? + 1),
     ("vitest" | "jest", _) => words,
@@ -346,6 +422,29 @@ fn test_run(program: &str, args: &[String], standing: &Standing) -> Option<(Opti
   };
 
   Some((dir, files))
+}
+
+// The browser folder a directory holds, where it stands on this machine: `tests/browser` below it, or `browser`
+// below a `tests` folder.
+fn folder_below(at: &str, folder: &str) -> Option<PathBuf> {
+  let at = Path::new(at);
+  let held = match folder.rsplit_once('/') {
+    Some((parent, leaf)) if at.ends_with(parent) => at.join(leaf),
+    _ => at.join(folder),
+  };
+
+  held.is_dir().then_some(held)
+}
+
+// Whether a word is part of the path of a browser file standing below the directory.
+fn names_one(dir: &str, folder: &str, word: &str) -> bool {
+  folder_below(dir, folder)
+    .and_then(|held| std::fs::read_dir(held).ok())
+    .is_some_and(|files| {
+      files
+        .flatten()
+        .any(|file| format!("{folder}/{}", file.file_name().to_string_lossy()).contains(word))
+    })
 }
 
 // A path as the shell would read it from the directory, where that can be told.

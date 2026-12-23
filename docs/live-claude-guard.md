@@ -377,12 +377,13 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **What a look is,** judged by the program each command runs, so reading, searching or committing a browser
   file is none: a test runner or `bun` run of a file under `tests/browser`, the console script
   `browser-console.ts`, the browser tool `playwright-cli` (its `open` counts, the actions after it do not), and a
-  check that runs the browser files. The testbed's run verb, a shell's `-c` text, a heredoc fed to a shell and
+  check or suite run that runs the browser files. The testbed's run verb, a shell's `-c` text, a heredoc fed to a shell and
   a script file handed to one are looked through.
 - **A part others follow** takes no look, and its `bmo check` leaves the browser files out with
   `--leave-browser`.
 - **Every other send** runs one browser file, or stands one screen up, twice at most. A run naming its files by
-  folder, glob or variable is refused, since it cannot be counted.
+  folder, filter word, glob, variable or inside a loop is refused, as is a bare run over a folder that holds
+  browser files, since it cannot be counted.
 - **Old code is not stood up to compare with:** `git archive`, `git worktree add`, a `git checkout` or
   `git restore` of paths from a commit in a command that also runs a check, and a screen or browser file run
   from outside the job's checkouts.
