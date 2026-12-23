@@ -1,4 +1,10 @@
 //! An app shared, seen, installed, updated, recalled, dropped and adopted, its dependencies and its listing.
+//!
+//! A maker's app is shared with their team and heads, its source read off their PC's real runner; a target outside
+//! the maker's ceiling and one of another company are refused; a colleague of the same unit sees and installs it,
+//! their PC receiving the source, building it and putting it home standing for the shared app, their own switch
+//! turned on; a colleague of another unit and a person of another company never meet it; a new version reaches the
+//! copy as the copies are kept; a head's recall takes the copy away; and a copy is dropped and adopted.
 
 use super::*;
 

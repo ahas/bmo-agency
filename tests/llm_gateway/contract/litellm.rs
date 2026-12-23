@@ -1,4 +1,4 @@
-//! LiteLLM itself, as installed for the account, in front of a backend of the test.
+//! LiteLLM itself, as installed for the account, in front of a backend of the test's own.
 
 use super::*;
 

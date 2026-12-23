@@ -1,9 +1,8 @@
-//! The model gateway's wire contract (docs/own-llm.md, 「The gateway」), asked of the command under test
-//! as a run asks it: the gateway started as a process on a free port over a scratch data root, its
-//! keys and a scratch store holding the registry, with a stand-in for LiteLLM first on its `PATH` that
-//! answers as a child does and writes down how it was started, what it was asked and when it was
-//! stopped; and once with LiteLLM itself, as installed for the account, in front of a backend of the
-//! test's own. The command is the crate's binary, or the one `LLM_GATEWAY_CONTRACT_COMMAND` names.
+//! The model gateway's wire contract (docs/own-llm.md, 「The gateway」), asked of the command under test as a
+//! run asks it: the gateway started as a process on a free port over a scratch data root, its keys and a
+//! scratch store holding the registry, with a stand-in for LiteLLM first on its `PATH` that answers as a
+//! child does and writes down how it was started, what it was asked and when it was stopped. The command is
+//! the crate's binary, or the one `LLM_GATEWAY_CONTRACT_COMMAND` names.
 
 mod call_keys;
 mod cards;
