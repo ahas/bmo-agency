@@ -865,7 +865,8 @@ them unless it is held off, and the listing of 「Attaching skills and MCP serve
   name it is not handed is refused 404 `not-found`. One it was held off that is no longer handed stays held off.
 - **A declaration can hold them:** its `extensions` group (`docs/role-agents.md`, 「The agents an account is given」)
   fixed, a change to the built-ins of an agent given of it is refused 403 `declared-fixed`, and the listing marks the
-  holder `builtInFixed`. The declaration's `skills` and `mcpOff` are what every agent given of it is handed.
+  holder `builtInFixed`. The declaration's `skills` and `mcpOff` are what every agent given of it is handed. An
+  agent a person added of a role whose `extensions` a standing declaration holds fixed is held the same way.
 
 ## Who reaches a node
 

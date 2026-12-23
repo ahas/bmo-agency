@@ -190,7 +190,7 @@ pub async fn laid_on_given(ground: &Ground, declaration: &RoleAgent) -> Result<V
 }
 
 // An agent's fields of `groups` laid from its declaration's.
-fn lay(agent: &mut RoleAgent, declaration: &RoleAgent, groups: &[Group]) {
+pub(crate) fn lay(agent: &mut RoleAgent, declaration: &RoleAgent, groups: &[Group]) {
   for group in groups {
     match group {
       Group::Roads => {
@@ -277,7 +277,7 @@ pub async fn reach(ground: &Ground) -> Result<Vec<String>, Refused> {
         _ => {}
       }
 
-      match crate::organisation::own_agents::seat_of(ground, seat, person, seat.road.as_ref()).await {
+      match crate::organisation::own_agents::seat_of(ground, seat, person).await {
         Ok(mut made) => {
           if let Some(agent) = held {
             made.place = agent.place.clone();

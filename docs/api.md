@@ -708,7 +708,9 @@ performs.
   agent; `PATCH /role-agents/{agentName}` changes the fields the body names, a field given as null cleared, a road field
   changing the first road and adding it where the list is empty,
   and answers 200; `providerPrompts` changes the providers it names alone, a text set, an empty one giving that provider's runs none and null giving the role's back, and one that is no object of providers of this build each with a text or null is refused 422; `peakWork` true works through the peak it rests for, refused 409 `not-peak-resting` where it
-  rests for none, and false rests again; `follow`, a list of setting names, hands those settings of a copy back to its source's value (422 for a name that is none of the fourteen a copy follows or for an agent that is no copy), `own`, a list of the same names, marks each as the copy's own at the value it has after the request's other fields are laid (422 as `follow` is, and for a name in both lists; `enabled` off is marked whatever the source's project use says or whether it is gone), and a change that makes a copy's setting differ from what it held lists the setting in `overrides`; the answer carries `runningWork` `run-to-end` where the agent carries a run: the run finishes as it was
+  rests for none, and false rests again; a person's change of their own agent, and their add of one, is refused 403
+  `declared-fixed`, `road-choice-withheld`, `own-roles-withheld` or `agent-extensions-withheld` as
+  `docs/role-agents.md`, 「A person's own agents」, says; `follow`, a list of setting names, hands those settings of a copy back to its source's value (422 for a name that is none of the fourteen a copy follows or for an agent that is no copy), `own`, a list of the same names, marks each as the copy's own at the value it has after the request's other fields are laid (422 as `follow` is, and for a name in both lists; `enabled` off is marked whatever the source's project use says or whether it is gone), and a change that makes a copy's setting differ from what it held lists the setting in `overrides`; the answer carries `runningWork` `run-to-end` where the agent carries a run: the run finishes as it was
   admitted and the change holds from the next admission (`docs/change-branches.md`). Both refuse 422 a role the store does not hold (`unknown-role`), a name out of the
   pattern, a provider without a model or a model without a provider, a provider that holds logins without an
   account, an account on the registry's provider, a key on Claude Code, a key of another road or none held, a credential the agent's owner may not use, a road judged as a supervisor's road is
@@ -781,7 +783,7 @@ performs.
 | GET | `/own-agents/{ownerAccount}` | The agents supplied to a person, their own changes over them, and what they may change. |
 | GET | `/own-agents/{ownerAccount}/models/{providerName}` | The models of a provider a person may stand an agent on, each with whether their supply carries it now. |
 | POST | `/own-agents/{ownerAccount}` | Add an agent of the person's own to a role their organisation leaves on. |
-| PATCH | `/own-agents/{ownerAccount}/{agentName}` | Lay a person's agent on another road, or switch it on or off. |
+| PATCH | `/own-agents/{ownerAccount}/{agentName}` | Lay a person's agent on another road, switch it on or off, or give it settings of its own. |
 | POST | `/own-agents/{ownerAccount}/{agentName}/back` | Stand a seat supplied to the person again as supplied, made where it no longer stands. |
 | DELETE | `/own-agents/{ownerAccount}/{agentName}` | Remove an agent of the person's own; a supplied one is switched off instead. |
 | GET | `/own-agents/{ownerAccount}/rest-hours` | A person's rest hours (`docs/peak-hours.md`, 「A person's own rest hours」). |
@@ -800,12 +802,18 @@ performs.
   section.
 - **`GET /own-agents/{ownerAccount}`** answers `account`; `add` and `road`, each `allowed` and `from`, the link that
   said it where one did; `roles`, every role the store holds, each with `role`, `label`, `description`, `line`,
-  `off` and `offFrom`, `most`, the most agents of one role a person holds, and `agents`, the agents the person holds
+  `off` and `offFrom`, `most`, the most agents of one role a person holds, `preset`, what an agent of the role follows
+  where it lays nothing of its own (`prompt`, `providerPrompts`, `bundles`, `skills` and `followsAsker`, the
+  person's own layer over the role in them), and `agents`, the agents the person holds
   — the seats supplied of them, of the locked declarations standing for the person and only where the person holds
   an agent of the seat, in their order, and then the person's own — each `name`, `agent` (the row as `GET /role-agents`
   answers it), `supplied` (`road`, its `provider`, `model` and `effort` or null to follow the
   asker, `from`, the link that declared it, `declaration`, its name, and `editable`, whether the person may change
-  it; null for an agent no locked declaration supplies) and `changed`; and `providers`, every provider the build carries with its `name`, `label`
+  it; null for an agent no locked declaration supplies), `fixed`, the groups held fixed on it, `origins`, where each
+  setting comes from (`prompt`, `bundles`, `skills`, `followsAsker`, `mcpOff`, `sessions`, `keepsCache` and
+  `foldRatio`, each `role`, `default`, `supplied` or `own`, and `providerPrompts`, the same by provider for those
+  the agent names) and `changed`, whether a supplied agent differs from its declaration in any group; `ownRoles` and
+  `extensions`, each `allowed` and `from`; `bundles` and `skills`, what an agent may be given; and `providers`, every provider the build carries with its `name`, `label`
   and `lines`, every line agency runs and the same on each, each with `off` — `owner` where the owner's switch stands it off, `chain` where the person's chain
   closes it, `from` naming the link that said so, and null where its sources stand open for the person
   (`docs/supply.md`, 「A closed provider is read as closed, not as absent」).
@@ -819,10 +827,14 @@ performs.
   first (`docs/role-agents.md`), for a label 422 `bad-label` and 409 `label-taken` where another of the person's
   agents is shown by it, and for a road named 403 `road-choice-withheld` and 409 `road-not-supplied`.
 - **`PATCH /own-agents/{ownerAccount}/{agentName}`** takes a road — `provider` with `model` and `effort`, or both
-  null to follow the asker —, `enabled`, `projectUse`, `peakRest`, and `peakWork` (409 `not-peak-resting` where the
-  agent rests for no peak); 404 `not-found` for no agent of the person's, 403
+  null to follow the asker —, `enabled`, `projectUse`, `peakRest`, `peakWork` (409 `not-peak-resting` where the
+  agent rests for no peak), and the settings `followsAsker`, `sessions`, `keepsCache`, `foldRatio`, `prompt`,
+  `providerPrompts`, `bundles`, `skills` and `mcpOff`, each judged as `PATCH /role-agents/{agentName}` judges it
+  (422) and null following the role or taking the default again; 403 `own-roles-withheld` and
+  `agent-extensions-withheld` for a setting the person's chain withholds (`docs/role-agents.md`, 「A person's own
+  agents」), 404 `not-found` for no agent of the person's, 403
   `road-choice-withheld` and 409 `road-not-supplied` for a road, 403 `own-agents-withheld` for a supplied agent
-  switched off, 403 `declared-fixed` for an agent given of a fixed declaration, and 409 `project-use-off` for a
+  switched off, 403 `declared-fixed` for a group held fixed on it, and 409 `project-use-off` for a
   copy switched on while its source's project use is off, and 409 `source-removed` for a copy whose source is gone (`docs/role-agents.md`, 「A seat copied into a place」).
 - **`POST /own-agents/{ownerAccount}/{agentName}/back`** answers the agent standing as supplied; 404 `not-supplied`
   for a name no seat supplied to the person holds. **`DELETE`** answers 204; 409 `supplied-agent` for a seat

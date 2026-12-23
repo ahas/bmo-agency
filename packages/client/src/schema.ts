@@ -2692,7 +2692,7 @@ export interface paths {
         delete: operations["removeOwnAgent"];
         options?: never;
         head?: never;
-        /** Lay a person's agent on another road, or switch it on or off. */
+        /** Lay a person's agent on another road, switch it on or off, or give it settings of its own. */
         patch: operations["changeOwnAgent"];
         trace?: never;
     };
@@ -9149,8 +9149,16 @@ export interface components {
             add: components["schemas"]["OwnPermission"];
             /** @description Whether they may choose their agents' roads. */
             road: components["schemas"]["OwnPermission"];
+            /** @description Whether they may write their agents' prompts, provider prompts and bundles. */
+            ownRoles: components["schemas"]["OwnPermission"];
+            /** @description Whether they may change their agents' skills and MCP tools. */
+            extensions: components["schemas"]["OwnPermission"];
             roles: components["schemas"]["OwnRole"][];
             providers: components["schemas"]["OwnProvider"][];
+            /** @description The bundles an agent may be given. */
+            bundles: components["schemas"]["RoleBundle"][];
+            /** @description The skills an agent may be given. */
+            skills: string[];
         };
         /** @description Whether a person may make one kind of change over the agents supplied to them, and the link that said so. */
         OwnPermission: {
@@ -9172,7 +9180,19 @@ export interface components {
              * @description The most agents of the role a person holds.
              */
             most: number;
+            preset: components["schemas"]["OwnPreset"];
             agents: components["schemas"]["OwnAgent"][];
+        };
+        /** @description What an agent of a role follows where it lays nothing of its own, as it holds for the person. */
+        OwnPreset: {
+            prompt: string | null;
+            providerPrompts: {
+                [key: string]: string;
+            };
+            /** @description The bundles' names. */
+            bundles: string[];
+            skills: string[];
+            followsAsker: boolean;
         };
         /**
          * @description One agent of a person's: the agent where it stands, the seat supplied where it is one, and whether the person's
@@ -9187,9 +9207,34 @@ export interface components {
              *     whose composition supplied it, null for the platform's own rule. None for an agent of the person's own.
              */
             supplied: unknown;
-            /** @description Whether the agent stands otherwise than supplied: on another road, or switched off. */
+            /** @description the groups a declaration holds fixed on it: `roads`, `switch`, `instructions`, `extensions`, `settings` */
+            fixed: string[];
+            /** @description where each of its settings comes from */
+            origins: components["schemas"]["OwnOrigins"];
+            /** @description Whether a supplied agent stands otherwise than supplied in any group. */
             changed: boolean;
         };
+        /** @description Where each setting of a person's agent comes from, by the setting's name. */
+        OwnOrigins: {
+            prompt: components["schemas"]["OwnOrigin"];
+            /** @description by provider, for the providers the agent names; one it does not name follows its role */
+            providerPrompts: {
+                [key: string]: components["schemas"]["OwnOrigin"];
+            };
+            bundles: components["schemas"]["OwnOrigin"];
+            skills: components["schemas"]["OwnOrigin"];
+            followsAsker: components["schemas"]["OwnOrigin"];
+            mcpOff: components["schemas"]["OwnOrigin"];
+            sessions: components["schemas"]["OwnOrigin"];
+            keepsCache: components["schemas"]["OwnOrigin"];
+            foldRatio: components["schemas"]["OwnOrigin"];
+        };
+        /**
+         * @description Where a setting of a person's agent comes from: `role`, it follows its role; `default`, it stands as an added
+         *     agent starts, its role holding no value for it; `supplied`, the organisation's value; `own`, set for this agent.
+         * @enum {string}
+         */
+        OwnOrigin: "role" | "default" | "supplied" | "own";
         /**
          * @description A provider a person's road may name: every provider the build carries, each standing off for the person
          *     where the owner's switch or their chain says so.
@@ -9241,22 +9286,35 @@ export interface components {
         };
         /**
          * @description A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch,
-         *     whether it is used in projects, or what it does at its provider's peak hours.
+         *     whether it is used in projects, what it does at its provider's peak hours, and the settings it lays over its
+         *     role's, a field given as null following the role or taking the default again. A field left out stands.
          */
         OwnAgentChange: {
-            /** @default null */
-            provider: string | null;
-            /** @default null */
-            model: string | null;
-            /** @default null */
-            effort: string | null;
-            /** @default null */
-            enabled: boolean | null;
-            /** @default null */
-            projectUse: boolean | null;
+            provider?: string | null;
+            model?: string | null;
+            effort?: string | null;
+            enabled?: boolean | null;
+            projectUse?: boolean | null;
             peakRest?: boolean | null;
             /** @description true works through the peak it rests for now, false rests again */
             peakWork?: boolean | null;
+            followsAsker?: boolean | null;
+            sessions?: components["schemas"]["RoleSessions"] | null;
+            keepsCache?: boolean | null;
+            /** Format: double */
+            foldRatio?: number | null;
+            prompt?: string | null;
+            /**
+             * @description by provider: a text in place of its role's provider prompt, an empty one for none, or null to give the
+             *     role's back; a provider not named stands as it is
+             */
+            providerPrompts?: {
+                [key: string]: string | null;
+            } | null;
+            bundles?: string[] | null;
+            skills?: string[] | null;
+            /** @description the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off */
+            mcpOff?: string[] | null;
         };
         /** @description A person's rest hours (docs/peak-hours.md, 「A person's own rest hours」). */
         OwnRestHours: {
@@ -18719,6 +18777,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["DeclaredFixed"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
         };
@@ -18889,7 +18948,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["RoadNotSupplied"];
-            422: components["responses"]["AccessUnchecked"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     ownAgentBack: {

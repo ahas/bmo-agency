@@ -9,19 +9,25 @@ use std::sync::Arc;
 
 use agency_server::control::{Front, router};
 use agency_server::places::Ground;
+use agency_server::role_agents;
+use agency_server::role_agents::RoleAgent;
 use agency_server::supply;
+use bmo_agency_client::OwnAgents;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
+use crate::support::agents::role_agent;
 use crate::support::grounds::ground_with;
+use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 
 const TOKEN: &str = "secret";
 
 // The account service standing in: `provider.deepseek.offered` closed for every person below unit 3, unit 4
-// on person 7's path alone, and unit 4 withholding person 7's change of their agents' skills and MCP servers.
-async fn chain_service() -> (String, tokio::task::JoinHandle<()>) {
-  let app = axum::Router::new().route(
+// on person 7's path alone, and unit 4 withholding person 7's change of their agents' skills and MCP servers, of
+// their roles and of their roads.
+fn chain_routes() -> axum::Router {
+  axum::Router::new().route(
     "/chain/kinds/{key}/resolve",
     axum::routing::get(
       |axum::extract::Path(key): axum::extract::Path<String>,
@@ -36,6 +42,11 @@ async fn chain_service() -> (String, tokio::task::JoinHandle<()>) {
             "from": "unit:4",
             "layers": [{ "link": "unit:4", "value": false }],
           }),
+          ("agency.own-roles" | "agency.road-choice", Some("7")) => json!({
+            "value": false,
+            "from": "unit:4",
+            "layers": [{ "link": "unit:4", "value": false }],
+          }),
           ("supply.organisation", Some("7")) => json!({
             "value": true,
             "layers": [],
@@ -45,7 +56,11 @@ async fn chain_service() -> (String, tokio::task::JoinHandle<()>) {
         })
       },
     ),
-  );
+  )
+}
+
+async fn chain_service() -> (String, tokio::task::JoinHandle<()>) {
+  let app = chain_routes();
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());
 
@@ -293,5 +308,139 @@ async fn a_chain_withholding_the_extensions_change_is_read_and_refuses_it() {
   let refused = answer.json::<Value>().await.unwrap();
 
   assert_eq!((status, refused["code"].as_str()), (403, Some("agent-extensions-withheld")));
+  serving.abort();
+}
+
+async fn send(
+  port: u16,
+  method: reqwest::Method,
+  path: &str,
+  person: Option<&str>,
+  body: Value,
+) -> (u16, Value) {
+  let mut request = reqwest::Client::new()
+    .request(method, format!("http://127.0.0.1:{port}{path}"))
+    .bearer_auth(TOKEN)
+    .json(&body);
+
+  if let Some(person) = person {
+    request = request.header("Owner-Key", person).header("Owner-Role", "member");
+  }
+
+  let answer = request.send().await.unwrap();
+
+  (answer.status().as_u16(), answer.json::<Value>().await.unwrap_or(Value::Null))
+}
+
+async fn making_role(scratch: &Scratch) {
+  scratch
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at", "updated_at",
+           "line", "provider_order", "fold_ratio", "prompt")
+         VALUES ('making', 'Making', '["web.read"]', 1, 0, 1, 1, 'worker', '[]', 0.5, 'Make.')"#,
+      vec![],
+    )
+    .await;
+}
+
+// Each setting a person changes of their own agent needs the chain's leave for it, the same on both routes; the
+// session settings need none, and the deployment's own change of the row needs none.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_withheld_right_refuses_its_settings_on_both_routes_of_a_person_s_agent() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  // The role agents' route judges the person's relation to the row first, which the stand-in answers.
+  let account = Stub::serving(scratch.db(), "chain", chain_routes()).await;
+  let port = front(ground_on_chain(scratch.db().clone(), home.path(), account.address.clone())).await;
+
+  making_role(&scratch).await;
+  role_agents::write(
+    scratch.db(),
+    &RoleAgent {
+      owner_account: Some(7),
+      ..role_agent("making-u7", "making")
+    },
+  )
+  .await
+  .unwrap();
+
+  for path in ["/own-agents/7/making-u7", "/role-agents/making-u7"] {
+    for (body, code) in [
+      (json!({ "prompt": "Mine." }), "own-roles-withheld"),
+      (json!({ "providerPrompts": { "codex": "Mine." } }), "own-roles-withheld"),
+      (json!({ "bundles": [] }), "own-roles-withheld"),
+      (json!({ "skills": [] }), "agent-extensions-withheld"),
+      (json!({ "mcpOff": [] }), "agent-extensions-withheld"),
+      (json!({ "followsAsker": true }), "road-choice-withheld"),
+    ] {
+      let (status, refused) = send(port, reqwest::Method::PATCH, path, Some("7"), body.clone()).await;
+
+      assert_eq!((status, refused["code"].as_str()), (403, Some(code)), "{path} {body}");
+    }
+
+    let (status, kept) =
+      send(port, reqwest::Method::PATCH, path, Some("7"), json!({ "sessions": "fresh" })).await;
+
+    assert_eq!(status, 200, "{path}: {kept}");
+  }
+
+  let (status, set) = send(
+    port,
+    reqwest::Method::PATCH,
+    "/role-agents/making-u7",
+    None,
+    json!({ "prompt": "Set." }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{set}");
+}
+
+// Each setting is told as following the role, at its default, as the organisation gave it or as the agent's own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_s_agent_reads_where_each_setting_comes_from() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = chain_service().await;
+  let port = front(ground_on_chain(scratch.db().clone(), home.path(), address)).await;
+
+  making_role(&scratch).await;
+  role_agents::write(
+    scratch.db(),
+    &RoleAgent {
+      declared: true,
+      prompt: Some("Declared.".to_owned()),
+      ..role_agent("making-01", "making")
+    },
+  )
+  .await
+  .unwrap();
+  role_agents::write(
+    scratch.db(),
+    &RoleAgent {
+      owner_account: Some(9),
+      prompt: Some("Declared.".to_owned()),
+      bundles: Some(Vec::new()),
+      ..role_agent("making-u9", "making")
+    },
+  )
+  .await
+  .unwrap();
+
+  let (status, view) = read(port, "9", "/own-agents/9").await;
+
+  assert_eq!(status, 200, "{view}");
+  serde_json::from_value::<OwnAgents>(view.clone()).expect("the reading holds the stated shape");
+
+  let role = view["roles"].as_array().unwrap().iter().find(|role| role["role"] == "making").unwrap();
+  let origins = &role["agents"][0]["origins"];
+
+  assert_eq!(
+    [&origins["prompt"], &origins["skills"], &origins["bundles"], &origins["sessions"]],
+    ["supplied", "role", "own", "default"],
+    "{origins}"
+  );
+  assert_eq!(role["preset"]["prompt"], json!("Make."));
+  assert_eq!(role["preset"]["bundles"], json!(["web.read"]));
   serving.abort();
 }

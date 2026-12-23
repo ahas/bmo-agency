@@ -13,14 +13,15 @@ use tokio::net::TcpListener;
 
 use super::own_agent_add::template;
 use crate::support::grounds::ground_with;
+use crate::support::relations::Stub;
 use crate::support::rows;
 use crate::support::scratch::Scratch;
 
 const TOKEN: &str = "secret";
 
 // The account service standing in: every person under unit 4; person 9 may change no role of their own.
-async fn chain_service() -> (String, tokio::task::JoinHandle<()>) {
-  let app = axum::Router::new().route(
+fn chain_routes() -> axum::Router {
+  axum::Router::new().route(
     "/chain/kinds/{key}/resolve",
     axum::routing::get(
       |axum::extract::Path(key): axum::extract::Path<String>,
@@ -34,33 +35,22 @@ async fn chain_service() -> (String, tokio::task::JoinHandle<()>) {
         })
       },
     ),
-  );
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
-
-  (address, tokio::spawn(async move { axum::serve(listener, app).await.unwrap() }))
+  )
 }
 
 struct Stood {
   scratch: Scratch,
   port: u16,
   _home: tempfile::TempDir,
-  chain: tokio::task::JoinHandle<()>,
-}
-
-impl Drop for Stood {
-  fn drop(&mut self) {
-    self.chain.abort();
-  }
 }
 
 impl Stood {
   async fn new() -> Self {
     let scratch = Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
-    let (address, chain) = chain_service().await;
-    let vars =
-      BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+    // The role agents' routes judge the person's relation to the row first, which the stand-in answers beside it.
+    let account = Stub::serving(scratch.db(), "chain", chain_routes()).await;
+    let vars = account.variables().into_iter().collect::<BTreeMap<_, _>>();
     let ground = ground_with(scratch.db().clone(), home.path(), &vars);
 
     for name in ["making", "worker"] {
@@ -84,7 +74,6 @@ impl Stood {
       scratch,
       port,
       _home: home,
-      chain,
     }
   }
 
@@ -311,6 +300,31 @@ async fn a_declaration_s_hold_keeps_a_person_from_changing_the_role() {
       .0,
     200
   );
+
+  // An agent the person added of the role is held as the role is, on both routes and as it is added.
+  let (status, added) =
+    stood.ask(Some(7), "POST", "/own-agents/7", Some(json!({ "role": "making" }))).await;
+
+  assert_eq!(status, 201, "{added}");
+  assert_eq!(added["fixed"], json!(["instructions"]), "{added}");
+
+  let name = added["name"].as_str().unwrap();
+
+  for (method, path, body) in [
+    ("PATCH", format!("/own-agents/7/{name}"), json!({ "prompt": "Mine." })),
+    (
+      "PATCH",
+      format!("/role-agents/{name}"),
+      json!({ "providerPrompts": { "codex": "Mine." } }),
+    ),
+    ("POST", "/role-agents".to_owned(), json!({ "role": "making", "prompt": "Mine." })),
+  ] {
+    assert_eq!(
+      stood.refused(7, method, &path, body).await,
+      (403, "declared-fixed".to_owned()),
+      "{method} {path}"
+    );
+  }
 
   declaration.locked = true;
   role_agents::write(stood.scratch.db(), &declaration).await.unwrap();

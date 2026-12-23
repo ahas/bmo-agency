@@ -275,3 +275,92 @@ async fn project_use_switches_copies_off_on_the_own_agent_route() {
   );
   serving.abort();
 }
+
+// A person's agent keeps the settings its own route lays, gives one back on null, and refuses a road its
+// declaration holds fixed.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_own_agent_route_lays_settings_and_keeps_a_fixed_road() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = chain_service().await;
+  let vars =
+    BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &vars);
+
+  scratch
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at", "updated_at",
+           "line", "provider_order", "fold_ratio")
+         VALUES ('making', 'Making', '[]', 1, 0, 1, 1, 'worker', '[]', 0.5)"#,
+      vec![],
+    )
+    .await;
+
+  let mut declaration = template();
+
+  declaration.set_fixed(&[role_agents::Group::Roads]);
+  role_agents::write(scratch.db(), &declaration).await.unwrap();
+  role_agents::write(
+    scratch.db(),
+    &RoleAgent {
+      name: "making-u7".to_owned(),
+      declared: false,
+      declared_from: Some("making-01".to_owned()),
+      owner_account: Some(7),
+      ..template()
+    },
+  )
+  .await
+  .unwrap();
+
+  let port = front(ground).await;
+  let patch = |body: Value| async move {
+    let answer = reqwest::Client::new()
+      .patch(format!("http://127.0.0.1:{port}/own-agents/7/making-u7"))
+      .bearer_auth(TOKEN)
+      .header("Owner-Key", "7")
+      .header("Owner-Role", "member")
+      .json(&body)
+      .send()
+      .await
+      .unwrap();
+    let status = answer.status().as_u16();
+
+    (status, answer.json::<Value>().await.unwrap_or(Value::Null))
+  };
+  let kept = || async { role_agents::named(scratch.db(), "making-u7").await.unwrap().unwrap() };
+
+  let (status, set) = patch(json!({
+    "prompt": "Mine.", "providerPrompts": { "codex": "My way." }, "bundles": [], "foldRatio": 0.4,
+    "keepsCache": true, "sessions": "fresh"
+  }))
+  .await;
+
+  assert_eq!(status, 200, "{set}");
+
+  let held = kept().await;
+
+  assert_eq!(
+    (held.prompt.as_deref(), held.fold_ratio, held.keeps_cache),
+    (Some("Mine."), Some(0.4), true)
+  );
+  assert_eq!(held.provider_prompts["codex"], "My way.");
+  assert_eq!(held.bundles, Some(Vec::new()));
+
+  let (status, back) = patch(
+    json!({ "prompt": null, "providerPrompts": { "codex": null }, "bundles": null, "foldRatio": null }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{back}");
+
+  let held = kept().await;
+
+  assert_eq!((held.prompt, held.bundles, held.fold_ratio), (None, None, None));
+  assert!(held.provider_prompts.is_empty());
+
+  let (status, refused) = patch(json!({ "provider": "claude-code", "model": "claude-opus-5" })).await;
+
+  assert_eq!((status, refused["code"].as_str()), (403, Some("declared-fixed")), "{refused}");
+  serving.abort();
+}

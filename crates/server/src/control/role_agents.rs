@@ -221,6 +221,109 @@ pub(crate) fn label_judged(value: &Value) -> Result<Option<String>, Refused> {
   Ok(label)
 }
 
+/// The body's settings of how an agent runs and what it lays over its role laid over it, each judged.
+pub(crate) fn settings_laid(ground: &Ground, agent: &mut RoleAgent, body: &Value) -> Result<(), Refused> {
+  if let Some(sessions) = body.get("sessions") {
+    agent.sessions = sessions
+      .as_str()
+      .and_then(policy::roles::Sessions::of)
+      .ok_or_else(|| unprocessable(CONTROL_WORDS.agent_roles.sessions.as_str()))?;
+  }
+
+  if let Some(keeps) = body.get("keepsCache") {
+    agent.keeps_cache = keeps.as_bool().ok_or_else(|| unprocessable("keepsCache: true or false."))?;
+  }
+  // Whether a run a supervisor asks of it goes out on that supervisor's road, its own road standing where none
+  // does; null gives its role's setting back (docs/role-agents.md, 「An agent that follows its asker」).
+  if let Some(follows) = body.get("followsAsker") {
+    agent.follows_asker = match follows {
+      Value::Null => None,
+      Value::Bool(on) => Some(*on),
+      _ => return Err(unprocessable("followsAsker: true or false, or null for its role's.")),
+    };
+  }
+
+  if let Some(ratio) = body.get("foldRatio") {
+    agent.fold_ratio = match ratio {
+      Value::Null => None,
+      ratio => Some(
+        ratio
+          .as_f64()
+          .filter(|ratio| *ratio > 0.0 && *ratio <= 1.0)
+          .ok_or_else(|| unprocessable("foldRatio: a share above 0 and at most 1, or null for none."))?,
+      ),
+    };
+  }
+
+  if let Some(prompt) = body.get("prompt") {
+    agent.prompt = text(prompt, "prompt")?;
+  }
+
+  // Each provider named is laid alone: a text is its own, an empty one gives its runs none, null gives the role's
+  // back, and a provider the body does not name stands as it was.
+  if let Some(named) = body.get("providerPrompts") {
+    let refused = || {
+      unprocessable(
+        "providerPrompts: an object naming providers, each with a text, an empty one for none, or null for its \
+         role's.",
+      )
+    };
+
+    for (provider, text) in named.as_object().ok_or_else(refused)? {
+      if super::harness::named(provider).is_err() {
+        return Err(unprocessable(format!("providerPrompts: {provider} is no provider of this build.")));
+      }
+
+      match text {
+        Value::Null => {
+          agent.provider_prompts.remove(provider);
+        }
+        Value::String(text) => {
+          let text = if text.trim().is_empty() { String::new() } else { text.clone() };
+
+          agent.provider_prompts.insert(provider.clone(), text);
+        }
+        _ => return Err(refused()),
+      }
+    }
+  }
+
+  if let Some(bundles) = body.get("bundles") {
+    agent.bundles = names(bundles, "bundles")?;
+
+    if let Some(unknown) = agent
+      .bundles
+      .iter()
+      .flatten()
+      .find(|named| !ROLES.bundles.iter().any(|bundle| &bundle.name == *named))
+    {
+      return Err(unprocessable(format!("bundles: {unknown} is no bundle the policy declares.")));
+    }
+  }
+
+  if let Some(skills) = body.get("skills") {
+    agent.skills = names(skills, "skills")?;
+
+    let carried = crate::lines::agent_plugin::carried(&crate::lines::Trees::of(ground));
+
+    if let Some(unknown) = agent.skills.iter().flatten().find(|named| !carried.contains(*named)) {
+      return Err(unprocessable(format!(
+        "skills: {unknown} is no skill a plugin of this release carries."
+      )));
+    }
+  }
+
+  if let Some(off) = body.get("mcpOff") {
+    let mut off = names(off, "mcpOff")?.unwrap_or_default();
+
+    off.sort();
+    off.dedup();
+    agent.mcp_off = off;
+  }
+
+  Ok(())
+}
+
 /// The body's fields laid over an agent, each judged.
 pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Result<RoleAgent, Refused> {
   let held_road = (held.provider.clone(), held.model.clone());
@@ -334,16 +437,6 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     agent.withdrawn = false;
   }
 
-  if let Some(sessions) = body.get("sessions") {
-    agent.sessions = sessions
-      .as_str()
-      .and_then(policy::roles::Sessions::of)
-      .ok_or_else(|| unprocessable(CONTROL_WORDS.agent_roles.sessions.as_str()))?;
-  }
-
-  if let Some(keeps) = body.get("keepsCache") {
-    agent.keeps_cache = keeps.as_bool().ok_or_else(|| unprocessable("keepsCache: true or false."))?;
-  }
   if let Some(declared) = body.get("declared") {
     agent.declared = declared.as_bool().ok_or_else(|| unprocessable("declared: true or false."))?;
   }
@@ -366,93 +459,7 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     agent.project_use = project_use.as_bool().ok_or_else(|| unprocessable("projectUse: true or false."))?;
   }
 
-  // Whether a run a supervisor asks of it goes out on that supervisor's road, its own road standing where none
-  // does; null gives its role's setting back (docs/role-agents.md, 「An agent that follows its asker」).
-  if let Some(follows) = body.get("followsAsker") {
-    agent.follows_asker = match follows {
-      Value::Null => None,
-      Value::Bool(on) => Some(*on),
-      _ => return Err(unprocessable("followsAsker: true or false, or null for its role's.")),
-    };
-  }
-
-  if let Some(ratio) = body.get("foldRatio") {
-    agent.fold_ratio = match ratio {
-      Value::Null => None,
-      ratio => Some(
-        ratio
-          .as_f64()
-          .filter(|ratio| *ratio > 0.0 && *ratio <= 1.0)
-          .ok_or_else(|| unprocessable("foldRatio: a share above 0 and at most 1, or null for none."))?,
-      ),
-    };
-  }
-
-  if let Some(prompt) = body.get("prompt") {
-    agent.prompt = text(prompt, "prompt")?;
-  }
-
-  // Each provider named is laid alone: a text is its own, an empty one gives its runs none, null gives the role's
-  // back, and a provider the body does not name stands as it was.
-  if let Some(named) = body.get("providerPrompts") {
-    let refused = || {
-      unprocessable(
-        "providerPrompts: an object naming providers, each with a text, an empty one for none, or null for its \
-         role's.",
-      )
-    };
-
-    for (provider, text) in named.as_object().ok_or_else(refused)? {
-      if super::harness::named(provider).is_err() {
-        return Err(unprocessable(format!("providerPrompts: {provider} is no provider of this build.")));
-      }
-
-      match text {
-        Value::Null => {
-          agent.provider_prompts.remove(provider);
-        }
-        Value::String(text) => {
-          let text = if text.trim().is_empty() { String::new() } else { text.clone() };
-
-          agent.provider_prompts.insert(provider.clone(), text);
-        }
-        _ => return Err(refused()),
-      }
-    }
-  }
-
-  if let Some(bundles) = body.get("bundles") {
-    agent.bundles = names(bundles, "bundles")?;
-
-    if let Some(unknown) = agent
-      .bundles
-      .iter()
-      .flatten()
-      .find(|named| !ROLES.bundles.iter().any(|bundle| &bundle.name == *named))
-    {
-      return Err(unprocessable(format!("bundles: {unknown} is no bundle the policy declares.")));
-    }
-  }
-
-  if let Some(skills) = body.get("skills") {
-    agent.skills = names(skills, "skills")?;
-
-    let carried = crate::lines::agent_plugin::carried(&crate::lines::Trees::of(ground));
-
-    if let Some(unknown) = agent.skills.iter().flatten().find(|named| !carried.contains(*named)) {
-      return Err(unprocessable(format!(
-        "skills: {unknown} is no skill a plugin of this release carries."
-      )));
-    }
-  }
-
-  if let Some(off) = body.get("mcpOff") {
-    let mut off = names(off, "mcpOff")?.unwrap_or_default();
-
-    off.sort();
-    off.dedup();
-    agent.mcp_off = off;
-  }
+  settings_laid(ground, &mut agent, body)?;
 
   // Its road is a provider and a model together, or neither; a road named is judged as an order's entry is.
   match (&agent.provider, &agent.model) {
@@ -856,6 +863,22 @@ impl Route for RoleAgentCreate {
 
     filed(call.ground(), acting, &mut agent).await?;
 
+    // A person adding an agent of their own lays no setting on it they could not change on it afterwards.
+    if let Acting::Person(person) = acting
+      && agent.owner_account == Some(person)
+    {
+      let mut named = body.clone();
+
+      if let Some(fields) = named.as_object_mut() {
+        fields.retain(|_, value| !value.is_null());
+      }
+
+      let touched = crate::organisation::declared::touched(&named);
+
+      crate::organisation::declared::fixed_guard(call.ground(), &agent, &touched).await?;
+      crate::organisation::own_agents::change_allowed(call.ground(), person, &named).await?;
+    }
+
     // A person's own role takes agents of its owner alone; to anyone else it is no role.
     if held.owner_account.is_some() && held.owner_account != agent.owner_account {
       return Err(unprocessable(agent_roles::unknown(&agent.role)).with_code("unknown-role"));
@@ -960,6 +983,12 @@ impl Route for RoleAgentChange {
       let touched = crate::organisation::declared::touched(&body);
 
       crate::organisation::declared::fixed_guard(call.ground(), &held, &touched).await?;
+    }
+
+    if let Acting::Person(person) = acting
+      && held.owner_account == Some(person)
+    {
+      crate::organisation::own_agents::change_allowed(call.ground(), person, &body).await?;
     }
 
     let follow = follow_asked(&held, &body)?;

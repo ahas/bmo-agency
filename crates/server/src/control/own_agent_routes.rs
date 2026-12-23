@@ -10,8 +10,10 @@ use axum::response::{IntoResponse, Response};
 use harness_providers::ARCHIVE_PROVIDERS;
 use policy::organisation::ORGANISATION;
 use policy::prompt_layers::PROMPT_LAYERS;
+use policy::roles::ROLES;
 use serde_json::{Value, json};
 
+use super::agent_roles::bundle_view;
 use super::claude_accounts::Judging;
 use super::custom_providers::{self, Custom};
 use super::role_agents::{queue_told, seats_changed, view};
@@ -19,10 +21,11 @@ use super::walk_reads::field_refused;
 use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::chain::{self, Subject};
+use crate::organisation::declared;
 use crate::organisation::own_agents::{self, RoleSupply, Supplied};
 use crate::peak_hours;
 use crate::places::Ground;
-use crate::role_agents::{self, RoleAgent};
+use crate::role_agents::{self, Group, RoleAgent};
 
 // The account the path names, refused where a caller naming a person names another.
 pub(super) fn account_of(
@@ -62,18 +65,20 @@ fn road_view(road: Option<&crate::organisation::composition::Road>) -> Value {
 }
 
 // One agent of the person's as the routes answer it: the agent where it stands, the seat supplied where it is one,
-// and whether the person's own changes stand over that seat.
-fn agent_view(
-  agent: Option<&RoleAgent>,
+// the groups held fixed on it, where each of its settings comes from, and whether it stands otherwise than supplied.
+async fn agent_view(
+  ground: &Ground,
+  agent: &RoleAgent,
   supplied: Option<&Supplied>,
-  follows: bool,
+  role: &RoleSupply,
   standing: &super::role_agents::Standing,
-) -> Value {
-  let name = agent.map(|agent| agent.name.clone()).or_else(|| supplied.map(|seat| seat.name.clone()));
+) -> Result<Value, Refused> {
+  let fixed = declared::held_fixed(ground, agent, &Group::ALL).await?;
+  let organisation = supplied.map(|seat| &seat.declaration).or(role.template.as_ref());
 
-  json!({
-    "name": name,
-    "agent": agent.map(|agent| view(agent, follows, standing)),
+  Ok(json!({
+    "name": agent.name,
+    "agent": view(agent, role.role.follows_asker, standing),
     "supplied": supplied.map(|seat| json!({
       "road": road_view(seat.road.as_ref()),
       "from": seat.from,
@@ -81,11 +86,23 @@ fn agent_view(
       "editable": seat.editable(),
       "fixed": seat.declaration.fixed_groups().iter().map(|group| group.word()).collect::<Vec<_>>(),
     })),
-    "changed": match (agent, supplied) {
-      (Some(agent), Some(seat)) => !own_agents::as_supplied(agent, seat),
-      _ => false,
-    },
-  })
+    "fixed": fixed.into_iter().map(Group::word).collect::<Vec<_>>(),
+    "origins": own_agents::origins(agent, organisation),
+    "changed": supplied.is_some_and(|seat| !own_agents::as_supplied(agent, seat)),
+  }))
+}
+
+// What an agent of the role follows where it lays nothing of its own, for this person.
+async fn preset_view(ground: &Ground, role: &RoleSupply, person: i64) -> Result<Value, Refused> {
+  let held = &role.role;
+
+  Ok(json!({
+    "prompt": held.prompt_for(Some(person)),
+    "providerPrompts": crate::agent_roles::provider_prompts(&ground.db, &held.name).await?,
+    "bundles": held.bundles_for(Some(person)),
+    "skills": crate::builtins::role_skills(ground, &held.name, Some(person)).await?,
+    "followsAsker": held.follows_asker,
+  }))
 }
 
 // Every role as it stands for the person, with the agents they hold: the seats supplied first, in their order, then
@@ -99,25 +116,20 @@ async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused>
 
   for role in &supply {
     let standing = super::role_agents::Standing::of_role(ground, &role.role.name).await?;
-    let mut agents: Vec<Value> = role
-      .supplied
+    let supplied = role.supplied.iter().filter_map(|seat| {
+      held.iter().find(|agent| agent.name == seat.name).map(|agent| (agent, Some(seat)))
+    });
+    let own = held
       .iter()
-      .filter(|seat| held.iter().any(|agent| agent.name == seat.name))
-      .map(|seat| {
-        let agent = held.iter().find(|agent| agent.name == seat.name);
-
-        agent_view(agent, Some(seat), role.role.follows_asker, &standing)
+      .filter(|agent| {
+        agent.role == role.role.name && !role.supplied.iter().any(|seat| seat.name == agent.name)
       })
-      .collect();
+      .map(|agent| (agent, None));
+    let mut agents = Vec::new();
 
-    agents.extend(
-      held
-        .iter()
-        .filter(|agent| {
-          agent.role == role.role.name && !role.supplied.iter().any(|seat| seat.name == agent.name)
-        })
-        .map(|agent| agent_view(Some(agent), None, role.role.follows_asker, &standing)),
-    );
+    for (agent, seat) in supplied.chain(own) {
+      agents.push(agent_view(ground, agent, seat, role, &standing).await?);
+    }
 
     out.push(json!({
       "role": role.role.name,
@@ -131,6 +143,7 @@ async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused>
       "off": role.is_off(),
       "offFrom": role.turned_off_by(person),
       "most": ORGANISATION.own_agents.most_agents,
+      "preset": preset_view(ground, role, person).await?,
       "agents": agents,
     }));
   }
@@ -162,17 +175,23 @@ async fn providers_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refu
 }
 
 async fn whole_view(ground: &Ground, person: i64) -> Result<Value, Refused> {
-  let (add, road) = futures_util::try_join!(
+  let (add, road, own_roles, extensions) = futures_util::try_join!(
     own_agents::may_add(ground, person),
-    own_agents::may_choose_road(ground, person)
+    own_agents::may_choose_road(ground, person),
+    crate::organisation::own_roles::may_change(ground, person),
+    own_agents::may_change_extensions(ground, person)
   )?;
 
   Ok(json!({
     "account": person,
     "add": add.view(),
     "road": road.view(),
+    "ownRoles": own_roles.view(),
+    "extensions": extensions.view(),
     "roles": roles_view(ground, person).await?,
     "providers": providers_view(ground, person).await?,
+    "bundles": ROLES.bundles.iter().map(|bundle| bundle_view(&bundle.name)).collect::<Vec<_>>(),
+    "skills": crate::lines::agent_plugin::carried(&crate::lines::Trees::of(ground)),
   }))
 }
 
@@ -362,10 +381,9 @@ impl Route for OwnAgentCreate {
     seats_changed(call.store(), call.events(), &agent.role).await?;
     queue_told(&call);
 
-    Ok(answer(
-      StatusCode::CREATED,
-      agent_view(Some(&agent), None, role.role.follows_asker, &super::role_agents::Standing::default()),
-    ))
+    let view = agent_view(ground, &agent, None, &role, &super::role_agents::Standing::default()).await?;
+
+    Ok(answer(StatusCode::CREATED, view))
   }
 }
 
@@ -391,7 +409,7 @@ async fn theirs(
 async fn seat_answered(
   call: Call,
   agent: &RoleAgent,
-  follows: bool,
+  role: &RoleSupply,
   seat: Option<&Supplied>,
 ) -> Result<Response, Refused> {
   role_agents::write(call.store(), agent).await?;
@@ -401,11 +419,11 @@ async fn seat_answered(
 
   let standing = super::role_agents::Standing::of_role(call.ground(), &agent.role).await?;
 
-  Ok(answer(StatusCode::OK, agent_view(Some(agent), seat, follows, &standing)))
+  Ok(answer(StatusCode::OK, agent_view(call.ground(), agent, seat, role, &standing).await?))
 }
 
-/// `PATCH /own-agents/{ownerAccount}/{agentName}`: an agent of the person's laid on another road, or switched on
-/// or off.
+/// `PATCH /own-agents/{ownerAccount}/{agentName}`: an agent of the person's laid on another road, switched on or
+/// off, or given settings of its own in place of its role's.
 pub struct OwnAgentChange;
 
 impl Route for OwnAgentChange {
@@ -420,25 +438,15 @@ impl Route for OwnAgentChange {
     let (mut agent, role, seat) = theirs(ground, &name, person).await?;
     let before = agent.clone();
 
-    let touched: Vec<crate::role_agents::Group> = [
-      ("road", crate::role_agents::Group::Roads),
-      ("enabled", crate::role_agents::Group::Switch),
-      ("projectUse", crate::role_agents::Group::Switch),
-    ]
-    .into_iter()
-    .filter(|(field, _)| body.get(field).is_some())
-    .map(|(_, group)| group)
-    .collect();
-
-    crate::organisation::declared::fixed_guard(ground, &agent, &touched).await?;
+    declared::fixed_guard(ground, &agent, &declared::touched(&body)).await?;
+    own_agents::change_allowed(ground, person, &body).await?;
 
     if let Some(road) = own_agents::road_asked(&body)? {
-      own_agents::may_choose_road(ground, person)
-        .await?
-        .required("road-choice-withheld", "choose a road")?;
       own_agents::carried(ground, person, road.as_ref()).await?;
       agent = own_agents::laid(ground, agent, road.as_ref()).await?;
     }
+
+    super::role_agents::settings_laid(ground, &mut agent, &body)?;
 
     if let Some(enabled) = body.get("enabled") {
       let enabled = enabled.as_bool().ok_or_else(|| {
@@ -477,14 +485,14 @@ impl Route for OwnAgentChange {
     super::role_agents::peak_work_judged(ground, &mut agent, &body).await?;
     agent.hold_changes(&before);
 
-    seat_answered(call, &agent, role.role.follows_asker, seat.as_ref()).await
+    seat_answered(call, &agent, &role, seat.as_ref()).await
   }
 }
 
 crate::moved!(OwnAgentChange);
 
-/// `POST /own-agents/{ownerAccount}/{agentName}/back`: a seat supplied to the person stands again as supplied — on,
-/// on the road supplied — made where it no longer stands. Open whatever the chain withholds, since it only takes the
+/// `POST /own-agents/{ownerAccount}/{agentName}/back`: a seat supplied to the person stands again as supplied —
+/// every group as its declaration's — made where it no longer stands. Open whatever the chain withholds, since it only takes the
 /// person's own change away.
 pub struct OwnAgentBack;
 
@@ -505,18 +513,16 @@ impl Route for OwnAgentBack {
           .with_code("not-supplied")
       })?;
     let agent = match role_agents::named(call.store(), &name).await? {
-      Some(agent) if agent.owner_account == Some(person) => {
-        let mut agent = own_agents::laid(ground, agent, seat.road.as_ref()).await?;
-
-        agent.enabled = true;
+      Some(mut agent) if agent.owner_account == Some(person) => {
+        super::declarations::lay(&mut agent, &seat.declaration, &Group::ALL);
         agent.declared_from = Some(seat.declaration.name.clone());
-        agent
+        super::role_agents::judged(ground, agent, &json!({})).await?
       }
       Some(_) => return Err(not_theirs(&name)),
-      None => own_agents::seat_of(ground, &seat, person, seat.road.as_ref()).await?,
+      None => own_agents::seat_of(ground, &seat, person).await?,
     };
 
-    seat_answered(call, &agent, role.role.follows_asker, Some(&seat)).await
+    seat_answered(call, &agent, role, Some(&seat)).await
   }
 }
 

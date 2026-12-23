@@ -7806,8 +7806,51 @@ pub struct OwnAgent {
   /// The seat supplied: its `road` (`provider`, `model`, `effort`, or null to follow the asker) and `from`, the link
   /// whose composition supplied it, null for the platform's own rule. None for an agent of the person's own.
   pub supplied: Option<Value>,
-  /// Whether the agent stands otherwise than supplied: on another road, or switched off.
+  /// the groups a declaration holds fixed on it: `roads`, `switch`, `instructions`, `extensions`, `settings`
+  pub fixed: Vec<String>,
+  /// where each of its settings comes from
+  pub origins: OwnOrigins,
+  /// Whether a supplied agent stands otherwise than supplied in any group.
   pub changed: bool,
+}
+
+/// Where a setting of a person's agent comes from: `role`, it follows its role; `default`, it stands as an added
+/// agent starts, its role holding no value for it; `supplied`, the organisation's value; `own`, set for this agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum OwnOrigin {
+  Role,
+  Default,
+  Supplied,
+  Own,
+}
+
+/// Where each setting of a person's agent comes from, by the setting's name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnOrigins {
+  pub prompt: OwnOrigin,
+  /// by provider, for the providers the agent names; one it does not name follows its role
+  pub provider_prompts: BTreeMap<String, OwnOrigin>,
+  pub bundles: OwnOrigin,
+  pub skills: OwnOrigin,
+  pub follows_asker: OwnOrigin,
+  pub mcp_off: OwnOrigin,
+  pub sessions: OwnOrigin,
+  pub keeps_cache: OwnOrigin,
+  pub fold_ratio: OwnOrigin,
+}
+
+/// What an agent of a role follows where it lays nothing of its own, as it holds for the person.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnPreset {
+  pub prompt: Option<String>,
+  pub provider_prompts: BTreeMap<String, String>,
+  /// The bundles' names.
+  pub bundles: Vec<String>,
+  pub skills: Vec<String>,
+  pub follows_asker: bool,
 }
 
 /// One role as it stands for a person, with their agents of it.
@@ -7823,6 +7866,7 @@ pub struct OwnRole {
   pub off_from: Option<String>,
   /// The most agents of the role a person holds.
   pub most: i64,
+  pub preset: OwnPreset,
   pub agents: Vec<OwnAgent>,
 }
 
@@ -7852,8 +7896,16 @@ pub struct OwnAgents {
   pub add: OwnPermission,
   /// Whether they may choose their agents' roads.
   pub road: OwnPermission,
+  /// Whether they may write their agents' prompts, provider prompts and bundles.
+  pub own_roles: OwnPermission,
+  /// Whether they may change their agents' skills and MCP tools.
+  pub extensions: OwnPermission,
   pub roles: Vec<OwnRole>,
   pub providers: Vec<OwnProvider>,
+  /// The bundles an agent may be given.
+  pub bundles: Vec<RoleBundle>,
+  /// The skills an agent may be given.
+  pub skills: Vec<String>,
 }
 
 /// An agent of a person's own asked for: its role, the name it is shown by and its road where they name them.
@@ -7873,25 +7925,47 @@ pub struct OwnAgentAsk {
 }
 
 /// A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch,
-/// whether it is used in projects, or what it does at its provider's peak hours.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+/// whether it is used in projects, what it does at its provider's peak hours, and the settings it lays over its
+/// role's, a field given as null following the role or taking the default again. A field left out stands.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnAgentChange {
-  #[serde(default)]
-  pub provider: Option<String>,
-  #[serde(default)]
-  pub model: Option<String>,
-  #[serde(default)]
-  pub effort: Option<String>,
-  #[serde(default)]
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub provider: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub model: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub effort: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
   pub enabled: Option<bool>,
-  #[serde(default)]
+  #[serde(default, skip_serializing_if = "Option::is_none")]
   pub project_use: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub peak_rest: Option<bool>,
   /// true works through the peak it rests for now, false rests again
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub peak_work: Option<bool>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub follows_asker: Option<Option<bool>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub sessions: Option<RoleSessions>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub keeps_cache: Option<bool>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub fold_ratio: Option<Option<f64>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub prompt: Option<Option<String>>,
+  /// by provider: a text in place of its role's provider prompt, an empty one for none, or null to give the
+  /// role's back; a provider not named stands as it is
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub provider_prompts: Option<BTreeMap<String, Option<String>>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub bundles: Option<Option<Vec<String>>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub skills: Option<Option<Vec<String>>>,
+  /// the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub mcp_off: Option<Option<Vec<String>>>,
 }
 
 /// A model a person may stand an agent on.

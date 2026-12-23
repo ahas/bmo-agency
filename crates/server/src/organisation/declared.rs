@@ -31,11 +31,23 @@ impl Declared {
     !self.declarations.iter().any(|declaration| declaration.enabled)
   }
 
+  /// The groups of the role itself these declarations hold fixed: the instructions and the extensions any of them
+  /// fixes, which hold what a person says of the role and of an agent of their own of it.
+  pub fn role_fixed(&self) -> Vec<Group> {
+    ROLE_GROUPS
+      .into_iter()
+      .filter(|group| self.declarations.iter().any(|row| row.fixed_groups().contains(group)))
+      .collect()
+  }
+
   /// The declarations that give an agent each, the switched-on ones in their order.
   pub fn giving(&self) -> impl Iterator<Item = &RoleAgent> {
     self.declarations.iter().filter(|declaration| declaration.enabled)
   }
 }
+
+// The groups a declaration holds fixed of its role, beyond the agents given of it.
+const ROLE_GROUPS: [Group; 2] = [Group::Instructions, Group::Extensions];
 
 /// Every role some link of `path` declares, with what stands of it: `path` the person's units, the nearest first.
 /// A link that locks a role stands for it over every link below it, the topmost lock first; else the nearest link
@@ -123,22 +135,53 @@ pub async fn role_off(ground: &Ground, person: i64, role: &str) -> Result<bool, 
   )
 }
 
-/// The refusal of a change to an agent given of a declaration that holds fixed a group the change touches, made by
-/// anyone but the platform's own: the declaration's link alone changes those (docs/role-agents.md, 「The agents an
-/// account is given」).
+/// Which of `asked` are held fixed on an agent: where it is given of a declaration, those that declaration fixes;
+/// else, for an agent of an account, the instructions and extensions the declarations standing for that account fix
+/// of its role (docs/role-agents.md, 「The agents an account is given」). The account's path is read only where some
+/// declaration could hold one of them.
+pub async fn held_fixed(
+  ground: &Ground,
+  agent: &RoleAgent,
+  asked: &[Group],
+) -> Result<Vec<Group>, Refused> {
+  if let Some(from) = agent.declared_from.as_deref()
+    && let Some(declaration) = role_agents::named(&ground.db, from).await?.filter(|row| row.declared)
+  {
+    let fixed = declaration.fixed_groups();
+
+    return Ok(asked.iter().copied().filter(|group| fixed.contains(group)).collect());
+  }
+
+  let Some(owner) = agent.owner_account else {
+    return Ok(Vec::new());
+  };
+  let asked: Vec<Group> = asked.iter().copied().filter(|group| ROLE_GROUPS.contains(group)).collect();
+
+  if asked.is_empty() {
+    return Ok(Vec::new());
+  }
+
+  let declarations = role_agents::declarations(&ground.db).await?;
+  let holding = |row: &RoleAgent| {
+    row.role == agent.role && row.fixed_groups().iter().any(|group| asked.contains(group))
+  };
+
+  if !declarations.iter().any(holding) {
+    return Ok(Vec::new());
+  }
+
+  let fixed = standing(&declarations, &path_of(ground, owner).await?)
+    .get(&agent.role)
+    .map(Declared::role_fixed)
+    .unwrap_or_default();
+
+  Ok(asked.into_iter().filter(|group| fixed.contains(group)).collect())
+}
+
+/// The refusal of a change to an agent that touches a group held fixed on it, made by anyone but the platform's
+/// own: the declaration's link alone changes those (docs/role-agents.md, 「The agents an account is given」).
 pub async fn fixed_guard(ground: &Ground, agent: &RoleAgent, touched: &[Group]) -> Result<(), Refused> {
-  let Some(from) = agent.declared_from.as_deref() else {
-    return Ok(());
-  };
-  let Some(declaration) = role_agents::named(&ground.db, from).await?.filter(|row| row.declared) else {
-    return Ok(());
-  };
-  let held: Vec<&str> = declaration
-    .fixed_groups()
-    .into_iter()
-    .filter(|group| touched.contains(group))
-    .map(Group::word)
-    .collect();
+  let held: Vec<&str> = held_fixed(ground, agent, touched).await?.into_iter().map(Group::word).collect();
 
   if held.is_empty() {
     return Ok(());
@@ -148,9 +191,9 @@ pub async fn fixed_guard(ground: &Ground, agent: &RoleAgent, touched: &[Group]) 
     Refused::new(
       axum::http::StatusCode::FORBIDDEN,
       format!(
-        "{} is given of the declaration {from}, which holds its {} fixed: its link alone changes them",
-        agent.name,
-        held.join(", ")
+        "A declaration holds the {} of {} fixed: its link alone changes them",
+        held.join(", "),
+        agent.name
       ),
     )
     .with_code("declared-fixed"),

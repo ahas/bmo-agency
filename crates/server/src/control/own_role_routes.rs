@@ -105,19 +105,12 @@ impl Above {
   }
 
   fn held(&self, role: &str) -> Held {
-    let standing = declared::standing(&self.declarations, &self.path);
-    let fixed_by: Vec<Group> = standing
-      .get(role)
-      .into_iter()
-      .flat_map(|said| said.declarations.iter().flat_map(RoleAgent::fixed_groups))
-      .collect();
-
     Held {
       locked: declared::locked_above(&self.declarations, role, &self.path),
-      fixed: [Group::Instructions, Group::Extensions]
-        .into_iter()
-        .filter(|group| fixed_by.contains(group))
-        .collect(),
+      fixed: declared::standing(&self.declarations, &self.path)
+        .get(role)
+        .map(declared::Declared::role_fixed)
+        .unwrap_or_default(),
     }
   }
 }

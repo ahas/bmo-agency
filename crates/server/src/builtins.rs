@@ -211,17 +211,12 @@ pub async fn supervisor_skills_off(ground: &Ground, supervisor: &str) -> Result<
   Ok(supervisor_off(ground, supervisor).await?.0)
 }
 
-/// Whether a role agent's built-ins are held by the declaration it is given of: its extensions group fixed.
+/// Whether a role agent's built-ins are held: its extensions group fixed on it.
 pub async fn fixed(ground: &Ground, agent: &RoleAgent) -> Result<bool, Refused> {
-  let Some(from) = agent.declared_from.as_deref() else {
-    return Ok(false);
-  };
-
   Ok(
-    role_agents::named(&ground.db, from)
+    !crate::organisation::declared::held_fixed(ground, agent, &[Group::Extensions])
       .await?
-      .filter(|row| row.declared)
-      .is_some_and(|declaration| declaration.fixed_groups().contains(&Group::Extensions)),
+      .is_empty(),
   )
 }
 

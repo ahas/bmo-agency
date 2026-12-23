@@ -108,7 +108,7 @@ pub async fn compose(ground: &Ground, user: i64) -> Result<Vec<RoleAgent>, Refus
         continue;
       }
 
-      match super::own_agents::seat_of(ground, supplied, user, supplied.road.as_ref()).await {
+      match super::own_agents::seat_of(ground, supplied, user).await {
         Ok(agent) => {
           role_agents::write(&ground.db, &agent).await?;
           made.push(agent);

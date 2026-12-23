@@ -584,6 +584,9 @@ rest, so an unnamed run of its role may be let in on it while it asks for no ite
   stops no composition). Removing the declaration removes its seats, refused 409 while one carries a run.
 - **A role off for a person takes no agent of theirs:** a member's `POST /role-agents` for it is refused 403
   `role-off`. Where the account service does not answer, the call is refused 503 `access-unchecked`.
+- **An agent a person added of a role follows the role's holds:** where a declaration standing for them holds the
+  role's `instructions` or `extensions` fixed, their change of that group on the agent is refused 403
+  `declared-fixed`, as their change of the role is.
 - **An agent given of a declaration follows it in the groups it holds fixed:** the person's change of a field of a
   fixed group, its roads among them, is refused 403 `declared-fixed`, and each change of the declaration is laid on
   every agent given of it in those groups. The groups left free take the person's changes as「A person's own agents」
@@ -600,7 +603,7 @@ rest, so an unnamed run of its role may be let in on it while it asks for no ite
   the declarations' order, on the declaration's road, or on none, which follows the asker. Each seat is supplied by
   the link that declared it, and is editable or fixed as its declaration is. An unlocked declaration supplies no
   seat. The person's own layer is everything else of their agents: an agent of their own added beside the
-  seats, a road chosen for an agent, a supplied agent switched off.
+  seats, a road chosen for an agent, a supplied agent switched off, and the settings an agent lays of its own.
 - **Each change a person may make is a setting of the delegation chain,** a flag, `nearest`, allowed by default, held
   at the platform's link, a unit's and the person's, with rules for a person, a group or a unit, a head writing a
   unit's and a person's; a unit that sets it and locks it decides it for everyone under it. Agency declares them with
@@ -612,14 +615,18 @@ rest, so an unnamed run of its role may be let in on it while it asks for no ite
     effort, or none to follow the asker.
   A person's own instructions are a third, `agency.personal-instructions` (`docs/prompt-layers.md`, 「The person's
   instructions」).
+- **A setting of their own agent needs the leave for what it is,** on `PATCH /own-agents` and `PATCH /role-agents`
+  alike and as they add one: `prompt`, `providerPrompts` and `bundles` need `agency.own-roles`; `skills` and
+  `mcpOff` need `agency.agent-extensions`; a road and `followsAsker` need `agency.road-choice`. `sessions`,
+  `keepsCache` and `foldRatio` are held by a declaration's fixed `settings` alone.
 - **A road a person chooses is one their supply carries now:** a source of the order their run would walk (the
   hook's order, `docs/supply.md`, 「Choosing a source as a run starts」) that
   holds a credential for the road, judged as a run's start judges it but reserving nothing. A model another person
   owns is offered to nobody else, a model the person's chain withholds is carried by no source (`docs/supply.md`,
   「The sources a run walks」), and a road is judged against its role's line as every agent's is. A road naming
   none is always open, since the agent's runs then go out on the road of the supervisor that asks them.
-- **Putting a seat back takes the person's own change away:** the seat stands on, on the road supplied now, made
-  again where it no longer stands. It is open whatever the chain withholds, since it only returns to the set the
+- **Putting a seat back takes the person's own change away:** the seat stands as its declaration stands now, in
+  every group, made again where it no longer stands. It is open whatever the chain withholds, since it only returns to the set the
   organisation supplies. A seat supplied is never removed, only switched off; an agent of the person's own is
   removed, and is refused while it carries a run.
 - **The settings are judged as a change is asked.** Withholding a change later keeps the person from making another;

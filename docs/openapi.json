@@ -11076,6 +11076,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "403": {
+            "$ref": "#/components/responses/DeclaredFixed"
           }
         },
         "x-codes": [
@@ -11084,7 +11087,12 @@
           "unknown-role",
           "conflict",
           "label-taken",
-          "unit-holds-no-seat"
+          "unit-holds-no-seat",
+          "declared-fixed",
+          "road-choice-withheld",
+          "own-roles-withheld",
+          "agent-extensions-withheld",
+          "access-unchecked"
         ],
         "requestBody": {
           "required": true,
@@ -11329,7 +11337,7 @@
         "tags": [
           "own-agents"
         ],
-        "summary": "Lay a person's agent on another road, or switch it on or off.",
+        "summary": "Lay a person's agent on another road, switch it on or off, or give it settings of its own.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -11353,11 +11361,11 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
           "409": {
             "$ref": "#/components/responses/RoadNotSupplied"
-          },
-          "422": {
-            "$ref": "#/components/responses/AccessUnchecked"
           }
         },
         "x-codes": [
@@ -11367,6 +11375,9 @@
           "not-found",
           "own-agents-withheld",
           "road-choice-withheld",
+          "own-roles-withheld",
+          "agent-extensions-withheld",
+          "unprocessable-entity",
           "road-not-supplied",
           "declared-fixed",
           "project-use-off",
@@ -12639,7 +12650,11 @@
           "unit-holds-no-seat",
           "declared-fixed",
           "project-use-off",
-          "not-peak-resting"
+          "not-peak-resting",
+          "road-choice-withheld",
+          "own-roles-withheld",
+          "agent-extensions-withheld",
+          "access-unchecked"
         ],
         "parameters": [
           {
@@ -30267,6 +30282,14 @@
             "$ref": "#/components/schemas/OwnPermission",
             "description": "Whether they may choose their agents' roads."
           },
+          "ownRoles": {
+            "$ref": "#/components/schemas/OwnPermission",
+            "description": "Whether they may write their agents' prompts, provider prompts and bundles."
+          },
+          "extensions": {
+            "$ref": "#/components/schemas/OwnPermission",
+            "description": "Whether they may change their agents' skills and MCP tools."
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -30278,14 +30301,32 @@
             "items": {
               "$ref": "#/components/schemas/OwnProvider"
             }
+          },
+          "bundles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleBundle"
+            },
+            "description": "The bundles an agent may be given."
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The skills an agent may be given."
           }
         },
         "required": [
           "account",
           "add",
           "road",
+          "ownRoles",
+          "extensions",
           "roles",
-          "providers"
+          "providers",
+          "bundles",
+          "skills"
         ],
         "description": "The agents supplied to a person and their own changes over them."
       },
@@ -30342,6 +30383,9 @@
             "format": "int64",
             "description": "The most agents of the role a person holds."
           },
+          "preset": {
+            "$ref": "#/components/schemas/OwnPreset"
+          },
           "agents": {
             "type": "array",
             "items": {
@@ -30357,9 +30401,51 @@
           "off",
           "offFrom",
           "most",
+          "preset",
           "agents"
         ],
         "description": "One role as it stands for a person, with their agents of it."
+      },
+      "OwnPreset": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerPrompts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "bundles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The bundles' names."
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "followsAsker": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "prompt",
+          "providerPrompts",
+          "bundles",
+          "skills",
+          "followsAsker"
+        ],
+        "description": "What an agent of a role follows where it lays nothing of its own, as it holds for the person."
       },
       "OwnAgent": {
         "type": "object",
@@ -30381,18 +30467,89 @@
           "supplied": {
             "description": "The seat supplied: its `road` (`provider`, `model`, `effort`, or null to follow the asker) and `from`, the link\nwhose composition supplied it, null for the platform's own rule. None for an agent of the person's own."
           },
+          "fixed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the groups a declaration holds fixed on it: `roads`, `switch`, `instructions`, `extensions`, `settings`"
+          },
+          "origins": {
+            "$ref": "#/components/schemas/OwnOrigins",
+            "description": "where each of its settings comes from"
+          },
           "changed": {
             "type": "boolean",
-            "description": "Whether the agent stands otherwise than supplied: on another road, or switched off."
+            "description": "Whether a supplied agent stands otherwise than supplied in any group."
           }
         },
         "required": [
           "name",
           "agent",
           "supplied",
+          "fixed",
+          "origins",
           "changed"
         ],
         "description": "One agent of a person's: the agent where it stands, the seat supplied where it is one, and whether the person's\nown changes stand over that seat."
+      },
+      "OwnOrigins": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "$ref": "#/components/schemas/OwnOrigin"
+          },
+          "providerPrompts": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OwnOrigin"
+            },
+            "description": "by provider, for the providers the agent names; one it does not name follows its role"
+          },
+          "bundles": {
+            "$ref": "#/components/schemas/OwnOrigin"
+          },
+          "skills": {
+            "$ref": "#/components/schemas/OwnOrigin"
+          },
+          "followsAsker": {
+            "$ref": "#/components/schemas/OwnOrigin"
+          },
+          "mcpOff": {
+            "$ref": "#/components/schemas/OwnOrigin"
+          },
+          "sessions": {
+            "$ref": "#/components/schemas/OwnOrigin"
+          },
+          "keepsCache": {
+            "$ref": "#/components/schemas/OwnOrigin"
+          },
+          "foldRatio": {
+            "$ref": "#/components/schemas/OwnOrigin"
+          }
+        },
+        "required": [
+          "prompt",
+          "providerPrompts",
+          "bundles",
+          "skills",
+          "followsAsker",
+          "mcpOff",
+          "sessions",
+          "keepsCache",
+          "foldRatio"
+        ],
+        "description": "Where each setting of a person's agent comes from, by the setting's name."
+      },
+      "OwnOrigin": {
+        "type": "string",
+        "enum": [
+          "role",
+          "default",
+          "supplied",
+          "own"
+        ],
+        "description": "Where a setting of a person's agent comes from: `role`, it follows its role; `default`, it stands as an added\nagent starts, its role holding no value for it; `supplied`, the organisation's value; `own`, set for this agent."
       },
       "OwnProvider": {
         "type": "object",
@@ -30541,36 +30698,31 @@
             "type": [
               "string",
               "null"
-            ],
-            "default": null
+            ]
           },
           "model": {
             "type": [
               "string",
               "null"
-            ],
-            "default": null
+            ]
           },
           "effort": {
             "type": [
               "string",
               "null"
-            ],
-            "default": null
+            ]
           },
           "enabled": {
             "type": [
               "boolean",
               "null"
-            ],
-            "default": null
+            ]
           },
           "projectUse": {
             "type": [
               "boolean",
               "null"
-            ],
-            "default": null
+            ]
           },
           "peakRest": {
             "type": [
@@ -30584,16 +30736,85 @@
               "null"
             ],
             "description": "true works through the peak it rests for now, false rests again"
+          },
+          "followsAsker": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoleSessions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keepsCache": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "foldRatio": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerPrompts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "by provider: a text in place of its role's provider prompt, an empty one for none, or null to give the\nrole's back; a provider not named stands as it is"
+          },
+          "bundles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "mcpOff": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off"
           }
         },
-        "required": [
-          "provider",
-          "model",
-          "effort",
-          "enabled",
-          "projectUse"
-        ],
-        "description": "A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch,\nwhether it is used in projects, or what it does at its provider's peak hours."
+        "description": "A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch,\nwhether it is used in projects, what it does at its provider's peak hours, and the settings it lays over its\nrole's, a field given as null following the role or taking the default again. A field left out stands."
       },
       "OwnRestHours": {
         "type": "object",
