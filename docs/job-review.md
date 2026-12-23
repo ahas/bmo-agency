@@ -263,6 +263,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the part again, and the number of the part it really carried out, said with `bmo job done --did-part <number>`.
   This covers the sends of a part in a stage that repeats whose checks have not sent it back; a send after a
   verification failed goes to the last part's stage but may mend any part, and names none.
+- **Nothing starts on a title alone.** `next_part` and `verifier_ask` have a send that holds no body of its steps
+  change nothing and tell the supervisor what is missing with `bmo job done --blocked`; `plan_missing` says the
+  same where the investigation's plan did not reach a send at all, and `run_on_no_plan` names an investigation
+  whose report holds no body of its steps.
 - **Screens are looked at in the last part alone.** `part_ask` has the investigation put the parts that change a
   screen last and write screen looks and browser tests into the last part, and `next_part` has a part that others
   follow end with its fast tests and one check that leaves the browser files out.

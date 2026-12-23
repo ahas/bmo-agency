@@ -2,7 +2,8 @@
 //! a resident send reads」). Claude Code runs it with what it has to say on standard input: the status
 //! line's running totals, or a hook's word that a prompt was submitted, a send ended or failed, or a
 //! session started. Each is written into the agent's place with the moment it came, and the status line is
-//! answered with the one line the program draws at the foot of its screen. Started with the hold flag, a
+//! answered with the one line the program draws at the foot of its screen. A compaction's start is answered with
+//! the words to read again what was cited. Started with the hold flag, a
 //! send's end is answered with a block while the send's background work runs; started with the text-call
 //! flag, while the send's final answer is a tool call written as text; started with the wording flag,
 //! while the send's final answer uses a word `WORDING.md` bans. Started with the typed flag, a
@@ -53,6 +54,8 @@ pub struct Asked {
   pub hold_text_tool_call: bool,
   pub hold_wording: bool,
   pub compose_typed: bool,
+  /// Whether the line's words are lines of the chat page's own.
+  pub chat_line: bool,
   /// Whether the program's background work is carried apart: a stop writes the tasks it names running into
   /// the place's background record, a notice's submit is kept as the program's own send, and a round reads
   /// its notices apart.
@@ -275,6 +278,21 @@ pub async fn typed_hook_output(
   submit_output(&context)
 }
 
+// The start hook's answer to a compaction of the main conversation: the words to read again what it cites, put
+// into the context the program goes on with, so no send is opened for them (docs/agent-control.md, 「Words put
+// into a working send are kept in the record」).
+fn compacted_output(chat: bool, now_ms: i64) -> String {
+  let words = &policy::door_words::DOOR_WORDS;
+  let context = if chat {
+    crate::door::resident::chat_line(&words.chat.compacted, now_ms)
+  } else {
+    words.notes.compacted.clone()
+  };
+
+  json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": context } })
+    .to_string()
+}
+
 // The submit hook's answer adding `context` to the send.
 fn submit_output(context: &str) -> String {
   json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": context } })
@@ -452,11 +470,12 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   // What was handed over is kept as it came where it is not the JSON the program promises.
   let payload = serde_json::from_str::<Value>(input).unwrap_or_else(|_| Value::String(input.to_owned()));
   // A compaction takes what the session was handed out of its context, so it opens a new key.
-  if kind == "start" {
-    match payload.get("source").and_then(Value::as_str) {
-      Some("compact") => super::session_key::renew(place, &payload, ground.now_ms),
-      _ => super::session_key::stand(place, &payload),
-    }
+  let compacted = kind == "start" && payload.get("source").and_then(Value::as_str) == Some("compact");
+
+  if compacted {
+    super::session_key::renew(place, &payload, ground.now_ms);
+  } else if kind == "start" {
+    super::session_key::stand(place, &payload);
   }
 
   // A person's line, on a line that composes typed lines: asked before the submit is recorded, since
@@ -531,6 +550,11 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
   if kind == "status" {
     printed.push(status_line(read_run(place).as_ref()));
+  }
+
+  // A subagent's compaction is its own conversation's.
+  if compacted && payload.get("agent_id").is_none() {
+    printed.push(compacted_output(asked.chat_line, ground.now_ms));
   }
 
   if notice {

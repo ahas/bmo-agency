@@ -15,7 +15,6 @@ use agent_host::identity::ProcessIdentity;
 use agent_host::place::{Place, ResidentCommand};
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
-use policy::door_words::DOOR_WORDS;
 use policy::resident_run::RESIDENT_RUN;
 use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
@@ -116,8 +115,8 @@ impl Stage {
     self.playing(answer, false)
   }
 
-  // The same, where `compacts` has the program compact its session on the first words instead of answering them,
-  // and answer on the next.
+  // The same, where `compacts` has the program answer the first words with a compaction of its session and one
+  // call made again and again, and write its answer on the next words put in.
   fn playing(&self, answer: Value, compacts: bool) -> tokio::task::JoinHandle<()> {
     let (herdr, config, cwd) = (self.herdr.clone(), self.config(), self.home.path().join("work"));
     let place = Place::named(&self.ground.roots.data, AGENT);
@@ -165,6 +164,9 @@ impl Stage {
 
           if compacts && taken == 0 {
             append(&record, &[said, json!({ "type": "system", "subtype": "compact_boundary" })]);
+            // The door's first read only learns the calls it finds, so these come after it.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            append(&record, &alike_calls(TOOL_CLOCK.stall.repeat_say));
           } else {
             append(
               &record,
@@ -227,6 +229,22 @@ impl Stage {
   }
 }
 
+// The lines of one call made `times` over, each answered the same.
+fn alike_calls(times: usize) -> Vec<Value> {
+  (0..times)
+    .flat_map(|at| {
+      let id = format!("call-{at}");
+
+      [
+        json!({ "type": "assistant", "message": { "id": id, "model": "qwen-test", "role": "assistant",
+          "content": [{ "type": "tool_use", "id": id, "name": "Read", "input": { "file_path": "/nowhere" } }] } }),
+        json!({ "type": "user", "message": { "role": "user",
+          "content": [{ "type": "tool_result", "tool_use_id": id, "content": "nothing" }] } }),
+      ]
+    })
+    .collect()
+}
+
 fn answered(words: &str) -> Value {
   json!({ "type": "assistant", "message": {
     "id": "m-1", "model": "qwen-test", "role": "assistant",
@@ -257,9 +275,10 @@ async fn a_send_on_the_gateway_opens_a_session_of_its_own_and_a_later_one_goes_o
   let _ = playing.await;
 }
 
-// A send that runs the call clock, as a job's does: the one a compaction puts its words into.
+// A send that runs the call clock, as a job's does, on a place whose start hook hands a compaction's words to
+// the program: the door types none, and what it does type, the alike-call telling, goes in as a notice.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_words_put_in_beside_a_compaction_go_in_as_a_notice_and_not_as_the_task() {
+async fn a_compaction_types_nothing_where_a_hook_hands_its_words_and_a_notice_goes_in_as_one() {
   let stage = stage().await;
   let playing = stage.playing(answered("done"), true);
   let session = format!("road-compacted-{}", std::process::id());
@@ -305,7 +324,13 @@ async fn the_words_put_in_beside_a_compaction_go_in_as_a_notice_and_not_as_the_t
   let Ending::Answered { reply, .. } = ending else { panic!("the send is answered") };
 
   assert_eq!(reply.text, "done");
-  assert_eq!(stage.herdr.prompts()[1].1, DOOR_WORDS.notes.compacted);
+  let told = TOOL_CLOCK
+    .stall
+    .repeat_words
+    .replace("{count}", &TOOL_CLOCK.stall.repeat_say.to_string());
+  let put: Vec<String> = stage.herdr.prompts().into_iter().skip(1).map(|(_, words)| words).collect();
+
+  assert_eq!(put, [told], "no words go in beside the boundary");
   assert_eq!(stage.herdr.typed()[1].1, format!("{} ", RESIDENT_RUN.notice_lead));
   playing.abort();
   let _ = playing.await;

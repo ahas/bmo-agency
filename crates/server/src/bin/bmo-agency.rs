@@ -132,6 +132,9 @@ enum Verb {
     hold_wording: bool,
     #[arg(long)]
     compose_typed: bool,
+    /// The start hook words a compaction as the chat page's line.
+    #[arg(long)]
+    chat_line: bool,
     /// The stop and submit hooks write the program's background work into the place's background record.
     #[arg(long)]
     carry_background: bool,
@@ -710,6 +713,7 @@ async fn run(verb: Verb) -> ExitCode {
       hold_text_tool_call,
       hold_wording,
       compose_typed,
+      chat_line,
       carry_background,
       refuse_claude,
       guard_job,
@@ -721,6 +725,7 @@ async fn run(verb: Verb) -> ExitCode {
         hold_text_tool_call,
         hold_wording,
         compose_typed,
+        chat_line,
         carry_background,
         refuses: agent_status::Refuses {
           claude: refuse_claude,

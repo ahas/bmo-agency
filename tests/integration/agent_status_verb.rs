@@ -23,6 +23,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use http_body_util::BodyExt;
+use policy::door_words::DOOR_WORDS;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -78,6 +79,7 @@ impl Hook {
       hold_text_tool_call: flags.contains(&"--hold-text-tool-call"),
       hold_wording: flags.contains(&"--hold-wording"),
       compose_typed: flags.contains(&"--compose-typed"),
+      chat_line: flags.contains(&"--chat-line"),
       carry_background: flags.contains(&"--carry-background"),
       refuses: Refuses {
         claude: flags.contains(&"--refuse-claude"),
@@ -128,6 +130,38 @@ async fn the_hook_records_what_it_is_handed_and_answers_the_status_line() {
 
   assert!(hook.call("stop", &[], &json!({})).await.is_empty());
   assert!(read_run(hook.path()).unwrap().ended_at.is_some());
+}
+
+/// a compaction of the main conversation is answered with the words to read again, a chat's as the chat's line
+#[tokio::test]
+async fn a_compaction_s_start_hands_the_program_the_words_to_read_again() {
+  let hook = Hook::new();
+  let compacted = json!({ "source": "compact", "session_id": SESSION });
+  let context = |said: &[String]| {
+    assert_eq!(said.len(), 1, "{said:?}");
+
+    let said: Value = serde_json::from_str(&said[0]).unwrap();
+
+    assert_eq!(said["hookSpecificOutput"]["hookEventName"], "SessionStart");
+    said["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_owned()
+  };
+
+  assert_eq!(context(&hook.call("start", &[], &compacted).await), DOOR_WORDS.notes.compacted);
+
+  let chat = context(&hook.call("start", &["--chat-line"], &compacted).await);
+
+  assert!(chat.starts_with("[session][time:"), "{chat}");
+  assert!(chat.ends_with(&format!("]: {}", DOOR_WORDS.chat.compacted)), "{chat}");
+
+  let subagent = json!({ "source": "compact", "session_id": SESSION, "agent_id": "a-1" });
+
+  assert!(hook.call("start", &[], &subagent).await.is_empty());
+  assert!(
+    hook
+      .call("start", &[], &json!({ "source": "resume", "session_id": SESSION }))
+      .await
+      .is_empty()
+  );
 }
 
 /// a line that asks for the hold has a stop with its background work running answered with a block

@@ -184,6 +184,7 @@ fn a_places_settings_keep_the_lines_own_hooks_and_add_the_status_line_and_the_fo
       text_tool_call: true,
       wording: false,
       compose_typed: false,
+      chat_line: false,
       shell_guard: false,
       job_guard: false,
       carry_background: false,
@@ -351,6 +352,10 @@ fn a_supervisor_s_place_guards_its_shell_and_carries_its_background_on_its_stop_
   assert_eq!(
     settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"],
     hook("submit", " '--carry-background' '--compose-typed'")
+  );
+  assert_eq!(
+    settings["hooks"]["SessionStart"][0]["hooks"][0]["command"],
+    hook("start", " '--chat-line'")
   );
   assert!(carries_background(&place));
   assert!(!carries_background(dir.path()), "a place with no settings carries nothing");

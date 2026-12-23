@@ -54,6 +54,8 @@ const HOLD_TASKS: &str = "--hold-tasks";
 const HOLD_TEXT_TOOL_CALL: &str = "--hold-text-tool-call";
 const HOLD_WORDING: &str = "--hold-wording";
 const COMPOSE_TYPED: &str = "--compose-typed";
+// The word the start hook is started with where its line's words are lines of the chat page's own.
+const CHAT_LINE: &str = "--chat-line";
 /// The word the stop and submit hooks are started with where the line carries its program's background work
 /// apart (docs/agent-control.md, 「Background work on a line that carries it apart」).
 pub const CARRY_BACKGROUND: &str = "--carry-background";
@@ -187,6 +189,8 @@ pub struct Holds {
   pub text_tool_call: bool,
   pub wording: bool,
   pub compose_typed: bool,
+  /// Whether the start hook words a compaction as the chat page's line.
+  pub chat_line: bool,
   /// Whether a shell command that starts Claude Code is refused before it runs (docs/agents.md, 「No print
   /// mode」). Every shell command is read before it runs either way, to close its standard input.
   pub shell_guard: bool,
@@ -212,6 +216,7 @@ impl Holds {
       text_tool_call: stops,
       wording: stops,
       compose_typed: RUN_LINES.composes_typed_lines(line),
+      chat_line: line == crate::lines::chat::LINE,
       shell_guard: false,
       job_guard: RUN_LINES.guards_job_shell(line),
       carry_background: RUN_LINES.background_apart(line),
@@ -285,6 +290,7 @@ pub fn write_place_settings(
     submit_flags.push(CARRY_BACKGROUND);
   }
 
+  let start_flags: &[&str] = if holds.chat_line { &[CHAT_LINE] } else { &[] };
   let submit = if holds.compose_typed {
     submit_flags.push(COMPOSE_TYPED);
     json!({ "type": "command", "command": call("submit", &submit_flags), "timeout": TYPED_HOOK_SECONDS })
@@ -305,7 +311,7 @@ pub fn write_place_settings(
     ("UserPromptSubmit", json!({ "hooks": [submit] })),
     (
       "SessionStart",
-      json!({ "hooks": [{ "type": "command", "command": call("start", &[]) }] }),
+      json!({ "hooks": [{ "type": "command", "command": call("start", start_flags) }] }),
     ),
   ];
 

@@ -372,7 +372,8 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 - **How the resident program is started:** the line's command with the print-mode flags taken out, on the
   session the supervisor or the run resumes, with what lets agency read the program while it stays up — for
   Claude Code, a settings file naming agency's status-line command and its `Stop`, `StopFailure`,
-  `UserPromptSubmit` and `SessionStart` hooks, and a `PreToolUse` hook on the shell that closes every
+  `UserPromptSubmit` and `SessionStart` hooks (a compaction's start is answered with the words to read again
+  what was cited), and a `PreToolUse` hook on the shell that closes every
   command's standard input (`docs/live-claude-guard.md`, 「Agency's shell hook closes every command's
   standard input」) and, on a supervisor's program, refuses a command starting Claude Code
   (`docs/agents.md`, 「No print mode」) and, with the file tools' writes given to it too, a write into a deploy tree
@@ -1782,14 +1783,16 @@ it names a job.
     of alike calls is kept between the job's sends and taken up again across a restart, so work spread over
     sends reaches the counts the same way one long send does, and it is let go when the job ends. The live send and a send picked up across a restart are held to this alike.
   - **Words put into a working send are kept in the record.** Every word the platform puts into a send from
-    outside it — the alike-call telling, a cut call's words, the reading-again words put in when the program
-    compacted its session — is written to the run's record beside the fact that it went in, or beside the
+    outside it — the alike-call telling, a cut call's words, and, on a send with no hook place, the
+    reading-again words put in when the program compacted its session — is written to the run's record beside the fact that it went in, or beside the
     refusal that kept it out, so what a job was told stands in its record beside what it did. A word goes in
     behind a typed lead that says what it is (`policy/resident-run.toml`): `notice_lead` for a notice of agency's
     own, which asks for no work of its own (the reading-again words, a cut call's, the alike-call telling, a
     failing or looping background run), and `joined_lead` for words that add to the work under way. A chat's word
     takes no lead. The record tells a notice by that text alone: the lead, or a chat's line standing on a
-    notice's words.
+    notice's words. The reading-again words are the `SessionStart` hook's to give: the hook of a compaction of
+    the main conversation answers with them as added context, a chat line's as its one tagged line
+    (`--chat-line`), so they stand ahead of the program's next request and open no send.
   - **When nothing is told.** While a call of the send stands under an overtime ask, a keep, or a wait on the
     job's own question, the supervisor already holds that wait, so no stall is told; one that outlasts them is
     told at the next read. A send picked up across a restart counts its last progress from the time of the
@@ -1803,9 +1806,9 @@ it names a job.
     stall begins, as after a restart in the middle of one, is not told twice.
   - **Where it holds.** The sends the call clock reads, a live one and one picked up across a restart. A job
     whose send goes out on another provider's road is not watched for it. Where a program compacts its own
-    session mid-send, the record's compact boundary is the mark the send reads the same way: the words to
-    read cited results again go in once a boundary, and a line of the record says so wherever the send takes
-    no words mid-send.
+    session mid-send, its start hook hands it the words to read cited results again, and the send's record
+    notes each compact boundary; only a send with no hook place has the words typed into it, once a boundary,
+    and a line of the record says so where such a send takes no words mid-send.
 - **A new job of an item ends the item's earlier live jobs.** A launch of an item stops every job of it
   still `starting`, `running` or `reviewing` (docs/api.md, 「assignments and jobs」): one job of an item
   works at a time, so a loop or a stalled job is never left running beside the job launched over it, and
@@ -3126,7 +3129,7 @@ The measured, fixed order.
    - Every word the bot puts into a Claude Code program goes in this way — a job's stop request and
      the words handed in mid-send included — except a command of the program's own, such as the fold
      word, which is read as a command only when it stands alone.
-   - **A chat's words are lines.** What the door puts into a chat's working send — the compaction, a stop, a refusal
+   - **A chat's words are lines.** What the door puts into a chat's working send, and the compaction line its start hook adds — a stop, a refusal
      of a command, a call the clock cut, an alike call repeated, background work unread or failing — goes in as one
      line `[session][time:MM-DD HH:MM]: <words>` from the chat keys of `policy/door-words.toml` and
      `policy/tool-clock.toml`, a person's typed line the hook cannot compose as `[typed][time:…]: <line>`, and

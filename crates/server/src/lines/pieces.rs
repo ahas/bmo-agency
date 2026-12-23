@@ -121,6 +121,7 @@ pub struct Window {
 /// and a person's typed line put in as typed, since only the supervisor's typed lines are composed.
 pub fn holds() -> Holds {
   Holds {
+    chat_line: true,
     shell_guard: true,
     carry_background: RUN_LINES.background_apart(LINE),
     ..Holds::default()

@@ -2837,6 +2837,8 @@ async fn watch_run<W: Watch>(
     // that has stopped burning processor time cut so it cannot hold the send for ever.
     let program = door.program.as_ref().map(|program| program.pid);
 
+    let hooked = door.hook_place().is_some();
+
     if let (Some(watching), Some(program)) = (tools.as_mut(), program) {
       watching.subagent_records(door.tail.path(), now_ms());
 
@@ -2856,14 +2858,21 @@ async fn watch_run<W: Watch>(
       }
 
       // A compaction mid-send leaves what the send may cite next outside the context it kept: the words
-      // to read such results again rather than remember them go in beside the boundary, once a boundary
+      // to read such results again rather than remember them are the start hook's to hand the program, and
+      // go in beside the boundary, once a boundary, only where the send has no hook place
       // (docs/agent-control.md, 「Words put into a working send are kept in the record」).
       let boundaries = compact_boundaries(records);
 
       if boundaries > compact_said {
         compact_said = boundaries;
 
-        if takes_words_mid_send(&send.provider) {
+        if hooked {
+          let said =
+            format!("{}: its session was compacted, its start hook hands the program the words", send.name);
+
+          println!("{said}");
+          door.watch.note(&said).await;
+        } else if takes_words_mid_send(&send.provider) {
           let words = send.spoken(&DOOR_WORDS.notes.compacted, &DOOR_WORDS.chat.compacted);
           let said =
             match prompt_with_lead(door.herdr, pane, Put::Notice.lead(send.on_chat()), &words).await {

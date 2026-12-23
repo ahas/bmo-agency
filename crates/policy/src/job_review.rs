@@ -291,9 +291,13 @@ pub struct JobReview {
   pub run_on_live: String,
   /// No places stood to carry the next stage's send on.
   pub run_on_unplaced: String,
+  /// The investigation's report holds no body of its steps to hand on.
+  pub run_on_no_plan: String,
   /// What the send of a stage the verifier rules on is told: how it says the result passes, and what it does
   /// where it fails (docs/job-review.md, 「Stages」).
   pub verifier_ask: String,
+  /// What stands where the plan goes when the investigation's report did not reach the send.
+  pub plan_missing: String,
   /// The work sent back to the implementation on the verifier's failed verdict: `{words}`.
   pub verifier_rejection: String,
   /// The question put to the supervisor where a send said its work is blocked on what only the supervisor can
