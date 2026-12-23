@@ -337,8 +337,10 @@ seeds. The other crates and the server reach the store only through it.
   - a job's road and its stop: `job_route_block:*`, `job_stop:*`;
   - the queue's notices (`docs/agent-control.md`, 「A free seat asks for the top item of its place」,
     「An idle agent with nothing to take is told to the owner」 and 「An item's change is told to its
-    orderer」): the moment a free agent was first seen with nothing it could take,
-    `queue_agent_unused:*` by the agent; the label values last published to the job service, `label_values:*`
+    orderer」): the moment an item was first seen keeping a free agent of a role and
+    model from work, `queue_agent_unused:*`, and the mark that the owner was told of it,
+    `queue_agent_unused_told:*`, both by the item, role and model (`<item>:<role>:<model>`); the label
+    values last published to the job service, `label_values:*`
     by the label (「A label agency does not hold is refused as it is set」); the marks of a notice owed once, by
     the item or the job it tells of, `queue_paused_told:*`, `queue_unlaunchable_told:*`, `queue_agent_told:*`
     (the item's refused `agent` label), `queue_role_told:*` (the item's unknown `role` label),
@@ -348,8 +350,7 @@ seeds. The other crates and the server reach the store only through it.
     sentence said of it and the moment it was kept, as one JSON record; let go when that road is worked for the
     item, or the item leaves the queue — never by a look that did not reach it: 「A take that cannot work an item
     says so」 in `docs/agent-control.md`),
-    `job_moved_told:*` and `job_close_mark:*` (the moment the item was found left leased, renewed while its commit waits for a deployment); the moment an agent was first seen idle with nothing to take,
-    `queue_agent_unused:*` by the agent; the last state told of each registration and each node,
+    `job_moved_told:*` and `job_close_mark:*` (the moment the item was found left leased, renewed while its commit waits for a deployment); the last state told of each registration and each node,
     `model_state:*` and `node_link:*`; the job service's event cursor,
     `job_events_after`, past which no event's notice is left unwritten; and the deployment watch's
     `deploy_watch`, as JSON, the unit last judged for each deploy root under `judged` and the units seen

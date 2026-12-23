@@ -10,15 +10,15 @@ pub struct QueueIdle {
   pub check_seconds: u64,
   /// What the supervisor is told of a draft awaiting approval: `{item}`, `{raised_by}` and `{repository}`.
   pub draft_order: String,
-  /// How long a free agent that can be used stays with nothing to take before the owner is told, in seconds.
+  /// How long an item keeps the free agents of a role and model from work before the owner is told, in seconds.
   pub unused_seconds: i64,
-  /// What the owner is told of the agents with nothing to take: `{agents}`, each as `agents_unused_agent` gives it,
-  /// and `{shared}`, `agents_unused_shared` or nothing.
+  /// What the owner is told of the agents kept from work: `{agents}`, each as `agents_unused_agent` gives it, and
+  /// `{items}`, each as `agents_unused_item` gives it.
   pub agents_unused_order: String,
-  /// One agent with nothing to take: `{agent}` and `{minutes}`.
+  /// The agents of one role and model: `{count}`, `{role}` and `{model}`.
   pub agents_unused_agent: String,
-  /// The reason every waiting item an orderer could move shares: `{why}`.
-  pub agents_unused_shared: String,
+  /// One item they cannot take: `{item}` and `{minutes}`.
+  pub agents_unused_item: String,
   /// What the owner is told of a take that cannot work its items, or of a look that has stood stopped: `{items}`,
   /// each as `take_failed_item` or `take_failed_look` gives it.
   pub take_failed_order: String,

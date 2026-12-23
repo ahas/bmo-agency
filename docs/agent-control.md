@@ -4245,22 +4245,27 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
 - **A seat's ask says it too.** The ask a free seat files names the jobs of the same repository already running;
   one of them that stands resting is named with what it waits on, so the supervisor answers the ask
   knowing the seat holds a job resting on a run of its own rather than a seat with nothing going on.
-- **What it does not change.** An idle agent with nothing to take is still told to the owner (below): a seat
-  holding a resting job can take an item, so it is never among those. The console's face of the same fact, a job
-  shown as at work when it waits on its own test, is the item that carries the job's waiting state into its answer
-  and the screens.
+- **What it does not change.** A seat holding a resting job is read as any other free seat by what the owner is told
+  of idle agents (below). The console's face of the same fact, a job shown as at work when it waits on its own test,
+  is the item that carries the job's waiting state into its answer and the screens.
 
 ### An idle agent with nothing to take is told to the owner
 
-- **A free agent that can be used and could take no open item is idle with nothing to take.** Once it has stayed
-  so for `unused_seconds` (`policy/queue-idle.toml`, fifteen minutes), the owner's private room is told one
-  instruction, `agents-unused`, naming every agent standing so that long, each with its role, provider and model,
-  with the queue's standing under it, which says of each item the orderer could move why it does not go to them.
-  The notice is kept,
-  owed again where the set of agents changes, and withdrawn once none stands so; an agent that is given work, or
-  can no longer be used, leaves it, and begins a new stretch when it comes back. A seat at rest is never in this
-  notice: it has nothing to take because the owner chose so, and telling it would name as idle the very seats the
-  switch holds.
+- **A seat is kept from work** where its agent is free and can be used, could take no open item, and at least one
+  item keeps it: an open or paused item of its place and its role that its orderer has not made wait and that either
+  is for no account or has a launch that may take the seat. A free seat with no such item, one copied to a project
+  with nothing to do among them, has nothing anyone must decide and is told to nobody. A seat at rest is not free
+  here.
+- **The time and the telling are kept by pair,** an item with the role and model of a seat it keeps. Once a pair has
+  stood for `unused_seconds` (`policy/queue-idle.toml`, fifteen minutes) the owner's private room is told one
+  instruction, `agents-unused`, and each pair is what makes it told once: a seat taking or ending a job tells
+  nothing again, while an item newly keeping seats is told after its own `unused_seconds`.
+- **The line counts seats and names items.** It carries every pair past its span at that moment: the number of
+  distinct seats of each role and model, and each item once with the longest time it has kept one. No seat is named;
+  why an item does not start is read by its number from `GET /queue/standing`.
+- **A told pair is let go only once its item no longer waits** (it starts, leaves the queue or its orderer makes it
+  wait), and the notice is withdrawn once no told pair is left. That no seat is kept from work for a while, its one
+  seat being at work, lets go of neither.
 
 ### A waiting item whose reason someone must mend is told to its orderer
 
@@ -4339,8 +4344,6 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
 - **A wait is told as its reason, as short as it can be.** A job waiting for a road says each closed provider and its
   reason, a seat's slot says `<role> slot`, a checkout `<repository> checkout`; what reopens a road and what a
   person does about it are read from the road's own view and are none of the line.
-- **Where every waiting item shares one reason, the idle agents' line ends on it** (`agents-unused`), so what keeps
-  the agents from the queue is said once.
 - **A notice about work going in the background says to check that work, not to note that it lives.** The kinds
   told while a job waits on a run of its own, `job-stalled`, `job-woken` and `job-run-failing`, and the overtime
   ask on a command its round rests on, carry the run's figures; the rule for reading its log, whether results still
@@ -4364,12 +4367,6 @@ No notice carries it as text: it is read from the store and `GET /queue/standing
   `GET /queue/standing` (`docs/api.md`, 「queue」) answers those rows as the last pass wrote them, each with its
   reason, its source and its since. A hold a person or a supervisor puts on an item takes its reason as it is set:
   the job service refuses a move to `held` without one.
-- **An item its own orderer let wait is none the idle agents' line shares a reason with.** Where the reason is the
-  orderer's own word — the item's `waiting-why` label, said with the job service's `todo_wait`, by answering a
-  seat's ask `wait`, or by a kept wait of their own — reading it back to the one who wrote it tells them nothing.
-- **The idle agents' line ends on one reason where the waiting items share it.** The waiting items an orderer could
-  move are read in the queue's order with each reason; where they all stand under one, the line of `agents-unused`
-  ends on it (`; <reason>`), and where they differ it says none.
 
 ### An item's change is told to its orderer
 
@@ -4515,7 +4512,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | An item's lease run out, the job service's sweep giving the item back to `open` | the orderer | instruction, from the events | `item-lease-expired:<item>`, `item-lease-expired:#<item>` |
 | An open item told as waiting on its paused queue whose queue gives leases again | the orderer | instruction that rides with the next round, from the minute pass | `item-queue-resumed:<item>`, `item-queue-resumed:#<item>` |
 | An open item standing `room_wait_seconds` under a reason someone outside the queue must mend (「A waiting item whose reason someone must mend is told to its orderer」) | the orderer | instruction, from the minute pass, once for each reason | `item-waits-for-room:<item>`, `item-waits-for-room:#<item>` |
-| Free agents that can be used and could take no open item for `unused_seconds` (「An idle agent with nothing to take is told to the owner」) | the owner's private room | instruction, kept while any stands so, owed again where the set changes | `agents-unused` |
+| Free agents kept from work by a waiting item for `unused_seconds` (「An idle agent with nothing to take is told to the owner」) | the owner's private room | instruction, owed again where an item newly keeps a role and model for `unused_seconds`, withdrawn once no item told of waits | `agents-unused` |
 | Items the ordered take could not work, and beside them a look that has stood stopped for `take_stall_seconds` (「A take that cannot work an item says so」) | the owner's private room | instruction, kept while any stands so, owed again where what it tells changes, withdrawn once none does | `queue-take-failed` |
 | An item held, dropped or merged, or its lease taken by another holder, while a job of agency's runs on it | the orderer; for a merge, the carrying item's orderer too where that is another room | instruction, from the lease pass | `item-moved-under-job:<item>`, `item-moved-under-job:#<item>` |
 | An item moved to `done` by a caller other than its orderer, or by its orderer where it keeps something to do after it | the orderer | instruction, from the events; it rides with the next round where nothing is kept to do after it, or where a job of agency's worked the item | `item-closed:<item>`, `item-closed:#<item>` |
