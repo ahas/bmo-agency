@@ -9,8 +9,7 @@ fn every_route_is_answered_once() {
 
 #[test]
 fn every_route_of_the_service_is_one_the_document_states() {
-  let stated: Vec<String> = agency_server::openapi::OPERATIONS
-    .iter()
+  let stated: Vec<String> = agency_server::openapi::operations()
     .map(|operation| format!("{} {}", operation.method, operation.path))
     .collect();
   let unstated: Vec<String> = moved_routes()
