@@ -88,6 +88,7 @@ mod control {
   mod kept_runs;
   mod mcp;
   mod models;
+  mod organisation_supply;
   mod own_agent_add;
   mod own_agents_view;
   mod own_llm;

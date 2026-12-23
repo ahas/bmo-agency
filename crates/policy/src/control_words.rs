@@ -87,6 +87,9 @@ pub struct OrganisationSupplyWords {
   pub closed: String,
   pub unknown: String,
   pub enabled: String,
+  pub name: String,
+  pub key_name: String,
+  pub nothing: String,
   pub taken: String,
   pub no_person: String,
 }

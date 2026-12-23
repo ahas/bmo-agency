@@ -286,6 +286,89 @@ async fn a_member_changes_their_own_accounts_alone_and_no_account_is_lent() {
   assert_eq!(carried, ["eight"]);
 }
 
+// An API key a person adds by its secret alone is named after the secret and given a home of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_adds_an_api_key_by_its_secret_alone() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  accounts_of_four(&scratch, home.path()).await;
+
+  let key = home.path().join("data/env/users/7/anthropic");
+
+  std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+  std::fs::write(&key, "sk-ant-api-test\n").unwrap();
+
+  let port = front(ground_on(scratch.db().clone(), home.path())).await;
+  let member = client(port, Some(("7", "member")));
+  let asked = json!({ "action": "add-account", "kind": "api-key", "keyFile": "anthropic" });
+
+  member.change_fallback(&change(asked.clone())).await.unwrap();
+
+  // The name taken, the next one is numbered, in a home apart.
+  let added = member.change_fallback(&change(asked)).await.unwrap();
+  let keyed: Vec<_> = added
+    .accounts
+    .iter()
+    .filter(|account| account.credential_kind == "api-key")
+    .map(|account| (account.name.as_str(), account.user_id, account.credential_path.as_str()))
+    .collect();
+  let homed = |name: &str| home.path().join("data/personal-homes").join(name).display().to_string();
+
+  let (first, second) = (homed("u7-anthropic"), homed("u7-anthropic-2"));
+
+  assert_eq!(
+    keyed,
+    [("anthropic", Some(7), first.as_str()), ("anthropic-2", Some(7), second.as_str())]
+  );
+}
+
+// An account filed under a unit is changed by a platform administrator and stands nowhere for the unit's members.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_administrator_changes_a_unit_s_account_and_its_member_does_not() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let stub = accounts_of_four(&scratch, home.path()).await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_unit")
+         VALUES ('team', 'team', 5, 1, 'directory', $1, 0, 40)"#,
+      vec![home.path().join("login").to_string_lossy().into_owned().into()],
+    )
+    .await;
+  stub.grant(Tuple::new(Subject::User(8), Relation::Member, "unit:40"));
+
+  let port = front(ground_on(scratch.db().clone(), home.path())).await;
+  let rename = json!({ "action": "update-account", "account": "team", "name": "shared" });
+
+  assert_eq!(
+    refused(client(port, Some(("8", "member"))).change_fallback(&change(rename.clone())).await),
+    (404, "unknown-account".to_owned())
+  );
+
+  let administrator = client(port, Some(("1", "member")));
+  let team = |view: bmo_agency_client::Fallback| {
+    let team = view.accounts.into_iter().find(|account| account.id == "team").unwrap();
+
+    (team.name, team.unit_id)
+  };
+
+  let renamed = administrator.change_fallback(&change(rename)).await.unwrap();
+
+  assert_eq!(team(renamed), ("shared".to_owned(), Some(40)));
+
+  // A null is set on the body itself: read from JSON, the client drops it.
+  let mut back = change(json!({ "action": "update-account", "account": "team" }));
+
+  back.unit_id = Some(None);
+
+  let given_back = administrator.change_fallback(&back).await.unwrap();
+
+  assert_eq!(team(given_back), ("shared".to_owned(), None));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_person_s_sign_in_says_each_refusal_and_signs_their_own_login_in_again_on_their_node() {
   let scratch = Scratch::new().await;

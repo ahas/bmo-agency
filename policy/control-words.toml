@@ -89,7 +89,7 @@ road_needed = "Name the road the key serves."
 unknown = "There is no key {id} of yours."
 place = "A key's place is a whole number from 1."
 enabled = "A key's switch is true or false."
-nothing = "Give the key's place or its switch."
+nothing = "Give the key's place, its secret or its switch."
 off_boarding = "Off-boarding is the deployment's own call."
 taken = "That secret already stands as your key for {road}."
 
@@ -109,13 +109,17 @@ too_many = "A person keeps at most {most} usage sources."
 
 # An organisation's own supply (docs/supply.md, 「Organisation supply」): a caller who heads no such unit, the
 # account service out of reach, a unit whose chain leaves organisation supply closed, a key {id} of no such unit's,
-# a switch that is not true or false, and a secret the unit already holds as its key for {road}.
+# a switch that is not true or false, a name that is not text or given to a key, a change naming nothing, and a
+# secret the unit already holds as its key for {road}.
 [organisation_supply]
 not_head = "Only a head of the unit, or the owner, manages its own supply."
 unchecked = "Whether you head the unit could not be checked: the account service did not answer."
 closed = "The unit's supply is closed: the platform has not opened organisation supply to its company, or a unit above closed it."
 unknown = "There is no supply {id} of the unit's."
 enabled = "A switch is true or false."
+name = "An account's name is text."
+key_name = "A key takes no name of its own: its secret's name stands for it."
+nothing = "Give the account's name or the switch."
 taken = "That secret already stands as the unit's key for {road}."
 no_person = "Only a signed-in person reads the sources their organisations leave open."
 

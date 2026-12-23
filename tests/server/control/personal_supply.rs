@@ -53,7 +53,7 @@ async fn a_person_keeps_their_own_keys_of_a_served_road_and_another_finds_none_o
       second.id,
       &PersonalSupplyChange {
         place: Some(1),
-        enabled: None,
+        ..PersonalSupplyChange::default()
       },
     )
     .await
@@ -80,8 +80,8 @@ async fn a_person_keeps_their_own_keys_of_a_served_road_and_another_finds_none_o
     .change_personal_supply(
       first.id,
       &PersonalSupplyChange {
-        place: None,
         enabled: Some(true),
+        ..PersonalSupplyChange::default()
       },
     )
     .await
@@ -97,8 +97,8 @@ async fn a_person_keeps_their_own_keys_of_a_served_road_and_another_finds_none_o
         .change_personal_supply(
           first.id,
           &PersonalSupplyChange {
-            place: None,
             enabled: Some(false),
+            ..PersonalSupplyChange::default()
           }
         )
         .await
@@ -127,6 +127,52 @@ async fn a_person_keeps_their_own_keys_of_a_served_road_and_another_finds_none_o
   seven.delete_personal_supply(first.id).await.unwrap();
 
   assert_eq!(places(seven.list_personal_supply().await.unwrap()), [("ds-spare".to_owned(), 1)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_given_another_secret_is_refused_no_longer_and_never_takes_another_key_s() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  deepseek_road(home.path());
+
+  let port = front(ground_on(scratch.db().clone(), home.path())).await;
+  let seven = client(port, Some(("7", "member")));
+  let first = seven.create_personal_supply(&ask("deepseek", "ds")).await.unwrap();
+
+  seven.create_personal_supply(&ask("deepseek", "ds-spare")).await.unwrap();
+  scratch
+    .run(
+      r#"UPDATE "personal_supply" SET "refused_at" = 5 WHERE "id" = $1"#,
+      vec![first.id.into()],
+    )
+    .await;
+
+  let named = |secret: &str| PersonalSupplyChange {
+    secret: Some(secret.to_owned()),
+    ..PersonalSupplyChange::default()
+  };
+
+  assert_eq!(
+    refused(seven.change_personal_supply(first.id, &named("ds-spare")).await),
+    (409, "conflict".to_owned())
+  );
+  assert_eq!(
+    refused(seven.change_personal_supply(first.id, &named("../ds")).await),
+    (400, "bad-request".to_owned())
+  );
+  assert_eq!(
+    refused(
+      client(port, Some(("8", "member")))
+        .change_personal_supply(first.id, &named("mine"))
+        .await
+    ),
+    (404, "unknown-supply".to_owned())
+  );
+
+  let replaced = seven.change_personal_supply(first.id, &named("ds-new")).await.unwrap();
+
+  assert_eq!((replaced.secret.as_str(), replaced.refused_at), ("ds-new", None));
 }
 
 #[tokio::test(flavor = "multi_thread")]

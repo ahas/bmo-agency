@@ -1919,8 +1919,11 @@ the command that makes that token, null for an account that has none, `nodeToken
 for the work nodes ends in epoch seconds, null where none is held, its rest and its own `session`,
 `week` and `balance`, the same the accounts list answers (「accounts, rest and usage」), and `roads`, how many roads
 of supervisors and agents name it. Its change takes the account actions `add-account`, `update-account`,
-`remove-account` and `set-account-enabled` (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」), an
+`remove-account` and `set-account-enabled` (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」), a
+unit's account among them for the administrator and the deployment's own call alone, an
 `api-key` account's `workspace` among the fields the first two take; `add-account` adds a person's account to them,
+a person's `api-key` account naming neither `name` nor `path` taking its secret's name, from `-2` on where one of
+theirs holds it, and a configuration home of its own under the data root,
 the deployment's own hand naming its owner with `owner`, a person's id, or `unit`, and is refused 422 `owner-needed`
 where it names neither (`docs/supply.md`, 「Who owns a login」); `remove-account` is refused 409 `account-in-use`
 while a road names the account, naming the rows. No order of accounts and no choice of one is any part of it.
@@ -2036,7 +2039,7 @@ notice that holds nothing is withdrawn.
 | GET | `/usage` | Usage by model, checkout, repository, holder, room, round, account or supply source over a span, with session contexts. |
 | GET | `/personal-supply` | A person's own gateway keys, or each person's roads for the administrator. |
 | POST | `/personal-supply` | Add a key of the signed-in person's for a gateway road. |
-| PATCH | `/personal-supply/{supplyId}` | Change one of the person's keys: its place or its switch. |
+| PATCH | `/personal-supply/{supplyId}` | Change one of the person's keys: its place, its secret or its switch. |
 | DELETE | `/personal-supply/{supplyId}` | Remove one of the person's keys. |
 | GET | `/usage-sources` | The signed-in person's own usage sources with their last readings. |
 | POST | `/usage-sources` | Add a usage source of the signed-in person's. |
@@ -2048,7 +2051,7 @@ notice that holds nothing is withdrawn.
 | DELETE | `/personal-models/{name}` | Remove one of the person's local AIs. |
 | GET | `/organisation-supply/{unit}` | An organisation unit's own keys and Claude accounts, and whether its supply stands open. |
 | POST | `/organisation-supply/{unit}` | Add a key of the unit's for a gateway road, or an Anthropic API key. |
-| PATCH | `/organisation-supply/{unit}/{supplyId}` | Turn one of the unit's keys or accounts on or off. |
+| PATCH | `/organisation-supply/{unit}/{supplyId}` | Turn one of the unit's keys or accounts on or off, or rename an account. |
 | DELETE | `/organisation-supply/{unit}/{supplyId}` | Remove one of the unit's keys or accounts. |
 | GET | `/credentials` | Every Claude account and gateway key the caller's rows, or a unit's declarations, may name on a road. |
 | GET | `/supply-sources` | The supply sources the order the signed-in person's runs walk holds. |
@@ -2160,7 +2163,8 @@ takes `road` and `secret`, one plain file name in the person's secret space (`do
 the key, last of that person's keys of the road; a key the person already holds for the road is refused 409
 `conflict`, a road no gateway member serves 422 `unknown-road`,
 a secret that is not one plain name 400 with `field`, and a call naming no person 403 `forbidden`. `PATCH`
-takes `place` or `enabled`; turning a refused key on clears `refusedAt`. `DELETE` answers 204. A key of another
+takes any of `place`, `secret` and `enabled`; a `secret` is held to `POST`'s name rule and duplicate refusal, and
+turning a refused key on or giving it another secret clears `refusedAt`. `DELETE` answers 204. A key of another
 person is 404 `unknown-supply`.
 
 **Usage sources** (`docs/usage-sources.md`) are a person's own addresses answering usage figures, the
@@ -2183,8 +2187,8 @@ takes `road` and `secret`, one plain file name in the unit's `units/<unit>/` spa
 last of the unit's keys of that road, `claude-code` an `api-key` Claude account of the unit's with a
 configuration home of its own under the data root; it answers 201 with the item, and is refused 409
 `organisation-supply-closed` while the unit's supply stands closed, 409 `conflict` for a secret the unit holds
-already as a key of the road, and 422 `unknown-road` as a person's is. `PATCH` takes `enabled` and answers the
-page; turning a refused key on clears `refusedAt`. `DELETE` answers 204. An item of no such unit's is 404
+already as a key of the road, and 422 `unknown-road` as a person's is. `PATCH` takes `enabled`, an account's
+`name`, or both, and answers the page, refused 400 with `field` `name` for a name given to a gateway key; turning a refused key on clears `refusedAt`. `DELETE` answers 204. An item of no such unit's is 404
 `unknown-supply`. `GET /supply-sources` answers a person's call `personal`, `organisation`,
 `organisationSupply`, `personalOnly`, `ownSupply`, `localAi` (`docs/supply.md`, 「The sources a run walks」) and
 `providers`, every provider the build carries as the person's chain and the owner's switch leave it — each

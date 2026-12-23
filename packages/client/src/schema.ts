@@ -1552,7 +1552,7 @@ export interface paths {
         delete: operations["deletePersonalSupply"];
         options?: never;
         head?: never;
-        /** Change one of the person's keys: its place or its switch. */
+        /** Change one of the person's keys: its place, its secret or its switch. */
         patch: operations["changePersonalSupply"];
         trace?: never;
     };
@@ -1660,7 +1660,7 @@ export interface paths {
         delete: operations["deleteOrganisationSupply"];
         options?: never;
         head?: never;
-        /** Turn one of an organisation unit's keys or accounts on or off. */
+        /** Turn one of an organisation unit's keys or accounts on or off, or rename an account. */
         patch: operations["changeOrganisationSupply"];
         trace?: never;
     };
@@ -7194,10 +7194,12 @@ export interface components {
             /** @description One plain file name in the person's space of the secret store. */
             secret: string;
         };
-        /** @description A change of one of the person's keys: its place, its switch, or both. */
+        /** @description A change of one of the person's keys: any of its place, its secret and its switch. */
         PersonalSupplyChange: {
             /** Format: int64 */
             place?: number | null;
+            /** @description One plain file name in the person's space of the secret store. */
+            secret?: string | null;
             enabled?: boolean | null;
         };
         /** @description The signed-in person's own usage sources. */
@@ -7354,9 +7356,11 @@ export interface components {
             /** @description One plain file name in the unit's space of the secret store. */
             secret: string;
         };
-        /** @description One of an organisation unit's keys or accounts turned on or off. */
+        /** @description A change of one of an organisation unit's keys or accounts: its switch, an account's name, or both. */
         OrganisationSupplyChange: {
-            enabled: boolean;
+            enabled?: boolean | null;
+            /** @description A Claude account's name; a gateway key takes none. */
+            name?: string | null;
         };
         /** @description Every credential a row's owner may name on a road (docs/supply.md, 「A road naming a credential」). */
         Credentials: {
@@ -16123,6 +16127,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["UnknownSupply"];
+            409: components["responses"]["Conflict"];
         };
     };
     listUsageSources: {

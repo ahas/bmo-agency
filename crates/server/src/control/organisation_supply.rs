@@ -315,8 +315,8 @@ async fn item_of(ground: &Ground, named: &str, unit: i64) -> Result<Item, Refuse
   Err(unknown(named))
 }
 
-/// `PATCH /organisation-supply/{unit}/{supplyId}`: one of the unit's keys or accounts turned on or off; a refused
-/// key turned on is no longer refused.
+/// `PATCH /organisation-supply/{unit}/{supplyId}`: one of the unit's keys or accounts turned on or off, or an
+/// account renamed; a refused key turned on is no longer refused.
 pub struct OrganisationSupplyChange;
 
 impl Route for OrganisationSupplyChange {
@@ -332,12 +332,25 @@ impl Route for OrganisationSupplyChange {
     head_of(&ground, acting, unit).await?;
 
     let item = item_of(&ground, &named, unit).await?;
-    let enabled = body
-      .get("enabled")
-      .and_then(Value::as_bool)
-      .ok_or_else(|| Refused::failed(&words().enabled).with_field("enabled"))?;
+    let enabled = match body.get("enabled") {
+      None | Some(Value::Null) => None,
+      Some(Value::Bool(enabled)) => Some(*enabled),
+      Some(_) => return Err(Refused::failed(&words().enabled).with_field("enabled")),
+    };
+    let name = match body.get("name") {
+      None | Some(Value::Null) => None,
+      Some(Value::String(name)) => Some(name.as_str()),
+      Some(_) => return Err(Refused::failed(&words().name).with_field("name")),
+    };
+
+    if enabled.is_none() && name.is_none() {
+      return Err(Refused::failed(&words().nothing));
+    }
 
     match item {
+      Item::Key(_) if name.is_some() => {
+        return Err(Refused::failed(&words().key_name).with_field("name"));
+      }
       Item::Key(id) => {
         run(
           &ground.db,
@@ -348,7 +361,7 @@ impl Route for OrganisationSupplyChange {
         .await?;
       }
       Item::Account(id) => {
-        changes::update(&ground.db, &id, None, None, Some(enabled), BasePromptGiven::Keep).await?;
+        changes::update(&ground.db, &id, name, None, enabled, BasePromptGiven::Keep).await?;
       }
     }
 

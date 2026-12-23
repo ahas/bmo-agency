@@ -6355,7 +6355,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Change one of the person's keys: its place or its switch.",
+        "summary": "Change one of the person's keys: its place, its secret or its switch.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -6378,13 +6378,17 @@
           },
           "404": {
             "$ref": "#/components/responses/UnknownSupply"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           }
         },
         "x-codes": [
           "unauthorized",
           "bad-request",
           "forbidden",
-          "unknown-supply"
+          "unknown-supply",
+          "conflict"
         ],
         "parameters": [
           {
@@ -6960,7 +6964,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Turn one of an organisation unit's keys or accounts on or off.",
+        "summary": "Turn one of an organisation unit's keys or accounts on or off, or rename an account.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -25446,6 +25450,13 @@
             ],
             "format": "int64"
           },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One plain file name in the person's space of the secret store."
+          },
           "enabled": {
             "type": [
               "boolean",
@@ -25453,7 +25464,7 @@
             ]
           }
         },
-        "description": "A change of one of the person's keys: its place, its switch, or both."
+        "description": "A change of one of the person's keys: any of its place, its secret and its switch."
       },
       "UsageSourcePage": {
         "type": "object",
@@ -25855,13 +25866,20 @@
         "type": "object",
         "properties": {
           "enabled": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A Claude account's name; a gateway key takes none."
           }
         },
-        "required": [
-          "enabled"
-        ],
-        "description": "One of an organisation unit's keys or accounts turned on or off."
+        "description": "A change of one of an organisation unit's keys or accounts: its switch, an account's name, or both."
       },
       "Credentials": {
         "type": "object",

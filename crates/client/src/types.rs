@@ -1257,12 +1257,15 @@ pub struct PersonalSupplyAsk {
   pub secret: String,
 }
 
-/// A change of one of the person's keys: its place, its switch, or both.
+/// A change of one of the person's keys: any of its place, its secret and its switch.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonalSupplyChange {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub place: Option<i64>,
+  /// One plain file name in the person's space of the secret store.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub secret: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub enabled: Option<bool>,
 }
@@ -1306,11 +1309,15 @@ pub struct OrganisationSupplyAsk {
   pub secret: String,
 }
 
-/// One of an organisation unit's keys or accounts turned on or off.
+/// A change of one of an organisation unit's keys or accounts: its switch, an account's name, or both.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OrganisationSupplyChange {
-  pub enabled: bool,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub enabled: Option<bool>,
+  /// A Claude account's name; a gateway key takes none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
 }
 
 /// The supply sources the signed-in person's delegation chain leaves open.

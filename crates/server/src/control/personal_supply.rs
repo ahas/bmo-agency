@@ -127,6 +127,39 @@ impl Route for PersonalSupplyList {
 
 crate::moved!(PersonalSupplyList);
 
+// The secret a key names, one plain file name, or the refusal of anything else.
+fn secret_given(secret: &Value) -> Result<&str, Refused> {
+  secret
+    .as_str()
+    .and_then(plain_secret)
+    .ok_or_else(|| Refused::failed(&CONTROL_WORDS.accounts.secret_name).with_field("secret"))
+}
+
+// Refuses a secret that stands already as another of the person's keys for the road than `but`.
+async fn free_secret(
+  db: &impl sea_orm::ConnectionTrait,
+  user: i64,
+  road: &str,
+  secret: &str,
+  but: Option<i64>,
+) -> Result<(), Refused> {
+  let taken = one(
+    db,
+    r#"SELECT 1 AS "taken" FROM "personal_supply"
+       WHERE "owner_account" = $1 AND "road" = $2 AND "secret" = $3 AND "id" IS DISTINCT FROM $4"#,
+    vec![user.into(), road.into(), secret.into(), but.into()],
+  )
+  .await?;
+
+  match taken {
+    Some(_) => Err(
+      Refused::new(StatusCode::CONFLICT, fill_marks(&words().taken, &[("road", road)]))
+        .with_code("conflict"),
+    ),
+    None => Ok(()),
+  }
+}
+
 /// Whether a road is one some member of the gateway serves, as the deployment's members file names them.
 pub fn road_served(data_root: &std::path::Path, road: &str) -> Result<bool, Refused> {
   let members = harness_machine::members::read(&harness_machine::members::path(data_root))
@@ -151,11 +184,7 @@ impl Route for PersonalSupplyAdd {
       .map(str::trim)
       .filter(|road| !road.is_empty())
       .ok_or_else(|| Refused::failed(&words().road_needed).with_field("road"))?;
-    let secret = body
-      .get("secret")
-      .and_then(Value::as_str)
-      .and_then(plain_secret)
-      .ok_or_else(|| Refused::failed(&CONTROL_WORDS.accounts.secret_name).with_field("secret"))?;
+    let secret = secret_given(body.get("secret").unwrap_or(&Value::Null))?;
 
     if !road_served(&call.data_root(), road)? {
       return Err(
@@ -169,19 +198,7 @@ impl Route for PersonalSupplyAdd {
 
     let db = call.store();
     let written = db.begin().await?;
-    let taken = one(
-      &written,
-      r#"SELECT 1 AS "taken" FROM "personal_supply" WHERE "owner_account" = $1 AND "road" = $2 AND "secret" = $3"#,
-      vec![user.into(), road.into(), secret.into()],
-    )
-    .await?;
-
-    if taken.is_some() {
-      return Err(
-        Refused::new(StatusCode::CONFLICT, fill_marks(&words().taken, &[("road", road)]))
-          .with_code("conflict"),
-      );
-    }
+    free_secret(&written, user, road, secret, None).await?;
 
     let added = one(
       &written,
@@ -207,7 +224,8 @@ impl Route for PersonalSupplyAdd {
 crate::moved!(PersonalSupplyAdd);
 
 /// `PATCH /personal-supply/{supplyId}`: one of the person's keys moved to another place among their keys of its
-/// road, or turned on or off; a refused key turned on is no longer refused.
+/// road, named by another secret, or turned on or off; a refused key turned on or given another secret is no
+/// longer refused.
 pub struct PersonalSupplyChange;
 
 impl Route for PersonalSupplyChange {
@@ -232,13 +250,32 @@ impl Route for PersonalSupplyChange {
       Some(_) => return Err(Refused::failed(&words().enabled).with_field("enabled")),
     };
 
-    if place.is_none() && enabled.is_none() {
+    let secret = match body.get("secret") {
+      None | Some(Value::Null) => None,
+      Some(secret) => Some(secret_given(secret)?),
+    };
+
+    if place.is_none() && enabled.is_none() && secret.is_none() {
       return Err(Refused::failed(&words().nothing));
     }
 
     let written = call.store().begin().await?;
     let key = own_key(&written, user, &id).await?.ok_or_else(|| unknown(&id))?;
     let key_id: i64 = key.try_get("", "id")?;
+
+    if let Some(secret) = secret {
+      let road: String = key.try_get("", "road")?;
+
+      free_secret(&written, user, &road, secret, Some(key_id)).await?;
+      run(
+        &written,
+        r#"UPDATE "personal_supply" SET "secret" = $2,
+             "refused_at" = CASE WHEN "secret" = $2 THEN "refused_at" ELSE NULL END
+           WHERE "id" = $1"#,
+        vec![key_id.into(), secret.into()],
+      )
+      .await?;
+    }
 
     if let Some(enabled) = enabled {
       run(

@@ -24,7 +24,7 @@ use store::{one, run};
 static ID: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9._-]{1,31}$").expect("the account id pattern compiles"));
 
-const NAME_MAX: usize = 40;
+pub(super) const NAME_MAX: usize = 40;
 
 /// What the owner gave of an account's credential, each part only where it was given.
 #[derive(Clone, Debug, Default)]

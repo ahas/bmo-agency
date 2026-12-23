@@ -4,6 +4,8 @@
 //! credential is the path it is reached by, and of the OpenRouter key whether there is one. A gate's own
 //! options are its consumer's, kept beside its own judgement.
 
+use std::path::Path;
+
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use cache_siren::{Keeping, KeptBalance, Slot};
@@ -310,14 +312,16 @@ pub(super) fn unknown_account(id: &str) -> Refused {
     .with_code("unknown-account")
 }
 
-/// The account a change names, where the caller may change it: any for the platform's caller, and a person's
-/// own alone for a person; another's is answered as unknown.
+/// The account a change names, where the caller may change it: any for the platform's caller; for a person, one
+/// no unit owns that the relations let them edit, or a unit's too where they stand `admin` on the platform;
+/// another's is answered as unknown.
 async fn changed_account(judging: Judging<'_>, acting: Acting, id: &str) -> Result<(), Refused> {
   let Acting::Person(user) = acting else { return Ok(()) };
+  let with_platform = acting.with_platform(judging.ground).await?;
   let held = accounts(judging.db)
     .await?
     .into_iter()
-    .find(|one| one.id == id && one.owner_unit.is_none());
+    .find(|one| one.id == id && (with_platform || one.owner_unit.is_none()));
   let Some(held) = held else { return Err(unknown_account(id)) };
   let object = claude_accounts::object(&held);
 
@@ -326,6 +330,48 @@ async fn changed_account(judging: Judging<'_>, acting: Acting, id: &str) -> Resu
   } else {
     Err(unknown_account(id))
   }
+}
+
+// The name and configuration home of an API key a person adds naming neither: the secret's name, from `-2` on
+// where another account of theirs holds it, and a folder of its own under the data root.
+async fn made_key_account(
+  judging: Judging<'_>,
+  person: i64,
+  key_file: Option<&str>,
+) -> Result<(String, String), Refused> {
+  let secret = key_file
+    .and_then(|file| Path::new(file).file_name())
+    .ok_or_else(|| bad(CONTROL_WORDS.accounts.secret_needed.as_str()))?
+    .to_string_lossy();
+  let held = accounts(judging.db).await?;
+  let names = changes::Names::Person(person).held(&held, None);
+  let homes = judging.data_root.join("personal-homes");
+  let (name, home) = (1..=held.len() * 2 + 1)
+    .map(|turn| {
+      let mark = if turn == 1 { String::new() } else { format!("-{turn}") };
+      // A name is measured as the console counts it, in UTF-16 units.
+      let room = changes::NAME_MAX - mark.len();
+      let stem: String = secret
+        .chars()
+        .scan(0, |used, letter| {
+          *used += letter.len_utf16();
+          (*used <= room).then_some(letter)
+        })
+        .collect();
+      let name = format!("{}{mark}", stem.trim_end());
+      let home = homes.join(format!("u{person}-{name}"));
+
+      (name, home)
+    })
+    .find(|(name, home)| {
+      !names.contains(&name.as_str()) && !held.iter().any(|one| one.credential.path() == home.as_path())
+    })
+    .ok_or_else(|| Refused::failed(&CONTROL_WORDS.accounts.no_id))?;
+
+  std::fs::create_dir_all(&home)
+    .map_err(|why| Refused::failed(format!("the account's home was not made: {why}")))?;
+
+  Ok((name, home.to_string_lossy().into_owned()))
 }
 
 /// What of an account's credential a change sends, whether the account is added or changed, or the
@@ -409,9 +455,7 @@ async fn own_change(
       return accounts_answer(judging, acting).await.map(Some);
     }
     "add-account" => {
-      let name = text("name").ok_or_else(|| bad(CONTROL_WORDS.accounts.name_needed.as_str()))?;
-
-      let given = credential_given(body)?
+      let mut given = credential_given(body)?
         .with_secret_under(
           None,
           judging.data_root,
@@ -420,6 +464,15 @@ async fn own_change(
             .map_err(Refused::kept)?,
         )
         .map_err(secret_refused)?;
+      let name = match (acting.person(), given.kind, text("name"), &given.path) {
+        (Some(person), Some(CredentialKind::ApiKey), None, None) => {
+          let (name, home) = made_key_account(judging, person, given.key_file.as_deref()).await?;
+
+          given.path = Some(home);
+          name
+        }
+        (_, _, name, _) => name.ok_or_else(|| bad(CONTROL_WORDS.accounts.name_needed.as_str()))?.to_owned(),
+      };
 
       if given.path.as_deref().is_none_or(|path| path.trim().is_empty()) {
         return Err(bad(CONTROL_WORDS.accounts.credential_path.as_str()));
@@ -432,7 +485,7 @@ async fn own_change(
         node: None,
       };
 
-      let added = changes::add_owned(db, name, &given, base_prompt_given(body)?, &owning).await?;
+      let added = changes::add_owned(db, &name, &given, base_prompt_given(body)?, &owning).await?;
 
       if let Some(workspace) = body.get("workspace").and_then(Value::as_str) {
         changes::set_workspace(db, &added, Some(workspace)).await?;
