@@ -3291,6 +3291,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every tool and skill, with the roles, supervisors and agents the caller reaches that use each, and an account's own skills and MCP servers. */
+        get: operations["listPlatformItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attachments/{ownerAccount}": {
         parameters: {
             query?: never;
@@ -10029,6 +10046,44 @@ export interface components {
         PersonalSkillRemoved: {
             name: string;
         };
+        /**
+         * @description PlatformItems: every tool and skill the platform holds, and with an account in reach that account's own skills
+         *     and MCP servers.
+         */
+        PlatformItems: {
+            items: components["schemas"]["PlatformItem"][];
+        };
+        /** @description PlatformItem: one tool or skill, where it comes from, and which of the holders the caller reaches use it. */
+        PlatformItem: {
+            /** @description `tool` or `skill`. */
+            kind: string;
+            /** @description A tool's full name, `namespace/name`, or the skill's or MCP server's name. */
+            name: string;
+            title: string | null;
+            titles: {
+                [key: string]: string;
+            };
+            description: string | null;
+            /** @description The key of the app it belongs to, none where it belongs to none. */
+            app: string | null;
+            /** @description `tool-host`, `agency`, `extension`, or `own` and `installed` for the account's own. */
+            source: string;
+            /** @description Who made it: a service, a publisher or an account's id; none where nothing says. */
+            maker: string | null;
+            /** @description Whether it is for the system alone, which no holder is shown. */
+            system: boolean;
+            users: components["schemas"]["PlatformUser"][];
+        };
+        /**
+         * @description PlatformUser: a role, a supervisor or a role agent that uses an item; an agent stands only where its role
+         *     does not use it.
+         */
+        PlatformUser: {
+            /** @description `role`, `supervisor` or `agent`. */
+            kind: string;
+            name: string;
+            label: string | null;
+        };
         /** @description AttachmentList: an account's holders and what is attached to each, and the skills and MCP servers that may be. */
         AttachmentList: {
             holders: components["schemas"]["AttachmentHolder"][];
@@ -11483,6 +11538,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description apps-unread */
+        AppsUnread: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description awaiting-approval */
         AwaitingApproval: {
             headers: {
@@ -12547,6 +12611,15 @@ export interface components {
         };
         /** @description tool-host-unreached */
         ToolHostUnreached: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description tool-host-unread */
+        ToolHostUnread: {
             headers: {
                 [name: string]: unknown;
             };
@@ -20195,6 +20268,33 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["InstalledCopy"];
+        };
+    };
+    listPlatformItems: {
+        parameters: {
+            query?: {
+                ownerAccount?: number;
+                unit?: number;
+                unitSubtree?: boolean;
+                platform?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformItems"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ToolHostUnread"];
         };
     };
     listAttachments: {

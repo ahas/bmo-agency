@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use bmo_pocket_client::{Failure, Granted, Pocket, Runner, SessionRequest};
+use bmo_pocket_client::{Failure, Granted, Pocket, Runner, SessionRequest, Tool};
 use policy::roles::ROLES;
 use policy::run_lines::RUN_LINES;
 use serde_json::{Map, Value, json};
@@ -297,6 +297,30 @@ async fn capabilities(
     namespaces,
     shown,
   })
+}
+
+/// The capabilities and namespaces a record of `supervisor`'s chat line holds.
+pub(crate) async fn supervisor_reach(
+  ground: &Ground,
+  supervisor: &str,
+) -> Result<(Vec<String>, Vec<String>), Refusal> {
+  let reach = capabilities(ground, crate::attachments::SUPERVISOR_LINE, supervisor, "", None).await?;
+
+  Ok((reach.capabilities, reach.namespaces))
+}
+
+/// Every entry the tool host serves, or why they were not read.
+pub(crate) async fn every_tool(ground: &Ground) -> Result<Vec<Tool>, String> {
+  let token = issuer_token(ground).ok_or("the tool host's issuer token is not there")?;
+  let host = pocket(ground, token);
+  let said = |why: Failure| format!("the tool host's entries were not read: {why}");
+  let mut found = Vec::new();
+
+  for namespace in host.every_namespace(None).await.map_err(said)? {
+    found.extend(host.every_tool(&namespace.name, None).await.map_err(said)?);
+  }
+
+  Ok(found)
 }
 
 // The record's `reads` label: the media the model the run goes out on reads natively, written under the

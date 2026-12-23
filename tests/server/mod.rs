@@ -193,6 +193,7 @@ mod catalogue;
 mod catalogue_registry;
 mod person_nodes;
 mod personal_apps;
+mod platform_items;
 mod platform_reads;
 
 mod lines {

@@ -44,6 +44,7 @@ mod personal_app_routes;
 pub mod personal_models;
 mod personal_skill_routes;
 pub mod personal_supply;
+mod platform_item_routes;
 pub mod pool;
 mod pool_routes;
 pub mod queue;

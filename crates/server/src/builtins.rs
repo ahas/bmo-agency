@@ -24,8 +24,8 @@ const TOOLS_POINT: &str = "tools";
 /// One built-in extension as the tool host's record gives it, the fields read here alone.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Extension {
-  name: String,
+pub(crate) struct Extension {
+  pub(crate) name: String,
   #[serde(default)]
   title: Option<String>,
   #[serde(default)]
@@ -33,22 +33,33 @@ struct Extension {
   #[serde(default)]
   titles: BTreeMap<String, String>,
   #[serde(default)]
-  contributes: BTreeMap<String, Vec<String>>,
+  pub(crate) contributes: BTreeMap<String, Vec<String>>,
+  /// What the tool host tells of each item it contributes, by point and name.
+  #[serde(default)]
+  pub(crate) about: BTreeMap<String, BTreeMap<String, String>>,
+  #[serde(default)]
+  pub(crate) publisher: Option<String>,
+}
+
+/// The built-in extensions as the tool host records them, or why they were not read.
+pub(crate) async fn extensions(ground: &Ground) -> Result<Vec<Extension>, String> {
+  let said = crate::personal_apps::pocket(ground, &["extension", "list"])
+    .await
+    .map_err(|why| format!("the built-in extensions were not read: {why:?}"))?;
+
+  serde_json::from_str(&said)
+    .map_err(|why| format!("the tool host's record of the built-in extensions does not read: {why}"))
 }
 
 /// The built-in extensions that contribute tools, each a set of MCP tools a holder may be held off, in the tool
 /// host's order; none where its record cannot be read, which the log says.
 pub async fn tool_sets(ground: &Ground) -> Vec<AttachmentBuiltIn> {
-  let said = match crate::personal_apps::pocket(ground, &["extension", "list"]).await {
-    Ok(said) => said,
+  let extensions = match extensions(ground).await {
+    Ok(extensions) => extensions,
     Err(why) => {
-      eprintln!("agency: the built-in extensions were not read: {why:?}");
+      eprintln!("agency: {why}");
       return Vec::new();
     }
-  };
-  let Ok(extensions) = serde_json::from_str::<Vec<Extension>>(&said) else {
-    eprintln!("agency: the tool host's record of the built-in extensions does not read");
-    return Vec::new();
   };
 
   extensions
@@ -84,8 +95,7 @@ pub async fn role_skills(
 fn skill_item(folder: Option<std::path::PathBuf>, name: &str, on: bool) -> AttachmentBuiltIn {
   let description = folder
     .and_then(|folder| std::fs::read_to_string(folder.join(crate::skills::SKILL_FILE)).ok())
-    .and_then(|text| crate::skills::front_matter(&text).ok())
-    .map(|front| front.description);
+    .and_then(|text| crate::skills::shown_description(&text));
 
   AttachmentBuiltIn {
     name: name.to_owned(),

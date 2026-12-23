@@ -248,6 +248,9 @@
       "name": "personal-skills"
     },
     {
+      "name": "platform items"
+    },
+    {
       "name": "attachments"
     },
     {
@@ -14312,6 +14315,76 @@
             "schema": {
               "type": "string",
               "description": "the skill's name"
+            }
+          }
+        ]
+      }
+    },
+    "/platform-items": {
+      "get": {
+        "operationId": "listPlatformItems",
+        "tags": [
+          "platform items"
+        ],
+        "summary": "Every tool and skill, with the roles, supervisors and agents the caller reaches that use each, and an account's own skills and MCP servers.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformItems"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ToolHostUnread"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "tool-host-unread",
+          "apps-unread"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "rows filed under this account; a member names their own alone"
+            }
+          },
+          {
+            "name": "unit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "rows filed under this organisation unit; a member names a unit they head alone"
+            }
+          },
+          {
+            "name": "unitSubtree",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "with unit: that unit and every unit under it"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "true: the platform's own rows alone, beside no other owner; its administrator's and the deployment's"
             }
           }
         ]
@@ -33022,6 +33095,117 @@
         ],
         "description": "PersonalSkillRemoved: the skill removed."
       },
+      "PlatformItems": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformItem"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "PlatformItems: every tool and skill the platform holds, and with an account in reach that account's own skills\nand MCP servers."
+      },
+      "PlatformItem": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`tool` or `skill`."
+          },
+          "name": {
+            "type": "string",
+            "description": "A tool's full name, `namespace/name`, or the skill's or MCP server's name."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "titles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the app it belongs to, none where it belongs to none."
+          },
+          "source": {
+            "type": "string",
+            "description": "`tool-host`, `agency`, `extension`, or `own` and `installed` for the account's own."
+          },
+          "maker": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who made it: a service, a publisher or an account's id; none where nothing says."
+          },
+          "system": {
+            "type": "boolean",
+            "description": "Whether it is for the system alone, which no holder is shown."
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformUser"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "title",
+          "titles",
+          "description",
+          "app",
+          "source",
+          "maker",
+          "system",
+          "users"
+        ],
+        "description": "PlatformItem: one tool or skill, where it comes from, and which of the holders the caller reaches use it."
+      },
+      "PlatformUser": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`role`, `supervisor` or `agent`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "label"
+        ],
+        "description": "PlatformUser: a role, a supervisor or a role agent that uses an item; an agent stands only where its role\ndoes not use it."
+      },
       "AttachmentList": {
         "type": "object",
         "properties": {
@@ -36568,6 +36752,16 @@
           }
         }
       },
+      "AppsUnread": {
+        "description": "apps-unread",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "AwaitingApproval": {
         "description": "awaiting-approval",
         "content": {
@@ -37750,6 +37944,16 @@
       },
       "ToolHostUnreached": {
         "description": "tool-host-unreached",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ToolHostUnread": {
+        "description": "tool-host-unread",
         "content": {
           "application/json": {
             "schema": {

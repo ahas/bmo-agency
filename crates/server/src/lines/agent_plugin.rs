@@ -7,7 +7,7 @@
 //! its own holding agency's own skills, those the release carries in its `skills/`, and the skills attached to it
 //! (docs/supervisors.md, 「What a supervisor is handed」).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -48,14 +48,26 @@ pub fn own(trees: &Trees) -> Vec<(String, PathBuf)> {
 
 /// The names of every skill a plugin of the release carries, which an agent may name as its own.
 pub fn carried(trees: &Trees) -> BTreeSet<String> {
-  plugins(trees)
+  carried_folders(trees).into_keys().collect()
+}
+
+/// Every skill a plugin of the release carries, by name, with the folder of the first plugin carrying it.
+pub fn carried_folders(trees: &Trees) -> BTreeMap<String, PathBuf> {
+  let mut found = BTreeMap::new();
+
+  for entry in plugins(trees)
     .iter()
     .filter_map(|plugin| std::fs::read_dir(plugin.join("skills")).ok())
     .flatten()
     .filter_map(Result::ok)
     .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-    .map(|entry| entry.file_name().to_string_lossy().into_owned())
-    .collect()
+  {
+    found
+      .entry(entry.file_name().to_string_lossy().into_owned())
+      .or_insert_with(|| entry.path());
+  }
+
+  found
 }
 
 // Every file under a folder, as its path from the folder, in order.

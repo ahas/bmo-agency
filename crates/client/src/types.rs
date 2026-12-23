@@ -5448,6 +5448,47 @@ pub struct SupervisorResetPoint {
   pub reset_point: Option<i64>,
 }
 
+/// PlatformItems: every tool and skill the platform holds, and with an account in reach that account's own skills
+/// and MCP servers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformItems {
+  pub items: Vec<PlatformItem>,
+}
+
+/// PlatformItem: one tool or skill, where it comes from, and which of the holders the caller reaches use it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformItem {
+  /// `tool` or `skill`.
+  pub kind: String,
+  /// A tool's full name, `namespace/name`, or the skill's or MCP server's name.
+  pub name: String,
+  pub title: Option<String>,
+  pub titles: BTreeMap<String, String>,
+  pub description: Option<String>,
+  /// The key of the app it belongs to, none where it belongs to none.
+  pub app: Option<String>,
+  /// `tool-host`, `agency`, `extension`, or `own` and `installed` for the account's own.
+  pub source: String,
+  /// Who made it: a service, a publisher or an account's id; none where nothing says.
+  pub maker: Option<String>,
+  /// Whether it is for the system alone, which no holder is shown.
+  pub system: bool,
+  pub users: Vec<PlatformUser>,
+}
+
+/// PlatformUser: a role, a supervisor or a role agent that uses an item; an agent stands only where its role
+/// does not use it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformUser {
+  /// `role`, `supervisor` or `agent`.
+  pub kind: String,
+  pub name: String,
+  pub label: Option<String>,
+}
+
 /// SupervisorList: every supervisor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

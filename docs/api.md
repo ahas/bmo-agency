@@ -2921,6 +2921,22 @@ where the shell stands in an agent's program, else the owner.
   copy is dropped through the catalogue; a person whose chain does not let them make personal apps is 403
   `personal-apps-withheld`; a skill the account holds none of is 404 `not-found`.
 
+### platform items
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/platform-items` | Every tool and skill the platform holds, each with `kind`, `name`, its texts, `app`, `source`, `maker`, `system` and `users`, the roles, supervisors and agents the caller reaches that use it; narrowed as the other lists are by `ownerAccount`, `unit`, `unitSubtree` and `platform`; 503 `tool-host-unread` where the tool host or a record of it does not read, and `apps-unread` where the apps off for a holder's account could not be asked. |
+
+- **The items are the same however the call is narrowed;** the narrowing picks the users. The skills and MCP
+  servers of one account's own stand beside them where `ownerAccount` names it, or else for the signed-in person
+  on a call narrowed to no unit and not to the platform.
+- **A holder uses a tool** where its record would be shown it: the line's namespaces, its capabilities or one of
+  the entry's bundle forms, and the app neither held off nor off for its account. An agent stands as a user only
+  where its role does not.
+- **A list narrowed to `unit`** tells the roles and the agents filed under the unit; a supervisor and an account's
+  own agent are filed under no unit. `platform=true` tells the holders filed under no account and no unit.
+- **A built-in extension's skill has no users:** agency hands it to no holder.
+
 ### attachments
 
 | Method | Path | Does |

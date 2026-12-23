@@ -1580,6 +1580,11 @@ impl AgencyClient {
     self.nothing(self.request(Method::DELETE, &["session-loads", session_id])).await
   }
 
+  /// `GET /platform-items`: Every tool and skill, with which holders use each.
+  pub async fn list_platform_items(&self) -> Answer<PlatformItems> {
+    self.answered(self.request(Method::GET, &["platform-items"])).await
+  }
+
   /// `GET /supervisors`: Every supervisor, each with the login account that owns it.
   pub async fn list_supervisors(&self) -> Answer<SupervisorList> {
     self.answered(self.request(Method::GET, &["supervisors"])).await
