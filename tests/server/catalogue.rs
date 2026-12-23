@@ -1707,7 +1707,7 @@ async fn the_store_lists_the_platform_s_own_services_and_a_person_switches_one_o
   let mut note_record: Value = serde_json::from_str(&built(
     "note",
     "note",
-    json!({ "apps": ["note"], "memory_packs": ["note.when"] }),
+    json!({ "apps": ["note"], "tools": ["note"], "memory_packs": ["note.when"] }),
   ))
   .unwrap();
 

@@ -1088,23 +1088,33 @@ struct Built {
 }
 
 impl Built {
-  // What it contributes as the items it holds, each with what the tool host told of it.
+  // What it contributes as the items it holds, each with what the tool host told of it. A name two points of one
+  // kind list is one item.
   fn parts(&self) -> Vec<CataloguePart> {
-    BUILT_POINTS
-      .iter()
-      .flat_map(|(point, kind)| {
-        self.contributes.get(*point).into_iter().flatten().map(|name| {
-          let said = self.about.get(*point).and_then(|ones| ones.get(name));
+    let mut parts: Vec<CataloguePart> = Vec::new();
 
-          CataloguePart {
-            kind: (*kind).to_owned(),
+    for (point, kind) in BUILT_POINTS {
+      for name in self.contributes.get(point).into_iter().flatten() {
+        let said = self.about.get(point).and_then(|ones| ones.get(name));
+        let descriptions = said
+          .map(|said| (self.language.clone(), said.clone()))
+          .into_iter()
+          .collect::<BTreeMap<_, _>>();
+
+        match parts.iter_mut().find(|held| held.kind == kind && held.name == *name) {
+          Some(held) if held.descriptions.is_empty() => held.descriptions = descriptions,
+          Some(_) => {}
+          None => parts.push(CataloguePart {
+            kind: kind.to_owned(),
             name: name.clone(),
-            descriptions: said.map(|said| (self.language.clone(), said.clone())).into_iter().collect(),
+            descriptions,
             ..CataloguePart::default()
-          }
-        })
-      })
-      .collect()
+          }),
+        }
+      }
+    }
+
+    parts
   }
 
   fn listing(&self) -> CatalogueListing {
