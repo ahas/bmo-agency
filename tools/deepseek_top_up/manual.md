@@ -8,7 +8,8 @@ with the amount the owner names, and again only on his new word, whatever it ans
 ## Arguments
 
 - `amount`: a number above zero, in the currency DeepSeek keeps the balance in; a call without it is refused. One
-  call pays at most the cap the tool holds for that currency.
+  call pays at most the cap the tool holds for that currency. An amount named in another currency is converted to
+  the balance's and confirmed with the person who named it before the call.
 
 ```
 bmo use bmo/deepseek_top_up --json '{"amount": <amount>}'

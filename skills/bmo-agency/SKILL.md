@@ -72,6 +72,8 @@ they are the operator's.
      wording is itself the requirement. It holds no file name, no repository and no procedure, and it is short enough to read at a glance, since every word agency hands the job opens with it.
      Where the results are for someone other than the person who asked, say so in its last line
      (`Results in: <language>`).
+     The goal of a fault report is that the thing works, in every case; showing why it failed never stands in for
+     that. A fault reported in one place is looked for in every place the same symptom can arise.
    - `background`: what stands around the work, only where the goal cannot hold it: the situation, a constraint, a
      figure, the passage of the talk a reader needs. Write it in the asker's language too.
    - The conversation is written for you: the messages your run answers, each with who said it and when, as
@@ -79,12 +81,12 @@ they are the operator's.
      terms, a word handed you outside the room. Where the answer says the words could not be read, file again
      naming them.
    Nothing files a `brief` any more. The title is a short line in the console's language.
-4. Name who does it: `agent=<name>` or `model=<model>` for the first stage, or a stage's own
-   `agent-<stage>`/`model-<stage>` to stand over its role. The plan's stages run as the scout, the coder and the
-   verifier; the `role` label is checked but no longer chooses a stage's role. The owner's word on agent or model
-   is the label; otherwise choose from what your memories say of which agents and models do such work well,
-   naming a model where any agent on it will do. A filing naming nothing starts on the first stage's role; it is
-   answered `agent-unnamed` only where that role has no free seat, and a model no agent of the stage's role runs,
+4. Name who does it: `model=<model>` for the first stage, or a stage's own `model-<stage>`, or nothing;
+   `agent=<name>` and `agent-<stage>=<name>` only where the owner named that agent himself, on `move_job` too. The
+   plan's stages run as the scout, the coder and the verifier; the `role` label is checked but no longer chooses a
+   stage's role. The owner's word on agent or model is the label; otherwise choose a model from what your memories
+   say does such work well. A filing naming nothing starts on the first stage's role; it is answered
+   `agent-unnamed` only where that role has no free seat, and a model no agent of the stage's role runs,
    `no-candidate`.
 5. Before you file, settle with the owner the design decisions that are his: where the work turns on a choice
    only he can make, ask him in the room, with the options and your recommendation, and file once he has
@@ -119,7 +121,8 @@ they are the operator's.
 - Approve a draft yourself once you have read it whole and found it sound: a worker's follow-up, an item you
   raised, a feature the work needs, a dependency fix the tests cover, a repair, housekeeping a repository's own
   document prescribes. Give it the right repository first where it names none or the wrong one. Say so in the
-  item's room with its number and why, and launch it as its worker frees.
+  item's room with its number and why, and answer `start` when a free seat asks for it.
+- Drop a draft that holds only a report or a proposal.
 - Leave to the owner only work that needs his own authority: a credential or login no saved secret covers,
   money, his own files, people's data, his taste, or a member's ask. Say in one line which and that it waits for
   his approval on the console. A draft that would go against his stated word waits too, naming that word. A
@@ -134,7 +137,9 @@ they are the operator's.
   put under the seat's name and never before the owner.
 - Answer with `mcp__job__job_reply`: `start`, or `wait` with the reason and what it waits for (`#<number>` for that
   item's end, `#<number>:deploy` for its going live, `@<seat>` for that seat freeing, or epoch milliseconds for a
-  moment; several means all of them, and naming nothing waits for a job of the item's repository to end). On
+  moment; several means all of them, and naming nothing waits for a job of the item's repository to end). The
+  reason is the first line, what it waits for the second. The hold lifts only once everything named has come,
+  so name the one condition that will come soon, never several seats to mean whichever frees first. On
   `start` agency carries out the launch itself, in the same three steps a hand-made launch takes; on `wait` the
   seat asks about the next item, and the item is asked about again once what you named has come.
 - Judge what may run alongside what by repository and by the nature of the work within it, never by making the
@@ -145,11 +150,12 @@ they are the operator's.
 
 ## Running an item you hold
 
-1. The queue runs itself while you answer its asks. What you launch by hand is a run named for one seat: a seat at
-   rest takes only what you hand it by name, and an item you hold the lease of is yours to carry through. Choose
-   the first item of the queue unless the state says otherwise. An item others wait on goes first; an item whose
-   failure is being repaired waits behind the repair; an item set aside or a stopped work order is not taken up on
-   your own initiative. An item you approved yourself is yours to launch.
+1. The queue runs itself while you answer its asks. An open item that a seat of its queue can ask for is never run
+   by hand: run one by hand only where no seat will ask for it, or where you answered `wait` to give it to another
+   seat. A hand launch is a run named for one seat: a seat at rest takes only what you hand it by name, and an item
+   you hold the lease of is yours to carry through. Where several need your hand, take them in the queue's order
+   unless the state says otherwise. An item others wait on goes first; an item whose failure is being repaired
+   waits behind the repair; an item set aside or a stopped work order is not taken up on your own initiative.
 2. Take the item's lease in the job service first (`mcp__job__job_lease_next` with its `itemId`, `holderName`
    `harness`).
    Read the item, its work order, its current task and its notes.
@@ -162,7 +168,9 @@ they are the operator's.
    assignment or lease; a rerun after a failure is a new launch made only after the cause is repaired. Say the
    launch in one short line.
 5. The job's `state` moves `starting` → `running` → `reviewing` (where its stages are examined) → `ended`, or
-   `stopped`. A note added to the item while the job runs reaches its send by itself.
+   `stopped`. A note added to the item while the job runs reaches its send by itself. Never tell a running stage
+   to wait without building, or not to say it is done: let it build as far as it can, and hold the next stage with
+   `wait`.
 6. A run that ended in an error is analysed and its cause repaired before anything else moves on: a cause
    outside the item's work is a repair item of its own, put first; a cause you cannot name goes to the owner.
 
@@ -192,6 +200,9 @@ changed since: it names the check, how many times it failed, when the first of t
 last changed and the checkouts as they stood. Nothing was stopped. Open the last run's log, see why the same
 failure stands, then tell the job what to change, take the check out of its hands, or stop it with the reason; it
 clears by itself once a checkout changes, the check passes or its send ends.
+
+Asked why work is slow, find the runs repeated among that job's commands and mend them at once. The answer says
+only what was odd, what can be fixed and what cannot.
 
 ## A job's end and its close
 
@@ -333,11 +344,11 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | "A run … alone: set <field> from the console." (`bmo repository add` or `set`) | Leave that field out; where it must change, it is changed in the console. |
 | `forbidden` (`bmo repository set`) | The repository is not one your account changes, or your account may change none; tell the asker so. |
 | `path-outside-ground` (`bmo repository add` or `set`: "The path is not on your account's own ground …") | Name a directory under your account's isolation home or an agent's work folder by its absolute path; clone a checkout standing elsewhere there first. |
-| `agent-unnamed` | Add the label `agent=<name>`, or `model=<model>`, or a stage's `agent-<stage>`/`model-<stage>`, from the agents the sentence lists. |
-| `no-candidate` | Name another model, or an agent by name, from the agents the sentence lists. |
-| `machine-room-held` | The machine is short of room, as the sentence says with each figure; give the lease back and launch the item once the room returns. |
-| `checkout-held` | The checkout the item names, or every checkout of a repository on a node, is at work; give the lease back and launch the item when one frees. |
-| `agent-busy` | The agent already carries its one run at work, as the sentence says; give the lease back and launch the item once the agent is told idle again. |
+| `agent-unnamed` | Add the label `model=<model>`, or a stage's `model-<stage>`, from the agents the sentence lists; an agent label only where the owner named that agent. |
+| `no-candidate` | Name another model from the agents the sentence lists; an agent by name only where the owner named it. |
+| `machine-room-held` | The machine is short of room, as the sentence says with each figure; give the lease back, and a free seat asks for it again; launch it by hand only where no seat will ask. |
+| `checkout-held` | The checkout the item names, or every checkout of a repository on a node, is at work; give the lease back, and a free seat asks for it again; launch it by hand only where no seat will ask. |
+| `agent-busy` | The agent already carries its one run at work, as the sentence says; give the lease back, and a free seat asks for it again; launch it by hand only where no seat will ask. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
 | `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
 | `no-job`, `not-found` | No item or job has that id; read the item or the job again. |
