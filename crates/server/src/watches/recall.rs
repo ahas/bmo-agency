@@ -14,6 +14,7 @@ use sea_orm::DatabaseConnection;
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::peers::PeerFault;
 use crate::peers::brain::Brain;
+use crate::queue::orderer::Orderer;
 use crate::queue::settings;
 use crate::verbs::step_recall::CUT_FILE;
 
@@ -138,7 +139,7 @@ pub async fn watch(
     "recall-state",
     format!("Memory recall is {state}"),
     order,
-    None,
+    &Orderer::default(),
   );
   let notice = Notice::instruction(body, Keep::Once);
   let notice = if state == WELL { notice.riding() } else { notice };

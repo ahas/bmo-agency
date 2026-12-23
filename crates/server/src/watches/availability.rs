@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::control::registry::{self, Registration};
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::peak_hours::{self, Peaks};
+use crate::queue::orderer::Orderer;
 use crate::queue::settings;
 use crate::role_agents::RoleAgent;
 
@@ -291,19 +292,13 @@ fn agents_on(agents: &[RoleAgent], on: impl Fn(&RoleAgent) -> bool) -> String {
   if named.is_empty() { JOB_NOTICES.none_named.clone() } else { named.join(", ") }
 }
 
-/// An instruction for the private room `room` of the account it concerns, or where the receiver places it where
-/// that is none, of the kind `event` with no number after it.
-pub fn owner_instruction(
-  event: &str,
-  key: &str,
-  summary: String,
-  order: String,
-  room: Option<i64>,
-) -> Value {
+/// An instruction about no one item, of the kind `event` with no number after it, told to `to`: its room and its
+/// supervisor, or where the receiver places it where it names neither.
+pub fn owner_instruction(event: &str, key: &str, summary: String, order: String, to: &Orderer) -> Value {
   crate::outbox::tagged(json!({
-    "room": room,
+    "room": to.room,
     "said": { "order": crate::outbox::one_line(order) },
-    "agentName": Value::Null,
+    "agentName": to.ordered_by,
     "sort": "job",
     "kind": key,
     "summary": summary,
@@ -312,20 +307,26 @@ pub fn owner_instruction(
   }))
 }
 
-/// Each registration's and each node's change since the state kept for it told once to the private room of the
-/// account that owns it, a node's being the account it is the machine of, and the state kept anew. A registration that appears or goes is told as moving from or to `absent`, once a
-/// state of one has been kept before; a node first read keeps its state and tells nothing, and one no longer read
-/// lets its row go. A registration whose health was not read keeps its state. A deployment that names no receiver
-/// keeps and tells nothing.
+/// Each registration's and each node's change since the state kept for it told once to the account that owns it, a
+/// node's being the account it is the machine of, and to the deployment's owner where none does, and the state kept
+/// anew. The notice names the global seats of that account alone. An account with nobody to tell is told nothing and
+/// its state kept; one that could not be read keeps its old state, to be told by a later pass. A registration that
+/// appears or goes is told as moving from or to `absent`, once a state of one has been kept before; a node first
+/// read keeps its state and tells nothing, and one no longer read lets its row go. A registration whose health was
+/// not read keeps its state. A deployment that names no receiver keeps and tells nothing.
 pub async fn tell_changes(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
   reading: &Reading,
   agents: &[RoleAgent],
 ) -> Result<(), String> {
-  if Receiver::of(vars).is_none() {
-    return Ok(());
-  }
+  let Some(receiver) = Receiver::of(vars) else { return Ok(()) };
+  let platform = crate::supervisors::every(db)
+    .await
+    .map_err(|why| why.to_string())?
+    .into_iter()
+    .find(|supervisor| supervisor.serves_platform)
+    .and_then(|supervisor| supervisor.owner_account);
 
   let fault = |why: crate::Refusal| why.detail;
   let model_owners: BTreeMap<String, Option<i64>> = registry::registrations(db)
@@ -388,31 +389,57 @@ pub async fn tell_changes(
     };
 
     if let Some(was) = was {
-      let (event, order, on) = if prefix == MODEL_STATE_PREFIX {
-        let named = agents_on(agents, |agent| {
-          agent.provider.as_deref() == Some(registry::PROVIDER)
-            && agent.model.as_deref() == Some(name.as_str())
-        });
-
-        ("model-state", &JOB_NOTICES.model_state_order, named)
-      } else {
-        (
-          "node-link",
-          &JOB_NOTICES.node_link_order,
-          agents_on(agents, |agent| agent.home_node.as_deref() == Some(name.as_str())),
-        )
-      };
-      let order = fill_marks(order, &[("name", &name), ("was", &was), ("now", &state), ("agents", &on)]);
       let owner = match prefix == MODEL_STATE_PREFIX {
         true => model_owners.get(&name).copied().flatten(),
         false => crate::person_nodes::machine_owner(db, &name).await.map_err(fault)?,
       };
-      let room = Receiver::room_of(vars, owner).await;
-      let body =
-        owner_instruction(event, &format!("{event}:{name}"), format!("{name} is now {state}"), order, room);
+      let to = match owner {
+        Some(account) => Orderer::of_account(db, &receiver, account).await,
+        None => Ok(Some(Orderer::default())),
+      };
 
-      outbox::owe(db, vars, Notice::instruction(body, Keep::Once)).await?;
-      println!("queue: {name} moved from {was} to {state}, owed to its owner");
+      match to {
+        Ok(Some(to)) => {
+          // The global seats of the account told; a seat of no account is the platform's.
+          let theirs = |agent: &RoleAgent| {
+            agent.counted_place() == crate::queue::GLOBAL_PLACE
+              && agent.owner_unit.is_none()
+              && agent.owner_account.or(platform) == owner.or(platform)
+          };
+          let (event, order, on) = if prefix == MODEL_STATE_PREFIX {
+            let named = agents_on(agents, |agent| {
+              theirs(agent)
+                && agent.provider.as_deref() == Some(registry::PROVIDER)
+                && agent.model.as_deref() == Some(name.as_str())
+            });
+
+            ("model-state", &JOB_NOTICES.model_state_order, named)
+          } else {
+            (
+              "node-link",
+              &JOB_NOTICES.node_link_order,
+              agents_on(agents, |agent| theirs(agent) && agent.home_node.as_deref() == Some(name.as_str())),
+            )
+          };
+          let order =
+            fill_marks(order, &[("name", &name), ("was", &was), ("now", &state), ("agents", &on)]);
+          let body = owner_instruction(
+            event,
+            &format!("{event}:{name}"),
+            format!("{name} is now {state}"),
+            order,
+            &to,
+          );
+
+          outbox::owe(db, vars, Notice::instruction(body, Keep::Once)).await?;
+          println!("queue: {name} moved from {was} to {state}, owed to its owner");
+        }
+        Ok(None) => println!("queue: {name} moved from {was} to {state}, its owner has nobody to tell"),
+        Err(why) => {
+          eprintln!("queue: whom to tell that {name} is now {state} was not read: {why}");
+          continue;
+        }
+      }
     }
 
     match state == state::ABSENT {

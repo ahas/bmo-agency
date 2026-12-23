@@ -3415,9 +3415,10 @@ service.
   (`docs/agent-control.md`, 「An item's change is told to its orderer」); where the job service cannot
   be read or the chain finds no room, the job's own `roomId` from the launch, which is the room bound
   to the item's scope, its `roomId`, else the one the harness hands over as the item's `scope`; and where none is found, the owner's private room, which is the
-  room the receiver gives an instruction that names none. A job that ends `failed` or `blocked` in a
-  room other than the owner's private room, and not bound to the item's scope, is also queued as an instruction in the owner's private
-  room, under the kind `job-failed:<item>`.
+  room the receiver gives an instruction that names none. Where the item could not be read, the notice is spoken by
+  the job's `orderedBy`. A job that ends `failed` or `blocked` in a room other than the private room of the account
+  owning the ordering supervisor, and not bound to the item's scope, is also queued as an instruction in that
+  account's private room, under the kind `job-failed:<item>`.
 
 - **A job whose send goes on across agency's restart ends as its send does.** Its send is kept in flight
   while it goes, and the server that starts next picks it up (「sessions」 above): a send whose program's
@@ -4154,7 +4155,8 @@ handed to that job (「assignments and
 jobs」, 「Words and notes for a running job」); an idle agent, and every change of an item or a job that calls
 for a judgement, is told to the item's orderer through the receiver's `POST /instructions`, as an order of one
 line under the sort `job` with a kind of its own, carrying `publisher` where the kind's tag is not its first word
-(`policy/job-notices.toml`, `[tags]`), and a job failed in another room to the owner's private room the same
+(`policy/job-notices.toml`, `[tags]`), and a job failed in another room to the private room of the ordering
+supervisor's account the same
 way, each owed in agency's outbox and sent again until the receiver takes it, a standing one told
 again under its kind while its condition holds; and an instruction for a question a settling reply answered,
 or for a standing notice whose condition ended, is withdrawn with `DELETE /instructions/{id}` (`docs/agent-control.md`, 「An item's change is told to its orderer」, which tables every

@@ -10,23 +10,23 @@ pub struct QueueIdle {
   pub check_seconds: u64,
   /// What the supervisor is told of a draft awaiting approval: `{item}`, `{raised_by}` and `{repository}`.
   pub draft_order: String,
-  /// How long an item keeps the free agents of a role and model from work before the owner is told, in seconds.
+  /// How long an item keeps the free agents of a role and model from work before their receiver is told, in seconds.
   pub unused_seconds: i64,
-  /// What the owner is told of the agents kept from work: `{agents}`, each as `agents_unused_agent` gives it, and
+  /// What a receiver is told of its agents kept from work: `{agents}`, each as `agents_unused_agent` gives it, and
   /// `{items}`, each as `agents_unused_item` gives it.
   pub agents_unused_order: String,
   /// The agents of one role and model: `{count}`, `{role}` and `{model}`.
   pub agents_unused_agent: String,
   /// One item they cannot take: `{item}` and `{minutes}`.
   pub agents_unused_item: String,
-  /// What the owner is told of a take that cannot work its items, or of a look that has stood stopped: `{items}`,
+  /// What is told of a take that cannot work its items, or of a look that has stood stopped: `{items}`,
   /// each as `take_failed_item` or `take_failed_look` gives it.
   pub take_failed_order: String,
   /// One item the take could not work: `{item}` and `{why}`.
   pub take_failed_item: String,
   /// The look that could not run whole at all: `{why}`, the sentence of the cause.
   pub take_failed_look: String,
-  /// How long the ordered take's look must have stood stopped before the owner is told of it, in seconds: one
+  /// How long the ordered take's look must have stood stopped before the platform owner is told of it, in seconds: one
   /// restart of what the queue reads stops a look or two and tells nobody (docs/agent-control.md, 「A take that
   /// cannot work an item says so」).
   pub take_stall_seconds: i64,

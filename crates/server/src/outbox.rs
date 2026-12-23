@@ -155,6 +155,25 @@ impl Receiver {
       .ok_or_else(|| format!("the receiver's {route} names no room"))
   }
 
+  /// The agent that speaks for a room, the `voice` of the receiver's `GET /rooms/{roomId}/answerers`. Why the
+  /// receiver could not be asked, or answered something else, is the error.
+  pub async fn voice(&self, room: i64) -> Result<String, String> {
+    let route = "GET /rooms/{roomId}/answerers";
+    let answer = self.get(&format!("/rooms/{room}/answerers")).await?;
+    let status = answer.status();
+    let said: Value = answer.json().await.unwrap_or(Value::Null);
+
+    if !status.is_success() {
+      return Err(format!("the receiver answered {} to {route}: {said}", status.as_u16()));
+    }
+
+    said["voice"]
+      .as_str()
+      .filter(|voice| !voice.is_empty())
+      .map(str::to_owned)
+      .ok_or_else(|| format!("the receiver's {route} names no voice"))
+  }
+
   /// One message of a room, as the receiver keeps it (`GET /rooms/{roomId}/messages/{messageId}`): none where it
   /// answers that the room holds no such message. Why the receiver could not be asked is the caller's to say.
   pub async fn message(&self, room: i64, id: i64) -> Result<Option<Value>, String> {

@@ -232,3 +232,80 @@ async fn a_reading_names_the_agents_resting_at_peak_whoever_s_they_are() {
 
   assert_eq!(reading.peak.keys().collect::<Vec<_>>(), [&agents[0].name]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_registration_s_change_is_told_to_its_owner_alone_naming_that_account_s_global_seats() {
+  use agency_server::watches::availability::{Reading, tell_changes};
+
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let (peers, vars) = crate::support::peers::stand().await;
+  let db = scratch.db();
+  let models = ["of-seven", "of-eight", "of-nine", "of-none"];
+
+  crate::support::rows::supervisor(db, "keeper", &[("serves_platform", 1i64.into())]).await;
+  crate::support::rows::supervisor(db, "seven", &[("owner_account", 7i64.into())]).await;
+  peers.lock().unwrap().private_rooms.extend([(7, -700), (8, -800), (9, -900)]);
+  peers.lock().unwrap().failing.insert("/accounts/9/private-room".to_owned());
+  // Each seat of the one road: seven's global one, its project's, another account's and the platform's.
+  crate::support::rows::seats_of_no_owner(db, "worker", &[("registered", "of-seven"); 4]).await;
+
+  for (seat, set) in [
+    ("worker-01", r#""owner_account" = 7"#),
+    ("worker-02", r#""owner_account" = 7, "place" = 'project-3'"#),
+    ("worker-03", r#""owner_account" = 8"#),
+  ] {
+    scratch
+      .run(&format!(r#"UPDATE "role_agents" SET {set} WHERE "name" = '{seat}'"#), vec![])
+      .await;
+  }
+
+  for (model, owner) in models.iter().zip([Some(7i64), Some(8), Some(9), None]) {
+    let data = tempfile::tempdir().unwrap();
+    let save = serde_json::json!({
+      "action": "save", "name": model, "model": "m", "contextTokens": 32_768, "answerTokens": 4_096,
+    });
+
+    agency_server::control::registry::change(db, data.path(), &save).await.unwrap().unwrap();
+    scratch
+      .run(
+        r#"UPDATE "registered_models" SET "owner_account" = $1 WHERE "name" = $2"#,
+        vec![owner.into(), (*model).into()],
+      )
+      .await;
+    agency_server::queue::settings::set(db, &format!("model_state:{model}"), state::OFF)
+      .await
+      .unwrap();
+  }
+
+  let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
+  let reading = Reading {
+    registrations: models.iter().map(|model| ((*model).to_owned(), state::ON.to_owned())).collect(),
+    ..Reading::default()
+  };
+
+  tell_changes(db, &vars, &reading, &agents).await.unwrap();
+
+  let told = peers.lock().unwrap().instructed();
+  let of = |model: &str| told.iter().find(|body| body["kind"] == format!("model-state:{model}"));
+  let seven = of("of-seven").unwrap();
+  let order = seven["said"]["order"].as_str().unwrap();
+
+  assert_eq!(
+    (&seven["room"], &seven["agentName"]),
+    (&serde_json::json!(-700), &serde_json::json!("seven"))
+  );
+  assert!(order.contains("worker-01"), "{order}");
+
+  for other in ["worker-02", "worker-03", "worker-04"] {
+    assert!(!order.contains(other), "{order}");
+  }
+
+  assert!(of("of-none").unwrap()["room"].is_null(), "the platform owner's");
+  assert_eq!(told.len(), 2, "nobody to tell of eight's, and nine's was not read: {told:?}");
+
+  for (model, kept) in models.iter().zip([state::ON, state::ON, state::OFF, state::ON]) {
+    let row = agency_server::queue::settings::get(db, &format!("model_state:{model}")).await.unwrap();
+
+    assert_eq!(row.as_deref(), Some(kept), "{model}");
+  }
+}

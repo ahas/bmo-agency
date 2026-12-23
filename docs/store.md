@@ -338,7 +338,7 @@ seeds. The other crates and the server reach the store only through it.
   - the browser mark of a job's send, `job_browser:*` by the job, as JSON
     (`docs/live-claude-guard.md`, 「A job looks at a screen once, and once more after a mend」);
   - the queue's notices (`docs/agent-control.md`, 「A free seat asks for the top item of its place」,
-    「An idle agent with nothing to take is told to the owner」 and 「An item's change is told to its
+    「An idle agent with nothing to take is told to those it works for」 and 「An item's change is told to its
     orderer」): the moment an item was first seen keeping a free agent of a role and
     model from work, `queue_agent_unused:*`, and the mark that the owner was told of it,
     `queue_agent_unused_told:*`, both by the item, role and model (`<item>:<role>:<model>`); the label

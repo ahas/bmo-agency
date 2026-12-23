@@ -12,6 +12,7 @@ use store::all;
 use crate::Refusal;
 use crate::events::{Bus, Event};
 use crate::peers::node::{NodeService, Standing};
+use crate::queue::orderer::Orderer;
 use crate::queue::settings;
 
 const LIMIT_PREFIX: &str = "machine_limit:";
@@ -461,7 +462,13 @@ pub async fn watch_room(
       fill_marks(&JOB_NOTICES.machine_held_order, &[("reasons", &held.join("; "))]),
     )
   };
-  let body = crate::watches::availability::owner_instruction(event, event, summary.to_owned(), order, None);
+  let body = crate::watches::availability::owner_instruction(
+    event,
+    event,
+    summary.to_owned(),
+    order,
+    &Orderer::default(),
+  );
   let notice = Notice::instruction(body, Keep::Once);
   let notice = if event == "machine-room-returned" { notice.riding() } else { notice };
 

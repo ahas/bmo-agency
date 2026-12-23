@@ -11,9 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use bmo_job_client::{ItemChange, ItemsRelabel, ItemsRelabeled};
 use credential::Credential;
 use policy::job_notices::JOB_NOTICES;
+use sea_orm::DatabaseConnection;
 use serde_json::Value;
+use tool_call::account_service::AccountService;
 
+use crate::outbox::Receiver;
 use crate::peers::named::{address, service_credential, token};
+use crate::{chain, supervisors};
 
 /// The label naming the supervisor that filed the item, agency's alone: whoever tells of the item has its voice.
 pub const ORDERED_BY: &str = "ordered-by";
@@ -57,6 +61,72 @@ pub fn room_of(item: &Value) -> Option<i64> {
     .filter(|room| *room != 0)
 }
 
+// The orderer of a notice about no one item: a room and the supervisor that speaks there.
+fn told_in(room: i64, supervisor: String, scope_room: bool) -> Orderer {
+  Orderer {
+    room: Some(room),
+    requester: None,
+    ordered_by: Some(supervisor),
+    scope_room,
+  }
+}
+
+impl Orderer {
+  /// Whom what concerns an account is told: its private room, spoken by the first supervisor by name the account
+  /// owns. None where it keeps no private room or owns no supervisor, so it is told to nobody.
+  pub async fn of_account(
+    db: &DatabaseConnection,
+    receiver: &Receiver,
+    account: i64,
+  ) -> Result<Option<Self>, String> {
+    let Some(room) = receiver.private_room(account).await? else { return Ok(None) };
+    let first = supervisors::every(db)
+      .await
+      .map_err(|why| why.to_string())?
+      .into_iter()
+      .find(|supervisor| supervisor.owner_account == Some(account));
+
+    Ok(first.map(|supervisor| told_in(room, supervisor.name, false)))
+  }
+
+  /// Whom what concerns a project's `place`, `project-<id>`, is told: the room the account service's owner record
+  /// of the project names, read for `account`, spoken by that room's voice. None where the service holds no record,
+  /// or one deleted, archived or naming no room.
+  pub async fn of_project(
+    service: &AccountService,
+    receiver: &Receiver,
+    place: &str,
+    account: i64,
+  ) -> Result<Option<Self>, String> {
+    let project = place.strip_prefix("project-").ok_or_else(|| format!("{place} is no project's place"))?;
+    let path = format!("/owners/project:{project}?account={account}");
+    let answered = chain::read(service, &path, None).await?;
+
+    if answered.status == 404 {
+      return Ok(None);
+    }
+
+    if !answered.ok() {
+      return Err(format!("the account service answered {} to {path}", answered.status));
+    }
+
+    let record = answered.body;
+
+    if record["deleted"] == true || record["archived"] == true {
+      return Ok(None);
+    }
+
+    let Some(room) = record["room"].as_str().filter(|room| !room.is_empty()) else {
+      return Ok(None);
+    };
+    let room: i64 = room
+      .parse()
+      .map_err(|_| format!("the account service's {path} names the room {room}"))?;
+
+    Ok(Some(told_in(room, receiver.voice(room).await?, true)))
+  }
+}
+
 // The orderer found on an item that names `room`.
 fn found_on(item: &Value, room: i64) -> Orderer {
   Orderer {
@@ -80,22 +150,19 @@ pub fn parent_of(item: &Value) -> Option<i64> {
     .filter(|parent| *parent > 0)
 }
 
+// A name as a field holds it, none where it is blank.
+fn named(value: &Value) -> Option<String> {
+  value.as_str().map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned)
+}
+
 fn requester_of(item: &Value) -> Option<String> {
-  item["requesterName"]
-    .as_str()
-    .map(str::trim)
-    .filter(|name| !name.is_empty())
-    .map(str::to_owned)
+  named(&item["requesterName"])
 }
 
 /// The supervisor that ordered an item, named by the `ordered-by` label agency files it with and a follow-up
 /// raised from its job inherits; none for an item that carries no such label.
 pub fn ordered_by_of(item: &Value) -> Option<String> {
-  item["labels"][ORDERED_BY]
-    .as_str()
-    .map(str::trim)
-    .filter(|name| !name.is_empty())
-    .map(str::to_owned)
+  named(&item["labels"][ORDERED_BY])
 }
 
 /// The job service as the queue's notices read it: its address and the credential it is called with, agency's key
@@ -479,28 +546,30 @@ impl JobService {
 
 /// The orderer a job's end is told to: the item's, up the chain it was raised from, read from the job
 /// service, with the supervisor that ordered the item it was found on as its voice; where the chain finds
-/// no room, the room the job was launched for, which brings no supervisor of its own, and where the
-/// service cannot be read, neither room nor voice, so the room it reaches speaks in its own.
+/// no room, the room the job was launched for. Where the service cannot be read or holds no such item, the voice
+/// is the job's `orderedBy`, the supervisor the job keeps as having ordered it.
 pub async fn orderer_of_job(vars: &BTreeMap<String, String>, member: &Value) -> Orderer {
   let launched = member["roomId"].as_i64().filter(|room| *room != 0);
   let found = match (JobService::of(vars), member["itemId"].as_i64()) {
     (Some(service), Some(item)) if item > 0 => match service.orderer_of_id(item).await {
-      Ok((_, orderer)) => orderer,
+      Ok((item, orderer)) => item.map(|_| orderer),
       Err(why) => {
         eprintln!(
           "job {}: its item's orderer was not read: {why}",
           member["id"].as_i64().unwrap_or_default()
         );
-        Orderer::default()
+        None
       }
     },
-    _ => Orderer::default(),
+    _ => None,
   };
+  let found = found.unwrap_or_else(|| Orderer {
+    ordered_by: named(&member["orderedBy"]),
+    ..Orderer::default()
+  });
 
   Orderer {
     room: found.room.or(launched),
-    requester: found.requester,
-    ordered_by: found.ordered_by,
-    scope_room: found.scope_room,
+    ..found
   }
 }

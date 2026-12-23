@@ -3,13 +3,16 @@
 //! private room, where the chain reaches no room, a parent the job service no longer holds, an item already
 //! passed or the policy's depth, with the supervisor whose voice a notice of it takes.
 
+use agency_server::outbox::Receiver;
 use agency_server::queue::orderer::{
   JobService, Orderer, ordered_by_of, orderer_of_job, parent_of, room_of,
 };
 use policy::job_notices::JOB_NOTICES;
 use serde_json::json;
+use tool_call::account_service::{AccountService, Mode};
 
 use crate::support::peers::{item, stand};
+use crate::support::rows::supervisor;
 
 #[test]
 fn the_field_names_the_parent_before_the_label() {
@@ -148,6 +151,74 @@ async fn a_room_bound_to_the_item_s_scope_is_marked_as_such() {
     (Some(-300), false),
     "the room a job was launched for"
   );
+}
+
+#[tokio::test]
+async fn a_job_whose_item_was_not_read_keeps_the_supervisor_that_ordered_it() {
+  let (peers, vars) = stand().await;
+  let job = json!({ "id": 5, "itemId": 1, "roomId": -300, "orderedBy": "supervisor-a" });
+
+  let missing = orderer_of_job(&vars, &job).await;
+
+  peers.lock().unwrap().failing.insert("/items/1".to_owned());
+
+  let unread = orderer_of_job(&vars, &job).await;
+
+  for orderer in [missing, unread] {
+    assert_eq!((orderer.room, orderer.ordered_by.as_deref()), (Some(-300), Some("supervisor-a")));
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_is_told_in_its_private_room_by_its_first_supervisor() {
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let (peers, vars) = stand().await;
+  let receiver = Receiver::of(&vars).unwrap();
+  let db = scratch.db();
+
+  supervisor(db, "beta", &[("owner_account", 7i64.into())]).await;
+  supervisor(db, "alpha", &[("owner_account", 7i64.into())]).await;
+  peers.lock().unwrap().private_rooms.extend([(7, -700), (8, -800)]);
+
+  let seven = Orderer::of_account(db, &receiver, 7).await.unwrap().unwrap();
+
+  assert_eq!((seven.room, seven.ordered_by.as_deref()), (Some(-700), Some("alpha")));
+  assert_eq!(Orderer::of_account(db, &receiver, 8).await, Ok(None), "no supervisor");
+  assert_eq!(Orderer::of_account(db, &receiver, 9).await, Ok(None), "no private room");
+}
+
+#[tokio::test]
+async fn a_project_is_told_in_its_room_by_that_room_s_voice() {
+  let (peers, vars) = stand().await;
+  let receiver = Receiver::of(&vars).unwrap();
+  let service = AccountService {
+    address: vars["BMO_RECEIVER_URL"].clone(),
+    token: "web-token".to_owned(),
+    key: None,
+    mode: Mode::Console,
+  };
+  let told = async |place| Orderer::of_project(&service, &receiver, place, 7).await;
+
+  {
+    let mut held = peers.lock().unwrap();
+
+    held.owners.insert("project:3".to_owned(), json!({ "room": "-300", "archived": false }));
+    held.owners.insert("project:4".to_owned(), json!({ "room": "-400", "archived": true }));
+    held.voices.insert(-300, "project-voice".to_owned());
+  }
+
+  let open = told("project-3").await.unwrap().unwrap();
+
+  assert_eq!(
+    (open.room, open.ordered_by.as_deref(), open.scope_room),
+    (Some(-300), Some("project-voice"), true)
+  );
+  assert_eq!(told("project-4").await, Ok(None), "an archived project");
+  assert_eq!(told("project-5").await, Ok(None), "a project with no record");
+
+  peers.lock().unwrap().failing.insert("/owners/project:3".to_owned());
+
+  assert!(told("project-3").await.is_err(), "the account service was not read");
 }
 
 #[tokio::test]

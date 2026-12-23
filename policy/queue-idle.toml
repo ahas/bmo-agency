@@ -5,15 +5,17 @@ check_seconds = 60
 draft_order = "Job#{item} draft awaits approval: raised by {raised_by}, {repository}"
 
 # A free agent that can be used, could take no open item and has items waiting for its place and role that it cannot
-# take (docs/agent-control.md, 「An idle agent with nothing to take is told to the owner」): how long an item keeps a
-# role and model so before the owner is told, and what he is told. `{agents}` holds one part for each role and model,
-# as `agents_unused_agent` gives it with `{count}`, `{role}` and `{model}`; `{items}` one part for each item, as
+# take (docs/agent-control.md, 「An idle agent with nothing to take is told to those it works
+# for」): how long an item keeps a role and model so before the receiver of those seats is told, and what it is told.
+# `{agents}` holds one part for each role and model, as `agents_unused_agent` gives it with `{count}`, `{role}` and
+# `{model}`; `{items}` one part for each item, as
 # `agents_unused_item` gives it with `{item}` and `{minutes}`; both are joined by a comma.
 unused_seconds = 900
 agents_unused_order = "idle: {agents}; cannot take {items}"
 agents_unused_agent = "{count} {role} {model}"
 agents_unused_item = "Job#{item} {minutes}m"
-# What the owner is told of a take that cannot work its items, or of a look that has stood stopped
+# What the receiver of an item, or the platform owner for the look, is told of a take that cannot work its items, or
+# of a look that has stood stopped
 # (docs/agent-control.md, 「A take that cannot work an item says so」): one instruction, kept while anything stands
 # so and owed again when what it tells changed. `{items}` holds one part each, joined by a semicolon, as
 # `take_failed_item` gives an item with `{item}` and `{why}`, or as `take_failed_look` gives a look that could not run

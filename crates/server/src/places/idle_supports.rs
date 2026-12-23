@@ -14,6 +14,7 @@ use store::{all, one, run};
 use super::{Ground, locks};
 use crate::outbox::{self, Keep, Notice};
 use crate::queue::holds::is_free;
+use crate::queue::orderer::Orderer;
 use crate::queue::settings;
 use crate::queue::workers::{Worker, support_worker};
 use crate::repositories::{self, Repository};
@@ -256,7 +257,7 @@ async fn tell_failed(
     &key,
     format!("The support checkout {} cannot be taken away", checkout.name),
     order,
-    None,
+    &Orderer::default(),
   );
 
   outbox::owe(&ground.db, ground.vars(), Notice::instruction(body, Keep::Once)).await?;
