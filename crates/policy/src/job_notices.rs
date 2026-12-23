@@ -23,11 +23,8 @@ pub struct JobNotices {
   pub agent_order: String,
   /// An item whose `role` label names no role agency holds: `{item}`, `{label}` and `{roles}`.
   pub role_order: String,
-  /// An open item whose model no agent of its role runs: `{item}`, `{model}`, `{role}` and `{agents}`.
+  /// An open item whose model no agent its launch may take runs: `{item}`, `{model}`, `{role}` and `{agents}`.
   pub no_candidate_order: String,
-  /// An item whose launch found agents of its role on its model and none it may take: `{item}`,
-  /// `{model}`, `{role}`, `{untaken}` and `{agents}`.
-  pub no_candidate_untaken_order: String,
   /// An item moved while its job runs: `{item}`, `{state}`, `{merged}`, `{job}` and `{worker}`.
   pub moved_order: String,
   /// An item closed by somebody else: `{item}`.

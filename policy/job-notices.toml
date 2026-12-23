@@ -12,9 +12,8 @@ unlaunchable_order = "Job#{item} names {assignee}, which no checkout is of"
 agent_order = "Job#{item} agent={label} refused: {why}"
 # `{roles}` the roles agency holds, joined by a comma.
 role_order = "Job#{item} role={label} is no role here; roles: {roles}"
-# `{agents}` the role's agents with their roads, `{untaken}` those of them on the model that a launch may not take.
+# `{agents}` the agents of the role a launch of the item may take, with their roads.
 no_candidate_order = "Job#{item} model={model} for {role}: no agent of its queue switched on runs it; agents: {agents}"
-no_candidate_untaken_order = "Job#{item} model={model} for {role}: no agent on it is taken, {untaken}; agents: {agents}"
 moved_order = "Job#{item} now {state}{merged} while job {job} runs on {worker}"
 closed_order = "Job#{item} closed: done"
 # An item opened, its lease moved, run out, or its paused queue resumed, by somebody other than its orderer: `{item}`,

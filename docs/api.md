@@ -2971,6 +2971,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   `loop` for a job stopped for making the same call again and again (`docs/agent-control.md`, 「A call made again
   and again is told in the send」); none where its sends ended as they should. The job's end tells it to the
   orderer in a line of its own.
+- **A job names the supervisor that ordered it** as `orderedBy`; none where none did.
 - **A job names the job it took up again** as `resumedFrom`, the id of the job a launch with `resume` went on
   from (「A supervisor resumes a stopped job」 below); none for a job launched from its first
   stage.
