@@ -340,6 +340,7 @@ fn record(
     shown: reach.shown.into_iter().collect(),
     // A run reaches every entry its lines' namespaces and capabilities give it.
     entries: None,
+    slots: Default::default(),
     variables,
     variables_file: None,
     // Named by the issue that resolves the apps the record's person reaches, where it acts for one.
@@ -585,6 +586,7 @@ pub async fn issue_screen_session(
     grants: Default::default(),
     shown: Default::default(),
     entries: None,
+    slots: Default::default(),
     variables: BTreeMap::new(),
     variables_file: None,
     withheld_apps_file: None,
