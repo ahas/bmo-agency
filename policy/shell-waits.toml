@@ -1,0 +1,14 @@
+# How long a job's shell call may wait (docs/live-claude-guard.md, 「The same hook refuses the shell habits that
+# stall a job」): the shell hook reads what a command waits and refuses one past these, in seconds.
+
+# The plain sleeps of one call, added up.
+slept_seconds = 10
+# The most one call may wait on a condition (a loop that looks again, `bmo wait`), and the longest it may sleep
+# between two looks.
+watched_seconds = 30
+interval_seconds = 10
+# What the calls of the last window may have waited together, the call at hand counted.
+recent_window_seconds = 300
+recent_total_seconds = 60
+# What a `bmo wait` that names no `--timeout` waits: the verb's own default.
+unnamed_wait_seconds = 300

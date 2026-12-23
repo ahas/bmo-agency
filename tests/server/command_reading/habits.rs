@@ -191,8 +191,8 @@ fn a_sleeping_wait_with_no_bound() {
   }
 
   for command in [
-    "timeout -k 10 300 zsh -c 'until [ -f done ]; do sleep 5; done'",
-    "for i in {1..30}; do test -f done && break; sleep 2; done",
+    "timeout -k 10 20 zsh -c 'until [ -f done ]; do sleep 5; done'",
+    "for i in {1..10}; do test -f done && break; sleep 2; done",
     "while read -r f; do echo $f; done < list.txt",
     "sleep 2 && ls /tmp",
     "wait $pid",
@@ -232,31 +232,64 @@ fn a_heredoc_body_is_text_not_commands() {
 }
 
 #[test]
-fn a_wait_built_out_of_sleeps_is_refused_and_one_in_the_background_passes() {
-  // The wait a job built out of sleeps, and the other long waits of its kind.
+fn a_wait_past_the_limits_is_refused_and_a_short_one_passes() {
   for command in [
-    "S=/tmp/x; for i in {1..400}; do n=$(wc -l < $S/summary.txt); (( n >= 118 )) && break; sleep 15; done; wc -l < $S/summary.txt",
-    "for i in {1..60}; do rg -q ready log && break; sleep 10; done",
-    "sleep 600",
-    "sleep 5m && ls /tmp",
+    "sleep 119; tail -5 run.log",
+    "sleep 45",
+    "sleep 8; sleep 8",
+    "bash -c 'sleep 9'; bash -c 'sleep 9'",
+    "for i in 1 2 3 4; do date; sleep 5; done",
+    "for i in $(seq 1 90); do echo $i; sleep 1; done",
+    "for i in {1..3}; do curl -s x && break; sleep 15; done",
+    "for i in {1..30}; do test -f done && break; sleep 2; done",
+    "timeout -k 10 300 zsh -c 'until [ -f done ]; do sleep 5; done'",
+    "bmo wait log run.log --for up --timeout 110",
+    "bmo wait process 4242",
+    "sleep $N",
   ] {
     assert!(habit(command).is_some_and(|refused| refused.contains("run_in_background")), "{command}");
   }
 
-  let background = ShellCall { background: true };
-
-  assert_eq!(
-    habit_refusal("for i in {1..400}; do test -f done && break; sleep 15; done", background),
-    None
-  );
-
-  // A wait of a couple of minutes is the agent's own to hold in the foreground.
   for command in [
-    "for i in {1..30}; do test -f done && break; sleep 2; done",
-    "for i in {1..20}; do curl -s x && break; sleep 6; done",
-    "sleep 2 && ls /tmp",
+    "sleep 3; curl -s localhost:3000",
+    "for i in {1..10}; do curl -s x && break; sleep 2; done",
+    "bmo wait log run.log --for up --timeout 20",
     "for f in a b c; do echo $f; done",
+    "timeout -k 1 5 sleep 60",
   ] {
     assert_eq!(habit(command), None, "{command}");
+  }
+
+  // The ways a refusal offers pass as it writes them.
+  let background = ShellCall { background: true };
+
+  for command in [
+    "bmo wait log run.log --for up",
+    "bmo wait process 4242",
+    "sleep 300; curl -s localhost:3000",
+    "for i in {1..400}; do test -f done && break; sleep 15; done",
+  ] {
+    assert_eq!(habit_refusal(command, background), None, "{command}");
+  }
+}
+
+#[test]
+fn a_background_call_that_sleeps_and_then_reads_a_task_s_output_is_refused() {
+  let background = ShellCall { background: true };
+
+  for command in [
+    "sleep 60; tail -5 /tmp/s/tasks/ab12.output",
+    "F=/tmp/s/tasks/ab12.output; sleep 60; cat $F",
+    "for i in {1..6}; do sleep 10; done; grep -c ok < /tmp/s/tasks/ab12.output",
+  ] {
+    assert!(habit_refusal(command, background).is_some(), "{command}");
+  }
+
+  for command in [
+    "sleep 5; tail -5 /tmp/s/tasks/ab12.output",
+    "tail -5 /tmp/s/tasks/ab12.output; sleep 60",
+    "sleep 60; tail -5 server.log",
+  ] {
+    assert_eq!(habit_refusal(command, background), None, "{command}");
   }
 }

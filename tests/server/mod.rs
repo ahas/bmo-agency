@@ -39,6 +39,7 @@ mod command_reading {
   mod saved_values;
   mod shell;
   mod unread;
+  mod waits;
   mod writes;
 }
 

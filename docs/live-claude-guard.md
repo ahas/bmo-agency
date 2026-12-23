@@ -309,18 +309,21 @@ This is what the hook does on every line, whether or not it judges as the job gu
     `rg` searches directories recursively by itself; the refusal gives the command without the `r`.
   - **A sleeping wait with no bound.** A `while` or `until` loop in a command that also sleeps,
     unless the loop runs under `timeout`.
-  - **A long wait built out of sleeps.** In a call that does not run in the background, a `for` loop
-    over a range whose turns times its longest `sleep` pass two minutes, or a single `sleep` past two
-    minutes. Past the cut such a wait goes on in the background, where the job's round stays open over
-    it and every look at its output is a send spent on a wait; the wait on a long run is asked of the
-    background directly (`run_in_background`) instead, and the work goes on meanwhile.
+  - **A wait past the limits** (`policy/shell-waits.toml`). What the call waits is read off its text: its
+    plain sleeps, added up over loops and nested scripts, may come to 10 s; a wait on a condition (a `while`
+    or `until` loop, a `for` loop holding a `break`, `bmo wait`) may hold it 30 s, with 10 s at most between two
+    looks. A `timeout` bounds what it wraps, and a length or a count the text does not give counts as over the
+    limit. A call in the background is refused only where it sleeps past 10 s and then reads a task's output.
+    The refusal says what to do instead: end the send and let the run's notice wake the job, or put
+    `bmo wait log` or `bmo wait process` in the background. A sleep inside a script file or another
+    language's program is out of this reading's sight.
   - **A `timeout` that only asks.** A `timeout` before a program that names no kill after its signal (`-k`
     or `--kill-after`, attached or as the next word) and whose signal is not `KILL`: a program that ignores
     the ask runs on past it, and the call waits on it with no end. The refusal gives
     `timeout -k 10 <secs> <command>`.
 - **What it lets through:** the same commands with a path, a file, a redirect, a quoted pattern,
-  `run_in_background`, `pgrep -af`, a `for` loop of fixed turns waiting two minutes at most, and a loop
-  under `timeout -k 10 <secs> zsh -c '…'`.
+  `pgrep -af`, a wait within the limits, a long wait under `run_in_background`, and a loop that waits on a
+  condition only under `timeout -k 10 <secs> zsh -c '…'`.
 - **Nothing opens it.** Each refusal names what the command would have done and how to write it.
 
 ## The same hook refuses a command that prints a saved value

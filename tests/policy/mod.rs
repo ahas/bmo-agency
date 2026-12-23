@@ -44,6 +44,7 @@ mod roles;
 mod run_lines;
 mod seeds;
 mod send_keys;
+mod shell_waits;
 mod sleep;
 mod stage_time;
 mod subagent_model;

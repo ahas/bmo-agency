@@ -10,6 +10,8 @@
 //! reads as no command at all: the shell refuses the first, and the second is out of this reading's
 //! sight as a script file is.
 
+use std::time::Duration;
+
 use brush_parser::word::{self, WordPiece, WordPieceWithSource};
 use brush_parser::{ParserOptions, Token};
 
@@ -441,6 +443,21 @@ pub struct Run {
   /// runs on past it: one that names no kill after the ask (`-k`, `--kill-after`) and whose signal is not
   /// `KILL`.
   pub soft_timeout: bool,
+  /// The shortest end a `timeout` among the runners puts to the program.
+  pub timeout: Option<Duration>,
+}
+
+/// A length as `sleep` and `timeout` take one, in seconds: a number with `s`, `m`, `h`, `d` or no suffix.
+pub fn seconds_of(word: &str) -> Option<f64> {
+  let (number, unit) = match word.chars().last()? {
+    's' => (&word[..word.len() - 1], 1.0),
+    'm' => (&word[..word.len() - 1], 60.0),
+    'h' => (&word[..word.len() - 1], 3600.0),
+    'd' => (&word[..word.len() - 1], 86400.0),
+    _ => (word, 1.0),
+  };
+
+  number.parse::<f64>().ok().map(|value| value * unit).filter(|seconds| *seconds >= 0.0)
 }
 
 // What may stand in front of a program without being it: runners, and the words of the shell's own
@@ -493,6 +510,7 @@ fn past_options(name: &str, words: &[String], mut at: usize) -> (usize, bool) {
 pub fn program_of(words: &[String]) -> Option<Run> {
   let mut passed = vec![];
   let mut soft_timeout = false;
+  let mut timeout: Option<Duration> = None;
   let mut at = 0;
 
   while at < words.len() {
@@ -514,6 +532,12 @@ pub fn program_of(words: &[String]) -> Option<Run> {
       if name == "timeout"
         && words.get(at).is_some_and(|word| word.starts_with(|ch: char| ch.is_ascii_digit()))
       {
+        // `timeout 0` sets no end.
+        let limit = seconds_of(&unquoted(&words[at]))
+          .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
+          .filter(|limit| !limit.is_zero());
+
+        timeout = [timeout, limit].into_iter().flatten().min();
         at += 1;
         soft_timeout |= !forced;
       }
@@ -527,6 +551,7 @@ pub fn program_of(words: &[String]) -> Option<Run> {
       args: words[at + 1..].to_vec(),
       runners: passed,
       soft_timeout,
+      timeout,
     });
   }
 

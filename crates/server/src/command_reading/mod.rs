@@ -16,6 +16,7 @@ pub mod saved_values;
 pub mod shell;
 pub mod testbed;
 pub mod unread;
+pub mod waits;
 pub mod writes;
 
 use serde_json::{Map, Value, json};

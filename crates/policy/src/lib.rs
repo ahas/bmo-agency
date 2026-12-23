@@ -54,6 +54,7 @@ pub mod run_lines;
 pub mod run_stop;
 pub mod seeds;
 pub mod send_keys;
+pub mod shell_waits;
 pub mod sleep;
 pub mod stage_time;
 pub mod supervisor_runner;

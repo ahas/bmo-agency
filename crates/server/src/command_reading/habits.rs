@@ -8,8 +8,11 @@
 
 use std::collections::HashSet;
 
+use policy::shell_waits::SHELL_WAITS;
+
 use super::ShellCall;
 use super::shell::{Command, closing_in, program_of, shell_script, split, unquoted};
+use super::waits::waits_of;
 
 const DOC: &str =
   "(docs/live-claude-guard.md, 「The same hook refuses the shell habits that stall a job」)";
@@ -453,60 +456,58 @@ fn pattern_refusal(program: &str, args: &[String]) -> Option<String> {
   None
 }
 
+// What a refused wait is to be written as instead.
+const INSTEAD: &str = "Instead: (1) for a run's result, do other work, or write one line naming what you wait on and end your send, and its notice wakes the job in this same run; (2) for a line a run prints before it ends, such as a server's address, run bmo wait log <file> --for '<text>' with run_in_background; (3) for a process that gives no notice, run bmo wait process <pid> with run_in_background.";
+
 fn wait_refusal() -> String {
   format!(
-    "refused: a while or until loop that sleeps is a wait on a condition that may never fall — a file that never grows, a pattern that matches the waiter, a process already gone — and the loop is moved to the background at the cut while it goes on waiting, so the job's round never closes over it. Start what you wait on in the background (run_in_background) and end your send: its notice wakes the job in this same run to read what it gave. {DOC}"
+    "refused: a while or until loop that sleeps is a wait on a condition that may never fall — a file that never grows, a pattern that matches the waiter, a process already gone — and the loop is moved to the background at the cut while it goes on waiting, so the job's round never closes over it. {INSTEAD} {DOC}"
   )
 }
 
-/// The longest wait a command may build out of its own sleeps before the guard sends it away, in seconds.
-pub const SLEPT_WAIT_S: f64 = 120.0;
-
-fn slept_wait_refusal(seconds: f64) -> String {
-  format!(
-    "refused: this call waits about {} s out of its own sleeps. Past the cut it goes on waiting in the background, where the job's round stays open over it and every look at its output is a send spent on a wait. Start the run you wait on in the background (run_in_background), do what does not hang on its result meanwhile, and end your send once nothing of this job is left: its notice wakes the job in this same run. Where a failure shows early, stop the run and find its cause rather than waiting the rest out. {DOC}",
-    seconds.round()
-  )
+// The seconds a call waits, as a refusal says them.
+fn said(seconds: f64) -> String {
+  if seconds.is_finite() {
+    format!("about {} s", seconds.round())
+  } else {
+    "a length the guard cannot read (write it as a number)".to_owned()
+  }
 }
 
-// How many turns a `for` loop's words run: each word after `in` one turn, a brace range `{a..b}` as many as it
-// spans; none for a loop that names no list.
-fn for_turns(words: &[String]) -> f64 {
-  let Some(at) = words.iter().position(|word| word == "in") else {
-    return 0.0;
+// A call in the background holds nothing up, so it is held to one thing: sleeping and then reading what a run
+// wrote, which is a wait on the run.
+fn long_wait_refusal(command: &str, call: ShellCall) -> Option<String> {
+  let waits = waits_of(command);
+  let plain = SHELL_WAITS.slept_seconds;
+  let watched = SHELL_WAITS.watched_seconds;
+  let interval = SHELL_WAITS.interval_seconds;
+  let what = if call.background {
+    (waits.slept_before_output > plain as f64).then(|| {
+      format!(
+        "this call sleeps {} and then reads a task's output, which is a wait on the run that writes it",
+        said(waits.slept_before_output)
+      )
+    })
+  } else if waits.slept > plain as f64 {
+    Some(format!(
+      "this call sleeps {}, and the sleeps of one call may come to {plain} s",
+      said(waits.slept)
+    ))
+  } else if waits.watched > watched as f64 {
+    Some(format!(
+      "this call may wait {} on a condition, and one call may wait {watched} s (name bmo wait --timeout {watched} or less for a short wait)",
+      said(waits.watched)
+    ))
+  } else {
+    (waits.interval > interval as f64).then(|| {
+      format!(
+        "this wait sleeps {} between two looks and so answers that much late; the interval may be {interval} s",
+        said(waits.interval)
+      )
+    })
   };
 
-  words[at + 1..]
-    .iter()
-    .take_while(|word| *word != "do" && *word != ";")
-    .map(|word| {
-      let word = word.trim_end_matches(';');
-      let range = word
-        .strip_prefix('{')
-        .and_then(|rest| rest.strip_suffix('}'))
-        .and_then(|rest| rest.split_once(".."))
-        .and_then(|(from, to)| Some((from.parse::<i64>().ok()?, to.parse::<i64>().ok()?)));
-
-      range.map_or(1.0, |(from, to)| ((to - from).abs() + 1) as f64)
-    })
-    .sum()
-}
-
-// The seconds a `sleep` asks for, its suffix read: `s`, `m`, `h` or none.
-fn sleep_seconds(args: &[String]) -> f64 {
-  args
-    .iter()
-    .filter_map(|arg| {
-      let (number, unit) = match arg.chars().last()? {
-        's' => (&arg[..arg.len() - 1], 1.0),
-        'm' => (&arg[..arg.len() - 1], 60.0),
-        'h' => (&arg[..arg.len() - 1], 3600.0),
-        _ => (arg.as_str(), 1.0),
-      };
-
-      number.parse::<f64>().ok().map(|value| value * unit)
-    })
-    .sum()
+  what.map(|what| format!("refused: {what}. {INSTEAD} {DOC}"))
 }
 
 fn soft_timeout_refusal() -> String {
@@ -524,10 +525,6 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
   let mut loops: Vec<String> = vec![];
   let mut waits = false;
   let mut sleeps = false;
-  // The turns of the `for` loops read so far and the longest sleep, which together say how long the command
-  // sleeps for.
-  let mut turns = 0.0_f64;
-  let mut longest_sleep = 0.0_f64;
 
   for command in &read.commands {
     let Command {
@@ -538,10 +535,6 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
     if matches!(head, "while" | "until" | "for" | "select") {
       loops.push(head.to_owned());
       waits |= head == "while" || head == "until";
-    }
-
-    if head == "for" {
-      turns = turns.max(1.0) * for_turns(words).max(1.0);
     }
 
     // A loop fed from elsewhere hands its input to the commands inside it.
@@ -573,10 +566,6 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
 
     sleeps |= run.program == "sleep";
 
-    if run.program == "sleep" {
-      longest_sleep = longest_sleep.max(sleep_seconds(&run.args));
-    }
-
     let script = shell_script(&run).or_else(|| {
       (run.program == "eval")
         .then(|| run.args.iter().map(|arg| unquoted(arg)).collect::<Vec<_>>().join(" "))
@@ -598,16 +587,10 @@ fn read_habits(text: &str, call: ShellCall, bounded: bool, depth: usize) -> Opti
     return Some(wait_refusal());
   }
 
-  let held = turns.max(1.0) * longest_sleep;
-
-  if !call.background && held > SLEPT_WAIT_S {
-    return Some(slept_wait_refusal(held));
-  }
-
   read.inner.iter().find_map(|inner| read_habits(&inner.text, call, bounded, depth + 1))
 }
 
 /// Why this call may not run as written, or nothing.
 pub fn habit_refusal(command: &str, call: ShellCall) -> Option<String> {
-  read_habits(command, call, false, 0)
+  read_habits(command, call, false, 0).or_else(|| long_wait_refusal(command, call))
 }
