@@ -420,7 +420,7 @@ pub async fn preview(ground: &Ground, asked: &str) -> Result<CataloguePreview, F
     "extension": read["extension"],
     "parts": read.get("parts").cloned().unwrap_or_else(|| json!([])),
     "leftOut": read.get("leftOut").cloned().unwrap_or_else(|| json!([])),
-    "listing": read.get("listing").cloned().unwrap_or_else(|| json!({})),
+    "listing": read.get("listing").filter(|one| !one.is_null()).cloned().unwrap_or_else(|| json!({})),
   });
 
   serde_json::from_value(one).map_err(|why| Fault::BadRequest(format!("the preview does not hold: {why}")))

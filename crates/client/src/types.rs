@@ -6628,7 +6628,7 @@ pub struct CatalogueMay {
   pub withdraw: bool,
   pub approve: bool,
   pub promote: bool,
-  /// Whether the reader sets a locale's text: the maker and the owner.
+  /// Whether the reader sets the listing and a locale's text: its owner, by relation.
   #[serde(default)]
   pub text: bool,
   /// Whether the reader asks for the other languages to be filled: the maker, the owner and a head of the maker's

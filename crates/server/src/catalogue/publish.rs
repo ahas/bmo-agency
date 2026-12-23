@@ -160,12 +160,29 @@ async fn pc_source(ground: &Ground, account: &str, name: &str) -> Result<BTreeMa
     .map_err(|why| Fault::App(AppFault::Refused(format!("the source of {name} does not read: {why}"))))
 }
 
+// A record's text as a manifest writes it, each locale somebody wrote; none where it holds none.
+fn written(kept: &Kept, by_locale: &BTreeMap<String, String>, one: &str) -> Option<toml::Value> {
+  let said: toml::Table = by_locale
+    .iter()
+    .filter(|(locale, _)| !kept.machine.contains(locale))
+    .map(|(locale, text)| (locale.clone(), text.as_str().into()))
+    .collect();
+
+  if said.is_empty() {
+    (!one.trim().is_empty()).then(|| one.into())
+  } else {
+    Some(said.into())
+  }
+}
+
 // The items as a plugin's bundle: each in its own folder under a manifest naming them, their one memory pack at the
-// root and the dependencies their own manifests name carried into the plugin's.
-fn filed(name: &str, items: Vec<Item>) -> Result<BTreeMap<String, String>, Fault> {
+// root, and carried into that manifest the dependencies their own manifests name, the publisher of the item bearing
+// the plugin's name and the texts the plugin already stands under.
+fn filed(name: &str, items: Vec<Item>, kept: Option<&Kept>) -> Result<BTreeMap<String, String>, Fault> {
   let mut bundle = BTreeMap::new();
   let mut contributes = toml::Table::new();
   let mut needed: BTreeMap<&str, Vec<toml::Value>> = BTreeMap::new();
+  let mut publisher = None;
 
   for mut item in items {
     let (folder, point, file) = item.folder();
@@ -183,6 +200,10 @@ fn filed(name: &str, items: Vec<Item>) -> Result<BTreeMap<String, String>, Fault
       let manifest: toml::Table = manifest
         .parse()
         .map_err(|why| Fault::BadRequest(format!("{inside}/{PLUGIN_FILE} does not read: {why}")))?;
+
+      if item.name == name {
+        publisher = manifest.get("publisher").cloned();
+      }
 
       for key in ["dependencies", "pack"] {
         for one in manifest.get(key).and_then(toml::Value::as_array).into_iter().flatten() {
@@ -207,6 +228,19 @@ fn filed(name: &str, items: Vec<Item>) -> Result<BTreeMap<String, String>, Fault
   let mut manifest = toml::Table::new();
 
   manifest.insert("name".to_owned(), name.into());
+
+  let texts = kept.map(|kept| {
+    [
+      ("display_name", written(kept, &kept.titles, &kept.title)),
+      ("description", written(kept, &kept.descriptions, &kept.description)),
+    ]
+  });
+
+  for (key, value) in texts.into_iter().flatten().chain([("publisher", publisher)]) {
+    if let Some(value) = value {
+      manifest.insert(key.to_owned(), value);
+    }
+  }
 
   for (key, held) in needed {
     manifest.insert(key.to_owned(), held.into());
@@ -271,7 +305,8 @@ pub async fn share(
   }
 
   let id = format!("{account}-{name}");
-  let foldered = apps.iter().find(|app| app.id == id).is_some_and(|app| {
+  let kept = apps.iter().find(|app| app.id == id);
+  let foldered = kept.is_some_and(|app| {
     app
       .latest()
       .is_some_and(|version| app.parts(version).iter().any(|part| !part.path.is_empty()))
@@ -279,7 +314,7 @@ pub async fn share(
   let files = match items.as_mut_slice() {
     // A plugin already filed in folders stays so, its items keeping their places from version to version.
     [only] if only.name == name && !foldered => std::mem::take(&mut only.files),
-    _ => filed(name, items)?,
+    _ => filed(name, items, kept)?,
   };
 
   let bundle = Staged::write(ground, "source", &json!({ "files": files }).to_string())?;

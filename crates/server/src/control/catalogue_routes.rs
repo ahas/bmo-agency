@@ -385,7 +385,7 @@ app_route!(
   TextCatalogueApp,
   Method::POST,
   "/catalogue/{ownerAccount}/apps/{appId}/text",
-  "`POST /catalogue/{ownerAccount}/apps/{appId}/text`: one locale's text set or cleared by the maker or the owner.",
+  "`POST /catalogue/{ownerAccount}/apps/{appId}/text`: one locale's text set or cleared by the owner.",
   |call, ground, reader, id, asked| {
     let text: CatalogueText = body_of(&mut call).await?;
 

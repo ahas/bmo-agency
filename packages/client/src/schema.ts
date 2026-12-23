@@ -3639,7 +3639,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set one locale's text of the item, or clear it, for its maker or owner. */
+        /** Set one locale's text of the item, or clear it, for its owner. */
         post: operations["textCatalogueApp"];
         delete?: never;
         options?: never;
@@ -10552,7 +10552,7 @@ export interface components {
             approve: boolean;
             promote: boolean;
             /**
-             * @description Whether the reader sets a locale's text: the maker and the owner.
+             * @description Whether the reader sets the listing and a locale's text: its owner, by relation.
              * @default false
              */
             text: boolean;

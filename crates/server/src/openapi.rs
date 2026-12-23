@@ -4786,7 +4786,7 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/catalogue/{ownerAccount}/apps/{appId}/text",
     id: "textCatalogueApp",
     tag: "catalogue",
-    summary: "Set one locale's text of the item, or clear it, for its maker or owner.",
+    summary: "Set one locale's text of the item, or clear it, for its owner.",
     params: &[OWNER_ACCOUNT_IN_PATH, APP_ID_IN_PATH],
     body: Some("CatalogueText"),
     answers: &[(200, Some("CatalogueApp"), false)],

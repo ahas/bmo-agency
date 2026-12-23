@@ -315,7 +315,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 86] = [
+pub const OWN_TABLES: [&str; 87] = [
   "supervisors",
   "roles",
   "role_layers",
@@ -393,6 +393,7 @@ pub const OWN_TABLES: [&str; 86] = [
   "catalogue_pieces",
   "catalogue_github",
   "catalogue_registry",
+  "catalogue_owners",
   "usage_sources",
   "relation_writes",
   "pipelines",

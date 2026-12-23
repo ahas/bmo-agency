@@ -2345,7 +2345,7 @@ fn locale_named(locale: &str) -> Result<&'static str, Fault> {
     .ok_or_else(|| Fault::BadRequest(format!("{locale} is no locale: ko, en, ja or zh-CN")))
 }
 
-/// One locale's text set by the item's maker or owner, its machine mark taken away; the locale cleared where no title
+/// One locale's text set by the plugin's owner, its machine mark taken away; the locale cleared where no title
 /// and no description are given.
 pub async fn text(
   ground: &Ground,
@@ -2355,13 +2355,9 @@ pub async fn text(
   title: Option<&str>,
   description: Option<&str>,
 ) -> Result<CatalogueApp, Fault> {
-  let (_, view) = seen_app(ground, reader, id).await?;
-
+  seen_app(ground, reader, id).await?;
   locale_named(locale)?;
-
-  if !view.may.text {
-    return Err(Fault::Forbidden(format!("the text of {id} is not the person's to set")));
-  }
+  owners::may_edit(ground, reader, id).await?;
 
   let text = match (title, description) {
     (None, None) => None,

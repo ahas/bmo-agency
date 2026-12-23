@@ -15840,7 +15840,7 @@
         "tags": [
           "catalogue"
         ],
-        "summary": "Set one locale's text of the item, or clear it, for its maker or owner.",
+        "summary": "Set one locale's text of the item, or clear it, for its owner.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -34227,7 +34227,7 @@
           },
           "text": {
             "type": "boolean",
-            "description": "Whether the reader sets a locale's text: the maker and the owner.",
+            "description": "Whether the reader sets the listing and a locale's text: its owner, by relation.",
             "default": false
           },
           "translate": {

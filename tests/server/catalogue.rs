@@ -99,7 +99,9 @@ def plugin_of(files, language):
     parts = [part_of({path[len(one) + 1:]: text for path, text in files.items() if path.startswith(one + "/")}, one, language) for one in folders]
     permissions = {key: sorted({value for part in parts for value in part["permissions"][key]}) for key in ("network", "secrets")}
     name = extension["name"] if extension else opt("--name")
-    return (parts[0]["kind"] if len(parts) == 1 else "plugin"), name, name, name, permissions, extension, parts
+    title, description = (((extension or {}).get(key) or name) for key in ("display_name", "description"))
+    title, description = (one.get(language, name) if isinstance(one, dict) else one for one in (title, description))
+    return (parts[0]["kind"] if len(parts) == 1 else "plugin"), name, title, description, permissions, extension, parts
 def left_out(files):
     events = json.loads(files.get("hooks/hooks.json", "{}")).get("hooks", {})
     return [{"kind": "hook", "name": event, "path": "hooks/hooks.json"} for event in events]
@@ -144,7 +146,7 @@ if args[2] == "catalogue":
         print(json.dumps({"kind": kind, "name": name, "title": {"en": title}, "description": {"en": description},
                           "language": "en",
                           "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])},
-                          "memories": memories, "extension": kept, "parts": parts, "leftOut": left_out(files), "listing": {}}))
+                          "memories": memories, "extension": kept, "parts": parts, "leftOut": left_out(files), "listing": None}))
         sys.exit(0)
     company = opt("--company")
     kept = os.path.join(root, "tool-host", "catalogue", company) if company else None
@@ -2697,6 +2699,7 @@ async fn a_plugin_of_the_makers_items_gains_and_loses_them_under_one_record() {
   let both = share_skills(ground, &maker, "tidy-notes", &["tidy-notes", "sort-mail"]).await.unwrap();
 
   assert_eq!(both.id, alone.id);
+  assert_eq!((&both.title, &both.description), (&alone.title, &alone.description));
   assert_eq!(both.kind, "plugin");
   assert_eq!(held_parts(&both), [("skill", "sort-mail"), ("skill", "tidy-notes")]);
   assert_eq!(both.versions.len(), 2);
