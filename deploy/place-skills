@@ -38,7 +38,7 @@ case "$bundle" in
       plugin="$agents/$role/plugin"
       case "$role" in
         scout) names="$shared" ;;
-        verifier) names="bmo-closing-a-job bmo-docs-plain-writing" ;;
+        verifier) names="bmo-closing-a-job bmo-code-clean bmo-code-test-writing bmo-docs-plain-writing" ;;
       esac
       place --bundle worker --into "$plugin"
       rm -rf "$plugin/skills"

@@ -231,7 +231,8 @@
   `prompts/agents/worker/standing-rules.md`, then, on a registration that names the languages it writes,
   the result-language piece `prompts/agents/worker/result-languages.md` filled with them (`docs/own-llm.md`,
   「A run on the worker line is composed as on Claude」), then the rules for changing things (nodes, secrets and
-  asking, going live, what goes into git), `prompts/agents/worker/change-rules.md`, or the role's own
+  asking, code and tests, going live, what goes into git), `prompts/agents/worker/change-rules.md`, or the
+  role's own
   `prompts/agents/<role>/change-rules.md` where the release has one (the verifier's, which reads and changes
   nothing), then the rulebook against destroying the system and the
   platform's `prompts/platform/environment.md` and `prompts/platform/preservation.md`, the platform around the

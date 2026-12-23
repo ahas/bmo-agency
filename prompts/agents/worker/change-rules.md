@@ -27,6 +27,12 @@ These bind a job that edits, commits and closes, beside the standing rules.
   holds, a code on their phone or a new device to approve, asked as that one step, their own taste, a hand on
   hardware.
 
+## Code and tests
+
+- **Read the `bmo-code-clean` skill before writing code and `bmo-code-test-writing` before writing tests.**
+- **Copy every `notice:` line of the check into the report as it stands,** and say under it what was done about
+  it or why it was left.
+
 ## Going live
 
 - **A work send commits what it changed before it ends.** Only a commit merges: work left outside one is sent back

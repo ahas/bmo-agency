@@ -190,10 +190,10 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   closing a job, asking the owner, reaching beyond the checkout — placed beside its own, so a coder's job
   ends the way any job does. The producer's plugin holds all of them; the coder's holds five, `bmo-asking`,
   `bmo-beyond-the-checkout`, `bmo-closing-a-job`, `bmo-docs-plain-writing` and
-  `bmo-tools-researching-and-benching`. The scout's plugin holds those five and the verifier's two,
-  `bmo-closing-a-job` and `bmo-docs-plain-writing`, placed from the worker bundle's manifest, so their listings
-  carry no skill of research, investment or restaurants; the rest stay readable as files under the worker
-  plugin.
+  `bmo-tools-researching-and-benching`. The scout's plugin holds those five and the verifier's four,
+  `bmo-closing-a-job`, `bmo-code-clean`, `bmo-code-test-writing` and `bmo-docs-plain-writing`, placed from the
+  worker bundle's manifest, so their listings carry no skill of research, investment or restaurants; the rest
+  stay readable as files under the worker plugin.
 - **Its bundles are the worker's:** `queue.read`, `web.read` and `brain.lessons`.
 - **Its agents are seeded on no road,** so a run of it a supervisor asks goes out on that supervisor's own
   provider, model and effort until the owner sets an agent a road of its own.
@@ -236,8 +236,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   after the last part where the investigation divided it, unless the item names another agent or model for it;
   its pass hands the close over, and its fail hands the last implementation the work again. It changes nothing and
   commits nothing: its rules for changing things are its own short file,
-  `prompts/agents/verifier/change-rules.md`, which keeps only the close the review hands over in its session. Its
-  line and bundles are the scout's.
+  `prompts/agents/verifier/change-rules.md`, which keeps only the close the review hands over in its session and when to read
+  the coding skills. Its line and bundles are the scout's.
 - **Each is seeded with one agent, on no road,** so a run of it a supervisor asks goes out on that supervisor's
   own provider, model and effort until the owner sets the agent a road (「A role whose agents name no road
   follows the supervisor that asks it」). A job's stage is asked by the supervisor that ordered it, so a stage
