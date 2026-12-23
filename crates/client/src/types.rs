@@ -5910,6 +5910,10 @@ pub struct RoleAgent {
   pub fold_ratio: Option<f64>,
   /// what it lays over its role's preset, each null where the role's own stands
   pub prompt: Option<String>,
+  /// by provider, the text in place of its role's provider prompt, an empty one giving none; a provider it does
+  /// not name follows its role
+  #[serde(default)]
+  pub provider_prompts: BTreeMap<String, String>,
   pub bundles: Option<Vec<String>>,
   pub skills: Option<Vec<String>>,
   /// the built-in extensions whose MCP tools it is held off, by name
@@ -6114,6 +6118,10 @@ pub struct RoleAgentChange {
   pub fold_ratio: Option<Option<f64>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub prompt: Option<Option<String>>,
+  /// by provider: a text in place of its role's provider prompt, an empty one for none, or null to give the
+  /// role's back; a provider not named stands as it is
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub provider_prompts: Option<BTreeMap<String, Option<String>>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub bundles: Option<Option<Vec<String>>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
@@ -6126,7 +6134,7 @@ pub struct RoleAgentChange {
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub follows_asker: Option<Option<bool>>,
   /// for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,
-  /// `followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
+  /// `followsAsker`, `enabled`, `peakRest`, `prompt`, `providerPrompts`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub follow: Option<Vec<String>>,
   /// for a copy, the settings marked as the copy's own at the value they have once the request's other fields

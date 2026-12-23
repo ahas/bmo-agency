@@ -114,8 +114,8 @@ seeds. The other crates and the server reach the store only through it.
     whether the people given an agent of it may change that agent (`editable`), the declaration a seat was given of
     or none (`declared_from`),
     whether its kept session is kept warm, whether its runs keep their sessions, its compaction threshold or none,
-    whether it follows the supervisor that asks its run or none for its role's setting, and the prompt, bundles
-    and skills it lays over
+    whether it follows the supervisor that asks its run or none for its role's setting, and the prompt, provider
+    prompts (`provider_prompts`, a JSON object by provider or null), bundles and skills it lays over
     its role's, each none where the role's own stands (`docs/role-agents.md`), and the built-in MCP tool sets it is held
     off (`mcp_off`);
   - the agents' attachments: `agent_attachments`, one row an item attached to a holder — the account, the holder's

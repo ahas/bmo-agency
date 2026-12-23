@@ -257,6 +257,7 @@ fn no_launch_takes_a_declaration() {
     locked: false,
     withdrawn: false,
     mcp_off: Vec::new(),
+    provider_prompts: Default::default(),
     declared_from: None,
     copied_from: None,
     ..seat.clone()

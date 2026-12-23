@@ -1323,6 +1323,7 @@ async fn a_copy_follows_its_source_in_each_setting_it_does_not_hold_as_its_own()
   }];
   source.enabled = false;
   source.rest = false;
+  source.provider_prompts = [("codex".to_owned(), "Work this way.".to_owned())].into();
   role_agents::write(db, &source).await.unwrap();
 
   for copy in [&first, &second] {
@@ -1333,6 +1334,7 @@ async fn a_copy_follows_its_source_in_each_setting_it_does_not_hold_as_its_own()
     assert_eq!(followed.fallbacks, source.fallbacks, "the roads follow in their order");
     assert!(!followed.enabled);
     assert!(followed.rest, "the copy's own rest does not follow");
+    assert_eq!(followed.provider_prompts, source.provider_prompts);
     assert_eq!(followed.place, copy.place);
   }
 
@@ -1426,6 +1428,57 @@ async fn a_copy_is_not_copied_again() {
   .await;
 
   assert_eq!(status, 422, "{refused}");
+}
+
+// A change lays the provider prompts it names alone: an empty text is kept as none for its provider, and null gives
+// the role's back (docs/role-agents.md, 「What an agent row holds」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_s_provider_prompts_are_changed_provider_by_provider() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, _stub) = access::granted(&scratch, home.path()).await;
+
+  access::rows(&scratch, home.path()).await;
+
+  let change = |named: Value| async move {
+    let body = json!({ "providerPrompts": named });
+
+    access::send(
+      port,
+      reqwest::Method::PATCH,
+      "/role-agents/worker-seven",
+      Some("7"),
+      Some("member"),
+      body,
+    )
+    .await
+  };
+  let kept = || async {
+    role_agents::named(scratch.db(), "worker-seven")
+      .await
+      .unwrap()
+      .unwrap()
+      .provider_prompts
+  };
+
+  for refused in [json!({ "no-provider": "Words." }), json!({ "codex": 1 }), json!("Words."), Value::Null] {
+    let (status, answer) = change(refused.clone()).await;
+
+    assert_eq!(status, 422, "{refused}: {answer}");
+  }
+
+  let (status, set) = change(json!({ "claude-code": "Own words.", "codex": "  " })).await;
+
+  assert_eq!(status, 200, "{set}");
+  assert_eq!(
+    kept().await,
+    [("claude-code".to_owned(), "Own words.".to_owned()), ("codex".to_owned(), String::new())].into()
+  );
+
+  let (status, back) = change(json!({ "claude-code": null })).await;
+
+  assert_eq!(status, 200, "{back}");
+  assert_eq!(kept().await, [("codex".to_owned(), String::new())].into());
 }
 
 // A setting changed on a copy is held as its project's own, and `follow` hands it back to its source.

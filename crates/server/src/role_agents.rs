@@ -1,6 +1,8 @@
 //! A role's agents as the store keeps them (docs/role-agents.md): one row a seat of a role, with the one road
 //! its runs go out on, read at every use so a change the owner makes holds from the next admission.
 
+use std::collections::BTreeMap;
+
 use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait};
 use serde::Serialize;
 use store::{Fault, all, one, run};
@@ -95,6 +97,9 @@ pub struct RoleAgent {
   pub fold_ratio: Option<f64>,
   /// What it lays over its role's preset, each none where the role's own stands.
   pub prompt: Option<String>,
+  /// By provider, the text in place of its role's provider prompt, an empty one giving none; a provider it does not
+  /// name follows its role (docs/role-agents.md, 「What an agent row holds」).
+  pub provider_prompts: BTreeMap<String, String>,
   pub bundles: Option<Vec<String>>,
   pub skills: Option<Vec<String>>,
   /// The built-in MCP tools it is held off, by the built-in extension's name (docs/person-nodes.md, 「Built-in
@@ -163,7 +168,7 @@ impl Group {
       "provider" | "account" | "model" | "effort" | "thinking" | "thinkingBudget" | "answerTokens"
       | "advisor" | "subagentModel" | "followsAsker" | "roads" => Some(Self::Roads),
       "enabled" | "projectUse" => Some(Self::Switch),
-      "prompt" => Some(Self::Instructions),
+      "prompt" | "providerPrompts" => Some(Self::Instructions),
       "bundles" | "skills" | "mcpOff" => Some(Self::Extensions),
       "keepsCache" | "sessions" | "foldRatio" => Some(Self::Settings),
       _ => None,
@@ -226,6 +231,10 @@ impl RoleAgent {
       sessions: Sessions::of(&row.try_get::<String>("", "sessions")?).unwrap_or_default(),
       fold_ratio: row.try_get("", "fold_ratio")?,
       prompt: text("prompt")?,
+      provider_prompts: row
+        .try_get::<Option<String>>("", "provider_prompts")?
+        .and_then(|kept| serde_json::from_str(&kept).ok())
+        .unwrap_or_default(),
       bundles: list(row, "bundles")?,
       skills: list(row, "skills")?,
       mcp_off: list(row, "mcp_off")?.unwrap_or_default(),
@@ -1117,7 +1126,7 @@ pub async fn given_label<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Resul
 
 /// The settings a copy follows its source in, by the names `overrides` holds them under (docs/role-agents.md, 「A
 /// seat copied into a place」).
-pub const FOLLOWED: [&str; 13] = [
+pub const FOLLOWED: [&str; 14] = [
   "label",
   "homeNode",
   "roads",
@@ -1125,6 +1134,7 @@ pub const FOLLOWED: [&str; 13] = [
   "enabled",
   "peakRest",
   "prompt",
+  "providerPrompts",
   "bundles",
   "skills",
   "mcpOff",
@@ -1203,6 +1213,10 @@ impl RoleAgent {
       self.prompt = source.prompt.clone();
     }
 
+    if !self.overrides_setting("providerPrompts") {
+      self.provider_prompts = source.provider_prompts.clone();
+    }
+
     if !bundles {
       self.bundles = source.bundles.clone();
     }
@@ -1266,6 +1280,7 @@ impl RoleAgent {
       ("enabled", self.enabled != before.enabled),
       ("peakRest", self.peak_rest != before.peak_rest),
       ("prompt", self.prompt != before.prompt),
+      ("providerPrompts", self.provider_prompts != before.provider_prompts),
       ("bundles", list(&self.bundles) != list(&before.bundles)),
       ("skills", self.skills != before.skills),
       ("mcpOff", self.mcp_off != before.mcp_off),
@@ -1369,9 +1384,9 @@ async fn store_row<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
           "place", "rest", "project_use", "declared", "editable", "declared_from", "fixed", "locked",
           "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by", "subagent_model", "road_in_use",
-          "overrides", "ending", "peak_rest", "peak_work_until")
+          "overrides", "ending", "peak_rest", "peak_work_until", "provider_prompts")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -1391,7 +1406,8 @@ async fn store_row<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "copied_from" = excluded."copied_from", "declared_by" = excluded."declared_by",
          "subagent_model" = excluded."subagent_model", "road_in_use" = excluded."road_in_use",
          "overrides" = excluded."overrides", "ending" = excluded."ending",
-         "peak_rest" = excluded."peak_rest", "peak_work_until" = excluded."peak_work_until""#,
+         "peak_rest" = excluded."peak_rest", "peak_work_until" = excluded."peak_work_until",
+         "provider_prompts" = excluded."provider_prompts""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -1435,6 +1451,9 @@ async fn store_row<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       i64::from(agent.ending).into(),
       i64::from(agent.peak_rest).into(),
       agent.peak_work_until.into(),
+      (!agent.provider_prompts.is_empty())
+        .then(|| serde_json::to_string(&agent.provider_prompts).unwrap_or_default())
+        .into(),
     ],
   )
   .await?;
@@ -1703,6 +1722,20 @@ pub async fn prompt_at<C: ConnectionTrait>(
   match own {
     Some(own) => Ok(Some(own)),
     None => crate::agent_roles::prompt_of(db, role, owner).await,
+  }
+}
+
+/// The text a run on `provider` carries beside its prompt: its agent's own where it names that provider, none
+/// where that text is empty, else its role's (docs/agent-roles.md, 「A role's provider prompts」).
+pub async fn provider_prompt_at<C: ConnectionTrait>(
+  db: &C,
+  role: &str,
+  seat: Option<&RoleAgent>,
+  provider: &str,
+) -> Result<Option<String>, Fault> {
+  match seat.and_then(|agent| agent.provider_prompts.get(provider)) {
+    Some(own) => Ok(Some(own.clone()).filter(|own| !own.trim().is_empty())),
+    None => crate::agent_roles::provider_prompt(db, role, provider).await,
   }
 }
 

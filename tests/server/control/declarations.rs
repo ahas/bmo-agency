@@ -121,7 +121,8 @@ async fn the_platform_declares_and_a_fixed_declaration_s_change_is_laid_on_the_a
     "/declarations/making-p",
     None,
     Some(json!({
-      "prompt": "Changed words.", "provider": "claude-code", "model": "claude-opus-5", "subagentModel": "haiku"
+      "prompt": "Changed words.", "providerPrompts": { "codex": "Declared way." }, "provider": "claude-code",
+      "model": "claude-opus-5", "subagentModel": "haiku"
     })),
   )
   .await;
@@ -141,6 +142,10 @@ async fn the_platform_declares_and_a_fixed_declaration_s_change_is_laid_on_the_a
     role_agents::named(scratch.db(), "making-u7").await.unwrap().unwrap().prompt.as_deref(),
     Some("Changed words."),
     "a fixed declaration's change reaches every agent given of it"
+  );
+  assert_eq!(
+    role_agents::named(scratch.db(), "making-u7").await.unwrap().unwrap().provider_prompts,
+    [("codex".to_owned(), "Declared way.".to_owned())].into()
   );
 
   let (status, refused) = call(

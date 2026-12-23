@@ -256,7 +256,8 @@
   its endpoint's harness runs on rather than on the platform's opening (`docs/base-prompts.md`). The base
   is composed with the account the run goes out on, so the line's prefix is the account's as well as the
   role's. Where the role gives a provider prompt for the provider the run goes out on, it stands after the
-  role's prompt (`docs/agent-roles.md`, 「A role's provider prompts」). A job carried by another provider whose program is a
+  role's prompt, the agent's own text for that provider standing in its place where it names one
+  (`docs/agent-roles.md`, 「A role's provider prompts」). A job carried by another provider whose program is a
   harness of its own is handed
   the rules file alone, in the place that program keeps beside its own default prompt, never in place of
   it, and the platform's opening is not sent: on Codex as the run's developer instructions (`developer_instructions`), with Codex's own

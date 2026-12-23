@@ -93,6 +93,7 @@ mod m20280122_000001_mcp_server_plugin;
 mod m20280122_000002_catalogue_owners;
 mod m20280123_000001_supervisor_output_language;
 mod m20280124_000001_rest_windows;
+mod m20280125_000001_agent_provider_prompts;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -304,6 +305,8 @@ pub const CATALOGUE_OWNERS: &str = m20280122_000002_catalogue_owners::NAME;
 /// The migration that keeps a supervisor's output languages.
 pub const SUPERVISOR_OUTPUT_LANGUAGE: &str = m20280123_000001_supervisor_output_language::NAME;
 pub const REST_WINDOWS: &str = m20280124_000001_rest_windows::NAME;
+/// The migration that keeps the provider prompts an agent lays over its role's.
+pub const AGENT_PROVIDER_PROMPTS: &str = m20280125_000001_agent_provider_prompts::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -620,6 +623,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280122_000002_catalogue_owners::Migration),
       Box::new(m20280123_000001_supervisor_output_language::Migration),
       Box::new(m20280124_000001_rest_windows::Migration),
+      Box::new(m20280125_000001_agent_provider_prompts::Migration),
     ]
   }
 

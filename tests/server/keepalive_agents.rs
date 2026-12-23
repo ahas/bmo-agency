@@ -48,6 +48,7 @@ fn agent(enabled: bool, keeps_cache: bool) -> RoleAgent {
     locked: false,
     withdrawn: false,
     mcp_off: Vec::new(),
+    provider_prompts: Default::default(),
     declared_from: None,
     declared_by: None,
     copied_from: None,

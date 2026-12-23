@@ -392,6 +392,35 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     agent.prompt = text(prompt, "prompt")?;
   }
 
+  // Each provider named is laid alone: a text is its own, an empty one gives its runs none, null gives the role's
+  // back, and a provider the body does not name stands as it was.
+  if let Some(named) = body.get("providerPrompts") {
+    let refused = || {
+      unprocessable(
+        "providerPrompts: an object naming providers, each with a text, an empty one for none, or null for its \
+         role's.",
+      )
+    };
+
+    for (provider, text) in named.as_object().ok_or_else(refused)? {
+      if super::harness::named(provider).is_err() {
+        return Err(unprocessable(format!("providerPrompts: {provider} is no provider of this build.")));
+      }
+
+      match text {
+        Value::Null => {
+          agent.provider_prompts.remove(provider);
+        }
+        Value::String(text) => {
+          let text = if text.trim().is_empty() { String::new() } else { text.clone() };
+
+          agent.provider_prompts.insert(provider.clone(), text);
+        }
+        _ => return Err(refused()),
+      }
+    }
+  }
+
   if let Some(bundles) = body.get("bundles") {
     agent.bundles = names(bundles, "bundles")?;
 
@@ -791,6 +820,7 @@ impl Route for RoleAgentCreate {
       sessions: policy::roles::Sessions::default(),
       fold_ratio: None,
       prompt: None,
+      provider_prompts: Default::default(),
       bundles: None,
       skills: None,
       added_at: now_ms(),

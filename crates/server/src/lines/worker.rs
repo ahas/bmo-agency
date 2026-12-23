@@ -515,22 +515,23 @@ pub async fn role_run(
 }
 
 // The run on the worker line for a checkout, or none, under the role named.
-// The role's prompt with the text its run is given where its program stands on `provider` after it
-// (docs/agent-roles.md, 「A role's provider prompts」); a store that cannot be read leaves the prompt as it is.
+// The role's prompt with the text its run is given where its program stands on `provider` after it, its seat's own
+// in place of its role's (docs/agent-roles.md, 「A role's provider prompts」); a store that cannot be read leaves
+// the prompt as it is.
 async fn with_provider_prompt(
   ground: &Ground,
   role: &str,
+  seat: Option<&crate::role_agents::RoleAgent>,
   provider: &str,
   prompt: Option<String>,
 ) -> Option<String> {
-  let added =
-    crate::agent_roles::provider_prompt(&ground.db, role, provider)
-      .await
-      .unwrap_or_else(|fault| {
-        eprintln!("agency: the {provider} prompt of the role {role} could not be read: {}", fault.detail);
+  let added = crate::role_agents::provider_prompt_at(&ground.db, role, seat, provider)
+    .await
+    .unwrap_or_else(|fault| {
+      eprintln!("agency: the {provider} prompt of the role {role} could not be read: {}", fault.detail);
 
-        None
-      });
+      None
+    });
 
   match (prompt, added) {
     (Some(prompt), Some(added)) => Some(format!("{}\n\n{}", prompt.trim_end(), added.trim())),
@@ -617,8 +618,14 @@ async fn run_on_line(
   )?;
   let above = match role {
     Some(role) => {
-      with_provider_prompt(ground, role, provider, super::role_prompt(&ground.db, role, Some(cwd)).await)
-        .await
+      with_provider_prompt(
+        ground,
+        role,
+        seat.as_ref(),
+        provider,
+        super::role_prompt(&ground.db, role, Some(cwd)).await,
+      )
+      .await
     }
     None => None,
   };

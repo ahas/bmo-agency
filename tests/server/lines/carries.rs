@@ -271,6 +271,47 @@ async fn every_seeded_role_s_launch_is_what_its_line_carries_and_its_row_gives()
   }
 }
 
+// An agent's own provider prompt stands where its role's would, an empty one adds nothing, and an agent naming none
+// for the provider carries its role's (docs/agent-roles.md, 「A role's provider prompts」).
+#[tokio::test]
+async fn an_agent_s_provider_prompt_stands_in_place_of_its_role_s() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+
+  let ground = ground(&scratch, &machine);
+  let trees = Trees::of(&ground);
+  let roles = agency_server::agent_roles::provider_prompt(&ground.db, "coder", "claude-code")
+    .await
+    .unwrap()
+    .unwrap();
+
+  for (own, carried, left_out) in [
+    (Some("This agent's own way."), "This agent's own way.", Some(roles.trim())),
+    (Some(""), "", Some(roles.trim())),
+    (None, roles.trim(), None),
+  ] {
+    let mut agent = crate::support::agents::role_agent("coder-own", "coder");
+    agent.provider_prompts = own.iter().map(|own| ("claude-code".to_owned(), (*own).to_owned())).collect();
+    agency_server::role_agents::write(&ground.db, &agent).await.unwrap();
+
+    let run = agency_server::role_agents::composed_as(
+      agent.name.clone(),
+      role_run(&ground, &trees, "coder", None, None, MODEL, "/work", "claude-code"),
+    )
+    .await
+    .unwrap();
+    let whole = std::fs::read_to_string(&run.harnessed).unwrap();
+
+    assert!(whole.contains(carried), "{own:?}");
+    if let Some(left_out) = left_out {
+      assert!(!whole.contains(left_out), "{own:?}");
+    }
+  }
+}
+
 // The chat line, every supervisor's: no setting source, the program's own commands kept, and every subagent type
 // its carries do not keep denied beside its own denied tools.
 #[test]

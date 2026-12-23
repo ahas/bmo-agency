@@ -108,7 +108,9 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   - **its compaction threshold,** `foldRatio`, the share of its model's window a run's session may fill
     before it is folded; where it sets none, the ratio its provider declares;
   - **what it lays over its role's preset,** each none where the role's own stands: `prompt`, which then
-    stands in place of the role's prompt; `bundles`, which then are the bundles its runs are given in place
+    stands in place of the role's prompt; `providerPrompts`, by provider, the text that stands in place of
+    the role's provider prompt, an empty one giving that provider's runs none (a provider it does not name
+    follows the role); `bundles`, which then are the bundles its runs are given in place
     of the role's; and `skills`, the names of the skills its runs carry in place of the role's.
 - **A role's preset is the default of every agent of it.** A run reads its agent first and its role for
   whatever the agent leaves unset, so an agent that sets nothing runs exactly as its role says.
@@ -214,6 +216,9 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
 - **Its prompt:** the agent's `prompt` stands in the place the role's prompt takes in the run's system
   prompt (`docs/agent-roles.md`, 「A role's prompt」). A system prompt is a word of the run's command, so an
   agent with a prompt of its own keeps a session of its own (`docs/sessions.md`, 「A role's session」).
+- **Its provider prompt:** on the worker line, the agent's `providerPrompts` text for the run's provider, where
+  it names that provider, stands where the role's provider prompt would, an empty one adding nothing
+  (`docs/agent-roles.md`, 「A role's provider prompts」).
 - **Its bundles:** the agent's `bundles` are the bundles the run's token is issued with and its session's
   record carries, in the place of the role's (`docs/agent-roles.md`, 「Where the role is read」); the line's
   own capabilities stand whatever the agent names.
@@ -273,8 +278,8 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   row and every road, under the same owner, with a name free for that owner and outside the numbers that owner's
   own set is named by, and `copiedFrom` naming the seat.
 - **A copy is made once:** where a copy of that seat already stands in that place, the call answers it.
-- **A copy follows its source.** In each of thirteen settings, `label`, `homeNode`, `roads` (the first road's fields
-  with the fallbacks), `followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`
+- **A copy follows its source.** In each of fourteen settings, `label`, `homeNode`, `roads` (the first road's fields
+  with the fallbacks), `followsAsker`, `enabled`, `peakRest`, `prompt`, `providerPrompts`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`
   and `foldRatio`, it takes its source's value, and a change of the source reaches every copy of it as the source is
   written. Its key, role, owner, place, rest and the fields of a declaration are its own and never follow. It names
   no declaration, so no declaration reaches it. It keeps its source's label, or takes its role's where an agent of
@@ -282,7 +287,7 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
 - **A setting changed on a copy is the project's own** and stays: a change that makes a setting differ from what the
   copy held lists its name in `overrides`, so only the settings never changed follow. A change to the value it
   already holds marks nothing. `PATCH /role-agents/{agentName}` with `follow`, a list of setting names, hands them
-  back to the source's value (422 on a name that is none of the thirteen or on an agent that is no copy), and the copy
+  back to the source's value (422 on a name that is none of the fourteen or on an agent that is no copy), and the copy
   follows them again. `own`, a list of the same names, marks each as the copy's own at the value it has once the
   request's other fields are laid; a setting named in both `follow` and `own` is refused (422), as are an unknown
   name and an agent that is no copy. Marking `enabled` as own while the copy is off is taken whatever its source's
@@ -537,10 +542,10 @@ A seat whose `peakRest` is on takes no new work on a road whose provider is at i
 - **The agents a person is given are declared, by the platform and by the organisation's units.** A declaration is a
   row marked `declared` (「What an agent is」), filed under the unit that declares it (`ownerUnit`) or under none for
   the platform's own. It holds what an agent holds — its role, its label, its road, whether it is switched on, its
-  prompt, bundles, skills and the built-in MCP tools it is held off (`mcpOff`) — with `fixed`, the groups of those settings its people may not change on the agents
+  prompt, provider prompts, bundles, skills and the built-in MCP tools it is held off (`mcpOff`) — with `fixed`, the groups of those settings its people may not change on the agents
   given of it, and `locked`, whether it locks its role against the links below. The groups are `roads` (provider,
   credential, model, effort, thinking, answer ceiling, advisor, subagent model, further roads, following the asker), `switch`,
-  `instructions` (prompt), `extensions` (bundles, skills, `mcpOff`) and `settings` (cache, sessions, compaction); `editable` is true where none
+  `instructions` (prompt, provider prompts), `extensions` (bundles, skills, `mcpOff`) and `settings` (cache, sessions, compaction); `editable` is true where none
   is fixed, and setting it false fixes every group. An organisation holds no seat: it declares. A declaration that
   locks its role stands as a fixed supply — each of its people is given an agent of their own of it and kept in step
   with it. A declaration that does not lock its role is the role's initial setting: it supplies no seat, makes no

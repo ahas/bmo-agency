@@ -8954,6 +8954,14 @@ export interface components {
             foldRatio: number | null;
             /** @description what it lays over its role's preset, each null where the role's own stands */
             prompt: string | null;
+            /**
+             * @description by provider, the text in place of its role's provider prompt, an empty one giving none; a provider it does
+             *     not name follows its role
+             * @default {}
+             */
+            providerPrompts: {
+                [key: string]: string;
+            };
             bundles: string[] | null;
             skills: string[] | null;
             /**
@@ -9461,6 +9469,13 @@ export interface components {
             /** Format: double */
             foldRatio?: number | null;
             prompt?: string | null;
+            /**
+             * @description by provider: a text in place of its role's provider prompt, an empty one for none, or null to give the
+             *     role's back; a provider not named stands as it is
+             */
+            providerPrompts?: {
+                [key: string]: string | null;
+            } | null;
             bundles?: string[] | null;
             skills?: string[] | null;
             /** @description the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off */
@@ -9472,7 +9487,7 @@ export interface components {
             followsAsker?: boolean | null;
             /**
              * @description for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,
-             *     `followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
+             *     `followsAsker`, `enabled`, `peakRest`, `prompt`, `providerPrompts`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
              */
             follow?: string[] | null;
             /**
@@ -9533,6 +9548,13 @@ export interface components {
             /** Format: double */
             foldRatio?: number | null;
             prompt?: string | null;
+            /**
+             * @description by provider: a text in place of its role's provider prompt, an empty one for none, or null to give the
+             *     role's back; a provider not named stands as it is
+             */
+            providerPrompts?: {
+                [key: string]: string | null;
+            } | null;
             bundles?: string[] | null;
             skills?: string[] | null;
             /** @description the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off */
@@ -9544,7 +9566,7 @@ export interface components {
             followsAsker?: boolean | null;
             /**
              * @description for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,
-             *     `followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
+             *     `followsAsker`, `enabled`, `peakRest`, `prompt`, `providerPrompts`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
              */
             follow?: string[] | null;
             /**
@@ -9643,6 +9665,13 @@ export interface components {
             /** Format: double */
             foldRatio?: number | null;
             prompt?: string | null;
+            /**
+             * @description by provider: a text in place of its role's provider prompt, an empty one for none, or null to give the
+             *     role's back; a provider not named stands as it is
+             */
+            providerPrompts?: {
+                [key: string]: string | null;
+            } | null;
             bundles?: string[] | null;
             skills?: string[] | null;
             /** @description the built-in extensions whose MCP tools it is held off, by name; null or empty holds none off */
@@ -9654,7 +9683,7 @@ export interface components {
             followsAsker?: boolean | null;
             /**
              * @description for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,
-             *     `followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
+             *     `followsAsker`, `enabled`, `peakRest`, `prompt`, `providerPrompts`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
              */
             follow?: string[] | null;
             /**

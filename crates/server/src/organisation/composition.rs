@@ -55,6 +55,7 @@ pub(crate) fn fresh(role: &str, name: Option<String>) -> RoleAgent {
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
     prompt: None,
+    provider_prompts: Default::default(),
     bundles: None,
     skills: None,
     added_at: crate::now_ms(),

@@ -29760,6 +29760,14 @@
             ],
             "description": "what it lays over its role's preset, each null where the role's own stands"
           },
+          "providerPrompts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "by provider, the text in place of its role's provider prompt, an empty one giving none; a provider it does\nnot name follows its role",
+            "default": {}
+          },
           "bundles": {
             "type": [
               "array",
@@ -29885,6 +29893,7 @@
           "sessions",
           "foldRatio",
           "prompt",
+          "providerPrompts",
           "bundles",
           "skills",
           "mcpOff",
@@ -31335,6 +31344,19 @@
               "null"
             ]
           },
+          "providerPrompts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "by provider: a text in place of its role's provider prompt, an empty one for none, or null to give the\nrole's back; a provider not named stands as it is"
+          },
           "bundles": {
             "type": [
               "array",
@@ -31378,7 +31400,7 @@
             "items": {
               "type": "string"
             },
-            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
+            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `peakRest`, `prompt`, `providerPrompts`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
           },
           "own": {
             "type": [
@@ -31565,6 +31587,19 @@
               "null"
             ]
           },
+          "providerPrompts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "by provider: a text in place of its role's provider prompt, an empty one for none, or null to give the\nrole's back; a provider not named stands as it is"
+          },
           "bundles": {
             "type": [
               "array",
@@ -31608,7 +31643,7 @@
             "items": {
               "type": "string"
             },
-            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
+            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `peakRest`, `prompt`, `providerPrompts`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
           },
           "own": {
             "type": [
@@ -31909,6 +31944,19 @@
               "null"
             ]
           },
+          "providerPrompts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "by provider: a text in place of its role's provider prompt, an empty one for none, or null to give the\nrole's back; a provider not named stands as it is"
+          },
           "bundles": {
             "type": [
               "array",
@@ -31952,7 +32000,7 @@
             "items": {
               "type": "string"
             },
-            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
+            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `peakRest`, `prompt`, `providerPrompts`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
           },
           "own": {
             "type": [

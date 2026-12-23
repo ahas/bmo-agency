@@ -127,6 +127,16 @@
           ],
           "description": "The prompt that stands in place of its role's; null for the role's."
         },
+        "providerPrompts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": "By provider, the text its runs carry in place of its role's provider prompt: an empty one gives that provider's runs none, null gives the role's back, and a provider not named stands as it is."
+        },
         "bundles": {
           "type": [
             "array",
