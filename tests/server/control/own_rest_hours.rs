@@ -1,5 +1,5 @@
-//! A person's own rest hours (docs/peak-hours.md, 「A person's own rest hours」): the provider's held until they set
-//! their own, written and taken away whole, theirs alone.
+//! A person's own rest hours (docs/peak-hours.md, 「A person's own rest hours」): their windows beside the platform's,
+//! the providers they take none of the platform's for, theirs alone.
 
 use reqwest::Method as M;
 use serde_json::{Value, json};
@@ -27,12 +27,8 @@ async fn ask(port: u16, method: M, path: &str, member: Option<&str>, body: Optio
   (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
 }
 
-fn of<'a>(listed: &'a Value, name: &str) -> Option<&'a Value> {
-  listed["providers"].as_array().unwrap().iter().find(|provider| provider["name"] == name)
-}
-
 #[tokio::test(flavor = "multi_thread")]
-async fn a_person_holds_the_provider_s_hours_until_they_write_their_own() {
+async fn a_person_writes_their_own_windows_beside_the_platform_s() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -43,15 +39,9 @@ async fn a_person_holds_the_provider_s_hours_until_they_write_their_own() {
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let port = server.port;
 
-  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
+  crate::support::rows::no_rest_windows(&scratch).await;
 
-  let form = json!({ "days": [3, 1], "starts": "01:00", "ends": "04:00", "timezone": "UTC" });
-  let (status, admin) =
-    ask(port, M::POST, "/providers/deepseek/peak-hours", None, Some(form.clone())).await;
-
-  assert_eq!(status, 201, "{admin}");
-
-  // Another person's custom provider is not theirs to be told of, whatever hours it holds.
+  // Another person's custom provider is not theirs to be told of, whatever windows name it.
   let custom = json!({
     "name": "lab-one",
     "protocol": "openai",
@@ -60,82 +50,104 @@ async fn a_person_holds_the_provider_s_hours_until_they_write_their_own() {
   });
 
   assert_eq!(ask(port, M::POST, "/providers", None, Some(custom)).await.0, 201);
-  assert_eq!(
-    ask(port, M::POST, "/providers/lab-one/peak-hours", None, Some(form.clone())).await.0,
-    201
-  );
+
+  let form = |providers: Value| json!({ "providers": providers, "days": [5, 2], "starts": "09:00", "ends": "10:00", "timezone": "Asia/Seoul" });
+
+  for providers in [json!(["deepseek", "lab-one"]), json!(["lab-one"]), Value::Null] {
+    assert_eq!(ask(port, M::POST, "/peak-hours", None, Some(form(providers))).await.0, 201);
+  }
 
   let path = "/own-agents/7/rest-hours";
-  let one = "/own-agents/7/rest-hours/deepseek";
   let (status, listed) = ask(port, M::GET, path, Some("7"), None).await;
 
   assert_eq!(status, 200, "{listed}");
-
-  let held = of(&listed, "deepseek").unwrap();
-
-  assert_eq!((&held["own"], &held["windows"]), (&json!(false), &json!([admin])), "{held}");
-  assert_eq!(held["defaults"], json!([admin]));
-  assert_eq!(of(&listed, "claude-code").unwrap()["windows"], json!([]));
-  assert_eq!(of(&listed, "lab-one"), None);
-
-  let own = json!({ "windows": [{ "days": [5, 2], "starts": "09:00", "ends": "10:00", "timezone": "Asia/Seoul" }] });
-  let (status, written) = ask(port, M::PUT, one, Some("7"), Some(own.clone())).await;
-
-  assert_eq!(status, 200, "{written}");
-  assert_eq!((&written["own"], &written["defaults"]), (&json!(true), &json!([admin])));
+  assert_eq!((&listed["windows"], &listed["withoutDefaults"]), (&json!([]), &json!([])));
   assert_eq!(
-    (
-      &written["windows"][0]["id"],
-      &written["windows"][0]["days"],
-      &written["windows"][0]["starts"]
-    ),
-    (&Value::Null, &json!([2, 5]), &json!("09:00"))
+    listed["defaults"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|held| held["providers"].clone())
+      .collect::<Vec<_>>(),
+    [json!(["deepseek"]), Value::Null]
   );
-  assert_eq!(of(&ask(port, M::GET, path, Some("7"), None).await.1, "deepseek").unwrap(), &written);
+  assert!(!listed.to_string().contains("lab-one"), "{listed}");
 
-  // An empty list is the person's own, not the provider's come back.
-  let (_, emptied) = ask(port, M::PUT, one, Some("7"), Some(json!({ "windows": [] }))).await;
+  let (status, added) = ask(port, M::POST, path, Some("7"), Some(form(json!(["deepseek"])))).await;
 
-  assert_eq!((&emptied["own"], &emptied["windows"]), (&json!(true), &json!([])), "{emptied}");
+  assert_eq!((status, &added["days"]), (201, &json!([2, 5])), "{added}");
 
-  for (field, body) in [
-    ("windows", json!({})),
-    ("windows", json!({ "windows": vec![form.clone(); 33] })),
-    ("note", json!({ "windows": [], "note": 1 })),
-    (
-      "starts",
-      json!({ "windows": [{ "days": [1], "starts": "9", "ends": "10:00", "timezone": "UTC" }] }),
-    ),
+  let one = format!("{path}/{}", added["id"]);
+  let (status, changed) = ask(port, M::PUT, &one, Some("7"), Some(form(Value::Null))).await;
+
+  assert_eq!((status, &changed["providers"]), (200, &Value::Null), "{changed}");
+
+  let (status, kept) =
+    ask(port, M::PUT, path, Some("7"), Some(json!({ "withoutDefaults": ["deepseek"] }))).await;
+
+  assert_eq!(
+    (status, &kept["withoutDefaults"], &kept["windows"]),
+    (200, &json!(["deepseek"]), &json!([changed])),
+    "{kept}"
+  );
+
+  for (method, target, field, body) in [
+    (M::POST, path, "providers", form(json!(["lab-one"]))),
+    (M::PUT, one.as_str(), "providers", form(json!([]))),
+    (M::PUT, path, "withoutDefaults", json!({})),
+    (M::PUT, path, "withoutDefaults", json!({ "withoutDefaults": ["lab-one"] })),
+    (M::PUT, path, "note", json!({ "withoutDefaults": [], "note": 1 })),
   ] {
-    let (status, refused) = ask(port, M::PUT, one, Some("7"), Some(body)).await;
+    let (status, refused) = ask(port, method, target, Some("7"), Some(body)).await;
 
     assert_eq!((status, refused["field"].as_str()), (400, Some(field)), "{refused}");
   }
 
-  for name in ["nobody", "lab-one"] {
-    let target = format!("{path}/{name}");
-
-    assert_eq!(ask(port, M::PUT, &target, Some("7"), Some(own.clone())).await.0, 404, "{name}");
-  }
-
-  for (method, target) in [(M::GET, path), (M::PUT, one), (M::DELETE, one)] {
-    let (status, refused) = ask(port, method, target, Some("8"), Some(own.clone())).await;
+  // Another person signed in reaches none of it, and on their own path finds none of this person's windows.
+  for (method, target) in [
+    (M::GET, path),
+    (M::POST, path),
+    (M::PUT, path),
+    (M::PUT, one.as_str()),
+    (M::DELETE, one.as_str()),
+  ] {
+    let (status, refused) = ask(port, method, target, Some("8"), Some(form(Value::Null))).await;
 
     assert_eq!((status, &refused["code"]), (403, &json!("forbidden")), "{refused}");
   }
 
-  let (status, back) = ask(port, M::DELETE, one, Some("7"), None).await;
+  let theirs = format!("/own-agents/8/rest-hours/{}", added["id"]);
 
+  assert_eq!(ask(port, M::PUT, &theirs, Some("8"), Some(form(Value::Null))).await.0, 404);
+  assert_eq!(ask(port, M::DELETE, &theirs, Some("8"), None).await.0, 404);
+
+  // Nor is a platform window theirs to change.
+  let platform = format!("{path}/{}", listed["defaults"][0]["id"]);
+
+  assert_eq!(ask(port, M::DELETE, &platform, Some("7"), None).await.0, 404);
+  assert_eq!(ask(port, M::DELETE, &one, Some("7"), None).await.0, 204);
+  assert_eq!(ask(port, M::GET, path, Some("7"), None).await.1["windows"], json!([]));
+
+  // A custom provider's removal takes its name off what accounts keep.
+  let (_, lab) =
+    ask(port, M::POST, "/own-agents/8/rest-hours", Some("8"), Some(form(json!(["lab-one"])))).await;
+
+  assert_eq!(lab["providers"], json!(["lab-one"]));
   assert_eq!(
-    (status, &back["own"], &back["windows"]),
-    (200, &json!(false), &json!([admin])),
-    "{back}"
+    ask(
+      port,
+      M::PUT,
+      "/own-agents/8/rest-hours",
+      Some("8"),
+      Some(json!({ "withoutDefaults": ["lab-one"] }))
+    )
+    .await
+    .0,
+    200
   );
-
-  // A custom provider's removal takes every account's list for it.
-  let theirs = "/own-agents/8/rest-hours/lab-one";
-
-  assert_eq!(ask(port, M::PUT, theirs, Some("8"), Some(own)).await.0, 200);
   assert_eq!(ask(port, M::DELETE, "/providers/lab-one", None, None).await.0, 204);
-  assert_eq!(scratch.count(r#"SELECT count(*) FROM "account_rest_hours""#, vec![]).await, 0);
+
+  let (_, after) = ask(port, M::GET, "/own-agents/8/rest-hours", Some("8"), None).await;
+
+  assert_eq!((&after["windows"], &after["withoutDefaults"]), (&json!([]), &json!([])), "{after}");
 }

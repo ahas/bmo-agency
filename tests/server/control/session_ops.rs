@@ -1589,14 +1589,8 @@ async fn a_start_holding_no_slot_passes_a_road_at_its_peak_unless_it_continues_a
   scratch
     .run(r#"UPDATE "role_agents" SET "peak_rest" = 1 WHERE "name" = 'worker-01'"#, vec![])
     .await;
-  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
-  scratch
-    .run(
-      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
-         VALUES ('deepseek', '[1,2,3,4,5,6,7]', '00:00', '00:00', 'UTC', 0)"#,
-      vec![],
-    )
-    .await;
+  crate::support::rows::no_rest_windows(&scratch).await;
+  crate::support::rows::rest_window(&scratch, None, Some(&["deepseek"]), "00:00", "00:00").await;
 
   let refused = started_without_a_slot(&ground, start(json!({ "agentName": "worker-01" })))
     .await

@@ -1747,14 +1747,8 @@ async fn an_agent_resting_at_peak_says_when_it_is_free_and_can_be_told_to_work_n
   agent.model = Some("claude-opus-5".to_owned());
   agent.place = Some("todo".to_owned());
   role_agents::write(db, &agent).await.unwrap();
-  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
-  scratch
-    .run(
-      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
-         VALUES ('claude-code', '[1,2,3,4,5,6,7]', '00:00', '00:00', 'UTC', 0)"#,
-      vec![],
-    )
-    .await;
+  crate::support::rows::no_rest_windows(&scratch).await;
+  crate::support::rows::rest_window(&scratch, None, Some(&["claude-code"]), "00:00", "00:00").await;
 
   let change = async |body: Value| {
     access::send(port, reqwest::Method::PATCH, "/role-agents/worker-seven", None, None, body).await

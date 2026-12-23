@@ -543,7 +543,7 @@ impl Removal {
 
     removed.add("skills", skills_in(&skills));
     folder_gone(&skills)?;
-    run(&db, r#"DELETE FROM "account_rest_hours" WHERE "account" = $1"#, vec![account.into()]).await?;
+    crate::peak_hours::account_removed(&db, account).await?;
 
     let (repositories, checkouts) = repositories_gone(&ground, "owner_account", account).await?;
 

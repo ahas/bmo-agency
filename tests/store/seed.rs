@@ -636,29 +636,32 @@ async fn a_check_is_given_once_and_a_removed_or_changed_one_stays_so() {
 async fn a_window_of_peak_hours_is_given_once_and_a_removed_or_changed_one_stays_so() {
   let scratch = Scratch::blank().await;
 
+  let of = |provider: &str| {
+    format!(
+      r#"SELECT count(*) FROM "rest_windows" JOIN "rest_window_providers" ON "window_id" = "id"
+           WHERE "provider" = '{provider}' AND "account" IS NULL AND "every_provider" = 0 AND "days" = '[1,5]'"#
+    )
+  };
+  let all = r#"SELECT count(*) FROM "rest_windows""#;
+
   settle(scratch.db(), &seeds()).await.unwrap();
-  assert_eq!(
-    scratch
-      .count(r#"SELECT count(*) FROM "provider_peak_hours" WHERE "days" = '[1,5]'"#, vec![])
-      .await,
-    2
-  );
+  assert_eq!(scratch.count(&of("first"), vec![]).await, 1);
+  assert_eq!(scratch.count(&of("second"), vec![]).await, 1);
 
   scratch
-    .run(r#"DELETE FROM "provider_peak_hours" WHERE "provider" = 'first'"#, vec![])
-    .await;
-  scratch
     .run(
-      r#"UPDATE "provider_peak_hours" SET "ends" = '12:00' WHERE "provider" = 'second'"#,
+      r#"DELETE FROM "rest_windows" WHERE "id" IN
+           (SELECT "window_id" FROM "rest_window_providers" WHERE "provider" = 'first')"#,
       vec![],
     )
     .await;
+  scratch.run(r#"UPDATE "rest_windows" SET "ends" = '12:00'"#, vec![]).await;
   settle(scratch.db(), &seeds()).await.unwrap();
 
-  assert_eq!(scratch.count(r#"SELECT count(*) FROM "provider_peak_hours""#, vec![]).await, 1);
+  assert_eq!(scratch.count(all, vec![]).await, 1);
   assert_eq!(
     scratch
-      .count(r#"SELECT count(*) FROM "provider_peak_hours" WHERE "ends" = '12:00'"#, vec![])
+      .count(r#"SELECT count(*) FROM "rest_windows" WHERE "ends" = '12:00'"#, vec![])
       .await,
     1
   );

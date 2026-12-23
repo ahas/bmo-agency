@@ -1,6 +1,6 @@
 # The providers' peak hours (docs/store.md, 「Its seeds」).
 
-most_per_provider = 32
+most_per_list = 100
 
 # A `[[seed]]` is given to a store once by its `name`, so a window the owner changed or removed stays so. Only what
 # a provider itself has published goes here, each with the page it was read from in a comment above it:

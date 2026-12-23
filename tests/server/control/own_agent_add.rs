@@ -242,14 +242,8 @@ async fn project_use_switches_copies_off_on_the_own_agent_route() {
   assert_eq!((status, refused["code"].as_str()), (409, Some("project-use-off")), "{refused}");
 
   // The person's own route takes the peak rest and the word to work through it.
-  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
-  scratch
-    .run(
-      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
-         VALUES ('claude-code', '[1,2,3,4,5,6,7]', '00:00', '00:00', 'UTC', 0)"#,
-      vec![],
-    )
-    .await;
+  crate::support::rows::no_rest_windows(&scratch).await;
+  crate::support::rows::rest_window(&scratch, None, Some(&["claude-code"]), "00:00", "00:00").await;
   scratch
     .run(
       r#"UPDATE "role_agents" SET "provider" = 'claude-code', "model" = 'claude-opus-5' WHERE "name" = 'making-u7'"#,

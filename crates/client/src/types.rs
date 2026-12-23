@@ -763,16 +763,18 @@ pub struct Provider {
   /// built-in provider (docs/providers.md, 「The form」).
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub headers: Option<BTreeMap<String, String>>,
-  /// Its windows of peak hours, in the order they were added (docs/peak-hours.md).
+  /// The platform's windows of peak hours that are for it, in the order they were added (docs/peak-hours.md).
   #[serde(default)]
   pub peak_hours: Vec<PeakHours>,
 }
 
-/// One window of a provider's peak hours.
+/// One rest window, of the platform's peak hours or of a person's own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PeakHours {
   pub id: i64,
+  /// The providers it is for, or null for every provider.
+  pub providers: Option<Vec<String>>,
   /// ISO weekdays it starts on, 1 Monday to 7 Sunday.
   pub days: Vec<i64>,
   /// `HH:MM` on the zone's clock.
@@ -787,76 +789,44 @@ pub struct PeakHours {
   pub ends_at: Option<i64>,
 }
 
-/// One window of the hours a person's agents rest at a provider.
+/// A provider a person may choose for their rest hours.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct RestWindow {
-  /// The provider's window's, or null on a window of the person's own.
-  pub id: Option<i64>,
-  /// ISO weekdays it starts on, 1 Monday to 7 Sunday.
-  pub days: Vec<i64>,
-  /// `HH:MM` on the zone's clock.
-  pub starts: String,
-  /// `HH:MM`; earlier than the start it ends the next day, equal to it it lasts 24 hours.
-  pub ends: String,
-  /// An IANA time zone name.
-  pub timezone: String,
-  /// The start of the occurrence running or to come, in epoch seconds.
-  pub starts_at: Option<i64>,
-  /// That occurrence's end, in epoch seconds.
-  pub ends_at: Option<i64>,
-}
-
-/// The rest hours of one provider for a person (docs/peak-hours.md, 「A person's own rest hours」).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderRestHours {
+pub struct RestProvider {
   pub name: String,
   pub label: String,
-  /// Whether the person set a list of their own.
-  pub own: bool,
-  /// The list that holds: theirs where they set one, an empty one resting at none, else the provider's.
-  pub windows: Vec<RestWindow>,
-  /// The provider's peak hours, which hold where the person set no list.
-  pub defaults: Vec<PeakHours>,
 }
 
-/// The rest hours of every provider for a person.
+/// A person's rest hours (docs/peak-hours.md, 「A person's own rest hours」).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnRestHours {
-  pub providers: Vec<ProviderRestHours>,
+  /// The person's own windows.
+  pub windows: Vec<PeakHours>,
+  /// The platform's peak hours, which theirs add to.
+  pub defaults: Vec<PeakHours>,
+  /// The providers the person takes none of the platform's windows for.
+  pub without_defaults: Vec<String>,
+  pub providers: Vec<RestProvider>,
 }
 
-/// A person's whole list of rest hours for a provider.
+/// The providers a person takes none of the platform's windows for, written whole.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnRestHoursWrite {
-  pub windows: Vec<PeakHoursAdd>,
+  pub without_defaults: Vec<String>,
 }
 
-/// The body that adds a window of peak hours.
+/// The whole of a rest window, as it is added or written anew.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct PeakHoursAdd {
+pub struct PeakHoursWrite {
+  /// The providers it is for, or null for every provider.
+  pub providers: Option<Vec<String>>,
   pub days: Vec<i64>,
   pub starts: String,
   pub ends: String,
   pub timezone: String,
-}
-
-/// The fields a change of a window names; one absent stands as it is.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PeakHoursChange {
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub days: Option<Vec<i64>>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub starts: Option<String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub ends: Option<String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub timezone: Option<String>,
 }
 
 /// One address of a custom provider.

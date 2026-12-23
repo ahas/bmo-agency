@@ -1,16 +1,17 @@
 # Peak hours
 
-A provider holds windows of peak hours, added, changed and removed through `/providers/{providerName}/peak-hours`
-(`docs/api.md`, 「providers, models and model files」).
+The platform's peak hours are a list of rest windows, added, written anew and removed through `/peak-hours`
+(`docs/api.md`, 「providers, models and model files」), at most 100 in a list.
 
+- **A window is for** the providers it names, or for every provider, one added later included.
 - **A window** is the ISO weekdays it starts on, a start and an end as `HH:MM`, and an IANA time zone, so a zone's
   summer time is followed by itself. An end earlier than the start is on the next day; an end equal to it makes 24
   hours.
 - **A clock change:** a time the clock skips is the first instant after it; a time it shows twice starts at the
   earlier and ends at the later.
-- **Windows of one provider that overlap or adjoin are one peak,** which ends where the last of them does.
+- **Windows a road falls under that overlap or adjoin are one peak,** which ends where the last of them does.
 - **A road's supplier** is its provider, but for a `registered` road whose model a custom provider lists, which is
-  that provider, an enabled one first. A road on an endpoint login falls under no provider's peak hours.
+  that provider, an enabled one first. A road on an endpoint login falls only under the windows for every provider.
 - **The seeds** are `policy/peak-hours.toml`'s, each given once by its name, holding what a provider itself has
   published (`docs/store.md`, 「Its seeds」).
 
@@ -36,11 +37,12 @@ A provider holds windows of peak hours, added, changed and removed through `/pro
 
 ## A person's own rest hours
 
-An account may keep its own hours for a provider through `/own-agents/{ownerAccount}/rest-hours`
-(`docs/api.md`, 「own-agents」).
+An account keeps rest windows of its own, of the same shape as the platform's, through
+`/own-agents/{ownerAccount}/rest-hours` (`docs/api.md`, 「own-agents」).
 
-- **Three states of a provider:** no list, the provider's peak hours hold, its later changes with them; a list, it
-  holds instead; an empty list, the account's agents rest at none of that provider's hours.
-- **A list is written whole** and taken away whole, which returns to the provider's.
+- **A road rests** at the account's own windows for its supplier and at the platform's, unless the account takes
+  none of the platform's for that supplier (`withoutDefaults`).
+- **The providers an account may choose** are the built-in ones, each custom one it may be told of and each its
+  hours already name.
 - **The agent's `owner_account` decides,** a project's copy carrying its source's; an agent of no account rests at
-  the provider's peak hours.
+  the platform's peak hours.

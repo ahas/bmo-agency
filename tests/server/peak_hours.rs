@@ -5,13 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use agency_server::control::custom_providers::Custom;
 use agency_server::order::Entry;
-use agency_server::peak_hours::{Peaks, Span, Window, set_own, supplier, until};
+use agency_server::peak_hours::{Peaks, Span, Window, supplier, until};
 use agency_server::queue::routes::block_route;
 use agency_server::role_agents;
 use chrono::DateTime;
-use serde_json::json;
 
 use crate::support::grounds::seeded;
+use crate::support::rows::{no_rest_windows, rest_window};
 use crate::support::scratch::Scratch;
 
 fn at(moment: &str) -> i64 {
@@ -139,15 +139,9 @@ async fn an_agent_rests_while_no_road_of_its_own_is_free_of_a_peak() {
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
 
-  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
-  scratch
-    .run(
-      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
-         VALUES ('deepseek', '[1,2,3,4,5,6,7]', '10:00', '12:00', 'UTC', 0),
-           ('codex', '[1,2,3,4,5,6,7]', '10:00', '13:00', 'UTC', 0)"#,
-      vec![],
-    )
-    .await;
+  no_rest_windows(&scratch).await;
+  rest_window(&scratch, None, Some(&["deepseek"]), "10:00", "12:00").await;
+  rest_window(&scratch, None, Some(&["codex"]), "10:00", "13:00").await;
 
   let road = |provider: &str| Entry {
     provider: provider.to_owned(),
@@ -229,12 +223,12 @@ async fn an_agent_rests_while_no_road_of_its_own_is_free_of_a_peak() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_account_s_own_hours_stand_over_the_provider_s() {
+async fn a_road_rests_at_its_account_s_windows_and_the_platform_s_it_takes() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
 
-  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
+  no_rest_windows(&scratch).await;
 
   let mut agent = role_agents::of_role(&ground.db, "worker").await.unwrap().remove(0);
 
@@ -246,42 +240,57 @@ async fn an_account_s_own_hours_stand_over_the_provider_s() {
   agent.road_in_use = None;
   agent.fallbacks = vec![];
 
-  let write = async |account, windows: serde_json::Value| {
-    assert!(set_own(&ground.db, account, "deepseek", &json!({ "windows": windows })).await.is_ok());
-  };
-  let own =
-    json!([{ "days": [1, 2, 3, 4, 5, 6, 7], "starts": "14:00", "ends": "15:00", "timezone": "UTC" }]);
   let ends = async |agent: &role_agents::RoleAgent, moment| {
     Peaks::read(&ground.db, [agent]).await.ok().unwrap().rests(agent, at(moment))
   };
-
-  // Where no provider holds a window, the account's own still judge.
-  write(7, own).await;
-  assert_eq!(ends(&agent, "2026-01-05T14:30:00Z").await, Some(at("2026-01-05T15:00:00Z")));
-
-  scratch
-    .run(
-      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
-         VALUES ('deepseek', '[1,2,3,4,5,6,7]', '10:00', '12:00', 'UTC', 0)"#,
-      vec![],
-    )
-    .await;
-  assert_eq!(ends(&agent, "2026-01-05T11:00:00Z").await, None);
-  assert_eq!(ends(&agent, "2026-01-05T14:30:00Z").await, Some(at("2026-01-05T15:00:00Z")));
-
-  let provider_end = Some(at("2026-01-05T12:00:00Z"));
-
-  // Another account and the deployment's own agent keep the provider's hours.
-  for owner in [Some(8), None] {
+  let owned = |owner| {
     let mut other = agent.clone();
 
     other.owner_account = owner;
-    assert_eq!(ends(&other, "2026-01-05T11:00:00Z").await, provider_end);
-    assert_eq!(ends(&other, "2026-01-05T14:30:00Z").await, None);
+    other
+  };
+
+  // Where the platform holds no window, the account's own still judge.
+  rest_window(&scratch, Some(7), Some(&["deepseek", "codex"]), "14:00", "15:00").await;
+  assert_eq!(ends(&agent, "2026-01-05T14:30:00Z").await, Some(at("2026-01-05T15:00:00Z")));
+
+  // The platform's for one provider and for every one, which theirs add to; another account's and the deployment's
+  // own agents take the platform's alone.
+  rest_window(&scratch, None, Some(&["deepseek"]), "10:00", "12:00").await;
+  rest_window(&scratch, None, None, "18:00", "19:00").await;
+
+  let provider_end = Some(at("2026-01-05T12:00:00Z"));
+  let every_end = Some(at("2026-01-05T19:00:00Z"));
+
+  for owner in [Some(7), Some(8), None] {
+    assert_eq!(ends(&owned(owner), "2026-01-05T11:00:00Z").await, provider_end, "{owner:?}");
+    assert_eq!(ends(&owned(owner), "2026-01-05T18:30:00Z").await, every_end, "{owner:?}");
   }
 
-  // An empty list rests at none.
-  write(7, json!([])).await;
+  assert_eq!(ends(&owned(Some(8)), "2026-01-05T14:30:00Z").await, None);
+
+  // A login of another supplier falls under the windows for every provider alone.
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
+         VALUES ('elsewhere', 'elsewhere', 9, 1, 'endpoint', '/tmp/none', 1)"#,
+      vec![],
+    )
+    .await;
+
+  let mut endpoint = agent.clone();
+
+  endpoint.account = Some("elsewhere".to_owned());
+  assert_eq!(ends(&endpoint, "2026-01-05T11:00:00Z").await, None);
+  assert_eq!(ends(&endpoint, "2026-01-05T14:30:00Z").await, None);
+  assert_eq!(ends(&endpoint, "2026-01-05T18:30:00Z").await, every_end);
+
+  // A provider they take none of the platform's for keeps their own windows alone.
+  scratch
+    .run(r#"INSERT INTO "account_rest_without_defaults" VALUES (7, 'deepseek')"#, vec![])
+    .await;
   assert_eq!(ends(&agent, "2026-01-05T11:00:00Z").await, None);
-  assert_eq!(ends(&agent, "2026-01-05T14:30:00Z").await, None);
+  assert_eq!(ends(&agent, "2026-01-05T18:30:00Z").await, None);
+  assert_eq!(ends(&agent, "2026-01-05T14:30:00Z").await, Some(at("2026-01-05T15:00:00Z")));
+  assert_eq!(ends(&owned(Some(8)), "2026-01-05T11:00:00Z").await, provider_end);
 }

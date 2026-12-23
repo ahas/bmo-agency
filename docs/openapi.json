@@ -3643,13 +3643,13 @@
         ]
       }
     },
-    "/providers/{providerName}/peak-hours": {
+    "/peak-hours": {
       "post": {
         "operationId": "addPeakHours",
         "tags": [
           "providers"
         ],
-        "summary": "Add a window of peak hours to a provider. A platform administrator's alone.",
+        "summary": "Add a window to the platform's peak hours, for every provider or those it names. A platform administrator's alone.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -3669,47 +3669,32 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
           }
         },
         "x-codes": [
           "unauthorized",
           "bad-request",
-          "forbidden",
-          "not-found"
-        ],
-        "parameters": [
-          {
-            "name": "providerName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "description": ""
-            }
-          }
+          "forbidden"
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PeakHoursAdd"
+                "$ref": "#/components/schemas/PeakHoursWrite"
               }
             }
           }
         }
       }
     },
-    "/providers/{providerName}/peak-hours/{id}": {
-      "patch": {
+    "/peak-hours/{id}": {
+      "put": {
         "operationId": "changePeakHours",
         "tags": [
           "providers"
         ],
-        "summary": "Change the fields of a window of peak hours the body names. A platform administrator's alone.",
+        "summary": "Write a window of the platform's peak hours anew. A platform administrator's alone.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -3742,15 +3727,6 @@
         ],
         "parameters": [
           {
-            "name": "providerName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "description": ""
-            }
-          },
-          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -3765,7 +3741,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PeakHoursChange"
+                "$ref": "#/components/schemas/PeakHoursWrite"
               }
             }
           }
@@ -3776,7 +3752,7 @@
         "tags": [
           "providers"
         ],
-        "summary": "Remove a window of peak hours, a seeded one included: a removed seed is not given again. A platform administrator's alone.",
+        "summary": "Remove a window of the platform's peak hours, a seeded one included: a removed seed is not given again. A platform administrator's alone.",
         "responses": {
           "204": {
             "description": "Answered."
@@ -3797,15 +3773,6 @@
           "not-found"
         ],
         "parameters": [
-          {
-            "name": "providerName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "description": ""
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -11564,7 +11531,7 @@
         "tags": [
           "own-agents"
         ],
-        "summary": "The hours a person's agents rest at each provider, and the providers' peak hours they stand over.",
+        "summary": "A person's own rest windows, the platform's they add to, and the providers that may be chosen.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -11606,22 +11573,20 @@
             }
           }
         ]
-      }
-    },
-    "/own-agents/{ownerAccount}/rest-hours/{providerName}": {
-      "put": {
-        "operationId": "setOwnRestHours",
+      },
+      "post": {
+        "operationId": "addOwnRestHours",
         "tags": [
           "own-agents"
         ],
-        "summary": "Write a person's whole list of rest hours for a provider; an empty one rests at none of it.",
+        "summary": "Add a rest window of a person's own.",
         "responses": {
-          "200": {
+          "201": {
             "description": "Answered.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProviderRestHours"
+                  "$ref": "#/components/schemas/PeakHours"
                 }
               }
             }
@@ -11635,9 +11600,6 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
           "422": {
             "$ref": "#/components/responses/AccessUnchecked"
           }
@@ -11646,7 +11608,6 @@
           "unauthorized",
           "bad-request",
           "forbidden",
-          "not-found",
           "access-unchecked"
         ],
         "parameters": [
@@ -11658,14 +11619,63 @@
               "type": "string",
               "description": "the person's account"
             }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeakHoursWrite"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setOwnRestDefaults",
+        "tags": [
+          "own-agents"
+        ],
+        "summary": "Write the providers a person takes none of the platform's windows for.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRestHours"
+                }
+              }
+            }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "access-unchecked"
+        ],
+        "parameters": [
           {
-            "name": "providerName",
+            "name": "ownerAccount",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "description": ""
+              "description": "the person's account"
             }
           }
         ],
@@ -11679,20 +11689,22 @@
             }
           }
         }
-      },
-      "delete": {
-        "operationId": "dropOwnRestHours",
+      }
+    },
+    "/own-agents/{ownerAccount}/rest-hours/{id}": {
+      "put": {
+        "operationId": "changeOwnRestHours",
         "tags": [
           "own-agents"
         ],
-        "summary": "Take a person's list for a provider away, so the provider's peak hours hold for them again.",
+        "summary": "Write a rest window of a person's own anew.",
         "responses": {
           "200": {
             "description": "Answered.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProviderRestHours"
+                  "$ref": "#/components/schemas/PeakHours"
                 }
               }
             }
@@ -11731,12 +11743,76 @@
             }
           },
           {
-            "name": "providerName",
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "the window of peak hours"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeakHoursWrite"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "dropOwnRestHours",
+        "tags": [
+          "own-agents"
+        ],
+        "summary": "Remove a rest window of a person's own.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "description": ""
+              "description": "the person's account"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "the window of peak hours"
             }
           }
         ]
@@ -20532,7 +20608,7 @@
             "items": {
               "$ref": "#/components/schemas/PeakHours"
             },
-            "description": "Its windows of peak hours, in the order they were added (docs/peak-hours.md).",
+            "description": "The platform's windows of peak hours that are for it, in the order they were added (docs/peak-hours.md).",
             "default": []
           }
         },
@@ -20746,6 +20822,16 @@
             "type": "integer",
             "format": "int64"
           },
+          "providers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The providers it is for, or null for every provider."
+          },
           "days": {
             "type": "array",
             "items": {
@@ -20785,6 +20871,7 @@
         },
         "required": [
           "id",
+          "providers",
           "days",
           "starts",
           "ends",
@@ -20792,7 +20879,7 @@
           "startsAt",
           "endsAt"
         ],
-        "description": "One window of a provider's peak hours."
+        "description": "One rest window, of the platform's peak hours or of a person's own."
       },
       "ProviderChange": {
         "type": "object",
@@ -20977,9 +21064,19 @@
         ],
         "description": "The body that adds a custom provider from its whole form (docs/providers.md)."
       },
-      "PeakHoursAdd": {
+      "PeakHoursWrite": {
         "type": "object",
         "properties": {
+          "providers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The providers it is for, or null for every provider."
+          },
           "days": {
             "type": "array",
             "items": {
@@ -20998,46 +21095,13 @@
           }
         },
         "required": [
+          "providers",
           "days",
           "starts",
           "ends",
           "timezone"
         ],
-        "description": "The body that adds a window of peak hours."
-      },
-      "PeakHoursChange": {
-        "type": "object",
-        "properties": {
-          "days": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          "starts": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "ends": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "timezone": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "description": "The fields a change of a window names; one absent stands as it is."
+        "description": "The whole of a rest window, as it is added or written anew."
       },
       "GatewayMemberPage": {
         "type": "object",
@@ -30444,19 +30508,43 @@
       "OwnRestHours": {
         "type": "object",
         "properties": {
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeakHours"
+            },
+            "description": "The person's own windows."
+          },
+          "defaults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeakHours"
+            },
+            "description": "The platform's peak hours, which theirs add to."
+          },
+          "withoutDefaults": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The providers the person takes none of the platform's windows for."
+          },
           "providers": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ProviderRestHours"
+              "$ref": "#/components/schemas/RestProvider"
             }
           }
         },
         "required": [
+          "windows",
+          "defaults",
+          "withoutDefaults",
           "providers"
         ],
-        "description": "The rest hours of every provider for a person."
+        "description": "A person's rest hours (docs/peak-hours.md, 「A person's own rest hours」)."
       },
-      "ProviderRestHours": {
+      "RestProvider": {
         "type": "object",
         "properties": {
           "name": {
@@ -30464,108 +30552,28 @@
           },
           "label": {
             "type": "string"
-          },
-          "own": {
-            "type": "boolean",
-            "description": "Whether the person set a list of their own."
-          },
-          "windows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RestWindow"
-            },
-            "description": "The list that holds: theirs where they set one, an empty one resting at none, else the provider's."
-          },
-          "defaults": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PeakHours"
-            },
-            "description": "The provider's peak hours, which hold where the person set no list."
           }
         },
         "required": [
           "name",
-          "label",
-          "own",
-          "windows",
-          "defaults"
+          "label"
         ],
-        "description": "The rest hours of one provider for a person (docs/peak-hours.md, 「A person's own rest hours」)."
-      },
-      "RestWindow": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "The provider's window's, or null on a window of the person's own."
-          },
-          "days": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int64"
-            },
-            "description": "ISO weekdays it starts on, 1 Monday to 7 Sunday."
-          },
-          "starts": {
-            "type": "string",
-            "description": "`HH:MM` on the zone's clock."
-          },
-          "ends": {
-            "type": "string",
-            "description": "`HH:MM`; earlier than the start it ends the next day, equal to it it lasts 24 hours."
-          },
-          "timezone": {
-            "type": "string",
-            "description": "An IANA time zone name."
-          },
-          "startsAt": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "The start of the occurrence running or to come, in epoch seconds."
-          },
-          "endsAt": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "That occurrence's end, in epoch seconds."
-          }
-        },
-        "required": [
-          "id",
-          "days",
-          "starts",
-          "ends",
-          "timezone",
-          "startsAt",
-          "endsAt"
-        ],
-        "description": "One window of the hours a person's agents rest at a provider."
+        "description": "A provider a person may choose for their rest hours."
       },
       "OwnRestHoursWrite": {
         "type": "object",
         "properties": {
-          "windows": {
+          "withoutDefaults": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PeakHoursAdd"
+              "type": "string"
             }
           }
         },
         "required": [
-          "windows"
+          "withoutDefaults"
         ],
-        "description": "A person's whole list of rest hours for a provider."
+        "description": "The providers a person takes none of the platform's windows for, written whole."
       },
       "OwnRoleList": {
         "type": "object",

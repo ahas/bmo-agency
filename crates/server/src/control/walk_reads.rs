@@ -2,6 +2,8 @@
 //! owner's switch, what it declares of itself and what it has left; the models an order's entry may name on
 //! one; the choice a pin's value names; and whether a registered model's engine answers.
 
+use std::collections::BTreeSet;
+
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use harness_providers::ARCHIVE_PROVIDERS;
@@ -81,8 +83,15 @@ async fn custom_view(ground: &Ground, custom: &Custom) -> Result<Value, Refused>
 
 async fn peak_views(db: &sea_orm::DatabaseConnection, provider: &str) -> Result<Vec<Value>, Refused> {
   let now = peak_hours::now();
+  let held = peak_hours::list(db, None).await?;
 
-  Ok(peak_hours::of(db, provider).await?.iter().map(|held| held.view(now)).collect())
+  Ok(
+    held
+      .iter()
+      .filter(|held| held.covers(Some(provider)))
+      .map(|held| held.view(now))
+      .collect(),
+  )
 }
 
 /// Any provider by its name: a built-in one, else a custom one, else 404.
@@ -144,7 +153,7 @@ async fn going_on_custom(db: &sea_orm::DatabaseConnection, name: &str) -> Result
 }
 
 // A change's refusal as a route answers it: a field's refusal 400 with the field, a failure as it stands.
-fn field_refused(fault: Fault) -> Refused {
+pub(super) fn field_refused(fault: Fault) -> Refused {
   match fault {
     Fault::Field(field, error) => Refused::new(StatusCode::BAD_REQUEST, error).with_field(field),
     Fault::Failed(failed) => failed,
@@ -363,20 +372,28 @@ async fn going_on(db: &sea_orm::DatabaseConnection, provider: &str) -> Result<bo
 
 crate::moved!(ChangeProvider);
 
-/// `POST /providers/{providerName}/peak-hours`: a window of peak hours added to a provider.
+// The names a platform window may be for: every provider there is.
+async fn every_name(db: &sea_orm::DatabaseConnection) -> Result<BTreeSet<String>, Refused> {
+  let mut names: BTreeSet<String> = ARCHIVE_PROVIDERS.iter().map(|name| (*name).to_owned()).collect();
+
+  names.extend(custom_providers::every(db).await?.into_iter().map(|custom| custom.name));
+
+  Ok(names)
+}
+
+/// `POST /peak-hours`: a window added to the platform's peak hours.
 pub struct AddPeakHours;
 
 impl Route for AddPeakHours {
   const METHOD: Method = Method::POST;
-  const PATH: &'static str = "/providers/{providerName}/peak-hours";
+  const PATH: &'static str = "/peak-hours";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     platform_only(&call).await?;
 
-    let name = call.param("providerName").unwrap_or_default().to_owned();
-    let provider = peak_hours::known_provider(call.store(), name).await?;
     let asked = call.body().await?;
-    let added = peak_hours::added(call.store(), &provider, &asked).await.map_err(field_refused)?;
+    let allowed = every_name(call.store()).await?;
+    let added = peak_hours::added(call.store(), None, &asked, &allowed).await.map_err(field_refused)?;
 
     Ok(answer(StatusCode::CREATED, added.view(peak_hours::now())))
   }
@@ -384,21 +401,22 @@ impl Route for AddPeakHours {
 
 crate::moved!(AddPeakHours);
 
-/// `PATCH /providers/{providerName}/peak-hours/{id}`: the fields the change names written over a window.
+/// `PUT /peak-hours/{id}`: a window of the platform's written anew.
 pub struct ChangePeakHours;
 
 impl Route for ChangePeakHours {
-  const METHOD: Method = Method::PATCH;
-  const PATH: &'static str = "/providers/{providerName}/peak-hours/{id}";
+  const METHOD: Method = Method::PUT;
+  const PATH: &'static str = "/peak-hours/{id}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     platform_only(&call).await?;
 
-    let name = call.param("providerName").unwrap_or_default().to_owned();
-    let provider = peak_hours::known_provider(call.store(), name).await?;
     let id = call.param("id").unwrap_or_default().to_owned();
     let asked = call.body().await?;
-    let changed = peak_hours::changed(call.store(), &provider, &id, &asked).await.map_err(field_refused)?;
+    let allowed = every_name(call.store()).await?;
+    let changed = peak_hours::changed(call.store(), None, &id, &asked, &allowed)
+      .await
+      .map_err(field_refused)?;
 
     Ok(answer(StatusCode::OK, changed.view(peak_hours::now())))
   }
@@ -406,21 +424,19 @@ impl Route for ChangePeakHours {
 
 crate::moved!(ChangePeakHours);
 
-/// `DELETE /providers/{providerName}/peak-hours/{id}`: a window taken away.
+/// `DELETE /peak-hours/{id}`: a window of the platform's taken away.
 pub struct RemovePeakHours;
 
 impl Route for RemovePeakHours {
   const METHOD: Method = Method::DELETE;
-  const PATH: &'static str = "/providers/{providerName}/peak-hours/{id}";
+  const PATH: &'static str = "/peak-hours/{id}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     platform_only(&call).await?;
 
-    let name = call.param("providerName").unwrap_or_default().to_owned();
-    let provider = peak_hours::known_provider(call.store(), name).await?;
     let id = call.param("id").unwrap_or_default().to_owned();
 
-    peak_hours::removed(call.store(), &provider, &id).await.map_err(field_refused)?;
+    peak_hours::removed(call.store(), None, &id).await.map_err(field_refused)?;
 
     Ok(axum::response::IntoResponse::into_response(StatusCode::NO_CONTENT))
   }

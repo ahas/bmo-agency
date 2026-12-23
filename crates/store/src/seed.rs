@@ -386,8 +386,10 @@ async fn peak_hours_seed<C: ConnectionTrait>(
 
   run(
     db,
-    r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
-       VALUES ($1, $2, $3, $4, $5, $6)"#,
+    r#"WITH "added" AS (
+         INSERT INTO "rest_windows" ("days", "starts", "ends", "timezone", "updated_at")
+         VALUES ($2, $3, $4, $5, $6) RETURNING "id")
+       INSERT INTO "rest_window_providers" ("window_id", "provider") SELECT "id", $1 FROM "added""#,
     vec![
       window.provider.clone().into(),
       days.into(),

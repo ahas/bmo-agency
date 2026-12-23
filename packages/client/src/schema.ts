@@ -890,7 +890,7 @@ export interface paths {
         patch: operations["changeProvider"];
         trace?: never;
     };
-    "/providers/{providerName}/peak-hours": {
+    "/peak-hours": {
         parameters: {
             query?: never;
             header?: never;
@@ -899,7 +899,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a window of peak hours to a provider. A platform administrator's alone. */
+        /** Add a window to the platform's peak hours, for every provider or those it names. A platform administrator's alone. */
         post: operations["addPeakHours"];
         delete?: never;
         options?: never;
@@ -907,7 +907,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/providers/{providerName}/peak-hours/{id}": {
+    "/peak-hours/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -915,14 +915,14 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /** Write a window of the platform's peak hours anew. A platform administrator's alone. */
+        put: operations["changePeakHours"];
         post?: never;
-        /** Remove a window of peak hours, a seeded one included: a removed seed is not given again. A platform administrator's alone. */
+        /** Remove a window of the platform's peak hours, a seeded one included: a removed seed is not given again. A platform administrator's alone. */
         delete: operations["removePeakHours"];
         options?: never;
         head?: never;
-        /** Change the fields of a window of peak hours the body names. A platform administrator's alone. */
-        patch: operations["changePeakHours"];
+        patch?: never;
         trace?: never;
     };
     "/gateway-members": {
@@ -2720,17 +2720,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The hours a person's agents rest at each provider, and the providers' peak hours they stand over. */
+        /** A person's own rest windows, the platform's they add to, and the providers that may be chosen. */
         get: operations["ownRestHours"];
-        put?: never;
-        post?: never;
+        /** Write the providers a person takes none of the platform's windows for. */
+        put: operations["setOwnRestDefaults"];
+        /** Add a rest window of a person's own. */
+        post: operations["addOwnRestHours"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/own-agents/{ownerAccount}/rest-hours/{providerName}": {
+    "/own-agents/{ownerAccount}/rest-hours/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2738,10 +2740,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Write a person's whole list of rest hours for a provider; an empty one rests at none of it. */
-        put: operations["setOwnRestHours"];
+        /** Write a rest window of a person's own anew. */
+        put: operations["changeOwnRestHours"];
         post?: never;
-        /** Take a person's list for a provider away, so the provider's peak hours hold for them again. */
+        /** Remove a rest window of a person's own. */
         delete: operations["dropOwnRestHours"];
         options?: never;
         head?: never;
@@ -5263,7 +5265,7 @@ export interface components {
                 [key: string]: string;
             } | null;
             /**
-             * @description Its windows of peak hours, in the order they were added (docs/peak-hours.md).
+             * @description The platform's windows of peak hours that are for it, in the order they were added (docs/peak-hours.md).
              * @default []
              */
             peakHours: components["schemas"]["PeakHours"][];
@@ -5340,10 +5342,12 @@ export interface components {
             answerTokens: number;
             thinking: boolean;
         };
-        /** @description One window of a provider's peak hours. */
+        /** @description One rest window, of the platform's peak hours or of a person's own. */
         PeakHours: {
             /** Format: int64 */
             id: number;
+            /** @description The providers it is for, or null for every provider. */
+            providers: string[] | null;
             /** @description ISO weekdays it starts on, 1 Monday to 7 Sunday. */
             days: number[];
             /** @description `HH:MM` on the zone's clock. */
@@ -5424,19 +5428,14 @@ export interface components {
             /** @description On where absent. */
             enabled?: boolean | null;
         };
-        /** @description The body that adds a window of peak hours. */
-        PeakHoursAdd: {
+        /** @description The whole of a rest window, as it is added or written anew. */
+        PeakHoursWrite: {
+            /** @description The providers it is for, or null for every provider. */
+            providers: string[] | null;
             days: number[];
             starts: string;
             ends: string;
             timezone: string;
-        };
-        /** @description The fields a change of a window names; one absent stands as it is. */
-        PeakHoursChange: {
-            days?: number[] | null;
-            starts?: string | null;
-            ends?: string | null;
-            timezone?: string | null;
         };
         /** @description The gateway's members, in the members file's order. */
         GatewayMemberPage: {
@@ -9229,50 +9228,24 @@ export interface components {
             /** @description true works through the peak it rests for now, false rests again */
             peakWork?: boolean | null;
         };
-        /** @description The rest hours of every provider for a person. */
+        /** @description A person's rest hours (docs/peak-hours.md, 「A person's own rest hours」). */
         OwnRestHours: {
-            providers: components["schemas"]["ProviderRestHours"][];
+            /** @description The person's own windows. */
+            windows: components["schemas"]["PeakHours"][];
+            /** @description The platform's peak hours, which theirs add to. */
+            defaults: components["schemas"]["PeakHours"][];
+            /** @description The providers the person takes none of the platform's windows for. */
+            withoutDefaults: string[];
+            providers: components["schemas"]["RestProvider"][];
         };
-        /** @description The rest hours of one provider for a person (docs/peak-hours.md, 「A person's own rest hours」). */
-        ProviderRestHours: {
+        /** @description A provider a person may choose for their rest hours. */
+        RestProvider: {
             name: string;
             label: string;
-            /** @description Whether the person set a list of their own. */
-            own: boolean;
-            /** @description The list that holds: theirs where they set one, an empty one resting at none, else the provider's. */
-            windows: components["schemas"]["RestWindow"][];
-            /** @description The provider's peak hours, which hold where the person set no list. */
-            defaults: components["schemas"]["PeakHours"][];
         };
-        /** @description One window of the hours a person's agents rest at a provider. */
-        RestWindow: {
-            /**
-             * Format: int64
-             * @description The provider's window's, or null on a window of the person's own.
-             */
-            id: number | null;
-            /** @description ISO weekdays it starts on, 1 Monday to 7 Sunday. */
-            days: number[];
-            /** @description `HH:MM` on the zone's clock. */
-            starts: string;
-            /** @description `HH:MM`; earlier than the start it ends the next day, equal to it it lasts 24 hours. */
-            ends: string;
-            /** @description An IANA time zone name. */
-            timezone: string;
-            /**
-             * Format: int64
-             * @description The start of the occurrence running or to come, in epoch seconds.
-             */
-            startsAt: number | null;
-            /**
-             * Format: int64
-             * @description That occurrence's end, in epoch seconds.
-             */
-            endsAt: number | null;
-        };
-        /** @description A person's whole list of rest hours for a provider. */
+        /** @description The providers a person takes none of the platform's windows for, written whole. */
         OwnRestHoursWrite: {
-            windows: components["schemas"]["PeakHoursAdd"][];
+            withoutDefaults: string[];
         };
         /** @description The platform's roles as a person reads them, their own, whether they may change any, and what an editor offers. */
         OwnRoleList: {
@@ -14606,19 +14579,46 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                providerName: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PeakHoursAdd"];
+                "application/json": components["schemas"]["PeakHoursWrite"];
             };
         };
         responses: {
             /** @description Answered. */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeakHours"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    changePeakHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeakHoursWrite"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14637,7 +14637,6 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                providerName: string;
                 id: number;
             };
             cookie?: never;
@@ -14651,37 +14650,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    changePeakHours: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerName: string;
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PeakHoursChange"];
-            };
-        };
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PeakHours"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -18851,13 +18819,12 @@ export interface operations {
             422: components["responses"]["AccessUnchecked"];
         };
     };
-    setOwnRestHours: {
+    setOwnRestDefaults: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 ownerAccount: string;
-                providerName: string;
             };
             cookie?: never;
         };
@@ -18873,7 +18840,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProviderRestHours"];
+                    "application/json": components["schemas"]["OwnRestHours"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    addOwnRestHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeakHoursWrite"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeakHours"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    changeOwnRestHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeakHoursWrite"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeakHours"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -18889,20 +18917,18 @@ export interface operations {
             header?: never;
             path: {
                 ownerAccount: string;
-                providerName: string;
+                id: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
             /** @description Answered. */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ProviderRestHours"];
-                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];

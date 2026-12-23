@@ -4,6 +4,8 @@
 
 use sea_orm::{DatabaseConnection, Value};
 
+use crate::support::scratch::Scratch;
+
 /// A row of a table, written with the columns named, in their order.
 async fn insert(db: &DatabaseConnection, table: &str, columns: Vec<(&str, Value)>) {
   let names: Vec<String> = columns.iter().map(|(name, _)| format!("\"{name}\"")).collect();
@@ -190,4 +192,38 @@ pub async fn supports(db: &DatabaseConnection, repository: &str, count: i64) {
     )
     .await;
   }
+}
+
+/// A rest window on every day in UTC, the platform's or an account's, for the providers named or for every one.
+pub async fn rest_window(
+  scratch: &Scratch,
+  account: Option<i64>,
+  providers: Option<&[&str]>,
+  starts: &str,
+  ends: &str,
+) {
+  let row = store::one(
+    scratch.db(),
+    r#"INSERT INTO "rest_windows" ("account", "every_provider", "days", "starts", "ends", "timezone", "updated_at")
+       VALUES ($1, $2, '[1,2,3,4,5,6,7]', $3, $4, 'UTC', 0) RETURNING "id""#,
+    vec![account.into(), i64::from(providers.is_none()).into(), starts.into(), ends.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  let id: i64 = row.try_get("", "id").unwrap();
+
+  for provider in providers.into_iter().flatten() {
+    scratch
+      .run(
+        r#"INSERT INTO "rest_window_providers" ("window_id", "provider") VALUES ($1, $2)"#,
+        vec![id.into(), (*provider).into()],
+      )
+      .await;
+  }
+}
+
+/// No rest window standing, the seeded ones included.
+pub async fn no_rest_windows(scratch: &Scratch) {
+  scratch.run(r#"DELETE FROM "rest_windows""#, vec![]).await;
 }

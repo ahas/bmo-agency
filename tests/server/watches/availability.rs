@@ -219,13 +219,7 @@ async fn a_reading_names_the_agents_resting_at_peak_whoever_s_they_are() {
       vec![],
     )
     .await;
-  scratch
-    .run(
-      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
-         VALUES ('deepseek', '[1,2,3,4,5,6,7]', '00:00', '00:00', 'UTC', 0)"#,
-      vec![],
-    )
-    .await;
+  crate::support::rows::rest_window(&scratch, None, Some(&["deepseek"]), "00:00", "00:00").await;
 
   let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
   let reading = agency_server::watches::availability::read(db, home.path(), &agents, &[]).await;

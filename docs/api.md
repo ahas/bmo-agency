@@ -784,9 +784,11 @@ performs.
 | PATCH | `/own-agents/{ownerAccount}/{agentName}` | Lay a person's agent on another road, or switch it on or off. |
 | POST | `/own-agents/{ownerAccount}/{agentName}/back` | Stand a seat supplied to the person again as supplied, made where it no longer stands. |
 | DELETE | `/own-agents/{ownerAccount}/{agentName}` | Remove an agent of the person's own; a supplied one is switched off instead. |
-| GET | `/own-agents/{ownerAccount}/rest-hours` | The hours a person's agents rest at each provider (`docs/peak-hours.md`, 「A person's own rest hours」). |
-| PUT | `/own-agents/{ownerAccount}/rest-hours/{providerName}` | Write the person's whole list for a provider. |
-| DELETE | `/own-agents/{ownerAccount}/rest-hours/{providerName}` | Take the person's list away, the provider's peak hours holding again. |
+| GET | `/own-agents/{ownerAccount}/rest-hours` | A person's rest hours (`docs/peak-hours.md`, 「A person's own rest hours」). |
+| POST | `/own-agents/{ownerAccount}/rest-hours` | Add a rest window of the person's own. |
+| PUT | `/own-agents/{ownerAccount}/rest-hours` | Write the providers the person takes none of the platform's windows for. |
+| PUT | `/own-agents/{ownerAccount}/rest-hours/{id}` | Write a window of the person's own anew. |
+| DELETE | `/own-agents/{ownerAccount}/rest-hours/{id}` | Remove a window of the person's own. |
 | GET | `/own-instructions/{ownerAccount}` | A person's own instructions, whether they may give any, and the organisation's, which stand before them. |
 | POST | `/own-instructions/{ownerAccount}/judge` | Judge a person's own instructions, which the console then writes on their own link of its chain. |
 
@@ -825,12 +827,13 @@ performs.
 - **`POST /own-agents/{ownerAccount}/{agentName}/back`** answers the agent standing as supplied; 404 `not-supplied`
   for a name no seat supplied to the person holds. **`DELETE`** answers 204; 409 `supplied-agent` for a seat
   supplied and 409 `agent-busy` while it carries a run.
-- **`GET /own-agents/{ownerAccount}/rest-hours`** answers `providers`, each `name`, `label`, `own`, `windows`, the list
-  that holds, and `defaults`, the provider's peak hours; a window of the person's own has a null `id`. It lists every
-  built-in provider, each custom one holding peak hours that is not another person's or a unit's they do not stand on,
-  and each they keep a list for. **`PUT`** takes `windows`, each `days`, `starts`, `ends` and `timezone`, and
-  **`DELETE`** takes nothing; both answer the provider's entry, 400 with `field` for a list that does not read and 404
-  for a name that is no provider the person may set.
+- **`GET /own-agents/{ownerAccount}/rest-hours`** answers `windows`, the person's own, `defaults`, the platform's,
+  naming only providers the person may choose, `withoutDefaults`, the providers they take none of the platform's for,
+  and `providers`, those they may choose, each `name` and `label`. **`POST`** adds a window, 201 with it; **`PUT`**
+  takes `withoutDefaults` and answers as `GET` does; **`PUT /{id}`** takes a window's whole form and answers it, and
+  **`DELETE /{id}`** answers 204. A window's form and a window answered are those of `/peak-hours`
+  (「providers, models and model files」). 400 with `field` for a body that does not read, 404 for no window of the
+  person's.
 - **`GET /own-instructions/{ownerAccount}`** answers `allowed` (`allowed`, `from`), `all`, `agents` (a text by an
   agent's name, the names of agents the person no longer holds left out), `named` (the person's supervisors and role
   agents, each `name`, `label`, `kind` and `role`), `organisation` (every link's text of the organisation's
@@ -1723,9 +1726,9 @@ node's link keeps of that checkout instead.
 | GET | `/providers/{providerName}` | One provider. |
 | PATCH | `/providers/{providerName}` | Throw the owner's switch on a provider, or set the workspace its requests are spent in where it takes one (`docs/provider-presence.md`, 「A provider's workspace」); change the fields of a custom provider's form the body names; thrown off while a run goes out on it, the answer names `runningWork` `run-to-end` (`docs/change-branches.md`). |
 | DELETE | `/providers/{providerName}` | Remove a custom provider; a built-in one is refused. |
-| POST | `/providers/{providerName}/peak-hours` | Add a window of peak hours to a provider (`docs/peak-hours.md`). |
-| PATCH | `/providers/{providerName}/peak-hours/{id}` | Change the fields of a window the body names. |
-| DELETE | `/providers/{providerName}/peak-hours/{id}` | Remove a window. |
+| POST | `/peak-hours` | Add a window of the platform's peak hours (`docs/peak-hours.md`). |
+| PUT | `/peak-hours/{id}` | Write a window anew. |
+| DELETE | `/peak-hours/{id}` | Remove a window. |
 | GET | `/models` | The registered models the caller reaches. |
 | POST | `/models` | Register a model. |
 | GET | `/models/{modelKey}` | One registered model the caller reaches, and its health. |
@@ -1833,12 +1836,13 @@ out on a model it lists answers `runningWork` `run-to-end`.
 `DELETE /providers/{providerName}` answers 204 for a custom provider, refused 400 likewise, 409 `built-in` for a built-in
 provider and 404 for a name no provider holds.
 
-Every provider answers `peakHours`, its windows of peak hours (`docs/peak-hours.md`), each `id`, `days`, `starts`,
-`ends`, `timezone`, and `startsAt` and `endsAt`, the occurrence running or to come in epoch seconds; a custom provider
-answers its own, not the registry's. `POST` takes `days`, `starts`, `ends` and `timezone` and answers 201 with the
-window, `PATCH` any of them and answers 200 with it, and `DELETE` answers 204. A field that does not read is 400 with its
-`field`, a provider or a window the path does not find 404, and the three are the administrator's and the deployment's
-own: a member's call is refused 403 `forbidden`.
+Every provider answers `peakHours`, the platform's windows of peak hours that are for it (`docs/peak-hours.md`), each
+`id`, `providers` (the names it is for, or null for every provider), `days`, `starts`, `ends`, `timezone`, and
+`startsAt` and `endsAt`, the occurrence running or to come in epoch seconds. `POST /peak-hours` takes `providers`,
+`days`, `starts`, `ends` and `timezone` and answers 201 with the window, `PUT` takes the same whole and answers 200
+with it, and `DELETE` answers 204. A field that does not read is 400 with its `field`, `providers` among them where it
+is missing, empty or names no provider; a window that is not the platform's is 404; and the three are the
+administrator's and the deployment's own: a member's call is refused 403 `forbidden`.
 
 `GET /provider-models/{providerName}` answers `provider`, `models` and `staleReadAt`, the moment of a stale
 read in epoch seconds or null, with the models an order's entry may name on that provider

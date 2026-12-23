@@ -2326,15 +2326,9 @@ async fn an_agent_resting_at_peak_passes_the_road_and_waits_only_with_no_other()
 
   openrouter_road(home.path(), &[("paid", "vendor/a-model", None)]);
   deepseek_balance(&ground, 5.0).await;
-  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
+  crate::support::rows::no_rest_windows(&scratch).await;
   // Every day round the clock, so the peak is on whenever the test runs.
-  scratch
-    .run(
-      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
-         VALUES ('deepseek', '[1,2,3,4,5,6,7]', '00:00', '00:00', 'UTC', 0)"#,
-      vec![],
-    )
-    .await;
+  crate::support::rows::rest_window(&scratch, None, Some(&["deepseek"]), "00:00", "00:00").await;
   scratch
     .run(
       r#"DELETE FROM "role_agents" WHERE "role" = 'own-road' AND "name" <>

@@ -1,6 +1,5 @@
-//! The providers' peak hours (docs/peak-hours.md): the windows the store holds, when each and all of them are on,
-//! which provider's windows a road falls under and the windows an account keeps of its own over them. Moments are
-//! epoch seconds.
+//! Peak hours (docs/peak-hours.md): the rest windows the store holds, the platform's and each account's own, when
+//! each and all of them are on, and which of them a road falls under. Moments are epoch seconds.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,13 +8,11 @@ use chrono::{
   DateTime, Datelike, Days, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone,
 };
 use chrono_tz::Tz;
-use harness_providers::ARCHIVE_PROVIDERS;
 use policy::fill_marks;
 use policy::peak_hours::PEAK_HOURS;
 use policy::roads::ROADS;
-use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult};
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult, TransactionTrait};
+use serde_json::{Map, Value, json};
 use store::{all, one, run};
 
 use crate::control::claude_accounts::moment_words;
@@ -123,8 +120,8 @@ fn clock_time(field: &str, written: &str) -> Result<NaiveTime, Fault> {
 
 /// When the peak running at `now` ends, none outside one: windows that overlap or adjoin are one, and windows
 /// that never leave a gap end at the furthest occurrence looked for.
-pub fn until(windows: &[Window], now: i64) -> Option<i64> {
-  let mut spans: Vec<Span> = windows.iter().flat_map(|window| window.spans(now)).collect();
+pub fn until<'a>(windows: impl IntoIterator<Item = &'a Window>, now: i64) -> Option<i64> {
+  let mut spans: Vec<Span> = windows.into_iter().flat_map(|window| window.spans(now)).collect();
   let mut reach = now;
 
   spans.sort_unstable();
@@ -174,9 +171,10 @@ pub fn supplier<'a>(
 /// What the peak judgement of agents' roads reads once (docs/peak-hours.md, 「An agent that rests at peak」).
 #[derive(Clone, Debug, Default)]
 pub struct Peaks {
-  windows: BTreeMap<String, Vec<Window>>,
-  // By account and provider; an empty list is an account resting at none of the provider's hours.
-  own: BTreeMap<(i64, String), Vec<Window>>,
+  platform: Vec<Held>,
+  own: BTreeMap<i64, Vec<Held>>,
+  // By account, the providers it takes none of the platform's windows for.
+  without_defaults: BTreeMap<i64, BTreeSet<String>>,
   customs: Vec<Custom>,
   endpoint_accounts: BTreeSet<String>,
   // Of the agents' roads, the providers switched off and the `provider::model` selections a block stands on.
@@ -186,7 +184,7 @@ pub struct Peaks {
 
 impl Peaks {
   /// The reading the roads of these agents are judged by; empty, judging nothing closed, where none of them rests
-  /// at peak or neither a provider nor an account of theirs holds a window.
+  /// at peak or neither the platform nor an account of theirs holds a window.
   pub async fn read<'a>(
     db: &DatabaseConnection,
     agents: impl IntoIterator<Item = &'a RoleAgent>,
@@ -198,17 +196,14 @@ impl Peaks {
       return Ok(peaks);
     }
 
-    for (provider, held) in every(db).await? {
-      peaks.windows.insert(provider, held.into_iter().map(|held| held.window).collect());
-    }
+    peaks.platform = list(db, None).await?;
 
     for account in resting.iter().filter_map(|agent| agent.owner_account).collect::<BTreeSet<_>>() {
-      for (provider, held) in own_of(db, account).await? {
-        peaks.own.insert((account, provider), held.into_iter().map(|own| own.window).collect());
-      }
+      peaks.own.insert(account, list(db, Some(account)).await?);
+      peaks.without_defaults.insert(account, without_defaults(db, account).await?);
     }
 
-    if peaks.windows.is_empty() && peaks.own.is_empty() {
+    if peaks.platform.is_empty() && peaks.own.values().all(Vec::is_empty) {
       return Ok(peaks);
     }
 
@@ -248,11 +243,14 @@ impl Peaks {
       road.account.as_deref(),
       &self.customs,
       &self.endpoint_accounts,
-    )?;
+    );
+    let account = agent.owner_account;
+    let without = account.and_then(|account| self.without_defaults.get(&account));
+    let defaulted = !supplier.is_some_and(|supplier| without.is_some_and(|names| names.contains(supplier)));
+    let own = account.and_then(|account| self.own.get(&account)).into_iter().flatten();
+    let held = self.platform.iter().filter(|_| defaulted).chain(own);
 
-    let own = agent.owner_account.and_then(|account| self.own.get(&(account, supplier.to_owned())));
-
-    until(own.or_else(|| self.windows.get(supplier))?, now)
+    until(held.filter(|held| held.covers(supplier)).map(|held| &held.window), now)
   }
 
   /// The closure peak hours lay on a road for an agent: none where the agent does not rest at peak, was told to
@@ -327,7 +325,8 @@ impl Peaks {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
   pub id: i64,
-  pub provider: String,
+  /// The providers it is for, none where it is for every provider.
+  pub providers: Option<Vec<String>>,
   pub days: Vec<u8>,
   pub starts: String,
   pub ends: String,
@@ -336,32 +335,29 @@ pub struct Held {
 }
 
 impl Held {
+  /// Whether it is for a road's supplier; a road with none falls only under a window for every provider.
+  pub fn covers(&self, supplier: Option<&str>) -> bool {
+    match &self.providers {
+      None => true,
+      Some(names) => supplier.is_some_and(|supplier| names.iter().any(|name| name == supplier)),
+    }
+  }
+
   /// The window as a route answers it, with the occurrence running or to come.
   pub fn view(&self, now: i64) -> Value {
-    viewed(Some(self.id), &self.days, &self.starts, &self.ends, &self.timezone, &self.window, now)
+    let next = self.window.next(now);
+
+    json!({
+      "id": self.id,
+      "providers": self.providers,
+      "days": self.days,
+      "starts": self.starts,
+      "ends": self.ends,
+      "timezone": self.timezone,
+      "startsAt": next.map(|span| span.starts_at),
+      "endsAt": next.map(|span| span.ends_at),
+    })
   }
-}
-
-fn viewed(
-  id: Option<i64>,
-  days: &[u8],
-  starts: &str,
-  ends: &str,
-  timezone: &str,
-  window: &Window,
-  now: i64,
-) -> Value {
-  let next = window.next(now);
-
-  json!({
-    "id": id,
-    "days": days,
-    "starts": starts,
-    "ends": ends,
-    "timezone": timezone,
-    "startsAt": next.map(|span| span.starts_at),
-    "endsAt": next.map(|span| span.ends_at),
-  })
 }
 
 fn held(row: &QueryResult) -> Result<Held, Refused> {
@@ -371,11 +367,11 @@ fn held(row: &QueryResult) -> Result<Held, Refused> {
   let ends: String = row.try_get("", "ends")?;
   let timezone: String = row.try_get("", "timezone")?;
   let window = Window::read(&days, &starts, &ends, &timezone)
-    .map_err(|_| Refused::failed(format!("the stored peak hours {id} do not read")))?;
+    .map_err(|_| Refused::failed(format!("the stored rest window {id} does not read")))?;
 
   Ok(Held {
     id,
-    provider: row.try_get("", "provider")?,
+    providers: (row.try_get::<i64>("", "every_provider")? == 0).then(Vec::new),
     days,
     starts,
     ends,
@@ -384,58 +380,86 @@ fn held(row: &QueryResult) -> Result<Held, Refused> {
   })
 }
 
-/// Every provider's windows, each list in the order they were added.
-pub async fn every<C: ConnectionTrait>(db: &C) -> Result<BTreeMap<String, Vec<Held>>, Refused> {
-  let mut read: BTreeMap<String, Vec<Held>> = BTreeMap::new();
+/// The platform's windows, or an account's own, in the order they were added.
+pub async fn list<C: ConnectionTrait>(db: &C, account: Option<i64>) -> Result<Vec<Held>, Refused> {
+  let rows = all(
+    db,
+    r#"SELECT "rest_windows".*, "provider" FROM "rest_windows"
+       LEFT JOIN "rest_window_providers" ON "window_id" = "id"
+       WHERE "account" IS NOT DISTINCT FROM $1 ORDER BY "id", "provider""#,
+    vec![account.into()],
+  )
+  .await?;
+  let mut read: Vec<Held> = Vec::new();
 
-  for row in all(db, r#"SELECT * FROM "provider_peak_hours" ORDER BY "id""#, vec![]).await? {
-    let window = held(&row)?;
+  for row in rows {
+    let id: i64 = row.try_get("", "id")?;
 
-    read.entry(window.provider.clone()).or_default().push(window);
+    if read.last().is_none_or(|last| last.id != id) {
+      read.push(held(&row)?);
+    }
+
+    let name: Option<String> = row.try_get("", "provider")?;
+
+    if let (Some(window), Some(name)) = (read.last_mut(), name)
+      && let Some(names) = &mut window.providers
+    {
+      names.push(name);
+    }
   }
 
   Ok(read)
 }
 
-/// One provider's windows in the order they were added.
-pub async fn of<C: ConnectionTrait>(db: &C, provider: &str) -> Result<Vec<Held>, Refused> {
-  all(
-    db,
-    r#"SELECT * FROM "provider_peak_hours" WHERE "provider" = $1 ORDER BY "id""#,
-    vec![provider.into()],
-  )
-  .await?
-  .iter()
-  .map(held)
-  .collect()
+fn no_window(id: &str) -> Fault {
+  Fault::Failed(Refused::new(StatusCode::NOT_FOUND, format!("no rest window {id} stands here")))
 }
 
-// One window of a provider, 404 where it holds none of the id.
-async fn one_of<C: ConnectionTrait>(db: &C, provider: &str, id: &str) -> Result<Held, Fault> {
-  let row = match id.parse::<i64>() {
-    Ok(id) => {
-      one(
-        db,
-        r#"SELECT * FROM "provider_peak_hours" WHERE "provider" = $1 AND "id" = $2"#,
-        vec![provider.into(), id.into()],
-      )
-      .await?
+// One window of the list, 404 where it holds none of the id.
+async fn one_of<C: ConnectionTrait>(db: &C, account: Option<i64>, id: &str) -> Result<Held, Fault> {
+  list(db, account)
+    .await?
+    .into_iter()
+    .find(|held| id.parse() == Ok(held.id))
+    .ok_or_else(|| no_window(id))
+}
+
+// A field's list of provider names, each once and each one of those allowed.
+fn names(
+  field: &str,
+  value: Option<&Value>,
+  allowed: &BTreeSet<String>,
+) -> Result<BTreeSet<String>, Fault> {
+  let Some(Value::Array(written)) = value else {
+    return refused(field, format!("{field}: a list of provider names is needed."));
+  };
+  let mut read = BTreeSet::new();
+
+  for name in written {
+    match name.as_str() {
+      Some(name) if allowed.contains(name) && read.insert(name.to_owned()) => {}
+      _ => return refused(field, format!("{field}: each a provider that may be chosen, named once.")),
     }
-    Err(_) => None,
+  }
+
+  Ok(read)
+}
+
+// The fields of a body that may hold these alone.
+fn fields<'a>(body: &'a Value, held: &[&str]) -> Result<&'a Map<String, Value>, Fault> {
+  let Some(fields) = body.as_object() else {
+    return refused(held[0], format!("The body is an object of {}.", held.join(", ")));
   };
 
-  match row {
-    Some(row) => Ok(held(&row)?),
-    None => Err(Fault::Failed(Refused::new(
-      StatusCode::NOT_FOUND,
-      format!("{provider} holds no peak hours {id}"),
-    ))),
+  match fields.keys().find(|field| !held.contains(&field.as_str())) {
+    Some(field) => refused(field, format!("{field} is no field of this body.")),
+    None => Ok(fields),
   }
 }
 
-// The body's fields laid over what stands, then the whole read as a window.
-#[derive(Deserialize, Serialize)]
+// The whole of a window as a write gives it.
 struct Written {
+  providers: Option<BTreeSet<String>>,
   days: Vec<u8>,
   starts: String,
   ends: String,
@@ -443,35 +467,34 @@ struct Written {
 }
 
 impl Written {
-  fn from(body: &Value, standing: Option<&Held>) -> Result<Self, Fault> {
-    let Some(fields) = body.as_object() else {
-      return refused("days", "The body is an object of days, starts, ends and timezone.");
-    };
+  fn read(body: &Value, allowed: &BTreeSet<String>) -> Result<Self, Fault> {
+    let fields = fields(body, &["providers", "days", "starts", "ends", "timezone"])?;
+    let providers = match fields.get("providers") {
+      Some(Value::Null) => None,
+      value => {
+        let read = names("providers", value, allowed)?;
 
-    if let Some(field) = fields
-      .keys()
-      .find(|field| !matches!(field.as_str(), "days" | "starts" | "ends" | "timezone"))
-    {
-      return refused(field, format!("{field} is no field of a provider's peak hours."));
-    }
+        if read.is_empty() {
+          return refused("providers", "providers: at least one, or null for every provider.");
+        }
 
-    let days = match fields.get("days") {
-      Some(days) => match serde_json::from_value(days.clone()) {
-        Ok(days) => days,
-        Err(_) => return refused("days", "days: a list of ISO weekdays from 1 to 7."),
-      },
-      None => standing.map(|held| held.days.clone()).unwrap_or_default(),
+        Some(read)
+      }
     };
-    let text = |field: &str, standing: Option<&String>| match (fields.get(field), standing) {
-      (Some(Value::String(written)), _) => Ok(written.clone()),
-      (None, Some(standing)) => Ok(standing.clone()),
+    let Some(Ok(days)) = fields.get("days").map(|days| serde_json::from_value::<Vec<u8>>(days.clone()))
+    else {
+      return refused("days", "days: a list of ISO weekdays from 1 to 7.");
+    };
+    let text = |field: &str| match fields.get(field) {
+      Some(Value::String(written)) => Ok(written.clone()),
       _ => refused(field, format!("{field}: a text is needed.")),
     };
     let mut written = Self {
+      providers,
       days,
-      starts: text("starts", standing.map(|held| &held.starts))?,
-      ends: text("ends", standing.map(|held| &held.ends))?,
-      timezone: text("timezone", standing.map(|held| &held.timezone))?,
+      starts: text("starts")?,
+      ends: text("ends")?,
+      timezone: text("timezone")?,
     };
 
     Window::read(&written.days, &written.starts, &written.ends, &written.timezone)?;
@@ -485,6 +508,7 @@ impl Written {
     let days = serde_json::to_string(&self.days).map_err(Refused::failed)?;
 
     Ok(vec![
+      i64::from(self.providers.is_none()).into(),
       days.into(),
       self.starts.clone().into(),
       self.ends.clone().into(),
@@ -492,206 +516,177 @@ impl Written {
       (now() * 1000).into(),
     ])
   }
+
+  async fn link<C: ConnectionTrait>(&self, db: &C, id: i64) -> Result<(), Refused> {
+    for name in self.providers.iter().flatten() {
+      run(
+        db,
+        r#"INSERT INTO "rest_window_providers" ("window_id", "provider") VALUES ($1, $2)"#,
+        vec![id.into(), name.as_str().into()],
+      )
+      .await?;
+    }
+
+    Ok(())
+  }
 }
 
-/// A window added to a provider from its whole form.
-pub async fn added<C: ConnectionTrait>(db: &C, provider: &str, body: &Value) -> Result<Held, Fault> {
-  let written = Written::from(body, None)?;
+/// A window added to the platform's list or an account's, from its whole form, naming none but the providers allowed.
+pub async fn added(
+  db: &DatabaseConnection,
+  account: Option<i64>,
+  body: &Value,
+  allowed: &BTreeSet<String>,
+) -> Result<Held, Fault> {
+  let written = Written::read(body, allowed)?;
 
-  if of(db, provider).await?.len() >= PEAK_HOURS.most_per_provider {
-    return refused(
-      "days",
-      format!("A provider holds at most {} windows of peak hours.", PEAK_HOURS.most_per_provider),
-    );
+  if list(db, account).await?.len() >= PEAK_HOURS.most_per_list {
+    return refused("days", format!("A list holds at most {} rest windows.", PEAK_HOURS.most_per_list));
   }
 
   let mut values = written.values()?;
 
-  values.push(provider.into());
+  values.push(account.into());
 
+  let transaction = db.begin().await.map_err(Refused::failed)?;
   let row = one(
-    db,
-    r#"INSERT INTO "provider_peak_hours" ("days", "starts", "ends", "timezone", "updated_at", "provider")
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *"#,
+    &transaction,
+    r#"INSERT INTO "rest_windows"
+         ("every_provider", "days", "starts", "ends", "timezone", "updated_at", "account")
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING "id""#,
     values,
   )
   .await?
-  .ok_or_else(|| Refused::failed("the added peak hours were not answered"))?;
+  .ok_or_else(|| Refused::failed("the added rest window was not answered"))?;
+  let id: i64 = row.try_get("", "id").map_err(Refused::failed)?;
 
-  Ok(held(&row)?)
+  written.link(&transaction, id).await?;
+  transaction.commit().await.map_err(Refused::failed)?;
+
+  one_of(db, account, &id.to_string()).await
 }
 
-/// The fields a change names written over one window of a provider.
-pub async fn changed<C: ConnectionTrait>(
-  db: &C,
-  provider: &str,
+/// One window of the list written anew from its whole form.
+pub async fn changed(
+  db: &DatabaseConnection,
+  account: Option<i64>,
   id: &str,
   body: &Value,
+  allowed: &BTreeSet<String>,
 ) -> Result<Held, Fault> {
-  let standing = one_of(db, provider, id).await?;
-  let written = Written::from(body, Some(&standing))?;
+  let standing = one_of(db, account, id).await?;
+  let written = Written::read(body, allowed)?;
   let mut values = written.values()?;
 
   values.push(standing.id.into());
+
+  let transaction = db.begin().await.map_err(Refused::failed)?;
+
   run(
-    db,
-    r#"UPDATE "provider_peak_hours"
-       SET "days" = $1, "starts" = $2, "ends" = $3, "timezone" = $4, "updated_at" = $5 WHERE "id" = $6"#,
+    &transaction,
+    r#"UPDATE "rest_windows" SET "every_provider" = $1, "days" = $2, "starts" = $3, "ends" = $4,
+         "timezone" = $5, "updated_at" = $6 WHERE "id" = $7"#,
     values,
   )
   .await?;
+  run(
+    &transaction,
+    r#"DELETE FROM "rest_window_providers" WHERE "window_id" = $1"#,
+    vec![standing.id.into()],
+  )
+  .await?;
+  written.link(&transaction, standing.id).await?;
+  transaction.commit().await.map_err(Refused::failed)?;
 
-  one_of(db, provider, id).await
+  one_of(db, account, id).await
 }
 
-/// One window of a provider taken away.
-pub async fn removed<C: ConnectionTrait>(db: &C, provider: &str, id: &str) -> Result<(), Fault> {
-  let standing = one_of(db, provider, id).await?;
+/// One window of the list taken away.
+pub async fn removed<C: ConnectionTrait>(db: &C, account: Option<i64>, id: &str) -> Result<(), Fault> {
+  let standing = one_of(db, account, id).await?;
 
-  run(db, r#"DELETE FROM "provider_peak_hours" WHERE "id" = $1"#, vec![standing.id.into()]).await?;
+  run(db, r#"DELETE FROM "rest_windows" WHERE "id" = $1"#, vec![standing.id.into()]).await?;
 
   Ok(())
 }
 
-/// A window of an account's own, which holds no id: the account's list for a provider is written whole.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Own {
-  days: Vec<u8>,
-  starts: String,
-  ends: String,
-  timezone: String,
-  window: Window,
-}
-
-impl Own {
-  /// The window as a route answers it, with the occurrence running or to come.
-  pub fn view(&self, now: i64) -> Value {
-    viewed(None, &self.days, &self.starts, &self.ends, &self.timezone, &self.window, now)
-  }
-}
-
-/// The windows an account keeps of its own, by provider; a provider it set none for is absent.
-pub async fn own_of<C: ConnectionTrait>(
+/// The providers an account takes none of the platform's windows for.
+pub async fn without_defaults<C: ConnectionTrait>(
   db: &C,
   account: i64,
-) -> Result<BTreeMap<String, Vec<Own>>, Refused> {
-  let mut read = BTreeMap::new();
-
-  for row in all(
+) -> Result<BTreeSet<String>, Refused> {
+  let rows = all(
     db,
-    r#"SELECT "provider", "windows" FROM "account_rest_hours" WHERE "account" = $1"#,
+    r#"SELECT "provider" FROM "account_rest_without_defaults" WHERE "account" = $1"#,
     vec![account.into()],
   )
-  .await?
-  {
-    let provider: String = row.try_get("", "provider")?;
-    let written: Vec<Written> =
-      serde_json::from_str(&row.try_get::<String>("", "windows")?).map_err(Refused::failed)?;
-    let windows = written
-      .into_iter()
-      .map(
-        |Written {
-           days,
-           starts,
-           ends,
-           timezone,
-         }| {
-          let window = Window::read(&days, &starts, &ends, &timezone).map_err(|_| {
-            Refused::failed(format!(
-              "the stored rest hours of account {account} for {provider} do not read"
-            ))
-          })?;
+  .await?;
 
-          Ok(Own {
-            days,
-            starts,
-            ends,
-            timezone,
-            window,
-          })
-        },
-      )
-      .collect::<Result<_, Refused>>()?;
-
-    read.insert(provider, windows);
-  }
-
-  Ok(read)
+  Ok(rows.iter().map(|row| row.try_get("", "provider")).collect::<Result<_, _>>()?)
 }
 
-/// An account's whole list for a provider written from the body's `windows`, an empty one resting at none.
-pub async fn set_own<C: ConnectionTrait>(
-  db: &C,
+/// Those providers written whole from the body's `withoutDefaults`, naming none but those allowed.
+pub async fn set_without_defaults(
+  db: &DatabaseConnection,
   account: i64,
-  provider: &str,
   body: &Value,
+  allowed: &BTreeSet<String>,
 ) -> Result<(), Fault> {
-  let Some(fields) = body.as_object() else {
-    return refused("windows", "The body is an object of windows.");
-  };
+  let fields = fields(body, &["withoutDefaults"])?;
+  let written = names("withoutDefaults", fields.get("withoutDefaults"), allowed)?;
+  let transaction = db.begin().await.map_err(Refused::failed)?;
 
-  if let Some(field) = fields.keys().find(|field| *field != "windows") {
-    return refused(field, format!("{field} is no field of an account's rest hours."));
+  run(
+    &transaction,
+    r#"DELETE FROM "account_rest_without_defaults" WHERE "account" = $1"#,
+    vec![account.into()],
+  )
+  .await?;
+
+  for name in written {
+    run(
+      &transaction,
+      r#"INSERT INTO "account_rest_without_defaults" ("account", "provider") VALUES ($1, $2)"#,
+      vec![account.into(), name.into()],
+    )
+    .await?;
   }
 
-  let Some(Value::Array(windows)) = fields.get("windows") else {
-    return refused("windows", "windows: a list of windows is needed.");
-  };
+  transaction.commit().await.map_err(Refused::failed)?;
 
-  if windows.len() > PEAK_HOURS.most_per_provider {
-    return refused(
-      "windows",
-      format!("A provider holds at most {} windows of rest hours.", PEAK_HOURS.most_per_provider),
-    );
+  Ok(())
+}
+
+/// A removed provider's name taken off every window and account, with the windows that were for it alone.
+pub async fn provider_removed<C: ConnectionTrait>(db: &C, name: &str) -> Result<(), Refused> {
+  for statement in [
+    r#"DELETE FROM "rest_window_providers" WHERE "provider" = $1"#,
+    r#"DELETE FROM "account_rest_without_defaults" WHERE "provider" = $1"#,
+  ] {
+    run(db, statement, vec![name.into()]).await?;
   }
-
-  let written = windows
-    .iter()
-    .map(|window| Written::from(window, None))
-    .collect::<Result<Vec<_>, _>>()?;
 
   run(
     db,
-    r#"INSERT INTO "account_rest_hours" ("account", "provider", "windows", "updated_at")
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT ("account", "provider")
-       DO UPDATE SET "windows" = excluded."windows", "updated_at" = excluded."updated_at""#,
-    vec![
-      account.into(),
-      provider.into(),
-      serde_json::to_string(&written).map_err(Refused::failed)?.into(),
-      (now() * 1000).into(),
-    ],
+    r#"DELETE FROM "rest_windows" WHERE "every_provider" = 0
+         AND NOT EXISTS (SELECT 1 FROM "rest_window_providers" WHERE "window_id" = "id")"#,
+    vec![],
   )
   .await?;
 
   Ok(())
 }
 
-/// An account's list for a provider taken away, leaving the provider's own hours to hold.
-pub async fn drop_own<C: ConnectionTrait>(db: &C, account: i64, provider: &str) -> Result<(), Refused> {
-  run(
-    db,
-    r#"DELETE FROM "account_rest_hours" WHERE "account" = $1 AND "provider" = $2"#,
-    vec![account.into(), provider.into()],
-  )
-  .await?;
-
-  Ok(())
-}
-
-/// The provider a write of hours names, 404 where no provider holds the name.
-pub async fn known_provider(db: &DatabaseConnection, name: String) -> Result<String, Refused> {
-  if !ARCHIVE_PROVIDERS.contains(&name.as_str()) && custom_providers::named(db, &name).await?.is_none() {
-    return Err(unknown_provider(&name));
+/// What a removed account kept of its own rest hours taken away.
+pub async fn account_removed<C: ConnectionTrait>(db: &C, account: i64) -> Result<(), Refused> {
+  for statement in [
+    r#"DELETE FROM "rest_windows" WHERE "account" = $1"#,
+    r#"DELETE FROM "account_rest_without_defaults" WHERE "account" = $1"#,
+  ] {
+    run(db, statement, vec![account.into()]).await?;
   }
 
-  Ok(name)
-}
-
-/// The refusal of a name no provider holds.
-pub fn unknown_provider(name: &str) -> Refused {
-  Refused::new(StatusCode::NOT_FOUND, format!("no provider named {name}"))
+  Ok(())
 }
 
 /// This moment, in epoch seconds.

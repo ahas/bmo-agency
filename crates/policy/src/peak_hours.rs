@@ -5,8 +5,8 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PeakHoursRules {
-  /// The most windows one provider holds.
-  pub most_per_provider: usize,
+  /// The most windows the platform's list, or one account's, holds.
+  pub most_per_list: usize,
   /// The windows a store is seeded with, each given once by its name.
   #[serde(default)]
   pub seed: Vec<PeakHoursSeed>,
