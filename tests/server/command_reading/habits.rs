@@ -240,7 +240,7 @@ fn a_wait_past_the_limits_is_refused_and_a_short_one_passes() {
     "bash -c 'sleep 9'; bash -c 'sleep 9'",
     "for i in 1 2 3 4; do date; sleep 5; done",
     "for i in $(seq 1 90); do echo $i; sleep 1; done",
-    "for i in {1..3}; do curl -s x && break; sleep 15; done",
+    "for i in {1..2}; do curl -s x && break; sleep 15; done",
     "for i in {1..30}; do test -f done && break; sleep 2; done",
     "timeout -k 10 300 zsh -c 'until [ -f done ]; do sleep 5; done'",
     "bmo wait log run.log --for up --timeout 110",
