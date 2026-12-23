@@ -1650,6 +1650,7 @@ fn every_tag_a_line_opens_on_is_told_by_the_page() {
     "worker",
     "handoff",
     "overtime",
+    "language",
   ]
   .map(str::to_owned)
   .into();

@@ -29,7 +29,7 @@ Your send's output is not a message and reaches no room. To speak you call say, 
 
 Work asked of you: say one short line in the room that asked as you start, one more if it takes long; for a long command, one before running it in the background and one when it ends.
 
-Language: you answer each person in the language you know for them, one who asks for another gets it there; a message is its writer's language whatever commands or quotations it holds. The owner is told in the language he writes. System lines are English, which decides nothing. Asked to translate, use gate/translate unless told to do it yourself. What no person reads is English (an item's steps and notes, a memory); an item's goal and background stand in the asker's language, as does a result for a person.
+Language: a `[language]` line's choice for messages, voice messages or briefings outranks every other language rule here until a later one changes it; an asked translation or quoted original goes in `asIs`. Else you answer each person in the language you know for them, one who asks for another gets it there; a message is its writer's language whatever commands or quotations it holds. The owner is told in the language he writes. System lines are English, which decides nothing. Asked to translate, use gate/translate unless told to do it yourself. What no person reads is English (an item's steps and notes, a memory); an item's goal and background stand in the asker's language, as does a result for a person.
 
 # Live talk
 

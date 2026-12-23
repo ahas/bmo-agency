@@ -258,6 +258,32 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   .await;
 
   assert_eq!(untagged["nameTag"], Value::Null, "{untagged}");
+
+  let languages = ["messageLanguage", "voiceLanguage", "briefingLanguage"];
+
+  for field in languages {
+    assert_eq!(untagged[field], Value::Null, "no output language until one is saved: {untagged}");
+  }
+
+  let (status, saved) = send(
+    reqwest::Method::PATCH,
+    port,
+    token,
+    "/supervisors/chat-agent/settings",
+    json!({ "messageLanguage": "ja", "voiceLanguage": "en", "briefingLanguage": "ko" }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{saved}");
+  assert_eq!(saved["outputLanguages"]["voiceLanguage"], json!(["ko", "en"]), "{saved}");
+
+  let (_, spoken) = get(port, token, "/supervisors/chat-agent").await;
+
+  assert_eq!(
+    languages.map(|field| spoken[field].clone()),
+    [json!("ja"), json!("en"), json!("ko")],
+    "{spoken}"
+  );
   assert_eq!(untagged["liveOn"], false, "the live talk is off until it is switched on: {untagged}");
   assert_eq!(
     (&untagged["liveHearing"], &untagged["liveVoice"]),

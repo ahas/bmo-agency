@@ -125,7 +125,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 - **Every supervisor holds settings beside its row,** a row of the `supervisor_settings` table keyed by its
   name, every default standing where it holds none: its reference switch, its brain switch, its step recall
-  switch, its tool limit, its persona and its generation settings, with who saved them last and when. Its
+  switch, its tool limit, its persona, its output languages and its generation settings, with who saved them last and when. Its
   thinking and the registration it runs on at the registry's provider are its road's (「What a supervisor row
   holds」 above), and a save of the settings changes them on the road.
 - **What a send reads of them is its prompt shape's.** A send of the `pieces` shape is composed with the
@@ -178,6 +178,12 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   which a line judged finished or unfinished is sent, within the bounds of `policy/supervisors.toml`, the second
   never shorter than the first. A save of any of them starts no session afresh, and `GET /supervisors` states
   `liveOn`, `liveHearing`, `liveVoice` and the two waits, their defaults filled in, on each supervisor.
+- **The output languages** (`messageLanguage`, `voiceLanguage`, `briefingLanguage`) each hold one kind of outgoing
+  words, its messages, voice messages or voice briefings, to one language of the supervisors policy's list for it.
+  Null, the default, holds it to none, so the supervisor answers each person in theirs. A set one comes before the
+  language of the person spoken to; an account's language and the installation's choose no words of the
+  supervisor's. A save of any of them starts no session afresh, the settings read answers the offered lists as
+  `outputLanguages`, and `GET /supervisors` states the three on each supervisor.
 - **The tool limit** narrows what the supervisor's sessions hold, in the shape a role's session's
   `toolsAllowed` has (`docs/api.md`, 「sessions」): a list of capabilities, or none for everything, as every
   supervisor holds by default. A list is the whole of what its sessions keep, on its own sends, and it

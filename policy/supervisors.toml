@@ -42,3 +42,10 @@ call_name_longest = 40
 # The mark a screen puts beside a supervisor added on the console.
 added_icon = "i-material-symbols-face-outline"
 
+
+# The languages a supervisor's outgoing words may be held to, by the setting that holds them (docs/supervisors.md,
+# 「Its settings」). Speech is offered in the ones the voice engines speak.
+[output_languages]
+messageLanguage = ["ko", "en", "ja", "zh-CN"]
+voiceLanguage = ["ko", "en"]
+briefingLanguage = ["ko", "en"]

@@ -27617,6 +27617,30 @@
             "format": "int64",
             "description": "the same after a line judged unfinished"
           },
+          "messageLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the language its messages are held to, none for no one language",
+            "default": null
+          },
+          "voiceLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the same of its voice messages",
+            "default": null
+          },
+          "briefingLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the same of its voice briefings",
+            "default": null
+          },
           "sampling": true,
           "seeded": {
             "type": "boolean",
@@ -27671,6 +27695,9 @@
           "liveVoice",
           "liveSilenceMs",
           "livePatienceMs",
+          "messageLanguage",
+          "voiceLanguage",
+          "briefingLanguage",
           "sampling",
           "seeded",
           "servesPlatform",
@@ -28446,7 +28473,7 @@
           },
           "modelUse": true,
           "settings": {
-            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`generation`, `updatedAt` and `updatedBy`."
+            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
           },
           "generationSettings": {
             "type": "array",
@@ -28455,6 +28482,9 @@
           },
           "liveWaits": {
             "description": "The bounds and default of `liveSilenceMs` and `livePatienceMs`, each `min`, `max` and `default`."
+          },
+          "outputLanguages": {
+            "description": "The languages each of `messageLanguage`, `voiceLanguage` and `briefingLanguage` may be set to, by its name."
           },
           "thinking": {
             "type": [
@@ -28500,6 +28530,7 @@
           "settings",
           "generationSettings",
           "liveWaits",
+          "outputLanguages",
           "thinking",
           "personaFile",
           "basePrompt",
@@ -28565,6 +28596,15 @@
           },
           "livePatienceMs": {
             "description": "The same after a line judged unfinished."
+          },
+          "messageLanguage": {
+            "description": "The language its messages are held to, or null for no one language."
+          },
+          "voiceLanguage": {
+            "description": "The same of its voice messages."
+          },
+          "briefingLanguage": {
+            "description": "The same of its voice briefings."
           },
           "registration": {
             "type": [

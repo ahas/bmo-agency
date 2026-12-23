@@ -27,6 +27,50 @@ async fn the_live_talk_starts_off_and_a_save_switches_it_alone() {
 }
 
 #[tokio::test]
+async fn an_output_language_is_one_of_those_offered_kept_until_null_and_starts_no_session() {
+  let scratch = Scratch::new().await;
+
+  supervisor(scratch.db(), "supervisor-a", &[]).await;
+
+  let languages = async || {
+    let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
+
+    [held.message_language, held.voice_language, held.briefing_language]
+  };
+  let save = async |mut change: serde_json::Value| {
+    change["agent"] = json!("supervisor-a");
+    saved(scratch.db(), &change, "tester").await
+  };
+
+  assert_eq!(languages().await, [None, None, None]);
+
+  let change = json!({ "messageLanguage": "ja", "voiceLanguage": "en", "briefingLanguage": "ko" });
+
+  assert!(!save(change).await.unwrap(), "no session starts afresh over an output language");
+  save(json!({ "liveOn": true })).await.unwrap();
+  assert_eq!(languages().await, ["ja", "en", "ko"].map(|one| Some(one.to_owned())));
+
+  save(json!({ "voiceLanguage": null })).await.unwrap();
+  assert_eq!(languages().await, [Some("ja".to_owned()), None, Some("ko".to_owned())]);
+
+  for (change, refusal) in [
+    (
+      json!({ "messageLanguage": "fr" }),
+      "The messageLanguage setting is null or one of ko, en, ja, zh-CN.",
+    ),
+    (json!({ "voiceLanguage": "ja" }), "The voiceLanguage setting is null or one of ko, en."),
+    (
+      json!({ "briefingLanguage": 1 }),
+      "The briefingLanguage setting is null or one of ko, en.",
+    ),
+  ] {
+    assert_eq!(save(change).await.unwrap_err(), refusal);
+  }
+
+  assert_eq!(languages().await, [Some("ja".to_owned()), None, Some("ko".to_owned())]);
+}
+
+#[tokio::test]
 async fn the_live_talk_s_registrations_and_waits_are_kept_as_saved_and_cleared_by_null() {
   let scratch = Scratch::new().await;
 

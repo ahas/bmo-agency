@@ -8133,6 +8133,21 @@ export interface components {
              * @description the same after a line judged unfinished
              */
             livePatienceMs: number;
+            /**
+             * @description the language its messages are held to, none for no one language
+             * @default null
+             */
+            messageLanguage: string | null;
+            /**
+             * @description the same of its voice messages
+             * @default null
+             */
+            voiceLanguage: string | null;
+            /**
+             * @description the same of its voice briefings
+             * @default null
+             */
+            briefingLanguage: string | null;
             sampling: unknown;
             /**
              * @description Whether the deployment seeds it: its removal is refused 409 `seeded`.
@@ -8449,13 +8464,15 @@ export interface components {
             /**
              * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
              *     `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
-             *     `generation`, `updatedAt` and `updatedBy`.
+             *     `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
              */
             settings: unknown;
             /** @description Every generation setting with its bounds. */
             generationSettings: unknown[];
             /** @description The bounds and default of `liveSilenceMs` and `livePatienceMs`, each `min`, `max` and `default`. */
             liveWaits: unknown;
+            /** @description The languages each of `messageLanguage`, `voiceLanguage` and `briefingLanguage` may be set to, by its name. */
+            outputLanguages: unknown;
             thinking: boolean | null;
             personaFile: string;
             basePrompt: string | null;
@@ -8486,6 +8503,12 @@ export interface components {
             liveSilenceMs?: unknown;
             /** @description The same after a line judged unfinished. */
             livePatienceMs?: unknown;
+            /** @description The language its messages are held to, or null for no one language. */
+            messageLanguage?: unknown;
+            /** @description The same of its voice messages. */
+            voiceLanguage?: unknown;
+            /** @description The same of its voice briefings. */
+            briefingLanguage?: unknown;
             registration?: string | null;
             generation?: unknown;
             thinking?: boolean | null;

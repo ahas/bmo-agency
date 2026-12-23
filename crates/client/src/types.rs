@@ -2857,12 +2857,14 @@ pub struct SupervisorSettings {
   pub model_use: Option<Value>,
   /// `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
   /// `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
-  /// `generation`, `updatedAt` and `updatedBy`.
+  /// `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
   pub settings: Value,
   /// Every generation setting with its bounds.
   pub generation_settings: Vec<Value>,
   /// The bounds and default of `liveSilenceMs` and `livePatienceMs`, each `min`, `max` and `default`.
   pub live_waits: Value,
+  /// The languages each of `messageLanguage`, `voiceLanguage` and `briefingLanguage` may be set to, by its name.
+  pub output_languages: Value,
   pub thinking: Option<bool>,
   pub persona_file: String,
   pub base_prompt: Option<String>,
@@ -5155,6 +5157,15 @@ pub struct SupervisorSettingsChange {
   /// The same after a line judged unfinished.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub live_patience_ms: Option<Value>,
+  /// The language its messages are held to, or null for no one language.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub message_language: Option<Value>,
+  /// The same of its voice messages.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub voice_language: Option<Value>,
+  /// The same of its voice briefings.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub briefing_language: Option<Value>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub registration: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5403,6 +5414,15 @@ pub struct Supervisor {
   pub live_silence_ms: i64,
   /// the same after a line judged unfinished
   pub live_patience_ms: i64,
+  /// the language its messages are held to, none for no one language
+  #[serde(default)]
+  pub message_language: Option<String>,
+  /// the same of its voice messages
+  #[serde(default)]
+  pub voice_language: Option<String>,
+  /// the same of its voice briefings
+  #[serde(default)]
+  pub briefing_language: Option<String>,
   pub sampling: Option<Value>,
   /// Whether the deployment seeds it: its removal is refused 409 `seeded`.
   #[serde(default)]

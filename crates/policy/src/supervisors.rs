@@ -1,6 +1,8 @@
 //! The pieces role and the supervisors' limits (docs/supervisors.md, 「What a send is given」, 「Its
 //! settings」), and the generation settings their sends are asked with (「Its generation settings」).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::model_catalogue::NumberBounds;
@@ -32,6 +34,8 @@ pub struct SupervisorRules {
   pub live_silence_ms: LiveWait,
   /// The wait after a line judged unfinished.
   pub live_patience_ms: LiveWait,
+  /// By output language setting, the languages it may be set to.
+  pub output_languages: BTreeMap<String, Vec<String>>,
 }
 
 /// The bounds of one of a live talk's waits and what it is where the settings hold none, in milliseconds.

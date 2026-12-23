@@ -233,6 +233,7 @@ pub struct SupervisorsWords {
   pub live_silence: String,
   pub live_patience: String,
   pub live_waits: String,
+  pub output_language: String,
   pub tools: String,
   pub pieces: String,
   pub persona: String,

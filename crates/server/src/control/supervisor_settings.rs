@@ -31,7 +31,7 @@ use crate::text::{grouped, length};
 use store::{all, one, run};
 
 /// The settings fields a save may change, by the names a save marks as saved.
-const FIELDS: [&str; 10] = [
+const FIELDS: [&str; 13] = [
   "referenceOn",
   "brainOn",
   "loopRecallOn",
@@ -42,6 +42,9 @@ const FIELDS: [&str; 10] = [
   "liveVoice",
   "liveSilenceMs",
   "livePatienceMs",
+  "messageLanguage",
+  "voiceLanguage",
+  "briefingLanguage",
 ];
 
 /// The settings fields whose change alters what a session is handed at its start, so a save that changes one
@@ -49,7 +52,7 @@ const FIELDS: [&str; 10] = [
 const STARTING_FIELDS: [&str; 4] = ["referenceOn", "brainOn", "loopRecallOn", "toolsAllowed"];
 
 /// Every field a save's body may name: the supervisor, who saves, its settings, its pin and its thinking.
-const BODY_FIELDS: [&str; 15] = [
+const BODY_FIELDS: [&str; 18] = [
   "agent",
   "by",
   "referenceOn",
@@ -62,6 +65,9 @@ const BODY_FIELDS: [&str; 15] = [
   "liveVoice",
   "liveSilenceMs",
   "livePatienceMs",
+  "messageLanguage",
+  "voiceLanguage",
+  "briefingLanguage",
   "registration",
   "generation",
   "thinking",
@@ -89,6 +95,11 @@ pub struct Settings {
   // The waits as the row holds them; `silence_ms` and `patience_ms` fill in the defaults.
   live_silence_ms: Option<i64>,
   live_patience_ms: Option<i64>,
+  /// The languages its messages, voice messages and briefings are held to, none for no one language
+  /// (docs/supervisors.md, 「Its settings」).
+  pub message_language: Option<String>,
+  pub voice_language: Option<String>,
+  pub briefing_language: Option<String>,
   persona: Option<String>,
   generation: Map<String, Value>,
   // The names of every setting a save or the seed has ever written on the row.
@@ -118,6 +129,9 @@ impl Settings {
         live_voice: None,
         live_silence_ms: None,
         live_patience_ms: None,
+        message_language: None,
+        voice_language: None,
+        briefing_language: None,
         persona: None,
         generation: Map::new(),
         saved: vec![],
@@ -146,6 +160,9 @@ impl Settings {
       live_voice: row.try_get("", "live_voice")?,
       live_silence_ms: row.try_get("", "live_silence_ms")?,
       live_patience_ms: row.try_get("", "live_patience_ms")?,
+      message_language: text("message_language")?,
+      voice_language: text("voice_language")?,
+      briefing_language: text("briefing_language")?,
       persona: text("persona")?,
       generation: object(parsed(text("generation")?), |value| value.is_number() || value.is_boolean()),
       saved: parsed(text("saved_settings")?)
@@ -169,6 +186,9 @@ impl Settings {
       "liveVoice": self.live_voice,
       "liveSilenceMs": self.live_silence_ms,
       "livePatienceMs": self.live_patience_ms,
+      "messageLanguage": self.message_language,
+      "voiceLanguage": self.voice_language,
+      "briefingLanguage": self.briefing_language,
       "generation": self.generation,
       "updatedAt": self.updated_at,
       "updatedBy": self.updated_by,
@@ -525,6 +545,7 @@ async fn view(
       "liveSilenceMs": SUPERVISORS.live_silence_ms,
       "livePatienceMs": SUPERVISORS.live_patience_ms,
     },
+    "outputLanguages": SUPERVISORS.output_languages,
     "thinking": thinking_of(&row)?,
     "personaFile": roots.persona(prompts.as_deref(), None).unwrap_or_default(),
     "basePrompt": base_prompt,
@@ -676,6 +697,26 @@ async fn checked<C: ConnectionTrait>(
       }
 
       change.set(field, named.clone());
+    }
+  }
+
+  for (field, offered) in &SUPERVISORS.output_languages {
+    if let Some(language) = body.get(field) {
+      if !language.is_null()
+        && !language.as_str().is_some_and(|named| offered.iter().any(|one| one == named))
+      {
+        let offered = offered.join(", ");
+
+        return refused(
+          field,
+          fill_marks(
+            &CONTROL_WORDS.supervisors.output_language,
+            &[("field", field), ("offered", &offered)],
+          ),
+        );
+      }
+
+      change.set(field, language.clone());
     }
   }
 
@@ -889,12 +930,15 @@ async fn write(
       db,
       "INSERT INTO supervisor_settings (agent, reference_on, brain_on, tools_allowed, pieces, own_pieces, persona,
        generation, saved_settings, updated_at, updated_by, loop_recall_on, live_on,
-       live_hearing, live_voice, live_silence_ms, live_patience_ms)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       live_hearing, live_voice, live_silence_ms, live_patience_ms, message_language, voice_language,
+       briefing_language)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
        ON CONFLICT (agent) DO UPDATE SET reference_on = excluded.reference_on, brain_on = excluded.brain_on,
        loop_recall_on = excluded.loop_recall_on, live_on = excluded.live_on,
        live_hearing = excluded.live_hearing, live_voice = excluded.live_voice,
        live_silence_ms = excluded.live_silence_ms, live_patience_ms = excluded.live_patience_ms,
+       message_language = excluded.message_language, voice_language = excluded.voice_language,
+       briefing_language = excluded.briefing_language,
        tools_allowed = excluded.tools_allowed, pieces = excluded.pieces,
        own_pieces = excluded.own_pieces, persona = excluded.persona, generation = excluded.generation,
        saved_settings = excluded.saved_settings, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
@@ -920,6 +964,9 @@ async fn write(
         next("liveVoice").as_i64().into(),
         next("liveSilenceMs").as_i64().into(),
         next("livePatienceMs").as_i64().into(),
+        next("messageLanguage").as_str().map(str::to_owned).into(),
+        next("voiceLanguage").as_str().map(str::to_owned).into(),
+        next("briefingLanguage").as_str().map(str::to_owned).into(),
       ],
     )
     .await?;
