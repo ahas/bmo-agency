@@ -4818,6 +4818,11 @@ export interface components {
             rests: components["schemas"]["RunWaitRest"][];
             /** @description The shell commands the run's send stands in. */
             commandRun: components["schemas"]["RunWaitCommands"] | null;
+            /**
+             * @description Every shell the send has left running in the background, at rest or at work, oldest first.
+             * @default []
+             */
+            background: components["schemas"]["RunWaitRest"][];
         };
         /** @description The question a send waits on, and when its call was first seen waiting. */
         RunWaitAnswer: {
@@ -4835,7 +4840,7 @@ export interface components {
             /** Format: int64 */
             failed: number | null;
         };
-        /** @description One shell command a resting round waits on, moved into the background at `at`. */
+        /** @description One shell command moved into the background at `at`. */
         RunWaitRest: {
             task: string;
             command: string;

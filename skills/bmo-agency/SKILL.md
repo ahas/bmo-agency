@@ -201,6 +201,10 @@ last changed and the checkouts as they stood. Nothing was stopped. Open the last
 failure stands, then tell the job what to change, take the check out of its hands, or stop it with the reason; it
 clears by itself once a checkout changes, the check passes or its send ends.
 
+A fifth, `job-stage-long`, says a job has worked long on one stage: it gives the minutes the model, the checks,
+the testbed's line and other commands took, the longest runs and what runs now. Read where the time went and mend
+the cause by the steps above. A run being alive is no answer, and the job is never stopped for time alone.
+
 Asked why work is slow, find the runs repeated among that job's commands and mend them at once. The answer says
 only what was odd, what can be fixed and what cannot.
 

@@ -1518,3 +1518,54 @@ async fn a_round_standing_blocked_is_told_as_stalled_once_and_typed_into_by_noth
   assert!(stage.herdr.keys().is_empty(), "no key is typed: {:?}", stage.herdr.keys());
   assert_eq!(stage.herdr.prompts().len(), 1, "no words go into the program");
 }
+
+// A program a notice woke while the round rests runs commands of its own: they are read as the working send's
+// are, so the wait names them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_of_a_woken_program_is_read_while_the_round_waits() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = stage("rest-woken-48").await;
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let command = stage.send.command.clone();
+  let run = stage.send.name.clone();
+  let writing = tokio::spawn(async move {
+    let pane = prompt_taken(&herdr, &command).await;
+
+    rests_on_its_check(&herdr, &record, &pane).await;
+    comes_to("the round rests", || agency_server::run_waits::parked().contains(&run)).await;
+
+    herdr.agent_status(&pane, "working");
+    append(
+      &record,
+      &[
+        queued("enqueue", NOTICE),
+        handed(NOTICE),
+        queued("remove", NOTICE),
+        json!({ "type": "assistant", "timestamp": "2026-01-01T00:00:00Z", "message": {
+          "content": [{ "type": "tool_use", "id": "t_read", "name": "Bash",
+                        "input": { "command": "cat the-log" } }] } }),
+      ],
+    );
+    comes_to("the woken program's command is read", || {
+      agency_server::run_waits::command_run(&run).is_some()
+    })
+    .await;
+
+    append(
+      &record,
+      &[json!({ "type": "user", "message": { "content": [
+        { "type": "tool_result", "tool_use_id": "t_read", "content": "passed" } ] } })],
+    );
+    comes_to("the answered command is let go", || {
+      agency_server::run_waits::command_run(&run).is_none()
+    })
+    .await;
+
+    append(&record, &[answer("The check passed."), send_end()]);
+    herdr.agent_status(&pane, "idle");
+  });
+
+  put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+  writing.await.unwrap();
+}

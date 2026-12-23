@@ -1931,6 +1931,31 @@ reads have changed. So each finished check of a job is kept (bmo-pipeline, `crat
   (`since`, the moment the send's progress stopped, which is the `job-stalled` notice's mark) stand beside
   `jobWaiting` on every read of a live job and on the item's state, each null where none stands.
 
+### A stage that runs long is told while it runs
+
+A stage should take about twenty minutes, may take thirty to forty, and one past an hour has gone wrong. Its time
+is counted while it runs, so its orderer mends the cause then rather than auditing it afterwards (bmo-pipeline,
+`crates/jobs`); the numbers, words and sentence are `policy/stage-time.toml`.
+
+- **What a stage is.** One ledger stage number; rework sent back to it adds to it. A run of the `close` or `final`
+  step is counted apart, as `<stage>:<step>`.
+- **What is counted.** Every `read_seconds` the pipeline reads the job's run waits (`docs/api.md`, 「run waits」)
+  and adds the time passed to the first of these that fits: nothing, where no run is open or the job is held; the
+  model, where it neither stands in a command nor rests, a check running in the background or not; the line,
+  where a standing command is a check or a merge and everything of the checkout in the testbed's line waits; a
+  check, where a standing command is one; nothing, where a standing command asks or borrows; the model, where the
+  program rests with no background command, waiting on a subagent; else other commands. The standing commands
+  are those the send stands in, or at rest every background command; a `wait` command is read as the background
+  commands it waits for, and as itself where there is none. The four sum to the worked time, so time held for
+  earlier work, a deployment or a seat is not in it. One reading counts at most `read_cap_seconds`, so a stretch
+  the pipeline was not running is counted to that alone.
+- **When it is told.** Once as the worked time passes `first_minutes`, once at `second_minutes`, then every
+  `every_minutes`; a reading that passed several tells the largest alone. A run whose log still grows is told
+  like any other.
+- **What is told.** The notice `job-stage-long:<item>` with the event `job-stage-long:#<item>`, to the job's
+  orderer: the job, the stage, the worked minutes, the four parts of them, the longest runs and what runs now.
+  Nothing is stopped or sent back for time alone.
+
 ### What standing costs
 
 Measured on this machine: two resident programs stood up in throwaway workspaces, a chat line's and a
@@ -4554,6 +4579,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job's program resting on a background task's notice that never went into a send of its own, woken with agency's own words, and the same job's session ended for writing nothing after that wake (「What a round owes, read off the record」) | the orderer | instruction, from the send's own watch, told at the wake and again at the end of the silence past it, kept until the send ends | `job-woken:<item>`, `job-woken:#<item>` |
 | A background command a job's round rests on whose own log keeps reporting failures while the run goes (「A command the round rests on is held to the same clock」) | the orderer | instruction, from the rest's own watch, told once a command and kept until the send ends | `job-run-failing:<item>:<task>`, `job-run-failing:#<item>` |
 | A job whose same check failed again past the policy's runs and minutes over checkouts that did not change (「A check run again over a checkout that did not change」) | the orderer | instruction, from the job's checks, standing until a checkout changes, the check passes or the send ends | `job-looping:<item>`, `job-looping:#<item>` |
+| A job whose worked time on one stage passed the policy's minutes (「A stage that runs long is told while it runs」) | the orderer | instruction, from the stage-time clock, once a threshold | `job-stage-long:<item>`, `job-stage-long:#<item>` |
 | A job's report awaiting the one check of its review (`docs/job-review.md`, 「The checks」) | the orderer | instruction, as the report, the answer or the owner's word comes, standing until the orderer moves | `job-review:<item>`, `job-review:#<item>` |
 | A job whose work waits on the owner's question past its due time, its checkout given up (`docs/job-review.md`, 「The owner's word」) | the orderer | instruction, from the events | `job-review-parked:<item>`, `job-review-parked:#<item>` |
 | A job's end, however it came | the orderer; the private room of the ordering supervisor's account where the item names no room | instruction (`docs/api.md`, 「assignments and jobs」) | `job-ended:<item>`, `job-ended:#<item>` |

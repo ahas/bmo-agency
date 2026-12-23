@@ -19247,6 +19247,14 @@
               }
             ],
             "description": "The shell commands the run's send stands in."
+          },
+          "background": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunWaitRest"
+            },
+            "description": "Every shell the send has left running in the background, at rest or at work, oldest first.",
+            "default": []
           }
         },
         "required": [
@@ -19258,7 +19266,8 @@
           "answer",
           "logs",
           "rests",
-          "commandRun"
+          "commandRun",
+          "background"
         ],
         "description": "What one run's send waits on, as agency's watches read it."
       },
@@ -19335,7 +19344,7 @@
           "description",
           "at"
         ],
-        "description": "One shell command a resting round waits on, moved into the background at `at`."
+        "description": "One shell command moved into the background at `at`."
       },
       "RunWaitCommands": {
         "type": "object",

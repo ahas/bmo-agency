@@ -92,6 +92,7 @@ async fn each_run_something_waits_for_is_told_whole_with_what_it_waits_on() {
         at: 500,
       }],
       command_run: None,
+      background: vec![],
     }
   );
   assert_eq!(
@@ -113,6 +114,7 @@ async fn each_run_something_waits_for_is_told_whole_with_what_it_waits_on() {
           at: 1_000
         }],
       }),
+      background: vec![],
     }
   );
 
@@ -122,4 +124,42 @@ async fn each_run_something_waits_for_is_told_whole_with_what_it_waits_on() {
   let left = client.list_run_waits().await.unwrap().items;
 
   assert!(left.iter().all(|wait| wait.run != resting && wait.run != standing), "{left:?}");
+}
+
+#[test]
+fn a_shell_left_in_the_background_is_told_until_its_end_is_noticed() {
+  let run = "waits-background-shell";
+  let at = chrono::DateTime::from_timestamp_millis(2_000).unwrap().to_rfc3339();
+  let mut records = vec![
+    json!({ "type": "assistant", "timestamp": at, "message": { "content": [
+      { "type": "tool_use", "id": "bg", "name": "Bash",
+        "input": { "command": "bmo check", "run_in_background": true } } ] } }),
+    json!({ "type": "user", "message": { "content": [
+      { "type": "tool_result", "tool_use_id": "bg",
+        "content": "Command running in background with ID: bshell1" } ] } }),
+  ];
+
+  run_waits::read_calls(run, &records, 0);
+
+  let told = run_waits::snapshot()
+    .into_iter()
+    .find(|wait| wait.run == run)
+    .expect("a run with a shell alone");
+
+  assert_eq!(told.holding, None);
+  assert_eq!(
+    told.background,
+    [RunWaitRest {
+      task: "bshell1".into(),
+      command: "bmo check".into(),
+      description: None,
+      at: 2_000
+    }]
+  );
+
+  records.push(json!({ "type": "user", "message": { "content":
+    "<task-notification><task-id>bshell1</task-id><status>completed</status></task-notification>" } }));
+  run_waits::read_calls(run, &records, 0);
+
+  assert!(run_waits::snapshot().iter().all(|wait| wait.run != run));
 }

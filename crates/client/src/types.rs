@@ -4361,6 +4361,9 @@ pub struct RunWait {
   pub rests: Vec<RunWaitRest>,
   /// The shell commands the run's send stands in.
   pub command_run: Option<RunWaitCommands>,
+  /// Every shell the send has left running in the background, at rest or at work, oldest first.
+  #[serde(default)]
+  pub background: Vec<RunWaitRest>,
 }
 
 /// The question a send waits on, and when its call was first seen waiting.
@@ -4380,7 +4383,7 @@ pub struct RunWaitLog {
   pub failed: Option<i64>,
 }
 
-/// One shell command a resting round waits on, moved into the background at `at`.
+/// One shell command moved into the background at `at`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RunWaitRest {

@@ -3497,6 +3497,9 @@ async fn watch_run<W: Watch>(
         let round = records.get(from..).unwrap_or_default();
         let going = notices == Notices::Joined && background_going(round);
 
+        // A program a notice woke runs commands of its own while the round still rests on its work.
+        crate::run_waits::read_calls(&send.name, records, from);
+
         // The commands of the round's own that still go, read off its record, and its last output read into
         // the resting clock so the stall spans count from the send's last line.
         if let (true, Some(resting)) = (going, resting.as_mut()) {

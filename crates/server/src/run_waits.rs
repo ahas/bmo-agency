@@ -7,6 +7,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use bmo_agency_client::{RunWait, RunWaitAnswer, RunWaitCommand, RunWaitCommands, RunWaitLog, RunWaitRest};
 use serde_json::Value;
 
+use crate::door::record::shells_left;
 use crate::door::tool_clock::tool_uses;
 
 /// The runs whose program has ended its send and rests while the round waits only for its own background work,
@@ -16,7 +17,7 @@ use crate::door::tool_clock::tool_uses;
 ///
 /// Beside the two sets the same watches keep what each wait is made of, so a read of where an item stands says
 /// what its job waits on and from when without reading a sentence: the commands a send holds open with their own
-/// moments and words, what the rest's watch last read of each background command's log, and the question a call
+/// moments and words, the shells it has left running in the background, what the rest's watch last read of each background command's log, and the question a call
 /// was seen waiting on. They stand on their own for a run the sets leave, and every one of them is let go when
 /// its send ends.
 static PARKED: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(|| Mutex::new(BTreeSet::new()));
@@ -30,6 +31,9 @@ static LOGS: LazyLock<Mutex<BTreeMap<String, BTreeMap<String, LogFacts>>>> =
 static ANSWERS: LazyLock<Mutex<BTreeMap<String, Answer>>> = LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
 static RESTS: LazyLock<Mutex<BTreeMap<String, Vec<RestRun>>>> =
+  LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+static BACKGROUND: LazyLock<Mutex<BTreeMap<String, Vec<RestRun>>>> =
   LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
 static RESTING_SINCE: LazyLock<Mutex<BTreeMap<String, i64>>> =
@@ -100,7 +104,7 @@ pub struct LogFacts {
   pub failed: Option<i64>,
 }
 
-/// One shell command a resting round waits on, as the round's record names it: the task its program runs it
+/// One shell command left running in the background, as the send's record names it: the task its program runs it
 /// under, its command line, the words its program gave it for what it is, and the moment it was moved into the
 /// background.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -121,7 +125,8 @@ pub struct Answer {
 /// Reads the run `run`'s open calls off its send's `records` from `from`: the run stands in a shell command while
 /// it has a call open and every one of them names a shell command, a subagent or any other tool it waits on
 /// being work on the model. The same reading keeps what each command is and from when it has stood, which is what
-/// a wait told of it is made of; a run standing in nothing keeps neither.
+/// a wait told of it is made of; a run standing in nothing keeps neither. Every shell the send has left running
+/// in the background is kept beside them, whether or not the run stands in a command.
 pub fn read_calls(run: &str, records: &[Value], from: usize) {
   let open = tool_uses(records, from);
   let commands: Vec<Command> = open
@@ -146,6 +151,18 @@ pub fn read_calls(run: &str, records: &[Value], from: usize) {
     !open.is_empty() && open.iter().all(|used| used.input.get("command").and_then(Value::as_str).is_some());
 
   note(&IN_COMMAND, run, in_command);
+  note_background(
+    run,
+    shells_left(records.get(from..).unwrap_or_default())
+      .into_iter()
+      .map(|shell| RestRun {
+        task: shell.task,
+        command: shell.command,
+        description: shell.description,
+        at: shell.at,
+      })
+      .collect(),
+  );
 
   // A command kept of a run the reading leaves is no wait: a send standing in one command beside a subagent
   // works on the model, and only a send whose every open call is a shell command stands in a command.
@@ -155,6 +172,31 @@ pub fn read_calls(run: &str, records: &[Value], from: usize) {
   };
 
   note_run(run, send);
+}
+
+/// The run `run`'s send has left the shells `runs` going; an empty reading lets the run's entry go.
+fn note_background(run: &str, runs: Vec<RestRun>) {
+  let mut read = BACKGROUND.lock().unwrap_or_else(PoisonError::into_inner);
+
+  if runs.is_empty() {
+    read.remove(run);
+  } else {
+    read.insert(run.to_owned(), runs);
+  }
+}
+
+/// The shells the run `run`'s send has left running in the background, as this process last read them, oldest
+/// first.
+pub fn background(run: &str) -> Vec<RestRun> {
+  let mut runs = BACKGROUND
+    .lock()
+    .unwrap_or_else(PoisonError::into_inner)
+    .get(run)
+    .cloned()
+    .unwrap_or_default();
+
+  runs.sort_by_key(|shell| shell.at);
+  runs
 }
 
 /// The run `run`'s send stands in the shell commands `send` reads, or in nothing where it reads none.
@@ -252,6 +294,7 @@ pub fn released(run: &str) {
   note(&IN_COMMAND, run, false);
   note_run(run, None);
   note_logs(run, BTreeMap::new());
+  note_background(run, vec![]);
 
   ANSWERS.lock().unwrap_or_else(PoisonError::into_inner).remove(run);
 }
@@ -281,6 +324,15 @@ pub fn holding(run: &str) -> Option<&'static str> {
   }
 }
 
+fn told(shell: RestRun) -> RunWaitRest {
+  RunWaitRest {
+    task: shell.task,
+    command: shell.command,
+    description: shell.description,
+    at: shell.at,
+  }
+}
+
 /// Every run something here waits for, as its readers above ask it, told whole in one reading for a reader outside
 /// the process.
 pub fn snapshot() -> Vec<RunWait> {
@@ -295,6 +347,7 @@ pub fn snapshot() -> Vec<RunWait> {
   keys(&LOGS, &mut runs);
   keys(&ANSWERS, &mut runs);
   keys(&RESTS, &mut runs);
+  keys(&BACKGROUND, &mut runs);
   keys(&RESTING_SINCE, &mut runs);
 
   runs
@@ -320,15 +373,8 @@ pub fn snapshot() -> Vec<RunWait> {
           (task, log)
         })
         .collect(),
-      rests: rests(&run)
-        .into_iter()
-        .map(|rest| RunWaitRest {
-          task: rest.task,
-          command: rest.command,
-          description: rest.description,
-          at: rest.at,
-        })
-        .collect(),
+      rests: rests(&run).into_iter().map(told).collect(),
+      background: background(&run).into_iter().map(told).collect(),
       command_run: command_run(&run).map(|send| RunWaitCommands {
         since: send.since,
         commands: send

@@ -1542,8 +1542,10 @@ here, every run something waits for in one answer. An item of `items` names its 
 its program rests on its own background work, `command` where its run waits on shell commands alone, else null,
 beside `parked` and `inCommand` for each of the two; `restingSince`, when the present rest began; `answer`, the
 question of its own the send was last seen waiting on and from when; `rests`, the shell commands it rests on;
-`logs`, what was last read of each of those commands' logs, by task; and `commandRun`, the shell commands its
-send stands in, `since` when the oldest of them was made and `commands`, each `command`, `description` and `at`.
+`logs`, what was last read of each of those commands' logs, by task; `commandRun`, the shell commands its send
+stands in, `since` when the oldest of them was made and `commands`, each `command`, `description` and `at`; and
+`background`, every shell the send has left running in the background, at rest or at work, shaped as `rests` and
+kept until the shell's end notice or the send's end. A run with only `background` is listed, its `holding` null.
 
 ### kept runs
 

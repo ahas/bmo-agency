@@ -1,0 +1,36 @@
+# The time a job works on one stage, counted while it runs and told to its orderer where it grows long
+# (docs/agent-control.md, 「A stage that runs long is told while it runs」).
+
+# How often a running job's waits are read, and the most one reading counts, so a stretch nobody read is not
+# counted whole.
+read_seconds = 10
+read_cap_seconds = 300
+
+# The worked minutes a stage is told at: the first, the second, and then every `every_minutes` past the second.
+first_minutes = 40
+second_minutes = 60
+every_minutes = 60
+
+# How many of a stage's longest ended runs a notice names, and how many characters of a command it writes.
+longest_runs = 3
+command_chars = 120
+
+# How long the testbed may take to say where a checkout stands in its line.
+testbed_seconds = 5
+
+# The words a standing command is known by, each standing between spaces of the command line. A command holding
+# a wait or an uncounted word is read by it before any check word, since `bmo-testbed wait` holds one too.
+wait_words = ["bmo wait", "bmo-testbed wait"]
+# The job waits on a person or on another job's checkout: nothing is counted.
+uncounted_words = ["bmo job ask", "bmo job borrow"]
+# A check is one of `policy/job-checks.toml`'s `check_words`, one of these, or a merge.
+merge_words = ["bmo job close", "bmo-job job close"]
+more_check_words = ["bmo test"]
+
+# The notice, one line: `{job}`, `{item}`, `{stage}`, `{minutes}`, `{model}`, `{checks}`, `{queue}`, `{other}`,
+# `{longest}` and `{running}`, the minutes in each. `{longest}` and `{running}` are runs as `run` words one,
+# joined by `between`, or `no_run` where there is none.
+notice = "job {job} of Job#{item} has worked {minutes} minutes on stage {stage}: model {model}m, checks {checks}m, waiting in line {queue}m, other commands {other}m; longest runs: {longest}; running now: {running}. Read where the time went and mend the cause; nothing was stopped."
+run = "{command} ({minutes}m)"
+between = ", "
+no_run = "none"
