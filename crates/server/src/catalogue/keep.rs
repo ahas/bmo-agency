@@ -1,0 +1,351 @@
+//! Each person's copies kept to what the chain and the catalogue say as their PC is heard.
+
+use bmo_brain_client::DeclaredMemory;
+use policy::organisation::ORGANISATION;
+use sea_orm::ConnectionTrait;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, LazyLock};
+use store::{all, run};
+
+use super::{
+  Asked, Fault, Kept, KeptVersion, PERSONA, Part, SYSTEM_PROMPT, drop_copy, install_version, listed, one,
+  place_of,
+};
+use crate::control::Refused;
+use crate::personal_apps::Fault as AppFault;
+use crate::places::Ground;
+use crate::{chain, personal_apps};
+
+// One keeping of an account's copies at a time: a keeping asked while one runs waits for it, then keeps again.
+static KEEPING: LazyLock<std::sync::Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+  LazyLock::new(Default::default);
+
+/// The account whose copies are kept again as an agent's brain is born (docs/supervisors.md, 「Adding and removing
+/// a supervisor」): its owner's, where the brain was newly made, so a memory pack no holder could stand before the
+/// account owned a brain stands in it; none where the brain was kept, is not deployed or failed, or it has no owner.
+pub fn kept_on_birth(birth: bmo_agency_client::BrainBirth, owner: Option<i64>) -> Option<String> {
+  (birth == bmo_agency_client::BrainBirth::Made)
+    .then_some(owner)
+    .flatten()
+    .map(|owner| owner.to_string())
+}
+
+/// The accounts' copies kept in the background, each account's keepings one at a time (「keep」); what fails is
+/// logged, since nobody waits on it.
+pub fn spawn_keep(ground: &Arc<Ground>, accounts: Vec<String>) {
+  for account in accounts {
+    let ground = ground.clone();
+
+    tokio::spawn(async move {
+      if let Err(why) = keep(&ground, &account).await {
+        eprintln!("catalogue: the copies of account {account} were not kept: {why}");
+      }
+    });
+  }
+}
+
+/// The person's copies kept to what the chain and the catalogue say (docs/person-nodes.md, 「Keeping the copies」):
+/// a copy no longer offered taken away, one on an older version moved where the newest asks for nothing more, and one
+/// a unit turned on for them installed where they hold none. Nothing of an app or an MCP server is done where their PC
+/// has no runner; their skills stand at home and are kept whatever their PC is.
+pub async fn keep(ground: &Ground, account: &str) -> Result<(), String> {
+  let held = KEEPING
+    .lock()
+    .unwrap_or_else(std::sync::PoisonError::into_inner)
+    .entry(account.to_owned())
+    .or_default()
+    .clone();
+  let _held = held.lock().await;
+
+  keep_now(ground, account).await
+}
+
+async fn keep_now(ground: &Ground, account: &str) -> Result<(), String> {
+  let said = |fault: Fault| Refused::from(fault).error;
+  let person: i64 = account.parse().map_err(|_| format!("{account} is no person's account"))?;
+  let pc = personal_apps::runner(ground, account).await.is_ok();
+
+  let place = place_of(ground, person).await.map_err(said)?;
+  let (apps, _) = listed(ground, place.company, None).await.map_err(said)?;
+  let mut asked = Asked::default();
+  let may_install = asked.flag(ground, person, ORGANISATION.personal_apps.install.key.as_str(), true).await;
+
+  for app in &apps {
+    let Some(latest) = app.latest() else { continue };
+    let copy = app.installs.get(account);
+    let from = copy.and_then(|copy| app.version(&copy.version));
+    // A copy is taken away only on the chain's word that the app is no longer offered, never on its silence.
+    let Ok(offered) = asked.resolved(ground, person, &app.setting("offered")).await else {
+      continue;
+    };
+    let offered = chain::flag(offered.as_ref(), true);
+    // Nothing that stands or would stand on the PC is touched while it is not heard.
+    let on_pc = |version: &KeptVersion| app.parts(version).iter().any(Part::on_pc);
+    let needs_pc = match copy {
+      // A recall waits for the PC only where all the copy holds is there: a skill or a prompt goes whatever it is.
+      Some(_) if !offered => from.is_some_and(|from| app.parts(from).iter().all(Part::on_pc)),
+      Some(_) => from.is_some_and(on_pc) || on_pc(latest),
+      None => on_pc(latest),
+    };
+
+    if needs_pc && !pc {
+      continue;
+    }
+
+    let done = match copy {
+      Some(_) if !offered => drop_copy(ground, account, app, place.company).await,
+      Some(copy) if copy.version != latest.version && latest.approved() => {
+        if from.is_none_or(|from| app.grows(from, latest)) {
+          Ok(())
+        } else {
+          install_version(
+            ground,
+            account,
+            app,
+            &latest.version,
+            &copy.how,
+            place.company,
+            Some(&copy.version),
+          )
+          .await
+        }
+      }
+      Some(_) => Ok(()),
+      None => {
+        let on = asked.resolved(ground, person, &app.setting("on")).await.ok().flatten();
+        let by_unit = on.as_ref().is_some_and(|on| {
+          on["value"] == true && on["from"].as_str().is_some_and(|from| from.starts_with("unit:"))
+        });
+
+        if by_unit && offered && may_install && app.withdrawn.is_none() && latest.approved() {
+          install_version(ground, account, app, &latest.version, "unit", place.company, None).await
+        } else {
+          Ok(())
+        }
+      }
+    };
+
+    if let Err(fault) = done {
+      eprintln!("catalogue: {account}'s copy of {} was not kept: {}", app.id, said(fault));
+    }
+  }
+
+  // The copies as they now stand decide whose brains hold each item's memory pack.
+  let (apps, _) = listed(ground, place.company, None).await.map_err(said)?;
+  settle_lessons(ground, account, &apps).await;
+
+  Ok(())
+}
+
+/// A version's memory pack as the lessons a holder declares (agency's `docs/person-nodes.md`, 「Shared apps」):
+/// each keyed under the item's key, written by the holder, and only a tip or a check that reads whole.
+pub fn pack_lessons(app_key: &str, holder: &str, memories: &[Value]) -> Vec<DeclaredMemory> {
+  memories
+    .iter()
+    .filter_map(|lesson| {
+      let text =
+        |field: &str| lesson.get(field).and_then(Value::as_str).filter(|text| !text.trim().is_empty());
+      let kind = text("type").filter(|kind| *kind == "tip" || *kind == "check")?;
+
+      Some(DeclaredMemory {
+        key: format!("{app_key}.{}", text("key")?),
+        kind: kind.to_owned(),
+        text: text("text")?.to_owned(),
+        actor_name: Some(holder.to_owned()),
+        importance: lesson.get("importance").and_then(Value::as_i64),
+        recall_condition: Some(text("recallCondition")?.to_owned()),
+        ..Default::default()
+      })
+    })
+    .collect()
+}
+
+// A content item's text, without the front matter its kind file opens on: the piece an agent is given.
+fn piece_body(text: &str) -> &str {
+  let Some(after) = text.strip_prefix("---") else {
+    return text.trim();
+  };
+
+  // Front matter closes on a line of its own; a body merely opening on three dashes is no marked-up piece, and
+  // a piece read whole is better than a body cut at whatever the text happens to quote.
+  match after.split_once("\n---") {
+    Some((_, body)) if body.starts_with(['\n', '\r', ' ']) => {
+      body.trim_start_matches(['\n', '\r', ' ']).trim()
+    }
+    _ => text.trim(),
+  }
+}
+
+// The piece an installed content item left stood for the account, over any piece of the same item that stood.
+pub(super) async fn stand_piece(
+  ground: &Ground,
+  account: &str,
+  item: &str,
+  kind: &str,
+  text: &str,
+  version: &str,
+) -> Result<(), Fault> {
+  run(
+    &ground.db,
+    r#"INSERT INTO "catalogue_pieces" ("account", "item", "kind", "text", "version", "at")
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT ("account", "item")
+       DO UPDATE SET "kind" = EXCLUDED."kind", "text" = EXCLUDED."text",
+                     "version" = EXCLUDED."version", "at" = EXCLUDED."at" "#,
+    vec![
+      account.into(),
+      item.into(),
+      kind.into(),
+      piece_body(text).into(),
+      version.into(),
+      crate::now_ms().into(),
+    ],
+  )
+  .await
+  .map_err(|why| Fault::App(AppFault::Refused(format!("the piece could not be stood: {why}"))))?;
+
+  Ok(())
+}
+
+// The pieces of a plugin taken away for the account, those named `kept` aside: its one piece stands under the app's
+// key, and each of several under a path below it.
+pub(super) async fn forget_pieces(ground: &Ground, account: &str, key: &str, kept: &[String]) {
+  let under = format!("{key}/");
+  let mut words = r#"DELETE FROM "catalogue_pieces" WHERE "account" = $1
+                     AND ("item" = $2 OR starts_with("item", $3))"#
+    .to_owned();
+  let mut values = vec![account.into(), key.into(), under.into()];
+
+  for item in kept {
+    values.push(item.as_str().into());
+    words.push_str(&format!(r#" AND "item" <> ${}"#, values.len()));
+  }
+
+  if let Err(why) = run(&ground.db, &words, values).await {
+    eprintln!("catalogue: the pieces of {key} for {account} were not taken away: {why}");
+  }
+}
+
+/// The system-prompt pieces an account holds, each item's on its own, in the order of the items' keys: composed
+/// into the person's instruction layer while the copies stand (`docs/prompt-layers.md`, 「The installed pieces」).
+pub async fn prompt_pieces<C: ConnectionTrait>(db: &C, account: &str) -> Vec<String> {
+  all(
+    db,
+    r#"SELECT "text" FROM "catalogue_pieces" WHERE "account" = $1 AND "kind" = $2 ORDER BY "item""#,
+    vec![account.into(), SYSTEM_PROMPT.into()],
+  )
+  .await
+  .unwrap_or_default()
+  .iter()
+  .filter_map(|row| row.try_get::<String>("", "text").ok())
+  .filter(|text| !text.trim().is_empty())
+  .collect()
+}
+
+// The persona pieces of a plugin that stand for an account, each with the item it stands under.
+async fn persona_pieces<C: ConnectionTrait>(db: &C, account: &str, key: &str) -> Vec<(String, String)> {
+  all(
+    db,
+    r#"SELECT "item", "text" FROM "catalogue_pieces" WHERE "account" = $1 AND "kind" = $2
+       AND ("item" = $3 OR starts_with("item", $4)) ORDER BY "item""#,
+    vec![account.into(), PERSONA.into(), key.into(), format!("{key}/").into()],
+  )
+  .await
+  .unwrap_or_default()
+  .iter()
+  .filter_map(|row| {
+    Some((row.try_get::<String>("", "item").ok()?, row.try_get::<String>("", "text").ok()?))
+  })
+  .filter(|(_, text)| !text.trim().is_empty())
+  .collect()
+}
+
+// One item's memory pack settled for an account as its copy now stands, after a change the person asked for.
+pub(super) async fn settle_one(ground: &Ground, account: &str, company: i64, id: &str) {
+  if let Ok(app) = one(ground, company, id).await {
+    settle_lessons(ground, account, std::slice::from_ref(&app)).await;
+  }
+}
+
+// The holder an item's memory pack stands under for one account: one key per copy, so a copy's lessons are
+// stood and taken away apart from every other account's.
+fn lessons_holder(app: &Kept, account: &str) -> String {
+  format!("app-{}-{account}", app.key)
+}
+
+/// Each item's memory pack stood in the brains of an account's agents while the account holds a copy, the
+/// lessons of the copy's version, and taken away where it holds none or the version carries none (agency's
+/// `docs/person-nodes.md`, 「Shared apps」). Each lesson is keyed under its item, so no maker's key stands over
+/// another holder's, and only tips and checks stand, as the catalogue checked them.
+async fn settle_lessons(ground: &Ground, account: &str, apps: &[Kept]) {
+  for app in apps {
+    let content = app
+      .versions
+      .iter()
+      .any(|version| app.parts(version).iter().any(|part| part.kind == PERSONA));
+
+    if !content && !app.versions.iter().any(|version| !version.memories.is_empty()) {
+      continue;
+    }
+
+    let holder = lessons_holder(app, account);
+    let mut lessons = app
+      .installs
+      .get(account)
+      .and_then(|copy| app.version(&copy.version))
+      .map(|version| pack_lessons(&app.key, &holder, &version.memories))
+      .unwrap_or_default();
+
+    // Each installed persona stands as one row of the brain's persona, which the holder takes away with the copy.
+    for (item, text) in persona_pieces(&ground.db, account, &app.key).await {
+      let key = match item.strip_prefix(&format!("{}/{PERSONA}/", app.key)) {
+        Some(name) => format!("{}.persona.{name}", app.key),
+        None => format!("{}.persona", app.key),
+      };
+
+      lessons.push(DeclaredMemory {
+        key,
+        kind: "persona".to_owned(),
+        text,
+        actor_name: Some(holder.clone()),
+        ..Default::default()
+      });
+    }
+
+    let done = if lessons.is_empty() {
+      ground.peers.brain.let_go_holder(&holder).await
+    } else {
+      ground.peers.brain.hold(&holder, account, &lessons).await
+    };
+
+    if let Err(why) = done {
+      eprintln!("catalogue: the lessons of {} for {account} were not settled: {why}", app.id);
+    }
+  }
+}
+
+// Which nodes' links were heard at the last pass, so a node heard again is kept once.
+static HEARD: LazyLock<std::sync::Mutex<BTreeSet<String>>> = LazyLock::new(Default::default);
+
+/// One pass of the copies' keeping: each account whose PC's link is heard now and was not at the last pass has its
+/// copies kept, in the background.
+pub async fn pass(ground: &Arc<Ground>) -> Result<(), String> {
+  let nodes = crate::person_nodes::every(&ground.db).await.map_err(|why| why.detail)?;
+  let mut heard_now = BTreeSet::new();
+  let mut fresh = Vec::new();
+
+  for node in nodes {
+    if crate::watches::links::link_heard(&ground.roots.data, &node.node) {
+      heard_now.insert(node.node.clone());
+
+      if !HEARD.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&node.node) {
+        fresh.push(node.owner_account.clone());
+      }
+    }
+  }
+
+  *HEARD.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = heard_now;
+  spawn_keep(ground, fresh);
+  Ok(())
+}
