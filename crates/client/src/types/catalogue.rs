@@ -1,0 +1,952 @@
+//! Personal apps and skills, the catalogue, attachments and screen sessions.
+
+use super::*;
+
+/// One entry of a personal app, by its full name, as the tool host holds it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalAppEntry {
+  pub name: String,
+  #[serde(default)]
+  pub title: Option<String>,
+  pub description: String,
+}
+
+/// What a personal app's manifest asks for beyond its own folders.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalAppPermissions {
+  pub network: Vec<String>,
+  pub secrets: Vec<String>,
+}
+
+/// PersonalApp: one of an account's personal apps: the version in place, when it was put, its entries, its
+/// permissions, and the versions its PC keeps older than the one in place, newest first, null where the PC was not
+/// reached.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalApp {
+  pub name: String,
+  /// `mcp` for an MCP server, `app` for every other.
+  pub kind: String,
+  pub version: String,
+  pub put_at: i64,
+  pub entries: Vec<PersonalAppEntry>,
+  pub permissions: PersonalAppPermissions,
+  pub kept: Option<Vec<String>>,
+}
+
+/// PersonalAppList: an account's personal apps, and whether its PC was reached for the versions it keeps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalAppList {
+  pub items: Vec<PersonalApp>,
+  pub reached: bool,
+}
+
+/// PersonalAppBack: the version a personal app is sent back to, the newest kept older than the current where none
+/// is named.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalAppBack {
+  #[serde(default)]
+  pub version: Option<String>,
+}
+
+/// PersonalAppDone: what a put, a going back or a removal of a personal app came to: the version now in place,
+/// none after a removal, the entries the account's sessions reach, and what the tool host and the build said.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalAppDone {
+  pub name: String,
+  pub version: Option<String>,
+  pub entries: Vec<PersonalAppEntry>,
+  pub said: Vec<String>,
+}
+
+/// ScreenSession: a short-lived tool session a console reads and calls a person's personal screens under: the token
+/// the tool host issued, and when it lapses, in epoch milliseconds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenSession {
+  pub token: String,
+  pub expires_at: u64,
+}
+
+/// CatalogueVersion: one version of a shared app: when it was shared, its source hash, what it asks for beyond its
+/// CatalogueExtension: the newest version's extension manifest as the tool host read it (the tool host's
+/// `docs/catalogue.md`, 「The extension manifest」), its texts standing as the entry's title and description.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueExtension {
+  #[serde(default)]
+  pub publisher: Option<String>,
+  #[serde(default)]
+  pub version: Option<String>,
+  /// The icon's SVG text, where the manifest names one.
+  #[serde(default)]
+  pub icon_svg: Option<String>,
+  /// An icon the showing screen draws by name, where the item carries no icon file of its own.
+  #[serde(default)]
+  pub icon_name: Option<String>,
+  #[serde(default)]
+  pub categories: Vec<String>,
+  #[serde(default)]
+  pub repository: Option<String>,
+  #[serde(default)]
+  pub engines: BTreeMap<String, String>,
+  #[serde(default)]
+  pub dependencies: Vec<String>,
+  /// The members of a pack: other extensions installed with this one, each `<publisher>.<name>`.
+  #[serde(default)]
+  pub pack: Vec<String>,
+  /// What it contributes, by contribution point: each a list of its bundle's paths.
+  #[serde(default)]
+  pub contributes: BTreeMap<String, Vec<String>>,
+  /// What each contributed thing is, by contribution point and then by the name it stands under in `contributes`,
+  /// as the tool host read it off the item's own files; a thing it could not tell is left out.
+  #[serde(default)]
+  pub about: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+/// own folders, and its review report's state and text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueVersion {
+  pub version: String,
+  pub shared_at: i64,
+  pub source_hash: String,
+  pub permissions: PersonalAppPermissions,
+  /// Its memory pack, empty where it carries none.
+  #[serde(default)]
+  pub memories: Vec<CatalogueLesson>,
+  pub review: CatalogueReview,
+  /// The items it holds.
+  #[serde(default)]
+  pub parts: Vec<CataloguePart>,
+  /// What its bundle holds that is neither installed nor run.
+  #[serde(default)]
+  pub left_out: Vec<CatalogueLeftOut>,
+}
+
+/// CataloguePart: one item a plugin's version holds: its kind (`app`, `skill`, `mcp`, `persona`, `system-prompt` or
+/// `memory-pack`), its folder in the bundle (empty where it is the whole bundle), its texts by locale, what it asks
+/// for, the tools it serves and the events a skill runs commands on.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePart {
+  pub kind: String,
+  pub name: String,
+  #[serde(default)]
+  pub path: String,
+  #[serde(default)]
+  pub titles: BTreeMap<String, String>,
+  #[serde(default)]
+  pub descriptions: BTreeMap<String, String>,
+  pub permissions: PersonalAppPermissions,
+  #[serde(default)]
+  pub tools: Vec<CataloguePartTool>,
+  #[serde(default)]
+  pub hooks: Vec<String>,
+  /// How an MCP server is reached, told for the newest version's alone.
+  #[serde(default)]
+  pub server: Option<CatalogueServer>,
+}
+
+/// CataloguePartTool: one tool an item serves.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePartTool {
+  pub name: String,
+  #[serde(default)]
+  pub title: Option<String>,
+  #[serde(default)]
+  pub description: String,
+}
+
+/// CatalogueLeftOut: something a bundle holds that there is no place for, so it is neither installed nor run:
+/// a `hook`, a `command`, an `agent`, an `mcp` or an `lsp` server declaration.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueLeftOut {
+  pub kind: String,
+  pub name: String,
+  #[serde(default)]
+  pub path: String,
+}
+
+/// CatalogueListing: how a plugin presents itself beside its name and one-line description.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueListing {
+  /// What it is used for, none where its publisher names no category.
+  #[serde(default)]
+  pub category: Option<String>,
+  /// The long description by locale.
+  #[serde(default)]
+  pub details: BTreeMap<String, String>,
+  #[serde(default)]
+  pub icon: Option<CatalogueIcon>,
+  #[serde(default)]
+  pub links: CatalogueLinks,
+  #[serde(default)]
+  pub developer: Option<String>,
+}
+
+/// CatalogueIcon: an SVG's text, or the name of an icon the screen draws; one of the two.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CatalogueIcon {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub svg: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
+}
+
+/// CatalogueLinks: the `https` addresses a listing names.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CatalogueLinks {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub documentation: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub support: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub website: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub privacy: Option<String>,
+}
+
+// A key that stands in the body, `null` included, as against one left out.
+fn given<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+  from: D,
+) -> Result<Option<Option<T>>, D::Error> {
+  Option::deserialize(from).map(Some)
+}
+
+/// CatalogueListingEdit: what a publisher sets of a plugin's listing, texts in one language: a key left out stays as
+/// it is, `null` takes away what may be empty, and `links` replaces the links whole. What it names is the
+/// publisher's from then on, so only what they set or changed is sent.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CatalogueListingEdit {
+  /// The locale the texts are written in, the record's own where left out.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub language: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub title: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub description: Option<String>,
+  #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+  pub details: Option<Option<String>>,
+  #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+  pub category: Option<Option<String>>,
+  #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+  pub icon: Option<Option<CatalogueIcon>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub links: Option<CatalogueLinks>,
+  #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+  pub developer: Option<Option<String>>,
+}
+
+/// CatalogueOrigin: what the store installed of a company from a GitHub repository: the ref and commit the
+/// installed version was pinned to, and the newest commit the store has seen upstream, with whether that makes an
+/// update wait (`docs/person-nodes.md`, 「Installing from a repository」).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueOrigin {
+  pub repository: String,
+  pub git_ref: String,
+  pub commit: String,
+  #[serde(default)]
+  pub upstream: Option<String>,
+  #[serde(default)]
+  pub waiting: bool,
+}
+
+/// CatalogueLesson: one lesson of a version's memory pack as its maker wrote it, which stands in the brain of every
+/// agent a holder of a copy owns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueLesson {
+  pub key: String,
+  /// `tip` or `check`.
+  #[serde(rename = "type")]
+  pub kind: String,
+  /// The instruction.
+  pub text: String,
+  /// The situation that calls for it.
+  pub recall_condition: String,
+  /// 1 to 10, where the maker gave one.
+  #[serde(default)]
+  pub importance: Option<i64>,
+}
+
+/// CatalogueReview: a version's review report: `pending`, `written` with its text, or `failed` with why.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueReview {
+  pub state: String,
+  #[serde(default)]
+  pub report: Option<String>,
+  #[serde(default)]
+  pub at: Option<i64>,
+}
+
+/// CatalogueApproval: whether a head must approve the newest version before anybody installs it, and whether one did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueApproval {
+  pub required: bool,
+  pub approved: bool,
+}
+
+/// CatalogueCopy: the reader's copy of a shared app: the version it stands on, and how it came (`self` or `unit`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueCopy {
+  pub version: String,
+  pub how: String,
+}
+
+/// CatalogueMay: what the reader may do with a shared app; `recall` and `turnOn` name the links they may do it at,
+/// `unit:<id>` for a unit they head and `platform` for the administrator.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueMay {
+  pub install: bool,
+  pub update: bool,
+  pub uninstall: bool,
+  pub clone: bool,
+  pub withdraw: bool,
+  pub approve: bool,
+  pub promote: bool,
+  /// Whether the reader sets the listing and a locale's text: its owner, by relation.
+  #[serde(default)]
+  pub text: bool,
+  /// Whether the reader asks for the other languages to be filled: the maker, the owner and a head of the maker's
+  /// home unit.
+  #[serde(default)]
+  pub translate: bool,
+  pub recall: Vec<String>,
+  pub turn_on: Vec<String>,
+  /// Whether the reader switches an item off and on for themselves at their own link: a built-in's own switch.
+  #[serde(default)]
+  pub turn_on_own: bool,
+}
+
+/// CatalogueServer: how a shared MCP server is reached, read off its newest version's `mcp.toml`: `local`, its
+/// `command`; or `remote`, its `url`, its `auth` (`none`, `bearer` or `header`), the `header` it is sent in and the
+/// name of the `secret` each receiver holds, never its value.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueServer {
+  pub transport: String,
+  #[serde(default)]
+  pub url: Option<String>,
+  #[serde(default)]
+  pub auth: Option<String>,
+  #[serde(default)]
+  pub header: Option<String>,
+  #[serde(default)]
+  pub secret: Option<String>,
+  #[serde(default)]
+  pub command: Option<Vec<String>>,
+}
+
+/// CatalogueApp: a shared app as its reader sees it in their company's catalogue.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueApp {
+  pub id: String,
+  /// The kind of the one item it holds, `plugin` where it holds several.
+  pub kind: String,
+  pub key: String,
+  pub name: String,
+  /// The maker's language's title and description.
+  pub title: String,
+  pub description: String,
+  /// The maker's language, where the item names one.
+  #[serde(default)]
+  pub language: Option<String>,
+  /// The text by locale, each locale it is written in.
+  #[serde(default)]
+  pub titles: BTreeMap<String, String>,
+  #[serde(default)]
+  pub descriptions: BTreeMap<String, String>,
+  /// The locales whose text a translation wrote.
+  #[serde(default)]
+  pub machine: Vec<String>,
+  /// How an MCP server is reached; none for any other kind.
+  #[serde(default)]
+  pub server: Option<CatalogueServer>,
+  /// The items the newest version holds.
+  #[serde(default)]
+  pub parts: Vec<CataloguePart>,
+  /// What the newest version's bundle holds that is neither installed nor run.
+  #[serde(default)]
+  pub left_out: Vec<CatalogueLeftOut>,
+  #[serde(default)]
+  pub listing: CatalogueListing,
+  /// When it was first shared, or when a built-in was registered; 0 where that is not recorded.
+  #[serde(default)]
+  pub shared_at: i64,
+  /// The newest version's extension manifest, null where it carries none.
+  #[serde(default)]
+  pub extension: Option<CatalogueExtension>,
+  /// Whether the entry is one of the platform's own built-in extensions, which no one installs or uninstalls.
+  #[serde(default)]
+  pub built_in: bool,
+  /// For a built-in, whether its app stands on for the reader; null where the entry is no built-in's, since a
+  /// shared item's standing is told by its `installed` copy.
+  #[serde(default)]
+  pub on: Option<bool>,
+  pub maker: String,
+  pub owner: String,
+  pub targets: Vec<Value>,
+  pub version: String,
+  pub versions: Vec<CatalogueVersion>,
+  pub permissions: PersonalAppPermissions,
+  /// The newest version's memory pack, empty where it carries none.
+  #[serde(default)]
+  pub memories: Vec<CatalogueLesson>,
+  pub review: CatalogueReview,
+  pub approval: CatalogueApproval,
+  pub installs: i64,
+  #[serde(default)]
+  pub withdrawn: Option<i64>,
+  #[serde(default)]
+  pub promotion: Option<Value>,
+  #[serde(default)]
+  pub installed: Option<CatalogueCopy>,
+  /// Where the store installed the item from outside the catalogue, null for one a person shared.
+  #[serde(default)]
+  pub origin: Option<CatalogueOrigin>,
+  /// Where the store installed the item from an outside skill registry, null for any other.
+  #[serde(default)]
+  pub registry_origin: Option<CatalogueRegistryOrigin>,
+  pub update_waiting: bool,
+  pub permissions_grown: bool,
+  pub may: CatalogueMay,
+}
+
+/// CatalogueNotice: what the reader is told of: an app shared with them since they last looked (`shared`), a copy
+/// waiting for them to confirm what it asks for (`update`), or a version waiting for their approval (`approval`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueNotice {
+  pub kind: String,
+  pub app: String,
+  pub at: i64,
+}
+
+/// CatalogueList: the reader's company's catalogue as they see it: the targets they may share with, the apps, their
+/// notices, and when they last looked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueList {
+  pub company: String,
+  pub ceiling: Vec<String>,
+  pub apps: Vec<CatalogueApp>,
+  pub notices: Vec<CatalogueNotice>,
+  #[serde(default)]
+  pub seen_at: Option<i64>,
+}
+
+/// CatalogueSource: a version's source, checked against the hash recorded as it was shared, every file by its path.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueSource {
+  pub version: String,
+  pub source_hash: String,
+  pub files: BTreeMap<String, String>,
+}
+
+/// CataloguePartRef: one of the reader's own items a share names, `app` and `mcp` of their PC's 'my apps' and
+/// `skill` of their skills at home.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePartRef {
+  pub kind: String,
+  pub name: String,
+}
+
+/// CatalogueShare: a plugin of the reader's own items shared under its name, with whom: each target `{"team": true}`,
+/// `{"heads": true}`, `{"company": true}`, `{"person": <user>}`, `{"group": <id>}` or `{"unit": <id>}`; none shares
+/// with the team and the heads. Naming no `parts`, it holds the one item of that name and `kind`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueShare {
+  pub name: String,
+  #[serde(default)]
+  pub parts: Vec<CataloguePartRef>,
+  #[serde(default)]
+  pub listing: Option<CatalogueListingEdit>,
+  #[serde(default)]
+  pub targets: Vec<Value>,
+  /// `app` where left out, for an app or an MCP server of the PC's 'my apps'; `skill` for an own skill at home.
+  #[serde(default)]
+  pub kind: Option<String>,
+  /// The language its plain text is written in, one of `ko`, `en`, `ja` and `zh-CN`; `en` where left out.
+  #[serde(default)]
+  pub language: Option<String>,
+}
+
+/// CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to
+/// pin where the address names none, and the language its plain text is written in where the item names none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueGithub {
+  /// `https://github.com/<owner>/<name>`, its `/tree/<ref>` part, or the short `<owner>/<name>@<ref>`.
+  pub url: String,
+  #[serde(default)]
+  pub language: Option<String>,
+}
+
+/// CatalogueRegistry: an outside skill registry the store is attached to: its id, its name and its site.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistry {
+  pub id: String,
+  pub title: String,
+  pub site: String,
+}
+
+/// CatalogueRegistries: the registries attached to the store for a reader.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CatalogueRegistries {
+  pub items: Vec<CatalogueRegistry>,
+}
+
+/// CatalogueRegistryHit: one skill a registry lists, under its publisher, with its canonical page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryHit {
+  pub publisher: String,
+  pub slug: String,
+  pub title: String,
+  pub summary: String,
+  /// The newest version, where the registry's listing says it.
+  #[serde(default)]
+  pub version: Option<String>,
+  pub page: String,
+}
+
+/// CatalogueRegistryHits: a page of a registry's skills, with the cursor of the next where one stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryHits {
+  pub items: Vec<CatalogueRegistryHit>,
+  #[serde(default)]
+  pub next_cursor: Option<String>,
+}
+
+/// CatalogueRegistryPick: a skill of a registry the store is asked to show or install. An install names the
+/// publisher, version and source hash its reader was shown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryPick {
+  pub publisher: String,
+  pub slug: String,
+  #[serde(default)]
+  pub version: Option<String>,
+  #[serde(default)]
+  pub source_hash: Option<String>,
+  #[serde(default)]
+  pub language: Option<String>,
+}
+
+/// CatalogueRegistryVerdict: what the registry's own scan says of a version: `clean`, `suspicious`, `malicious`
+/// or `unscanned`, with its words and the page they stand on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryVerdict {
+  pub state: String,
+  pub summary: String,
+  pub page: String,
+}
+
+/// CatalogueRegistryPreview: what the store shows of a registry's skill before it installs anything: the item as
+/// its own manifest gives it, the version and source hash it would be pinned to, and the registry's verdict.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryPreview {
+  pub registry: String,
+  pub publisher: String,
+  pub slug: String,
+  pub version: String,
+  pub source_hash: String,
+  pub page: String,
+  pub verdict: CatalogueRegistryVerdict,
+  pub file_count: i64,
+  #[serde(default)]
+  pub readme: Option<String>,
+  pub kind: String,
+  pub name: String,
+  /// The texts as the item writes them: one string, or the text of each locale it is written in.
+  pub title: Value,
+  pub description: Value,
+  pub language: Value,
+  pub permissions: PersonalAppPermissions,
+  pub memories: Vec<CatalogueLesson>,
+  #[serde(default)]
+  pub extension: Option<CatalogueExtension>,
+}
+
+/// CatalogueRegistryOrigin: what the store installed of a company from an outside registry: the pinned version and
+/// source hash, the verdict, and the newest version seen upstream, with whether that makes an update wait.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryOrigin {
+  pub registry: String,
+  pub publisher: String,
+  pub slug: String,
+  pub version: String,
+  pub source_hash: String,
+  pub verdict: String,
+  #[serde(default)]
+  pub upstream: Option<String>,
+  #[serde(default)]
+  pub waiting: bool,
+}
+
+/// CataloguePreview: what the store shows of a repository before it installs anything — the item as its own manifest
+/// gives it, what it contributes and asks for, the publisher and icon, the commit it would be pinned to, and its
+/// README where the repository carries one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePreview {
+  pub repository: String,
+  #[serde(default)]
+  pub git_ref: Option<String>,
+  pub commit: String,
+  pub file_count: i64,
+  #[serde(default)]
+  pub readme: Option<String>,
+  pub kind: String,
+  pub name: String,
+  /// The texts as the item writes them: one string, or the text of each locale it is written in.
+  pub title: Value,
+  pub description: Value,
+  pub language: Value,
+  pub permissions: PersonalAppPermissions,
+  pub memories: Vec<CatalogueLesson>,
+  #[serde(default)]
+  pub extension: Option<CatalogueExtension>,
+  #[serde(default)]
+  pub parts: Vec<CataloguePart>,
+  #[serde(default)]
+  pub left_out: Vec<CatalogueLeftOut>,
+  #[serde(default)]
+  pub listing: CatalogueListing,
+}
+
+/// CatalogueBuiltin: a built-in extension switched off or on: for the reader themselves where `unit` is left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueBuiltin {
+  pub on: bool,
+  #[serde(default)]
+  pub unit: Option<i64>,
+}
+
+/// CatalogueText: one locale's title and description set on a shared item, or the locale cleared where both are
+/// null.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueText {
+  pub locale: String,
+  #[serde(default)]
+  pub title: Option<String>,
+  #[serde(default)]
+  pub description: Option<String>,
+}
+
+/// PersonalSkill: one of an account's skills at home: its front matter's text, its version, whether it is the
+/// person's own or an installed copy, the catalogue id a copy is of, and the holders it is attached to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalSkill {
+  pub name: String,
+  pub description: String,
+  #[serde(default)]
+  pub title: Option<String>,
+  #[serde(default)]
+  pub summary: Option<String>,
+  #[serde(default)]
+  pub titles: BTreeMap<String, String>,
+  #[serde(default)]
+  pub summaries: BTreeMap<String, String>,
+  #[serde(default)]
+  pub language: Option<String>,
+  pub version: String,
+  pub origin: String,
+  #[serde(default)]
+  pub app: Option<String>,
+  #[serde(default)]
+  pub attached_to: Vec<String>,
+}
+
+/// PersonalSkillList: an account's skills at home.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalSkillList {
+  pub skills: Vec<PersonalSkill>,
+}
+
+/// PersonalSkillFiles: one skill's files, by path, with its version and origin.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalSkillFiles {
+  pub name: String,
+  pub version: String,
+  pub origin: String,
+  pub files: BTreeMap<String, String>,
+}
+
+/// PersonalSkillSave: an own skill's files, by path, `SKILL.md` among them, saved whole.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalSkillSave {
+  pub files: BTreeMap<String, String>,
+}
+
+/// PersonalSkillRemoved: the skill removed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalSkillRemoved {
+  pub name: String,
+}
+
+/// AttachmentTakes: whether a holder's line takes attached skills, and attached MCP servers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentTakes {
+  pub skills: bool,
+  pub mcp: bool,
+}
+
+/// AttachmentHolder: one of an account's holders — a `supervisor` or a role's `agent` — its line, what that line
+/// takes, and the skills and MCP servers attached to it, by name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentHolder {
+  pub kind: String,
+  pub name: String,
+  #[serde(default)]
+  pub label: Option<String>,
+  #[serde(default)]
+  pub role: Option<String>,
+  pub line: String,
+  pub takes: AttachmentTakes,
+  pub skills: Vec<String>,
+  pub mcp: Vec<String>,
+  /// The skills and MCP tools the system hands it of its own, each with whether it uses it.
+  #[serde(default)]
+  pub built_in: AttachmentBuiltIns,
+  /// Whether its built-ins are held by the declaration it is given of, which its person may not change.
+  #[serde(default)]
+  pub built_in_fixed: bool,
+}
+
+/// AttachmentBuiltIn: a skill or an MCP tool set the system hands a holder of its own — a skill of its role or of
+/// agency, or a built-in extension's tools — its name, its texts, and whether the holder uses it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentBuiltIn {
+  pub name: String,
+  #[serde(default)]
+  pub title: Option<String>,
+  #[serde(default)]
+  pub titles: BTreeMap<String, String>,
+  #[serde(default)]
+  pub description: Option<String>,
+  pub on: bool,
+}
+
+/// AttachmentBuiltIns: the built-in skills and MCP tool sets a holder's line hands it, none of a kind its line
+/// hands none of.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentBuiltIns {
+  #[serde(default)]
+  pub skills: Vec<AttachmentBuiltIn>,
+  #[serde(default)]
+  pub mcp: Vec<AttachmentBuiltIn>,
+}
+
+/// AttachmentMay: whether the account's person may change the skills and MCP servers their agents are handed, and
+/// the link of the delegation chain that said so, none where none did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentMay {
+  pub allowed: bool,
+  #[serde(default)]
+  pub from: Option<String>,
+}
+
+/// AttachmentBuiltInSet: the built-in skills and MCP tool sets a holder uses, by name, set whole; every other one it
+/// is handed is held off.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentBuiltInSet {
+  #[serde(default)]
+  pub skills: Vec<String>,
+  #[serde(default)]
+  pub mcp: Vec<String>,
+}
+
+/// AttachableItem: a skill or an MCP server of an account's that may be attached: its name, its title and titles
+/// where it has them, and whether it is the person's own or an installed copy.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachableItem {
+  pub name: String,
+  #[serde(default)]
+  pub title: Option<String>,
+  #[serde(default)]
+  pub titles: BTreeMap<String, String>,
+  pub origin: String,
+}
+
+/// AttachmentList: an account's holders and what is attached to each, and the skills and MCP servers that may be.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentList {
+  pub holders: Vec<AttachmentHolder>,
+  pub skills: Vec<AttachableItem>,
+  pub mcp: Vec<AttachableItem>,
+  /// Whether the person may change them, none where the delegation chain did not answer.
+  #[serde(default)]
+  pub may: Option<AttachmentMay>,
+}
+
+/// AttachmentSet: one holder's attached skills and MCP servers, by name, set whole.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentSet {
+  #[serde(default)]
+  pub skills: Vec<String>,
+  #[serde(default)]
+  pub mcp: Vec<String>,
+  /// The built-ins it uses, set whole; left as they stand where none is named.
+  #[serde(default)]
+  pub built_in: Option<AttachmentBuiltInSet>,
+}
+
+/// CatalogueUnitSwitch: a shared app turned on or off for a unit, locked for those under it where `lock` says so.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueUnitSwitch {
+  pub on: bool,
+  #[serde(default)]
+  pub lock: bool,
+}
+
+/// CatalogueRecall: the unit a head recalls a shared app at; none for the administrator's recall at the platform.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRecall {
+  #[serde(default)]
+  pub unit: Option<i64>,
+}
+
+/// CatalogueApprove: the version a head approves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueApprove {
+  pub version: String,
+}
+
+/// CataloguePromote: the request to make a shared app a platform app, with a note for the administrator.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePromote {
+  #[serde(default)]
+  pub note: String,
+}
+
+/// CataloguePromotion: one request to make a shared app a platform app.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePromotion {
+  pub company: String,
+  pub id: String,
+  pub title: String,
+  pub maker: String,
+  pub by: String,
+  pub at: i64,
+  pub note: String,
+}
+
+/// CataloguePromotions: every company's requests to make a shared app a platform app, newest first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePromotions {
+  pub items: Vec<CataloguePromotion>,
+}
+
+/// CatalogueSeen: when the reader last looked at what was shared with them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueSeen {
+  pub at: i64,
+}
+
+/// PlatformItems: every app, tool and skill the platform holds, and with an account in reach that account's own
+/// skills and MCP servers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformItems {
+  pub items: Vec<PlatformItem>,
+}
+
+/// PlatformItem: one app, tool or skill, where it comes from, and which of the holders the caller reaches use it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformItem {
+  /// `app`, `tool` or `skill`.
+  pub kind: String,
+  /// An app's key, a tool's full name, `namespace/name`, or the skill's or MCP server's name.
+  pub name: String,
+  pub title: Option<String>,
+  pub titles: BTreeMap<String, String>,
+  pub description: Option<String>,
+  pub descriptions: BTreeMap<String, String>,
+  /// The key of the app it is or belongs to, none where it belongs to none.
+  pub app: Option<String>,
+  /// `tool-host`, `agency`, `extension`, or `own` and `installed` for the account's own.
+  pub source: String,
+  /// Who made it: a service, a publisher or an account's id; none where nothing says.
+  pub maker: Option<String>,
+  /// The repository a built-in app is made in.
+  pub repository: Option<String>,
+  /// The marketplace's id of a built-in app.
+  pub plugin: Option<String>,
+  /// The skills and MCP servers a built-in app holds.
+  pub holds: Vec<PlatformPart>,
+  /// Whether it is for the system alone, which no holder is shown.
+  pub system: bool,
+  pub users: Vec<PlatformUser>,
+  /// Who of all the platform's supervisors have it, reached or not: `all` where one of anyone's has, `administrator`
+  /// where the administrator's alone have, none where no supervisor has.
+  pub supervisors: Option<String>,
+}
+
+/// PlatformPart: one item an app holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformPart {
+  /// `skill` or `mcp`.
+  pub kind: String,
+  pub name: String,
+}
+
+/// PlatformUser: a role, a supervisor or a role agent that uses an item; an agent stands only where its role
+/// does not use it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformUser {
+  /// `role`, `supervisor` or `agent`.
+  pub kind: String,
+  pub name: String,
+  pub label: Option<String>,
+}
