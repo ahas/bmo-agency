@@ -385,7 +385,11 @@ impl Route for RoomModels {
       let (models, unread) =
         match usable(call.ground(), call.machine(), provider, person, supervisor.owner_account).await? {
           Ok(models) => (models, None),
-          Err(why) => (Vec::new(), Some(why)),
+          // The reason names a path of this machine, which is no business of a room's manager.
+          Err(why) => {
+            eprintln!("the catalogue of {name} was not read for a room's models: {why}");
+            (Vec::new(), Some("catalogue-unread".to_owned()))
+          }
         };
 
       if models.is_empty() && unread.is_none() {

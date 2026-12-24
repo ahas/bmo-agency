@@ -19,6 +19,7 @@ use axum::extract::{Path, Query, State};
 use serde_json::{Value, json};
 use tool_call::account_service::AccountService;
 
+use crate::support::grounds::empty_registry;
 use crate::support::grounds::{ground_with, seeded_with};
 use crate::support::relations::Stub as Relations;
 use crate::support::rows;
@@ -405,17 +406,6 @@ async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none
     assert_eq!(written.account, "9");
     assert!(written.personal.network && written.personal.secrets, "{agent}");
   }
-}
-
-// A tool host's registry holding no personal tool of anybody's.
-fn empty_registry(home: &std::path::Path) -> String {
-  use std::os::unix::fs::PermissionsExt;
-
-  let pocket = home.join("empty-pocket");
-
-  std::fs::write(&pocket, "#!/bin/sh\necho '[]'\n").unwrap();
-  std::fs::set_permissions(&pocket, std::fs::Permissions::from_mode(0o755)).unwrap();
-  pocket.to_string_lossy().into_owned()
 }
 
 // "A record names the account it acts for and the runner its personal tools run on" (docs/tools.md, 「The owner and

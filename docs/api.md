@@ -877,7 +877,7 @@ is what that person and the supervisor's owner may use. A run's session token ta
   is handed it and whether the room adds or removes it. `mayAdd` says whether the caller may change the supervisor;
   what the owner's account holds and the supervisor is not handed is listed only then. The supervisor's own
   instructions are never answered.
-- **The models** answer each provider with `models`, or with `unread`, why its catalogue was not read.
+- **The models** answer each provider with `models`, or with `unread` `catalogue-unread` where its catalogue was not read.
 - **A change** takes `instructions`, `provider` with `model`, `effort`, `skills` and `mcp` (each `{ added, removed }`
   of `{ name, builtIn }`, the whole of it); a field left out stands, and null gives it back to the supervisor. It
   takes a person's `Owner-Key`. Adding to what the supervisor is handed takes a person who may change it and whose

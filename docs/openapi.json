@@ -29985,7 +29985,7 @@
               "string",
               "null"
             ],
-            "description": "Why the provider's catalogue was not read, so its models are unknown."
+            "description": "`catalogue-unread` where the provider's catalogue was not read, so its models are unknown."
           }
         },
         "required": [

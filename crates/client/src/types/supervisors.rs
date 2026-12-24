@@ -702,7 +702,7 @@ pub struct OwnRoomModel {
 pub struct OwnRoomProvider {
   pub provider: String,
   pub models: Vec<OwnRoomModel>,
-  /// Why the provider's catalogue was not read, so its models are unknown.
+  /// `catalogue-unread` where the provider's catalogue was not read, so its models are unknown.
   pub unread: Option<String>,
 }
 

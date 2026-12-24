@@ -1,13 +1,16 @@
 //! What a room keeps over a supervisor's settings, through the front (docs/api.md, 「own-room-settings」): who may
 //! add and who may only take away, what a person not allowed to add is shown, and the changes refused.
 
+use std::collections::BTreeMap;
+
 use agency_server::control::moved_routes;
+use agency_server::personal_apps::POCKET_VARIABLE;
 use agency_server::supervisor_run::room_settings;
 use reqwest::Method;
 use serde_json::{Value, json};
 
 use crate::support::access;
-use crate::support::grounds::seeded;
+use crate::support::grounds::{empty_registry, seeded_with};
 use crate::support::relations::Stub;
 use crate::support::rows;
 use crate::support::scratch::Scratch;
@@ -37,7 +40,8 @@ impl Stood {
     let scratch = Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
     let data = home.path().join("data");
-    let ground = seeded(scratch.db(), home.path()).await;
+    let registry = BTreeMap::from([(POCKET_VARIABLE.to_owned(), empty_registry(home.path()))]);
+    let ground = seeded_with(scratch.db(), home.path(), &registry).await;
     let stub = Stub::serving(scratch.db(), "chain-token", chain()).await;
 
     stub.name_to(&data);

@@ -287,3 +287,14 @@ pub async fn set_provider_order(db: &DatabaseConnection, order: &[OrderEntry]) -
 
   Ok(())
 }
+
+// A tool host's registry holding no personal tool of anybody's.
+pub fn empty_registry(home: &std::path::Path) -> String {
+  use std::os::unix::fs::PermissionsExt;
+
+  let pocket = home.join("empty-pocket");
+
+  std::fs::write(&pocket, "#!/bin/sh\necho '[]'\n").unwrap();
+  std::fs::set_permissions(&pocket, std::fs::Permissions::from_mode(0o755)).unwrap();
+  pocket.to_string_lossy().into_owned()
+}

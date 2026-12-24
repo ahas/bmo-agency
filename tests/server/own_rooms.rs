@@ -19,10 +19,12 @@ use tokio::sync::Notify;
 
 use agency_server::Service;
 use agency_server::config::Config;
+use agency_server::control::{Front, router};
 use agency_server::herdr_backend::{HerdrSessions, SessionChanged, id_of, scope_of};
 use agency_server::lines::chat::{ChatLaunch, RoomContext, chat_run};
 use agency_server::lines::place::{Place, Program};
 use agency_server::now_ms;
+use agency_server::personal_apps::POCKET_VARIABLE;
 use agency_server::places::locks::{agent_lock_path, try_hold};
 use agency_server::places::{Ground, Places};
 use agency_server::supervisor_run::handoff::Why;
@@ -38,8 +40,9 @@ use agent_host::place::ResidentCommand;
 use agent_session::{FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions};
 use harness_providers::claude_code::ClaudeCode;
 
+use crate::support::access;
 use crate::support::common::herdr::HerdrModel;
-use crate::support::grounds::{seeded, signed_in};
+use crate::support::grounds::{empty_registry, seeded, signed_in};
 use crate::support::resident::{ground_over_herdr, read_working, record_of, stood, written};
 use crate::support::rows::{own_key, room_settings, supervisor};
 use crate::support::scratch::Scratch;
@@ -223,6 +226,7 @@ pub struct Stand {
   pub _home: tempfile::TempDir,
   pub ground: Arc<Ground>,
   pub sessions: Arc<HerdrSessions>,
+  pub places: Places,
   pub herdr: HerdrModel,
   pub pane: String,
 }
@@ -253,7 +257,7 @@ pub async fn stand(receiver: Option<u16>) -> Stand {
   open_generation(scratch.db(), AGENT, CHAT).await.unwrap();
   mark(scratch.db(), AGENT, CHAT, true).await.unwrap();
 
-  let mut extra = vec![];
+  let mut extra = vec![(POCKET_VARIABLE.to_owned(), empty_registry(home.path()))];
 
   if let Some(port) = receiver {
     extra.push(("BMO_RECEIVER_URL".to_owned(), format!("http://127.0.0.1:{port}")));
@@ -267,13 +271,14 @@ pub async fn stand(receiver: Option<u16>) -> Stand {
 
   let places = Places::new(ground, Arc::default());
   let ground = places.ground.clone();
-  let sessions = Arc::new(HerdrSessions::new(places));
+  let sessions = Arc::new(HerdrSessions::new(places.clone()));
 
   Stand {
     scratch,
     _home: home,
     ground,
     sessions,
+    places,
     herdr,
     pane,
   }
@@ -1286,4 +1291,99 @@ async fn a_room_s_changed_model_takes_its_next_send_and_no_other_session() {
   assert!(model().starts_with("claude-sonnet-5"), "{}", model());
   assert_ne!(record_of(&program.place).unwrap(), session, "a new session");
   assert_eq!(heard.lock().unwrap().as_slice(), [lane.session()], "the room alone is handed over");
+}
+
+// A change saved through the front hands the room's session over for what moved, the road or the prompt, and a
+// change of its skills alone asks nothing; the supervisor's main session is left as it stands.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_saved_change_hands_the_room_s_session_over_for_what_moved() {
+  let scratch_db: Arc<OnceLock<sea_orm::DatabaseConnection>> = Arc::default();
+  let asked: Arc<Mutex<Vec<(String, Option<String>)>>> = Arc::default();
+  let session = format!("{AGENT}@own-{CHAT}");
+  let port = {
+    let (scratch_db, asked, session) = (scratch_db.clone(), asked.clone(), session.clone());
+
+    receiver_doing(move |of| {
+      let (db, asked, session) = (scratch_db.get().unwrap().clone(), asked.clone(), session.clone());
+
+      async move {
+        let why = replacement::owed(&db, &session).await.unwrap();
+
+        asked.lock().unwrap().push((of, why));
+      }
+    })
+    .await
+  };
+  let stand = stand(Some(port)).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+  let db = stand.scratch.db();
+  let person = crate::support::grounds::SEED_OWNER;
+
+  assert!(scratch_db.set(db.clone()).is_ok());
+  own_key(db, person, "deepseek").await;
+  held_on_the_old_road(&stand, lane).await;
+  Lane::Main(AGENT).keep(db, Some(("harness-main", CHAT))).await.unwrap();
+
+  // With the places, as the server stands its front, so a change reaches the sessions.
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let front = listener.local_addr().unwrap().port();
+  let app = Front::new(access::TOKEN.to_owned(), stand.ground.clone())
+    .unwrap()
+    .with_places(stand.places.clone(), None);
+
+  // Two handovers of one session follow each other here, with none of the policy's pause between them.
+  app.sessions().expect("the front holds sessions").pace_handoffs(Duration::ZERO);
+
+  let app = router(Arc::new(app));
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let key = person.to_string();
+  let path = format!("/own-room-settings/{CHAT}/{AGENT}");
+  let change = async |body: Value| {
+    let (status, answered) =
+      access::send(front, reqwest::Method::PATCH, &path, Some(&key), Some("member"), body).await;
+
+    assert_eq!(status, 200, "{answered}");
+  };
+  let handed_over = async |times: usize| {
+    tokio::time::timeout(Duration::from_secs(90), async {
+      while asked.lock().unwrap().len() < times
+        || lane.held(db).await.unwrap().is_some()
+        || replacement::owed(db, &session).await.unwrap().is_some()
+      {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+      }
+    })
+    .await
+    .expect("the room's session is handed over");
+
+    asked.lock().unwrap().last().cloned().unwrap()
+  };
+  let (status, offered) =
+    access::call(front, reqwest::Method::GET, &format!("{path}/models"), Some(&key), Some("member")).await;
+  let model = offered["providers"]
+    .as_array()
+    .into_iter()
+    .flatten()
+    .find(|provider| provider["provider"] == "deepseek")
+    .and_then(|provider| provider["models"][0]["id"].as_str())
+    .unwrap_or_else(|| panic!("a DeepSeek model is offered: {status} {offered}"));
+
+  change(json!({ "provider": "deepseek", "model": model })).await;
+  assert_eq!(handed_over(1).await, (session.clone(), Some(Why::Road.reason().to_owned())));
+
+  lane.keep(db, Some(("harness-second", CHAT))).await.unwrap();
+  change(json!({ "instructions": "Answer briefly." })).await;
+  assert_eq!(handed_over(2).await, (session.clone(), Some(Why::Documents.reason().to_owned())));
+
+  lane.keep(db, Some(("harness-third", CHAT))).await.unwrap();
+  change(json!({ "skills": { "removed": [{ "name": "bmo-agency", "builtIn": true }] } })).await;
+  assert!(replacement::owed(db, &session).await.unwrap().is_none());
+  assert_eq!(lane.held(db).await.unwrap().as_deref(), Some("harness-third"));
+  assert_eq!(asked.lock().unwrap().len(), 2);
+  assert_eq!(Lane::Main(AGENT).held(db).await.unwrap().as_deref(), Some("harness-main"));
 }

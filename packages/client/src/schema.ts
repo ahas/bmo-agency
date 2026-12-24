@@ -8865,7 +8865,7 @@ export interface components {
         OwnRoomProvider: {
             provider: string;
             models: components["schemas"]["OwnRoomModel"][];
-            /** @description Why the provider's catalogue was not read, so its models are unknown. */
+            /** @description `catalogue-unread` where the provider's catalogue was not read, so its models are unknown. */
             unread: string | null;
         };
         OwnRoomModel: {
