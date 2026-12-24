@@ -359,8 +359,8 @@ pub fn shell_guard(input: &str, refuses: Refuses) -> Option<String> {
 
 /// The shell hook's answer to a PreToolUse call, the job guard first where `refuses` asks it: its refusal of a
 /// job's shell command or of a file tool's write, read with what `job` stands on and the paths spelled under
-/// `home`; otherwise the shell guard's answer, which is nothing for a file tool's call. Input it cannot read
-/// lets the call through as it is.
+/// `home`, a foreground call that waits read against the session's own record too; otherwise the shell guard's
+/// answer, which is nothing for a file tool's call. Input it cannot read lets the call through as it is.
 pub async fn shell_hook(input: &str, refuses: Refuses, home: &str, job: &impl JobGround) -> Option<String> {
   if refuses.job
     && let Ok(read) = hook_input(input)

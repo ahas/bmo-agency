@@ -26,8 +26,8 @@ use serde_json::{Map, Value, json};
 /// What the Bash tool call around the command asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ShellCall {
-  /// Whether the call already asked to run in the background, which is the one thing the guard reads: a call
-  /// that did is never sent there twice, and never held to the wait one in the foreground is.
+  /// Whether the call already asked to run in the background: a call that did is never sent there twice, and
+  /// never held to the wait one in the foreground is.
   pub background: bool,
   /// What the session's calls of the last window waited together; nothing where its record was not read.
   pub waited: Duration,
