@@ -7639,10 +7639,14 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoomBound"
           }
         },
         "x-codes": [
-          "unauthorized"
+          "unauthorized",
+          "room-bound"
         ],
         "requestBody": {
           "required": true,
@@ -9340,12 +9344,16 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoomBound"
           }
         },
         "x-codes": [
           "unauthorized",
           "bad-request",
-          "not-found"
+          "not-found",
+          "room-bound"
         ],
         "parameters": [
           {
@@ -9890,7 +9898,8 @@
           "unauthorized",
           "bad-request",
           "not-found",
-          "conflict"
+          "conflict",
+          "room-bound"
         ],
         "requestBody": {
           "required": true,
@@ -9988,7 +9997,8 @@
           "unauthorized",
           "bad-request",
           "not-found",
-          "conflict"
+          "conflict",
+          "room-bound"
         ],
         "requestBody": {
           "required": true,
@@ -10166,12 +10176,16 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoomBound"
           }
         },
         "x-codes": [
           "unauthorized",
           "bad-request",
-          "not-found"
+          "not-found",
+          "room-bound"
         ],
         "parameters": [
           {
@@ -10229,12 +10243,16 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoomBound"
           }
         },
         "x-codes": [
           "unauthorized",
           "bad-request",
-          "not-found"
+          "not-found",
+          "room-bound"
         ],
         "parameters": [
           {
@@ -10485,6 +10503,9 @@
           },
           "422": {
             "$ref": "#/components/responses/AccessUnchecked"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoomBound"
           }
         },
         "x-codes": [
@@ -10492,7 +10513,8 @@
           "bad-request",
           "forbidden",
           "not-found",
-          "access-unchecked"
+          "access-unchecked",
+          "room-bound"
         ],
         "parameters": [
           {
@@ -38898,6 +38920,16 @@
       },
       "RoleOff": {
         "description": "role-off",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RoomBound": {
+        "description": "room-bound",
         "content": {
           "application/json": {
             "schema": {

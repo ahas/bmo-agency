@@ -25,18 +25,18 @@ const TOKEN: &str = "secret";
 const ROOM: i64 = -7;
 
 async fn bound_and_free(scratch: &Scratch) {
-  supervisor(
-    scratch.db(),
-    "aaa",
-    &[("owner_account", 8i64.into()), ("bound_room_id", ROOM.into())],
-  )
-  .await;
+  supervisor(scratch.db(), "aaa", &[("owner_account", 8i64.into()), ("bound_room_id", ROOM.into())]).await;
   supervisor(scratch.db(), "mine", &[("owner_account", 8i64.into())]).await;
   supervisor(scratch.db(), "theirs", &[("owner_account", 9i64.into())]).await;
 }
 
 fn names(list: &Value) -> Vec<&str> {
-  list["items"].as_array().unwrap().iter().filter_map(|item| item["name"].as_str()).collect()
+  list["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .filter_map(|item| item["name"].as_str())
+    .collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -64,12 +64,30 @@ async fn it_is_listed_only_where_asked_and_nothing_leads_from_it_elsewhere() {
     ("relay from it", post(port, TOKEN, "/relays", line("aaa", "theirs")).await),
     ("relay to it", post(port, TOKEN, "/relays", line("theirs", "aaa")).await),
     ("chat from its owner's other", post(port, TOKEN, "/chats", line("mine", "aaa")).await),
-    ("its memory share", call(Method::PUT, port, TOKEN, "/supervisors/aaa/memory-shares", pair("mine")).await),
-    ("a share with it", call(Method::PUT, port, TOKEN, "/supervisors/mine/memory-shares", pair("aaa")).await),
-    ("its account", call(Method::PUT, port, TOKEN, "/supervisors/aaa/accounts/chat", account).await),
-    ("its account changed", patch(port, TOKEN, "/supervisors/aaa/accounts/chat", json!({ "number": "2" })).await),
-    ("research supervisor", patch(port, TOKEN, "/settings", json!({ "researchSupervisor": "aaa" })).await),
-    ("serving the platform", patch(port, TOKEN, "/supervisors/aaa", json!({ "servesPlatform": true })).await),
+    (
+      "its memory share",
+      call(Method::PUT, port, TOKEN, "/supervisors/aaa/memory-shares", pair("mine")).await,
+    ),
+    (
+      "a share with it",
+      call(Method::PUT, port, TOKEN, "/supervisors/mine/memory-shares", pair("aaa")).await,
+    ),
+    (
+      "its account",
+      call(Method::PUT, port, TOKEN, "/supervisors/aaa/accounts/chat", account).await,
+    ),
+    (
+      "its account changed",
+      patch(port, TOKEN, "/supervisors/aaa/accounts/chat", json!({ "number": "2" })).await,
+    ),
+    (
+      "research supervisor",
+      patch(port, TOKEN, "/settings", json!({ "researchSupervisor": "aaa" })).await,
+    ),
+    (
+      "serving the platform",
+      patch(port, TOKEN, "/supervisors/aaa", json!({ "servesPlatform": true })).await,
+    ),
   ];
 
   for (what, (status, answer)) in refusals {

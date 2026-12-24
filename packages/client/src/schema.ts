@@ -12755,6 +12755,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description room-bound */
+        RoomBound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description run-ended */
         RunEnded: {
             headers: {
@@ -17178,6 +17187,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            409: components["responses"]["RoomBound"];
         };
     };
     getWorkersDefinition: {
@@ -18116,6 +18126,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["RoomBound"];
         };
     };
     listSupervisorRooms: {
@@ -18517,6 +18528,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["RoomBound"];
         };
     };
     removeSupervisorAccount: {
@@ -18572,6 +18584,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["RoomBound"];
         };
     };
     getSupervisorSleep: {
@@ -18679,6 +18692,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["RoomBound"];
             422: components["responses"]["AccessUnchecked"];
         };
     };

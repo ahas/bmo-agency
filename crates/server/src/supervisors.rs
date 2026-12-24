@@ -321,7 +321,9 @@ pub async fn unbound<C: ConnectionTrait>(db: &C) -> Result<Vec<Supervisor>, Faul
 
 /// Whether the supervisor may work the item: one of one room only an item asked in that room, any other any item.
 pub fn may_work(supervisor: &Supervisor, item: &Value) -> bool {
-  supervisor.bound_room.is_none_or(|room| crate::queue::orderer::room_of(item) == Some(room))
+  supervisor
+    .bound_room
+    .is_none_or(|room| crate::queue::orderer::room_of(item) == Some(room))
 }
 
 /// The supervisor of this name, where the store holds one.

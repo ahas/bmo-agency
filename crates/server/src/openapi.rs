@@ -267,6 +267,7 @@ fn status_of(code: &str) -> u16 {
     | "built-in"
     | "provider-name-taken"
     | "name-taken"
+    | "room-bound"
     | "label-taken"
     | "too-many-roles"
     | "role-needed"

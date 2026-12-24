@@ -421,6 +421,6 @@ pub(in crate::openapi) const ACCOUNTS: &[Operation] = &[
     params: &[],
     body: Some("SettingsAsk"),
     answers: &[(200, Some("Settings"), false)],
-    codes: &[],
+    codes: &["room-bound"],
   },
 ];

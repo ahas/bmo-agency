@@ -142,7 +142,7 @@ pub(in crate::openapi) const SUPERVISORS: &[Operation] = &[
     params: &[],
     body: Some("RelayAsk"),
     answers: &[(201, Some("Relay"), false)],
-    codes: &["bad-request", "not-found", "conflict"],
+    codes: &["bad-request", "not-found", "conflict", "room-bound"],
   },
   Operation {
     method: "POST",
@@ -153,7 +153,7 @@ pub(in crate::openapi) const SUPERVISORS: &[Operation] = &[
     params: &[],
     body: Some("RelayAsk"),
     answers: &[(201, Some("Relay"), false)],
-    codes: &["bad-request", "not-found", "conflict"],
+    codes: &["bad-request", "not-found", "conflict", "room-bound"],
   },
   Operation {
     method: "GET",
@@ -217,7 +217,7 @@ pub(in crate::openapi) const SUPERVISORS: &[Operation] = &[
     params: &[SUPERVISOR_NAME_IN_PATH, SERVICE_IN_PATH],
     body: Some("SupervisorAccountChange"),
     answers: &[(200, Some("SupervisorAccount"), false)],
-    codes: &["bad-request", "not-found"],
+    codes: &["bad-request", "not-found", "room-bound"],
   },
   Operation {
     method: "PATCH",
@@ -228,7 +228,7 @@ pub(in crate::openapi) const SUPERVISORS: &[Operation] = &[
     params: &[SUPERVISOR_NAME_IN_PATH, SERVICE_IN_PATH],
     body: Some("SupervisorAccountChange"),
     answers: &[(200, Some("SupervisorAccount"), false)],
-    codes: &["bad-request", "not-found"],
+    codes: &["bad-request", "not-found", "room-bound"],
   },
   Operation {
     method: "DELETE",
@@ -272,7 +272,7 @@ pub(in crate::openapi) const SUPERVISORS: &[Operation] = &[
     params: &[SUPERVISOR_NAME_IN_PATH],
     body: Some("SupervisorMemorySharesChange"),
     answers: &[(200, Some("SupervisorMemoryShares"), false)],
-    codes: &["bad-request", "forbidden", "not-found", "access-unchecked"],
+    codes: &["bad-request", "forbidden", "not-found", "access-unchecked", "room-bound"],
   },
   Operation {
     method: "GET",
@@ -316,7 +316,7 @@ pub(in crate::openapi) const SUPERVISORS: &[Operation] = &[
     params: &[SUPERVISOR_NAME_IN_PATH],
     body: Some("SupervisorChange"),
     answers: &[(200, Some("Supervisor"), false)],
-    codes: &["bad-request", "not-found"],
+    codes: &["bad-request", "not-found", "room-bound"],
   },
   Operation {
     method: "DELETE",
