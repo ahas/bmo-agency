@@ -312,7 +312,10 @@ This is what the hook does on every line, whether or not it judges as the job gu
   - **A wait past the limits** (`policy/shell-waits.toml`). What the call waits is read off its text: its
     plain sleeps, added up over loops and nested scripts, may come to 10 s; a wait on a condition (a `while`
     or `until` loop, a `for` loop holding a `break`, `bmo wait`) may hold it 30 s, with 10 s at most between two
-    looks. A `timeout` bounds what it wraps, and a length or a count the text does not give counts as over the
+    looks. Waits repeated are counted together: what the session's Bash calls of the last 300 s waited, read
+    off its record (each no more than its command may wait and no longer than it took to answer), and what
+    this call may wait come to 60 s at most. A subagent's call, and one whose record cannot be read, is held to
+    the limits of its own alone. A `timeout` bounds what it wraps, and a length or a count the text does not give counts as over the
     limit. A call in the background is refused only where it sleeps past 10 s and then reads a task's output.
     The refusal says what to do instead: end the send and let the run's notice wake the job, or put
     `bmo wait log` or `bmo wait process` in the background. A sleep inside a script file or another

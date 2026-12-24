@@ -12,7 +12,7 @@ use policy::shell_waits::SHELL_WAITS;
 
 use super::ShellCall;
 use super::shell::{Command, closing_in, program_of, shell_script, split, unquoted};
-use super::waits::waits_of;
+use super::waits::{Waits, waits_of};
 
 const DOC: &str =
   "(docs/live-claude-guard.md, 「The same hook refuses the shell habits that stall a job」)";
@@ -474,6 +474,22 @@ fn said(seconds: f64) -> String {
   }
 }
 
+// Short waits repeated: what the calls of the last window waited, this one's most counted with them.
+fn total_refused(waits: &Waits, call: ShellCall) -> Option<String> {
+  let total = SHELL_WAITS.recent_total_seconds;
+  let waited = call.waited.as_secs_f64();
+  let most = waits.most();
+
+  (!call.background && most > 0.0 && waited + most > total as f64).then(|| {
+    format!(
+      "this session's calls waited about {} s in the last {} s, and with the {} s this one may wait that passes {total} s",
+      waited.round(),
+      SHELL_WAITS.recent_window_seconds,
+      most.round()
+    )
+  })
+}
+
 // A call in the background holds nothing up, so it is held to one thing: sleeping and then reading what a run
 // wrote, which is a wait on the run.
 fn long_wait_refusal(command: &str, call: ShellCall) -> Option<String> {
@@ -507,7 +523,9 @@ fn long_wait_refusal(command: &str, call: ShellCall) -> Option<String> {
     })
   };
 
-  what.map(|what| format!("refused: {what}. {INSTEAD} {DOC}"))
+  what
+    .or_else(|| total_refused(&waits, call))
+    .map(|what| format!("refused: {what}. {INSTEAD} {DOC}"))
 }
 
 fn soft_timeout_refusal() -> String {

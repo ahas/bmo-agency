@@ -2,8 +2,12 @@
 //! a job」): its plain sleeps, what it may wait on a condition, and how far apart it looks. A length or a count
 //! the text does not give is infinite.
 
+use std::collections::HashMap;
+use std::time::Duration;
+
 use policy::shell_waits::SHELL_WAITS;
 use policy::stage_time::STAGE_TIME;
+use serde_json::Value;
 
 use super::reading::expand_assigned;
 use super::shell::{Run, program_of, seconds_of, shell_script, split, substitutions, unquoted};
@@ -19,6 +23,95 @@ pub struct Waits {
   pub interval: f64,
   /// The plain sleeps standing before the last reading of a background task's output.
   pub slept_before_output: f64,
+}
+
+impl Waits {
+  /// The most the command may wait, plain sleeps and waits on a condition together.
+  pub fn most(&self) -> f64 {
+    self.slept + self.watched
+  }
+}
+
+/// A Bash call of a session's record that has been answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PastCall {
+  pub command: String,
+  pub background: bool,
+  pub called_ms: i64,
+  pub answered_ms: i64,
+}
+
+impl PastCall {
+  /// What the call can have waited: no more than its command may, and no longer than it took to answer, so a
+  /// refused call and one moved to the background come to next to nothing.
+  pub fn waited(&self) -> Duration {
+    if self.background {
+      return Duration::ZERO;
+    }
+
+    let took = Duration::from_millis(self.answered_ms.saturating_sub(self.called_ms).max(0) as u64);
+
+    Duration::try_from_secs_f64(waits_of(&self.command).most()).map_or(took, |most| most.min(took))
+  }
+}
+
+/// The answered Bash calls of these lines of a session's record, in the order they were answered.
+pub fn past_calls(records: &[Value]) -> Vec<PastCall> {
+  let mut open: HashMap<&str, PastCall> = HashMap::new();
+  let mut answered = vec![];
+
+  for record in records {
+    let at = record
+      .get("timestamp")
+      .and_then(Value::as_str)
+      .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok());
+    let blocks = record.pointer("/message/content").and_then(Value::as_array);
+    let (Some(at), Some(blocks)) = (at.map(|at| at.timestamp_millis()), blocks) else {
+      continue;
+    };
+
+    for block in blocks {
+      let text = |key: &str| block.get(key).and_then(Value::as_str);
+
+      match text("type") {
+        Some("tool_use") if text("name") == Some("Bash") => {
+          let command = block.pointer("/input/command").and_then(Value::as_str);
+
+          if let (Some(id), Some(command)) = (text("id"), command) {
+            open.insert(
+              id,
+              PastCall {
+                command: command.to_owned(),
+                background: block.pointer("/input/run_in_background") == Some(&Value::Bool(true)),
+                called_ms: at,
+                answered_ms: at,
+              },
+            );
+          }
+        }
+        Some("tool_result") => {
+          if let Some(call) = text("tool_use_id").and_then(|id| open.remove(id)) {
+            answered.push(PastCall {
+              answered_ms: at,
+              ..call
+            });
+          }
+        }
+        _ => {}
+      }
+    }
+  }
+
+  answered
+}
+
+/// What the calls answered at or after `since_ms` waited together.
+pub fn waited_since(records: &[Value], since_ms: i64) -> Duration {
+  past_calls(records)
+    .iter()
+    .filter(|call| call.answered_ms >= since_ms)
+    .map(PastCall::waited)
+    .sum()
 }
 
 // The words of the shell's grammar that may stand before a loop's own word.

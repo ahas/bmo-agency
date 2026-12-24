@@ -58,9 +58,11 @@ checkout's own CLAUDE.md or AGENTS.md.
 - Each tool call starts at the checkout's root; a `cd` carries to no later call.
 - A shell command still running after two minutes goes on in the background, and its notice wakes this job; the
   close, the whole suite and a question to the supervisor go there from the start. Meanwhile do the job's other
-  work, or end the send with no word and rest on the notice: a send that ends on words while background work you
-  still need runs is no report. The job keeps its agent while it rests. Nothing that depends on the command starts
-  before its notice is read. `bmo wait` waits on a run, a log line or a process.
+  work; where none is left, write one line saying what you wait on and end the send. That line is no report, and
+  the notice wakes this job, which keeps its agent while it rests. Never sleep to look for a result. Nothing that
+  depends on the command starts before its notice is read.
+- A line a run prints before it ends, such as a server's address, is waited for with `bmo wait log`, and a
+  process that gives no notice with `bmo wait process`, each under `run_in_background`.
 - Where the handoff tells of a command still running, wait for it and use its result instead of starting the same
   command again.
 - Where the first cases of a run fail the same way, stop it, fix the common cause and run again what failed.

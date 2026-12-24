@@ -19,6 +19,8 @@ pub mod unread;
 pub mod waits;
 pub mod writes;
 
+use std::time::Duration;
+
 use serde_json::{Map, Value, json};
 
 /// What the Bash tool call around the command asked for.
@@ -27,6 +29,8 @@ pub struct ShellCall {
   /// Whether the call already asked to run in the background, which is the one thing the guard reads: a call
   /// that did is never sent there twice, and never held to the wait one in the foreground is.
   pub background: bool,
+  /// What the session's calls of the last window waited together; nothing where its record was not read.
+  pub waited: Duration,
 }
 
 /// A PreToolUse hook's input as the program hands it.
@@ -38,6 +42,10 @@ pub struct HookInput {
   pub call: ShellCall,
   /// The directory the program stood in when it made the call.
   pub cwd: Option<String>,
+  /// The session's own record.
+  pub transcript: Option<String>,
+  /// Whether a subagent of the program made the call, whose calls the session's record does not hold.
+  pub subagent: bool,
   pub given: Map<String, Value>,
 }
 
@@ -53,8 +61,11 @@ pub fn hook_input(text: &str) -> Result<HookInput, String> {
     path: text_of(given.get("file_path")).or_else(|| text_of(given.get("notebook_path"))),
     call: ShellCall {
       background: given.get("run_in_background") == Some(&Value::Bool(true)),
+      waited: Duration::ZERO,
     },
     cwd: text_of(parsed.get("cwd")).filter(|cwd| cwd.starts_with('/')),
+    transcript: text_of(parsed.get("transcript_path")),
+    subagent: parsed.get("agent_id").is_some(),
     given,
   })
 }

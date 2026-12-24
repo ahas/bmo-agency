@@ -1284,10 +1284,12 @@ The owner's words:
   sends the commands that run alongside into the background」). No command stands in the code, and no role picks
   its own list: every line's hook reads the one list.
 - **Then the send has two ways to go on, and no third.** It does the work that does not hang on the result, or
-  it ends and rests on the command's notice, which wakes the same program in the same job or round; a job
-  resting so still holds its agent (`docs/role-agents.md`, 「When an agent is busy」). Reading a
+  it writes one line saying what it waits on, ends, and rests on the command's notice, which wakes the same
+  program in the same job or round; that line is no report, and a job resting so still holds its agent
+  (`docs/role-agents.md`, 「When an agent is busy」). Reading a
   running command's output file again and again, sleeping between looks, and holding a send open to wait are
-  the third ways, and the shell guard refuses a wait built out of sleeps
+  the third ways, and the shell guard refuses a wait past its limits, each call's own and what the calls of the
+  last minutes waited together
   (`docs/live-claude-guard.md`, 「The same hook refuses the shell habits that stall a job」).
 - **What depends on a moved command waits for its notice.** A job that moved its check or its tests commits
   nothing until the notice has been read. The resting is a wait the round's watch reads, not an end: a round is

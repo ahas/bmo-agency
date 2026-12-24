@@ -21,7 +21,9 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::Duration;
 
+use policy::shell_waits::SHELL_WAITS;
 use serde_json::{Value, json};
 
 use super::{CONTROL_PORT, CONTROL_TOKEN, control_port};
@@ -30,7 +32,8 @@ use crate::command_reading::job_guard::{
   FILE_WRITERS, JobGround, edit_refusal, file_refusal, job_refusal, supervisor_refusal,
 };
 use crate::command_reading::records::claude_launch;
-use crate::command_reading::{hook_input, hook_refusal};
+use crate::command_reading::waits::{waited_since, waits_of};
+use crate::command_reading::{HookInput, ShellCall, hook_input, hook_refusal};
 pub use crate::door::place_run::typed_submission;
 use crate::door::place_run::{
   OpenHold, STOP_HOLDS, TASK_HOLDS, ends_send, notice_submitted, open_hold, person_submits, push_pending,
@@ -362,10 +365,17 @@ pub async fn shell_hook(input: &str, refuses: Refuses, home: &str, job: &impl Jo
   if refuses.job
     && let Ok(read) = hook_input(input)
   {
-    let refused = match (read.tool.as_str(), read.command, read.path) {
-      ("Bash", Some(command), _) => job_refusal(&command, read.call, home, read.cwd.as_deref(), job).await,
+    let refused = match (read.tool.as_str(), read.command.as_deref(), read.path.as_deref()) {
+      ("Bash", Some(command), _) => {
+        let call = ShellCall {
+          waited: recently_waited(&read, command),
+          ..read.call
+        };
+
+        job_refusal(command, call, home, read.cwd.as_deref(), job).await
+      }
       (tool, _, Some(path)) if FILE_WRITERS.contains(&tool) => {
-        file_refusal(&path, job).await.or_else(|| edit_refusal(tool, &read.given))
+        file_refusal(path, job).await.or_else(|| edit_refusal(tool, &read.given))
       }
       _ => None,
     };
@@ -397,6 +407,21 @@ pub async fn shell_hook(input: &str, refuses: Refuses, home: &str, job: &impl Jo
   }
 
   shell_guard(input, refuses)
+}
+
+// What the session's calls of the last window waited, read off its record only for a call that waits in the
+// foreground; nothing where the record cannot be read or a subagent made the call.
+fn recently_waited(read: &HookInput, command: &str) -> Duration {
+  let transcript = read.transcript.as_deref().filter(|_| !read.subagent && !read.call.background);
+  let Some(transcript) = transcript.filter(|_| waits_of(command).most() > 0.0) else {
+    return Duration::ZERO;
+  };
+  let window = i64::try_from(SHELL_WAITS.recent_window_seconds * 1000).unwrap_or(i64::MAX);
+  let since = chrono::Utc::now().timestamp_millis() - window;
+
+  // A call answered inside the window may have been made before it.
+  crate::door::place_run::transcript_since(Path::new(transcript), since - window)
+    .map_or(Duration::ZERO, |records| waited_since(&records, since))
 }
 
 // The call's whole input again, as the program takes a rewritten call: the whole input replaces the one it had.

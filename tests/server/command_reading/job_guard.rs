@@ -815,3 +815,60 @@ async fn a_run_cannot_be_repeated_around_the_count() {
   assert_eq!(answer("bun test", &plain, (1, 3)).await, None);
   assert_eq!(answer("bun test tests/unit/words.test.ts", &client, (1, 3)).await, None);
 }
+
+// A session's record holding these calls, each answered `ago` seconds before now after taking `took` seconds.
+fn record(folder: &std::path::Path, calls: &[(&str, i64, i64)]) -> String {
+  let stamp = |ago: i64| (chrono::Utc::now() - chrono::Duration::seconds(ago)).to_rfc3339();
+  let lines: String = calls
+    .iter()
+    .enumerate()
+    .map(|(at, (command, ago, took))| {
+      let used = json!({ "type": "tool_use", "id": format!("call-{at}"), "name": "Bash", "input": { "command": command } });
+      let result = json!({ "type": "tool_result", "tool_use_id": format!("call-{at}") });
+
+      format!(
+        "{}\n{}\n",
+        json!({ "type": "assistant", "timestamp": stamp(ago + took), "message": { "content": [used] } }),
+        json!({ "type": "user", "timestamp": stamp(*ago), "message": { "content": [result] } }),
+      )
+    })
+    .collect();
+  let path = folder.join("session.jsonl");
+
+  std::fs::write(&path, lines).unwrap();
+  path.to_string_lossy().into_owned()
+}
+
+#[tokio::test]
+async fn short_waits_repeated_are_refused_once_their_total_passes_the_limit() {
+  let folder = tempfile::tempdir().unwrap();
+  let stand = Stand::default();
+  let ask = async |calls: &[(&str, i64, i64)], subagent: bool| {
+    let mut input = json!({
+      "tool_name": "Bash",
+      "tool_input": { "command": "sleep 9" },
+      "transcript_path": record(folder.path(), calls),
+    });
+
+    if subagent {
+      input["agent_id"] = json!("a1");
+    }
+
+    let answer: Value =
+      serde_json::from_str(&shell_hook(&input.to_string(), JOB, HOME, &stand).await.unwrap()).unwrap();
+
+    answer["hookSpecificOutput"]["permissionDecisionReason"].as_str().map(str::to_owned)
+  };
+  let slept = ("sleep 9", 20, 9);
+  // A loop that may wait 30 s and ended after 1 s.
+  let early = ("for i in {1..10}; do test -f x && break; sleep 3; done", 20, 1);
+
+  assert_eq!(ask(&[slept; 5], false).await, None);
+
+  let reason = ask(&[slept; 6], false).await.expect("54 s waited and 9 s more");
+
+  assert!(reason.contains("waited about 54 s"), "{reason}");
+  assert_eq!(ask(&[("sleep 9", 400, 9); 6], false).await, None);
+  assert_eq!(ask(&[early; 20], false).await, None);
+  assert_eq!(ask(&[slept; 6], true).await, None);
+}

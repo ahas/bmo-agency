@@ -261,7 +261,10 @@ fn a_wait_past_the_limits_is_refused_and_a_short_one_passes() {
   }
 
   // The ways a refusal offers pass as it writes them.
-  let background = ShellCall { background: true };
+  let background = ShellCall {
+    background: true,
+    ..ShellCall::default()
+  };
 
   for command in [
     "bmo wait log run.log --for up",
@@ -275,7 +278,10 @@ fn a_wait_past_the_limits_is_refused_and_a_short_one_passes() {
 
 #[test]
 fn a_background_call_that_sleeps_and_then_reads_a_task_s_output_is_refused() {
-  let background = ShellCall { background: true };
+  let background = ShellCall {
+    background: true,
+    ..ShellCall::default()
+  };
 
   for command in [
     "sleep 60; tail -5 /tmp/s/tasks/ab12.output",
