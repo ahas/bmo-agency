@@ -12,6 +12,7 @@ use url::Url;
 
 use std::collections::BTreeSet;
 
+use crate::bidi::Unanswered;
 use crate::browser::{Browser, Element, Lost, Place, Unopened, Wanted};
 use crate::mail::{Bodies, MailService};
 use crate::secret::Saved;
@@ -364,7 +365,7 @@ impl<'a> Drive<'a> {
 
     let found = 'waiting: loop {
       for bodies in service.fresh(&account, &road.senders, began.saturating_sub(1_000), &mut seen).await {
-        if let Some(found) = self.read_approval(&bodies).await {
+        if let Some(found) = self.read_approval(&bodies).await? {
           break 'waiting found;
         }
       }
@@ -403,10 +404,17 @@ impl<'a> Drive<'a> {
 
   /// What one mail approves the check with: the one run of digits of the code's length its words hold, else a
   /// link on one of DeepSeek's hosts whose address or words name an approval.
-  async fn read_approval(&mut self, bodies: &Bodies) -> Option<Found> {
+  /// A mail the browser cannot read approves nothing; a browser that is gone stops the call.
+  async fn read_approval(&mut self, bodies: &Bodies) -> Result<Option<Found>, Stop> {
     let road = &self.platform.mail;
     let (mut text, links) = match &bodies.html {
-      Some(html) => self.browser.read_mail(html).await.ok()?,
+      Some(html) => match self.browser.read_mail(html).await {
+        Ok(read) => read,
+        Err(why @ Lost::Unanswered(Unanswered::Gone)) => {
+          return Err(Stop::Lost("the sign-in's check", why));
+        }
+        Err(_) => return Ok(None),
+      },
       None => (String::new(), Vec::new()),
     };
 
@@ -416,10 +424,10 @@ impl<'a> Drive<'a> {
     let codes: BTreeSet<&str> = digit_runs(&text).filter(|run| run.len() == road.code_digits).collect();
 
     if let [code] = codes.into_iter().collect::<Vec<_>>().as_slice() {
-      return Some(Found::Code((*code).to_owned()));
+      return Ok(Some(Found::Code((*code).to_owned())));
     }
 
-    links.into_iter().find_map(|(address, words)| {
+    Ok(links.into_iter().find_map(|(address, words)| {
       let parsed = Url::parse(&address).ok()?;
       let host = parsed.host_str()?;
       let ours = road
@@ -430,7 +438,7 @@ impl<'a> Drive<'a> {
       let approving = road.link_words.iter().any(|word| said.contains(&word.to_lowercase()));
 
       (ours && approving && matches!(parsed.scheme(), "http" | "https")).then_some(Found::Link(address))
-    })
+    }))
   }
 
   /// The sign-in form filled with the login and sent, once.

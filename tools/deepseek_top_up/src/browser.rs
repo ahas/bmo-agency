@@ -290,7 +290,7 @@ fn group_runs(group: libc::pid_t) -> bool {
 
 /// The most of what a starting browser and its launch line say that a failed start carries.
 const SAID_KEPT: usize = 2000;
-/// How long the last of a failed start's error stream is read once its group has ended.
+/// How long the last of a failed start's two streams is read once its group has ended.
 const SAID_READ: Duration = Duration::from_secs(1);
 
 /// What a browser and its launch line said, the last `SAID_KEPT` bytes of it, so a start that fails says why. It is
@@ -488,7 +488,8 @@ impl Browser {
   /// The endpoint the browser announces once it listens, within the start wait, on its output or, where `xvfb-run`
   /// hands its error stream on apart, through `heard`, and the task that reads the rest of its output into `said` so
   /// the browser never stands on a full pipe. Only the browser's own word names its endpoint, on the port it chose;
-  /// what it said before it is kept in `said` too. The browser has ended before it listened once both streams have closed.
+  /// what it said before it is kept in `said` too. The browser has ended before it listened once both streams have
+  /// closed.
   async fn announced(
     output: Option<ChildStdout>,
     screen: &mut Child,
