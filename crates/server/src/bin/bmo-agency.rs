@@ -33,6 +33,8 @@ use agency_server::verbs::run_list;
 use agency_server::verbs::run_list::ListArgs;
 use agency_server::verbs::run_say;
 use agency_server::verbs::run_say::SayArgs;
+use agency_server::verbs::run_slept;
+use agency_server::verbs::run_slept::SleptArgs;
 use agency_server::verbs::run_stop;
 use agency_server::verbs::run_stop::StopArgs;
 use agency_server::verbs::supervisor_reset;
@@ -559,6 +561,8 @@ enum RunVerb {
   Say(SayArgs),
   /// A run stopped by its target, or what is running listed with every target first.
   Stop(StopArgs),
+  /// How long the jobs of a span of time waited inside their shell calls.
+  Slept(SleptArgs),
 }
 
 #[derive(Subcommand)]
@@ -875,6 +879,7 @@ async fn run(verb: Verb) -> ExitCode {
       RunVerb::List(asked) => run_list::run_list(&data_root, &asked).await,
       RunVerb::Say(asked) => run_say::run_say(&asked).await,
       RunVerb::Stop(asked) => run_stop::run_stop(&data_root, &asked).await,
+      RunVerb::Slept(asked) => run_slept::run_slept(&data_root, &asked).await,
     }),
     Verb::Machine { what } => ended(match what {
       MachineVerb::Memory(asked) => Ok(process_memory::machine_memory(&asked)),

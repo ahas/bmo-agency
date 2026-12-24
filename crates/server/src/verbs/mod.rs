@@ -27,6 +27,7 @@ pub mod repair_record_digests;
 pub mod repository;
 pub mod run_list;
 pub mod run_say;
+pub mod run_slept;
 pub mod run_stop;
 pub mod session_key;
 pub mod step_recall;

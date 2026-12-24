@@ -19,6 +19,8 @@ pub struct Waits {
   pub slept: f64,
   /// The most its waits on a condition may hold it.
   pub watched: f64,
+  /// The part of `watched` a waiting verb holds.
+  pub verb: f64,
   /// The longest sleep between two looks of a loop that waits on a condition.
   pub interval: f64,
   /// The plain sleeps standing before the last reading of a background task's output.
@@ -35,6 +37,8 @@ impl Waits {
 /// A Bash call of a session's record that has been answered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PastCall {
+  /// The call's own id in the record.
+  pub id: String,
   pub command: String,
   pub background: bool,
   pub called_ms: i64,
@@ -81,6 +85,7 @@ pub fn past_calls(records: &[Value]) -> Vec<PastCall> {
             open.insert(
               id,
               PastCall {
+                id: id.to_owned(),
                 command: command.to_owned(),
                 background: block.pointer("/input/run_in_background") == Some(&Value::Bool(true)),
                 called_ms: at,
@@ -162,10 +167,12 @@ fn close(stack: &mut Vec<Frame>) {
 
   if done.watches || done.breaks {
     around.turn.watched += whole(turn.slept + turn.watched);
+    around.turn.verb += whole(turn.verb);
     around.turn.interval = around.turn.interval.max(turn.slept.min(done.cap));
   } else {
     around.turn.slept += whole(turn.slept);
     around.turn.watched += whole(turn.watched);
+    around.turn.verb += whole(turn.verb);
   }
 
   if done.reads_output {
@@ -329,6 +336,7 @@ fn walk(text: &str, stack: &mut Vec<Frame>, depth: usize) {
       frame.turn.slept += sleep_length(&run.args).min(cap);
     } else if let Some(wait) = verb_wait(&run) {
       frame.turn.watched += wait.min(cap);
+      frame.turn.verb += wait.min(cap);
     } else if let Some(script) = shell_script(&run).or_else(|| {
       (run.program == "eval")
         .then(|| run.args.iter().map(|arg| unquoted(arg)).collect::<Vec<_>>().join(" "))
