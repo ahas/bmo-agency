@@ -48,14 +48,14 @@ job_variables = { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH = "1", CLAUDE_CODE_MAX_CO
 agent_types = ["claude", "claude-code-guide", "Explore", "general-purpose", "Plan", "statusline-setup"]
 # The plugins the program builds in that bring a run what no role declares — guides, tips, a chart server, a
 # diagram and a diff renderer, the reading of a checkout's AGENTS.md beside its CLAUDE.md, its own platform's
-# helpers — each named off under enabledPlugins in every settings file a line hands its program, so none of
+# helpers, its guidance to write a plan into a file of its own and wait for comments — each named off under enabledPlugins in every settings file a line hands its program, so none of
 # their servers, skills or instructions reaches a run (docs/launch-lines.md, 「The CLI's own skills and plugins
 # are switched off on every line」). Each is named as the program names it, its marketplace `builtin` added. The
 # built-in plugins that hold the program's own security, privacy and telemetry defaults stay as they are.
 builtin_plugins = [
   "cc-plugin-agents-md", "cc-plugin-claude-test", "cc-plugin-diff", "cc-plugin-easel", "cc-plugin-mermaid",
-  "cc-plugin-mods-guide", "cc-plugin-plugin-authoring", "cc-plugin-responsive-mode", "cc-plugin-tips",
-  "cc-plugin-you-should-know", "claude-platform",
+  "cc-plugin-mods-guide", "cc-plugin-plan", "cc-plugin-plugin-authoring", "cc-plugin-responsive-mode",
+  "cc-plugin-tips", "cc-plugin-you-should-know", "claude-platform",
 ]
 # The variables the program reads a login off: a configuration directory of its own, or a token handed
 # straight over.

@@ -20,6 +20,7 @@
     "cc-plugin-easel@builtin": false,
     "cc-plugin-mermaid@builtin": false,
     "cc-plugin-mods-guide@builtin": false,
+    "cc-plugin-plan@builtin": false,
     "cc-plugin-plugin-authoring@builtin": false,
     "cc-plugin-responsive-mode@builtin": false,
     "cc-plugin-tips@builtin": false,

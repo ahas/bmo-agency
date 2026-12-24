@@ -534,7 +534,8 @@
     them, and each listing is prefix every send pays for.
   - The plugins the CLI builds in that bring a run what no role declares — guides and tips, a chart server, a
     diagram and a diff renderer, the reading of a checkout's `AGENTS.md` beside its CLAUDE.md, the program's
-    own platform helpers — which Claude Code's policy names (`policy/providers/claude-code.toml`,
+    own platform helpers, its guidance to write a plan into a file of its own and wait for comments — which Claude
+    Code's policy names (`policy/providers/claude-code.toml`,
     `builtin_plugins`), are each named off under `enabledPlugins` in every settings file a line hands its
     program; the built-in plugins holding the program's own security, privacy and telemetry defaults stay as
     they are. The files a line hands are the settings of a place a supervisor's or a run's program stands in,

@@ -228,8 +228,21 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   are the investigation's alone; no later stage names or changes one. Each part may name the repository it is meant
   for with `--part-in '<repository>'`, once for each part in the order of `--part`; the job keeps the list beside
   the parts, so the next part in the same repository can go on in the session of the one before it. A job whose
-  parts name no repository takes them all for the same target. The report the parts were named with is kept
-  on the job as its finding.
+  parts name no repository takes them all for the same target.
+- **The plan handed on is the latest the investigation settled,** whether a report or an answer held it, and
+  wherever this document says a later stage is given the investigation's report, it is given that plan. A text
+  holds the plan's steps where a line of it opens with a step's number (`1.`, `1)`, `1:`, `Step 1:` or the Korean
+  form of it, after any heading, list or bold mark) and, where parts are named, what it holds besides their titles
+  is longer than the titles together. Only the investigation's own words are judged: the words said into its send
+  and what was found (`run_on_heading`) are left out of the judgement, not of what is handed on. Each new report
+  or answer of the investigation is weighed against the plan so far:
+  - one with no steps leaves the plan as it is;
+  - one with steps, at least the policy's `plan_whole_share` of the plan's length, replaces it;
+  - a shorter one with steps follows it, joined by `plan_amended`, and holds where the two differ;
+  - where the plan so far has no steps, the new text stands.
+
+  The plan is kept with the words under review and written as the job's finding only as the investigation is
+  passed or runs on.
 - **The plan then runs the investigation, one implementation for each part in the order they were named, and one
   verification of the whole work.** A job of n parts runs n + 2 stages. Each part's implementation runs on as
   every implementation does, and its word that the part is done hands the next part's implementation over, or
@@ -268,9 +281,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   verification failed goes to the last part's stage but may mend any part, and names none.
 - **Nothing starts on a title alone.** `next_part` and `verifier_ask` have a send that holds no body of its steps
   change nothing and tell the supervisor what is missing with `bmo job done --blocked`; `plan_missing` says the
-  same where the investigation's plan did not reach a send at all, and `run_on_no_plan` names an investigation
-  whose own answer, without the words said into its send, is empty, or no longer than the titles of its parts
-  together, which is not handed on.
+  same where the investigation's plan did not reach a send at all. No implementation is handed a plan without
+  steps: the investigation does not run on with one, `run_on_no_plan` naming why, and no pass carries one on
+  («The checks»).
 - **Screens are looked at in the last part alone.** `part_ask` has the investigation put the parts that change a
   screen last and write screen looks and browser tests into the last part, and `next_part` has a part that others
   follow end with its fast tests and one check that leaves the browser files out.
@@ -298,7 +311,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the step names — or the step names none, and no commit stands outside the checkout the job was launched on
   — then the report is written onto the item's review as any report is, with no verdict beside it since none
   was given, the stage's task is `done`, and the next stage is handed over at once, in a new session of its own or,
-  for a part directly after another, in that part's session (「Parts」). No check comes due, no instruction goes to the orderer, and no wait is written: the job goes on
+  for a part directly after another, in that part's session (「Parts」). The investigation runs on only where the
+  plan it has settled, over all its reports and answers, holds steps. No check comes due, no instruction goes to the orderer, and no wait is written: the job goes on
   running while nobody is told of it. A plan never ends on a step that is not examined, so a stage running
   on always has a stage behind it to hand over.
 - **The checks its word named ride the final report.** The checks owed once the change is live that the word
@@ -309,7 +323,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   examined for their sake; where the orderer examines the final report, its review line names them too. A stage
   that runs on is asked for them with the word itself, since no examination of its report carries them anywhere.
 - **Where the work is not whole, the report is examined at once.** Without the word, where a checkout holds files
-  no commit took, where the stage's task cannot be read to say what it examines, or where the job's work order has
+  no commit took, where the investigation's plan holds no steps, where the stage's task cannot be read to say what it examines, or where the job's work order has
   finished, the report is examined as an examined stage's report is: the check comes due, with what was found
   beside the report, and goes to whoever examines reports (「The checks」). The moves are the same as at any other
   report, and a pass hands the next stage over as it would have.
@@ -398,6 +412,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   - an answer whose send did not say it, or whose word a moved checkout left behind, is sent back to the job with
     that question, counted as any sending back; work already sent back its most is put to the supervisor instead
     (「The owner's word」).
+- **A plan with no steps passes nowhere.** A pass that would hand the investigation's plan to an implementation,
+  whoever makes it, sends the work back to the investigation with the policy's `plan_sent_back` where the plan
+  holds no steps («Parts»), counted as any sending back; a `report` the examiner wrote again is weighed with the
+  plan first. Work already sent back its most is asked of the supervisor as a blocked word's question with
+  `plan_unsettled`: it has no recommendation, its answer goes to the investigation, and taking the work as it
+  stands asks again.
 - **Of the work agency examines, the orderer is told only what agency cannot settle:** work sent back its most and the
   owner's ruling, told to it as the check due to carry out. A blocked word reaches it as a question instead
   («The owner's word»).
@@ -701,7 +721,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   asks for a slot of its role again, as its first send asked it.
 - **What each send is told is the policy's** (`policy/job-review.toml`): the words the review hands over, said
   to be the review's, and what the send ends with — the answer to the question, or the report of the rework or
-  of the stage.
+  of the stage. A question or rework sent to the investigation closes with `plan_again`, which has it write the
+  whole plan again where the plan changed or stands in none of its texts; no other stage is told it.
 - **Each carries the job's words that waited for it:** words said to the job and notes added to its item while
   it stood under review, or while its last send could not take them, follow the send's own words behind one
   paragraph (`docs/agent-control.md`, 「Words for a running job」), so what the owner or the orderer added

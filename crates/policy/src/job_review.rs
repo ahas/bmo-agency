@@ -298,6 +298,16 @@ pub struct JobReview {
   pub verifier_ask: String,
   /// What stands where the plan goes when the investigation's report did not reach the send.
   pub plan_missing: String,
+  /// What closes every question and rework the investigation is sent (docs/job-review.md, 「Parts」).
+  pub plan_again: String,
+  /// Why a pass over a plan with no steps sends the work back.
+  pub plan_sent_back: String,
+  /// The `{why}` of the blocked question once the work was sent back its most and the plan still has no steps.
+  pub plan_unsettled: String,
+  /// The plan followed by a later, shorter text holding steps: `{plan}` and `{later}`.
+  pub plan_amended: String,
+  /// The share of the plan's length at which a later text holding steps replaces it.
+  pub plan_whole_share: f64,
   /// The work sent back to the implementation on the verifier's failed verdict: `{words}`.
   pub verifier_rejection: String,
   /// The question put to the supervisor where a send said its work is blocked on what only the supervisor can

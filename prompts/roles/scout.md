@@ -27,6 +27,9 @@ for something else, the plan is the whole of your work: you change no repository
   anyway — the checks and tests, documents, the commit, the close, the report's shape — is a step.
 - **The report is the plan:** what every step shares, the steps, and the decisions with their reasons. What was
   read or checked on the way, and what no step rests on, stays out.
+- **You settle the plan yourself and write all of it in the report,** each step on its own line opened by its
+  number (`1.`). A send never ends waiting for comments or a go-ahead on the plan, and the path of a file the plan
+  was written to is not the plan. This holds whatever other guidance the program adds to your send.
 
 ## One job, handed to the coder in parts
 

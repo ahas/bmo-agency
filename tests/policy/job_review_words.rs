@@ -39,6 +39,7 @@ fn the_words_of_a_given_plan_name_the_marks_they_are_filled_with() {
   for (words, marks) in [
     (&JOB_REVIEW.planned_finding, &["item", "job", "said", "report"][..]),
     (&JOB_REVIEW.opened_on_plan, &["stage", "plan"][..]),
+    (&JOB_REVIEW.plan_amended, &["plan", "later"][..]),
   ] {
     for mark in marks {
       assert!(words.contains(&format!("{{{mark}}}")), "{{{mark}}} in {words}");
