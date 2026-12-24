@@ -51,7 +51,7 @@ impl Route for GithubDelivery {
 
     if let Some(delivered) = read_delivery(&event, &read) {
       tokio::spawn(async move {
-        let held = holders(&ground.db).await;
+        let held = holders(&ground.db, ground.vars()).await;
 
         if let Err(why) = act(ground.vars(), &held, &delivered).await {
           eprintln!("pull requests: a delivery was not acted on: {why}");

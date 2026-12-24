@@ -4340,13 +4340,15 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   (`policy/queue-idle.toml`, ten minutes) under one reason is told to its orderer once for that reason as
   `item-waits-for-room`, with its sentence and the queue's standing under it, where the reason is one nobody
   outside can leave unmended and no other
-  notice has named: no work node checkout it must go to can come, or every seat that could take it cannot be used now. The mark
+  notice has named: no work node checkout it must go to can come, no seat takes it at all, or every seat that
+  could take it cannot be used now. The mark
   is the reason's kind, kept as the settings row `queue_room_told:<item>`, and let go once the item starts or stands
   under another reason.
-- **An item no seat takes at all is told by the notice of its own label.** Where its place holds no seat of its role
-  and model, or no seat runs the model it names, or its role is none agency holds, the minute pass has already told
-  it once as `item-no-candidate`, `item-role-unknown` or the like, with the step that mends the label (「A label
-  agency does not hold is refused as it is set」). It is not told again from here.
+- **An item no seat takes at all is told from here, unless the notice of its own label has told it.** An item of
+  no account, or one whose place holds no seat that could take it, is told as above. Where no seat runs the model
+  it names, or its role is none agency holds, the minute pass has already told it once as `item-no-candidate`,
+  `item-role-unknown` or the like, with the step that mends the label (「A label agency does not hold is refused as
+  it is set」), and it is not told again from here.
 - **What passes by itself is told to nobody.** Every seat at work, every seat at rest, an engine serving all of its
   runs at once, the machine holding no room for a launch, and an item standing behind others in the queue's order ask
   nothing of a supervisor and are not told to one: a free seat asks for the top item of its place on its own, and the

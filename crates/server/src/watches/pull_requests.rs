@@ -3,6 +3,7 @@
 //! a merge letting the items that waited on the pull request go on. No model runs here.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 // The job service's own body types for the item changes this watch makes.
 use bmo_job_client::{ItemChange, ItemState};
@@ -14,7 +15,10 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use store::all;
 
+use crate::outbox::Receiver;
 use crate::peers::named::{address, service_credential, token};
+use crate::queue::orderer::{ORDERED_BY, Orderer};
+use crate::repositories::ACCOUNT_LABEL;
 
 /// The variable naming the webhook secret, and the one naming the file it stands in.
 pub const SECRET: &str = "BMO_GITHUB_WEBHOOK_SECRET";
@@ -129,9 +133,20 @@ pub fn repository_of(remote: &str) -> Option<String> {
   (parts.next().is_none() && !owner.is_empty() && !name.is_empty()).then(|| format!("{owner}/{name}"))
 }
 
-/// The review item a pull request is filed as for the worker that holds its repository: in the unattended lane
+/// The repository that holds a GitHub repository, and whose its review items are.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Holder {
+  pub repository: String,
+  pub account: Option<i64>,
+  /// The account's private room, where the approval of its items is asked.
+  pub room: Option<i64>,
+  /// The supervisor that speaks in that room.
+  pub supervisor: Option<String>,
+}
+
+/// The review item a pull request is filed as for the repository that holds it: in the unattended lane
 /// where it is the owner's own, and otherwise in the approval lane, whose goal never merges.
-pub fn review_item(request: &PullRequest, worker: &str) -> Value {
+pub fn review_item(request: &PullRequest, holder: &Holder) -> Value {
   let marks = [
     ("repository", request.repository.as_str()),
     ("number", &request.number.to_string()),
@@ -150,26 +165,54 @@ pub fn review_item(request: &PullRequest, worker: &str) -> Value {
     labels["head"] = json!(head);
   }
 
-  json!({
+  if let Some(account) = holder.account {
+    labels[ACCOUNT_LABEL] = json!(account.to_string());
+  }
+
+  if let Some(supervisor) = &holder.supervisor {
+    labels[ORDERED_BY] = json!(supervisor);
+  }
+
+  let mut item = json!({
     "title": fill_marks(&PULL_REQUESTS.title, &marks),
     "goal": fill_marks(goal, &marks),
     "queueName": PULL_REQUESTS.queue,
-    "assigneeName": worker,
+    "assigneeName": holder.repository,
     "requesterName": PULL_REQUESTS.requester,
     "labels": labels,
-  })
+  });
+
+  if let Some(account) = holder.account {
+    item["account"] = json!(account);
+  }
+
+  if let Some(room) = holder.room {
+    item["scope"] = json!(room.to_string());
+  }
+
+  item
 }
 
-/// The workers that hold a GitHub repository, by `owner/name` in lower case: each worker's checkout's
-/// `origin` remote.
-pub async fn holders(db: &DatabaseConnection) -> BTreeMap<String, String> {
-  let rows = all(db, r#"SELECT "name", "path" AS "cwd" FROM "repositories" ORDER BY "name""#, vec![])
-    .await
-    .unwrap_or_default();
+/// The repositories that hold a GitHub repository, by `owner/name` in lower case: each checkout's `origin`
+/// remote, with its owner account and, where that account has both, its private room and supervisor.
+pub async fn holders(db: &DatabaseConnection, vars: &BTreeMap<String, String>) -> BTreeMap<String, Holder> {
+  let rows = all(
+    db,
+    r#"SELECT "name", "path" AS "cwd", "owner_account" FROM "repositories" ORDER BY "name""#,
+    vec![],
+  )
+  .await
+  .unwrap_or_default();
+  let receiver = Receiver::of(vars);
+  let mut orderers: BTreeMap<i64, Orderer> = BTreeMap::new();
   let mut held = BTreeMap::new();
 
   for row in rows {
-    let (Ok(name), Ok(cwd)) = (row.try_get::<String>("", "name"), row.try_get::<String>("", "cwd")) else {
+    let (Ok(name), Ok(cwd), Ok(account)) = (
+      row.try_get::<String>("", "name"),
+      row.try_get::<String>("", "cwd"),
+      row.try_get::<Option<i64>>("", "owner_account"),
+    ) else {
       continue;
     };
     let remote = tokio::process::Command::new("git")
@@ -179,10 +222,33 @@ pub async fn holders(db: &DatabaseConnection) -> BTreeMap<String, String> {
       .ok()
       .filter(|out| out.status.success())
       .map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+    let Some(repository) = remote.as_deref().and_then(repository_of) else {
+      continue;
+    };
+    let mut holder = Holder {
+      repository: name,
+      account,
+      ..Holder::default()
+    };
 
-    if let Some(repository) = remote.as_deref().and_then(repository_of) {
-      held.entry(repository.to_lowercase()).or_insert(name);
+    if let (Some(account), Some(receiver)) = (account, &receiver) {
+      let orderer = match orderers.entry(account) {
+        Entry::Occupied(kept) => kept.into_mut(),
+        Entry::Vacant(unread) => {
+          let found = Orderer::of_account(db, receiver, account).await.unwrap_or_else(|why| {
+            eprintln!("pull requests: the room of account {account} was not read: {why}");
+            None
+          });
+
+          unread.insert(found.unwrap_or_default())
+        }
+      };
+
+      holder.room = orderer.room;
+      holder.supervisor = orderer.ordered_by.clone();
     }
+
+    held.entry(repository.to_lowercase()).or_insert(holder);
   }
 
   held
@@ -248,13 +314,14 @@ impl Jobs {
     Ok(self.labelled(url).await?.into_iter().filter(stands).collect())
   }
 
-  async fn file(&self, request: &PullRequest, worker: &str) -> Result<(), String> {
+  // Under agency's own credential alone: an item filed as a person's own word would open without approval.
+  async fn file(&self, request: &PullRequest, holder: &Holder) -> Result<(), String> {
     self
-      .send(reqwest::Method::POST, "/items", &[], Some(&review_item(request, worker)))
+      .send(reqwest::Method::POST, "/items", &[], Some(&review_item(request, holder)))
       .await?;
-    let waits = if request.owners_own() { "" } else { ", waiting for the owner's approval" };
+    let waits = if request.owners_own() { "" } else { ", waiting for approval" };
 
-    println!("pull requests: {} filed for {worker}{waits}", request.url);
+    println!("pull requests: {} filed for {}{waits}", request.url, holder.repository);
 
     Ok(())
   }
@@ -305,25 +372,25 @@ pub fn push_files(reviews: &[&Value], head: Option<&str>) -> bool {
     && !reviews.iter().any(|item| head.is_some() && item["labels"]["head"].as_str() == head)
 }
 
-/// One delivery acted on: an open pull request a worker holds filed once for that worker and head, a push told on
+/// One delivery acted on: an open pull request a repository holds filed once for that repository and head, a push told on
 /// its standing item or filed afresh where its item was sent back, a merge opening the items that waited on it, a
 /// close told.
 pub async fn act(
   vars: &BTreeMap<String, String>,
-  held: &BTreeMap<String, String>,
+  held: &BTreeMap<String, Holder>,
   delivered: &Delivered,
 ) -> Result<(), String> {
   let Some(jobs) = Jobs::of(vars) else { return Ok(()) };
 
   match delivered {
     Delivered::Open(request) => {
-      // A repository no worker holds is let be, and a pull request already filed for its head is filed once.
-      if let Some(worker) = held.get(&request.repository.to_lowercase()) {
+      // A GitHub repository no row holds is let be, and a pull request already filed for its head is filed once.
+      if let Some(holder) = held.get(&request.repository.to_lowercase()) {
         let items = jobs.labelled(&request.url).await?;
         let reviews: Vec<&Value> = items.iter().filter(|item| is_review(item)).collect();
 
         if !reviews.iter().any(|item| stands(item)) && !filed_for(&reviews, request.head.as_deref()) {
-          jobs.file(request, worker).await?;
+          jobs.file(request, holder).await?;
         }
       }
     }
@@ -337,10 +404,10 @@ pub async fn act(
       }
 
       // A review the worker sent back is filed again for the head pushed after it.
-      if let Some(worker) = held.get(&request.repository.to_lowercase())
+      if let Some(holder) = held.get(&request.repository.to_lowercase())
         && push_files(&reviews, request.head.as_deref())
       {
-        jobs.file(request, worker).await?;
+        jobs.file(request, holder).await?;
       }
     }
     Delivered::Merged(request) => {
@@ -416,7 +483,7 @@ pub async fn fallback(db: &DatabaseConnection, vars: &BTreeMap<String, String>) 
   }
 
   let page: Value = serde_json::from_slice(&out.stdout).map_err(|why| format!("gh's answer: {why}"))?;
-  let held = holders(db).await;
+  let held = holders(db, vars).await;
 
   for request in searched(&page) {
     act(vars, &held, &Delivered::Open(request)).await?;

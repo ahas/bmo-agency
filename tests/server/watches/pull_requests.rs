@@ -6,16 +6,32 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use agency_server::watches::pull_requests::{
-  Delivered, PullRequest, SEARCH_GRAPHQL, act, read_delivery, repository_of, review_item, search_query,
-  searched, signed,
+  Delivered, Holder, PullRequest, SEARCH_GRAPHQL, act, holders, read_delivery, repository_of, review_item,
+  search_query, searched, signed,
 };
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{Method, StatusCode, Uri};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::IntoResponse;
 use policy::pull_requests::PULL_REQUESTS;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+
+use crate::support::git::{at, git};
+use crate::support::peers;
+use crate::support::rows::{repository, supervisor};
+use crate::support::scratch::Scratch;
+
+fn holder() -> Holder {
+  Holder {
+    repository: "base-ui".into(),
+    ..Holder::default()
+  }
+}
+
+fn holding() -> BTreeMap<String, Holder> {
+  BTreeMap::from([("org/base-ui".to_owned(), holder())])
+}
 
 #[test]
 fn a_delivery_is_github_s_where_its_signature_is_the_body_s_under_the_secret() {
@@ -147,7 +163,7 @@ fn the_fallback_reads_every_open_pull_request_of_the_search_and_the_item_names_i
   // The login owns the repositories: a user's, so the search names it with `user:`, never `org:`.
   assert_eq!(search_query(" someone "), "is:pr is:open user:someone");
 
-  let item = review_item(&request(), "base-ui");
+  let item = review_item(&request(), &holder());
 
   assert_eq!(item["assigneeName"], "base-ui");
   assert_eq!(item["queueName"], PULL_REQUESTS.queue.as_str());
@@ -176,7 +192,7 @@ fn only_the_owner_s_own_pull_request_is_filed_in_the_unattended_lane() {
 
   for own in [request(), by("OWNER")] {
     assert!(own.owners_own(), "{own:?}");
-    assert_eq!(review_item(&own, "base-ui")["labels"]["lane"], PULL_REQUESTS.lane.as_str());
+    assert_eq!(review_item(&own, &holder())["labels"]["lane"], PULL_REQUESTS.lane.as_str());
   }
 
   // A fork, even the owner's, a fork since deleted, a collaborator, an outsider, and an author GitHub did not name.
@@ -196,11 +212,11 @@ fn only_the_owner_s_own_pull_request_is_filed_in_the_unattended_lane() {
   ] {
     assert!(!other.owners_own(), "{other:?}");
 
-    let item = review_item(&other, "base-ui");
+    let item = review_item(&other, &holder());
 
     assert_eq!(item["labels"]["lane"], PULL_REQUESTS.approval_lane.as_str(), "{other:?}");
     assert_ne!(item["labels"]["lane"], PULL_REQUESTS.lane.as_str());
-    assert_eq!(item["goal"], review_item(&by("NONE"), "base-ui")["goal"]);
+    assert_eq!(item["goal"], review_item(&by("NONE"), &holder())["goal"]);
     assert!(item["goal"].as_str().unwrap().contains("never merge it"), "{other:?}");
   }
 
@@ -236,8 +252,14 @@ async fn jobs(
   State((calls, standing)): State<(Calls, Value)>,
   method: Method,
   uri: Uri,
+  headers: HeaderMap,
   body: Bytes,
 ) -> impl IntoResponse {
+  // A call in a person's name would open the item without approval, so this service takes none.
+  if headers.contains_key("acting-account") {
+    return (StatusCode::FORBIDDEN, axum::Json(json!({ "error": "acting-account" })));
+  }
+
   calls.lock().unwrap().push((
     method.to_string(),
     uri.path().to_owned(),
@@ -269,9 +291,49 @@ async fn stand(standing: Value) -> (Calls, BTreeMap<String, String>) {
   (calls, vars)
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repository_is_held_for_its_owner_account_in_that_account_s_private_room() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = peers::stand().await;
+  let db = scratch.db();
+  let folder = tempfile::tempdir().unwrap();
+
+  for (name, account) in [("base-ui", 7i64), ("roomless", 9)] {
+    let path = at(&folder.path().join(name));
+
+    git(&["init", "--quiet", &path]);
+    git(&["-C", &path, "remote", "add", "origin", &format!("https://github.com/org/{name}")]);
+    repository(db, name, &path, &[("owner_account", account.into())]).await;
+  }
+
+  supervisor(db, "alpha", &[("owner_account", 7i64.into())]).await;
+  supervisor(db, "gamma", &[("owner_account", 9i64.into())]).await;
+  peers.lock().unwrap().private_rooms.insert(7, -700);
+
+  let held = holders(db, &vars).await;
+
+  assert_eq!(
+    held["org/base-ui"],
+    Holder {
+      account: Some(7),
+      room: Some(-700),
+      supervisor: Some("alpha".into()),
+      ..holder()
+    }
+  );
+  assert_eq!(
+    held["org/roomless"],
+    Holder {
+      repository: "roomless".into(),
+      account: Some(9),
+      ..Holder::default()
+    }
+  );
+}
+
 #[tokio::test]
 async fn an_open_pull_request_is_filed_once_for_the_worker_that_holds_its_repository() {
-  let held = BTreeMap::from([("org/base-ui".to_owned(), "base-ui".to_owned())]);
+  let held = holding();
   let (calls, vars) = stand(json!([])).await;
 
   act(&vars, &held, &Delivered::Open(request())).await.unwrap();
@@ -300,20 +362,32 @@ async fn an_open_pull_request_is_filed_once_for_the_worker_that_holds_its_reposi
 
 #[tokio::test]
 async fn a_delivered_pull_request_from_outside_is_filed_to_wait_for_the_owner_s_approval() {
-  let held = BTreeMap::from([("org/base-ui".to_owned(), "base-ui".to_owned())]);
+  let held = holding();
   let forked = PullRequest {
     author: "CONTRIBUTOR".into(),
     head_repository: Some("stranger/base-ui".into()),
     ..request()
   };
   let (calls, vars) = stand(json!([])).await;
+  let owned = Holder {
+    account: Some(7),
+    room: Some(-700),
+    supervisor: Some("alpha".into()),
+    ..holder()
+  };
+  let owned = BTreeMap::from([("org/base-ui".to_owned(), owned)]);
 
-  act(&vars, &held, &Delivered::Open(forked.clone())).await.unwrap();
+  act(&vars, &owned, &Delivered::Open(forked.clone())).await.unwrap();
 
   let filed = made(&calls);
 
   assert_eq!(filed.len(), 1, "{filed:?}");
   assert_eq!(filed[0].2["labels"]["lane"], PULL_REQUESTS.approval_lane.as_str());
+  assert_eq!((&filed[0].2["account"], &filed[0].2["scope"]), (&json!(7), &json!("-700")));
+  assert_eq!(
+    (&filed[0].2["labels"]["account"], &filed[0].2["labels"]["ordered-by"]),
+    (&json!("7"), &json!("alpha"))
+  );
   assert!(filed[0].2["goal"].as_str().unwrap().contains("never merge it"));
 
   // A review in the approval lane counts as filed: the same opening files nothing more.
@@ -353,7 +427,7 @@ async fn a_delivered_pull_request_from_outside_is_filed_to_wait_for_the_owner_s_
 
 #[tokio::test]
 async fn the_fallback_files_by_the_same_rule_of_who_opened_the_pull_request() {
-  let held = BTreeMap::from([("org/base-ui".to_owned(), "base-ui".to_owned())]);
+  let held = holding();
   let page = json!({ "data": { "search": { "nodes": [
     {
       "url": "https://github.com/org/base-ui/pull/7",
@@ -450,7 +524,7 @@ fn made(calls: &Calls) -> Vec<(String, String, Value)> {
 
 #[tokio::test]
 async fn a_push_after_the_review_was_sent_back_files_a_new_review_for_the_new_head() {
-  let held = BTreeMap::from([("org/base-ui".to_owned(), "base-ui".to_owned())]);
+  let held = holding();
   let pushed = PullRequest {
     head: Some("def456".into()),
     ..request()
@@ -475,7 +549,7 @@ async fn a_push_after_the_review_was_sent_back_files_a_new_review_for_the_new_he
 
 #[tokio::test]
 async fn a_push_on_a_review_still_standing_is_told_on_it_and_one_on_a_dropped_review_files_nothing() {
-  let held = BTreeMap::from([("org/base-ui".to_owned(), "base-ui".to_owned())]);
+  let held = holding();
   let pushed = PullRequest {
     head: Some("def456".into()),
     ..request()
@@ -501,7 +575,7 @@ async fn a_push_on_a_review_still_standing_is_told_on_it_and_one_on_a_dropped_re
 
 #[tokio::test]
 async fn an_opening_files_again_only_for_a_head_no_review_was_filed_for() {
-  let held = BTreeMap::from([("org/base-ui".to_owned(), "base-ui".to_owned())]);
+  let held = holding();
 
   // Reopened on the head its sent-back review was filed for, or on any head where that review names none.
   for filed in [review(5, "done", Some("abc123")), review(5, "done", None)] {

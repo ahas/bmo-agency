@@ -13,7 +13,7 @@ pub struct PullRequests {
   pub queue: String,
   /// The lane label that opens the item without an approval where the job service holds that lane.
   pub lane: String,
-  /// The lane label of a review that waits for the owner's approval.
+  /// The lane label of a review that waits for approval.
   pub approval_lane: String,
   /// Who files the item.
   pub requester: String,

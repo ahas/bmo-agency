@@ -52,9 +52,9 @@ repository, and a merge lets the item that waited on the pull request go on.
   `policy/pull-requests.toml`.
 - **A fork is never the owner's own,** whoever opened it, and neither is a pull request whose head repository
   GitHub no longer names (a fork since deleted) or whose association it does not say.
-- **Anybody else's pull request waits for the owner.** It is filed as a review item all the same, but in the
-  approval lane (below), which the job service does not open by itself: the item stands a draft until the
-  owner approves it, and its goal tells the worker to review and check it and send what it found as a review
+- **Anybody else's pull request waits for approval.** It is filed as a review item all the same, but in the
+  approval lane (below), which the job service does not open by itself: the item stands a draft until it is
+  approved, and its goal tells the worker to review and check it and send what it found as a review
   comment, never to merge it — the merge of a pull request from outside is the owner's own act.
 
 ## The review item
@@ -71,13 +71,20 @@ repository, and a merge lets the item that waited on the pull request go on.
   A pull request that is not the owner's own (「Who opened it」) carries the approval goal instead: the same
   review and checks, what was found left as a review comment, no merge, and the owner's room told that the merge
   waits for the owner. The words stand in `policy/pull-requests.toml`.
+- **It is the repository's owner account's.** Where the repository row names an owner account, the item carries it
+  as its `account` and its `account` label, so that account's seats take it; where that account has a private
+  room and a supervisor, the room is the item's `scope` and the supervisor, the first by name, its `ordered-by`
+  label, so that supervisor is shown the draft and approves it. A room that is not found leaves the item with its
+  account alone. A repository of no owner account files an item of no account, which no seat asks for.
+- **It is raised in no person's name.** Agency files it under its own credential with no `Acting-Account`, since
+  an item a person raises for their own account opens without approval.
 - **Its labels:** `pr`, the pull request's address, by which a second delivery or the fallback finds it filed
   and files nothing; `head`, the head commit it was filed for where the delivery names one; and
   `lane`. The owner's own pull request takes the lane `pr-review`, the job service's unattended lane, which
   opens an item of that lane without an approval and says so in the item's note where the deployment's job
   service holds it; until then the item is a draft, approved as any other. Anybody else's takes the lane
-  `pr-review-approval`, which no deployment names unattended, so the item is a draft until the owner approves
-  it. Both lanes read as review items wherever agency looks for one.
+  `pr-review-approval`, which no deployment names unattended, so the item is a draft until it is approved. Both
+  lanes read as review items wherever agency looks for one.
 - **Filed once for a head.** An opening, a reopening or the fallback files nothing while a review item of the
   pull request stands, nor where one was filed for the head it names — the fallback, which names no head,
   where any was filed; an item filed before items named their head counts as filed for every head.

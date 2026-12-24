@@ -2049,7 +2049,7 @@ notice that holds nothing is withdrawn.
   `agency/route:github`; else 403 `forbidden`, and 503 `access-unchecked` where the account service does not answer.
 - **What it does after:** an open pull request on a repository agency holds is filed once as a review item in the job service,
   in the unattended lane only where its author is the repository's `OWNER` or a `MEMBER` and its head stands in
-  the same repository, and otherwise as a draft that waits for the owner's approval and is never merged by the
+  the same repository, and otherwise as a draft that waits for approval and is never merged by the
   review; a push is told on that item; a merge opens the held items labelled with the same pull request, and a close is
   told on them.
 

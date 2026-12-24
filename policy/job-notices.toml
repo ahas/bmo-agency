@@ -216,6 +216,7 @@ role_unknown = "its role {role} is none agency holds"
 agent_refused = "{why}"
 no_candidate = "no {role} agent of its queue switched on runs {model}"
 no_seat = "the queue {queue} holds no {role} seat that could take it"
+no_account = "it is no account's, so no seat asks for it"
 # Why a job's send waits for the agent it asks for (docs/agent-control.md, 「A long wait is told again and raised」):
 # `{role}`, `{agent}` and `{item}`, the item of the job that holds the agent.
 agent_at_job = "{role} agent {agent} is on Job#{item}"
