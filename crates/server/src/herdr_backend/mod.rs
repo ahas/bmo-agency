@@ -676,8 +676,6 @@ impl HerdrSessions {
     Ok(())
   }
 
-  // The current run, or why nothing can act on the session: unknown session, ended run, or no run going.
-  // A run that lent its session to the receiver's handoff stands parked while it waits, and is found there too.
   // The run words pushed into a session go to: a send picked up at the start is no run of this process's
   // sends, and takes words all the same.
   async fn run_hearing(&self, session: &SessionId) -> Result<String, Fault> {
@@ -688,6 +686,8 @@ impl HerdrSessions {
     }
   }
 
+  // The current run, or why nothing can act on the session: unknown session, ended run, or no run going.
+  // A run that lent its session to the receiver's handoff stands parked while it waits, and is found there too.
   async fn current_run(&self, session: &SessionId) -> Result<Running, Fault> {
     if let Some(running) = self.going().get(session).and_then(|runs| runs.first()).cloned() {
       return Ok(running);
