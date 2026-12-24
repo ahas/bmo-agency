@@ -126,6 +126,15 @@ async fn a_run_in_a_pane_is_asked_to_end_and_waited_on_however_long_its_ending_t
     let (model, pane) = (bench.herdr.clone(), pane.clone());
 
     tokio::spawn(async move {
+      // The pane ends only after the stop's words reached it, however slow the stop is to send them.
+      for _ in 0..600 {
+        if !model.prompts().is_empty() {
+          break;
+        }
+
+        tokio::time::sleep(Duration::from_millis(10)).await;
+      }
+
       tokio::time::sleep(Duration::from_millis(300)).await;
       model.call("pane.close", json!({ "pane_id": pane }));
     })

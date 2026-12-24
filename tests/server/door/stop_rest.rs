@@ -1411,11 +1411,15 @@ async fn a_send_the_rounds_notice_opened_ending_at_the_limit_menu_closes_it() {
   let notes = Arc::new(Mutex::new(Vec::new()));
   let stage = standing_stage("limit-rest-48").await;
   let (herdr, record, pane) = (stage.herdr.clone(), stage.record.clone(), stage.pane.clone());
+  let run = stage.send.name.clone();
   let writing = tokio::spawn(async move {
     comes_to("the prompt goes in", || !herdr.prompts().is_empty()).await;
     herdr.agent_status(&pane, "working");
     rests_on_its_check(&herdr, &record, &pane).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    comes_to("the door rests on the round's check", || {
+      agency_server::run_waits::parked().contains(&run)
+    })
+    .await;
     herdr.agent_status(&pane, "working");
     append(&record, &[taken_notice(), limit_error()]);
     herdr.agent_status(&pane, "blocked");

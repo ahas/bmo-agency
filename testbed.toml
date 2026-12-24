@@ -18,7 +18,8 @@ guard_seconds = 600
 file_guard_seconds = 300
 # The top-up's payment tests drive one browser at a time, and a test's wait for its turn counts as its own time:
 # on a loaded machine each of the seven took 98 to 123 seconds, past the testbed's default of 120, and a crate's
-# test past the limit ends the whole harness. No wait for a browser is longer for it.
+# test past the limit ends the whole harness. No wait for a browser is longer for it. `bun test` is handed the
+# same limit.
 test_timeout_seconds = 300
 # No silence limit is named: a command that computes without writing is working by the watch's own reading of
 # processor time, and a build that uses none for the platform's ten minutes waits on a lock, a socket or a child
