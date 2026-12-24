@@ -197,13 +197,19 @@ impl Route for Choices {
     let mcp = kinds.pop().unwrap_or_default();
     let skills = kinds.pop().unwrap_or_default();
 
+    let capabilities = nameable(ground, person).await?;
+    let mut unlimited = held_in_a_room(None);
+
+    unlimited.retain(|capability| capabilities.contains(capability));
+
     said(
       StatusCode::OK,
       RoomSupervisorChoices {
         providers: providers(ground, call.machine(), person).await?,
         skills,
         mcp,
-        capabilities: nameable(ground, person).await?,
+        capabilities,
+        unlimited,
       },
     )
   }

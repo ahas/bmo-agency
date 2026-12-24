@@ -30477,13 +30477,21 @@
               "type": "string"
             },
             "description": "The capabilities a tool limit may name."
+          },
+          "unlimited": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Those of them a supervisor of one room with no tool limit holds."
           }
         },
         "required": [
           "providers",
           "skills",
           "mcp",
-          "capabilities"
+          "capabilities",
+          "unlimited"
         ],
         "description": "What a person may choose for a supervisor of one room."
       },

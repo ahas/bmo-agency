@@ -770,6 +770,8 @@ pub struct RoomSupervisorChoices {
   pub mcp: Vec<RoomSupervisorItem>,
   /// The capabilities a tool limit may name.
   pub capabilities: Vec<String>,
+  /// Those of them a supervisor of one room with no tool limit holds.
+  pub unlimited: Vec<String>,
 }
 
 /// A supervisor of one room to be made, its maker its owner.

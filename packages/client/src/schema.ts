@@ -8980,6 +8980,8 @@ export interface components {
             mcp: components["schemas"]["RoomSupervisorItem"][];
             /** @description The capabilities a tool limit may name. */
             capabilities: string[];
+            /** @description Those of them a supervisor of one room with no tool limit holds. */
+            unlimited: string[];
         };
         /** @description One skill or MCP server a supervisor of one room is handed: one of the system's own, or one of its owner's. */
         RoomSupervisorItem: {

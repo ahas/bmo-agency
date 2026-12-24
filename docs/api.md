@@ -878,7 +878,8 @@ supervisor that is of no one room.
 
 - **The choices** take a person's `Owner-Key`: the models that person may use and is supplied, of the providers whose
   sends can be held to a tool limit; the built-in skills and MCP tool sets and, where their organisation lets them
-  change extensions, what their account holds; and the capabilities a tool limit of theirs may name.
+  change extensions, what their account holds; the capabilities a tool limit of theirs may name; and `unlimited`,
+  those of them one with no tool limit holds.
 - **The making** takes a person's `Owner-Key` and `room`, `label`, `icon`, `persona`, `provider`, `model`, `effort`,
   `toolsAllowed`, `skills` and `mcp` (each the whole list of `{ name, builtIn }`); the name is agency's own. It
   answers 201 with `supervisor` and `brain`, whole or not at all: where its brain is not made, 502
