@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use agency_server::door::talk_times::{self, HookTime};
 use agency_server::lines::token::TOKEN_VARIABLE;
 use agency_server::peers::gate::attach;
 use agency_server::verbs::session_key::renew;
@@ -336,6 +337,16 @@ impl Talk {
     String::from_utf8(output.stdout).unwrap()
   }
 
+  // The times each submit hook left for the door.
+  fn submit_times(&self) -> Vec<HookTime> {
+    std::fs::read_to_string(self.place.join("talk-times.jsonl"))
+      .unwrap()
+      .lines()
+      .map(|line| serde_json::from_str::<HookTime>(line).unwrap())
+      .filter(|time| time.hook == talk_times::SUBMIT)
+      .collect()
+  }
+
   fn release(&self) {
     std::fs::write(self.root.path().join("release"), "").unwrap();
   }
@@ -376,6 +387,15 @@ async fn a_live_talk_waits_for_the_rules_alone_and_gets_each_memory_once() {
   let next = talk.hook("submit", &spoken(2, "feed the bees")).await;
 
   assert!(!next.contains("- the"), "{next}");
+
+  // The wait on the brain is timed apart, for the prompt that had one alone.
+  let times = talk.submit_times();
+
+  assert!(
+    matches!(times.as_slice(), [waited, unwaited]
+    if waited.recall_ms.is_some() && unwaited.recall_ms.is_none()),
+    "{times:?}"
+  );
 
   let read = call("Read", json!({ "file_path": "/trees/own/a/b.rs" }));
 
