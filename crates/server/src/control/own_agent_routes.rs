@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use harness_providers::ARCHIVE_PROVIDERS;
+use harness_providers::{ARCHIVE_PROVIDERS, Machine, OfferedModel, Provider};
 use policy::organisation::ORGANISATION;
 use policy::prompt_layers::PROMPT_LAYERS;
 use policy::roles::ROLES;
@@ -224,6 +224,47 @@ impl Route for OwnAgentList {
 
 crate::moved!(OwnAgentList);
 
+/// The models of a provider the person may stand a road on: those the provider offers, a model another person
+/// owns and a model filed under a unit the person does not stand on left out. The inner error says why the
+/// provider's catalogue was not read.
+pub(super) async fn open_models(
+  ground: &Ground,
+  machine: &Machine,
+  provider: &dyn Provider,
+  person: i64,
+) -> Result<Result<Vec<OfferedModel>, String>, Refused> {
+  let name = provider.name();
+  let offered = match super::harness::offered(Judging::of(ground), machine, provider).await {
+    Ok(offered) => offered,
+    Err(why) => return Ok(Err(why)),
+  };
+  let mut open = Vec::new();
+  let mut units = Vec::new();
+
+  for model in offered.models {
+    let owner = crate::supply::owner_of(ground, name, &model.id).await?;
+
+    if owner.is_some_and(|owner| owner != person) {
+      continue;
+    }
+
+    match crate::supply::model_unit(ground, name, &model.id).await? {
+      None => open.push(model),
+      Some(unit) => units.push((model, unit)),
+    }
+  }
+
+  // A unit's model stands before the unit's people alone: the same path that takes the unit's supply
+  // (docs/supply.md, 「Organisation supply」).
+  if !units.is_empty() {
+    let path = crate::supply::sources::path_for(ground, person).await;
+
+    open.extend(units.into_iter().filter(|(_, unit)| path.contains(unit)).map(|(model, _)| model));
+  }
+
+  Ok(Ok(open))
+}
+
 /// `GET /own-agents/{ownerAccount}/models/{providerName}`: the models of a provider the person may stand an agent
 /// on — a model another person owns and a model filed under a unit the person does not stand on left out —
 /// each with whether their supply carries it now, which a closed provider leaves none of.
@@ -237,33 +278,9 @@ impl Route for OwnAgentModels {
     let person = account_of(&call).await?;
     let name = call.param("providerName").unwrap_or_default().to_owned();
     let provider = super::harness::named(&name)?;
-    let offered = super::harness::offered(Judging::of(call.ground()), call.machine(), provider)
-      .await
+    let open = open_models(call.ground(), call.machine(), provider, person)
+      .await?
       .map_err(|why| Refused::new(StatusCode::SERVICE_UNAVAILABLE, why))?;
-    let mut open = Vec::new();
-    let mut units = Vec::new();
-
-    for model in &offered.models {
-      let owner = crate::supply::owner_of(call.ground(), &name, &model.id).await?;
-
-      if owner.is_some_and(|owner| owner != person) {
-        continue;
-      }
-
-      match crate::supply::model_unit(call.ground(), &name, &model.id).await? {
-        None => open.push(model),
-        Some(unit) => units.push((model, unit)),
-      }
-    }
-
-    // A unit's model stands before the unit's people alone: the same path that takes the unit's supply
-    // (docs/supply.md, 「Organisation supply」).
-    if !units.is_empty() {
-      let path = crate::supply::sources::path_for(call.ground(), person).await;
-
-      open.extend(units.into_iter().filter(|(_, unit)| path.contains(unit)).map(|(model, _)| model));
-    }
-
     let ids: Vec<String> = open.iter().map(|model| model.id.clone()).collect();
     let carried = crate::supply::carries(call.ground(), person, &name, &ids).await?;
     let models: Vec<Value> = open
@@ -648,7 +665,7 @@ fn bad_instructions(error: impl Into<String>, field: &str) -> Refused {
 }
 
 // One instruction as the body gives it: a text of at most the policy's characters, an empty one none.
-fn instruction(value: Option<&Value>, field: &str) -> Result<Option<String>, Refused> {
+pub(super) fn instruction(value: Option<&Value>, field: &str) -> Result<Option<String>, Refused> {
   match value {
     None | Some(Value::Null) => Ok(None),
     Some(Value::String(text)) if text.trim().is_empty() => Ok(None),

@@ -726,6 +726,11 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   and a program standing on other skills is started again on its session before the next send.
 - **A live talk under way is not handed over** where the prompt moves; the next talk's start opens a new session
   on any change of the room's settings.
+- **It is read and changed on agency's routes** (`docs/api.md`, 「own-room-settings」). A change of the
+  instructions, the model or the effort hands the room's session over once its running send has ended, as a moved
+  prompt or road does; skills and MCP servers reach the next send of the session as it stands. No other session is
+  touched.
+- **A supervisor's removal takes its rows.**
 - **The row follows its room to a new number,** unless that number holds the supervisor's row already, which then
   stands.
 

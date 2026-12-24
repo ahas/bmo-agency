@@ -259,6 +259,8 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
 
   assert_eq!((status, refused["field"].as_str()), (400, Some("answers")), "{refused}");
 
+  crate::support::rows::room_settings(scratch.db(), "supervisor-a", -7, &[("effort", "high".into())]).await;
+
   // Taken out again with everything of its own; one the deployment seeds, or no supervisor, is refused.
   let (status, _) = delete(port, token, "/supervisors/supervisor-a").await;
 
@@ -267,7 +269,8 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
     scratch
       .count(
         r#"SELECT (SELECT count(*) FROM "supervisors" WHERE "name" = 'supervisor-a')
-           + (SELECT count(*) FROM "settings" WHERE "key" = 'reset_point:supervisor-a')"#,
+           + (SELECT count(*) FROM "settings" WHERE "key" = 'reset_point:supervisor-a')
+           + (SELECT count(*) FROM "room_session_settings" WHERE "agent" = 'supervisor-a')"#,
         vec![],
       )
       .await,

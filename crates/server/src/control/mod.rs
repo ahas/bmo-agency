@@ -37,6 +37,7 @@ pub mod organisation_supply;
 mod own_agent_routes;
 pub mod own_llm;
 mod own_role_routes;
+mod own_room_settings;
 mod owner_removal;
 pub mod person_ground_routes;
 mod person_node_routes;

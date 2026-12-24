@@ -10606,6 +10606,331 @@
         }
       }
     },
+    "/own-room-settings/{roomId}": {
+      "get": {
+        "operationId": "listOwnRoomSettings",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "The supervisors a room keeps settings of, and what each sets.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRoomList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "forgetAllOwnRoomSettings",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "A room follows every supervisor in everything again.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRoomList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
+    "/own-room-settings/{roomId}/{supervisorName}": {
+      "get": {
+        "operationId": "getOwnRoomSettings",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "A room's settings of one supervisor, each beside the supervisor's.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRoomSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "app-refused"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          },
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "changeOwnRoomSettings",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Set what a room keeps over one supervisor's settings, null giving a field back. Takes a person's Owner-Key.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRoomSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoadNotSupplied"
+          },
+          "422": {
+            "$ref": "#/components/responses/BadEffort"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "road-not-supplied",
+          "bad-effort",
+          "bad-instructions",
+          "instructions-withheld",
+          "agent-extensions-withheld",
+          "changed-meanwhile",
+          "app-refused"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          },
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnRoomSettingsChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "forgetOwnRoomSettings",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "A room follows one supervisor in everything again.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRoomList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          },
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
+    "/own-room-settings/{roomId}/{supervisorName}/models": {
+      "get": {
+        "operationId": "listOwnRoomModels",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "The models a room may be given.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRoomModels"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          },
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
     "/roles": {
       "get": {
         "operationId": "listRoles",
@@ -29395,6 +29720,407 @@
         },
         "description": "SupervisorChange: the fields a change of a supervisor names."
       },
+      "OwnRoomList": {
+        "type": "object",
+        "properties": {
+          "supervisors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnRoomSummary"
+            }
+          }
+        },
+        "required": [
+          "supervisors"
+        ]
+      },
+      "OwnRoomSummary": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "type": "string"
+          },
+          "apart": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Of `instructions`, `model`, `effort`, `skills` and `mcp`."
+          }
+        },
+        "required": [
+          "supervisor",
+          "apart"
+        ],
+        "description": "One supervisor a room keeps settings of, with the names of what it sets."
+      },
+      "OwnRoomSettings": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "origins": {
+            "$ref": "#/components/schemas/OwnRoomOrigins"
+          },
+          "instructions": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the room adds to the prompt."
+          },
+          "model": {
+            "$ref": "#/components/schemas/OwnRoomModelValue"
+          },
+          "effort": {
+            "$ref": "#/components/schemas/OwnRoomEffort"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnRoomExtension"
+            }
+          },
+          "mcp": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnRoomExtension"
+            }
+          },
+          "mayAdd": {
+            "type": "boolean",
+            "description": "Whether the caller may change this supervisor, so may add what it is not handed."
+          }
+        },
+        "required": [
+          "supervisor",
+          "roomId",
+          "origins",
+          "instructions",
+          "model",
+          "effort",
+          "skills",
+          "mcp",
+          "mayAdd"
+        ],
+        "description": "A room's settings of one supervisor, each with the supervisor's value beside the one in use. The text of the\nsupervisor's own instructions is never among them."
+      },
+      "OwnRoomOrigins": {
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "$ref": "#/components/schemas/OwnRoomOrigin"
+          },
+          "model": {
+            "$ref": "#/components/schemas/OwnRoomOrigin"
+          },
+          "effort": {
+            "$ref": "#/components/schemas/OwnRoomOrigin"
+          },
+          "skills": {
+            "$ref": "#/components/schemas/OwnRoomOrigin"
+          },
+          "mcp": {
+            "$ref": "#/components/schemas/OwnRoomOrigin"
+          }
+        },
+        "required": [
+          "instructions",
+          "model",
+          "effort",
+          "skills",
+          "mcp"
+        ],
+        "description": "Where each setting of a room's session comes from."
+      },
+      "OwnRoomOrigin": {
+        "type": "string",
+        "enum": [
+          "supervisor",
+          "own"
+        ],
+        "description": "Where a setting of a room's session comes from: `supervisor`, it follows the supervisor; `own`, set for the\nroom."
+      },
+      "OwnRoomModelValue": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnRoomModelChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnRoomModelChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "supervisor",
+          "value"
+        ],
+        "description": "The supervisor's model and the one the room's sessions go out on first."
+      },
+      "OwnRoomModelChoice": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ]
+      },
+      "OwnRoomEffort": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "supervisor",
+          "value"
+        ],
+        "description": "The supervisor's effort level and the one the room's sessions go out on, null for the model's default."
+      },
+      "OwnRoomExtension": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "builtIn": {
+            "type": "boolean"
+          },
+          "supervisor": {
+            "type": "boolean",
+            "description": "Whether the supervisor is handed it."
+          },
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnRoomChange"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the room does with it, null where it follows the supervisor."
+          }
+        },
+        "required": [
+          "name",
+          "builtIn",
+          "supervisor",
+          "change"
+        ],
+        "description": "One skill or MCP server as it stands for a room's sessions."
+      },
+      "OwnRoomChange": {
+        "type": "string",
+        "enum": [
+          "added",
+          "removed"
+        ]
+      },
+      "OwnRoomModels": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnRoomProvider"
+            }
+          }
+        },
+        "required": [
+          "providers"
+        ],
+        "description": "The models a room may be given: those the supervisor's owner and the caller both may use and are supplied."
+      },
+      "OwnRoomProvider": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnRoomModel"
+            }
+          },
+          "unread": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the provider's catalogue was not read, so its models are unknown."
+          }
+        },
+        "required": [
+          "provider",
+          "models",
+          "unread"
+        ]
+      },
+      "OwnRoomModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "The levels it takes, null in the list for the provider's own default."
+          },
+          "inService": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "efforts",
+          "inService"
+        ]
+      },
+      "OwnRoomSettingsChange": {
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnRoomExtensionsChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mcp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnRoomExtensionsChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "instructions",
+          "provider",
+          "model",
+          "effort",
+          "skills",
+          "mcp"
+        ],
+        "description": "A change of a room's settings of one supervisor: a field left out stands as it is, and null gives it back to\nthe supervisor's. `provider` and `model` are named together."
+      },
+      "OwnRoomExtensionsChange": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnRoomItem"
+            },
+            "default": []
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnRoomItem"
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "added",
+          "removed"
+        ],
+        "description": "The whole of what a room adds to a kind and takes from it."
+      },
+      "OwnRoomItem": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "builtIn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "builtIn"
+        ],
+        "description": "One skill or MCP server a change names."
+      },
       "RoleList": {
         "type": "object",
         "properties": {
@@ -37189,6 +37915,16 @@
           }
         }
       },
+      "BadEffort": {
+        "description": "bad-effort",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "BadInstructions": {
         "description": "bad-instructions",
         "content": {
@@ -37241,6 +37977,16 @@
       },
       "BuiltIn": {
         "description": "built-in",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ChangedMeanwhile": {
+        "description": "changed-meanwhile",
         "content": {
           "application/json": {
             "schema": {

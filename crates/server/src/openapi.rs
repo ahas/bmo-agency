@@ -291,6 +291,7 @@ fn status_of(code: &str) -> u16 {
     | "too-many-agents"
     | "too-many-sources"
     | "agent-added-meanwhile"
+    | "changed-meanwhile"
     | "road-not-supplied"
     | "supplied-agent"
     | "secret-missing"

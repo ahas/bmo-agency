@@ -2536,6 +2536,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/own-room-settings/{roomId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The supervisors a room keeps settings of, and what each sets. */
+        get: operations["listOwnRoomSettings"];
+        put?: never;
+        post?: never;
+        /** A room follows every supervisor in everything again. */
+        delete: operations["forgetAllOwnRoomSettings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/own-room-settings/{roomId}/{supervisorName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A room's settings of one supervisor, each beside the supervisor's. */
+        get: operations["getOwnRoomSettings"];
+        put?: never;
+        post?: never;
+        /** A room follows one supervisor in everything again. */
+        delete: operations["forgetOwnRoomSettings"];
+        options?: never;
+        head?: never;
+        /** Set what a room keeps over one supervisor's settings, null giving a field back. Takes a person's Owner-Key. */
+        patch: operations["changeOwnRoomSettings"];
+        trace?: never;
+    };
+    "/own-room-settings/{roomId}/{supervisorName}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The models a room may be given. */
+        get: operations["listOwnRoomModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;
@@ -8738,6 +8792,112 @@ export interface components {
             /** @description Whether the supervisor serves the platform, set by the platform's or the administrator's call alone. */
             servesPlatform?: boolean | null;
         };
+        OwnRoomList: {
+            supervisors: components["schemas"]["OwnRoomSummary"][];
+        };
+        /** @description One supervisor a room keeps settings of, with the names of what it sets. */
+        OwnRoomSummary: {
+            supervisor: string;
+            /** @description Of `instructions`, `model`, `effort`, `skills` and `mcp`. */
+            apart: string[];
+        };
+        /**
+         * @description A room's settings of one supervisor, each with the supervisor's value beside the one in use. The text of the
+         *     supervisor's own instructions is never among them.
+         */
+        OwnRoomSettings: {
+            supervisor: string;
+            /** Format: int64 */
+            roomId: number;
+            origins: components["schemas"]["OwnRoomOrigins"];
+            /** @description What the room adds to the prompt. */
+            instructions: string | null;
+            model: components["schemas"]["OwnRoomModelValue"];
+            effort: components["schemas"]["OwnRoomEffort"];
+            skills: components["schemas"]["OwnRoomExtension"][];
+            mcp: components["schemas"]["OwnRoomExtension"][];
+            /** @description Whether the caller may change this supervisor, so may add what it is not handed. */
+            mayAdd: boolean;
+        };
+        /** @description Where each setting of a room's session comes from. */
+        OwnRoomOrigins: {
+            instructions: components["schemas"]["OwnRoomOrigin"];
+            model: components["schemas"]["OwnRoomOrigin"];
+            effort: components["schemas"]["OwnRoomOrigin"];
+            skills: components["schemas"]["OwnRoomOrigin"];
+            mcp: components["schemas"]["OwnRoomOrigin"];
+        };
+        /**
+         * @description Where a setting of a room's session comes from: `supervisor`, it follows the supervisor; `own`, set for the
+         *     room.
+         * @enum {string}
+         */
+        OwnRoomOrigin: "supervisor" | "own";
+        /** @description The supervisor's model and the one the room's sessions go out on first. */
+        OwnRoomModelValue: {
+            supervisor: components["schemas"]["OwnRoomModelChoice"] | null;
+            value: components["schemas"]["OwnRoomModelChoice"] | null;
+        };
+        OwnRoomModelChoice: {
+            provider: string;
+            model: string;
+        };
+        /** @description The supervisor's effort level and the one the room's sessions go out on, null for the model's default. */
+        OwnRoomEffort: {
+            supervisor: string | null;
+            value: string | null;
+        };
+        /** @description One skill or MCP server as it stands for a room's sessions. */
+        OwnRoomExtension: {
+            name: string;
+            builtIn: boolean;
+            /** @description Whether the supervisor is handed it. */
+            supervisor: boolean;
+            /** @description What the room does with it, null where it follows the supervisor. */
+            change: components["schemas"]["OwnRoomChange"] | null;
+        };
+        /** @enum {string} */
+        OwnRoomChange: "added" | "removed";
+        /** @description The models a room may be given: those the supervisor's owner and the caller both may use and are supplied. */
+        OwnRoomModels: {
+            providers: components["schemas"]["OwnRoomProvider"][];
+        };
+        OwnRoomProvider: {
+            provider: string;
+            models: components["schemas"]["OwnRoomModel"][];
+            /** @description Why the provider's catalogue was not read, so its models are unknown. */
+            unread: string | null;
+        };
+        OwnRoomModel: {
+            id: string;
+            /** @description The levels it takes, null in the list for the provider's own default. */
+            efforts: (string | null)[];
+            inService: boolean | null;
+        };
+        /**
+         * @description A change of a room's settings of one supervisor: a field left out stands as it is, and null gives it back to
+         *     the supervisor's. `provider` and `model` are named together.
+         */
+        OwnRoomSettingsChange: {
+            instructions: string | null;
+            provider: string | null;
+            model: string | null;
+            effort: string | null;
+            skills: components["schemas"]["OwnRoomExtensionsChange"] | null;
+            mcp: components["schemas"]["OwnRoomExtensionsChange"] | null;
+        };
+        /** @description The whole of what a room adds to a kind and takes from it. */
+        OwnRoomExtensionsChange: {
+            /** @default [] */
+            added: components["schemas"]["OwnRoomItem"][];
+            /** @default [] */
+            removed: components["schemas"]["OwnRoomItem"][];
+        };
+        /** @description One skill or MCP server a change names. */
+        OwnRoomItem: {
+            name: string;
+            builtIn: boolean;
+        };
         /**
          * @description RoleList: every role, every bundle a role may give, every skill a role or an agent may name and every line
          *     a role may name.
@@ -11707,6 +11867,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description bad-effort */
+        BadEffort: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description bad-instructions */
         BadInstructions: {
             headers: {
@@ -11754,6 +11923,15 @@ export interface components {
         };
         /** @description built-in */
         BuiltIn: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description changed-meanwhile */
+        ChangedMeanwhile: {
             headers: {
                 [name: string]: unknown;
             };
@@ -18543,6 +18721,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupervisorReset"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listOwnRoomSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRoomList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    forgetAllOwnRoomSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRoomList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getOwnRoomSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRoomSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AppRefused"];
+        };
+    };
+    forgetOwnRoomSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRoomList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    changeOwnRoomSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnRoomSettingsChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRoomSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RoadNotSupplied"];
+            422: components["responses"]["BadEffort"];
+        };
+    };
+    listOwnRoomModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRoomModels"];
                 };
             };
             400: components["responses"]["BadRequest"];

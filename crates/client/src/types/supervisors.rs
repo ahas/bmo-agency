@@ -592,3 +592,154 @@ pub struct RemoveSupervisorAccount {
   /// the chat service's key
   pub service: String,
 }
+
+/// Where a setting of a room's session comes from: `supervisor`, it follows the supervisor; `own`, set for the
+/// room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum OwnRoomOrigin {
+  Supervisor,
+  Own,
+}
+
+/// Where each setting of a room's session comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomOrigins {
+  pub instructions: OwnRoomOrigin,
+  pub model: OwnRoomOrigin,
+  pub effort: OwnRoomOrigin,
+  pub skills: OwnRoomOrigin,
+  pub mcp: OwnRoomOrigin,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomModelChoice {
+  pub provider: String,
+  pub model: String,
+}
+
+/// The supervisor's model and the one the room's sessions go out on first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomModelValue {
+  pub supervisor: Option<OwnRoomModelChoice>,
+  pub value: Option<OwnRoomModelChoice>,
+}
+
+/// The supervisor's effort level and the one the room's sessions go out on, null for the model's default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomEffort {
+  pub supervisor: Option<String>,
+  pub value: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum OwnRoomChange {
+  Added,
+  Removed,
+}
+
+/// One skill or MCP server as it stands for a room's sessions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomExtension {
+  pub name: String,
+  pub built_in: bool,
+  /// Whether the supervisor is handed it.
+  pub supervisor: bool,
+  /// What the room does with it, null where it follows the supervisor.
+  pub change: Option<OwnRoomChange>,
+}
+
+/// A room's settings of one supervisor, each with the supervisor's value beside the one in use. The text of the
+/// supervisor's own instructions is never among them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomSettings {
+  pub supervisor: String,
+  pub room_id: i64,
+  pub origins: OwnRoomOrigins,
+  /// What the room adds to the prompt.
+  pub instructions: Option<String>,
+  pub model: OwnRoomModelValue,
+  pub effort: OwnRoomEffort,
+  pub skills: Vec<OwnRoomExtension>,
+  pub mcp: Vec<OwnRoomExtension>,
+  /// Whether the caller may change this supervisor, so may add what it is not handed.
+  pub may_add: bool,
+}
+
+/// One supervisor a room keeps settings of, with the names of what it sets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomSummary {
+  pub supervisor: String,
+  /// Of `instructions`, `model`, `effort`, `skills` and `mcp`.
+  pub apart: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomList {
+  pub supervisors: Vec<OwnRoomSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomModel {
+  pub id: String,
+  /// The levels it takes, null in the list for the provider's own default.
+  pub efforts: Vec<Option<String>>,
+  pub in_service: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomProvider {
+  pub provider: String,
+  pub models: Vec<OwnRoomModel>,
+  /// Why the provider's catalogue was not read, so its models are unknown.
+  pub unread: Option<String>,
+}
+
+/// The models a room may be given: those the supervisor's owner and the caller both may use and are supplied.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomModels {
+  pub providers: Vec<OwnRoomProvider>,
+}
+
+/// One skill or MCP server a change names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomItem {
+  pub name: String,
+  pub built_in: bool,
+}
+
+/// The whole of what a room adds to a kind and takes from it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomExtensionsChange {
+  #[serde(default)]
+  pub added: Vec<OwnRoomItem>,
+  #[serde(default)]
+  pub removed: Vec<OwnRoomItem>,
+}
+
+/// A change of a room's settings of one supervisor: a field left out stands as it is, and null gives it back to
+/// the supervisor's. `provider` and `model` are named together.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoomSettingsChange {
+  pub instructions: Option<String>,
+  pub provider: Option<String>,
+  pub model: Option<String>,
+  pub effort: Option<String>,
+  pub skills: Option<OwnRoomExtensionsChange>,
+  pub mcp: Option<OwnRoomExtensionsChange>,
+}

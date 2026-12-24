@@ -25,6 +25,7 @@ use agency_server::lines::place::{Place, Program};
 use agency_server::now_ms;
 use agency_server::places::locks::{agent_lock_path, try_hold};
 use agency_server::places::{Ground, Places};
+use agency_server::supervisor_run::handoff::Why;
 use agency_server::supervisor_run::own_rooms::{
   Lane, held_rooms, live_place_key, mark, moved_to, place_key, place_named, places_of, room_place,
   supervisor_of,
@@ -1173,4 +1174,116 @@ async fn a_room_s_changed_skills_stand_its_program_again_on_the_same_session() {
 
   assert_ne!(changed, skills);
   assert_eq!(kept, session);
+}
+
+// The program's next prompt past `seen`, standing it meanwhile, so the test says when it is answered.
+async fn prompted(program: &OwnProgram, seen: usize) -> String {
+  tokio::time::timeout(Duration::from_secs(90), async {
+    loop {
+      program.stood();
+
+      if let Some((_, words)) = program.herdr.prompts().get(seen) {
+        return words.clone();
+      }
+
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("the prompt reaches the program")
+}
+
+// A room's model changed while it carries a send: the send ends on the model it went out on, the next one goes
+// out on the new model in a new session, and no other session of the supervisor's owes anything.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_room_s_changed_model_takes_its_next_send_and_no_other_session() {
+  let (heard, port) = receiver().await;
+  let stand = stand(Some(port)).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+  let other = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT + 1,
+  };
+  let own = Place::of(&stand.ground.roots.data, &lane.place());
+  let program = OwnProgram {
+    herdr: stand.herdr.clone(),
+    place: Place::of(&stand.ground.roots.data, &lane.place()),
+    pane: stand.pane.clone(),
+  };
+  let model = || {
+    let args = own.program().expect("the room's program stands").command.args;
+    let at = args.iter().position(|arg| arg == "--model").expect("the launch names its model");
+
+    args[at + 1].clone()
+  };
+  let sending = |words: &'static str| {
+    let sessions = stand.sessions.clone();
+
+    tokio::spawn(async move { sessions.send(send(words)).await.unwrap() })
+  };
+  Lane::Main(AGENT).keep(stand.scratch.db(), Some(("harness-main", CHAT))).await.unwrap();
+  other.keep(stand.scratch.db(), Some(("harness-other", CHAT + 1))).await.unwrap();
+
+  let running = sending("first");
+  let words = prompted(&program, 0).await;
+  let went_out_on = model();
+  let session = record_of(&program.place).unwrap();
+
+  room_settings(
+    stand.scratch.db(),
+    AGENT,
+    CHAT,
+    &[("provider", "claude-code".into()), ("model", "claude-sonnet-5".into())],
+  )
+  .await;
+
+  let sessions = stand.sessions.clone();
+  let changed = tokio::spawn(async move { sessions.room_changed(AGENT, CHAT, Why::Road).await });
+
+  tokio::time::timeout(Duration::from_secs(30), async {
+    while replacement::owed(stand.scratch.db(), &lane.session()).await.unwrap().is_none() {
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("the room's session owes its replacement");
+
+  for untouched in [Lane::Main(AGENT), other] {
+    assert!(replacement::owed(stand.scratch.db(), &untouched.session()).await.unwrap().is_none());
+  }
+
+  assert_eq!(model(), went_out_on, "the running send keeps its program");
+  assert!(heard.lock().unwrap().is_empty(), "no handoff is asked while the send runs");
+  program.answers(&session, &words).await;
+
+  let ended = tokio::time::timeout(Duration::from_secs(90), running)
+    .await
+    .expect("the send ends")
+    .unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+  tokio::time::timeout(Duration::from_secs(90), changed)
+    .await
+    .expect("the change is applied")
+    .unwrap();
+
+  let running = sending("second");
+  let words = prompted(&program, 1).await;
+
+  program.answers(&record_of(&program.place).unwrap(), &words).await;
+
+  let ended = tokio::time::timeout(Duration::from_secs(90), running)
+    .await
+    .expect("the send ends")
+    .unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+
+  assert!(went_out_on.starts_with("claude-opus-5"), "{went_out_on}");
+  assert!(model().starts_with("claude-sonnet-5"), "{}", model());
+  assert_ne!(record_of(&program.place).unwrap(), session, "a new session");
+  assert_eq!(heard.lock().unwrap().as_slice(), [lane.session()], "the room alone is handed over");
 }

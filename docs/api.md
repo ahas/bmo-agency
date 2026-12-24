@@ -857,6 +857,36 @@ performs.
   shape and 422 `unknown-agent` for a name that is no agent of the person's. Agency writes nothing on the chain.
 - Every route answers 503 `access-unchecked` where the account service does not answer.
 
+### own-room-settings
+
+What a room keeps over one supervisor's settings for the sessions that answer in it (`docs/supervisors.md`, 「A
+room's own settings」). Whether a person manages the room is its owner's to judge before it calls; what is judged here
+is what that person and the supervisor's owner may use. A run's session token takes none of these.
+
+| method | route | use |
+| --- | --- | --- |
+| GET | `/own-room-settings/{roomId}` | The supervisors the room keeps settings of, and the names of what each sets. |
+| GET | `/own-room-settings/{roomId}/{supervisorName}` | Each setting beside the supervisor's. |
+| GET | `/own-room-settings/{roomId}/{supervisorName}/models` | The models the room may be given. |
+| PATCH | `/own-room-settings/{roomId}/{supervisorName}` | Set fields for the room. |
+| DELETE | `/own-room-settings/{roomId}/{supervisorName}` | Follow that supervisor in everything again. |
+| DELETE | `/own-room-settings/{roomId}` | Follow every supervisor again. |
+
+- **The read** answers `origins` (`supervisor` or `own`, per setting), the room's `instructions`, `model` and
+  `effort` each as the supervisor's and the one in use, and `skills` and `mcp`: each item with whether the supervisor
+  is handed it and whether the room adds or removes it. `mayAdd` says whether the caller may change the supervisor;
+  what the owner's account holds and the supervisor is not handed is listed only then. The supervisor's own
+  instructions are never answered.
+- **The models** answer each provider with `models`, or with `unread`, why its catalogue was not read.
+- **A change** takes `instructions`, `provider` with `model`, `effort`, `skills` and `mcp` (each `{ added, removed }`
+  of `{ name, builtIn }`, the whole of it); a field left out stands, and null gives it back to the supervisor. It
+  takes a person's `Owner-Key`. Adding to what the supervisor is handed takes a person who may change it and whose
+  organisation lets them change extensions (403 `forbidden`, `agent-extensions-withheld`); taking away and giving
+  back take the call alone. A model must be one both the caller and the supervisor's owner may use and are supplied
+  (409 `road-not-supplied`), an effort one that model takes (422 `bad-effort`), instructions within the
+  organisation's limit and withheld from neither (403 `instructions-withheld`). A row changed while the change was
+  judged is refused 409 `changed-meanwhile`.
+
 ### prompt-documents
 
 - **A base prompt follows the release** while its row is marked as the release's: its text is written again

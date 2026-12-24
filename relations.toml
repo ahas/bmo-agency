@@ -345,6 +345,12 @@ why = "The project unit reads what a project's agents are chosen from."
 
 [[relation]]
 subject = "service:project"
+relation = "editor"
+object = "agency/route:own-room-settings"
+why = "The project unit keeps what a project's room lays over its supervisors' settings."
+
+[[relation]]
+subject = "service:project"
 relation = "viewer"
 object = "agency/route:roles"
 why = "The project unit reads what a project's agents are chosen from."

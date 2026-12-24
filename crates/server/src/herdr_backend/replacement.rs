@@ -179,6 +179,67 @@ impl HerdrSessions {
     }
   }
 
+  /// The session answering in one room replaced, or handed over, for `why`, because what the room keeps over its
+  /// supervisor's settings changed: the debt is written before this answers, and made once the room carries no
+  /// send (docs/supervisors.md, 「A room's own settings」). Nothing is owed where the room keeps no program of its
+  /// own, since the settings are read in that place alone.
+  pub async fn room_changed(&self, agent: &str, chat_id: i64, why: Why) {
+    let db = &self.ground().db;
+    let said = |what: String| {
+      eprintln!(
+        "supervisor {agent} in chat {chat_id}: what its changed settings owe was not written: {what}"
+      );
+    };
+    let place = match crate::supervisor_run::own_rooms::room_place(db, agent, chat_id).await {
+      Ok(place) => place,
+      Err(why) => return said(why.detail),
+    };
+
+    if place != crate::supervisor_run::own_rooms::place_key(agent, &chat_id.to_string()) {
+      return;
+    }
+
+    if !self.keeps_one(agent).await {
+      match sessions::session(db, agent, chat_id).await {
+        Ok(Some(session)) if session.harness.is_some() => {
+          self.owe_room_handover(&session, why).await;
+          self.settled_apart().await;
+        }
+        Ok(_) => {}
+        Err(why) => said(why.detail),
+      }
+
+      return;
+    }
+
+    let lane = Lane::Own { agent, chat_id };
+
+    if let Err(why) = crate::supervisor_run::replacement::owe(db, &lane.session(), why.reason()).await {
+      return said(why.to_string());
+    }
+
+    match self.shared() {
+      Some(backend) => {
+        let agent = agent.to_owned();
+
+        tokio::spawn(async move {
+          backend
+            .settle_owed_on(
+              Lane::Own {
+                agent: &agent,
+                chat_id,
+              },
+              None,
+            )
+            .await;
+        });
+      }
+      None => {
+        self.settle_owed_on(lane, None).await;
+      }
+    }
+  }
+
   /// Every room session of `agent` that holds a harness session owes its handover for `why`, each made at once
   /// in a room that carries no send and otherwise as that room's send ends (docs/supervisors.md, 「A session in
   /// each room」).

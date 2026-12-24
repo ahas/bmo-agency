@@ -364,7 +364,11 @@ fn retired(body: &Value) -> Result<(), Refused> {
 // The road a body names over the one `held`, judged against the chat line: its provider and model, each kept
 // where the body names it not, and its effort, thinking, answer ceiling and advisor, kept only while the provider
 // and model stay; none where the body names no field of a road. An advisor refused is refused under its own field.
-async fn road_of(ground: &Ground, body: &Value, held: Option<&Entry>) -> Result<Option<Entry>, Refused> {
+pub(super) async fn road_of(
+  ground: &Ground,
+  body: &Value,
+  held: Option<&Entry>,
+) -> Result<Option<Entry>, Refused> {
   const FIELDS: [&str; 8] = [
     "provider",
     "account",
