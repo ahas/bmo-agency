@@ -475,7 +475,8 @@ pub async fn compose(
     .and_then(|supervisor| supervisor.road())
     .filter(|road| road.provider == send.provider && road.model == send.model)
     .and_then(|road| road.advisor_taken());
-  let plugin = crate::attachments::supervisor_plugin(ground, send.agent).await?;
+  let plugin = crate::attachments::supervisor_plugin(ground, send.agent, send.place).await?;
+  let room_skills = super::agent_plugin::room_skills_variable(&trees, plugin.as_deref());
   let line = |model: &str, effort: &str, advisor: Option<&str>, settings: &std::path::Path| {
     standing_words(
       &Words {
@@ -509,6 +510,7 @@ pub async fn compose(
     )?;
 
     env.extend(own.into_iter().map(|(name, value)| (name, Some(value))));
+    env.extend(room_skills.map(|(name, value)| (name, Some(value))));
     env.extend(variables.map(|(name, value)| (name.to_owned(), Some(value))));
 
     let command = Command {
@@ -602,6 +604,7 @@ pub async fn compose(
     .await?;
 
   command.env.extend(own);
+  command.env.extend(room_skills);
   command.env.extend(variables.map(|(name, value)| (name.to_owned(), value)));
 
   Ok(ComposedSend {

@@ -441,6 +441,11 @@ impl Removal {
       written.commit().await?;
       left.taken(name, false).await;
       folder_gone(&self.agents_root().join("supervisor-skills").join(name))?;
+
+      for home in crate::lines::agent_plugin::room_homes(&self.agents_root(), name) {
+        folder_gone(&home)?;
+      }
+
       removed.add("supervisors", 1);
     }
 

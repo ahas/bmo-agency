@@ -52,6 +52,14 @@ pub struct Personal {
   pub text: Kind,
 }
 
+/// A project's instructions: the lines that open and close them in a prompt.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Project {
+  pub header: String,
+  pub end: String,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PromptLayers {
@@ -66,6 +74,7 @@ pub struct PromptLayers {
   pub organisation: Organisation,
   pub persona: Persona,
   pub personal: Personal,
+  pub project: Project,
 }
 
 impl PromptLayers {

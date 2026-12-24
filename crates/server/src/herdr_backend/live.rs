@@ -124,7 +124,14 @@ impl HerdrSessions {
       )
     };
 
-    Ok(format!("{:x}", Sha256::digest(parts.as_bytes())))
+    // What the room sets counts too, where it sets anything: not all of it shows in what is composed above.
+    let own = room_settings::at(&ground.db, lane.agent(), &lane.place())
+      .await
+      .map_err(|why| why.detail)?
+      .filter(|own| *own != Default::default())
+      .map_or_else(String::new, |own| format!("\n{own:?}"));
+
+    Ok(format!("{:x}", Sha256::digest(format!("{parts}{own}").as_bytes())))
   }
 
   /// A send of a live talk's session: on the road the session is kept on, and, where the send opens it, on the

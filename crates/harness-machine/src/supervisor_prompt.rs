@@ -60,6 +60,12 @@ pub struct Layers {
   /// The person's own instructions, where the chain lets them give any; each agent takes its own part of them.
   #[serde(default)]
   pub personal: Personal,
+  /// Whether the chain keeps the person from giving instructions of their own, which withholds a project's too.
+  #[serde(default)]
+  pub personal_withheld: bool,
+  /// The instructions of the project whose room the session answers in, as composed, or none.
+  #[serde(default)]
+  pub project: Option<String>,
 }
 
 /// The instructions a person gives their own agents: one text for every agent of theirs, and one for a single
@@ -106,6 +112,15 @@ pub fn organisation(texts: &[String]) -> Option<String> {
   let words = &PROMPT_LAYERS.organisation;
 
   Some(format!("{}\n\n{}\n\n{}", words.header, said.join("\n\n"), words.end))
+}
+
+/// A project's instructions as a prompt carries them, under their header and closed by their end line; none
+/// where they say nothing.
+pub fn project(text: &str) -> Option<String> {
+  let said = text.trim();
+  let words = &PROMPT_LAYERS.project;
+
+  (!said.is_empty()).then(|| format!("{}\n\n{said}\n\n{}", words.header, words.end))
 }
 
 /// The base prompt a supervisor chooses, and the model it is pinned to, which the prompt may name.
@@ -354,7 +369,8 @@ pub fn piece(
 /// The whole system prompt, its layers each whole in their order (docs/prompt-layers.md): its harness; the
 /// platform's rules where `layers` attaches them; its organisation's instructions where it has any; every
 /// supervisor's role whole — the rulebook against destroying the system and the role's parts in their fixed
-/// order — then the instructions of the person it serves where they give any, and its persona, unless the chain
+/// order — then the instructions of the person it serves where they give any and of the project whose room it
+/// answers in, and its persona, unless the chain
 /// chose none. The harness is the base prompt it chooses; where it
 /// chooses none, the platform's harness opening when `harnessed` says its program takes one, and none for a
 /// program whose own prompt is its harness.
@@ -392,6 +408,7 @@ pub fn system(
   }
 
   parts.extend(layers.personal.of(supervisor.name));
+  parts.extend(layers.project.clone());
 
   if !layers.persona_none {
     parts.extend(

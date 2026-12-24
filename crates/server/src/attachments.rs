@@ -23,6 +23,7 @@ use store::{all, run};
 use crate::Refusal;
 use crate::control::Refused;
 use crate::places::Ground;
+use crate::supervisor_run::room_settings::{self, Changes, Extensions};
 
 /// The kinds of holder an item is attached to.
 pub const SUPERVISOR: &str = "supervisor";
@@ -163,7 +164,17 @@ pub async fn attached_skills(
   line: &str,
   holder: &Holder,
 ) -> Result<Vec<(String, PathBuf)>, Refusal> {
-  let skills = match skills_read(ground, holder).await {
+  attached_in(ground, line, holder, None).await
+}
+
+// `attached_skills`, with what a room takes away from them and adds to them.
+async fn attached_in(
+  ground: &Ground,
+  line: &str,
+  holder: &Holder,
+  room: Option<&Changes>,
+) -> Result<Vec<(String, PathBuf)>, Refusal> {
+  let skills = match skills_read(ground, holder, room).await {
     Ok(skills) => skills,
     Err(why) => {
       eprintln!(
@@ -177,18 +188,42 @@ pub async fn attached_skills(
   place_on(line, &holder.name, skills)
 }
 
-// The skills attached to a holder, each read whole, or why they were not.
-async fn skills_read(ground: &Ground, holder: &Holder) -> Result<Vec<(String, PathBuf)>, String> {
-  let mut skills = Vec::new();
-
-  for (account, kind, name) in attached_to(&ground.db, holder)
+// The skills attached to a holder, each read whole, or why they were not. A room takes some of them away and
+// adds those the supervisor owner's account still holds.
+async fn skills_read(
+  ground: &Ground,
+  holder: &Holder,
+  room: Option<&Changes>,
+) -> Result<Vec<(String, PathBuf)>, String> {
+  let mut wanted: Vec<(String, String)> = attached_to(&ground.db, holder)
     .await
     .map_err(|why| format!("its attachments were not read: {}", why.detail))?
-  {
-    if kind != SKILL {
-      continue;
-    }
+    .into_iter()
+    .filter(|(_, kind, _)| kind == SKILL)
+    .map(|(account, _, name)| (account, name))
+    .collect();
 
+  if let Some(room) = room {
+    wanted.retain(|(_, name)| !room.removed(false).any(|removed| removed == name));
+
+    if let Some(account) = owner_of(ground, &holder.name).await? {
+      let held: BTreeSet<String> = crate::skills::held(&ground.roots.data, &account)
+        .into_iter()
+        .map(|held| held.name)
+        .collect();
+      let added: Vec<(String, String)> = room
+        .added(false)
+        .filter(|name| held.contains(*name) && !wanted.iter().any(|(_, held)| held == *name))
+        .map(|name| (account.clone(), name.clone()))
+        .collect();
+
+      wanted.extend(added);
+    }
+  }
+
+  let mut skills = Vec::new();
+
+  for (account, name) in wanted {
     let folder = crate::skills::folder_of(&ground.roots.data, &account).join(&name);
 
     reads_whole(&folder).map_err(|why| format!("the skill {name} does not read: {why}"))?;
@@ -239,13 +274,48 @@ pub fn place_on(
   Ok(skills)
 }
 
-/// A supervisor's own plugin, under the agents root: agency's own skills the release carries, where its line takes
-/// them, but those it is held off, then the skills attached to it (docs/supervisors.md, 「What a supervisor is handed」); none where it would
-/// hold no skill.
-pub async fn supervisor_plugin(ground: &Ground, supervisor: &str) -> Result<Option<PathBuf>, Refusal> {
+// The account a supervisor is filed under, none for one of no account.
+async fn owner_of(ground: &Ground, supervisor: &str) -> Result<Option<String>, String> {
+  Ok(
+    crate::supervisors::named(&ground.db, supervisor)
+      .await
+      .map_err(|why| format!("the supervisor's row was not read: {}", why.detail))?
+      .and_then(|row| row.owner_account)
+      .map(|account| account.to_string()),
+  )
+}
+
+// What the room of `place` sets of the supervisor's skills and MCP servers; none where it sets nothing of the kind.
+async fn room_changes(
+  ground: &Ground,
+  supervisor: &str,
+  place: &str,
+  of: fn(Extensions) -> Changes,
+) -> Result<Option<Changes>, String> {
+  Ok(
+    room_settings::at(&ground.db, supervisor, place)
+      .await
+      .map_err(|why| format!("the room's settings were not read: {}", why.detail))?
+      .map(|own| of(own.extensions))
+      .filter(|changes| !changes.is_empty()),
+  )
+}
+
+/// A supervisor's plugin for its program in `place`, under the agents root: agency's own skills the release
+/// carries, where its line takes them, but those it is held off, then the skills attached to it
+/// (docs/supervisors.md, 「What a supervisor is handed」), with what the place's room takes away and adds, in a
+/// folder of the place's own where the room does either; none where it would hold no skill.
+pub async fn supervisor_plugin(
+  ground: &Ground,
+  supervisor: &str,
+  place: &str,
+) -> Result<Option<PathBuf>, Refusal> {
   let trees = crate::lines::Trees::of(ground);
+  let room = room_changes(ground, supervisor, place, |own| own.skills)
+    .await
+    .map_err(|why| Refusal::new(StatusCode::INTERNAL_SERVER_ERROR, "failed", why))?;
   let mut skills = if RUN_LINES.carries(SUPERVISOR_LINE).takes_own_skills() {
-    let off = match crate::builtins::supervisor_skills_off(ground, supervisor).await {
+    let mut off = match crate::builtins::supervisor_skills_off(ground, supervisor).await {
       Ok(off) => off,
       Err(why) => {
         eprintln!(
@@ -256,6 +326,11 @@ pub async fn supervisor_plugin(ground: &Ground, supervisor: &str) -> Result<Opti
       }
     };
 
+    if let Some(room) = &room {
+      off.retain(|name| !room.added(true).any(|added| added == name));
+      off.extend(room.removed(true).cloned());
+    }
+
     crate::lines::agent_plugin::own(&trees)
       .into_iter()
       .filter(|(name, _)| !off.contains(name))
@@ -264,20 +339,19 @@ pub async fn supervisor_plugin(ground: &Ground, supervisor: &str) -> Result<Opti
     vec![]
   };
 
-  skills.extend(attached_skills(ground, SUPERVISOR_LINE, &Holder::supervisor(supervisor)).await?);
+  skills
+    .extend(attached_in(ground, SUPERVISOR_LINE, &Holder::supervisor(supervisor), room.as_ref()).await?);
 
   if skills.is_empty() {
     return Ok(None);
   }
 
-  crate::lines::agent_plugin::placed(
-    &trees,
-    &trees.agents,
-    crate::lines::agent_plugin::Whose::Supervisor(supervisor),
-    &[],
-    &skills,
-  )
-  .map(Some)
+  let whose = match room {
+    Some(_) => crate::lines::agent_plugin::Whose::Room(place),
+    None => crate::lines::agent_plugin::Whose::Supervisor(supervisor),
+  };
+
+  crate::lines::agent_plugin::placed(&trees, &trees.agents, whose, &[], &skills).map(Some)
 }
 
 /// The holder a record is issued for: the seat a role's run is let in on, else the supervisor of the agent's name;
@@ -552,13 +626,21 @@ pub struct WithheldMcp {
 /// not attached to its holder, and every one where its line takes no attached MCP server or it names no holder. The
 /// servers are agency's record's and the tool host's listing's together, the record made to agree with the listing
 /// where it reads; where the listing or the holder's attachments cannot be read, every one the record holds, the
-/// attached among them, and why. Agency's own record unread is the error, which withholds every app.
+/// attached among them, and why. A supervisor's record in a room's `place` takes what the room takes away and
+/// adds, a server added only of the supervisor owner's own account. Agency's own record or the room's settings
+/// unread is the error, which withholds every app.
 pub async fn withheld_mcp(
   ground: &Ground,
   account: &str,
   holder: Option<&Holder>,
   line: Option<&str>,
+  place: Option<&str>,
 ) -> Result<WithheldMcp, String> {
+  let supervisor = holder.filter(|holder| *holder == &Holder::supervisor(&holder.name));
+  let room = match (supervisor, place) {
+    (Some(holder), Some(place)) => room_changes(ground, &holder.name, place, |own| own.mcp).await?,
+    _ => None,
+  };
   let mut recorded = recorded_servers(&ground.db, account)
     .await
     .map_err(|why| format!("agency's record of the account's MCP servers was not read: {}", why.detail))?;
@@ -588,8 +670,16 @@ pub async fn withheld_mcp(
     .collect();
   // The built-in extensions whose tools the holder is held off, each withheld under its own key
   // (docs/person-nodes.md, 「Built-in skills and MCP tools」).
-  let held_off: BTreeSet<String> =
+  let mut held_off: BTreeSet<String> =
     crate::builtins::mcp_held_off(ground, holder).await?.into_iter().collect();
+
+  if let Some(room) = &room {
+    for name in room.added(true) {
+      held_off.remove(name);
+    }
+
+    held_off.extend(room.removed(true).cloned());
+  }
 
   if servers.is_empty() {
     return Ok(WithheldMcp {
@@ -600,7 +690,7 @@ pub async fn withheld_mcp(
   }
 
   let takes = line.is_some_and(|line| RUN_LINES.carries(line).takes_attached_mcp());
-  let attached: BTreeSet<String> = match holder.filter(|_| takes && why.is_none()) {
+  let mut attached: BTreeSet<String> = match holder.filter(|_| takes && why.is_none()) {
     Some(holder) => match attached_to(&ground.db, holder).await {
       Ok(rows) => rows
         .into_iter()
@@ -614,6 +704,17 @@ pub async fn withheld_mcp(
     },
     None => BTreeSet::new(),
   };
+
+  if let (Some(room), Some(holder)) = (&room, supervisor)
+    && takes
+    && why.is_none()
+  {
+    attached.retain(|name| !room.removed(false).any(|removed| removed == name));
+
+    if owner_of(ground, &holder.name).await?.as_deref() == Some(account) {
+      attached.extend(room.added(false).cloned());
+    }
+  }
 
   let plugins = server_plugins(&ground.db, account)
     .await

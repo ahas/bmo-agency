@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 
 use super::{Trees, fault};
 use crate::Refusal;
+use crate::supervisor_run::own_rooms::place_named;
 
 // Every plugin the release carries: the `plugin` folder of each agent folder under the prompts, by name.
 fn plugins(trees: &Trees) -> Vec<PathBuf> {
@@ -124,6 +125,38 @@ pub enum Whose<'a> {
   Agent(&'a str),
   Role(&'a str),
   Supervisor(&'a str),
+  /// A room's place whose room sets its supervisor's skills.
+  Room(&'a str),
+}
+
+// The folder under the agents root the plugins of rooms with skills of their own stand in, by place.
+const ROOM_SKILLS: &str = "room-skills";
+
+/// The variable a program of a room with skills of its own carries, naming which it holds: a program started on
+/// other skills is another program, so the next send stands it again.
+pub const ROOM_SKILLS_VARIABLE: &str = "BMO_ROOM_SKILLS";
+
+/// The value of `ROOM_SKILLS_VARIABLE` for a program handed `plugin`, none where it is no room's own.
+pub fn room_skills_variable(trees: &Trees, plugin: Option<&Path>) -> Option<(String, String)> {
+  let plugin = plugin.filter(|plugin| plugin.starts_with(trees.agents.join(ROOM_SKILLS)))?;
+  let held = Sha256::digest(held_in(plugin).join("\n").as_bytes());
+
+  Some((ROOM_SKILLS_VARIABLE.to_owned(), format!("{held:x}")))
+}
+
+/// The folders of the plugins placed for the rooms of `supervisor`.
+pub fn room_homes(agents: &Path, supervisor: &str) -> Vec<PathBuf> {
+  let Ok(read) = std::fs::read_dir(agents.join(ROOM_SKILLS)) else {
+    return vec![];
+  };
+
+  read
+    .filter_map(Result::ok)
+    .filter(|entry| {
+      place_named(&entry.file_name().to_string_lossy()).is_some_and(|(of, _)| of == supervisor)
+    })
+    .map(|entry| entry.path())
+    .collect()
 }
 
 /// The manifest a supervisor's own plugin carries, which no plugin of the release gives it.
@@ -151,6 +184,7 @@ impl Whose<'_> {
       Self::Agent(agent) => trees.agents.join("role-agents").join(agent),
       Self::Role(role) => trees.agents.join("role-skills").join(role),
       Self::Supervisor(supervisor) => trees.agents.join("supervisor-skills").join(supervisor),
+      Self::Room(place) => trees.agents.join(ROOM_SKILLS).join(place),
     }
   }
 
@@ -159,6 +193,7 @@ impl Whose<'_> {
       Self::Agent(agent) => format!("the agent {agent}"),
       Self::Role(role) => format!("the role {role}"),
       Self::Supervisor(supervisor) => format!("the supervisor {supervisor}"),
+      Self::Room(place) => format!("the room place {place}"),
     }
   }
 }
@@ -180,7 +215,7 @@ pub fn placed(
   let home = whose.home(trees);
   let target = home.join("plugin");
   let manifest = match whose {
-    Whose::Supervisor(_) => SUPERVISOR_MANIFEST.as_bytes().to_vec(),
+    Whose::Supervisor(_) | Whose::Room(_) => SUPERVISOR_MANIFEST.as_bytes().to_vec(),
     _ => std::fs::read(base.join(".claude-plugin").join("plugin.json")).unwrap_or_default(),
   };
   let mut sources: Vec<(String, PathBuf)> = vec![];

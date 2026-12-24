@@ -27,6 +27,7 @@ use axum::http::StatusCode;
 use serde_json::json;
 
 use crate::support::grounds::seeded_with;
+use crate::support::rows::room_settings;
 use crate::support::scratch::Scratch;
 
 // The tool host standing in: an owner's personal tools and a company's catalogue read from files the test writes.
@@ -74,11 +75,25 @@ impl Stood {
   // lists, and every kind resolving true, so a person's file names their MCP servers alone and keeps the network
   // and secrets.
   async fn with_chain(&self) -> Ground {
+    self.with_chain_blocking(None).await
+  }
+
+  // The same, the organisation offering one app and keeping it from everybody where one is named.
+  async fn with_chain_blocking(&self, blocked: Option<&'static str>) -> Ground {
+    let kinds: Vec<serde_json::Value> =
+      blocked.iter().map(|app| json!({ "key": format!("app.{app}.offered") })).collect();
     let app = axum::Router::new()
-      .route("/chain/kinds", axum::routing::get(|| async { axum::Json(json!({ "kinds": [] })) }))
+      .route(
+        "/chain/kinds",
+        axum::routing::get(move || async move { axum::Json(json!({ "kinds": kinds })) }),
+      )
       .route(
         "/chain/kinds/{key}/resolve",
-        axum::routing::get(|| async { axum::Json(json!({ "value": true })) }),
+        axum::routing::get(move |axum::extract::Path(key): axum::extract::Path<String>| async move {
+          let kept = blocked.is_some_and(|app| key.starts_with(&format!("app.{app}.")));
+
+          axum::Json(json!({ "value": !kept }))
+        }),
       );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
@@ -316,14 +331,17 @@ async fn an_attached_skill_reaches_its_own_agent_s_plugin_alone() {
 
   // A supervisor's plugin of its own holds agency's own skills and those attached to it; one holding none
   // attached, agency's own alone.
-  let plugin = attachments::supervisor_plugin(ground, "forty-bmo").await.unwrap().unwrap();
+  let plugin = attachments::supervisor_plugin(ground, "forty-bmo", "forty-bmo").await.unwrap().unwrap();
 
   assert!(plugin.join("skills/tidy/SKILL.md").is_file());
   assert!(plugin.join("skills/bmo-agency/SKILL.md").is_file());
   assert!(plugin.join(".claude-plugin/plugin.json").is_file());
   assert!(plugin.ends_with("supervisor-skills/forty-bmo/plugin"));
 
-  let bare = attachments::supervisor_plugin(ground, "nobody-bmo").await.unwrap().unwrap();
+  let bare = attachments::supervisor_plugin(ground, "nobody-bmo", "nobody-bmo")
+    .await
+    .unwrap()
+    .unwrap();
 
   assert_eq!(agency_server::lines::agent_plugin::held_in(&bare), ["bmo-agency"]);
 }
@@ -340,7 +358,7 @@ async fn a_skill_attached_under_an_own_skill_s_name_never_stands_in_for_it() {
     .await
     .unwrap();
 
-  let plugin = attachments::supervisor_plugin(ground, "forty-bmo").await.unwrap().unwrap();
+  let plugin = attachments::supervisor_plugin(ground, "forty-bmo", "forty-bmo").await.unwrap().unwrap();
   let released =
     std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/skills/bmo-agency/SKILL.md")).unwrap();
 
@@ -425,7 +443,9 @@ async fn each_record_withholds_the_mcp_servers_its_holder_is_not_attached_to() {
     .unwrap();
 
   let withheld = |holder: Option<Holder>, line: &'static str| async move {
-    let withheld = attachments::withheld_mcp(ground, ACCOUNT, holder.as_ref(), Some(line)).await.unwrap();
+    let withheld = attachments::withheld_mcp(ground, ACCOUNT, holder.as_ref(), Some(line), None)
+      .await
+      .unwrap();
 
     assert_eq!(withheld.why, None, "what is attached was known");
     withheld.keys
@@ -448,6 +468,7 @@ async fn each_record_withholds_the_mcp_servers_its_holder_is_not_attached_to() {
   let issued = Issued {
     holder: Some(Holder::supervisor("forty-bmo")),
     line: Some("chat".to_owned()),
+    place: None,
   };
 
   apps::write_for(&stood.with_chain().await, &file, ADMINISTRATOR, &issued).await;
@@ -486,7 +507,7 @@ async fn the_record_of_the_mcp_servers_is_made_to_agree_with_the_listing() {
   );
 
   // The catalogue holds no record of the shared key: the listing alone cannot class it, so its row stands.
-  let withheld = attachments::withheld_mcp(ground, ACCOUNT, None, Some("worker")).await.unwrap();
+  let withheld = attachments::withheld_mcp(ground, ACCOUNT, None, Some("worker"), None).await.unwrap();
 
   assert_eq!(withheld.keys, ["own-40-tracker".to_owned(), "shared-3-17-files".to_owned()].into());
   assert_eq!(withheld.why, None);
@@ -500,7 +521,7 @@ async fn the_record_of_the_mcp_servers_is_made_to_agree_with_the_listing() {
 
   // Gone from the listing, the server leaves the record.
   stood.stand_in("owner-40", json!([{ "name": "tracker", "app": "own-40-tracker", "entries": [] }]));
-  attachments::withheld_mcp(ground, ACCOUNT, None, Some("worker")).await.unwrap();
+  attachments::withheld_mcp(ground, ACCOUNT, None, Some("worker"), None).await.unwrap();
   assert_eq!(
     attachments::recorded_servers(&ground.db, ACCOUNT).await.unwrap(),
     BTreeMap::from([("tracker".to_owned(), "own-40-tracker".to_owned())])
@@ -530,7 +551,9 @@ async fn an_unread_listing_withholds_every_recorded_mcp_server_attached_or_not()
     ["own-40-tracker".to_owned(), "own-40-weekly".to_owned()].into();
 
   // The listing reads: the attached server reaches its holder; the recorded one it no longer lists has left.
-  let read = attachments::withheld_mcp(ground, ACCOUNT, Some(&holder), Some("worker")).await.unwrap();
+  let read = attachments::withheld_mcp(ground, ACCOUNT, Some(&holder), Some("worker"), None)
+    .await
+    .unwrap();
 
   assert!(read.keys.is_empty(), "{read:?}");
   attachments::record_server(&ground.db, ACCOUNT, "weekly", "own-40-weekly")
@@ -540,7 +563,9 @@ async fn an_unread_listing_withholds_every_recorded_mcp_server_attached_or_not()
   // The listing does not read: every recorded server is withheld, the attached one too, and why is said.
   listing_unread(&stood, ACCOUNT);
 
-  let unread = attachments::withheld_mcp(ground, ACCOUNT, Some(&holder), Some("worker")).await.unwrap();
+  let unread = attachments::withheld_mcp(ground, ACCOUNT, Some(&holder), Some("worker"), None)
+    .await
+    .unwrap();
 
   assert_eq!(unread.keys, both);
   assert!(unread.why.as_deref().is_some_and(|why| why.contains("listing")), "{unread:?}");
@@ -555,6 +580,7 @@ async fn an_unread_listing_withholds_every_recorded_mcp_server_attached_or_not()
   let issued = Issued {
     holder: Some(Holder::supervisor("forty-bmo")),
     line: Some("chat".to_owned()),
+    place: None,
   };
 
   apps::write_for(&stood.with_chain().await, &file, ADMINISTRATOR, &issued).await;
@@ -578,7 +604,9 @@ async fn an_unread_record_writes_a_file_the_tool_host_takes_as_every_app_withhel
     .await
     .unwrap();
 
-  let refused = attachments::withheld_mcp(ground, ADMINISTRATOR, None, Some("chat")).await.unwrap_err();
+  let refused = attachments::withheld_mcp(ground, ADMINISTRATOR, None, Some("chat"), None)
+    .await
+    .unwrap_err();
 
   assert!(refused.contains("record"), "{refused}");
 
@@ -586,6 +614,7 @@ async fn an_unread_record_writes_a_file_the_tool_host_takes_as_every_app_withhel
   let issued = Issued {
     holder: Some(Holder::supervisor("forty-bmo")),
     line: Some("chat".to_owned()),
+    place: None,
   };
 
   apps::write_for(&stood.with_chain().await, &file, ADMINISTRATOR, &issued).await;
@@ -658,7 +687,7 @@ async fn attached_skills_that_do_not_read_whole_are_none_placed() {
 
 // The skills of forty-bmo's plugin.
 async fn own_alone(ground: &Ground) -> Vec<String> {
-  let plugin = attachments::supervisor_plugin(ground, "forty-bmo").await.unwrap().unwrap();
+  let plugin = attachments::supervisor_plugin(ground, "forty-bmo", "forty-bmo").await.unwrap().unwrap();
 
   agency_server::lines::agent_plugin::held_in(&plugin)
 }
@@ -732,7 +761,7 @@ async fn an_agent_s_built_ins_are_listed_set_whole_and_withheld_from_its_runs() 
 
   // Its runs' withheld-apps file names the held-off set; the other agent's does not.
   let keys = |holder: &'static str| async move {
-    attachments::withheld_mcp(ground, ACCOUNT, Some(&Holder::agent(holder)), Some("worker"))
+    attachments::withheld_mcp(ground, ACCOUNT, Some(&Holder::agent(holder)), Some("worker"), None)
       .await
       .unwrap()
       .keys
@@ -775,7 +804,7 @@ async fn a_supervisor_held_off_a_built_in_skill_and_tool_set_is_handed_neither()
     .await
     .unwrap();
 
-  let plugin = attachments::supervisor_plugin(ground, "forty-bmo").await.unwrap();
+  let plugin = attachments::supervisor_plugin(ground, "forty-bmo", "forty-bmo").await.unwrap();
 
   assert!(
     plugin.is_none_or(|plugin| !plugin.join("skills/bmo-agency").exists()),
@@ -783,7 +812,7 @@ async fn a_supervisor_held_off_a_built_in_skill_and_tool_set_is_handed_neither()
   );
 
   let keys =
-    attachments::withheld_mcp(ground, ACCOUNT, Some(&Holder::supervisor("forty-bmo")), Some("chat"))
+    attachments::withheld_mcp(ground, ACCOUNT, Some(&Holder::supervisor("forty-bmo")), Some("chat"), None)
       .await
       .unwrap()
       .keys;
@@ -835,4 +864,124 @@ async fn a_declaration_holding_its_extensions_fixed_refuses_a_change_to_the_buil
 
   assert_eq!((refused.status, refused.code()), (StatusCode::FORBIDDEN, "declared-fixed".to_owned()));
   assert!(role_agents::named(&ground.db, "coder-u40").await.unwrap().unwrap().mcp_off.is_empty());
+}
+
+const ROOM_PLACE: &str = "own-7_forty-bmo";
+
+async fn extensions_of_room(stood: &Stood, extensions: serde_json::Value) {
+  stood._scratch.run(r#"DELETE FROM "room_session_settings""#, vec![]).await;
+  room_settings(&stood.ground.db, "forty-bmo", 7, &[("extensions", extensions.to_string().into())]).await;
+}
+
+#[tokio::test]
+async fn a_room_s_skills_stand_in_its_own_folder_and_leave_the_supervisor_s_as_it_was() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+  let held = |plugin: &Path| agency_server::lines::agent_plugin::held_in(plugin);
+  let plugin_in =
+    async |place: &str| attachments::supervisor_plugin(ground, "forty-bmo", place).await.unwrap().unwrap();
+
+  stood.skill(ACCOUNT, "tidy");
+  stood.skill(ACCOUNT, "sweep");
+  attachments::set(ground, ACCOUNT, ("supervisor", "forty-bmo"), &["tidy".to_owned()], &[])
+    .await
+    .unwrap();
+
+  let main = plugin_in("forty-bmo").await;
+  let before = held(&main);
+
+  extensions_of_room(
+    &stood,
+    json!({ "skills": {
+      "added": [{ "name": "sweep", "builtIn": false }, { "name": "gone", "builtIn": false }],
+      "removed": [{ "name": "tidy", "builtIn": false }],
+    } }),
+  )
+  .await;
+
+  let room = plugin_in(ROOM_PLACE).await;
+
+  assert!(room.ends_with(format!("room-skills/{ROOM_PLACE}/plugin")), "{}", room.display());
+  assert_eq!(held(&room), ["bmo-agency", "sweep"]);
+  assert!(room.join(".claude-plugin/plugin.json").is_file());
+  assert_eq!(plugin_in("forty-bmo").await, main);
+  assert_eq!(held(&main), before);
+  assert_eq!(plugin_in("own-8_forty-bmo").await, main);
+
+  // A skill the account no longer holds drops out of the room's.
+  std::fs::remove_dir_all(agency_server::skills::folder_of(stood.data(), ACCOUNT).join("sweep")).unwrap();
+  assert_eq!(held(&plugin_in(ROOM_PLACE).await), ["bmo-agency"]);
+
+  extensions_of_room(
+    &stood,
+    json!({ "skills": { "removed": [{ "name": "bmo-agency", "builtIn": true }] } }),
+  )
+  .await;
+  assert_eq!(held(&plugin_in(ROOM_PLACE).await), ["tidy"]);
+}
+
+#[tokio::test]
+async fn a_room_s_mcp_servers_are_withheld_and_opened_in_that_room_alone_and_never_past_the_organisation() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+
+  stood.stand_in(
+    "owner-40",
+    json!([
+      { "name": "tracker", "app": "own-40-tracker", "entries": [] },
+      { "name": "files", "app": "own-40-files", "entries": [] },
+    ]),
+  );
+  attachments::set(ground, ACCOUNT, ("supervisor", "forty-bmo"), &[], &["tracker".to_owned()])
+    .await
+    .unwrap();
+  extensions_of_room(
+    &stood,
+    json!({ "mcp": {
+      "added": [{ "name": "files", "builtIn": false }],
+      "removed": [{ "name": "tracker", "builtIn": false }],
+    } }),
+  )
+  .await;
+
+  let holder = Holder::supervisor("forty-bmo");
+  let withheld = async |account: &str, place: Option<&str>| {
+    attachments::withheld_mcp(ground, account, Some(&holder), Some("chat"), place)
+      .await
+      .unwrap()
+      .keys
+  };
+
+  assert_eq!(withheld(ACCOUNT, None).await, ["own-40-files".to_owned()].into());
+  assert_eq!(withheld(ACCOUNT, Some("own-8_forty-bmo")).await, ["own-40-files".to_owned()].into());
+  assert_eq!(withheld(ACCOUNT, Some(ROOM_PLACE)).await, ["own-40-tracker".to_owned()].into());
+
+  // A server is added of the owner's own account alone, whatever another account names alike.
+  stood.stand_in("owner-1", json!([{ "name": "files", "app": "own-1-files", "entries": [] }]));
+  assert_eq!(withheld(ADMINISTRATOR, Some(ROOM_PLACE)).await, ["own-1-files".to_owned()].into());
+
+  // The place's record says the same as it is written and as a send resolves it again from its folder, and an app
+  // the organisation keeps back stays withheld though the room adds it.
+  let place = stood.data().join("agent-places").join(ROOM_PLACE);
+  let file = apps::place_file(&place);
+  let issued = Issued {
+    holder: Some(holder.clone()),
+    line: Some("chat".to_owned()),
+    place: apps::place_name(&place),
+  };
+
+  std::fs::create_dir_all(&place).unwrap();
+  apps::write_for(&stood.with_chain().await, &file, ACCOUNT, &issued).await;
+
+  let written: Withheld = apps::read(&file).unwrap();
+
+  assert_eq!(written.apps, Some(["own-40-tracker".to_owned()].into()));
+
+  let blocked = stood.with_chain_blocking(Some("own-40-files")).await;
+
+  assert!(apps::refresh(&blocked, &place).await.is_some());
+
+  let written: Withheld = apps::read(&file).unwrap();
+
+  assert_eq!(written.apps, Some(["own-40-files".to_owned(), "own-40-tracker".to_owned()].into()));
 }

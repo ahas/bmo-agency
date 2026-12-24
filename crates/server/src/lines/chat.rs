@@ -381,6 +381,7 @@ impl SystemParts {
     parts.extend(self.above.clone());
     parts.push(system);
     parts.extend(self.layers.personal.of(&self.agent));
+    parts.extend(self.layers.project.clone());
 
     // The gate's reading of the brain stands last, under its own heading.
     Ok(crate::peers::gate::attach(&parts.join("\n\n"), &self.reference))
@@ -691,6 +692,7 @@ pub async fn composed_system(
   ground: &Ground,
   trees: &Trees,
   agent: &str,
+  place: &str,
   cwd: Option<&str>,
   base_persona: Option<&str>,
 ) -> Result<ComposedSystem, Refusal> {
@@ -733,6 +735,9 @@ pub async fn composed_system(
   let layers = crate::prompt_layers::of(&ground.db, &crate::apps::service(ground), owner, serves_platform)
     .await
     .map_err(fault)?;
+  let layers = crate::supervisor_run::room_settings::layered(&ground.db, agent, place, layers)
+    .await
+    .map_err(|why| fault(why.detail))?;
   let limits = Limits::of(&ground.db, agent).await?;
   let owner = crate::outbox::Receiver::owner_for_prompt(ground.env()).await;
   let reference = match ground.peers.gate.reference(agent, vec![]).await {
@@ -838,14 +843,15 @@ pub async fn chat_run(
     (None, None) => return Err(fault(format!("{agent} names no road to go out on"))),
   };
   let thinking = held_thinking.or(reasoning.thinking).unwrap_or(true);
-  let composed = composed_system(ground, &trees, agent, launch.cwd, launch.base_persona).await?;
+  let composed =
+    composed_system(ground, &trees, agent, launch.place, launch.cwd, launch.base_persona).await?;
   let (system, system_hash, parts, persona) =
     (composed.system, composed.hash, composed.parts, composed.persona);
   let system_path = system_prompt_file(&trees, launch.place, &system)?;
   let limits = Limits::of(&ground.db, agent).await?;
   let own = crate::supervisors::own_variables(&ground.db, agent).await?;
   let mcp = mcp_config(ground, &trees, agent, launch.place, &limits, &acting(&own))?;
-  let plugin_dir = crate::attachments::supervisor_plugin(ground, agent).await?;
+  let plugin_dir = crate::attachments::supervisor_plugin(ground, agent, launch.place).await?;
   let mut env: BTreeMap<String, String> = ground.env().clone();
 
   for (name, value) in &CLAUDE_CODE.launch.variables {
@@ -853,6 +859,7 @@ pub async fn chat_run(
   }
 
   env.extend(own);
+  env.extend(super::agent_plugin::room_skills_variable(&trees, plugin_dir.as_deref()));
 
   // What the send is about, for what it runs to read without being told; a keepalive touch answers no room.
   if !launch.ping {
@@ -1686,6 +1693,7 @@ pub async fn compose_stand_in(
       // A name the road owns, its address, its key and its model among them, is never carried over by a run.
       command.env.extend(env.into_iter().filter(|(name, _)| {
         is_run_variable(name)
+          || name == super::agent_plugin::ROOM_SKILLS_VARIABLE
           || token::RECORD_VARIABLES.contains(&name.as_str())
           || crate::supervisors::SUPERVISOR_VARIABLES.contains(&name.as_str())
       }));

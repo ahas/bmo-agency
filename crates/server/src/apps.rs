@@ -109,6 +109,8 @@ impl Resolved {
 pub struct Issued {
   pub holder: Option<crate::attachments::Holder>,
   pub line: Option<String>,
+  /// The key of the place the record's program stands in, whose room's settings a supervisor's record takes.
+  pub place: Option<String>,
 }
 
 /// What a person's personal tools may reach beyond their own folders, as the chain allows it for them: the network
@@ -408,7 +410,19 @@ async fn withheld_mcp(
   account: &str,
   issued: &Issued,
 ) -> Result<crate::attachments::WithheldMcp, String> {
-  crate::attachments::withheld_mcp(ground, account, issued.holder.as_ref(), issued.line.as_deref()).await
+  crate::attachments::withheld_mcp(
+    ground,
+    account,
+    issued.holder.as_ref(),
+    issued.line.as_deref(),
+    issued.place.as_deref(),
+  )
+  .await
+}
+
+/// The key of a place, as its folder names it.
+pub fn place_name(place: &Path) -> Option<String> {
+  place.file_name().and_then(|name| name.to_str()).map(str::to_owned)
 }
 
 /// As a resident program's send begins: the place's file, where it stands, resolved again for the account it
@@ -421,6 +435,7 @@ pub async fn refresh(ground: &Ground, place: &Path) -> Option<Changed> {
   let issued = Issued {
     holder: before.holder.clone(),
     line: before.line.clone(),
+    place: place_name(place),
   };
   let platform = holder_serves_platform(ground, before.holder.as_ref()).await;
   let resolved = if platform {

@@ -34,6 +34,7 @@ pub struct Read {
   pub organisation: Option<String>,
   pub persona_none: bool,
   pub personal: Personal,
+  pub personal_withheld: bool,
 }
 
 /// The person's own instructions as their link keeps them, `{ all, agents }`; none where the value does not read.
@@ -62,7 +63,8 @@ pub async fn read_chain(service: &AccountService, person: i64) -> Result<Read, S
     .as_ref()
     .and_then(|answer| answer["value"].as_array())
     .is_some_and(|keys| keys.iter().any(|key| key == words.persona.none.as_str()));
-  let personal = match crate::chain::flag(allowed?.as_ref(), true) {
+  let personal_withheld = !crate::chain::flag(allowed?.as_ref(), true);
+  let personal = match !personal_withheld {
     true => personal_of(personal?.as_ref().map(|answer| &answer["value"])),
     false => Personal::default(),
   };
@@ -71,6 +73,7 @@ pub async fn read_chain(service: &AccountService, person: i64) -> Result<Read, S
     organisation: organisation(&texts),
     persona_none,
     personal,
+    personal_withheld,
   })
 }
 
@@ -126,6 +129,8 @@ pub async fn of<C: ConnectionTrait>(
         organisation: read.organisation,
         persona_none: read.persona_none,
         personal: installed(read.personal, db, account).await,
+        personal_withheld: read.personal_withheld,
+        project: None,
       };
 
       if let Ok(mut kept) = LAST_READ.lock() {

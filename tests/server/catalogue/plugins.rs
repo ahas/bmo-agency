@@ -280,6 +280,7 @@ async fn withheld(stood: &Stood) -> std::collections::BTreeSet<String> {
   let issued = agency_server::apps::Issued {
     holder: Some(agency_server::attachments::Holder::supervisor("mate-bmo")),
     line: Some("chat".to_owned()),
+    place: None,
   };
 
   agency_server::apps::write_for(&stood.ground, &file, &TEAMMATE.to_string(), &issued).await;

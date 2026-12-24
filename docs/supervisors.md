@@ -709,8 +709,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 ## A room's own settings
 
-- **A room may keep a model and an effort over its supervisor's,** one row a supervisor and room
-  (`room_session_settings`). An empty one follows the supervisor's, read at every use.
+- **A room may keep instructions, skills, MCP servers, a model and an effort over its supervisor's,** one row a
+  supervisor and room (`room_session_settings`). An empty one follows the supervisor's, read at every use.
 - **Only the room's own places read them:** the room's own program and its live talk's. The main program, every
   other room and the jobs read the supervisor's row.
 - **The room's model is the first road,** the supervisor's roads behind it as they are walked. It goes out on the
@@ -719,6 +719,13 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   supervisor's roads, each with its own effort.
 - **A room with a model of its own keeps its supply under its place's name,** so two rooms of one supervisor on
   two providers never read each other's source.
+- **The instructions are a layer of the prompt** (`docs/prompt-layers.md`, 「A project's instructions」).
+- **Skills and MCP servers are added to and taken from what the supervisor is handed,** built-ins and attached
+  ones alike; one added of the account's is the supervisor owner's, and what the organisation withholds stays
+  withheld. A room with skills of its own starts its program on a plugin of its place (`room-skills/<place>`),
+  and a program standing on other skills is started again on its session before the next send.
+- **A live talk under way is not handed over** where the prompt moves; the next talk's start opens a new session
+  on any change of the room's settings.
 - **The row follows its room to a new number,** unless that number holds the supervisor's row already, which then
   stands.
 

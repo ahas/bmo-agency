@@ -445,16 +445,17 @@ impl HerdrSessions {
         }
 
         let trees = Trees::of(ground);
-        let composed = match crate::lines::chat::composed_system(ground, &trees, &agent, None, None).await {
-          Ok(composed) => composed,
-          Err(why) => {
-            eprintln!(
-              "{agent}: its system prompt was not composed to tell whether it moved: {}",
-              why.detail
-            );
-            continue;
-          }
-        };
+        let composed =
+          match crate::lines::chat::composed_system(ground, &trees, &agent, &agent, None, None).await {
+            Ok(composed) => composed,
+            Err(why) => {
+              eprintln!(
+                "{agent}: its system prompt was not composed to tell whether it moved: {}",
+                why.detail
+              );
+              continue;
+            }
+          };
         let recorded = sessions::agent_system_hash(db, &agent).await.ok().flatten();
 
         if !sessions::prompt_moved(true, recorded.as_deref(), &composed.hash) {

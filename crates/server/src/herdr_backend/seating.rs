@@ -435,6 +435,9 @@ pub(super) async fn system_of(
     pinned.supervisor.serves_platform,
   )
   .await?;
+  let layers = room_settings::layered(&ground.db, &pinned.speaker.name, &pinned.place, layers)
+    .await
+    .map_err(|why| why.detail)?;
 
   let owner = crate::outbox::Receiver::owner_for_prompt(ground.env()).await;
 

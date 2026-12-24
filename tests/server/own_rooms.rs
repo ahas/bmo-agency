@@ -1017,16 +1017,34 @@ async fn a_send_in_a_room_with_a_model_of_its_own_goes_out_on_it_and_leaves_the_
       model,
       cwd: None,
     };
-    let run = chat_run(&stand.ground, &stand.ground.machine(), &launch, "", false).await.unwrap();
+    chat_run(&stand.ground, &stand.ground.machine(), &launch, "", false).await.unwrap()
+  };
+  let launched = async |place: &str, model: Option<&str>| {
+    let run = composed(place, model).await;
 
     (run.model, run.effort)
   };
   let went = |model: &str, effort: &str| (model.to_owned(), effort.to_owned());
 
-  assert_eq!(composed(AGENT, None).await, went("claude-opus-5", ""));
-  assert_eq!(composed(&lane.place(), None).await, went("claude-sonnet-5", "low"));
-  assert_eq!(composed(&lane.place(), Some("claude-sonnet-5")).await.1, "low");
-  assert_eq!(composed(AGENT, Some("claude-sonnet-5")).await.1, "");
+  assert_eq!(launched(AGENT, None).await, went("claude-opus-5", ""));
+  assert_eq!(launched(&lane.place(), None).await, went("claude-sonnet-5", "low"));
+  assert_eq!(launched(&lane.place(), Some("claude-sonnet-5")).await.1, "low");
+  assert_eq!(launched(AGENT, Some("claude-sonnet-5")).await.1, "");
+
+  // Instructions the room adds move its own prompt and leave the main program's as it was.
+  let main = composed(AGENT, None).await.system_hash;
+  let room = composed(&lane.place(), None).await.system_hash;
+
+  stand
+    .scratch
+    .run(r#"UPDATE "room_session_settings" SET "instructions" = 'Speak of the release.'"#, vec![])
+    .await;
+
+  let own = composed(&lane.place(), None).await;
+
+  assert_eq!(composed(AGENT, None).await.system_hash, main);
+  assert_ne!(own.system_hash, room);
+  assert!(std::fs::read_to_string(&own.system_path).unwrap().contains("Speak of the release."));
 }
 
 // A room's model that cannot answer now is walked past: Claude Code is launched on the supervisor's model.
@@ -1067,4 +1085,92 @@ async fn a_send_in_a_room_whose_model_cannot_answer_goes_out_on_the_supervisors(
   let args = own.program().expect("the room's program stands").command.args;
 
   assert!(args.windows(2).any(|pair| pair == ["--model", "claude-opus-5"]), "{args:?}");
+}
+
+// A room with skills of its own starts its program on a plugin of its place, and stands it again on the same
+// session where they change.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_room_s_changed_skills_stand_its_program_again_on_the_same_session() {
+  let stand = stand(None).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+  let own = Place::of(&stand.ground.roots.data, &lane.place());
+  let account = crate::support::grounds::SEED_OWNER.to_string();
+  let skill = agency_server::skills::folder_of(&stand.ground.roots.data, &account).join("tidy");
+
+  std::fs::create_dir_all(&skill).unwrap();
+  std::fs::write(skill.join("SKILL.md"), "---\nname: tidy\ndescription: Tidies.\n---\nTidy.\n").unwrap();
+  std::fs::write(skill.join(".version"), "1-aaaaaa").unwrap();
+  room_settings(
+    stand.scratch.db(),
+    AGENT,
+    CHAT,
+    &[("extensions", r#"{"skills":{"added":[{"name":"tidy","builtIn":false}]}}"#.into())],
+  )
+  .await;
+  tokio::spawn(
+    OwnProgram {
+      herdr: stand.herdr.clone(),
+      place: Place::of(&stand.ground.roots.data, &lane.place()),
+      pane: stand.pane.clone(),
+    }
+    .run(),
+  );
+
+  // The skills the program was started on, by the variable that names them and the plugin folder it was handed.
+  let standing = async || {
+    let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(send("hello")))
+      .await
+      .expect("the send ends")
+      .unwrap();
+
+    assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+
+    let command = own.program().expect("the room's program stands").command;
+    let skills = command.env.get("BMO_ROOM_SKILLS").cloned().expect("the program names its skills");
+    let folder = format!("room-skills/{}/plugin", lane.place());
+
+    assert!(command.args.iter().any(|word| word.ends_with(&folder)));
+
+    (skills, lane.held(stand.scratch.db()).await.unwrap().expect("the session is kept"))
+  };
+  let (skills, session) = standing().await;
+
+  assert_eq!(standing().await, (skills.clone(), session.clone()));
+  stand
+    .scratch
+    .run(
+      r#"UPDATE "room_session_settings"
+           SET "extensions" = '{"skills":{"removed":[{"name":"bmo-agency","builtIn":true}]}, "mcp":{}}'"#,
+      vec![],
+    )
+    .await;
+  stand
+    .scratch
+    .run(
+      r#"INSERT INTO "agent_attachments" ("account", "holder_kind", "holder", "item_kind", "item", "attached_at")
+           VALUES ($1, 'supervisor', $2, 'skill', 'tidy', 1)"#,
+      vec![account.clone().into(), AGENT.into()],
+    )
+    .await;
+  stand
+    .scratch
+    .run(
+      r#"INSERT INTO "agent_attachments" ("account", "holder_kind", "holder", "item_kind", "item", "attached_at")
+           VALUES ($1, 'supervisor', $2, 'skill', 'sweep', 1)"#,
+      vec![account.clone().into(), AGENT.into()],
+    )
+    .await;
+
+  let sweep = agency_server::skills::folder_of(&stand.ground.roots.data, &account).join("sweep");
+
+  std::fs::create_dir_all(&sweep).unwrap();
+  std::fs::write(sweep.join("SKILL.md"), "---\nname: sweep\ndescription: Sweeps.\n---\nSweep.\n").unwrap();
+
+  let (changed, kept) = standing().await;
+
+  assert_ne!(changed, skills);
+  assert_eq!(kept, session);
 }

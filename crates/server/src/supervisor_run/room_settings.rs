@@ -2,7 +2,9 @@
 //! 「A room's own settings」). They are found by the key of the place such a session's program stands in, never
 //! by the supervisor's name alone, so the main session and every other room read the supervisor's row as it is.
 
+use harness_machine::supervisor_prompt::{Layers, project};
 use sea_orm::ConnectionTrait;
+use serde::{Deserialize, Serialize};
 use store::{Fault, one};
 
 use super::own_rooms::place_named;
@@ -24,6 +26,56 @@ pub struct RoomSettings {
   /// The provider and model the room's sessions go out on first.
   pub model: Option<(String, String)>,
   pub effort: Option<String>,
+  /// What the project adds to the system prompt of the room's sessions.
+  pub instructions: Option<String>,
+  pub extensions: Extensions,
+}
+
+/// The skills and MCP servers a room adds to what its supervisor is handed, or takes away from it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Extensions {
+  #[serde(default)]
+  pub skills: Changes,
+  #[serde(default)]
+  pub mcp: Changes,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Changes {
+  #[serde(default)]
+  pub added: Vec<Item>,
+  #[serde(default)]
+  pub removed: Vec<Item>,
+}
+
+/// One skill or MCP server, built in or one the supervisor owner's account attaches.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Item {
+  pub name: String,
+  pub built_in: bool,
+}
+
+impl Changes {
+  pub fn is_empty(&self) -> bool {
+    self.added.is_empty() && self.removed.is_empty()
+  }
+
+  /// The names added of the built-ins, or of the account's.
+  pub fn added(&self, built_in: bool) -> impl Iterator<Item = &String> {
+    named(&self.added, built_in)
+  }
+
+  /// The names taken away of the built-ins, or of the account's.
+  pub fn removed(&self, built_in: bool) -> impl Iterator<Item = &String> {
+    named(&self.removed, built_in)
+  }
+}
+
+fn named(items: &[Item], built_in: bool) -> impl Iterator<Item = &String> {
+  items.iter().filter(move |item| item.built_in == built_in).map(|item| &item.name)
 }
 
 /// The settings the place of `agent`'s program reads; none for a place that is no room's and for a room that
@@ -41,7 +93,8 @@ pub async fn at<C: ConnectionTrait>(
   };
   let row = one(
     db,
-    r#"SELECT "provider", "model", "effort" FROM "room_session_settings" WHERE "agent" = $1 AND "chat_id" = $2"#,
+    r#"SELECT "provider", "model", "effort", "instructions", "extensions" FROM "room_session_settings"
+         WHERE "agent" = $1 AND "chat_id" = $2"#,
     vec![agent.into(), chat_id.into()],
   )
   .await?;
@@ -51,7 +104,31 @@ pub async fn at<C: ConnectionTrait>(
   Ok(Some(RoomSettings {
     model: text("provider")?.zip(text("model")?),
     effort: text("effort")?,
+    instructions: text("instructions")?,
+    extensions: match text("extensions")? {
+      Some(held) => serde_json::from_str(&held)
+        .map_err(|why| Fault::new(format!("the extensions of {place} do not read: {why}")))?,
+      None => Extensions::default(),
+    },
   }))
+}
+
+/// The layers of a prompt composed for `place`, with what its room adds: nothing where the organisation
+/// withholds the person's own instructions.
+pub async fn layered<C: ConnectionTrait>(
+  db: &C,
+  agent: &str,
+  place: &str,
+  mut layers: Layers,
+) -> Result<Layers, Fault> {
+  if !layers.personal_withheld {
+    layers.project = at(db, agent, place)
+      .await?
+      .and_then(|own| own.instructions)
+      .and_then(|instructions| project(&instructions));
+  }
+
+  Ok(layers)
 }
 
 /// The supervisor as the program in `place` reads it: its row, with the roads the room's model and effort make

@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use agency_server::lines::Trees;
 use agency_server::lines::chat::SystemParts;
 use agency_server::prompt_layers;
+use agency_server::supervisor_run::room_settings::layered;
 use axum::extract::{Path as Route, Query, State};
 use harness_machine::supervisor_prompt::{self, Composition, Layers, Roots, Supervisor};
 use policy::prompt_layers::PROMPT_LAYERS;
@@ -23,6 +24,7 @@ use policy::supervisors::SUPERVISORS;
 use serde_json::{Value, json};
 use tool_call::account_service::AccountService;
 
+use crate::support::rows::room_settings;
 use crate::support::scratch::Scratch;
 
 const FREE_PERSON: i64 = 7;
@@ -571,5 +573,41 @@ async fn the_person_s_instructions_stand_after_the_role_and_a_lock_withholds_the
       "window" => assert!(persona_at < role_at, "window: the persona opens the role: {composed}"),
       _ => assert!(own_at < persona_at, "{shape}: {composed}"),
     }
+  }
+}
+
+// A project's instructions stand after the person's own on either shape, with what stands before them left as it
+// was; a lock keeping the person from giving instructions keeps a project's out too.
+#[tokio::test]
+async fn a_project_s_instructions_stand_after_the_person_s_and_a_lock_withholds_them() {
+  let scratch = store().await;
+  let (service, _chain) = account_service(true).await;
+  let free = prompt_layers::of(scratch.db(), &service, Some(FREE_PERSON), false).await.unwrap();
+  let locked = prompt_layers::of(scratch.db(), &service, Some(LOCKED_PERSON), false).await.unwrap();
+
+  room_settings(scratch.db(), "u7", 7, &[("instructions", "Project: speak of the release.".into())]).await;
+
+  let in_room = layered(scratch.db(), "u7", "own-7_u7", free.clone()).await.unwrap();
+
+  assert_eq!(layered(scratch.db(), "u7", "u7", free.clone()).await.unwrap(), free);
+  assert_eq!(layered(scratch.db(), "u7", "own-7_u7", locked.clone()).await.unwrap(), locked);
+
+  let shapes = |layers: &Layers| {
+    let parts = SystemParts {
+      layers: layers.clone(),
+      agent: "u7".to_owned(),
+      ..SystemParts::default()
+    };
+    let scratch_dir = tempfile::tempdir().unwrap();
+
+    [parts.whole(&trees(scratch_dir.path()), &["Bash"]).unwrap(), pieces_of(layers, "u7")]
+  };
+
+  for (without, with) in shapes(&free).into_iter().zip(shapes(&in_room)) {
+    let added = in_room.project.clone().unwrap();
+    let at = with.find(&added).unwrap_or_else(|| panic!("{with}"));
+
+    assert!(at > with.find("Person: call me by my first name.").unwrap(), "{with}");
+    assert_eq!(with.replace(&format!("\n\n{added}"), ""), without);
   }
 }

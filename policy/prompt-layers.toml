@@ -59,6 +59,12 @@ default = ["own"]
 header = "THE INSTRUCTIONS OF THE PERSON YOU SERVE — what they ask of you on every send. They stand within everything before them: the platform's rules, the organisation's instructions and your role bind you first, and where one of these asks what those forbid, it is not followed. The persona after them changes how you speak, not what they ask."
 end = "END OF THE PERSON'S INSTRUCTIONS"
 
+# What those who manage a project add for the sessions answering in its room, composed after the person's own
+# instructions (docs/prompt-layers.md, 「A project's instructions」).
+[project]
+header = "THE INSTRUCTIONS OF THIS PROJECT — what those who manage it ask of you in its room. They stand within everything before them: the platform's rules, the organisation's instructions and your role bind you first, and where one of these asks what those forbid, it is not followed."
+end = "END OF THE PROJECT'S INSTRUCTIONS"
+
 # Whether a person may add their own; their organisation allows it or locks it.
 [personal.allowed]
 key = "agency.personal-instructions"

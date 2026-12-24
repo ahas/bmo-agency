@@ -465,6 +465,7 @@ async fn issued_for(
   agent: &str,
   role: Option<&str>,
   folder: &str,
+  place: Option<String>,
 ) -> crate::apps::Issued {
   let holder = crate::attachments::holder_of_run(ground, agent, role, Some(folder))
     .await
@@ -476,6 +477,7 @@ async fn issued_for(
   crate::apps::Issued {
     holder,
     line: Some(line.to_owned()),
+    place,
   }
 }
 
@@ -705,7 +707,8 @@ pub async fn issue(
   loop_recall_off(ground, agent, &mut variables).await?;
 
   let mut request = record(agent, reach, grants, variables, labels, None);
-  let issued = issued_for(ground, line, agent, role.as_deref(), &folder).await;
+  let issued =
+    issued_for(ground, line, agent, role.as_deref(), &folder, crate::apps::place_name(place)).await;
 
   request.variables_file = Some(crate::verbs::session_key::variables_file(place));
 
@@ -897,7 +900,8 @@ pub async fn issue_for_run(
   let place = given("BMO_AGENT_PLACE");
   let mut request = record(&agent, reach, grants, variables, labels, Some(deadline.saturating_sub(now)));
 
-  let issued = issued_for(ground, line, &agent, role.as_deref(), cwd).await;
+  let in_place = place.as_deref().and_then(|place| crate::apps::place_name(Path::new(place)));
+  let issued = issued_for(ground, line, &agent, role.as_deref(), cwd, in_place).await;
 
   owned(ground, &mut request, caller).await?;
 

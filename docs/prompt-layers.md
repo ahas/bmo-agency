@@ -8,7 +8,7 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
 
 ## The order
 
-- **Six layers, each whole.** On the pieces shape they stand in this order, and on the window shape the persona
+- **Seven layers, each whole.** On the pieces shape they stand in this order, and on the window shape the persona
   stands second, right after the harness, so who the supervisor is and how it talks opens everything it is told:
   1. **the harness** — the base prompt the supervisor chooses, else the platform's harness opening, else none
      on a program whose own prompt is its harness (`docs/base-prompts.md`);
@@ -22,7 +22,9 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
      `prompts/rules/self-preservation.md`, which binds every agent;
   5. **the person's instructions** — what the person the supervisor serves asks of their own agents, where their
      organisation lets them give any (「The person's instructions」 below);
-  6. **the persona** — the supervisor's own, unless the delegation chain chose none for the person it serves
+  6. **the project's instructions** — what a room's settings add for the sessions answering in it
+     (「A project's instructions」 below);
+  7. **the persona** — the supervisor's own, unless the delegation chain chose none for the person it serves
      (「The persona's choice」 below); its header says the rules it opens before stand over it.
 - **What comes from whom.** The harness and the platform's rules are the platform's, the organisation's
   instructions are supplied down the delegation chain from the company to each unit, the role is the preset every
@@ -124,6 +126,13 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
   kept and given to no agent, and stands again once it is allowed.
 - **Never in place of the organisation's:** the organisation's instructions stand before the role whatever the person
   writes, and nothing of the person's removes or edits them.
+
+## A project's instructions
+
+- **A session answering in a room is given what the room's settings add** (`docs/supervisors.md`, 「A room's own
+  settings」), after the person's own instructions, under the header and end line the policy holds. Every other
+  session is composed without it.
+- **Where the organisation withholds the person's own instructions,** the project's are withheld with them.
 
 ## A role's agents of an account
 

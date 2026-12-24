@@ -9,6 +9,7 @@ use agency_server::supervisor_run::own_rooms::Lane;
 use agent_session::{FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions, Start};
 
 use crate::server::own_rooms::{AGENT, CHAT, OwnProgram, Stand, stand};
+use crate::support::rows::room_settings;
 
 fn lane() -> Lane<'static> {
   Lane::Live {
@@ -266,4 +267,22 @@ async fn a_talk_of_a_supervisor_with_a_session_in_each_room_leaves_the_room_s_se
   answered(&stand).await;
   assert!(held(&stand).await.is_some());
   assert_eq!(working(&stand).await, before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_room_s_settings_changed_in_a_talk_leave_it_in_its_session_and_reach_the_next_one() {
+  let stand = stand(None).await;
+
+  played(&stand);
+  assert!(!started(&stand).await);
+  answered(&stand).await;
+
+  let first = held(&stand).await.expect("the answered send keeps its session");
+
+  assert!(started(&stand).await, "unchanged settings go on in the session");
+  room_settings(stand.scratch.db(), AGENT, CHAT, &[("instructions", "Speak of the release.".into())]).await;
+  answered(&stand).await;
+  answered(&stand).await;
+  assert_eq!(held(&stand).await, Some(first), "the talk under way is not handed over");
+  assert!(!started(&stand).await, "the next talk opens on the new settings");
 }
