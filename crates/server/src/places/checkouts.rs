@@ -51,6 +51,17 @@ impl Installers {
   }
 }
 
+// A folder that lost its worktree registration cleared, off the async threads.
+pub(super) async fn clear_disconnected(worker: &str, cwd: &str, base_cwd: &str) -> Result<(), String> {
+  let (cwd, base_cwd) = (cwd.to_owned(), base_cwd.to_owned());
+
+  tokio::task::spawn_blocking(move || super::job_trees::clear_disconnected(&cwd, &base_cwd))
+    .await
+    .map_err(|why| why.to_string())
+    .and_then(|cleared| cleared)
+    .map_err(|why| format!("{worker}: {why}"))
+}
+
 // The row of a support checkout on this machine and the name of its base; none for any other.
 async fn support_row(ground: &Ground, worker: &str) -> Result<Option<(AgentRow, String)>, String> {
   let Some(row) = AgentRow::checkout_named(&ground.db, worker).await.map_err(|refused| refused.detail)?
@@ -104,6 +115,8 @@ pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<()
   // takes, finds it standing when it looks.
   let lock = locks::lock_path(&ground.roots.data, cwd);
   let _held = locks::hold(lock).await.map_err(|why| format!("{worker}: the lock of {cwd}: {why}"))?;
+
+  clear_disconnected(worker, cwd, base_cwd).await?;
 
   // What an ended job left is parked and its folder taken away first; a record made before the folders moved
   // under the data root names its new folder after it, which is where the worktree is made.
@@ -404,10 +417,16 @@ pub(super) fn worktree_at(cwd: &str, args: &[&str]) -> Result<String, String> {
 // Git in a directory, asked nothing on its terminal and handed no editor: what it printed, or why it
 // failed.
 pub fn git_at(cwd: &str, args: &[&str]) -> Result<String, String> {
+  git_with(cwd, args, &[])
+}
+
+/// `git_at` with these variables set beside its own.
+pub(super) fn git_with(cwd: &str, args: &[&str], env: &[(&str, &Path)]) -> Result<String, String> {
   let done = std::process::Command::new("git")
     .arg("-C")
     .arg(cwd)
     .args(args)
+    .envs(env.iter().copied())
     .env("GIT_EDITOR", "true")
     .env("GIT_TERMINAL_PROMPT", "0")
     .stdin(Stdio::null())
@@ -875,6 +894,8 @@ pub async fn clear_after_job(ground: &Ground, worker: &str) -> Result<(), String
   {
     return Ok(());
   }
+
+  clear_disconnected(worker, &checkout.cwd, &base.cwd).await?;
 
   match left_by_ended_job(ground, worker).await? {
     Some((job, item)) => cleared(ground, &checkout, &base.cwd, job, item).await,

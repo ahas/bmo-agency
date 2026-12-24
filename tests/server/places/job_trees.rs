@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use agency_server::places::job_trees::{Held, mirror, take_away, wire};
+use agency_server::places::job_trees::{Held, clear_disconnected, mirror, take_away, wire};
 use agency_server::places::locks::{try_hold, worktrees_lock_path};
 use agency_server::queue::workers::Worker;
 
@@ -309,4 +309,110 @@ fn a_worktree_is_taken_away_only_once_the_repository_s_lock_is_free() {
   assert_eq!(finished.recv_timeout(Duration::from_secs(30)).unwrap(), Ok(true));
   assert!(!worktree.exists(), "the folder goes");
   assert!(!base.join(".git/worktrees/repo-w2").exists(), "and its registration with it");
+}
+
+// A base with one committed file and a support worktree of it in a job tree of its own.
+struct Lost {
+  home: tempfile::TempDir,
+  base: PathBuf,
+  worktree: PathBuf,
+}
+
+impl Lost {
+  fn new() -> Self {
+    let home = tempfile::tempdir().unwrap();
+    let base = home.path().join("repo");
+    let worktree = home.path().join("data/workbench/repo-w2/tree/repo");
+
+    git(&["init", "-q", &at(&base)]);
+    std::fs::write(base.join("held"), "committed\n").unwrap();
+    git(&["-C", &at(&base), "add", "held"]);
+    git(&["-C", &at(&base), "commit", "-q", "-m", "start"]);
+    git(&["-C", &at(&base), "worktree", "add", "-q", "--detach", &at(&worktree)]);
+
+    Self {
+      home,
+      base,
+      worktree,
+    }
+  }
+
+  fn unregister(&self) {
+    std::fs::remove_dir_all(self.base.join(".git/worktrees/repo")).unwrap();
+  }
+
+  fn clear(&self) {
+    clear_disconnected(&at(&self.worktree), &at(&self.base)).unwrap();
+  }
+
+  fn kept(&self) -> Vec<PathBuf> {
+    std::fs::read_dir(self.home.path().join("data/workbench/repo-w2/kept"))
+      .map_or_else(|_| Vec::new(), |entries| entries.map(|entry| entry.unwrap().path()).collect())
+  }
+}
+
+#[test]
+fn a_disconnected_folder_holding_nothing_new_is_deleted() {
+  let lost = Lost::new();
+
+  lost.unregister();
+  lost.clear();
+
+  assert!(!lost.worktree.exists());
+  assert!(lost.kept().is_empty());
+}
+
+#[test]
+fn a_disconnected_folder_holding_work_is_moved_to_kept() {
+  let lost = Lost::new();
+
+  std::fs::write(lost.worktree.join("draft"), "nowhere else\n").unwrap();
+  lost.unregister();
+  lost.clear();
+
+  let kept = lost.kept();
+
+  assert!(!lost.worktree.exists());
+  assert_eq!(kept.len(), 1);
+  assert_eq!(std::fs::read_to_string(kept[0].join("draft")).unwrap(), "nowhere else\n");
+  assert!(!kept[0].join(".git").exists());
+}
+
+#[test]
+fn the_folder_that_took_the_registration_is_left_as_it_stands() {
+  let lost = Lost::new();
+  let other = lost.home.path().join("other/repo");
+
+  lost.unregister();
+  git(&["-C", &at(&lost.base), "worktree", "add", "-q", "--detach", &at(&other)]);
+  assert!(
+    std::fs::read_to_string(lost.base.join(".git/worktrees/repo/gitdir"))
+      .unwrap()
+      .contains("other/repo"),
+    "the registration's name was taken again"
+  );
+  std::fs::write(other.join("open"), "the other's\n").unwrap();
+
+  let state = || {
+    (
+      git(&["-C", &at(&other), "rev-parse", "HEAD"]),
+      git(&["-C", &at(&other), "status", "--porcelain"]),
+    )
+  };
+  let before = state();
+
+  lost.clear();
+
+  assert!(!lost.worktree.exists());
+  assert_eq!(state(), before);
+}
+
+#[test]
+fn a_connected_folder_is_not_touched() {
+  let lost = Lost::new();
+
+  lost.clear();
+
+  assert!(lost.worktree.join(".git").exists());
+  assert!(lost.kept().is_empty());
 }

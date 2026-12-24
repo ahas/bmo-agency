@@ -69,6 +69,12 @@
   deleted, here and at the slot's next launch, which makes the worktree anew. So is a worktree git fails to
   remove.
 
+  A folder there whose `.git` names a registration that is gone, or one that now names another folder, has lost
+  its worktree. It is told by the files alone, before git is run in it at the slot's next launch, at its job's
+  end and when it is idle. Where every file in it, ignored ones aside, is content some commit of the repository
+  has, it is deleted; otherwise it holds someone's work and is moved to
+  `workbench/<checkout>/kept/<folder>-<time>`, its `.git` removed, and the move said on the error stream.
+
   The slot's record stays, so the next job's launch of it makes the folder again from main at the same path
   (「Names and places」), and a job is always handed a copy fresh from main. The Cargo build output stands
   outside the checkout under the testbed's target root, keyed by the path, and Bun's installs hard-link out of

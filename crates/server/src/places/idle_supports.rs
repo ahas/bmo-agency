@@ -144,6 +144,10 @@ async fn take_away(ground: &Ground, base: &str, checkout: &Worker) -> Result<boo
   };
   let cwd = PathBuf::from(&checkout.cwd);
 
+  if !checkout.umbrella {
+    super::checkouts::clear_disconnected(&checkout.name, &checkout.cwd, base).await?;
+  }
+
   // An umbrella's support checkout is the umbrella's own folder, and only its record goes.
   if checkout.umbrella {
   } else if !Path::new(base).join(".git").exists() {

@@ -3,10 +3,13 @@
 //! holds while the base checkout's own copy of the submodule does, are fetched and landed where the
 //! place is a worktree grown off that base, from the base's copy alone where no remote answers.
 
-use agency_server::places::checkouts::{Installers, bring_submodules, bring_up};
+use agency_server::places::checkouts::{Installers, bring_submodules, bring_up, ensure_support_checkout};
 
 use crate::support::common::alone::alone;
 use crate::support::git::{at, git};
+use crate::support::grounds::ground_on;
+use crate::support::rows::repository;
+use crate::support::scratch::Scratch;
 
 use std::path::Path;
 
@@ -219,4 +222,45 @@ fn a_worktree_standing_on_a_branch_is_not_brought_up_to_main() {
 
   assert_eq!(git(&["-C", &at(&place), "symbolic-ref", "--short", "HEAD"]), "work/7");
   assert_eq!(git(&["-C", &at(&place), "rev-parse", "HEAD"]), before);
+}
+
+#[tokio::test]
+async fn a_launch_makes_a_disconnected_checkout_anew_and_keeps_its_work() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let base = home.path().join("repo");
+  let worktree = home.path().join("data/workbench/repo-w2/tree/repo");
+  let ground = ground_on(scratch.db().clone(), home.path());
+
+  git(&["init", "-q", "-b", "main", &at(&base)]);
+  std::fs::write(base.join("held"), "committed\n").unwrap();
+  git(&["-C", &at(&base), "add", "held"]);
+  git(&["-C", &at(&base), "commit", "-q", "-m", "start"]);
+  git(&["-C", &at(&base), "worktree", "add", "-q", "--detach", &at(&worktree)]);
+  repository(scratch.db(), "repo", &at(&base), &[]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "support_checkouts" ("repository", "slot", "made_at", "path") VALUES ('repo', 2, 0, $1)"#,
+      vec![at(&worktree).into()],
+    )
+    .await;
+  std::fs::write(worktree.join("draft"), "nowhere else\n").unwrap();
+  std::fs::remove_dir_all(base.join(".git/worktrees/repo")).unwrap();
+
+  ensure_support_checkout(&ground, "repo-w2").await.unwrap();
+
+  assert_eq!(
+    git(&["-C", &at(&worktree), "rev-parse", "HEAD"]),
+    git(&["-C", &at(&base), "rev-parse", "main"])
+  );
+  assert_eq!(git(&["-C", &at(&worktree), "status", "--porcelain"]), "");
+
+  let kept = std::fs::read_dir(home.path().join("data/workbench/repo-w2/kept"))
+    .unwrap()
+    .next()
+    .unwrap()
+    .unwrap()
+    .path();
+
+  assert_eq!(std::fs::read_to_string(kept.join("draft")).unwrap(), "nowhere else\n");
 }

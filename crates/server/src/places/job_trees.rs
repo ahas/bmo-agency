@@ -4,10 +4,11 @@
 //! (「A checkout lent to a job」), and the whole tree taken away once its job has ended (「A support checkout after
 //! its job」).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use super::checkouts::{git_at, git_with, worktree_at};
 use crate::queue::workers::{Worker, job_tree_of, job_tree_path};
 use crate::repositories::Repository;
 
@@ -292,13 +293,120 @@ pub fn half_removed(cwd: &str, base_cwd: &str) -> bool {
     && job_tree_of(cwd, base_cwd).is_some()
 }
 
+/// A support checkout's folder whose registration is gone, or now names another folder, cleared before git is run
+/// in it: deleted where it holds nothing the repository does not, and otherwise moved into the checkout's `kept/`.
+/// Only a folder in a job tree of a base that is a git checkout is looked at.
+pub fn clear_disconnected(cwd: &str, base_cwd: &str) -> Result<(), String> {
+  let at = Path::new(cwd);
+  let Some((top, _)) = job_tree_of(cwd, base_cwd) else { return Ok(()) };
+
+  if !Path::new(base_cwd).join(".git").exists() || !disconnected(at) {
+    return Ok(());
+  }
+
+  match holds_nothing_new(cwd, base_cwd) {
+    Ok(true) => {
+      println!("{cwd}: its worktree registration was lost and it holds nothing new, so it is deleted");
+
+      discard(cwd, base_cwd)
+    }
+    Ok(false) => set_aside(at, &top),
+    Err(why) => {
+      eprintln!("{cwd}: what it holds could not be read, so it is kept: {why}");
+
+      set_aside(at, &top)
+    }
+  }
+}
+
+// Read off the files alone: where another folder has taken the registration, git run here would change that
+// folder's state. Anything unreadable but a missing file leaves the folder as connected.
+fn disconnected(at: &Path) -> bool {
+  let pointer = at.join(".git");
+
+  if !pointer.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
+    return false;
+  }
+
+  let Ok(text) = std::fs::read_to_string(&pointer) else { return false };
+  let Some(named) = text.trim_end().strip_prefix("gitdir: ") else { return false };
+  let registration = at.join(named);
+
+  if registration
+    .symlink_metadata()
+    .is_err_and(|why| why.kind() == std::io::ErrorKind::NotFound)
+  {
+    return true;
+  }
+
+  let Ok(back) = std::fs::read_to_string(registration.join("gitdir")) else {
+    return false;
+  };
+
+  match (registration.join(back.trim_end()).canonicalize(), pointer.canonicalize()) {
+    (Ok(back), Ok(own)) => back != own,
+    (Err(why), _) => why.kind() == std::io::ErrorKind::NotFound,
+    _ => false,
+  }
+}
+
+// Whether every file the folder holds, ignored ones aside, is content some commit of the repository has. Read
+// through an index of its own, so no checkout's index is touched. Deletions alone are nothing new, since a
+// removal cut off partway looks the same.
+fn holds_nothing_new(cwd: &str, base_cwd: &str) -> Result<bool, String> {
+  let common = git_at(base_cwd, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+  let scratch = tempfile::tempdir().map_err(|why| why.to_string())?;
+  let index = scratch.path().join("index");
+  let (git_dir, work_tree) = (format!("--git-dir={common}"), format!("--work-tree={cwd}"));
+  let here = |args: &[&str]| {
+    git_with(
+      cwd,
+      &[&[git_dir.as_str(), work_tree.as_str()], args].concat(),
+      &[("GIT_INDEX_FILE", &index)],
+    )
+  };
+
+  here(&["add", "-A"])?;
+
+  let found = here(&["ls-files", "-s"])?;
+  let known = git_at(base_cwd, &["rev-list", "--objects", "--all"])?;
+  let known: HashSet<&str> = known.lines().filter_map(|line| line.split_whitespace().next()).collect();
+
+  Ok(
+    found
+      .lines()
+      .all(|line| line.split_whitespace().nth(1).is_some_and(|object| known.contains(object))),
+  )
+}
+
+// The folder moved into `kept/` beside the job tree. Its `.git` goes only after the move: a folder with none
+// still in the tree reads as a cut off removal's and would be deleted.
+fn set_aside(at: &Path, top: &Path) -> Result<(), String> {
+  let (Some(checkout), Some(name)) = (top.parent(), at.file_name()) else {
+    return Err(format!("{}: no folder to keep it in", at.display()));
+  };
+  let kept = checkout.join("kept");
+  let to = kept.join(format!("{}-{}", name.to_string_lossy(), chrono::Utc::now().timestamp_millis()));
+
+  std::fs::create_dir_all(&kept).map_err(|why| format!("{}: {why}", kept.display()))?;
+  std::fs::rename(at, &to).map_err(|why| format!("{}: {why}", at.display()))?;
+  std::fs::remove_file(to.join(".git")).map_err(|why| format!("{}: {why}", to.display()))?;
+  eprintln!(
+    "{}: its worktree registration was lost and it holds work, moved to {}",
+    at.display(),
+    to.display()
+  );
+
+  Ok(())
+}
+
 // A worktree git cannot remove taken away as a folder, and the registration it leaves in the base pruned.
 pub(super) fn discard(cwd: &str, base_cwd: &str) -> Result<(), String> {
   if Path::new(cwd).exists() {
     std::fs::remove_dir_all(cwd).map_err(|why| format!("{cwd}: {why}"))?;
   }
 
-  if let Err(why) = super::checkouts::worktree_at(base_cwd, &["prune"]) {
+  if let Err(why) = worktree_at(base_cwd, &["prune"]) {
     eprintln!("{base_cwd}: its worktrees are not pruned: {why}");
   }
 
@@ -319,7 +427,7 @@ pub fn take_away(checkout: &Worker, base_cwd: &str) -> Result<bool, String> {
 
   if Path::new(base_cwd).join(".git").exists() {
     if cwd.join(".git").is_file() {
-      let removed = super::checkouts::worktree_at(base_cwd, &["remove", "--force", &checkout.cwd]);
+      let removed = worktree_at(base_cwd, &["remove", "--force", &checkout.cwd]);
 
       if let Err(why) = removed {
         eprintln!("{}: git did not remove it, so its folder is deleted: {why}", checkout.cwd);
