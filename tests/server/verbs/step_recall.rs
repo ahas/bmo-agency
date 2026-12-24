@@ -158,12 +158,18 @@ fn recorded(mut payload: Value, record: &Path) -> Value {
 fn a_chat_line_s_room_and_sender_are_its_subjects() {
   let place = tempfile::tempdir().unwrap();
   let lines = "[chat:-100][user:7][message:1][time:12-21 14:16]: one\n\
-               [chat:-100][user:8][message:2][time:12-21 14:17]: two\n  [chat:-200][user:9] quoted";
+               [chat:-100][user:8][message:2][time:12-21 14:17]: two\n  [chat:-200][user:9] quoted\n\
+               [chat:-100][voice][user:10][message:3][time:12-21 14:18]: three";
   let ask = asked_at_prompt(place.path(), &prompt(lines), None).unwrap();
 
   assert_eq!(
     ask["subjects"],
-    json!([{ "type": "room", "key": "-100" }, { "type": "person", "key": "7" }, { "type": "person", "key": "8" }])
+    json!([
+      { "type": "room", "key": "-100" },
+      { "type": "person", "key": "7" },
+      { "type": "person", "key": "8" },
+      { "type": "person", "key": "10" }
+    ])
   );
 }
 

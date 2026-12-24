@@ -49,7 +49,7 @@ static CHECKOUT: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"checkout of `([^`\s]+)`").expect("a checkout pattern"));
 // A chat line's head (the receiver's docs/messages.md, 「The line grammar」).
 static CHAT_LINE: LazyLock<Regex> = LazyLock::new(|| {
-  Regex::new(r"(?m)^\[chat:([^\]\s]+)\]\[user:([^\]\s]+)\]").expect("a chat line pattern")
+  Regex::new(r"(?m)^\[chat:([^\]\s]+)\](?:\[voice\])?\[user:([^\]\s]+)\]").expect("a chat line pattern")
 });
 
 /// What a step is about, as a subject of the brain.

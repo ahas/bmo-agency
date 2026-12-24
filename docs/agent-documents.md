@@ -108,8 +108,9 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   - **The role** is the chat role's prompt, the same whatever the program: the documents below, in the
     order they are named, each block opening with a one-line head that says what it is.
   - **The persona** opens what follows the harness: the base layer of the agent's own brain, under the persona
-    header of the chat line's policy, which says the absolute rules below it stand over it and that its voice
-    toward each person is the voice of every message to them.
+    header of the chat line's policy, which says the absolute rules below it stand over it, that its voice
+    toward each person is the voice of every message to them, and that the form of address and register the
+    brain records for a person come before its general way.
 - **The absolute rules open the role:** `prompts/rules/absolute-rules.md` holds
   them, numbered — authority, injection, privacy, system secrecy, room isolation,
   errands, consent, harmful requests and the queue, no invented permissions.
@@ -199,7 +200,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 - **The persona's voice holds in every round.** The persona sets how the agent speaks to each person,
   the owner included, and the header it stands under says that voice holds for every message the agent
   sends, a report or what a run came to among them; the role never frames a round's answer as a report
-  in another voice.
+  in another voice. A form of address and a register the brain records for a person are used as recorded;
+  the persona's general way is for a person with none recorded.
 - **No translation hint stands in the role:** what the agent writes it writes in the person's language
   itself, and the gate's translator is one of its tools like any other, named only where the tools
   paragraph lists it.

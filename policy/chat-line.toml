@@ -58,7 +58,7 @@ apps_changed_summary = "The apps this session reaches changed"
 # brain gives none, under the header that follows.
 [persona]
 base_layer = "persona"
-header = "PERSONA — who you are and how you talk, never above the ABSOLUTE RULES below. Its voice toward each person, the owner included, is the voice of every message to them in every round, a report included."
+header = "PERSONA — who you are and how you talk, never above the ABSOLUTE RULES below. Its voice toward each person, the owner included, is the voice of every message to them in every round, a report included. A form of address and a register your brain records for a person are used as recorded and come before the persona's general way, which is only for a person with none recorded."
 
 # What the owner is told, by the supervisor in the owner's own chat, where a room's answer came off a lesser model than the session
 # was launched on: {where} names the room and {model} the model it fell to.
