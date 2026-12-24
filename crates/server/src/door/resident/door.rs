@@ -1086,12 +1086,21 @@ impl<W: Watch> Door<'_, W> {
       let _ = note_pushed(&place.path, listening.run(), &offered.answers);
     }
 
+    let typing = listening.map(|listening| {
+      let answers = offered.as_ref().map_or(&[][..], |offered| &offered.answers);
+
+      listening.typing(answers, self.tail.path())
+    });
     let received = offered.as_ref().filter(|offered| offered.now).map(|offered| offered.at);
     let outcome = match self.push_word(pane, from, Put::Joined, &words, received).await {
       Ok(_) => AsideOutcome::Delivered,
       Err(fault) if is_blocked(&fault) => AsideOutcome::Waiting,
       Err(_) => AsideOutcome::Refused,
     };
+
+    if let (Some(listening), Some(typing)) = (listening, typing) {
+      listening.typed(typing, outcome == AsideOutcome::Delivered);
+    }
 
     match (listening, offered) {
       (Some(listening), Some(offered)) => listening.said(offered, outcome),

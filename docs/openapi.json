@@ -1412,6 +1412,54 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "getSessionsWords",
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Read which words pushed into a session's working run its program has not read.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordsUnread"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoRun"
+          },
+          "410": {
+            "$ref": "#/components/responses/RunEnded"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "no-run",
+          "run-ended"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
       }
     },
     "/jobs/{jobId}/words": {
@@ -19069,6 +19117,27 @@
           "words"
         ],
         "description": "The body that pushes words into a working run."
+      },
+      "WordsUnread": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "unread": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "the numbers of the room messages those words carry"
+          }
+        },
+        "required": [
+          "run",
+          "unread"
+        ],
+        "description": "WordsUnread: the words pushed into a session's run that its program has not read."
       },
       "WordsSent": {
         "type": "object",

@@ -236,6 +236,13 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
     "unknown-session"
   );
 
+  // What the program has not read is asked of the run the words would go into, and refused as they are.
+  assert_eq!(
+    get(port, token, "/sessions/supervisor-a@-7/words").await,
+    (409, json!({ "code": "no-run", "error": "no run is going in supervisor-a@-7" }))
+  );
+  assert_eq!(get(port, token, "/sessions/nobody@-7/words").await.1["code"], "unknown-session");
+
   // The room messages the words carry are read as a list of numbers, and a body that names a different thing
   // is refused by that field.
   assert_eq!(

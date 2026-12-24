@@ -839,6 +839,7 @@ async fn a_word_pushed_as_the_send_ends_holds_the_run_open_until_the_record_hold
     append(&record, &[queued("enqueue", "one more thing")]);
     assert_eq!(first.await.unwrap(), AsideOutcome::Delivered);
     assert!(!pushing_file(&place).exists(), "the record holds the word");
+    assert_eq!(aside::unread(&run), vec![31, 32], "the word stands queued");
 
     let second = pushed(&herdr, &run, "and another", vec![]).await;
 
@@ -864,6 +865,7 @@ async fn a_word_pushed_as_the_send_ends_holds_the_run_open_until_the_record_hold
         send_end(),
       ],
     );
+    assert_eq!(aside::unread(&run), Vec::<i64>::new(), "the program took it off its queue");
     herdr.agent_status(&pane, "idle");
   });
 

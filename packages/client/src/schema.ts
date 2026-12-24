@@ -340,7 +340,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Read which words pushed into a session's working run its program has not read. */
+        get: operations["getSessionsWords"];
         put?: never;
         /** Push words into a session's working run. */
         post: operations["createSessionsWords"];
@@ -4589,6 +4590,12 @@ export interface components {
             answers?: number[];
             /** @description Whether the working program is to read the words at once rather than at its next step. */
             now?: boolean;
+        };
+        /** @description WordsUnread: the words pushed into a session's run that its program has not read. */
+        WordsUnread: {
+            run: string;
+            /** @description the numbers of the room messages those words carry */
+            unread: number[];
         };
         /** @description What became of words said to a run or a worker. */
         WordsSent: {
@@ -13922,6 +13929,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunInterrupted"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NoRun"];
+            410: components["responses"]["RunEnded"];
+        };
+    };
+    getSessionsWords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordsUnread"];
                 };
             };
             401: components["responses"]["Unauthorized"];

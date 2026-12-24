@@ -107,6 +107,7 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "RunOutput" => g.subschema_for::<RunOutput>(),
     "RunInterrupted" => g.subschema_for::<RunInterrupted>(),
     "WordsTaken" => g.subschema_for::<WordsTaken>(),
+    "WordsUnread" => g.subschema_for::<WordsUnread>(),
     "Answer" => g.subschema_for::<QuestionAnswer>(),
     "Fold" => g.subschema_for::<Fold>(),
     "TypedLineContextAsk" => g.subschema_for::<TypedLineContextAsk>(),

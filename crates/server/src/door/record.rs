@@ -394,6 +394,24 @@ pub fn each_line(path: &Path, mut seen: impl FnMut(usize, Value)) {
   }
 }
 
+/// Every JSON line a record holds from the byte `from` on, each under the byte it begins at; a `from` inside
+/// a line passes that line over, and nothing where there is no file or it ends before `from`.
+pub fn lines_since(path: &Path, from: u64) -> Vec<(u64, Value)> {
+  let Ok(mut file) = std::fs::File::open(path) else { return Vec::new() };
+  let length = file.metadata().map_or(0, |meta| meta.len().saturating_sub(from));
+  let mut at = from;
+
+  read_at(&mut file, from, length)
+    .split_inclusive(|byte| *byte == b'\n')
+    .filter_map(|line| {
+      let begins = at;
+
+      at += line.len() as u64;
+      serde_json::from_slice(line).ok().map(|record| (begins, record))
+    })
+    .collect()
+}
+
 pub(crate) fn read_at(file: &mut std::fs::File, from: u64, length: u64) -> Vec<u8> {
   let mut bytes = Vec::with_capacity(length as usize);
 

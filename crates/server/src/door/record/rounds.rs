@@ -159,21 +159,88 @@ impl Entry {
     }
   }
 
-  /// The place a notice of this task already holds in the queue, which the notice the program queues now
-  /// stands in: one notice of a task is kept, however many times the program queues it.
-  fn held_at(queue: &[Self], asked: &Self) -> Option<usize> {
-    match asked {
-      Self::Notice(Some(task)) => queue
-        .iter()
-        .position(|held| matches!(held, Self::Notice(held) if held.as_deref() == Some(task.as_str()))),
-      _ => None,
-    }
+  /// Whether this is a notice of the task `asked` names, which the notice the program queues now stands in
+  /// for: one notice of a task is kept, however many times the program queues it.
+  fn same_task(&self, asked: &Self) -> bool {
+    matches!((self, asked), (Self::Notice(Some(held)), Self::Notice(Some(asked))) if held == asked)
   }
+}
+
+/// The program's queue as its operations leave it, each entry under the place of the line that queued it.
+#[derive(Default)]
+struct Queue(std::collections::VecDeque<(u64, Entry)>);
+
+impl Queue {
+  /// Applies a queue operation read at `at`, answering the entry it took off the queue.
+  fn apply(&mut self, record: &Value, at: u64) -> Option<Entry> {
+    let entry = queued_entry(record);
+
+    match text_of(record, "operation") {
+      Some("enqueue") => match self.0.iter_mut().find(|(_, held)| held.same_task(&entry)) {
+        Some((_, held)) => *held = entry,
+        None => self.0.push_back((at, entry)),
+      },
+      // The front goes where the record names nothing the queue holds: a removal read before the line it
+      // removed is how a reader armed partway through a record sees one.
+      Some("remove") => {
+        let place = self.0.iter().position(|(_, held)| held.taken_off_by(&entry)).unwrap_or(0);
+
+        return self.0.remove(place).map(|(_, gone)| gone);
+      }
+      Some("popAll") => self.0.clear(),
+      Some("dequeue") => return self.0.pop_front().map(|(_, gone)| gone),
+      _ => {}
+    }
+
+    None
+  }
+
+  fn holds(&self, asked: &Entry) -> bool {
+    self.0.iter().any(|(_, held)| held.taken_off_by(asked))
+  }
+}
+
+/// The lines that queued words, each by the place it was handed in under, and those of them whose words the
+/// program's queue still holds.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct WordQueue {
+  pub queued: Vec<u64>,
+  pub standing: Vec<u64>,
+}
+
+/// The queue of words read off lines that may start partway through the record, so a removal of a notice the
+/// lines never showed queued takes no word off.
+pub fn word_queue<'a>(lines: impl IntoIterator<Item = (u64, &'a Value)>) -> WordQueue {
+  let mut queue = Queue::default();
+  let mut queued = Vec::new();
+
+  for (at, record) in lines {
+    if kind(record) != Some("queue-operation") {
+      continue;
+    }
+
+    let entry = queued_entry(record);
+    let operation = text_of(record, "operation");
+
+    if operation == Some("remove") && entry.notice() && !queue.holds(&entry) {
+      continue;
+    }
+
+    if operation == Some("enqueue") && entry == Entry::Word {
+      queued.push(at);
+    }
+
+    queue.apply(record, at);
+  }
+
+  let standing = queue.0.iter().filter(|(_, held)| *held == Entry::Word).map(|(at, _)| *at).collect();
+
+  WordQueue { queued, standing }
 }
 
 pub fn sends_owed(records: &[Value], notices: Notices) -> Owed {
   // What stands queued, in order: the queue is taken off from its front.
-  let mut queue: std::collections::VecDeque<Entry> = std::collections::VecDeque::new();
+  let mut queue = Queue::default();
   // The sends the round owes beside the one it opened with: those a taking off of the queue opened, and those
   // words handed over opened by coming straight in as a prompt.
   let mut take_off_sends: u64 = 0;
@@ -227,22 +294,10 @@ pub fn sends_owed(records: &[Value], notices: Notices) -> Owed {
       continue;
     }
 
-    let entry = queued_entry(record);
+    let gone = queue.apply(record, 0);
 
     match text_of(record, "operation") {
-      Some("enqueue") => match Entry::held_at(queue.make_contiguous(), &entry) {
-        Some(held) => queue[held] = entry,
-        None => queue.push_back(entry),
-      },
       Some("remove") => {
-        // The front goes where the record names nothing the queue holds: a removal read before the line it
-        // removed is how a reader armed partway through a record sees one.
-        let at = queue
-          .iter()
-          .position(|held| held.taken_off_by(&entry))
-          .or_else(|| (!queue.is_empty()).then_some(0));
-        let gone = at.and_then(|at| queue.remove(at));
-
         // A background task's notice the program took off its queue while it rests opened the send that notice
         // woke: its own line went in ahead of this one, and the round owes and waits for that send as it owes one
         // a taking off opened. Read with notices apart a notice opens no send of the round; a notice gone off
@@ -255,17 +310,15 @@ pub fn sends_owed(records: &[Value], notices: Notices) -> Owed {
           && after_end.is_some()
           && !opened
           && gone.as_ref().is_some_and(Entry::notice)
-          && notice_lines.iter().any(|line| line.taken_off_by(&entry))
+          && notice_lines.iter().any(|line| line.taken_off_by(&queued_entry(record)))
         {
           opened = true;
           begun = true;
           take_off_sends += 1;
         }
       }
-      Some("popAll") => queue.clear(),
       Some("dequeue") => {
-        let taken = queue.pop_front();
-        let notice_taken = taken.as_ref().is_some_and(Entry::notice);
+        let notice_taken = gone.as_ref().is_some_and(Entry::notice);
 
         // Read apart, a notice's taking off owes the round nothing, and it opens no send of its counting.
         if notices == Notices::Apart && notice_taken {
@@ -274,7 +327,7 @@ pub fn sends_owed(records: &[Value], notices: Notices) -> Owed {
 
         // A taking off of an entry the record never showed queued opens no send, which is what a record read
         // from part of its way through holds: the round is not left owing a send none is coming for.
-        if taken.is_some() && (!opened || begun) {
+        if gone.is_some() && (!opened || begun) {
           opened = true;
           begun = false;
           take_off_sends += 1;
@@ -284,10 +337,10 @@ pub fn sends_owed(records: &[Value], notices: Notices) -> Owed {
     }
   }
 
-  let queued_notices = queue.iter().filter(|entry| entry.notice()).count() as u64;
+  let queued_notices = queue.0.iter().filter(|(_, entry)| entry.notice()).count() as u64;
   let queued = match notices {
-    Notices::Joined => queue.len() as u64,
-    Notices::Apart => queue.len() as u64 - queued_notices,
+    Notices::Joined => queue.0.len() as u64,
+    Notices::Apart => queue.0.len() as u64 - queued_notices,
   };
 
   Owed {

@@ -1259,6 +1259,13 @@ The owner's words:
 - **A provider that takes no words mid-send refuses them.** Agency keeps no buffer of a run's beyond its
   answer, so the words belong to whoever said them, which may say them again as a send of the run's own. An
   offer the send ends before taking is answered refused the same way.
+- **A word put in is not yet a word read.** A working program queues what is typed and takes it at its next
+  step. The door notes, for each word typed, the room messages it carries, the program's record and how long that
+  stood before the keys went; the word's own `enqueue` line is the first written past that length and before the
+  next word's. A word is unread while that line's entry still stands in the queue, replayed from there by the
+  rules a round's owed sends are counted by, except that a removal of a notice never seen queued takes no word
+  off. A word with no such line, and one taken off the queue, is read (`GET /sessions/{sessionId}/words`). The
+  notes stand in the process alone and go as a run of the send is started again.
 - **What was said and what became of it stand in the run's record:** a `prompt` line named `word` under the
   run holding the words as said, and a `note` line under it saying whether the send took them, whether it
   waited on a person, or why they did not go in. A job's report ends with the same, read off its log, so a

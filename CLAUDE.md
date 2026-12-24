@@ -19,8 +19,8 @@ them.
 
 - **A document is optional.** Where one is written, it states concise structural facts and goals only, as
   "feature A works through B"; an existing one that says far more may be cut down to that.
-- **herdr is one backend.** `crates/agent-session` declares the session contract, eleven operations:
-  start, switch a session's provider and model, send a message, push words into a working send, read state,
+- **herdr is one backend.** `crates/agent-session` declares the session contract, twelve operations:
+  start, switch a session's provider and model, send a message, push words into a working send, read which of them the program has not read, read state,
   answer the question a send stands on, read what the latest send has written so far, interrupt, fold,
   end, list. Every caller reaches agents through it. `crates/herdr` is only herdr's socket client; the
   herdr implementation of the contract is the server's `herdr_backend` module, since it is built over

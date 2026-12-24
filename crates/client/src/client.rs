@@ -621,6 +621,11 @@ impl AgencyClient {
       .await
   }
 
+  /// `GET /sessions/{sessionId}/words`: The pushed words the run's program has not read.
+  pub async fn get_sessions_words(&self, session_id: &str) -> Answer<WordsUnread> {
+    self.answered(self.request(Method::GET, &["sessions", session_id, "words"])).await
+  }
+
   /// `POST /sessions/{sessionId}/answers`: Answer a question a run asked.
   pub async fn create_sessions_answers(
     &self,

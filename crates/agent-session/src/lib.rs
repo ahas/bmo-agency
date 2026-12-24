@@ -1,4 +1,4 @@
-//! The agent-session contract: the eleven operations every backend answers, and their request and answer
+//! The agent-session contract: the twelve operations every backend answers, and their request and answer
 //! types (docs/api.md, 「Sessions」). A caller reaches an agent's session through this contract alone and
 //! names no backend; herdr is one backend of it, implemented by the server over its door, places and
 //! lines.
@@ -603,6 +603,13 @@ pub enum Aside {
   Refused,
 }
 
+/// A run, and the numbers of the room messages pushed into it that its program has not read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Unread {
+  pub run: String,
+  pub messages: Vec<i64>,
+}
+
 /// A question a send's program stopped on at the door, put to the send's caller: its id and what it
 /// asks. A choice among options is no part of this shape, which is why the program's own question tool
 /// is kept off the worker line (`docs/launch-lines.md`, 「Worker line」).
@@ -785,7 +792,7 @@ impl fmt::Display for Fault {
 
 impl std::error::Error for Fault {}
 
-/// The eleven operations every backend answers.
+/// The twelve operations every backend answers.
 pub trait Sessions: std::marker::Send + Sync {
   /// A session started for an agent at a scope, or the one already kept for that scope.
   fn start(&self, request: Start) -> impl Future<Output = Result<Session, Fault>> + std::marker::Send;
@@ -816,6 +823,15 @@ pub trait Sessions: std::marker::Send + Sync {
     _now: bool,
   ) -> impl Future<Output = Result<Aside, Fault>> + std::marker::Send {
     async { Ok(Aside::Refused) }
+  }
+
+  /// The words pushed into the run a session is working that its program holds queued and has not read. A
+  /// backend that cannot tell names none.
+  fn unread(
+    &self,
+    _session: &SessionId,
+  ) -> impl Future<Output = Result<Unread, Fault>> + std::marker::Send {
+    async { Ok(Unread::default()) }
   }
 
   /// A session's state as it stands; a worker's names the session its next send on the model named would

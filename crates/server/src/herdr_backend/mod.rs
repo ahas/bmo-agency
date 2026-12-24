@@ -46,8 +46,8 @@ use std::time::{Duration, Instant};
 pub use agent_session::EngineError;
 use agent_session::{
   Answer, Apart, Aside, Context, Conversation, Fault, FaultKind, GateAsk, Outcome, Output, RoomBlock,
-  Scope, Send, SendContext, SendEnd, Session, SessionId, Sessions, SpannedAnswer, Start, State, WentOut,
-  WorkParts,
+  Scope, Send, SendContext, SendEnd, Session, SessionId, Sessions, SpannedAnswer, Start, State, Unread,
+  WentOut, WorkParts,
 };
 use indexmap::IndexMap;
 use policy::fill_marks;
@@ -678,6 +678,16 @@ impl HerdrSessions {
 
   // The current run, or why nothing can act on the session: unknown session, ended run, or no run going.
   // A run that lent its session to the receiver's handoff stands parked while it waits, and is found there too.
+  // The run words pushed into a session go to: a send picked up at the start is no run of this process's
+  // sends, and takes words all the same.
+  async fn run_hearing(&self, session: &SessionId) -> Result<String, Fault> {
+    match self.current_run(session).await {
+      Ok(running) => Ok(running.run),
+      Err(fault) if fault.kind == FaultKind::NoRun => picked_up_run_of(self.ground(), session).ok_or(fault),
+      Err(fault) => Err(fault),
+    }
+  }
+
   async fn current_run(&self, session: &SessionId) -> Result<Running, Fault> {
     if let Some(running) = self.going().get(session).and_then(|runs| runs.first()).cloned() {
       return Ok(running);

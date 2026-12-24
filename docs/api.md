@@ -976,6 +976,7 @@ is what that person and the supervisor's owner may use. A run's session token ta
 | GET | `/sessions/{sessionId}/output` | What the session's current or last run has written so far. |
 | POST | `/sessions/{sessionId}/interrupt` | Interrupt the run a session is carrying. |
 | POST | `/sessions/{sessionId}/words` | Push words into the session's working run. |
+| GET | `/sessions/{sessionId}/words` | Which of the pushed words the run's program has not read. |
 | POST | `/sessions/{sessionId}/answers` | Answer a question a send asked. |
 | POST | `/sessions/{sessionId}/folds` | Fold a session, compacting its context. |
 | POST | `/session-reset` | Ask to clear one agent's session in a room — `agent`, `chatId?`, `by?`, `clean?` (`docs/session-resets.md`) — answered with the session as it stands after; the next round opens a new one. |
@@ -1350,6 +1351,12 @@ carried has ended.
 - **Words said to a job or a repository's worker** go by their own roads, `POST /jobs/{jobId}/words` and
   `POST /repositories/{repositoryName}/words` (「assignments and jobs」, 「repositories, prefix-checks and
   room-holdings」), which take `WordsAsk` and answer `WordsSent` with who may say checked.
+
+**Words the program has not read.** `GET /sessions/{sessionId}/words` answers `WordsUnread`: `run`, the run the
+session is working now, and `unread`, the numbers of the room messages carried by words pushed into it that still
+stand in its program's queue (`docs/agent-control.md`, 「Words that arrive while a send is working」). Words that
+went straight in as a prompt, or that the program has taken off its queue, are not among them. It refuses as the
+push does: 404 `unknown-session`, 409 `no-run`, 410 `run-ended`.
 
 **A running send says what it waits for.** `waiting` is null while nothing holds the send back, and while
 the run waits before its program is put to work it names the wait, typed: `for`, what it waits for —

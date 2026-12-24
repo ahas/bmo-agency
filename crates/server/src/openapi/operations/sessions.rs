@@ -331,6 +331,17 @@ pub(in crate::openapi) const SESSIONS: &[Operation] = &[
     codes: &["bad-request", "not-found", "no-run", "run-ended"],
   },
   Operation {
+    method: "GET",
+    path: "/sessions/{sessionId}/words",
+    id: "getSessionsWords",
+    tag: "sessions",
+    summary: "Read which words pushed into a session's working run its program has not read.",
+    params: &[SESSION_ID_IN_PATH],
+    body: None,
+    answers: &[(200, Some("WordsUnread"), false)],
+    codes: &["not-found", "no-run", "run-ended"],
+  },
+  Operation {
     method: "POST",
     path: "/jobs/{jobId}/words",
     id: "createJobWords",

@@ -216,6 +216,15 @@ pub struct WordsTaken {
   pub said: WordsSaid,
 }
 
+/// WordsUnread: the words pushed into a session's run that its program has not read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WordsUnread {
+  pub run: String,
+  /// the numbers of the room messages those words carry
+  pub unread: Vec<i64>,
+}
+
 /// Answer:
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

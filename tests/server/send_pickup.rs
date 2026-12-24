@@ -730,6 +730,7 @@ async fn a_word_put_into_a_picked_up_send_holds_its_run_open_until_the_record_ho
   );
   assert_eq!(offer.answer.await.unwrap(), AsideOutcome::Delivered);
   assert!(!pushing_file(&place.path).exists(), "the record holds the word");
+  assert_eq!(aside::unread(&run), vec![31, 32], "the word stands queued");
 
   append(
     &transcript,
@@ -739,6 +740,7 @@ async fn a_word_put_into_a_picked_up_send_holds_its_run_open_until_the_record_ho
       json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(now_ms()) }),
     ],
   );
+  assert_eq!(aside::unread(&run), Vec::<i64>::new(), "the program took it off its queue");
   herdr_model.agent_status(&pane, "done");
   record_call(&place.path, "stop", &hook, now_ms(), false, None).unwrap();
 

@@ -654,12 +654,20 @@ async fn took_words(
   // The program can read the words and call a tool of the send at once, so the numbers are noted first.
   let _ = note_pushed(&place.path, listening.run(), &offered.answers);
 
+  let record = round
+    .and_then(|round| round.transcript.as_deref())
+    .or_else(|| following.tail.as_ref().map(Tail::path));
+  let typing = record.map(|record| listening.typing(&offered.answers, record));
   let typed = tokio::time::Instant::now();
   let outcome = match prompt_with_lead(herdr, &target, Put::Joined.lead(on_chat), &offered.words).await {
     Ok(_) => AsideOutcome::Delivered,
     Err(fault) if crate::door::looks::is_blocked(&fault) => AsideOutcome::Waiting,
     Err(_) => AsideOutcome::Refused,
   };
+
+  if let Some(typing) = typing {
+    listening.typed(typing, outcome == AsideOutcome::Delivered);
+  }
 
   if let Some(round) = round {
     if matches!(outcome, AsideOutcome::Delivered) {

@@ -1174,3 +1174,31 @@ fn a_word_read_at_once_is_held_until_a_later_look_shows_it_taken() {
   note_taken(&mut held, &records);
   assert!(held.is_empty(), "read, so its times are logged");
 }
+
+#[test]
+fn the_words_still_queued_are_told_by_the_places_of_their_lines() {
+  let notice = |operation: &str, task: &str| {
+    let content = format!("<task-notification><task-id>{task}</task-id></task-notification>");
+
+    json!({ "type": "queue-operation", "operation": operation, "content": content })
+  };
+  let standing = |lines: &[Value]| word_queue(lines.iter().zip(0..).map(|(line, at)| (at, line))).standing;
+
+  assert_eq!(standing(&[queue("enqueue"), queue("enqueue"), queue("dequeue")]), [1]);
+  assert_eq!(
+    standing(&[
+      notice("enqueue", "a"),
+      queue("enqueue"),
+      queue("enqueue"),
+      queue("dequeue"),
+      queue("remove")
+    ]),
+    [2]
+  );
+  assert_eq!(
+    standing(&[queue("enqueue"), notice("remove", "queued before the reading")]),
+    [0],
+    "a notice never seen queued takes no word off"
+  );
+  assert_eq!(standing(&[queue("enqueue"), queue("enqueue"), queue("popAll")]), [0u64; 0]);
+}

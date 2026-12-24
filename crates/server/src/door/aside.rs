@@ -2,15 +2,18 @@
 //! send is working」): a session's push offers them under the run its send carries, the door takes them at its
 //! next look at the working program while it listens for them, and the push is answered with what became of
 //! them. The words a run took are kept for any later run of the same send until its session lets the run go.
-//! The offers stand for as long as the process does, under the run's name.
+//! The offers stand for as long as the process does, under the run's name. Each word typed into the program
+//! is noted with where its record stood, so what the program has queued and not read is told by place.
 
 use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
 use tokio::sync::{Notify, oneshot};
 use tokio::time::Instant;
 
+use super::record::{lines_since, word_queue};
 use super::resident::AsideOutcome;
 
 /// Words offered to a run, and where what became of them is answered.
@@ -25,17 +28,32 @@ pub struct Offered {
   answer: oneshot::Sender<AsideOutcome>,
 }
 
+/// A word typed into the run's program: the room messages it carries, the program's record and how long that
+/// stood before the keys went.
+#[derive(Clone)]
+struct Typed {
+  id: u64,
+  answers: Vec<i64>,
+  record: PathBuf,
+  from: u64,
+}
+
+/// A word's note, held while its keys go.
+pub struct Typing(u64);
+
 #[derive(Default)]
 struct Run {
   listening: bool,
   offered: VecDeque<Offered>,
   took: Vec<String>,
+  typed: Vec<Typed>,
   arrived: Arc<Notify>,
 }
 
 #[derive(Default)]
 struct Asides {
   runs: HashMap<String, Run>,
+  words_typed: u64,
 }
 
 static ASIDES: LazyLock<Mutex<Asides>> = LazyLock::new(Mutex::default);
@@ -57,6 +75,8 @@ pub fn listen(run: &str) -> Listening {
   let held = asides.runs.entry(run.to_owned()).or_default();
 
   held.listening = true;
+  // A run started again carries what it took in its prompt, so no word of the run before stands queued.
+  held.typed.clear();
 
   Listening {
     run: run.to_owned(),
@@ -101,6 +121,34 @@ impl Listening {
   pub fn answer_standing(&self, outcome: AsideOutcome) {
     if let Some(offered) = self.take() {
       self.said(offered, outcome);
+    }
+  }
+
+  /// Notes a word about to be typed into the program whose record stands at `record`.
+  pub fn typing(&self, answers: &[i64], record: &Path) -> Typing {
+    let from = std::fs::metadata(record).map_or(0, |meta| meta.len());
+    let mut asides = asides();
+
+    asides.words_typed += 1;
+
+    let id = asides.words_typed;
+
+    if let Some(run) = asides.runs.get_mut(&self.run) {
+      run.typed.push(Typed {
+        id,
+        answers: answers.to_vec(),
+        record: record.to_owned(),
+        from,
+      });
+    }
+
+    Typing(id)
+  }
+
+  /// The note of a word let go where its keys did not put it in.
+  pub fn typed(&self, typing: Typing, went_in: bool) {
+    if !went_in && let Some(run) = asides().runs.get_mut(&self.run) {
+      run.typed.retain(|word| word.id != typing.0);
     }
   }
 
@@ -155,6 +203,45 @@ pub fn offer(run: &str, words: &str, answers: Vec<i64>, now: bool) -> Option<Off
   held.arrived.notify_one();
 
   Some(Offer { answer: answered })
+}
+
+/// The room messages of the words typed into the run's program that still stand in its queue. A word's queue
+/// line is the first one written between its own keys and the next word's; a word with none went straight in,
+/// or has not been written down yet.
+pub fn unread(run: &str) -> Vec<i64> {
+  let typed = asides().runs.get(run).map(|run| run.typed.clone()).unwrap_or_default();
+  // An earlier record than the last word's belongs to a program since started again.
+  let Some(record) = typed.last().map(|word| word.record.clone()) else {
+    return Vec::new();
+  };
+  let words: Vec<&Typed> = typed.iter().filter(|word| word.record == record).collect();
+  let lines = lines_since(&record, words[0].from);
+  let queue = word_queue(lines.iter().map(|(at, line)| (*at, line)));
+  let mut unread = Vec::new();
+  let mut kept = Vec::new();
+
+  for (index, word) in words.iter().enumerate() {
+    let next = words.get(index + 1).map(|next| next.from);
+    let own = word.from..next.unwrap_or(u64::MAX);
+
+    match queue.queued.iter().find(|at| own.contains(at)) {
+      Some(at) if queue.standing.contains(at) => {
+        unread.extend(&word.answers);
+        kept.push(word.id);
+      }
+      None if next.is_none() => kept.push(word.id),
+      _ => {}
+    }
+  }
+
+  // What the program has read is let go, so the next reading starts later; a word typed meanwhile stays.
+  let seen = typed.last().map_or(0, |word| word.id);
+
+  if let Some(run) = asides().runs.get_mut(run) {
+    run.typed.retain(|word| word.id > seen || kept.contains(&word.id));
+  }
+
+  unread
 }
 
 /// The prompt a later run of the same send goes in with: the send's own, and behind it every word the send

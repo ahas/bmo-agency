@@ -186,14 +186,7 @@ impl Sessions for HerdrSessions {
     answers: &[i64],
     now: bool,
   ) -> Result<Aside, Fault> {
-    // A send picked up at the start is no run of this process's sends, and takes words all the same.
-    let run = match self.current_run(session).await {
-      Ok(running) => running.run,
-      Err(fault) if fault.kind == FaultKind::NoRun => {
-        picked_up_run_of(self.ground(), session).ok_or(fault)?
-      }
-      Err(fault) => return Err(fault),
-    };
+    let run = self.run_hearing(session).await?;
     let (agent, scope) = self.scope_held(session)?;
 
     self.admitted(&agent, &scope).await?;
@@ -213,6 +206,17 @@ impl Sessions for HerdrSessions {
     };
     // The offer stands until a look takes it or the run ends, which answers every offer it did not take.
     Ok((&mut offer.answer).await.map_or(Aside::Refused, said))
+  }
+
+  async fn unread(&self, session: &SessionId) -> Result<Unread, Fault> {
+    let run = self.run_hearing(session).await?;
+    let (agent, scope) = self.scope_held(session)?;
+
+    self.admitted(&agent, &scope).await?;
+
+    let messages = aside::unread(&run);
+
+    Ok(Unread { run, messages })
   }
 
   // The door's ending of every run the send puts through a program's pane is kept for its end

@@ -1475,6 +1475,25 @@ impl Route for SessionWords {
 
 crate::moved!(SessionWords);
 
+/// The words pushed into a session's run that its program has not read.
+pub struct SessionWordsUnread;
+
+impl Route for SessionWordsUnread {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/sessions/{sessionId}/words";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
+
+    Ok(match backend(&call)?.unread(&session).await {
+      Ok(said) => answer(StatusCode::OK, json!({ "run": said.run, "unread": said.messages })),
+      Err(fault) => faulted(fault),
+    })
+  }
+}
+
+crate::moved!(SessionWordsUnread);
+
 // The files pushed words hand over, as a send's context names them (docs/api.md, 「sessions」): none where the body
 // names none.
 fn files_named(body: &Value) -> Result<Vec<String>, Refused> {
