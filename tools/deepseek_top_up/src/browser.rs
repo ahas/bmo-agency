@@ -46,8 +46,6 @@ pub struct Place {
   pub scope: String,
   /// The virtual screen Firefox is started on.
   pub screen: String,
-  /// The display number the search for a free virtual screen starts at; none for `xvfb-run`'s own start.
-  pub display: Option<u32>,
   /// How long Firefox has to announce its endpoint, and to answer each command.
   pub start: Duration,
 }
@@ -227,11 +225,6 @@ pub fn launch_line(place: &Place, folder: &Path, profile: &Path, unique: &str) -
   line.extend(["env", "-i"].map(str::to_owned));
   line.extend(firefox_environment(folder).into_iter().map(|(name, value)| format!("{name}={value}")));
   line.push("xvfb-run".to_owned());
-
-  // `xvfb-run` picks its free number as it reads `--auto-servernum`, so the start stands before it.
-  if let Some(display) = place.display {
-    line.extend(["--server-num".to_owned(), display.to_string()]);
-  }
 
   line.extend(["--auto-servernum", "-f"].map(str::to_owned));
   line.push(folder.join("Xauthority").display().to_string());

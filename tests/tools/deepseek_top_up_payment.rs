@@ -13,7 +13,6 @@
 //! read it; anything else leaves it where it stood. Every call ends its browser and the browser's screen with it,
 //! gives the profile's session back as it was planted, and leaves no saved value in the profile.
 
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -497,10 +496,6 @@ fn machine_firefox(root: &std::path::Path) -> Option<Firefox> {
   })
 }
 
-// Several `xvfb-run` started at once can take the same display, and the one that loses ends its browser before it
-// listens, so every payer's search for a screen starts at a number of its own, apart from another test run's.
-static NEXT_DISPLAY: AtomicU32 = AtomicU32::new(0);
-
 /// A payer on the fake platform, paying in `firefox` from the profiles folder `profiles`, reading the fake mail
 /// service, its waits short: `confirm` for a confirmation nobody gives, and two seconds for a mail.
 async fn payer(
@@ -517,9 +512,6 @@ async fn payer(
   payer.platform.mail.wait = Duration::from_secs(2);
   payer.platform.mail.look = Duration::from_millis(100);
 
-  let first = 200 + std::process::id() % 100 * 100;
-
-  payer.platform.place.display = Some(first + NEXT_DISPLAY.fetch_add(10, Ordering::Relaxed));
   payer.platform.place.firefox = firefox.executable.clone();
   payer.platform.place.scope = firefox.scope.clone();
   payer.platform.place.profiles = profiles.to_owned();
@@ -616,6 +608,13 @@ async fn pay_on(fake: &Fake, root: &std::path::Path, confirm: Duration) -> Optio
   Some(pay_in(fake, root, profiles.path(), confirm, &firefox).await)
 }
 
+// One browser at a time in the suite. Starting them together loads a busy machine far past what each needs alone:
+// under the same memory and processor pressure, the slowest of seven started at once took 46 seconds to open a
+// session and 22 to open a window, of two 11 and 6, and one alone under 4 and 3. Each `xvfb-run` also picks a free
+// display as it starts, which several at once can pick alike. The tool never starts two, since a call holds the
+// owner's profile.
+static ONE_BROWSER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// One call paid on the fake platform in `firefox` from the profiles folder `profiles`, and its answer, checked
 /// for what no answer holds, for the processes it left, for the session and settings it gave back, and for any saved
 /// value the profile kept.
@@ -626,6 +625,7 @@ async fn pay_in(
   confirm: Duration,
   firefox: &Firefox,
 ) -> String {
+  let _one = ONE_BROWSER.lock().await;
   let stand = Stand::reading(fake.balance.clone());
   let payer = payer(fake, root, profiles, confirm, firefox).await;
 
@@ -705,13 +705,19 @@ async fn a_refused_payment_moves_no_balance_and_is_not_tried_again() {
     return;
   };
 
+  let reached = format!(
+    "What reached the platform on the way to the card: {:?}; payments asked: {}",
+    fake.steps.lock().unwrap(),
+    fake.payments.lock().unwrap().len()
+  );
+
   assert!(
     said.starts_with("Nothing was paid: DeepSeek or the card's issuer refused the payment"),
-    "{said}"
+    "{said}\n{reached}"
   );
-  assert!(said.contains("Paid: 0 USD. Balance: 3.5 USD"), "{said}");
-  assert_eq!(fake.payments.lock().unwrap().len(), 1, "pay was pressed once");
-  assert_eq!(*fake.balance.lock().unwrap(), 3.5);
+  assert!(said.contains("Paid: 0 USD. Balance: 3.5 USD"), "{said}\n{reached}");
+  assert_eq!(fake.payments.lock().unwrap().len(), 1, "pay was pressed once: {said}\n{reached}");
+  assert_eq!(*fake.balance.lock().unwrap(), 3.5, "{reached}");
 }
 
 #[tokio::test]
