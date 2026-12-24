@@ -123,7 +123,7 @@ fn the_instruction_names_the_day_and_the_budget_and_the_answer_is_read_out_of_it
 
   assert_eq!(
     report_of(fenced),
-    Some(Report {
+    Ok(Report {
       summary: "Learned two facts.".to_owned(),
       learned: 2,
       merged: 1,
@@ -132,9 +132,33 @@ fn the_instruction_names_the_day_and_the_budget_and_the_answer_is_read_out_of_it
       left: 0,
     })
   );
-  assert_eq!(report_of("{\"summary\": \"Done.\", \"learned\": 2}"), None, "no word of what is left");
-  assert_eq!(report_of("I slept well."), None);
-  assert_eq!(report_of("{\"summary\": \"  \"}"), None);
+
+  let refused = |answer: &str| report_of(answer).unwrap_err();
+
+  assert!(refused(r#"{"summary": "Done.", "learned": 2}"#).contains("missing field `left`"));
+
+  for left in [r#""a few""#, "null", "-1", "1.5", "[]"] {
+    let why = refused(&format!(r#"{{"summary": "Done.", "left": {left}}}"#));
+
+    assert!(why.contains("`left` is not a whole number"), "{left}: {why}");
+  }
+
+  assert!(refused("I slept well.").contains("no JSON object"));
+  assert!(refused("} then {").contains("no JSON object"));
+  assert!(refused(r#"{"summary": "  ", "left": 0}"#).contains("empty `summary`"));
+}
+
+#[test]
+fn a_count_that_is_no_number_is_none_and_one_written_as_a_string_is_read() {
+  let report = report_of(
+    r#"{"summary": "Done.", "learned": "2", "merged": null, "closed": [1], "checked": "all of them", "left": "0"}"#,
+  )
+  .unwrap();
+
+  assert_eq!(
+    (report.learned, report.merged, report.closed, report.checked, report.left),
+    (2, 0, 0, 0, 0)
+  );
 }
 
 #[test]
@@ -347,6 +371,50 @@ async fn a_sleep_takes_sends_until_nothing_is_left_or_one_settles_nothing() {
     broken.summaries.lock().unwrap().is_empty(),
     "the next hour's try still finds it unslept"
   );
+}
+
+#[tokio::test]
+async fn a_first_answer_that_counts_nothing_is_gone_on_from_while_something_is_left() {
+  let night = StandIn {
+    pending: waiting(),
+    answers: Mutex::new(
+      [
+        Ok(r#"{"summary": "First.", "checked": "several rows", "left": 5}"#.to_owned()),
+        answer("Second.", 0, 0),
+      ]
+      .into(),
+    ),
+    ..StandIn::default()
+  };
+
+  let came = slept(&night).await.outcome;
+
+  assert!(matches!(&came, Outcome::Slept { report, .. } if report.left == 0), "{came:?}");
+  assert_eq!(night.asked.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_last_try_that_names_nothing_left_writes_nothing_and_alerts_with_that_reason() {
+  let scratch = Scratch::new().await;
+
+  supervisor(&scratch, "agent-a").await;
+
+  let at_six = midnight() + 6 * HOUR + 60_000;
+  let night = StandIn {
+    pending: waiting(),
+    answer: r#"{"summary": "Done.", "left": "nothing much"}"#.to_owned(),
+    clock: AtomicI64::new(at_six),
+    ..StandIn::default()
+  };
+
+  let came = pass(scratch.db(), &night, &rules(), at_six).await.unwrap();
+
+  assert!(matches!(came[0].1, Outcome::Failed(_)), "{came:?}");
+  assert!(night.summaries.lock().unwrap().is_empty() && night.told.lock().unwrap().is_empty());
+  assert!(matches!(
+    night.alerts.lock().unwrap().as_slice(),
+    [(_, Alert::Missed { why, .. })] if why.contains("`left` is not a whole number")
+  ));
 }
 
 #[tokio::test]

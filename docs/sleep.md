@@ -48,7 +48,8 @@ Agency's clock is what starts a sleep, and agency writes its summary and tells t
   pulled back here off the node as the supervisor's other send records are, so its send reads its end off it
   (`docs/work-nodes.md`, 「The link」).
 - **As many sends as it takes.** Each answer says what is left; while something is, a new conversation goes out,
-  until nothing is left, a send settles nothing, or the window ends. The counts are summed and the summaries joined.
+  until nothing is left, a send after the first settles nothing and leaves no less than the one before, or the window
+  ends. The counts are summed and the summaries joined.
 - **What it is asked** is the policy's sleep instruction, with the date, the token budget and the moment the window
   began in it: read every unconsolidated episode, as many readings as it takes and within the budget, write what
   each comes to through the write judgement and mark each consolidated; judge the duplicate candidates a tending
@@ -56,8 +57,11 @@ Agency's clock is what starts a sleep, and agency writes its summary and tells t
   pair apart; walk the live `state`, `followup`, `promise` and `situation` rows and the rows an ending
   situation is tied to, longest unchecked first, move to `done` what something shows has ended and confirm what
   still holds; say nothing in any room; and answer one JSON object, `summary` (what was learned, merged
-  and closed, in English), the counts `learned`, `merged`, `closed` and `checked`, and `left`, what still waits.
-  An answer with no `left` does not read.
+  and closed, in English), the counts `learned`, `merged`, `closed` and `checked`, and `left`, what still waits,
+  each one whole number.
+- **How it is read.** A whole number may also stand as a string holding only that. A count of what was done that is
+  anything else is 0. An answer with no JSON object, an empty `summary`, or a `left` that is missing or is not a
+  whole number of 0 or more does not read, and the reason it does not is why the try failed.
 - **What agency writes of it.** An answer that reads is written into the supervisor's brain as one `reflection`,
   its text the summary, labelled `sleep` with the date, written as `sleep`; the owner is then told in one record-only
   line, the receiver's `slept` with the date and the counts, kept in the supervisor's owner's private room and sent

@@ -15,7 +15,8 @@ use bmo_brain_client::Tending;
 use chrono::{DateTime, Duration as Span, NaiveDateTime, Timelike};
 use policy::sleep::{SLEEP, Sleep};
 use sea_orm::{ConnectionTrait, QueryResult};
-use serde::Deserialize;
+use serde::de::Error;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use store::{Fault, all, one, run};
 
@@ -168,17 +169,38 @@ pub fn instruction(rules: &Sleep, date: &str, since: i64) -> String {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Report {
   pub summary: String,
-  #[serde(default)]
+  #[serde(default, deserialize_with = "count")]
   pub learned: i64,
-  #[serde(default)]
+  #[serde(default, deserialize_with = "count")]
   pub merged: i64,
-  #[serde(default)]
+  #[serde(default, deserialize_with = "count")]
   pub closed: i64,
   /// What it settled beside those: pairs set apart, rows confirmed, episodes that came to nothing.
-  #[serde(default)]
+  #[serde(default, deserialize_with = "count")]
   pub checked: i64,
-  /// An answer that names none does not read, so it is never taken for a finished sleep.
+  /// An answer that names none as a number does not read, so it is never taken for a finished sleep.
+  #[serde(deserialize_with = "waiting")]
   pub left: i64,
+}
+
+// A whole number, written as one or as a string holding only one.
+fn whole(value: &Value) -> Option<i64> {
+  match value {
+    Value::Number(number) => number.as_i64(),
+    Value::String(text) => text.trim().parse().ok(),
+    _ => None,
+  }
+}
+
+// A count of what was done only reports, so one that is no number is none rather than a sleep that failed.
+fn count<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+  Ok(whole(&Value::deserialize(deserializer)?).unwrap_or(0))
+}
+
+fn waiting<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+  whole(&Value::deserialize(deserializer)?)
+    .filter(|left| *left >= 0)
+    .ok_or_else(|| D::Error::custom("`left` is not a whole number of 0 or more"))
 }
 
 impl Report {
@@ -188,14 +210,22 @@ impl Report {
 }
 
 /// The report a sleep's answer holds: the one JSON object it was asked for, read by the JSON reader from its first
-/// opening brace to its last closing one, since a model may put the object inside a fence or a sentence; none
+/// opening brace to its last closing one, since a model may put the object inside a fence or a sentence; why
 /// where that does not read or holds no summary.
-pub fn report_of(answer: &str) -> Option<Report> {
-  let start = answer.find('{')?;
-  let end = answer.rfind('}')?;
-  let report: Report = serde_json::from_str(answer.get(start..=end)?).ok()?;
+pub fn report_of(answer: &str) -> Result<Report, String> {
+  let object = answer
+    .find('{')
+    .zip(answer.rfind('}'))
+    .and_then(|(start, end)| answer.get(start..=end))
+    .ok_or_else(|| "the sleep's answer holds no JSON object".to_owned())?;
+  let report: Report =
+    serde_json::from_str(object).map_err(|why| format!("the sleep's report does not read: {why}"))?;
 
-  (!report.summary.trim().is_empty()).then_some(report)
+  if report.summary.trim().is_empty() {
+    return Err("the sleep's report has an empty `summary`".to_owned());
+  }
+
+  Ok(report)
 }
 
 /// The receiver's record-only line a sleep is told by.
@@ -320,14 +350,19 @@ pub struct Tried {
   pub tending: Option<Tending>,
 }
 
-/// The sleep's sends, one after another until nothing is left, one settles nothing or `until` passes.
+/// The sleep's sends, one after another until nothing is left, one neither settles anything nor leaves less than
+/// the one before, or `until` passes.
 async fn slept_through(night: &dyn Night, agent: &str, asked: &str, until: i64) -> Result<Report, String> {
   let mut whole = Report::default();
   let mut summaries = vec![];
+  let mut left_before = None;
 
   loop {
     let answer = night.sleep(agent, asked).await?;
-    let report = report_of(&answer).ok_or_else(|| "the sleep answered no report".to_owned())?;
+    let report = report_of(&answer)?;
+    let stalled = report.settled() <= 0 && left_before.is_some_and(|before| report.left >= before);
+
+    left_before = Some(report.left);
 
     summaries.push(report.summary.trim().to_owned());
     whole.learned += report.learned;
@@ -336,7 +371,7 @@ async fn slept_through(night: &dyn Night, agent: &str, asked: &str, until: i64) 
     whole.checked += report.checked;
     whole.left = report.left;
 
-    if report.left <= 0 || report.settled() <= 0 || night.now() >= until {
+    if report.left == 0 || stalled || night.now() >= until {
       whole.summary = summaries.join(" ");
 
       return Ok(whole);
