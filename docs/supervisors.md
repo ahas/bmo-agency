@@ -132,7 +132,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **Nothing leads from it elsewhere,** each refused 409 `room-bound`: a relay or a chat from or to it, a memory
   share on either side, an account on a chat service, being the research supervisor and serving the platform.
 - **Its brain is left out of the brain's lists,** found by its agent's key alone.
-- **It works only an item of its room:** one asked there, never one of another room or of none.
+- **It works only an item of its room:** one asked there, never one of another room or of none. Filing from
+  elsewhere, and rewriting, assigning, launching, moving, reviewing or stopping any other item, or taking a plan
+  from one, is refused 403 `forbidden`; its TODO entries read and change the items of its room alone.
 - **It never holds the shell or the files,** whatever its tool limit names (`bound` in the supervisors policy); with
   no limit it holds everything offered but those and what operates the platform. Its program is handed the tool
   host's entries in the place of the servers, as one on a node is.

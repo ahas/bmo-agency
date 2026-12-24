@@ -14,6 +14,7 @@ pub(in crate::openapi) const ITEM_FILINGS: &[Operation] = &[
     answers: &[(201, Some("ItemFiled"), false)],
     codes: &[
       "bad-request",
+      "forbidden",
       "unknown-repository",
       "agent-unnamed",
       "unknown-agent",
@@ -32,7 +33,7 @@ pub(in crate::openapi) const ITEM_FILINGS: &[Operation] = &[
     params: &[],
     body: Some("ItemRewriteAsk"),
     answers: &[(200, Some("ItemRewritten"), false)],
-    codes: &["bad-request", "no-item", "conflict", "upstream-failed"],
+    codes: &["bad-request", "forbidden", "no-item", "conflict", "upstream-failed"],
   },
   Operation {
     method: "GET",
@@ -66,7 +67,7 @@ pub(in crate::openapi) const ITEM_FILINGS: &[Operation] = &[
     params: &[],
     body: Some("JobStopAsk"),
     answers: &[(200, Some("Job"), false)],
-    codes: &["bad-request", "no-job", "conflict"],
+    codes: &["bad-request", "forbidden", "no-job", "conflict"],
   },
 ];
 
@@ -82,6 +83,7 @@ pub(in crate::openapi) const JOB_MOVES: &[Operation] = &[
     answers: &[(200, Some("JobMoved"), false)],
     codes: &[
       "bad-request",
+      "forbidden",
       "no-job",
       "conflict",
       "stage-passed",
@@ -107,6 +109,7 @@ pub(in crate::openapi) const JOB_MOVES: &[Operation] = &[
     answers: &[(200, Some("JobReviewed"), false)],
     codes: &[
       "bad-request",
+      "forbidden",
       "no-job",
       "not-reviewing",
       "awaits-owner",
@@ -277,6 +280,7 @@ pub(in crate::openapi) const ASSIGNMENTS: &[Operation] = &[
     answers: &[(200, Some("Assignment"), false), (201, Some("Assignment"), false)],
     codes: &[
       "bad-request",
+      "forbidden",
       "unknown-repository",
       "no-host-repository",
       "checkout-held",
@@ -461,6 +465,7 @@ pub(in crate::openapi) const ASSIGNMENTS: &[Operation] = &[
     answers: &[(201, Some("Job"), false)],
     codes: &[
       "bad-request",
+      "forbidden",
       "conflict",
       "gone",
       "agent-unnamed",

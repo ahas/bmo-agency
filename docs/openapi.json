@@ -4574,6 +4574,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/UnknownRepository"
           },
@@ -4587,6 +4590,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "forbidden",
           "unknown-repository",
           "agent-unnamed",
           "unknown-agent",
@@ -4631,6 +4635,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "422": {
             "$ref": "#/components/responses/NoItem"
           },
@@ -4644,6 +4651,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "forbidden",
           "no-item",
           "conflict",
           "upstream-failed"
@@ -4730,6 +4738,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NoJob"
           },
@@ -4740,6 +4751,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "forbidden",
           "no-job",
           "conflict"
         ],
@@ -5649,6 +5661,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NoJob"
           },
@@ -5665,6 +5680,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "forbidden",
           "no-job",
           "conflict",
           "stage-passed",
@@ -5714,6 +5730,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NoJob"
           },
@@ -5730,6 +5749,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "forbidden",
           "no-job",
           "not-reviewing",
           "awaits-owner",
@@ -8055,6 +8075,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/UnknownRepository"
           },
@@ -8071,6 +8094,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "forbidden",
           "unknown-repository",
           "no-host-repository",
           "checkout-held",
@@ -8527,6 +8551,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
@@ -8540,6 +8567,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "forbidden",
           "conflict",
           "gone",
           "agent-unnamed",
