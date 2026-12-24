@@ -289,6 +289,13 @@ here.
   (`docs/role-slots.md`, 「The line」). The run goes out on the worker role's active provider
   (`docs/provider-order.md`), and on the session kept for the worker role at that folder on that provider
   and model where one is valid (`docs/sessions.md`, 「A role's session」).
+- **The session ends with the send:** the send names `endsSession`, so agency ends the run's session once the send
+  has ended, whether or not the ask still waits, and the slot bound to it is given back. The ask gives its slot
+  back itself only where the run was never sent or its send did not come back. The words are put into English
+  before the slot is asked, so none is held while they are translated.
+- **It gives back what dead asks left:** before asking its slot, and every thirtieth look while it waits for
+  it, it releases each open request of the worker role of the source `ask` that is bound to no session and whose
+  owner, `ask:<name>:<moment>:<pid>`, names no process of this machine.
 - **It waits for the run to end,** however long the run takes: no bound of its own and no timeout on its
   wait for agency's answer. Its run hears words while its send works, as every run's does, though the call
   that started it is held, so a supervisor says more to it from another send or a shell, with `bmo-agency run

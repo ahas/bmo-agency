@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
@@ -24,6 +24,11 @@ struct Asked {
   sent: Option<(String, Value)>,
   finished: Vec<Value>,
   translated: Option<Value>,
+  translated_before_slot: bool,
+  // The open requests the line lists, how often they were read, and the owners released.
+  open: Vec<Value>,
+  listed: usize,
+  released: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -31,6 +36,8 @@ struct Stub {
   folder: String,
   // How many admissions answer the slot not let in before one lets it in.
   waits: usize,
+  // Whether the send is refused.
+  refuses: bool,
   asked: Arc<Mutex<Asked>>,
 }
 
@@ -38,6 +45,7 @@ fn stub(folder: &std::path::Path, waits: usize) -> Stub {
   Stub {
     folder: folder.to_string_lossy().into_owned(),
     waits,
+    refuses: false,
     asked: Arc::default(),
   }
 }
@@ -85,16 +93,40 @@ async fn read_slot() -> Json<Value> {
   Json(slot("waiting"))
 }
 
+async fn open_slots(State(stub): State<Stub>) -> Json<Value> {
+  let mut asked = stub.asked.lock().unwrap();
+
+  asked.listed += 1;
+
+  Json(json!({ "items": asked.open, "more": false }))
+}
+
+async fn release(State(stub): State<Stub>, Query(query): Query<BTreeMap<String, String>>) -> Json<Value> {
+  stub.asked.lock().unwrap().released.push(query["owner"].clone());
+
+  Json(json!({ "released": 1 }))
+}
+
 async fn start(State(stub): State<Stub>, Json(body): Json<Value>) -> (StatusCode, Json<Value>) {
   stub.asked.lock().unwrap().started = Some(body);
 
   (StatusCode::CREATED, Json(json!({ "id": "worker@run:1" })))
 }
 
-async fn send(Path(id): Path<String>, State(stub): State<Stub>, Json(body): Json<Value>) -> Json<Value> {
+async fn send(
+  Path(id): Path<String>,
+  State(stub): State<Stub>,
+  Json(body): Json<Value>,
+) -> (StatusCode, Json<Value>) {
   stub.asked.lock().unwrap().sent = Some((id.clone(), body));
 
-  Json(json!({ "answer": format!("Done in {} via {id}.", stub.folder), "outcome": "answered" }))
+  if stub.refuses {
+    return (StatusCode::CONFLICT, Json(json!({ "error": "the session is in a run" })));
+  }
+
+  let answer = format!("Done in {} via {id}.", stub.folder);
+
+  (StatusCode::CREATED, Json(json!({ "answer": answer, "outcome": "answered" })))
 }
 
 async fn lines(State(stub): State<Stub>) -> Json<Value> {
@@ -107,7 +139,10 @@ async fn lines(State(stub): State<Stub>) -> Json<Value> {
 
 // A stand-in gate reading every original into the one English text, keeping what it was asked.
 async fn translations(State(stub): State<Stub>, Json(body): Json<Value>) -> Json<Value> {
-  stub.asked.lock().unwrap().translated = Some(body);
+  let mut asked = stub.asked.lock().unwrap();
+
+  asked.translated_before_slot = asked.slot.is_none();
+  asked.translated = Some(body);
 
   Json(json!({ "readings": [{ "text": "Add a file named notes.md.", "whole": true }] }))
 }
@@ -115,7 +150,7 @@ async fn translations(State(stub): State<Stub>, Json(body): Json<Value>) -> Json
 async fn server(stub: Stub) -> Api {
   let app = Router::new()
     .route("/repositories", get(repositories))
-    .route("/slot-requests", post(ask_slot))
+    .route("/slot-requests", post(ask_slot).get(open_slots).delete(release))
     .route("/slot-requests/{token}", patch(move_slot).get(read_slot))
     .route("/sessions", post(start))
     .route("/sessions/{id}/messages", post(send))
@@ -202,7 +237,56 @@ async fn a_slot_waits_in_line_and_the_worker_run_answers_with_its_words_and_the_
     body.get("model").is_none() && body.get("mapping").is_none(),
     "the send's road is the session's"
   );
-  assert_eq!(held.finished, [json!({ "state": "finished", "outcome": "answered", "cancel": false })]);
+  assert_eq!(body["endsSession"], true, "agency ends the session, and the slot with it");
+  assert!(held.finished.is_empty(), "{:?}", held.finished);
+}
+
+#[tokio::test]
+async fn a_send_that_does_not_come_back_gives_its_slot_back() {
+  let home = tempfile::tempdir().unwrap();
+  let stub = Stub {
+    refuses: true,
+    ..stub(home.path(), 0)
+  };
+  let held = stub.asked.clone();
+  let api = server(stub).await;
+  let answer =
+    serde_json::to_string(&ask_with(&api, &bare, &session(home.path()), asked("do it", home.path())).await)
+      .unwrap();
+
+  assert!(answer.contains("the run did not come back"), "{answer}");
+
+  let held = held.lock().unwrap();
+
+  assert_eq!(held.finished.len(), 1, "{:?}", held.finished);
+  assert_eq!(held.finished[0]["cancel"], false);
+}
+
+#[tokio::test]
+async fn only_what_a_dead_ask_left_unbound_is_given_back_before_the_slot_and_while_it_waits() {
+  let home = tempfile::tempdir().unwrap();
+  let stub = stub(home.path(), 30);
+  let held = stub.asked.clone();
+  // No process holds the highest number.
+  let gone = u32::MAX;
+  let request = |owner: String, source: &str, session: Option<&str>| json!({ "owner": owner, "source": source, "session": session });
+
+  held.lock().unwrap().open = vec![
+    request(format!("ask:bmo:1:{gone}"), "ask", None),
+    request(format!("ask:bmo:2:{}", std::process::id()), "ask", None),
+    request(format!("ask:bmo:3:{gone}"), "ask", Some("worker@run:9")),
+    request(format!("ask:bmo:4:{gone}"), "job", None),
+  ];
+
+  let api = server(stub).await;
+
+  ask_with(&api, &bare, &session(home.path()), asked("do it", home.path())).await;
+
+  let held = held.lock().unwrap();
+  let dead = format!("ask:bmo:1:{gone}");
+
+  assert_eq!(held.listed, 2, "once before the slot, once in thirty looks");
+  assert_eq!(held.released, [dead.clone(), dead]);
 }
 
 #[tokio::test]
@@ -365,6 +449,7 @@ async fn korean_words_reach_the_run_in_english_through_the_gate_the_record_names
   let translated = held.translated.clone().unwrap();
   let (_, send) = held.sent.clone().unwrap();
 
+  assert!(held.translated_before_slot, "no slot is held while the words are translated");
   assert_eq!(translated["language"], "en");
   assert_eq!(translated["originals"][0], korean.as_str());
   assert!(send["prompt"].as_str().unwrap().ends_with("\n\nAdd a file named notes.md."), "{send}");

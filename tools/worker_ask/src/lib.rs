@@ -31,6 +31,9 @@ pub const SOURCE: &str = "ask";
 /// How often a waiting slot asks again for its admission: a pace, never a bound on how long the ask waits.
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// How many admissions a waiting ask asks between two looks for the slots dead asks left.
+pub const LOOKS_PER_SWEEP: u32 = 30;
+
 pub fn entry() -> String {
   format!("{NAMESPACE}/{NAME}")
 }
@@ -132,6 +135,21 @@ impl Api {
 
   async fn patch(&self, path: &str, body: Value) -> Result<(reqwest::StatusCode, Value), String> {
     self.send(reqwest::Method::PATCH, path, body).await
+  }
+
+  // Everything an owner holds given back.
+  async fn release(&self, owner: &str) -> Result<(reqwest::StatusCode, Value), String> {
+    let request = reqwest::Client::new()
+      .delete(format!("{}/slot-requests", self.control.base()))
+      .query(&[("owner", owner)]);
+    let answered = self
+      .control
+      .send(request)
+      .await
+      .map_err(|why| format!("agency could not be asked to release {owner}: {why}"))?;
+    let status = answered.status();
+
+    Ok((status, answered.json().await.unwrap_or(Value::Null)))
   }
 
   async fn send(
@@ -273,6 +291,11 @@ pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, i
     Err(why) => return Answer::failure(why),
   };
 
+  // Read before a slot is asked, so no slot stands held while the gate's translator works.
+  let words = english(session, input.words.trim()).await;
+
+  give_back_dead(api).await;
+
   let asker = asker(session);
   let key = format!("{SOURCE}:{asker}:{}:{}", now_ms(), std::process::id());
   let asked = json!({
@@ -333,7 +356,6 @@ pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, i
   }
 
   let since = now_ms();
-  let words = english(session, input.words.trim()).await;
   let prompt = match (&guide, &input.app) {
     (Some(guide), Some(app)) => format!(
       "Work in {}, the folder of the personal app {}, and follow the guide below.\n\n{}\n\n{guide}",
@@ -355,35 +377,28 @@ pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, i
           "chat": Run::of(session).chat.unwrap_or_default(),
           "hearsWords": true,
           "variables": {},
+          "endsSession": true,
         }),
       )
       .await,
     "the run did not come back",
   );
-  let answer = turned.as_ref().ok().and_then(|turned| {
-    turned
-      .get("answer")
-      .and_then(Value::as_str)
-      .or_else(|| {
-        turned
-          .get("text")
-          .and_then(Value::as_array)
-          .and_then(|text| text.first())
-          .and_then(Value::as_str)
-      })
-      .map(str::to_owned)
-  });
-  let outcome = match (&turned, &answer) {
-    (Ok(_), Some(_)) => "answered".to_owned(),
-    (Ok(_), None) => "failed: no answer".to_owned(),
-    (Err(why), _) => format!("failed: {why}"),
+  // A send that came back ended its session, and the slot with it.
+  let turned = match turned {
+    Ok(turned) => turned,
+    Err(why) => {
+      finish(api, &token, &format!("failed: {why}"), false).await;
+
+      return Answer::failure(why);
+    }
   };
-
-  finish(api, &token, &outcome, false).await;
-
-  if let Err(why) = turned {
-    return Answer::failure(why);
-  }
+  let answer = turned.get("answer").and_then(Value::as_str).or_else(|| {
+    turned
+      .get("text")
+      .and_then(Value::as_array)
+      .and_then(|text| text.first())
+      .and_then(Value::as_str)
+  });
 
   let lines: Vec<Value> = api
     .get(&format!("/log/agents/{ROLE}/lines?since={since}"))
@@ -437,6 +452,7 @@ async fn checkout_of(api: &Api, folder: &Path) -> Result<Option<Checkout>, Strin
 /// be: it was given back before it was let in, or agency could not be asked.
 async fn admitted(api: &Api, token: &str, mut slot: Value) -> Result<Value, String> {
   let path = format!("/slot-requests/{token}");
+  let mut looks = 0;
 
   loop {
     match text(&slot, "state") {
@@ -448,6 +464,11 @@ async fn admitted(api: &Api, token: &str, mut slot: Value) -> Result<Value, Stri
     }
 
     tokio::time::sleep(api.pace).await;
+    looks += 1;
+
+    if looks % LOOKS_PER_SWEEP == 0 {
+      give_back_dead(api).await;
+    }
 
     let said = ok(api.patch(&path, json!({})).await, "the slot could not be let in")?;
 
@@ -460,6 +481,40 @@ async fn admitted(api: &Api, token: &str, mut slot: Value) -> Result<Value, Stri
       slot["state"] = json!("waiting");
     }
   }
+}
+
+// The slots asks whose process is gone still hold, given back. A request bound to a session is left: its send
+// may still be working, and ends the session itself.
+async fn give_back_dead(api: &Api) {
+  let path = format!("/slot-requests?role={ROLE}");
+  let open = match ok(api.get(&path).await, "the slots dead asks left could not be read") {
+    Ok(open) => open,
+    Err(why) => return eprintln!("{why}"),
+  };
+
+  for request in open.get("items").and_then(Value::as_array).into_iter().flatten() {
+    if text(request, "source") != Some(SOURCE) || text(request, "session").is_some() {
+      continue;
+    }
+
+    let Some(owner) = text(request, "owner").filter(|owner| asked_by_a_gone_process(owner)) else {
+      continue;
+    };
+
+    if let Err(why) = ok(api.release(owner).await, "a dead ask's slot was not given back") {
+      eprintln!("{why}");
+    }
+  }
+}
+
+// Whether the owner is an ask's, `ask:<name>:<moment>:<pid>`, whose process no longer stands on this machine.
+fn asked_by_a_gone_process(owner: &str) -> bool {
+  owner
+    .strip_prefix(SOURCE)
+    .and_then(|rest| rest.strip_prefix(':'))
+    .and_then(|rest| rest.rsplit_once(':'))
+    .and_then(|(_, pid)| pid.parse::<u32>().ok())
+    .is_some_and(|pid| !Path::new("/proc").join(pid.to_string()).exists())
 }
 
 // The slot given back with what its run came to, cancelled where it never ran.
