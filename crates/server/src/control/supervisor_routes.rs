@@ -20,6 +20,7 @@ use store::run;
 
 use super::agent_sampling;
 use super::claude_accounts::Judging;
+use super::role_agents::{queue_told, queue_told_on};
 use super::sessions::asked_by;
 use super::supervisor_removal::{Left, remove};
 use super::supervisor_reset::{reset_whole, rooms_named, to_its_end};
@@ -713,6 +714,7 @@ impl Route for SupervisorCreate {
       },
     )
     .await?;
+    queue_told(&call);
 
     let supervisor = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
     let brain = born(call.ground().peers.brain.as_ref(), &supervisor, &label).await;
@@ -1235,6 +1237,7 @@ impl Route for SupervisorDelete {
     // rows go; the reset cuts off a send still holding it.
     let reset = reset_whole(&call, &name, rooms, &asked_by(&Value::Null), forget_brain);
     let left = Left::of(&call, &name);
+    let ground = call.shared_ground();
 
     to_its_end(async move {
       reset.await?;
@@ -1246,6 +1249,7 @@ impl Route for SupervisorDelete {
       }
 
       written.commit().await?;
+      queue_told_on(ground);
       left.taken(&name, forget_brain).await;
       eprintln!("agency: the registration of the supervisor {name} was ended");
 

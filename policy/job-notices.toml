@@ -190,6 +190,10 @@ resend_most = 3
 confirm_most_seconds = 86400
 retry_first_seconds = 5
 retry_most_seconds = 300
+# A notice the receiver has no room for is kept and tried again; at this many failed tries the default supervisor is
+# told of it, once: `{notice}`, its key, `{agent}`, the supervisor it names or `none_named`, and `{why}`.
+unplaced_tries = 4
+undelivered_order = "notice {notice} reached no room, named {agent}: {why}"
 retell_seconds = 300
 answer_seconds = 30
 # How long after a job's end, a check of its review coming due or its wait beginning, the sender waits before it

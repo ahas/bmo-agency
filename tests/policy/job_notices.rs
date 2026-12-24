@@ -43,6 +43,7 @@ fn the_orderer_chain_is_bounded_and_every_order_is_one_line_of_data_and_no_instr
     (&JOB_NOTICES.question_due_supervisor_order, &["{question}"][..]),
     (&JOB_NOTICES.question_settled_order, &["{question}", "{answer}"][..]),
     (&JOB_NOTICES.failed_order, &["{item}", "{outcome}"][..]),
+    (&JOB_NOTICES.undelivered_order, &["{notice}", "{agent}", "{why}"][..]),
     (
       &JOB_NOTICES.deploy_failed_order,
       &["{repository}", "{commit}", "{stage}", "{reason}", "{items}"][..],

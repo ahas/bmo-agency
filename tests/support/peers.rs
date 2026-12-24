@@ -36,6 +36,9 @@ pub struct Held {
   pub window_from: i64,
   pub calls: Vec<Heard>,
   pub instructions: i64,
+  /// The code every instruction is answered 404 with while one stands here: `private-room-missing` where the
+  /// receiver has no room for it.
+  pub unqueued: Option<&'static str>,
   /// The paths answered 503 while they stand here: a peer restarting under the call.
   pub failing: BTreeSet<String>,
   /// Each item's notes, oldest first, as the job service keeps them.
@@ -453,10 +456,15 @@ fn respond(
   }
 
   let answered = match (method.as_str(), path.as_str()) {
-    ("POST", "/instructions") => {
-      held.instructions += 1;
-      (StatusCode::CREATED, axum::Json(json!({ "id": held.instructions }))).into_response()
-    }
+    ("POST", "/instructions") => match held.unqueued {
+      Some(code) => {
+        (StatusCode::NOT_FOUND, axum::Json(json!({ "code": code, "error": "not queued" }))).into_response()
+      }
+      None => {
+        held.instructions += 1;
+        (StatusCode::CREATED, axum::Json(json!({ "id": held.instructions }))).into_response()
+      }
+    },
     ("DELETE", path) if path.starts_with("/instructions/") => StatusCode::NO_CONTENT.into_response(),
     ("GET", "/owner") => match &held.owner {
       Some(senders) => axum::Json(json!({ "sender": senders.first(), "senders": senders })).into_response(),

@@ -601,6 +601,8 @@ impl Route for Create {
       return Err(why.into());
     }
 
+    super::role_agents::queue_told(&call);
+
     if let Some(account) = crate::catalogue::kept_on_birth(brain, Some(owner)) {
       crate::catalogue::spawn_keep(&call.shared_ground(), vec![account]);
     }

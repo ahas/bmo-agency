@@ -227,6 +227,10 @@ pub struct JobNotices {
   pub retry_first_seconds: u64,
   /// The longest wait between two tries of a notice, in seconds.
   pub retry_most_seconds: u64,
+  /// At how many failed tries a notice the receiver has no room for is told of to the default supervisor.
+  pub unplaced_tries: i64,
+  /// What the default supervisor is told of such a notice, or one refused: `{notice}`, `{agent}` and `{why}`.
+  pub undelivered_order: String,
   /// How long a standing notice waits after it was last told before it is told again, in seconds.
   pub retell_seconds: u64,
   /// How long one try waits for the receiver's answer, in seconds; a notice is held to one sender for twice it.

@@ -1,4 +1,4 @@
-//! What an item's `model`, `role` and `agent` labels may name, published to the job service, which refuses an
+//! What an item's `model`, `role`, `agent` and `ordered-by` labels may name, published to the job service, which refuses an
 //! item filed or a label changed naming anything else (docs/agent-control.md, 「A label agency does not hold is
 //! refused as it is set」). Each key's values are published where they differ from what agency last published,
 //! kept in its settings table under `label_values:<key>`, so a job service that did not answer is brought up to
@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sea_orm::DatabaseConnection;
 use serde_json::json;
 
-use crate::queue::orderer::JobService;
+use crate::queue::orderer::{JobService, ORDERED_BY};
 use crate::queue::settings;
 use crate::repositories::{
   AGENT_LABEL, AUTO, MODEL_LABEL, ROLE_LABEL, stage_agent_label, stage_model_label,
@@ -21,8 +21,13 @@ pub const PUBLISHED_PREFIX: &str = "label_values:";
 
 /// The values each label may name: every role the store holds for `role`; every agent, switched on or off, for
 /// `agent` and each stage's `agent-<stage>`; every model an agent's road names, by its own name and as
-/// `<provider>/<model>`, for `model` and each stage's `model-<stage>`; and `auto`, which names none, under each.
-pub fn values(roles: &[String], agents: &[RoleAgent]) -> BTreeMap<String, Vec<String>> {
+/// `<provider>/<model>`, for `model` and each stage's `model-<stage>`; and `auto`, which names none, under each of
+/// those. `ordered-by` names a supervisor, so it holds their names alone.
+pub fn values(
+  roles: &[String],
+  agents: &[RoleAgent],
+  supervisors: &[String],
+) -> BTreeMap<String, Vec<String>> {
   let with_auto = |names: BTreeSet<String>| -> Vec<String> {
     let mut names = names;
 
@@ -47,6 +52,7 @@ pub fn values(roles: &[String], agents: &[RoleAgent]) -> BTreeMap<String, Vec<St
     (ROLE_LABEL.to_owned(), with_auto(roles.iter().cloned().collect())),
     (AGENT_LABEL.to_owned(), agent_values.clone()),
     (MODEL_LABEL.to_owned(), model_values.clone()),
+    (ORDERED_BY.to_owned(), supervisors.to_vec()),
   ]);
 
   // Every node that holds a seat names its own agent and model: the same values, under the label its key names
@@ -66,7 +72,14 @@ pub async fn publish(db: &DatabaseConnection, service: &JobService) -> Result<()
   let roles = crate::agent_roles::names(db).await.map_err(|why| why.detail)?;
   let agents = crate::role_agents::every(db).await.map_err(|why| why.detail)?;
 
-  for (key, values) in values(&roles, &agents) {
+  let supervisors: Vec<String> = crate::supervisors::every(db)
+    .await
+    .map_err(|why| why.detail)?
+    .into_iter()
+    .map(|supervisor| supervisor.name)
+    .collect();
+
+  for (key, values) in values(&roles, &agents, &supervisors) {
     let kept = format!("{PUBLISHED_PREFIX}{key}");
     let listed = json!(values).to_string();
 

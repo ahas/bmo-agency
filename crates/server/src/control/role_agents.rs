@@ -3,7 +3,7 @@
 //! is judged before anything is written.
 
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -1134,8 +1134,11 @@ fn run_may_change(call: &Call, name: &str) -> impl Future<Output = Result<(), Re
 /// The queue told, apart from the request, of what an agent's or a role's change leaves no launch to take, and the
 /// label values published (docs/agent-control.md, 「A label agency does not hold is refused as it is set」).
 pub fn queue_told(call: &Call) {
-  let ground = call.shared_ground();
+  queue_told_on(call.shared_ground());
+}
 
+/// The same, where the call is no longer at hand.
+pub fn queue_told_on(ground: Arc<Ground>) {
   tokio::spawn(async move {
     ground.hooks.ask::<crate::job_listener::AgentsChanged>(()).await;
   });

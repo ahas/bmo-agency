@@ -3,12 +3,14 @@
 //! receiver takes it — tried as it is written, then by the sender every few seconds, the wait between tries
 //! doubling. A row told is let go, kept with its instruction's id until what it tells of moves on, or kept
 //! standing and told again while its condition holds; a kept or standing row let go withdraws the copy told last.
+//! A notice that finds no room, or is refused, is told of to the default supervisor in a notice of its own.
 //! Which notices stand, and when each condition ends, is the business of the module that owes it.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use credential::Credential;
+use policy::fill_marks;
 use policy::job_notices::JOB_NOTICES;
 use reqwest::StatusCode;
 use sea_orm::{DatabaseConnection, QueryResult};
@@ -18,6 +20,9 @@ use store::{Fault, all, one, run};
 
 use crate::peers::named::{address, service_credential};
 use crate::queue::orderer::Orderer;
+
+// What the key and the kind of the notice telling of an undelivered one begin with.
+const UNDELIVERED: &str = "notice-undelivered:";
 
 /// What the receiver is called in what is said of it.
 pub const RECEIVER: &str = "receiver";
@@ -244,6 +249,16 @@ impl Receiver {
 
     let why = format!("the receiver answered {} to {}", status.as_u16(), route.word());
 
+    if route == Route::Instruction && status == StatusCode::NOT_FOUND {
+      let said: Value = answer.json().await.unwrap_or(Value::Null);
+
+      return if said["code"] == "private-room-missing" {
+        Answer::Unplaced(format!("{why}: private-room-missing"))
+      } else {
+        Answer::Refused(why)
+      };
+    }
+
     if status.is_server_error()
       || matches!(
         status,
@@ -260,11 +275,12 @@ impl Receiver {
   }
 }
 
-// What one try came to: taken, with the instruction's id where the route answers one; refused for good; or failed,
-// to be tried again.
+// What one try came to: taken, with the instruction's id where the route answers one; refused for good; unplaced,
+// the receiver having no room for it yet; or failed, to be tried again.
 enum Answer {
   Taken(Option<i64>),
   Refused(String),
+  Unplaced(String),
   Failed(String),
 }
 
@@ -540,6 +556,9 @@ async fn withdrawn(
   taken: Option<QueryResult>,
 ) -> Result<(), String> {
   let Some(row) = taken else { return Ok(()) };
+
+  forget_undelivered(db, key).await?;
+
   let route = Route::read(&row.try_get::<String>("", "route").map_err(|why| why.to_string())?);
   let keep = Keep::read(&row.try_get::<String>("", "keep").map_err(|why| why.to_string())?);
   let id: Option<i64> = row.try_get("", "instruction_id").map_err(|why| why.to_string())?;
@@ -719,14 +738,41 @@ async fn tried(db: &DatabaseConnection, receiver: &Receiver, key: &str, now: i64
   }
 
   let (taken, written) = match receiver.hand(route, &body).await {
-    Answer::Taken(id) => (true, told(db, key, version, keep, id).await),
+    Answer::Taken(id) => {
+      let written = match told(db, key, version, keep, id).await {
+        Ok(_) => forget_undelivered(db, key).await,
+        Err(why) => Err(why),
+      };
+
+      (true, written)
+    }
     Answer::Refused(why) => {
       eprintln!("outbox: {key} was refused and is not sent again: {why}");
-      (false, told(db, key, version, keep, None).await)
+
+      // A standing row is refused again at every retelling, so what tells of it stays until the row is let go.
+      let kept = if keep == Keep::Standing { Keep::Kept } else { Keep::Once };
+      let written = match told(db, key, version, keep, None).await {
+        Ok(true) if route == Route::Instruction => announce(db, key, &body, &why, kept).await,
+        written => written.map(|_| ()),
+      };
+
+      (false, written)
+    }
+    Answer::Unplaced(why) => {
+      eprintln!("outbox: {key} has no room to go to, try {}: {why}", tries + 1);
+
+      let written = match failed(db, key, version, tries, &why).await {
+        Ok(true) if tries + 1 >= JOB_NOTICES.unplaced_tries => {
+          announce(db, key, &body, &why, Keep::Kept).await
+        }
+        written => written.map(|_| ()),
+      };
+
+      (false, written)
     }
     Answer::Failed(why) => {
       eprintln!("outbox: {key} was not told, try {}: {why}", tries + 1);
-      (false, failed(db, key, version, tries, &why).await)
+      (false, failed(db, key, version, tries, &why).await.map(|_| ()))
     }
   };
 
@@ -816,7 +862,7 @@ async fn confirmed(
       eprintln!("outbox: {key}'s delivery could not be read for its whole hold: {why}");
       done().await.map(|_| ()).map_err(fault)
     }
-    Err(why) => failed(db, key, version, tries, &why).await,
+    Err(why) => failed(db, key, version, tries, &why).await.map(|_| ()),
   }
 }
 
@@ -826,14 +872,14 @@ fn confirm_wait() -> i64 {
 }
 
 // A row the receiver took, or refused for good: held for its delivery, let go, kept with the instruction's id, or
-// due again after the retelling's wait.
+// due again after the retelling's wait. Answers whether the row still stood as it was tried.
 async fn told(
   db: &DatabaseConnection,
   key: &str,
   version: i64,
   keep: Keep,
   id: Option<i64>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
   let now = crate::now_ms();
   let next = match keep {
     Keep::Once | Keep::Kept if id.is_some() => {
@@ -847,7 +893,7 @@ async fn told(
         vec![key.into(), version.into(), now.into(), id.into(), (now + confirm_wait()).into()],
       )
       .await
-      .map(|_| ())
+      .map(|rows| rows > 0)
       .map_err(fault);
     }
     Keep::Once => {
@@ -857,7 +903,7 @@ async fn told(
         vec![key.into(), version.into()],
       )
       .await
-      .map(|_| ())
+      .map(|rows| rows > 0)
       .map_err(fault);
     }
     Keep::Kept => None,
@@ -872,7 +918,7 @@ async fn told(
     vec![key.into(), version.into(), now.into(), id.into(), next.into()],
   )
   .await
-  .map(|_| ())
+  .map(|rows| rows > 0)
   .map_err(fault)
 }
 
@@ -899,19 +945,80 @@ async fn replaced(db: &DatabaseConnection, key: &str) -> Result<(), String> {
 }
 
 // A try that failed, the `tries`-th before it having failed too: the row due again after a wait that doubles with
-// each failed try.
+// each failed try. Answers whether the row still stood as it was tried.
 async fn failed(
   db: &DatabaseConnection,
   key: &str,
   version: i64,
   tries: i64,
   why: &str,
-) -> Result<(), String> {
+) -> Result<bool, String> {
   run(
     db,
     r#"UPDATE "notices" SET "tries" = "tries" + 1, "failure" = $3, "due_at" = $4
        WHERE "key" = $1 AND "version" = $2 AND "due_at" IS NOT NULL"#,
     vec![key.into(), version.into(), why.into(), (crate::now_ms() + backoff(tries)).into()],
+  )
+  .await
+  .map(|rows| rows > 0)
+  .map_err(fault)
+}
+
+// The default supervisor told that the notice of `key` reached no one: an instruction naming no room and no agent,
+// due at once, unless one telling of it stands already. A telling that itself finds no room is told of by no other.
+async fn announce(
+  db: &DatabaseConnection,
+  key: &str,
+  body: &Value,
+  why: &str,
+  keep: Keep,
+) -> Result<(), String> {
+  if key.starts_with(UNDELIVERED) {
+    return Ok(());
+  }
+
+  let kind = format!("{UNDELIVERED}{key}");
+  let agent = body["agentName"].as_str().unwrap_or(&JOB_NOTICES.none_named);
+  let order = one_line(fill_marks(
+    &JOB_NOTICES.undelivered_order,
+    &[("notice", key), ("agent", agent), ("why", why)],
+  ));
+  let told = tagged(json!({
+    "room": Value::Null,
+    "said": { "order": order },
+    "agentName": Value::Null,
+    "sort": "job",
+    "kind": kind,
+    "summary": order,
+    "events": ["notice-undelivered"],
+    "run": Value::Null,
+  }));
+  let now = crate::now_ms();
+
+  run(
+    db,
+    r#"INSERT INTO "notices" ("key", "route", "body", "keep", "mark", "owed_at", "due_at")
+       VALUES ($1, $2, $3, $4, '', $5, $5)
+       ON CONFLICT ("key") DO NOTHING"#,
+    vec![
+      kind.into(),
+      Route::Instruction.word().into(),
+      told.to_string().into(),
+      keep.word().into(),
+      now.into(),
+    ],
+  )
+  .await
+  .map(|_| ())
+  .map_err(fault)
+}
+
+// The telling of an undelivered notice let go, its own having been taken or let go since.
+async fn forget_undelivered(db: &DatabaseConnection, key: &str) -> Result<(), String> {
+  run(
+    db,
+    r#"DELETE FROM "notices" WHERE "key" = $1"#,
+    vec![format!("{UNDELIVERED}{key}").into()],
   )
   .await
   .map(|_| ())

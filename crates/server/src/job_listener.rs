@@ -173,7 +173,8 @@ impl HookPoint for SessionHandedOver {
   }
 }
 
-/// The point told of an agent or a role added, changed, switched or removed, since what could not go may go now.
+/// The point told of an agent or a role added, changed, switched or removed, since what could not go may go now, and
+/// of a supervisor added or removed, since the names an item's labels may take changed.
 pub struct AgentsChanged;
 
 impl HookPoint for AgentsChanged {

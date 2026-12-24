@@ -4389,8 +4389,8 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
 
 ### A label agency does not hold is refused as it is set
 
-- **Agency publishes what an item's `model`, `role` and `agent` labels, and each stage's `agent-<stage>` and
-  `model-<stage>`, may name to the job service,** which refuses an item filed, or a label changed, naming
+- **Agency publishes what an item's `model`, `role`, `agent` and `ordered-by` labels, and each stage's
+  `agent-<stage>` and `model-<stage>`, may name to the job service,** which refuses an item filed, or a label changed, naming
   anything else, with a sentence naming the value and the values it may take (the job service's API document,
   「Label values」). So the supervisor, the owner on the console and every tool that files or changes an item
   hear of a name agency does not hold as they set it.
@@ -4398,10 +4398,10 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   stage's role, which the plan's stages give (`policy/job-review.toml`); for `agent` and each `agent-<stage>`
   every agent the store holds, switched on or off, by its key and by its label; for `model` and each
   `model-<stage>` every model an agent's road names, by its model's name and as `<provider>/<model>`; and `auto`
-  under each, which names none (`docs/repositories.md`, 「An agent an item names」). An empty label is never
-  refused.
+  under each of those, which names none (`docs/repositories.md`, 「An agent an item names」); for `ordered-by` every
+  supervisor the store holds, by its name alone. An empty label is never refused.
 - **They are published as they change.** Agency publishes them at once after the owner adds, changes or removes
-  a role or an agent, and in every minute pass, the first a minute after its server starts, where they differ
+  a role or an agent, or adds or removes a supervisor, and in every minute pass, the first a minute after its server starts, where they differ
   from what it last published, so a job service that did not answer is brought up to date at the next pass. A deployment that
   names no job service publishes nothing.
 - **What cannot be refused as it is set is told at once.** A label that named something agency held when it
@@ -4516,9 +4516,16 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   at most `retry_most_seconds`, until the receiver takes it: an instruction once the receiver answers its
   instruction id, a withdrawal once it answers success or that the
   instruction is gone. A transport error, a 5xx, a 401, 403, 408 or 429 is never a notice's end; any other
-  answer refusing the notice is said in agency's log and ends that copy. A restart of agency or of the receiver
+  answer refusing the notice is said in agency's log and ends that copy, save a 404 `private-room-missing`: the
+  receiver has no room for the notice yet, so it is tried again as a failed one is. A restart of agency or of the receiver
   loses no notice: the rows stand in the store, and the sender's first pass after agency starts sends every
   one still owed.
+- **A notice that reaches no one is told of.** At `unplaced_tries` failed tries of a notice the receiver has no
+  room for, and at once where one is refused, agency owes the default supervisor a notice of its own,
+  `notice-undelivered:<key>`: an order naming no room and no agent, carrying the key, the supervisor the notice
+  names and why, and nothing of what the notice said. One stands for a key at most, and is let go once the
+  notice it tells of is taken or let go. It is kept where its notice found no room or is standing, else let go
+  once delivered. A notice of this kind that finds no room is told of by no other.
 - **A change written before its notice's row stays owed in the store.** Three changes are written before their
   notice's row can be, since the orderer is read between the two: a job's end, a check of a job's review coming
   due, and a job's wait beginning. The job keeps beside them whether its end's notice is owed yet, what its
@@ -4543,7 +4550,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     agency's log and let go. One still pending or handed `confirm_most_seconds` after it was first taken, or whose
     state could not be read for that long, is let go, so a room nobody answers keeps no row for good. A row held
     for its delivery is let go as the receiver takes another row's instruction of the same kind in the same room,
-    which replaces its copy there; a kept one in that place stays and is followed no longer. A refusal of the first telling ends the row at once;
+    which replaces its copy there; a kept one in that place stays and is followed no longer. A refusal of the first telling ends a row let go at once;
   - **kept** with the instruction's id until what it tells of has moved on, then withdrawn with the receiver's
     `DELETE /instructions/{id}`. It is followed for its delivery as one let go is, and is not told again once
     delivered; let go by the receiver with no send carrying it, it is told again `noticeRetellSeconds` later, however
