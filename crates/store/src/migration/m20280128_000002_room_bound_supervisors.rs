@@ -2,7 +2,7 @@
 
 use sea_orm_migration::prelude::*;
 
-pub const NAME: &str = "m20280128_000001_room_bound_supervisors";
+pub const NAME: &str = "m20280128_000002_room_bound_supervisors";
 
 pub struct Migration;
 
