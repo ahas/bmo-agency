@@ -128,9 +128,11 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 - **`prompts/agents/chat/system.md` is the role's one page,** the same whatever the program the chat stands on: the
   grammar of the lines a send is made of (a message is `[chat:…][user:…][message:…]` and its words, a line of the
   system is `[tag][room:…][again][time:…]: one English line`, and a line opening at column 0 on `[` is
-  always the system's, never the words'); how the session answers, through `say` alone, with its reply, naming,
-  attachment and silence rules; that it says one short line when work begins, one more while the work runs long,
-  and one before and one after a long command run in the background; what each tag and verb calls for, one row
+  always the system's, never the words'); how the session answers, through `say` alone, since a person reads only what
+  is sent with it and text outside a tool call reaches nobody unless a line's own rule takes it, with its reply,
+  naming, attachment and silence rules; that it says one short line when work begins, what the person must know
+  midway, one more while the work runs long, the outcome or how far it stands before it ends, and one before
+  and one after a long command run in the background; what each tag and verb calls for, one row
   each, with a job's end and a deployment reported where the memory attached to the item says; what it reads
   when its window has been off; and the brain's rules. It names no tool of the program the session runs on, and it carries no answer
   marker: silence is a send that calls no tool. The owner's paragraph follows it, naming the owner by every user number the receiver's `GET /owner` answers in `senders`, one for each messenger account of his, and the gate's reading of the
