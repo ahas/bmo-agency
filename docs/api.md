@@ -3072,7 +3072,7 @@ where the shell stands in an agent's program, else the owner.
 | GET | `/jobs/{jobId}/carried` | `carried`, whether the job pipeline carries a send of the job now. |
 | POST | `/job-hooks` | Ask the job pipeline at one of its hook points, `point` with its `ask`; answered `answer`. Refused `not-found` for a point the pipeline does not answer and `service-unavailable` where the process holds no pipeline. |
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the send it works now, or kept for its next send. |
-| POST | `/item-filings` | File an item in the job service as a supervisor asks: its goal and where it says one its background, the messages the request names as the item's conversation, the room the request names as the item's `scope` unless the room's owner answers a queue and scope of its own, the repository it names as its `assigneeName`, `ordered-by` its own name, the account its supervisor is filed under as its `account`, and raised as that person's own word, so it opens at once. |
+| POST | `/item-filings` | File an item in the job service as a supervisor asks: its goal and where it says one its background, the messages the request names as the item's conversation, the room the request names as the item's `scope` unless the room's owner answers a queue and scope of its own, the repository it names as its `assigneeName`, `ordered-by` its own name where it is a supervisor, the account its supervisor is filed under as its `account`, and raised as that person's own word, so it opens at once. |
 | POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the messages the request names added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, as a supervisor asks. |
 | POST | `/job-moves` | Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, as a supervisor asks. |
@@ -3323,8 +3323,9 @@ service.
   - it is raised as that person's own word, `Acting-Account` naming the account the supervisor is filed under
     (bmo-job's `docs/api.md`, 「Access」), so the job service opens it at once;
   - its labels gain `ordered-by`, the name of the supervisor that filed it, and lose any `ordered-by` the call
-    names, so the item itself says whose work it is: a notice told of the item, in the room several supervisors
-    answer, is spoken by the one that ordered the work (bmo-job's `docs/cli.md`, 「`bmo-job job ask`」);
+    names; an item filed by an agent that is no supervisor carries none. So the item itself says whose work it
+    is: a notice told of the item, in the room several supervisors answer, is spoken by the one that ordered the
+    work (bmo-job's `docs/cli.md`, 「`bmo-job job ask`」);
   - **it names its agent, or a model and a role** (`docs/repositories.md`, 「An agent an item names」): a call
     whose `agent` and `model` labels are both missing, empty or `auto` is refused 409 `agent-unnamed`, nothing
     filed, its sentence listing the agents of the role it would run as — its `role` label's, else the role a
