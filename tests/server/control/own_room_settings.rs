@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use agency_server::control::moved_routes;
 use agency_server::personal_apps::POCKET_VARIABLE;
 use agency_server::supervisor_run::room_settings;
+use bmo_agency_client::OwnRoomSettingsChange;
 use reqwest::Method;
 use serde_json::{Value, json};
 
@@ -208,4 +209,19 @@ fn a_run_s_session_token_takes_none_of_these_routes() {
     .collect();
 
   assert_eq!(routes, [false; 6]);
+}
+
+// A field sent as null is deleted by the server, so one left out must stay out of the body.
+#[test]
+fn a_change_sends_only_the_fields_it_names_and_keeps_null_apart_from_left_out() {
+  let change = OwnRoomSettingsChange {
+    effort: Some(Some("high".into())),
+    model: Some(None),
+    ..Default::default()
+  };
+
+  let sent = serde_json::to_value(&change).unwrap();
+
+  assert_eq!(sent, json!({ "model": null, "effort": "high" }));
+  assert_eq!(serde_json::from_value::<OwnRoomSettingsChange>(sent).unwrap(), change);
 }

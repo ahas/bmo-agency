@@ -30071,14 +30071,6 @@
             ]
           }
         },
-        "required": [
-          "instructions",
-          "provider",
-          "model",
-          "effort",
-          "skills",
-          "mcp"
-        ],
         "description": "A change of a room's settings of one supervisor: a field left out stands as it is, and null gives it back to\nthe supervisor's. `provider` and `model` are named together."
       },
       "OwnRoomExtensionsChange": {

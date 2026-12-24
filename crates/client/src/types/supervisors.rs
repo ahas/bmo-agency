@@ -736,10 +736,16 @@ pub struct OwnRoomExtensionsChange {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnRoomSettingsChange {
-  pub instructions: Option<String>,
-  pub provider: Option<String>,
-  pub model: Option<String>,
-  pub effort: Option<String>,
-  pub skills: Option<OwnRoomExtensionsChange>,
-  pub mcp: Option<OwnRoomExtensionsChange>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub instructions: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub provider: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub model: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub effort: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub skills: Option<Option<OwnRoomExtensionsChange>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub mcp: Option<Option<OwnRoomExtensionsChange>>,
 }

@@ -8879,12 +8879,12 @@ export interface components {
          *     the supervisor's. `provider` and `model` are named together.
          */
         OwnRoomSettingsChange: {
-            instructions: string | null;
-            provider: string | null;
-            model: string | null;
-            effort: string | null;
-            skills: components["schemas"]["OwnRoomExtensionsChange"] | null;
-            mcp: components["schemas"]["OwnRoomExtensionsChange"] | null;
+            instructions?: string | null;
+            provider?: string | null;
+            model?: string | null;
+            effort?: string | null;
+            skills?: components["schemas"]["OwnRoomExtensionsChange"] | null;
+            mcp?: components["schemas"]["OwnRoomExtensionsChange"] | null;
         };
         /** @description The whole of what a room adds to a kind and takes from it. */
         OwnRoomExtensionsChange: {
