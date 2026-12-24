@@ -9,7 +9,16 @@ pub(in crate::openapi) const SUPERVISORS: &[Operation] = &[
     id: "listSupervisors",
     tag: "supervisors",
     summary: "Every supervisor the caller reaches, each with the account that owns it. A run's session token takes it.",
-    params: &[OWNER_ACCOUNT_IN_QUERY],
+    params: &[
+      OWNER_ACCOUNT_IN_QUERY,
+      Param {
+        name: "bound",
+        place: "query",
+        required: false,
+        description: "`all` lists the supervisors of one room beside the others; they are left out otherwise.",
+        kind: "string",
+      },
+    ],
     body: None,
     answers: &[(200, Some("SupervisorList"), false)],
     codes: &[],

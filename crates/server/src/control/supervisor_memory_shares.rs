@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use store::statements::{all, run};
 
 use super::sessions::{ask_agent_resets, asked_by, carry_out_waiting};
+use super::supervisor_routes::refuse_bound;
 use super::supervisor_settings::Settings;
 use super::{Call, Refused, Route, answer, forbidden};
 use crate::access::Acting;
@@ -171,7 +172,8 @@ async fn may_pair(
     )));
   }
 
-  Ok(())
+  refuse_bound(supervisor)?;
+  refuse_bound(&partner)
 }
 
 /// `PUT /supervisors/{supervisorName}/memory-shares`: the whole list of partners. A pair added is checked before

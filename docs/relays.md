@@ -20,6 +20,9 @@ own person's, and may decline it in its answer. What was sent and what came of i
   id; where it is named it must be the account the receiving BMO belongs to.
 - **The sender is the run's own agent.** No call names itself as the sender: a call standing in no agent's send is refused, so nothing outside a BMO's send can put words in its name.
 
+- **A supervisor of one room takes no part:** a line from or to it is refused `room-bound`
+  (`docs/supervisors.md`, 「A supervisor of one room」).
+
 ## Another BMO's word, never the person's
 
 - **The line is marked as another BMO's in the send the receiving BMO reads.** Its prompt is one line, `[bmo:<sender>][time:…]: <words>`: the tag names the sending BMO, and the chat's

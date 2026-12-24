@@ -7,6 +7,7 @@ use axum::response::Response;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::supervisor_routes::refuse_bound;
 use super::{Call, Refused, Route, answer, bad};
 use crate::relays::{self, HANDED, OPENED, Verdict};
 
@@ -56,18 +57,21 @@ async fn line_of(db: &sea_orm::DatabaseConnection, ask: Ask, kind: &str) -> Resu
     );
   }
 
-  let sender = crate::supervisors::named(db, &from).await?;
-
-  if sender.is_none() {
+  let Some(sender) = crate::supervisors::named(db, &from).await? else {
     return Err(
       Refused::new(StatusCode::UNPROCESSABLE_ENTITY, format!("No supervisor named {from} is held"))
         .with_code("unknown-sender"),
     );
+  };
+  let target = crate::supervisors::named(db, &to).await?;
+
+  for held in std::iter::once(&sender).chain(&target) {
+    refuse_bound(held)?;
   }
 
   // Two supervisors of one person meet in a room, never through a relay: the line is said there, by the
   // name that wakes the one addressed, and its answer is a reply under it.
-  if let (Some(sender), Some(target)) = (&sender, crate::supervisors::named(db, &to).await?)
+  if let Some(target) = &target
     && sender.owner_account == target.owner_account
   {
     return Err(
@@ -84,7 +88,7 @@ async fn line_of(db: &sea_orm::DatabaseConnection, ask: Ask, kind: &str) -> Resu
   relays::receiver_settings(db, &to).await?;
 
   if let Some(person) = ask.person
-    && crate::supervisors::named(db, &to).await?.and_then(|row| row.owner_account) != Some(person)
+    && target.and_then(|row| row.owner_account) != Some(person)
   {
     return Err(
       Refused::new(StatusCode::UNPROCESSABLE_ENTITY, format!("{to} is not the BMO of the person named"))

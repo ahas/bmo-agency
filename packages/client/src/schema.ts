@@ -8284,6 +8284,12 @@ export interface components {
              * @default null
              */
             resetPoint: number | null;
+            /**
+             * Format: int64
+             * @description the one room it answers; null for one that answers any room it is put in
+             * @default null
+             */
+            boundRoom: number | null;
         };
         /**
          * @description SupervisorAccount: one of a supervisor's accounts on a chat service: the service's key, the account's number
@@ -17984,6 +17990,7 @@ export interface operations {
         parameters: {
             query?: {
                 ownerAccount?: number;
+                bound?: string;
             };
             header?: never;
             path?: never;

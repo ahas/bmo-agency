@@ -28,6 +28,7 @@ mod node_tools;
 mod own_agents;
 mod peak_hours;
 mod role_runs;
+mod room_bound_supervisors;
 mod role_sessions;
 mod command_reading {
   mod alongside;

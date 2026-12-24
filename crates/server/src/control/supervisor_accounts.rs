@@ -8,7 +8,9 @@ use sea_orm::ConnectionTrait;
 use serde_json::{Value, json};
 use store::{all, run};
 
+use super::supervisor_routes::refuse_bound;
 use super::{Call, Refused, Route, answer};
+use crate::supervisors::Supervisor;
 
 // The most characters a number or a secret's name holds.
 const FIELD_MOST: usize = 200;
@@ -18,11 +20,10 @@ fn bad(field: &str, error: impl Into<String>) -> Refused {
 }
 
 /// The supervisor the path names, refused 404 where none is held.
-async fn held<C: ConnectionTrait>(db: &C, name: &str) -> Result<(), Refused> {
-  match crate::supervisors::named(db, name).await? {
-    Some(_) => Ok(()),
-    None => Err(Refused::new(StatusCode::NOT_FOUND, format!("There is no supervisor {name}."))),
-  }
+async fn held<C: ConnectionTrait>(db: &C, name: &str) -> Result<Supervisor, Refused> {
+  crate::supervisors::named(db, name)
+    .await?
+    .ok_or_else(|| Refused::new(StatusCode::NOT_FOUND, format!("There is no supervisor {name}.")))
 }
 
 // A field of one line, 1 to the most characters once trimmed; none where the body does not name it.
@@ -106,7 +107,7 @@ impl Route for SupervisorAccountStand {
     let service = call.param("service").unwrap_or_default().to_owned();
     let body = call.body().await?;
 
-    held(call.store(), &name).await?;
+    refuse_bound(&held(call.store(), &name).await?)?;
 
     let number = line_of(&body, "number")?.ok_or_else(|| bad("number", "number is required."))?;
     let secret = line_of(&body, "secret")?.ok_or_else(|| bad("secret", "secret is required."))?;
@@ -140,7 +141,7 @@ impl Route for SupervisorAccountChange {
     let service = call.param("service").unwrap_or_default().to_owned();
     let body = call.body().await?;
 
-    held(call.store(), &name).await?;
+    refuse_bound(&held(call.store(), &name).await?)?;
 
     let Some(standing) = account_of(call.store(), &name, &service).await? else {
       return Err(Refused::new(StatusCode::NOT_FOUND, format!("{name} holds no account on {service}.")));

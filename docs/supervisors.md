@@ -13,7 +13,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   the supervisors or answers a question about one by its name.
 - **Who it is:** its name, the key every reader finds it by; its label; its call names, the words beside its
   label that call it in a room (「Its call names」 below); its owner, the login account it belongs to, never none, since an organisation holds no supervisor; its mark on a screen;
-  whether the deployment seeds it; and whether it serves the platform (「Serving the platform」 below).
+  whether the deployment seeds it; whether it serves the platform (「Serving the platform」 below); and the one
+  room it answers, where it answers one alone (「A supervisor of one room」).
 - **What it is told:** its own prompt folder, the documents its system prompt is composed from, and its
   brain folder, whose base persona its system prompt ends with (`docs/agent-documents.md`).
 - **How it converses:** its session scope and its prompt shape (「One runner」 below).
@@ -120,6 +121,18 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   does not answer, none is.
 - **Taking a pair off** starts both supervisors' sessions afresh through their handover, since they hold what they
   read (`docs/session-resets.md`, 「What a reset is」).
+
+## A supervisor of one room
+
+- **Its row names the room,** `bound_room_id`, set as the row is made and changed by no route; a room's move takes
+  it to the new number. A row that names none answers any room it is put in.
+- **It is listed only where asked for.** `GET /supervisors` leaves it out unless `bound=all` asks, the single read
+  answers it with `boundRoom`, and nothing picks it as an account's supervisor: an account notice's voice, a
+  shared item's review, what a person's instruction may name, the agents' listing and the attachments listing.
+- **Nothing leads from it elsewhere,** each refused 409 `room-bound`: a relay or a chat from or to it, a memory
+  share on either side, an account on a chat service, being the research supervisor and serving the platform.
+- **Its brain is left out of the brain's lists,** found by its agent's key alone.
+- **It works only an item of its room:** one asked there, never one of another room or of none.
 
 ## Its settings
 
@@ -1115,7 +1128,7 @@ rule to.
   - first a reset of its conversation, every room the caller names read as one it shares, so each keeps
     its record (「Starting it afresh」), and of its person range where the caller lets its brain go;
   - then in one write its settings, its base prompt choice, its session reset asks, its gate switches,
-    its sampling, its reset point and its row;
+    its sampling, its reset point, the pairs it shares its memories in, what is attached to it and its row;
   - then what stands for it: its program killed, so it writes no record of what the removal took, its
     workspace closed, its place and home folder taken away, its execution rows with their envelopes —
     an open row waited on until it closes, however long that takes, since its collector writes it as it

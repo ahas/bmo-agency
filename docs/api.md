@@ -323,7 +323,7 @@ performs.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/supervisors` | Every supervisor the caller reaches, each with the account that owns it. |
+| GET | `/supervisors` | Every supervisor the caller reaches, each with the account that owns it; a supervisor of one room only with `bound=all`. |
 | POST | `/supervisors` | Register a supervisor; it is given its brain. |
 | GET | `/supervisors/{supervisorName}` | One supervisor the caller reaches: its row, order, warming, threshold, gates, sampling, voice, and what it stands on now. |
 | GET | `/supervisors/{supervisorName}/rooms` | The rooms a supervisor's sends went into, each with its last run there. |
@@ -372,6 +372,10 @@ performs.
   its last reset cut its sends off at (`docs/supervisors.md`, 「What the reset cuts off」), or null where it
   was never reset. The reset also publishes each move of the point as it makes it (「Events」), so a consumer
   that missed one reads the point again here or at `GET /supervisors/{supervisorName}/reset-point`.
+- **A supervisor of one room** answers `boundRoom`, the room's number, null for any other
+  (`docs/supervisors.md`, 「A supervisor of one room」). The list leaves it out unless the query names `bound=all`.
+  Its accounts on chat services, a relay or chat from or to it, a memory share with it, naming it the research
+  supervisor and marking it as serving the platform are each refused 409 `room-bound`.
 - **`GET /supervisors/{supervisorName}/road`** answers whether the supervisor's road can take a send now, judged
   as a send's start judges it (`docs/provider-order.md`, 「Whether a road can answer」): `supervisor`, its
   road's `provider`, `model`, `effort` and `thinking`, `answers`, true where a send would go out on it now,

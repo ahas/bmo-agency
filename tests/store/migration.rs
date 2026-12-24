@@ -18,7 +18,7 @@ use store::migration::{
   OLD_REST_HOURS_GONE, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES,
   PIPELINES, PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
   REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REST_WINDOWS, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
-  ROLE_DECLARER, ROOM_SESSION_SETTINGS, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS,
+  ROLE_DECLARER, ROOM_BOUND_SUPERVISORS, ROOM_SESSION_SETTINGS, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS,
   SESSION_ANSWERED_AT, SUBAGENT_MODEL, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_ANSWER,
   SUPERVISOR_LIVE_ON, SUPERVISOR_LIVE_SESSION, SUPERVISOR_LIVE_SPEECH, SUPERVISOR_LIVE_TALK,
   SUPERVISOR_LOOP_RECALL, SUPERVISOR_MEMORY_SHARES, SUPERVISOR_NAME_TAG, SUPERVISOR_OUTPUT_LANGUAGE,
@@ -114,6 +114,8 @@ const OLD_REST_HOURS_GONE_SQL: &str =
 const ROOM_SESSION_SETTINGS_SQL: &str =
   include_str!("../../crates/store/src/migration/room_session_settings.sql");
 const NEW_COMMIT_CHECK_SQL: &str = include_str!("../../crates/store/src/migration/new_commit_check.sql");
+const ROOM_BOUND_SUPERVISORS_SQL: &str =
+  include_str!("../../crates/store/src/migration/room_bound_supervisors.sql");
 const CATALOGUE_REGISTRY_SQL: &str =
   include_str!("../../crates/store/src/migration/catalogue_registry.sql");
 const PERSONAL_ROLES_SQL: &str = include_str!("../../crates/store/src/migration/personal_roles.sql");
@@ -475,6 +477,7 @@ fn every_run() -> Vec<String> {
       OLD_REST_HOURS_GONE.to_owned(),
       ROOM_SESSION_SETTINGS.to_owned(),
       NEW_COMMIT_CHECK.to_owned(),
+      ROOM_BOUND_SUPERVISORS.to_owned(),
     ])
     .collect()
 }
@@ -728,6 +731,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(LIVE_TALK_SESSION_SQL).await.unwrap();
   laid.db().execute_unprepared(OLD_REST_HOURS_GONE_SQL).await.unwrap();
   laid.db().execute_unprepared(ROOM_SESSION_SETTINGS_SQL).await.unwrap();
+  laid.db().execute_unprepared(ROOM_BOUND_SUPERVISORS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

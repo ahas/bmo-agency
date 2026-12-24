@@ -80,7 +80,7 @@ impl Orderer {
     account: i64,
   ) -> Result<Option<Self>, String> {
     let Some(room) = receiver.private_room(account).await? else { return Ok(None) };
-    let first = supervisors::every(db)
+    let first = supervisors::unbound(db)
       .await
       .map_err(|why| why.to_string())?
       .into_iter()

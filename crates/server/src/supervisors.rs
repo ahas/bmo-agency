@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use axum::http::StatusCode;
 use sea_orm::{ConnectionTrait, QueryResult};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use store::{Fault, all, one};
 
 use crate::Refusal;
@@ -132,6 +133,9 @@ pub struct Supervisor {
   pub last_model: Option<String>,
   pub last_effort: Option<String>,
   pub session_id: Option<String>,
+  /// The one room it answers; none for a supervisor that answers any room it is put in (docs/supervisors.md,
+  /// 「A supervisor of one room」).
+  pub bound_room: Option<i64>,
 }
 
 impl Supervisor {
@@ -210,6 +214,7 @@ impl Supervisor {
       last_model: row.try_get("", "last_model")?,
       last_effort: row.try_get("", "last_effort")?,
       session_id: row.try_get("", "session_id")?,
+      bound_room: row.try_get("", "bound_room_id")?,
     })
   }
 
@@ -302,6 +307,21 @@ pub async fn every<C: ConnectionTrait>(db: &C) -> Result<Vec<Supervisor>, Fault>
     .iter()
     .map(Supervisor::of)
     .collect()
+}
+
+/// The supervisors that answer any room they are put in, by name: the ones an account's supervisor is picked among
+/// (docs/supervisors.md, 「A supervisor of one room」).
+pub async fn unbound<C: ConnectionTrait>(db: &C) -> Result<Vec<Supervisor>, Fault> {
+  let mut held = every(db).await?;
+
+  held.retain(|supervisor| supervisor.bound_room.is_none());
+
+  Ok(held)
+}
+
+/// Whether the supervisor may work the item: one of one room only an item asked in that room, any other any item.
+pub fn may_work(supervisor: &Supervisor, item: &Value) -> bool {
+  supervisor.bound_room.is_none_or(|room| crate::queue::orderer::room_of(item) == Some(room))
 }
 
 /// The supervisor of this name, where the store holds one.

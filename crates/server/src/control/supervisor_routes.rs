@@ -64,6 +64,20 @@ fn not_found(name: &str) -> Refused {
   Refused::new(StatusCode::NOT_FOUND, format!("There is no supervisor {name}."))
 }
 
+/// Refused 409 `room-bound` for a supervisor of one room: what would lead from it to anywhere else.
+pub(super) fn refuse_bound(supervisor: &Supervisor) -> Result<(), Refused> {
+  match supervisor.bound_room {
+    None => Ok(()),
+    Some(_) => Err(
+      Refused::new(
+        StatusCode::CONFLICT,
+        format!("The supervisor {} answers its own room alone.", supervisor.name),
+      )
+      .with_code("room-bound"),
+    ),
+  }
+}
+
 /// The gates a supervisor's send passes, once each with the first part it stands in, with its own switch, on
 /// unless it holds off.
 async fn gates_view(db: &DatabaseConnection, name: &str) -> Result<Value, Refused> {
@@ -127,6 +141,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "seeded": supervisor.builtin,
     "servesPlatform": supervisor.serves_platform,
     "resetPoint": crate::supervisor_run::overtaken::point(db, &supervisor.name).await,
+    "boundRoom": supervisor.bound_room,
   });
 
   view["liveAnswer"] = json!(settings.answers_live());
@@ -138,7 +153,8 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
 
 /// `GET /supervisors`: every supervisor the caller reaches. The platform's call, every one; a member's, the
 /// rows filed under their own account and those filed under the units they head, a head above heading the units
-/// below as the chain answers the unit's link (docs/api.md, 「Who a caller acts for」).
+/// below as the chain answers the unit's link (docs/api.md, 「Who a caller acts for」). A supervisor of one room is
+/// listed only where `bound=all` asks for it.
 pub struct SupervisorList;
 
 impl Route for SupervisorList {
@@ -159,9 +175,13 @@ impl Route for SupervisorList {
       None,
     )
     .await?;
+    let held = match call.query("bound").as_deref() {
+      Some("all") => supervisors::every(call.store()).await?,
+      _ => supervisors::unbound(call.store()).await?,
+    };
     let mut items = vec![];
 
-    for supervisor in supervisors::every(call.store()).await? {
+    for supervisor in held {
       if !reach.reaches_row(supervisor.owner_account, None).await? {
         continue;
       }
@@ -644,7 +664,8 @@ impl Route for SupervisorCreate {
     )
     .await?;
 
-    let brain = born(call.ground().peers.brain.as_ref(), &name, &label, owner).await;
+    let supervisor = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+    let brain = born(call.ground().peers.brain.as_ref(), &supervisor, &label).await;
 
     // An account's first agent brain holds none of its copies' memory packs, the brain refusing a holder whose
     // reach takes in no brain yet, so its copies are kept again to stand them there (docs/person-nodes.md,
@@ -652,7 +673,6 @@ impl Route for SupervisorCreate {
     if let Some(account) = crate::catalogue::kept_on_birth(brain, owner) {
       crate::catalogue::spawn_keep(&call.shared_ground(), vec![account]);
     }
-    let supervisor = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
 
     eprintln!("agency: the supervisor {name} was registered");
 
@@ -666,9 +686,16 @@ impl Route for SupervisorCreate {
 crate::moved!(SupervisorCreate);
 
 /// The registered supervisor's own brain asked of the brain, under its name, with its label, filed under its
-/// owner. The supervisor stands whatever the brain answers, so what it could not do is logged.
-async fn born(brain: &dyn Brain, name: &str, label: &str, owner: Option<i64>) -> BrainBirth {
-  match brain.make(name, label, owner).await {
+/// owner, left out of the brain's lists for a supervisor of one room. The supervisor stands whatever the brain
+/// answers, so what it could not do is logged.
+async fn born(brain: &dyn Brain, supervisor: &Supervisor, label: &str) -> BrainBirth {
+  let (name, owner) = (supervisor.name.as_str(), supervisor.owner_account);
+  let made = match supervisor.bound_room {
+    None => brain.make(name, label, owner),
+    Some(_) => brain.make_unlisted(name, label, owner),
+  };
+
+  match made.await {
     Ok(Made::Made) => BrainBirth::Made,
     Ok(Made::Kept) => BrainBirth::Kept,
     Ok(Made::Undeployed) => BrainBirth::None,
@@ -731,6 +758,10 @@ impl Route for SupervisorChange {
         )
         .with_code("forbidden"),
       );
+    }
+
+    if serves_platform == Some(true) {
+      refuse_bound(&held)?;
     }
 
     let road = road_of(call.ground(), &body, held.road.as_ref()).await?.or(held.road.clone());

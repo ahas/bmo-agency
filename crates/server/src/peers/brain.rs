@@ -89,6 +89,11 @@ pub trait Brain: Send + Sync {
   /// The agent's own brain made under its key, named as given, where the brain keeps none yet: filed under
   /// the id of the login account owning it, and refused where none is named.
   fn make<'a>(&'a self, agent: &'a str, name: &'a str, owner: Option<i64>) -> Asking<'a, Made>;
+  /// As `make`, the brain made left out of every list that names no agent's key; nothing where no brain is
+  /// deployed.
+  fn make_unlisted<'a>(&'a self, _agent: &'a str, _name: &'a str, _owner: Option<i64>) -> Asking<'a, Made> {
+    Box::pin(async { Ok(Made::Undeployed) })
+  }
   /// The agent's brain let go whole, once nothing writes there.
   fn forget<'a>(&'a self, agent: &'a str) -> Asking<'a, ()>;
   /// The agent's brain taken whole or, for a preview, found and counted with nothing taken.
@@ -192,7 +197,13 @@ impl PublishedBrain {
 
   /// The agent's brain made where none is kept under its key, filed under its owner's account: refused where
   /// it names none.
-  async fn made(&self, agent: &str, name: &str, owner: Option<i64>) -> Result<Made, PeerFault> {
+  async fn made(
+    &self,
+    agent: &str,
+    name: &str,
+    owner: Option<i64>,
+    listed: Option<bool>,
+  ) -> Result<Made, PeerFault> {
     if self.find(agent).await?.is_some() {
       return Ok(Made::Kept);
     }
@@ -209,7 +220,7 @@ impl PublishedBrain {
       agent_key: agent.to_owned(),
       kind: Some(BrainKind::Agent),
       name: Some(name.to_owned()).filter(|name| !name.is_empty()),
-      listed: None,
+      listed,
     };
 
     keyed_call!(self.client, client => client.brain_add(&asked)).await.map_err(fault)?;
@@ -438,7 +449,11 @@ impl Brain for PublishedBrain {
   }
 
   fn make<'a>(&'a self, agent: &'a str, name: &'a str, owner: Option<i64>) -> Asking<'a, Made> {
-    Box::pin(async move { self.made(agent, name, owner).await })
+    Box::pin(async move { self.made(agent, name, owner, None).await })
+  }
+
+  fn make_unlisted<'a>(&'a self, agent: &'a str, name: &'a str, owner: Option<i64>) -> Asking<'a, Made> {
+    Box::pin(async move { self.made(agent, name, owner, Some(false)).await })
   }
 
   fn forget<'a>(&'a self, agent: &'a str) -> Asking<'a, ()> {

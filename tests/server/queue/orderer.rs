@@ -178,6 +178,8 @@ async fn an_account_is_told_in_its_private_room_by_its_first_supervisor() {
 
   supervisor(db, "beta", &[("owner_account", 7i64.into())]).await;
   supervisor(db, "alpha", &[("owner_account", 7i64.into())]).await;
+  // First by name, but of one room: never the account's voice.
+  supervisor(db, "aaa", &[("owner_account", 7i64.into()), ("bound_room_id", (-5i64).into())]).await;
   peers.lock().unwrap().private_rooms.extend([(7, -700), (8, -800)]);
 
   let seven = Orderer::of_account(db, &receiver, 7).await.unwrap().unwrap();

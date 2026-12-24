@@ -168,8 +168,8 @@ async fn furnish(scratch: &Scratch) {
        ('job-end:7', 'instruction', '{"room":7,"kind":"job-end:7"}', 'once', '', 1),
        ('job-end:8', 'instruction', '{"room":8,"kind":"job-end:8"}', 'once', '', 1)"#,
     r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "prompt_shape", "warming", "fold_ratio", "builtin",
-         "chat_id", "owner_account", "runs", "created_at", "updated_at")
-       VALUES ('pal', 'Pal', 'agent', 'window', '{}', 0.5, 1, 7, 7, 0, 1, 1)"#,
+         "chat_id", "owner_account", "runs", "created_at", "updated_at", "bound_room_id")
+       VALUES ('pal', 'Pal', 'agent', 'window', '{}', 0.5, 1, 7, 7, 0, 1, 1, 7)"#,
   ] {
     scratch.run(sql, vec![]).await;
   }
@@ -203,7 +203,7 @@ async fn a_room_moved_takes_all_that_names_it_once_and_its_inverse_puts_every_ro
       ("session_loads", 1),
       ("session_resets", 1),
       ("settings", 5),
-      ("supervisors", 1),
+      ("supervisors", 2),
     ]
   );
   assert_eq!(

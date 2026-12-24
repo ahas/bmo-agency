@@ -433,7 +433,7 @@ impl Removal {
       let written = sea_orm::TransactionTrait::begin(&db).await?;
 
       match remove(&written, name).await {
-        Ok(()) => {}
+        Ok(attachments) => removed.add("attachments", attachments as i64),
         Err(super::fault::Fault::Field(field, error)) => return Err(failed(format!("{field}: {error}"))),
         Err(super::fault::Fault::Failed(refused)) => return Err(refused),
       }

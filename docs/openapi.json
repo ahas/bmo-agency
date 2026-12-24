@@ -9214,6 +9214,15 @@
               "type": "integer",
               "description": "rows filed under this account; a member names their own alone"
             }
+          },
+          {
+            "name": "bound",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "`all` lists the supervisors of one room beside the others; they are left out otherwise."
+            }
           }
         ]
       },
@@ -28291,6 +28300,15 @@
             "format": "int64",
             "description": "The moment in epoch milliseconds its last reset cut its sends off at, none where it was never reset.",
             "default": null
+          },
+          "boundRoom": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the one room it answers; null for one that answers any room it is put in",
+            "default": null
           }
         },
         "required": [
@@ -28335,7 +28353,8 @@
           "sampling",
           "seeded",
           "servesPlatform",
-          "resetPoint"
+          "resetPoint",
+          "boundRoom"
         ],
         "description": "Supervisor: one supervisor as its row holds it, on its one road."
       },

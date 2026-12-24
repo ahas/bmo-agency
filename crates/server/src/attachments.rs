@@ -746,6 +746,8 @@ struct Row {
   label: Option<String>,
   role: Option<String>,
   line: String,
+  /// A supervisor of one room, which the account's listing leaves out.
+  bound: bool,
 }
 
 // The account's holders: its supervisors, the oldest first, then its role agents by name.
@@ -753,7 +755,7 @@ async fn rows(ground: &Ground, account: &str) -> Result<Vec<Row>, Refused> {
   let number: Option<i64> = account.parse().ok();
   let supervisors = all(
     &ground.db,
-    r#"SELECT "name", "label" FROM "supervisors"
+    r#"SELECT "name", "label", "bound_room_id" FROM "supervisors"
        WHERE "owner_account" = $1 ORDER BY "created_at", "name""#,
     vec![number.into()],
   )
@@ -774,6 +776,7 @@ async fn rows(ground: &Ground, account: &str) -> Result<Vec<Row>, Refused> {
       label: row.try_get::<Option<String>>("", "label").ok().flatten(),
       role: None,
       line: SUPERVISOR_LINE.to_owned(),
+      bound: row.try_get::<Option<i64>>("", "bound_room_id").map_err(Refused::failed)?.is_some(),
     });
   }
 
@@ -784,6 +787,7 @@ async fn rows(ground: &Ground, account: &str) -> Result<Vec<Row>, Refused> {
       label: None,
       role: row.try_get::<Option<String>>("", "role").ok().flatten(),
       line: row.try_get::<Option<String>>("", "line").ok().flatten().unwrap_or_default(),
+      bound: false,
     });
   }
 
@@ -892,7 +896,7 @@ pub async fn listing(ground: &Ground, account: &str) -> Result<AttachmentList, R
   let mut holders = Vec::new();
   let sets = crate::builtins::tool_sets(ground).await;
 
-  for row in rows(ground, account).await? {
+  for row in rows(ground, account).await?.into_iter().filter(|row| !row.bound) {
     holders.push(holder_view(ground, account, &row, &sets).await?);
   }
 

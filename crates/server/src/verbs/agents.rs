@@ -819,7 +819,7 @@ async fn listing(db: &DatabaseConnection) -> Result<Vec<String>, VerbError> {
       .join(" → ")
   };
 
-  for supervisor in crate::supervisors::every(db).await.map_err(|why| VerbError::Refused(why.detail))? {
+  for supervisor in crate::supervisors::unbound(db).await.map_err(|why| VerbError::Refused(why.detail))? {
     lines.push(format!("supervisor {}: {}", supervisor.name, entries(&supervisor.order())));
   }
 

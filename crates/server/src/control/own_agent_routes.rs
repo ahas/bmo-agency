@@ -589,7 +589,7 @@ crate::moved!(OwnAgentDelete);
 
 // The person's agents an instruction may name: their supervisors and their role agents, each with its label.
 async fn named_agents(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused> {
-  let mut out: Vec<Value> = crate::supervisors::every(&ground.db)
+  let mut out: Vec<Value> = crate::supervisors::unbound(&ground.db)
     .await?
     .into_iter()
     .filter(|supervisor| supervisor.owner_account == Some(person))

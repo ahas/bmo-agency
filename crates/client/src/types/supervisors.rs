@@ -372,6 +372,9 @@ pub struct Supervisor {
   /// The moment in epoch milliseconds its last reset cut its sends off at, none where it was never reset.
   #[serde(default)]
   pub reset_point: Option<i64>,
+  /// the one room it answers; null for one that answers any room it is put in
+  #[serde(default)]
+  pub bound_room: Option<i64>,
 }
 
 /// SupervisorRoom: one room a supervisor's sends went into, with its latest run there.
