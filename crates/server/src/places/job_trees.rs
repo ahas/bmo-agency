@@ -352,7 +352,8 @@ fn disconnected(at: &Path) -> bool {
 
 // Whether every file the folder holds, ignored ones aside, is content some commit of the repository has. Read
 // through an index of its own, so no checkout's index is touched. Deletions alone are nothing new, since a
-// removal cut off partway looks the same.
+// removal cut off partway looks the same. Other worktrees' heads are not counted: a commit only one of them holds
+// may be this folder's own, which goes with the registration.
 fn holds_nothing_new(cwd: &str, base_cwd: &str) -> Result<bool, String> {
   let common = git_at(base_cwd, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
   let scratch = tempfile::tempdir().map_err(|why| why.to_string())?;
@@ -369,7 +370,7 @@ fn holds_nothing_new(cwd: &str, base_cwd: &str) -> Result<bool, String> {
   here(&["add", "-A"])?;
 
   let found = here(&["ls-files", "-s"])?;
-  let known = git_at(base_cwd, &["rev-list", "--objects", "--all"])?;
+  let known = git_at(base_cwd, &["rev-list", "--objects", "--single-worktree", "--all"])?;
   let known: HashSet<&str> = known.lines().filter_map(|line| line.split_whitespace().next()).collect();
 
   Ok(

@@ -416,3 +416,20 @@ fn a_connected_folder_is_not_touched() {
   assert!(lost.worktree.join(".git").exists());
   assert!(lost.kept().is_empty());
 }
+
+#[test]
+fn a_commit_only_the_lost_folder_holds_counts_as_work() {
+  let lost = Lost::new();
+  let moved = lost.home.path().join("data/workbench/repo-w3");
+
+  std::fs::write(lost.worktree.join("committed-here"), "on no branch\n").unwrap();
+  git(&["-C", &at(&lost.worktree), "add", "committed-here"]);
+  git(&["-C", &at(&lost.worktree), "commit", "-q", "-m", "on no branch"]);
+  std::fs::rename(lost.home.path().join("data/workbench/repo-w2"), &moved).unwrap();
+
+  clear_disconnected(&at(&moved.join("tree/repo")), &at(&lost.base)).unwrap();
+
+  let kept = std::fs::read_dir(moved.join("kept")).unwrap().next().unwrap().unwrap().path();
+
+  assert_eq!(std::fs::read_to_string(kept.join("committed-here")).unwrap(), "on no branch\n");
+}

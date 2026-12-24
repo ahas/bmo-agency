@@ -72,7 +72,7 @@
   A folder there whose `.git` names a registration that is gone, or one that now names another folder, has lost
   its worktree. It is told by the files alone, before git is run in it at the slot's next launch, at its job's
   end and when it is idle. Where every file in it, ignored ones aside, is content some commit of the repository
-  has, it is deleted; otherwise it holds someone's work and is moved to
+  has, the heads of its worktrees not counted, it is deleted; otherwise it holds someone's work and is moved to
   `workbench/<checkout>/kept/<folder>-<time>`, its `.git` removed, and the move said on the error stream.
 
   The slot's record stays, so the next job's launch of it makes the folder again from main at the same path
@@ -90,7 +90,8 @@
   looks on the heads' clock, every ten minutes, and only on its own data root.
 - **What is never taken away:** a checkout something holds — an assignment `held` or `running`, or a job at
   work in it — or whose checkout lock a job or a fold holds; and a worktree with anything open in it, which
-  stays and is named on the error stream each pass. Its branches and commits are the repository's and stay
+  stays and is named on the error stream each pass, one that lost its worktree apart (「A support checkout after
+  its job」). Its branches and commits are the repository's and stay
   with it, and its workbench folder under the data root stays for the slot's next making.
 - **The taking away** is `git worktree remove` from the base checkout, or the folder removed for an
   empty-folder support checkout, then the record dropped. A record whose folder is already gone is dropped alone.
@@ -99,8 +100,8 @@
 - **Each checkout is settled apart,** so one that cannot be taken away holds back no other of its repository.
 - **A folder at a slot's path that is no worktree of the base,** such as a repository cloned there on its own,
   is never removed: `git worktree remove` cannot take it, and its branches may be nowhere else. A folder in
-  the slot's own job tree with no `.git` at all holds no branch and is not one of these (「A support checkout
-  after its job」).
+  the slot's own job tree with no `.git` at all holds no branch and is not one of these, nor is one there that
+  lost its worktree (「A support checkout after its job」).
 - **A checkout that cannot be taken away is told once.** The first pass that fails on it says why on the error
   stream and owes the owner's private room one notice naming the checkout, its path, what failed and how it is
   fixed; for a folder that is no worktree of the base the fix is to keep its local branches in the base
