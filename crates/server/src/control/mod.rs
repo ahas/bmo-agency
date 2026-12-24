@@ -55,6 +55,7 @@ pub mod relay_routes;
 mod repository_addition;
 mod repository_removal;
 mod repository_routes;
+mod room_supervisors;
 pub mod usage_source_routes;
 pub(crate) use repository_removal::Confirmations as Removals;
 pub mod declarations;

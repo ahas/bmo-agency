@@ -2590,6 +2590,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/room-supervisors/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the caller may choose for a supervisor of one room. Takes a person's Owner-Key. */
+        get: operations["getRoomSupervisorChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/room-supervisors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a supervisor of one room, its maker its owner. Takes a person's Owner-Key. */
+        post: operations["createRoomSupervisor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/room-supervisors/{supervisorName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One supervisor of one room. */
+        get: operations["getRoomSupervisor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change a supervisor of one room; only its owner adds to what it is handed. Takes a person's Owner-Key. */
+        patch: operations["changeRoomSupervisor"];
+        trace?: never;
+    };
+    "/room-supervisors/{supervisorName}/rest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn a supervisor of one room's nightly sleep off while it rests, and on again. */
+        put: operations["restRoomSupervisor"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;
@@ -8903,6 +8972,83 @@ export interface components {
         OwnRoomItem: {
             name: string;
             builtIn: boolean;
+        };
+        /** @description What a person may choose for a supervisor of one room. */
+        RoomSupervisorChoices: {
+            providers: components["schemas"]["OwnRoomProvider"][];
+            skills: components["schemas"]["RoomSupervisorItem"][];
+            mcp: components["schemas"]["RoomSupervisorItem"][];
+            /** @description The capabilities a tool limit may name. */
+            capabilities: string[];
+        };
+        /** @description One skill or MCP server a supervisor of one room is handed: one of the system's own, or one of its owner's. */
+        RoomSupervisorItem: {
+            name: string;
+            builtIn: boolean;
+        };
+        RoomSupervisorCreated: {
+            supervisor: components["schemas"]["RoomSupervisor"];
+            brain: components["schemas"]["BrainBirth"];
+        };
+        /** @description A supervisor of one room as it stands. */
+        RoomSupervisor: {
+            name: string;
+            /** Format: int64 */
+            boundRoom: number;
+            label: string | null;
+            icon: string | null;
+            persona: string | null;
+            provider: string | null;
+            model: string | null;
+            effort: string | null;
+            /** @description Null for everything it may hold. */
+            toolsAllowed: string[] | null;
+            skills: components["schemas"]["RoomSupervisorItem"][];
+            mcp: components["schemas"]["RoomSupervisorItem"][];
+            liveOn: boolean;
+            /** @description Whether its nightly sleep is off. */
+            resting: boolean;
+            /** @description Whether the caller is its owner, who alone adds to what it is handed. */
+            mayAdd: boolean;
+        };
+        /** @description A supervisor of one room to be made, its maker its owner. */
+        RoomSupervisorCreate: {
+            /** Format: int64 */
+            room: number;
+            label: string;
+            icon?: string | null;
+            persona?: string | null;
+            provider: string;
+            model: string;
+            effort?: string | null;
+            /** @description Left out or null for everything it may hold. */
+            toolsAllowed?: string[] | null;
+            /** @description The whole of what it is handed; left out for the system's own alone. */
+            skills?: components["schemas"]["RoomSupervisorItem"][] | null;
+            mcp?: components["schemas"]["RoomSupervisorItem"][] | null;
+        };
+        /**
+         * @description A change of a supervisor of one room: a field left out stands as it is. `provider` and `model` are named
+         *     together; `skills` and `mcp` are each the whole of what it is handed.
+         */
+        RoomSupervisorChange: {
+            label?: string | null;
+            /** @description Null for the mark a supervisor is given. */
+            icon?: string | null;
+            persona?: string | null;
+            provider?: string | null;
+            model?: string | null;
+            /** @description Null for the provider's own default. */
+            effort?: string | null;
+            /** @description Null for everything it may hold. */
+            toolsAllowed?: string[] | null;
+            skills?: components["schemas"]["RoomSupervisorItem"][] | null;
+            mcp?: components["schemas"]["RoomSupervisorItem"][] | null;
+            liveOn?: boolean | null;
+        };
+        /** @description Whether a supervisor of one room rests. */
+        RoomSupervisorRest: {
+            resting: boolean;
         };
         /**
          * @description RoleList: every role, every bundle a role may give, every skill a role or an agent may name and every line
@@ -18901,6 +19047,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnRoomModels"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getRoomSupervisorChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomSupervisorChoices"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AppRefused"];
+        };
+    };
+    createRoomSupervisor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomSupervisorCreate"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomSupervisorCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RoadNotSupplied"];
+            422: components["responses"]["BadEffort"];
+            502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    getRoomSupervisor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomSupervisor"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AppRefused"];
+        };
+    };
+    changeRoomSupervisor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomSupervisorChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomSupervisor"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RoadNotSupplied"];
+            422: components["responses"]["BadEffort"];
+        };
+    };
+    restRoomSupervisor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomSupervisorRest"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomSupervisor"];
                 };
             };
             400: components["responses"]["BadRequest"];

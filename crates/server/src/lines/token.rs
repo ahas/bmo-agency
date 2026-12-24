@@ -14,6 +14,7 @@ use std::time::Duration;
 use bmo_pocket_client::{Failure, Granted, Pocket, Runner, SessionRequest, Tool};
 use policy::roles::ROLES;
 use policy::run_lines::RUN_LINES;
+use policy::supervisors::SUPERVISORS;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tool_call::secret_space;
@@ -186,6 +187,8 @@ struct Reach {
   standing: Option<crate::order::Entry>,
   namespaces: Vec<String>,
   shown: Vec<String>,
+  /// Whether the record is a supervisor of one room's, whose entries are named one by one.
+  bound: bool,
 }
 
 /// What a record issued for `agent` on `line` reaches (docs/agent-roles.md, 「Where the role is read」): the line's
@@ -213,9 +216,12 @@ async fn capabilities(
     Some(role) => crate::agent_roles::holds(&ground.db, role).await?,
     None => false,
   };
+  let row = crate::supervisors::named(&ground.db, &named).await?;
+  // Read whatever role the run holds: a supervisor of one room reaches no more under a role than without one.
+  let bound = row.as_ref().is_some_and(|row| row.bound_room.is_some());
   let standing = match held {
     true => None,
-    false => crate::supervisors::named(&ground.db, &named).await?,
+    false => row,
   };
   let supervisor = standing.is_some();
   let role = if held {
@@ -296,6 +302,7 @@ async fn capabilities(
     standing: standing.and_then(|one| one.road()),
     namespaces,
     shown,
+    bound,
   })
 }
 
@@ -321,6 +328,45 @@ pub(crate) async fn every_tool(ground: &Ground) -> Result<Vec<Tool>, String> {
   }
 
   Ok(found)
+}
+
+// The entries a record of a supervisor of one room reaches, by full name: every entry the tool host serves but
+// those no such supervisor reaches, and those of the MCP servers attached to it, which the issuer's listing does
+// not hold. None is issued where either cannot be read.
+async fn room_entries(ground: &Ground, supervisor: &str) -> Result<BTreeSet<String>, Refusal> {
+  let unread = |why: String| fault(format!("No record was issued for {supervisor}: {why}"));
+  let tools = every_tool(ground).await.map_err(unread)?;
+  let mut entries: BTreeSet<String> = tools
+    .into_iter()
+    .map(|tool| format!("{}/{}", tool.namespace, tool.name))
+    .filter(|entry| !SUPERVISORS.bound.withholds(entry))
+    .collect();
+  let holder = crate::attachments::Holder::supervisor(supervisor);
+  let attached = crate::attachments::attached_to(&ground.db, &holder)
+    .await
+    .map_err(|why| unread(why.to_string()))?;
+
+  for (account, kind, server) in attached {
+    if kind != crate::attachments::MCP {
+      continue;
+    }
+
+    let tools = crate::personal_apps::listed_tools(ground, &account)
+      .await
+      .map_err(|why| unread(crate::control::Refused::from(why).error))?;
+
+    entries.extend(
+      tools
+        .iter()
+        .filter(|tool| tool["name"] == server.as_str())
+        .flat_map(|tool| tool["entries"].as_array().into_iter().flatten())
+        .filter_map(|entry| entry["name"].as_str())
+        .filter(|entry| !SUPERVISORS.bound.withholds(entry))
+        .map(str::to_owned),
+    );
+  }
+
+  Ok(entries)
 }
 
 // The record's `reads` label: the media the model the run goes out on reads natively, written under the
@@ -362,7 +408,8 @@ fn record(
     capabilities: reach.capabilities.into_iter().collect(),
     grants: grants.into_iter().map(|resource| Granted { resource }).collect(),
     shown: reach.shown.into_iter().collect(),
-    // A run reaches every entry its lines' namespaces and capabilities give it.
+    // A run reaches every entry its lines' namespaces and capabilities give it; a supervisor of one room's is
+    // narrowed by the caller (「room_entries」).
     entries: None,
     slots: Default::default(),
     variables,
@@ -660,6 +707,7 @@ pub async fn issue(
 
   let role = reach.role.clone();
   let standing = reach.standing.take();
+  let bound = reach.bound;
 
   let data_root = ground.roots.data.to_string_lossy().into_owned();
   let mut variables = BTreeMap::from([("BMO_DATA_DIR".to_owned(), data_root)]);
@@ -711,6 +759,10 @@ pub async fn issue(
     issued_for(ground, line, agent, role.as_deref(), &folder, crate::apps::place_name(place)).await;
 
   request.variables_file = Some(crate::verbs::session_key::variables_file(place));
+
+  if bound {
+    request.entries = Some(room_entries(ground, agent).await?);
+  }
 
   owned(ground, &mut request, caller).await?;
   withhold(ground, &mut request, apps, &issued, || crate::apps::place_file(place)).await;
@@ -842,6 +894,7 @@ pub async fn issue_for_run(
 
   let role = reach.role.clone();
   let standing = reach.standing.take();
+  let bound = reach.bound;
 
   let data_root = given("BMO_DATA_DIR").unwrap_or_else(|| ground.roots.data.to_string_lossy().into_owned());
   let mut variables: BTreeMap<String, String> = env
@@ -902,6 +955,10 @@ pub async fn issue_for_run(
 
   let in_place = place.as_deref().and_then(|place| crate::apps::place_name(Path::new(place)));
   let issued = issued_for(ground, line, &agent, role.as_deref(), cwd, in_place).await;
+
+  if bound {
+    request.entries = Some(room_entries(ground, &agent).await?);
+  }
 
   owned(ground, &mut request, caller).await?;
 

@@ -117,7 +117,11 @@ async fn built_ins(ground: &Ground, supervisor: &str) -> Result<AttachmentBuiltI
   crate::builtins::of_supervisor(ground, supervisor, &sets).await
 }
 
-async fn attached(ground: &Ground, supervisor: &str, kind: &str) -> Result<Vec<String>, Refused> {
+pub(super) async fn attached(
+  ground: &Ground,
+  supervisor: &str,
+  kind: &str,
+) -> Result<Vec<String>, Refused> {
   Ok(
     crate::attachments::attached_to(&ground.db, &Holder::supervisor(supervisor))
       .await?
@@ -129,7 +133,11 @@ async fn attached(ground: &Ground, supervisor: &str, kind: &str) -> Result<Vec<S
 }
 
 // The items of `kind` the owner's account holds, none where the supervisor has no owner or its line takes none.
-async fn of_account(ground: &Ground, owner: Option<i64>, kind: &str) -> Result<Vec<String>, Refused> {
+pub(super) async fn of_account(
+  ground: &Ground,
+  owner: Option<i64>,
+  kind: &str,
+) -> Result<Vec<String>, Refused> {
   let carries = RUN_LINES.carries(SUPERVISOR_LINE);
   let takes = if kind == SKILL {
     carries.takes_attached_skills()
@@ -275,7 +283,7 @@ fn said(body: impl Serialize) -> Result<Response, Refused> {
 
 // The models of a provider that `person` and the supervisor's owner both may stand a road on and are supplied,
 // none of a provider the owner switched off. A supervisor of no owner is given no model a person owns.
-async fn usable(
+pub(super) async fn usable(
   ground: &Ground,
   machine: &Machine,
   provider: &dyn Provider,
@@ -417,7 +425,7 @@ impl Route for RoomModels {
 crate::moved!(RoomModels);
 
 // A text field of a change: none where the body does not name it, the text or null where it does.
-fn text(body: &Value, field: &str) -> Result<Option<Option<String>>, Refused> {
+pub(super) fn text(body: &Value, field: &str) -> Result<Option<Option<String>>, Refused> {
   match body.get(field) {
     None => Ok(None),
     Some(Value::Null) => Ok(Some(None)),
@@ -437,7 +445,7 @@ async fn instructions_allowed(ground: &Ground, person: i64, owner: Option<i64>) 
 }
 
 // The model a change names, judged as a supervisor's road is and as one both people may use.
-async fn model_judged(
+pub(super) async fn model_judged(
   ground: &Ground,
   provider: String,
   model: String,
@@ -482,13 +490,20 @@ async fn effort_judged(
   else {
     return Err(unprocessable("effort", "bad-effort", "The supervisor names no road."));
   };
-  let levels = super::harness::levels(
-    Judging::of(ground),
-    &ground.machine(),
-    super::harness::named(&provider)?,
-    &model,
-  )
-  .await;
+
+  effort_taken(ground, &provider, &model, effort).await
+}
+
+/// Refused where the model takes no such effort.
+pub(super) async fn effort_taken(
+  ground: &Ground,
+  provider: &str,
+  model: &str,
+  effort: &str,
+) -> Result<(), Refused> {
+  let levels =
+    super::harness::levels(Judging::of(ground), &ground.machine(), super::harness::named(provider)?, model)
+      .await;
 
   if !levels.iter().any(|level| level == effort) {
     return Err(unprocessable("effort", "bad-effort", format!("{model} takes no effort {effort}")));

@@ -49,3 +49,35 @@ added_icon = "i-material-symbols-face-outline"
 messageLanguage = ["ko", "en", "ja", "zh-CN"]
 voiceLanguage = ["ko", "en"]
 briefingLanguage = ["ko", "en"]
+
+# What a supervisor of one room never holds (docs/supervisors.md, 「A supervisor of one room」).
+[bound]
+# Capabilities no tool limit of its gives it, whatever the limit names.
+withheld_capabilities = ["program.shell", "program.files"]
+# The tool host's entries its records do not reach, by full name; a name ending in `*` names every entry that
+# begins with what stands before it.
+withheld_entries = [
+  "bmo/relay",
+  "bmo/chat",
+  "bmo/worker_ask",
+  "bmo/telegram_messages",
+  "bmo/room_open",
+  "bmo/room_list",
+  "bmo/room_add",
+  "bmo/room_supervisor_add",
+  "bmo/room_supervisor_remove",
+  "bmo/room",
+  "bmo/room_member",
+  "bmo/room_answerer",
+  "bmo/avatar",
+  "bmo/notice_switch",
+  "bmo/default_answerer",
+  "bmo/work_room_open",
+  "bmo/job_reassign",
+  "bmo/running",
+  "bmo/jobs",
+  "bmo/archive_scan",
+  "bmo/queue_*",
+  "bmo/lease_*",
+  "bmo/todo_add",
+]

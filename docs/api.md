@@ -861,6 +861,36 @@ performs.
   shape and 422 `unknown-agent` for a name that is no agent of the person's. Agency writes nothing on the chain.
 - Every route answers 503 `access-unchecked` where the account service does not answer.
 
+### room-supervisors
+
+A supervisor of one room (`docs/supervisors.md`, 「A supervisor of one room」), chosen for, made, read, changed and
+rested. Whether a person manages the room is its owner's to judge before it calls; what is judged here is what that
+person and the supervisor's owner may use. A run's session token takes none of these, and each answers 404 for a
+supervisor that is of no one room.
+
+| method | route | use |
+| --- | --- | --- |
+| GET | `/room-supervisors/choices` | The models, skills, MCP servers and capabilities the caller may choose. |
+| POST | `/room-supervisors` | Make one, its maker its owner. |
+| GET | `/room-supervisors/{supervisorName}` | One as it stands. |
+| PATCH | `/room-supervisors/{supervisorName}` | Set fields of one. |
+| PUT | `/room-supervisors/{supervisorName}/rest` | `{ resting }`: its nightly sleep off while it rests. |
+
+- **The choices** take a person's `Owner-Key`: the models that person may use and is supplied, of the providers whose
+  sends can be held to a tool limit; the built-in skills and MCP tool sets and, where their organisation lets them
+  change extensions, what their account holds; and the capabilities a tool limit of theirs may name.
+- **The making** takes a person's `Owner-Key` and `room`, `label`, `icon`, `persona`, `provider`, `model`, `effort`,
+  `toolsAllowed`, `skills` and `mcp` (each the whole list of `{ name, builtIn }`); the name is agency's own. It
+  answers 201 with `supervisor` and `brain`, whole or not at all: where its brain is not made, 502
+  `upstream-failed` and no row.
+- **The read** answers those fields with `boundRoom`, `liveOn`, `resting` and `mayAdd`, whether the caller is its
+  owner.
+- **A change** takes a person's `Owner-Key` and any of the making's fields but `room`, and `liveOn`; a field left out
+  stands. `provider` and `model` are named together, and a null `toolsAllowed` is everything it may hold. Adding to
+  what it is handed, a capability, a skill or an MCP server, takes its owner (403 `forbidden`); taking away and
+  every other field take the call alone. A model must be one both the caller and the owner may use (409
+  `road-not-supplied`).
+
 ### own-room-settings
 
 What a room keeps over one supervisor's settings for the sessions that answer in it (`docs/supervisors.md`, 「A

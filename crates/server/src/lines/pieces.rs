@@ -16,7 +16,6 @@ use harness_providers::claude_code::ClaudeCode;
 use indexmap::IndexMap;
 use policy::chat_line::CHAT_LINE;
 use policy::fill_marks;
-use policy::providers::Sends;
 use policy::providers::registered::REGISTERED;
 use policy::run_lines::RUN_LINES;
 use policy::supervisor_runner::SUPERVISOR_RUNNER;
@@ -383,10 +382,7 @@ pub async fn compose(
   // A provider whose surface carries its own sends stands its pane program rather than a program that reads
   // the send's transcript: the program and harness it declares, on the overlay the chat line's words compose,
   // with the harness's key in the program's environment alone.
-  if harness_providers::provider(send.provider)
-    .and_then(|declared| declared.declared().resident.as_ref())
-    .is_some_and(|resident| resident.sends == Sends::Inbox)
-  {
+  if !crate::supervisor_limits::keeps_a_limit(send.provider) {
     // Such a program takes its tools whole or not at all, so it cannot hold a limited supervisor to the
     // built-in tools its limit keeps (docs/supervisors.md, 「What each capability stands for」).
     if limits.kept().is_some() {

@@ -111,6 +111,7 @@ mod control {
   mod repository_removal;
   mod resources;
   mod room_session_reads;
+  mod room_supervisors;
   mod route_away;
   mod run_launch;
   mod run_reads;
@@ -257,6 +258,7 @@ mod rest;
 mod road;
 mod role_slots;
 mod room_bound_supervisors;
+mod room_supervisor_limits;
 mod rooms;
 mod run_clock;
 mod run_groups;

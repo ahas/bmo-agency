@@ -36,6 +36,25 @@ pub struct SupervisorRules {
   pub live_patience_ms: LiveWait,
   /// By output language setting, the languages it may be set to.
   pub output_languages: BTreeMap<String, Vec<String>>,
+  /// What a supervisor of one room never holds.
+  pub bound: BoundRules,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoundRules {
+  pub withheld_capabilities: Vec<String>,
+  /// Full entry names, one ending in `*` naming every entry that begins with what stands before it.
+  pub withheld_entries: Vec<String>,
+}
+
+impl BoundRules {
+  pub fn withholds(&self, entry: &str) -> bool {
+    self.withheld_entries.iter().any(|named| match named.strip_suffix('*') {
+      Some(start) => entry.starts_with(start),
+      None => entry == named,
+    })
+  }
 }
 
 /// The bounds of one of a live talk's waits and what it is where the settings hold none, in milliseconds.

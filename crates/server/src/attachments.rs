@@ -989,10 +989,24 @@ pub async fn set(
     }
   }
 
+  replace(&ground.db, account, (holder_kind, holder), skills, mcp).await?;
+
+  holder_view(ground, account, &row, &crate::builtins::tool_sets(ground).await).await
+}
+
+/// What is attached to a holder of `account` replaced by these, written as it is: the names are judged by the
+/// caller.
+pub async fn replace<C: ConnectionTrait>(
+  db: &C,
+  account: &str,
+  (holder_kind, holder): (&str, &str),
+  skills: &[String],
+  mcp: &[String],
+) -> Result<(), Refused> {
   let now = crate::now_ms();
 
   run(
-    &ground.db,
+    db,
     r#"DELETE FROM "agent_attachments" WHERE "account" = $1 AND "holder_kind" = $2 AND "holder" = $3"#,
     vec![account.into(), holder_kind.into(), holder.into()],
   )
@@ -1001,7 +1015,7 @@ pub async fn set(
   for (kind, list) in [(SKILL, skills), (MCP, mcp)] {
     for item in list.iter().collect::<BTreeSet<_>>() {
       run(
-        &ground.db,
+        db,
         r#"INSERT INTO "agent_attachments" ("account", "holder_kind", "holder", "item_kind", "item", "attached_at")
            VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING"#,
         vec![
@@ -1017,7 +1031,7 @@ pub async fn set(
     }
   }
 
-  holder_view(ground, account, &row, &crate::builtins::tool_sets(ground).await).await
+  Ok(())
 }
 
 /// One holder's built-ins set whole (docs/person-nodes.md, 「Built-in skills and MCP tools」): refused as `set` refuses

@@ -117,7 +117,7 @@ pub struct Settings {
   pub message_language: Option<String>,
   pub voice_language: Option<String>,
   pub briefing_language: Option<String>,
-  persona: Option<String>,
+  pub(super) persona: Option<String>,
   generation: Map<String, Value>,
   // The names of every setting a save or the seed has ever written on the row.
   saved: Vec<String>,
@@ -1093,20 +1093,26 @@ pub async fn shown(
 /// verb outside a route: whether agency is to carry out the resets it asked, or the sentence of what
 /// stopped it.
 pub async fn saved(db: &DatabaseConnection, body: &Value, by: &str) -> Result<bool, String> {
-  let agent = body.get("agent").and_then(Value::as_str).unwrap_or_default().to_owned();
   let written = db.begin().await.map_err(|why| why.to_string())?;
-  let made = async {
-    let row = supervisor_row(&written, &agent).await?;
-    let checked = checked(&written, &row, body, &agent).await?;
-
-    write(&written, &row, &agent, checked, by).await
-  }
-  .await
-  .map_err(said)?;
+  let made = written_in(&written, body, by).await.map_err(said)?;
 
   written.commit().await.map_err(|why| why.to_string())?;
 
   Ok(made.resets)
+}
+
+/// A save of one supervisor's settings, its body naming it under `agent`, judged and written in the caller's
+/// transaction.
+pub(super) async fn written_in(
+  written: &DatabaseTransaction,
+  body: &Value,
+  by: &str,
+) -> Result<Saved, Fault> {
+  let agent = body.get("agent").and_then(Value::as_str).unwrap_or_default();
+  let row = supervisor_row(written, agent).await?;
+  let checked = checked(written, &row, body, agent).await?;
+
+  write(written, &row, agent, checked, by).await
 }
 
 /// `GET /supervisors/{supervisorName}/settings`: one supervisor as its settings page shows it.

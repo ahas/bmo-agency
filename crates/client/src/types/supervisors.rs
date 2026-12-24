@@ -752,3 +752,113 @@ pub struct OwnRoomSettingsChange {
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub mcp: Option<Option<OwnRoomExtensionsChange>>,
 }
+
+/// One skill or MCP server a supervisor of one room is handed: one of the system's own, or one of its owner's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RoomSupervisorItem {
+  pub name: String,
+  pub built_in: bool,
+}
+
+/// What a person may choose for a supervisor of one room.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomSupervisorChoices {
+  pub providers: Vec<OwnRoomProvider>,
+  pub skills: Vec<RoomSupervisorItem>,
+  pub mcp: Vec<RoomSupervisorItem>,
+  /// The capabilities a tool limit may name.
+  pub capabilities: Vec<String>,
+}
+
+/// A supervisor of one room to be made, its maker its owner.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomSupervisorCreate {
+  pub room: i64,
+  pub label: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub icon: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub persona: Option<String>,
+  pub provider: String,
+  pub model: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub effort: Option<String>,
+  /// Left out or null for everything it may hold.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub tools_allowed: Option<Vec<String>>,
+  /// The whole of what it is handed; left out for the system's own alone.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub skills: Option<Vec<RoomSupervisorItem>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub mcp: Option<Vec<RoomSupervisorItem>>,
+}
+
+/// A supervisor of one room as it stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomSupervisor {
+  pub name: String,
+  pub bound_room: i64,
+  pub label: Option<String>,
+  pub icon: Option<String>,
+  pub persona: Option<String>,
+  pub provider: Option<String>,
+  pub model: Option<String>,
+  pub effort: Option<String>,
+  /// Null for everything it may hold.
+  pub tools_allowed: Option<Vec<String>>,
+  pub skills: Vec<RoomSupervisorItem>,
+  pub mcp: Vec<RoomSupervisorItem>,
+  pub live_on: bool,
+  /// Whether its nightly sleep is off.
+  pub resting: bool,
+  /// Whether the caller is its owner, who alone adds to what it is handed.
+  pub may_add: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomSupervisorCreated {
+  pub supervisor: RoomSupervisor,
+  pub brain: BrainBirth,
+}
+
+/// A change of a supervisor of one room: a field left out stands as it is. `provider` and `model` are named
+/// together; `skills` and `mcp` are each the whole of what it is handed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomSupervisorChange {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub label: Option<String>,
+  /// Null for the mark a supervisor is given.
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub icon: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub persona: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub provider: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub model: Option<String>,
+  /// Null for the provider's own default.
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub effort: Option<Option<String>>,
+  /// Null for everything it may hold.
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub tools_allowed: Option<Option<Vec<String>>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub skills: Option<Vec<RoomSupervisorItem>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub mcp: Option<Vec<RoomSupervisorItem>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_on: Option<bool>,
+}
+
+/// Whether a supervisor of one room rests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RoomSupervisorRest {
+  pub resting: bool,
+}

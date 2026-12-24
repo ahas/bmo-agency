@@ -133,6 +133,13 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   share on either side, an account on a chat service, being the research supervisor and serving the platform.
 - **Its brain is left out of the brain's lists,** found by its agent's key alone.
 - **It works only an item of its room:** one asked there, never one of another room or of none.
+- **It never holds the shell or the files,** whatever its tool limit names (`bound` in the supervisors policy); with
+  no limit it holds everything offered but those and what operates the platform. Its program is handed the tool
+  host's entries in the place of the servers, as one on a node is.
+- **Its records name the entries they reach:** every entry the tool host serves but those the policy withholds, the
+  ones that reach past its room, and the entries of the MCP servers attached to it. None is issued where either
+  list cannot be read.
+- **It is kept through `room-supervisors`** (`docs/api.md`), where only its owner adds to what it is handed.
 
 ## Its settings
 

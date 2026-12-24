@@ -10962,6 +10962,274 @@
         ]
       }
     },
+    "/room-supervisors/choices": {
+      "get": {
+        "operationId": "getRoomSupervisorChoices",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "What the caller may choose for a supervisor of one room. Takes a person's Owner-Key.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomSupervisorChoices"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "app-refused"
+        ]
+      }
+    },
+    "/room-supervisors": {
+      "post": {
+        "operationId": "createRoomSupervisor",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Make a supervisor of one room, its maker its owner. Takes a person's Owner-Key.",
+        "responses": {
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomSupervisorCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoadNotSupplied"
+          },
+          "422": {
+            "$ref": "#/components/responses/BadEffort"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "road-not-supplied",
+          "bad-effort",
+          "agent-extensions-withheld",
+          "app-refused",
+          "upstream-failed"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomSupervisorCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/room-supervisors/{supervisorName}": {
+      "get": {
+        "operationId": "getRoomSupervisor",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "One supervisor of one room.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomSupervisor"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "app-refused"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "changeRoomSupervisor",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Change a supervisor of one room; only its owner adds to what it is handed. Takes a person's Owner-Key.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomSupervisor"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoadNotSupplied"
+          },
+          "422": {
+            "$ref": "#/components/responses/BadEffort"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "road-not-supplied",
+          "bad-effort",
+          "agent-extensions-withheld",
+          "app-refused"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomSupervisorChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/room-supervisors/{supervisorName}/rest": {
+      "put": {
+        "operationId": "restRoomSupervisor",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Turn a supervisor of one room's nightly sleep off while it rests, and on again.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomSupervisor"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomSupervisorRest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/roles": {
       "get": {
         "operationId": "listRoles",
@@ -30153,6 +30421,336 @@
           "builtIn"
         ],
         "description": "One skill or MCP server a change names."
+      },
+      "RoomSupervisorChoices": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnRoomProvider"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomSupervisorItem"
+            }
+          },
+          "mcp": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomSupervisorItem"
+            }
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The capabilities a tool limit may name."
+          }
+        },
+        "required": [
+          "providers",
+          "skills",
+          "mcp",
+          "capabilities"
+        ],
+        "description": "What a person may choose for a supervisor of one room."
+      },
+      "RoomSupervisorItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "builtIn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "builtIn"
+        ],
+        "description": "One skill or MCP server a supervisor of one room is handed: one of the system's own, or one of its owner's."
+      },
+      "RoomSupervisorCreated": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "$ref": "#/components/schemas/RoomSupervisor"
+          },
+          "brain": {
+            "$ref": "#/components/schemas/BrainBirth"
+          }
+        },
+        "required": [
+          "supervisor",
+          "brain"
+        ]
+      },
+      "RoomSupervisor": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "boundRoom": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toolsAllowed": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Null for everything it may hold."
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomSupervisorItem"
+            }
+          },
+          "mcp": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomSupervisorItem"
+            }
+          },
+          "liveOn": {
+            "type": "boolean"
+          },
+          "resting": {
+            "type": "boolean",
+            "description": "Whether its nightly sleep is off."
+          },
+          "mayAdd": {
+            "type": "boolean",
+            "description": "Whether the caller is its owner, who alone adds to what it is handed."
+          }
+        },
+        "required": [
+          "name",
+          "boundRoom",
+          "label",
+          "icon",
+          "persona",
+          "provider",
+          "model",
+          "effort",
+          "toolsAllowed",
+          "skills",
+          "mcp",
+          "liveOn",
+          "resting",
+          "mayAdd"
+        ],
+        "description": "A supervisor of one room as it stands."
+      },
+      "RoomSupervisorCreate": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "label": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toolsAllowed": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Left out or null for everything it may hold."
+          },
+          "skills": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RoomSupervisorItem"
+            },
+            "description": "The whole of what it is handed; left out for the system's own alone."
+          },
+          "mcp": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RoomSupervisorItem"
+            }
+          }
+        },
+        "required": [
+          "room",
+          "label",
+          "provider",
+          "model"
+        ],
+        "description": "A supervisor of one room to be made, its maker its owner."
+      },
+      "RoomSupervisorChange": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for the mark a supervisor is given."
+          },
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for the provider's own default."
+          },
+          "toolsAllowed": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Null for everything it may hold."
+          },
+          "skills": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RoomSupervisorItem"
+            }
+          },
+          "mcp": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RoomSupervisorItem"
+            }
+          },
+          "liveOn": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "description": "A change of a supervisor of one room: a field left out stands as it is. `provider` and `model` are named\ntogether; `skills` and `mcp` are each the whole of what it is handed."
+      },
+      "RoomSupervisorRest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resting": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "resting"
+        ],
+        "description": "Whether a supervisor of one room rests."
       },
       "RoleList": {
         "type": "object",

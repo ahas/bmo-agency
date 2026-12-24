@@ -13,7 +13,7 @@ use policy::fill_marks;
 use policy::roles::ROLES;
 use policy::supervisors::SUPERVISORS;
 use regex::Regex;
-use sea_orm::DatabaseConnection;
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 use store::run;
@@ -555,6 +555,73 @@ fn call_names_of(body: &Value) -> Result<Option<Option<String>>, Refused> {
   Ok(Some(supervisors::call_names_line(&names)))
 }
 
+/// The icon a body names: one icon name of the console's set, none for null or blank.
+pub(super) fn icon_of(named: &Value) -> Result<Option<String>, Refused> {
+  match named {
+    Value::Null => Ok(None),
+    Value::String(icon) if icon.trim().is_empty() => Ok(None),
+    Value::String(icon)
+      if icon.trim().chars().count() <= ICON_MOST && !icon.contains(char::is_whitespace) =>
+    {
+      Ok(Some(icon.trim().to_owned()))
+    }
+    _ => Err(bad("icon", format!("An icon is one icon name of at most {ICON_MOST} characters."))),
+  }
+}
+
+/// A supervisor added on its one road, as one added on the console is.
+pub(super) struct Added<'a> {
+  pub(super) name: &'a str,
+  pub(super) label: &'a str,
+  pub(super) owner: Option<i64>,
+  pub(super) icon: &'a str,
+  pub(super) repository: Option<String>,
+  pub(super) road: &'a Entry,
+  /// Its compaction threshold, none for its road's provider's default.
+  pub(super) fold_ratio: Option<f64>,
+  /// The one room it is of, none for a supervisor of any.
+  pub(super) bound_room: Option<i64>,
+}
+
+pub(super) async fn insert<C: ConnectionTrait>(db: &C, added: Added<'_>) -> Result<(), Refused> {
+  let Added { name, road, .. } = added;
+  let conversation = Conversation::console_added();
+  let warming: BTreeMap<&str, bool> = BTreeMap::from([(road.provider.as_str(), true)]);
+  let fold_ratio = added.fold_ratio.unwrap_or_else(|| default_fold_ratio(road));
+
+  run(
+    db,
+    r#"INSERT INTO "supervisors" ("name", "label", "owner_account", "icon", "brain_folder", "session_scope",
+         "prompt_shape", "repository", "provider", "model", "effort", "thinking", "answer_tokens", "warming",
+         "fold_ratio", "created_at", "updated_at", "advisor", "thinking_budget", "bound_room_id")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $17, $18, $19)"#,
+    vec![
+      name.into(),
+      added.label.into(),
+      added.owner.into(),
+      added.icon.into(),
+      format!("agents/{name}").into(),
+      conversation.scope.word().into(),
+      conversation.shape.word().into(),
+      added.repository.into(),
+      road.provider.clone().into(),
+      road.model.clone().into(),
+      road.effort.clone().into(),
+      road.thinking.clone().into(),
+      road.answer_tokens.into(),
+      serde_json::to_string(&warming).map_err(Refused::failed)?.into(),
+      fold_ratio.into(),
+      now_ms().into(),
+      road.advisor.clone().into(),
+      road.thinking_budget.into(),
+      added.bound_room.into(),
+    ],
+  )
+  .await?;
+
+  Ok(())
+}
+
 // The compaction threshold a supervisor added on a road is given where it names none: its provider's declared
 // default, the policy's general share where it declares none (docs/supervisors.md, 「What a provider declares for a conversation」).
 fn default_fold_ratio(road: &Entry) -> f64 {
@@ -630,37 +697,20 @@ impl Route for SupervisorCreate {
       .await?
       .ok_or_else(|| bad("provider", "A supervisor's road names its provider and its model."))?;
     let repository = repository_of(call.store(), &body).await?.flatten();
-    let fold_ratio = fold_ratio_of(&body)?.unwrap_or_else(|| default_fold_ratio(&road));
-    let conversation = Conversation::console_added();
-    let warming: BTreeMap<&str, bool> = BTreeMap::from([(road.provider.as_str(), true)]);
-    let now = now_ms();
+    let fold_ratio = fold_ratio_of(&body)?;
 
-    run(
+    insert(
       call.store(),
-      r#"INSERT INTO "supervisors" ("name", "label", "owner_account", "icon", "brain_folder", "session_scope",
-           "prompt_shape", "repository", "provider", "model", "effort", "thinking", "answer_tokens", "warming",
-           "fold_ratio", "created_at", "updated_at", "advisor", "thinking_budget")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $17, $18)"#,
-      vec![
-        name.clone().into(),
-        label.clone().into(),
-        owner.into(),
-        SUPERVISORS.added_icon.clone().into(),
-        format!("agents/{name}").into(),
-        conversation.scope.word().into(),
-        conversation.shape.word().into(),
-        repository.into(),
-        road.provider.clone().into(),
-        road.model.clone().into(),
-        road.effort.clone().into(),
-        road.thinking.clone().into(),
-        road.answer_tokens.into(),
-        serde_json::to_string(&warming).map_err(Refused::failed)?.into(),
-        fold_ratio.into(),
-        now.into(),
-        road.advisor.clone().into(),
-        road.thinking_budget.into(),
-      ],
+      Added {
+        name: &name,
+        label: &label,
+        owner,
+        icon: &SUPERVISORS.added_icon,
+        repository,
+        road: &road,
+        fold_ratio,
+        bound_room: None,
+      },
     )
     .await?;
 
@@ -686,16 +736,10 @@ impl Route for SupervisorCreate {
 crate::moved!(SupervisorCreate);
 
 /// The registered supervisor's own brain asked of the brain, under its name, with its label, filed under its
-/// owner, left out of the brain's lists for a supervisor of one room. The supervisor stands whatever the brain
-/// answers, so what it could not do is logged.
+/// owner. The supervisor stands whatever the brain answers, so what it could not do is logged.
 async fn born(brain: &dyn Brain, supervisor: &Supervisor, label: &str) -> BrainBirth {
   let (name, owner) = (supervisor.name.as_str(), supervisor.owner_account);
-  let made = match supervisor.bound_room {
-    None => brain.make(name, label, owner),
-    Some(_) => brain.make_unlisted(name, label, owner),
-  };
-
-  match made.await {
+  match brain.make(name, label, owner).await {
     Ok(Made::Made) => BrainBirth::Made,
     Ok(Made::Kept) => BrainBirth::Kept,
     Ok(Made::Undeployed) => BrainBirth::None,
@@ -810,16 +854,7 @@ impl Route for SupervisorChange {
     // Its own icon, an icon name of the console's set; null or blank takes it back to the role's.
     let icon = match body.get("icon") {
       None => held.icon.clone(),
-      Some(Value::Null) => None,
-      Some(Value::String(icon)) if icon.trim().is_empty() => None,
-      Some(Value::String(icon))
-        if icon.trim().chars().count() <= ICON_MOST && !icon.contains(char::is_whitespace) =>
-      {
-        Some(icon.trim().to_owned())
-      }
-      Some(_) => {
-        return Err(bad("icon", format!("An icon is one icon name of at most {ICON_MOST} characters.")));
-      }
+      Some(named) => icon_of(named)?,
     };
     let warming = match body.get("warming") {
       None => held.warming.clone(),

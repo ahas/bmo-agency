@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use axum::http::StatusCode;
 use bmo_agency_client::{AttachmentBuiltIn, AttachmentBuiltInSet, AttachmentBuiltIns};
 use policy::run_lines::RUN_LINES;
+use sea_orm::ConnectionTrait;
 use serde::Deserialize;
 use store::{one, run};
 
@@ -184,8 +185,19 @@ pub async fn of_supervisor(
   supervisor: &str,
   sets: &[AttachmentBuiltIn],
 ) -> Result<AttachmentBuiltIns, Refused> {
-  let carries = RUN_LINES.carries(SUPERVISOR_LINE);
   let (skills_off, mcp_off) = supervisor_off(ground, supervisor).await?;
+
+  Ok(handed_to_supervisors(ground, sets, &skills_off, &mcp_off))
+}
+
+/// What a supervisor held off these skills and tool sets is handed.
+pub fn handed_to_supervisors(
+  ground: &Ground,
+  sets: &[AttachmentBuiltIn],
+  skills_off: &[String],
+  mcp_off: &[String],
+) -> AttachmentBuiltIns {
+  let carries = RUN_LINES.carries(SUPERVISOR_LINE);
   let mut view = AttachmentBuiltIns::default();
 
   if carries.takes_own_skills() {
@@ -200,10 +212,10 @@ pub async fn of_supervisor(
   }
 
   if carries.takes_line_mcp() {
-    view.mcp = sets_used(sets, &mcp_off);
+    view.mcp = sets_used(sets, mcp_off);
   }
 
-  Ok(view)
+  view
 }
 
 /// The skills of agency's own a supervisor is held off, which its plugin leaves out.
@@ -332,17 +344,29 @@ pub async fn set_supervisor(
   judged(&handed, asked, supervisor)?;
 
   let (skills_before, mcp_before) = supervisor_off(ground, supervisor).await?;
+  write_off(
+    &ground.db,
+    supervisor,
+    held_off(&handed.skills, &asked.skills, &skills_before),
+    held_off(&handed.mcp, &asked.mcp, &mcp_before),
+  )
+  .await
+}
+
+/// The skills and tool sets a supervisor is held off, written.
+pub async fn write_off<C: ConnectionTrait>(
+  db: &C,
+  supervisor: &str,
+  skills: Vec<String>,
+  mcp: Vec<String>,
+) -> Result<(), Refused> {
   let kept =
     |list: Vec<String>| (!list.is_empty()).then(|| serde_json::to_string(&list).unwrap_or_default());
 
   run(
-    &ground.db,
+    db,
     r#"UPDATE "supervisors" SET "skills_off" = $2, "mcp_off" = $3 WHERE "name" = $1"#,
-    vec![
-      supervisor.into(),
-      kept(held_off(&handed.skills, &asked.skills, &skills_before)).into(),
-      kept(held_off(&handed.mcp, &asked.mcp, &mcp_before)).into(),
-    ],
+    vec![supervisor.into(), kept(skills).into(), kept(mcp).into()],
   )
   .await?;
 

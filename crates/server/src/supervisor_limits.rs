@@ -7,11 +7,14 @@
 //! program stands on a node, the servers that run with this machine's addresses and secrets are handed as the tool
 //! host's entries that carry their work instead (docs/person-nodes.md, 「A supervisor's tools on a node」). Where
 //! the tool host carries entries one of those servers does not, its namespace and capability stand in the record and
-//! the configuration beside the server, reached with `bmo use` and shown by no name of their own.
+//! the configuration beside the server, reached with `bmo use` and shown by no name of their own. A supervisor of
+//! one room is always held to a limit (`Limits::of_a_room`).
 
 use policy::person_nodes::PERSON_NODES;
+use policy::providers::Sends;
 use policy::roles::ROLES;
 use policy::run_lines::{Hosted, RUN_LINES};
+use policy::supervisors::SUPERVISORS;
 use sea_orm::ConnectionTrait;
 
 use crate::Refusal;
@@ -57,6 +60,16 @@ impl Limits {
     self
   }
 
+  /// The same limits held to what a supervisor of one room may have (docs/supervisors.md, 「A supervisor of one
+  /// room」): its tool limit, or where it has none everything offered but what operates the platform, less the
+  /// capabilities no such supervisor holds. It is handed the tool host's entries in the place of the servers as a
+  /// program on a node is, since those servers reach past what its record names.
+  pub fn of_a_room(mut self) -> Self {
+    self.tools_allowed = Some(held_in_a_room(self.tools_allowed.take()));
+    self.on_node = true;
+    self
+  }
+
   /// The supervisor's limits, read afresh from its settings, and whether its program stands on a node: the one its
   /// account's runs stand on (docs/person-nodes.md, 「Which node is a person's」).
   pub async fn of<C: ConnectionTrait>(db: &C, supervisor: &str) -> Result<Self, Refusal> {
@@ -65,9 +78,13 @@ impl Limits {
       .map_err(|refused| fault(format!("{supervisor}'s settings could not be read: {}", refused.error)))?;
     let on_node = crate::person_nodes::supervisor_node(db, supervisor).await?.is_some();
 
-    Ok(
-      Self::new(settings.brain_on, settings.reference_on, settings.tools_allowed).standing_on_node(on_node),
-    )
+    let bound = crate::supervisors::named(db, supervisor)
+      .await?
+      .is_some_and(|row| row.bound_room.is_some());
+    let limits =
+      Self::new(settings.brain_on, settings.reference_on, settings.tools_allowed).standing_on_node(on_node);
+
+    Ok(if bound { limits.of_a_room() } else { limits })
   }
 
   /// Whether the supervisor's program stands on a node.
@@ -211,6 +228,27 @@ pub fn offered() -> Vec<String> {
       .chain(RUN_LINES.held(CHAT_LINE).iter().map(|held| &held.capability))
       .chain(&PERSON_NODES.administrator_capabilities),
   )
+}
+
+/// The capabilities a supervisor of one room holds under a tool limit of `named`, or under none.
+pub fn held_in_a_room(named: Option<Vec<String>>) -> Vec<String> {
+  let mut held = named.unwrap_or_else(|| {
+    let mut all = offered();
+
+    all.retain(|capability| !PERSON_NODES.administrator_capabilities.contains(capability));
+    all
+  });
+
+  held.retain(|capability| !SUPERVISORS.bound.withheld_capabilities.contains(capability));
+  held
+}
+
+/// Whether a supervisor's sends on `provider` can be held to a tool limit: a provider whose surface carries its own
+/// sends stands a program that takes its tools whole or not at all.
+pub fn keeps_a_limit(provider: &str) -> bool {
+  !harness_providers::provider(provider)
+    .and_then(|declared| declared.declared().resident.as_ref())
+    .is_some_and(|resident| resident.sends == Sends::Inbox)
 }
 
 // Each name once, in the order first met.
