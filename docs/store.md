@@ -432,7 +432,8 @@ seeds. The other crates and the server reach the store only through it.
   the role once and left to the owner after.
 - **The work checks:** each check `policy/work-checks.toml` declares is given once by its name and recorded as
   given, so one the owner removed stays removed after a later settling and one the owner changed is left as it
-  is; a check of its name already held stands. They follow no release.
+  is; a check of its name already held stands. They follow no release: a correction to a seeded command is carried by
+  a migration, which reaches only a row whose command still equals the old seed's.
 - **The peak hours:** each window `policy/peak-hours.toml` declares is given once by its name and recorded as
   given, so one the owner removed or changed stays so.
 - **The base prompts:** each is given once by its name and recorded as given, a prompt of its name

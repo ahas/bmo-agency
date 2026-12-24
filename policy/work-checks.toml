@@ -58,7 +58,15 @@ words = """
 The work came back from verification, and no repository holds a commit made since. Fix what the verifier returned and commit it before you say the work is done.
 """
 command = '''
-printf '%s' "$BMO_CHECK_REPOSITORIES" | jq -e 'all(.[]; .judged == null) or any(.[]; .changed and .judged != .commit)' >/dev/null
+told() { printf '%s' "$BMO_CHECK_REPOSITORIES" | jq "$@"; }
+told -e 'all(.[]; .judged == null) or any(.[]; .changed and .judged != .commit)' >/dev/null && exit 0
+told -e 'any(.[]; .changed) | not' >/dev/null || exit 1
+told -r '.[] | select(.judged != null) | [.path, .judged, .main] | @tsv' | {
+  tab=$(printf '\t')
+  while IFS="$tab" read -r path judged main; do
+    git -C "$path" merge-base --is-ancestor "$judged" "$main" || exit 1
+  done
+}
 '''
 
 [[seed]]

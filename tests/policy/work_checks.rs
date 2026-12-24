@@ -212,13 +212,34 @@ fn new_commit_fails_only_where_a_judged_job_has_no_new_commit() {
   let same = r#"[{"repository":"a","commit":"c1","changed":true,"judged":"c1"},{"repository":"b","commit":"c2","changed":false,"judged":"c2"}]"#;
   let moved = r#"[{"repository":"a","commit":"c3","changed":true,"judged":"c1"}]"#;
   let other_moved = r#"[{"repository":"a","commit":"c1","changed":true,"judged":"c1"},{"repository":"b","commit":"c4","changed":true,"judged":"c2"}]"#;
-  let unchanged_moved = r#"[{"repository":"a","commit":"c3","changed":false,"judged":"c1"}]"#;
 
   assert!(repo.passes_with("new-commit", &[("BMO_CHECK_REPOSITORIES", first)], None));
   assert!(!repo.passes_with("new-commit", &[("BMO_CHECK_REPOSITORIES", same)], None));
   assert!(repo.passes_with("new-commit", &[("BMO_CHECK_REPOSITORIES", moved)], None));
   assert!(repo.passes_with("new-commit", &[("BMO_CHECK_REPOSITORIES", other_moved)], None));
-  assert!(!repo.passes_with("new-commit", &[("BMO_CHECK_REPOSITORIES", unchanged_moved)], None));
+
+  let earlier = repo.main();
+  repo.on_main(&[], "Main moves on");
+  repo.on_work(&[], "Work never merged");
+  let main = repo.main();
+  let unmerged = repo.commit();
+  let path = repo.path().to_str().unwrap();
+  let told = |changed: bool, commit: &str, judged: &str| {
+    format!(
+      r#"{{"repository":"a","path":"{path}","commit":"{commit}","main":"{main}","changed":{changed},"judged":"{judged}"}}"#
+    )
+  };
+  let passes = |told: &[String]| {
+    repo.passes_with("new-commit", &[("BMO_CHECK_REPOSITORIES", &format!("[{}]", told.join(",")))], None)
+  };
+
+  assert!(passes(&[told(false, &main, &main)]), "no change since the verdict");
+  assert!(passes(&[told(false, &main, &earlier)]), "main moved on past the judged commit");
+  assert!(!passes(&[told(false, &main, &unmerged)]), "the judged work was dropped");
+  assert!(
+    !passes(&[told(true, &unmerged, &unmerged), told(false, &main, &main)]),
+    "a changed repository still at its judged commit"
+  );
 }
 
 #[test]

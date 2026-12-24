@@ -98,6 +98,7 @@ mod m20280125_000002_supervisor_live_session;
 mod m20280125_000003_live_talk_session;
 mod m20280126_000001_old_rest_hours_gone;
 mod m20280127_000001_room_session_settings;
+mod m20280128_000001_new_commit_check;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -319,6 +320,8 @@ pub const LIVE_TALK_SESSION: &str = m20280125_000003_live_talk_session::NAME;
 pub const OLD_REST_HOURS_GONE: &str = m20280126_000001_old_rest_hours_gone::NAME;
 /// The migration that keeps the settings a room lays over its supervisor's.
 pub const ROOM_SESSION_SETTINGS: &str = m20280127_000001_room_session_settings::NAME;
+/// The migration that brings the seeded check of a new commit to its current command.
+pub const NEW_COMMIT_CHECK: &str = m20280128_000001_new_commit_check::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -639,6 +642,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280125_000003_live_talk_session::Migration),
       Box::new(m20280126_000001_old_rest_hours_gone::Migration),
       Box::new(m20280127_000001_room_session_settings::Migration),
+      Box::new(m20280128_000001_new_commit_check::Migration),
     ]
   }
 

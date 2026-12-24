@@ -14,9 +14,9 @@ use store::migration::{
   DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_HELD_KIND, JOB_LINE_STAGE,
   JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS, JOB_REVIEW_NODES, JOB_REVIEW_PART_REPOSITORIES,
   JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN, JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD,
-  LIVE_TALK_SESSION, MCP_SERVER_PLUGIN, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OLD_REST_HOURS_GONE,
-  OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES, PIPELINES,
-  PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
+  LIVE_TALK_SESSION, MCP_SERVER_PLUGIN, MIGRATIONS_TABLE, Migrator, NEW_COMMIT_CHECK, NODE_OWNERS,
+  OLD_REST_HOURS_GONE, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES,
+  PIPELINES, PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
   REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REST_WINDOWS, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
   ROLE_DECLARER, ROOM_SESSION_SETTINGS, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS,
   SESSION_ANSWERED_AT, SUBAGENT_MODEL, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_ANSWER,
@@ -113,6 +113,7 @@ const OLD_REST_HOURS_GONE_SQL: &str =
   include_str!("../../crates/store/src/migration/old_rest_hours_gone.sql");
 const ROOM_SESSION_SETTINGS_SQL: &str =
   include_str!("../../crates/store/src/migration/room_session_settings.sql");
+const NEW_COMMIT_CHECK_SQL: &str = include_str!("../../crates/store/src/migration/new_commit_check.sql");
 const CATALOGUE_REGISTRY_SQL: &str =
   include_str!("../../crates/store/src/migration/catalogue_registry.sql");
 const PERSONAL_ROLES_SQL: &str = include_str!("../../crates/store/src/migration/personal_roles.sql");
@@ -473,6 +474,7 @@ fn every_run() -> Vec<String> {
       LIVE_TALK_SESSION.to_owned(),
       OLD_REST_HOURS_GONE.to_owned(),
       ROOM_SESSION_SETTINGS.to_owned(),
+      NEW_COMMIT_CHECK.to_owned(),
     ])
     .collect()
 }
@@ -1391,4 +1393,38 @@ UPDATE "role_agents" SET "copied_from" = 'gone' WHERE "name" = 'lone';
       "lone=-",
     ]
   );
+}
+
+#[tokio::test]
+async fn the_new_commit_check_takes_the_current_command_only_where_it_still_holds_the_old_seeds() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let old = r#"printf '%s' "$BMO_CHECK_REPOSITORIES" | jq -e 'all(.[]; .judged == null) or any(.[]; .changed and .judged != .commit)' >/dev/null"#;
+  let current = policy::work_checks::WORK_CHECKS
+    .seed
+    .iter()
+    .find(|seed| seed.name == "new-commit")
+    .unwrap()
+    .command
+    .trim();
+  let held = r#"SELECT "label" || '|' || "enabled"::text || '|' || "command" AS "text" FROM "work_checks""#;
+
+  for (command, after) in [(old, current), ("exit 0", "exit 0")] {
+    db.execute_unprepared(r#"DELETE FROM "work_checks""#).await.unwrap();
+    scratch
+      .run(
+        r#"INSERT INTO "work_checks" ("name", "label", "command", "words", "once", "enabled", "timeout_seconds",
+             "updated_at") VALUES ('new-commit', 'Mine', $1, 'w', true, false, 30, 1)"#,
+        vec![command.into()],
+      )
+      .await;
+    db.execute_unprepared(NEW_COMMIT_CHECK_SQL).await.unwrap();
+
+    assert_eq!(texts(db, held).await, [format!("Mine|false|{after}")]);
+  }
+
+  db.execute_unprepared(r#"DELETE FROM "work_checks""#).await.unwrap();
+  db.execute_unprepared(NEW_COMMIT_CHECK_SQL).await.unwrap();
+
+  assert_eq!(texts(db, held).await, Vec::<String>::new());
 }
