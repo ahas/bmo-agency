@@ -149,19 +149,6 @@ fn the_instruction_names_the_day_and_the_budget_and_the_answer_is_read_out_of_it
 }
 
 #[test]
-fn a_count_that_is_no_number_is_none_and_one_written_as_a_string_is_read() {
-  let report = report_of(
-    r#"{"summary": "Done.", "learned": "2", "merged": null, "closed": [1], "checked": "all of them", "left": "0"}"#,
-  )
-  .unwrap();
-
-  assert_eq!(
-    (report.learned, report.merged, report.closed, report.checked, report.left),
-    (2, 0, 0, 0, 0)
-  );
-}
-
-#[test]
 fn a_card_under_a_claim_anywhere_holds_the_cards() {
   let free = json!({ "nodes": [{ "cards": [{ "claim": null, "turn": { "serviceName": "llm" } }] }] });
   let claimed = json!({ "nodes": [{ "cards": [{ "claim": null }] }, { "cards": [{ "claim": { "claimantName": "owner-a" } }] }] });
@@ -321,7 +308,7 @@ async fn the_brain_is_tended_to_its_end_before_the_run_even_where_the_run_then_f
 }
 
 #[tokio::test]
-async fn a_sleep_takes_sends_until_nothing_is_left_or_one_settles_nothing() {
+async fn a_sleep_takes_sends_until_nothing_is_left_or_one_gets_nowhere() {
   let twice = StandIn {
     pending: waiting(),
     answers: Mutex::new([answer("First.", 2, 5), answer("Second.", 1, 0)].into()),
@@ -374,13 +361,37 @@ async fn a_sleep_takes_sends_until_nothing_is_left_or_one_settles_nothing() {
 }
 
 #[tokio::test]
-async fn a_first_answer_that_counts_nothing_is_gone_on_from_while_something_is_left() {
+async fn a_count_that_is_no_number_is_none_and_the_night_is_still_slept() {
+  let night = StandIn {
+    pending: waiting(),
+    answer: r#"{"summary": "Done.", "learned": "2", "merged": null, "closed": [1], "checked": "all of them", "left": "0"}"#
+      .to_owned(),
+    ..StandIn::default()
+  };
+
+  let came = slept(&night).await.outcome;
+
+  let Outcome::Slept { report, .. } = came else {
+    panic!("{came:?}");
+  };
+
+  assert_eq!(
+    (report.learned, report.merged, report.closed, report.checked, report.left),
+    (2, 0, 0, 0, 0)
+  );
+  assert_eq!(night.asked.lock().unwrap().len(), 1);
+  assert_eq!(night.summaries.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_send_that_counts_nothing_is_gone_on_from_while_what_is_left_has_shrunk() {
   let night = StandIn {
     pending: waiting(),
     answers: Mutex::new(
       [
         Ok(r#"{"summary": "First.", "checked": "several rows", "left": 5}"#.to_owned()),
-        answer("Second.", 0, 0),
+        answer("Second.", 0, 3),
+        answer("Third.", 0, 0),
       ]
       .into(),
     ),
@@ -390,7 +401,7 @@ async fn a_first_answer_that_counts_nothing_is_gone_on_from_while_something_is_l
   let came = slept(&night).await.outcome;
 
   assert!(matches!(&came, Outcome::Slept { report, .. } if report.left == 0), "{came:?}");
-  assert_eq!(night.asked.lock().unwrap().len(), 2);
+  assert_eq!(night.asked.lock().unwrap().len(), 3);
 }
 
 #[tokio::test]
