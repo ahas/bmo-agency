@@ -287,6 +287,9 @@ pub struct Ground {
   /// its send's end is handed back, and its state answers by id meanwhile (docs/sessions.md, 「A restart
   /// hands the session over」).
   pub carried: Arc<Mutex<BTreeMap<SessionId, (String, Apart)>>>,
+  /// The run of each send of no job a pickup goes on waiting on, by its session: words pushed into the session
+  /// reach it until its end is handed back.
+  pub picked_up: Arc<Mutex<BTreeMap<SessionId, String>>>,
   /// What every session's sends have written, the sends this process sent and those it picked up at its
   /// start alike, read by the output read (docs/api.md, 「sessions」).
   pub outputs: Arc<crate::session_output::Outputs>,
@@ -359,6 +362,7 @@ impl Ground {
       herdr,
       source: trees.source_root(),
       carried: Arc::default(),
+      picked_up: Arc::default(),
       outputs: Arc::default(),
       send_keys: Arc::default(),
       drain: crate::drain::Drain::default(),

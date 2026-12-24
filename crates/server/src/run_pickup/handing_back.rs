@@ -200,6 +200,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
 
   let _ = end_run(&place.path, now_ms());
   crate::herdr_backend::forget_carried(ground, &SessionId(flight.session.clone()));
+  crate::herdr_backend::forget_picked_up(ground, &SessionId(flight.session.clone()), &flight.run);
 
   let (mut end, spent) = match &came {
     Came::Answered(reply) => (

@@ -199,9 +199,10 @@ statements below about either are kept for a rollback to the road a deployment l
     back stopped without waiting on the record's end, its place and pane ended then, while a picked-up send
     of no job still waits on the record; the send's tool lines are kept in the run's log and the unit's own;
   - a picked-up send listens for words as a live one does, where its provider takes words mid-send: a word
-    offered to its run is typed into the program while it works or rests, and is answered as taken; what its look cannot put in it answers at once as
-    waiting or kept, so words said to a job whose send crossed a restart reach that send and their speaker is
-    never left waiting on its end (`docs/agent-control.md`, 「Words for a running job」);
+    offered to its run, or pushed into its session where it is no job's, is typed into the program while it
+    works or rests, and is answered as taken; what its look cannot put in it answers at once as waiting or
+    kept, so words said to a job whose send crossed a restart reach that send and their speaker is never left
+    waiting on its end (`docs/agent-control.md`, 「Words for a running job」);
   - a send nothing in its place names is ended failed for its caller, its reason saying it waited for its
     node's link where one is kept beside it; a job's is let go and its job launched
     again from the words its row keeps, since no program took them (`docs/api.md`, 「assignments and

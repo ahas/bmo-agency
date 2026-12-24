@@ -23,12 +23,13 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
       ground.send_keys.stand(&flight.session, key);
     }
 
-    // A send whose record cannot be read is left as it stands, its job's send neither lost nor launched again,
-    // and the reason is logged.
+    // A send whose record cannot be read is left kept, its job's send neither lost nor launched again, its
+    // output read ended since nothing here waits on it, and the reason is logged.
     let (now, pane) = match found(ground, &place, &flight).await {
       Ok(found) => found,
       Err(why) => {
-        eprintln!("send {}: where it stands could not be read, so it is left as it is: {why}", flight.run);
+        eprintln!("send {}: where it stands could not be read, so it is left unwaited: {why}", flight.run);
+        unwaited(ground, &flight).await;
         continue;
       }
     };
@@ -39,7 +40,8 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
       None => match own_pane(&ground.db, &flight.run).await {
         Ok(own) => own,
         Err(why) => {
-          eprintln!("send {}: its pane could not be read, so it is left as it is: {why}", flight.run);
+          eprintln!("send {}: its pane could not be read, so it is left unwaited: {why}", flight.run);
+          unwaited(ground, &flight).await;
           continue;
         }
       },
@@ -114,6 +116,13 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
         own_rows(ground, &flight.run).await;
         carried_apart(ground, &flight, &place, own.as_ref()).await;
 
+        // A job's send may hear no words, and only its live send knows which.
+        if flight.job.is_none() {
+          let session = SessionId(flight.session.clone());
+
+          crate::herdr_backend::remember_picked_up(ground, session, flight.run.clone());
+        }
+
         let ground = ground.clone();
 
         tokio::spawn(async move { attach(&ground, &name, place, pane, own, flight).await });
@@ -122,6 +131,18 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
   }
 
   Ok(count)
+}
+
+// A kept send this process waits on no longer: its output read ended, and a repeat of a send of no job
+// answered failed, so its caller goes on rather than waiting on an end nobody hands back.
+async fn unwaited(ground: &Ground, flight: &InFlight) {
+  ground.outputs.ended(&SessionId(flight.session.clone()), &flight.run);
+
+  if let (None, Some(key)) = (flight.job, &flight.key) {
+    let end = SendEnd::failed(&flight.run, LOST.to_owned(), None);
+
+    ground.send_keys.ended(&ground.db, &flight.session, key, &end).await;
+  }
 }
 
 // A job's kept send let go for its job to be launched again after the pickup: its output read ended, a send

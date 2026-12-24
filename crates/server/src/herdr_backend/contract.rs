@@ -186,7 +186,14 @@ impl Sessions for HerdrSessions {
     answers: &[i64],
     now: bool,
   ) -> Result<Aside, Fault> {
-    let running = self.current_run(session).await?;
+    // A send picked up at the start is no run of this process's sends, and takes words all the same.
+    let run = match self.current_run(session).await {
+      Ok(running) => running.run,
+      Err(fault) if fault.kind == FaultKind::NoRun => {
+        picked_up_run_of(self.ground(), session).ok_or(fault)?
+      }
+      Err(fault) => return Err(fault),
+    };
     let (agent, scope) = self.scope_held(session)?;
 
     self.admitted(&agent, &scope).await?;
@@ -196,7 +203,7 @@ impl Sessions for HerdrSessions {
       return Ok(Aside::Refused);
     }
     let words = self.files_laid(&agent, &scope, words, files).await;
-    let Some(mut offer) = aside::offer(&running.run, &words, answers.to_vec(), now) else {
+    let Some(mut offer) = aside::offer(&run, &words, answers.to_vec(), now) else {
       return Ok(Aside::Refused);
     };
     let said = |outcome: AsideOutcome| match outcome {
