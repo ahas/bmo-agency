@@ -408,7 +408,8 @@ async fn a_run_a_supervisor_asks_on_no_seat_is_its_account_s_on_that_account_s_n
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
-  for (name, account, serves_platform) in [("owned", Some(7i64), 0i64), ("platform", Some(8), 1), ("unowned", None, 0)]
+  for (name, account, serves_platform) in
+    [("owned", Some(7i64), 0i64), ("platform", Some(8), 1), ("unowned", None, 0)]
   {
     scratch
       .run(
@@ -426,7 +427,11 @@ async fn a_run_a_supervisor_asks_on_no_seat_is_its_account_s_on_that_account_s_n
   };
 
   assert_eq!(asker_placed(db, "owned").await.unwrap(), of("7"));
-  assert_eq!(asker_placed(db, "platform").await.unwrap(), of("8"), "a run is no supervisor's own program");
+  assert_eq!(
+    asker_placed(db, "platform").await.unwrap(),
+    of("8"),
+    "a run is no supervisor's own program"
+  );
   assert_eq!(asker_placed(db, "unowned").await.unwrap(), RunPlaced::default());
   assert_eq!(asker_placed(db, "nobody").await.unwrap(), RunPlaced::default());
 }
