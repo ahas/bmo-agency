@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use agency_server::apart_places::{account_of, place_name};
 use agency_server::control::{Front, router};
 use agency_server::herdr_backend::HerdrSessions;
 use agency_server::places::Places;
@@ -12,6 +13,7 @@ use agency_server::run_ledger;
 use agency_server::run_log::lines::Line;
 use agency_server::run_log::{RunLog, Target};
 use agency_server::run_pickup;
+use agency_server::watches::links::place_node;
 use agent_session::{
   Apart, Mapping, Resume, Scope, Send, SendContext, SessionId, Sessions, Start, WorkParts,
 };
@@ -383,4 +385,68 @@ async fn a_role_session_s_send_on_a_person_s_seat_chooses_its_supply_and_keeps_i
     consumer.down().await;
     serving.abort();
   }
+}
+
+// A run on no seat a supervisor asks goes out on a login of the supervisor's account, its place on that account's
+// node (docs/api.md, 「sessions」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_on_no_seat_a_supervisor_asked_is_carried_for_the_supervisor_s_account() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let data = ground.roots.data.clone();
+  let roots = ground.roots.clone();
+  let login = home.path().join("login");
+
+  std::fs::create_dir_all(&login).unwrap();
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+         VALUES ('mine', 'mine', 1, 1, 'directory', $1, 0, 7)"#,
+      vec![login.to_string_lossy().into_owned().into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "supervisors"
+           ("name", "session_scope", "prompt_shape", "owner_account", "created_at", "updated_at")
+         VALUES ('asker', 'room', 'supervisor', 7, 0, 0)"#,
+      vec![],
+    )
+    .await;
+
+  let sessions = HerdrSessions::new(Places::new(ground, Arc::default()));
+  let session = sessions
+    .start(Start {
+      agent: ROLE.into(),
+      scope: Scope::Apart(Apart {
+        provider: "claude-code".into(),
+        model: "claude-sonnet-5".into(),
+        cwd: home.path().to_string_lossy().into_owned(),
+        role: Some(ROLE.into()),
+        asked_by: Some("asker".into()),
+        ..Apart::default()
+      }),
+    })
+    .await
+    .unwrap()
+    .id;
+  let ended = sessions
+    .send(Send {
+      session: session.clone(),
+      prompt: "Draw the figures.".into(),
+      context: SendContext {
+        work: Some(asked("role-tester-1", None)),
+        ..SendContext::default()
+      },
+    })
+    .await;
+  let said = format!("{ended:?}");
+  let place = place_name(&session);
+
+  assert!(!said.contains("no login of it belongs"), "{said}");
+  assert_eq!(account_of(&data, &place).as_deref(), Some("7"), "{said}");
+  assert_eq!(place_node(&roots.place(&place)).as_deref(), Some("account-7"), "{said}");
 }

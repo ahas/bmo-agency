@@ -228,6 +228,7 @@ impl HerdrSessions {
             Some(name) => crate::role_agents::named(db, &name).await.ok().flatten(),
             None => None,
           };
+          let unseated = matches!(seat, Ok(None));
           let home = seated.as_ref().and_then(|agent| agent.home_node.clone());
           // This machine is the platform's: an agent of a unit, or of an account the relations do not answer
           // `admin` on the platform, that nothing places on a node of its own runs nowhere; a check unanswered
@@ -270,6 +271,16 @@ impl HerdrSessions {
                   eprintln!("{run}: where its worker stands could not be read: {}", why.detail);
                   placed
                 }
+              };
+            } else if unseated
+              && placed.account.is_none()
+              && apart.provider == worker_session::PROVIDER
+              && let Some(asker) = apart.asked_by.as_deref()
+            {
+              // Claude Code's own road takes a login of whom the run is for, so a run on no seat is its asker's.
+              placed = match crate::person_nodes::asker_placed(db, asker).await {
+                Err(why) => return Err(fault(FaultKind::Refused, why.detail)),
+                Ok(placed) => placed,
               };
             }
 

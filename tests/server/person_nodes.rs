@@ -18,7 +18,8 @@ use agency_server::peers::Asking;
 use agency_server::peers::node::{NodeKind, NodeRead, NodeRow, NodeService};
 use agency_server::person_nodes;
 use agency_server::person_nodes::{
-  ActingFor, Caller, NodeWait, Placement, RunPlaced, Waited, run_placed, supervisors_placed, until_placed,
+  ActingFor, Caller, NodeWait, Placement, RunPlaced, Waited, asker_placed, run_placed, supervisors_placed,
+  until_placed,
 };
 use agency_server::places::AgentRow;
 use agency_server::role_agents::composed_as;
@@ -400,6 +401,34 @@ async fn a_role_run_stands_on_its_seat_s_account_s_node_and_one_on_the_deploymen
     on(None, None),
     "a run on no seat stands here"
   );
+}
+
+#[tokio::test]
+async fn a_run_a_supervisor_asks_on_no_seat_is_its_account_s_on_that_account_s_node() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  for (name, account, serves_platform) in [("owned", Some(7i64), 0i64), ("platform", Some(8), 1), ("unowned", None, 0)]
+  {
+    scratch
+      .run(
+        r#"INSERT INTO "supervisors"
+             ("name", "session_scope", "prompt_shape", "owner_account", "serves_platform", "created_at", "updated_at")
+           VALUES ($1, 'room', 'supervisor', $2, $3, 0, 0)"#,
+        vec![name.into(), account.into(), serves_platform.into()],
+      )
+      .await;
+  }
+
+  let of = |account: &str| RunPlaced {
+    account: Some(account.into()),
+    node: Some(format!("account-{account}")),
+  };
+
+  assert_eq!(asker_placed(db, "owned").await.unwrap(), of("7"));
+  assert_eq!(asker_placed(db, "platform").await.unwrap(), of("8"), "a run is no supervisor's own program");
+  assert_eq!(asker_placed(db, "unowned").await.unwrap(), RunPlaced::default());
+  assert_eq!(asker_placed(db, "nobody").await.unwrap(), RunPlaced::default());
 }
 
 // "a node's link is heard while it is connected and spoke within twenty seconds"

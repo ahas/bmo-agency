@@ -413,7 +413,7 @@ pub async fn accounts_placed(db: &DatabaseConnection) -> Result<Vec<String>, Ref
   Ok(rows.iter().map(|row| row.try_get("", "account")).collect::<Result<_, _>>()?)
 }
 
-/// Where a role run stands and for whom: its seat's account, and that account's node.
+/// Where a role run stands and for whom: its account, and that account's node.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RunPlaced {
   pub account: Option<String>,
@@ -428,10 +428,21 @@ pub async fn run_placed<C: ConnectionTrait>(
   cwd: &str,
 ) -> Result<RunPlaced, Refusal> {
   let seat = crate::role_agents::seated_at(db, role, Some(cwd)).await?;
-  let Some(owner) = seat.and_then(|seat| seat.owner_account) else {
+  placed_of(db, seat.and_then(|seat| seat.owner_account)).await
+}
+
+/// The account a run `supervisor` asks on no seat is of, the one its row names, and that account's node; neither
+/// for a name no supervisor is held under or one of no account.
+pub async fn asker_placed<C: ConnectionTrait>(db: &C, supervisor: &str) -> Result<RunPlaced, Refusal> {
+  let row = crate::supervisors::named(db, supervisor).await?;
+
+  placed_of(db, row.and_then(|row| row.owner_account)).await
+}
+
+async fn placed_of<C: ConnectionTrait>(db: &C, owner: Option<i64>) -> Result<RunPlaced, Refusal> {
+  let Some(account) = owner.map(|owner| owner.to_string()) else {
     return Ok(RunPlaced::default());
   };
-  let account = owner.to_string();
   let node = node_of(db, &account).await?;
 
   Ok(RunPlaced {

@@ -1074,7 +1074,8 @@ arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The c
 - **A run the role seats no agent on** — its road one none of the role's agents stands on, or one only an agent
   held for the runs that name it stands on — goes out all the same, composed as its role's preset alone and
   keeping no session (`docs/role-agents.md`, 「What a run reads off its agent」; `docs/agent-roles.md`,
-  「A role's sessions」).
+  「A role's sessions」). On Claude Code's own road such a run a supervisor asks, no job's, is that supervisor's
+  account's: it stands on that account's node and goes out on a login of it.
 - **A start whose road cannot be answered now** — its seat's roads, the one it names, or its role's order walked —
   is refused 409 `road-closed`, the sentence naming each road and why it cannot (`docs/provider-order.md`,
   「Whether a road can answer」). The start is answered at once: a run that holds no slot stands in no line, so
