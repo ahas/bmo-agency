@@ -160,7 +160,10 @@ pub async fn of_agent(
 }
 
 // The built-ins a supervisor is held off: its skills and its tool sets.
-async fn supervisor_off(ground: &Ground, supervisor: &str) -> Result<(Vec<String>, Vec<String>), Refused> {
+pub(crate) async fn supervisor_off(
+  ground: &Ground,
+  supervisor: &str,
+) -> Result<(Vec<String>, Vec<String>), Refused> {
   let row = one(
     &ground.db,
     r#"SELECT "skills_off", "mcp_off" FROM "supervisors" WHERE "name" = $1"#,
@@ -256,7 +259,7 @@ pub async fn mcp_held_off(ground: &Ground, holder: Option<&Holder>) -> Result<Ve
 
 // The names a holder is held off once it uses `asked` of those it is handed: those it is handed and does not use,
 // and those it was held off that it is not handed now, kept as they stood.
-fn held_off(handed: &[AttachmentBuiltIn], asked: &[String], before: &[String]) -> Vec<String> {
+pub(crate) fn held_off(handed: &[AttachmentBuiltIn], asked: &[String], before: &[String]) -> Vec<String> {
   let handed_names: BTreeSet<&String> = handed.iter().map(|item| &item.name).collect();
 
   before

@@ -2,8 +2,8 @@
 //! by its owner alone, and apart from every other supervisor.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use agency_server::config::Config;
 use agency_server::peers::Peers;
@@ -23,6 +23,8 @@ use crate::support::scratch::Scratch;
 const OWNER: &str = "7";
 const MANAGER: &str = "8";
 
+type Asked = Arc<Mutex<Vec<Value>>>;
+
 // The account service's chain standing in: every permission left to its default.
 fn chain() -> axum::Router {
   axum::Router::new().route(
@@ -32,13 +34,13 @@ fn chain() -> axum::Router {
 }
 
 // A brain standing in that makes every brain asked of it until told to fail, and keeps none already.
-async fn brain(failing: Arc<AtomicBool>) -> Peers {
+async fn brain(failing: Arc<AtomicBool>, asked: Asked) -> Peers {
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}/", listener.local_addr().unwrap());
   let routes = axum::Router::new().fallback(move |method: HttpMethod, body: String| {
-    let failing = failing.clone();
+    let (failing, asked) = (failing.clone(), asked.clone());
 
-    async move { answered(&failing, &method, &body) }
+    async move { answered(&failing, &asked, &method, &body) }
   });
 
   tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
@@ -50,7 +52,7 @@ async fn brain(failing: Arc<AtomicBool>) -> Peers {
   )
 }
 
-fn answered(failing: &AtomicBool, method: &HttpMethod, body: &str) -> Response {
+fn answered(failing: &AtomicBool, made: &Asked, method: &HttpMethod, body: &str) -> Response {
   if method == HttpMethod::GET {
     return axum::Json(json!({ "items": [], "more": false })).into_response();
   }
@@ -59,6 +61,8 @@ fn answered(failing: &AtomicBool, method: &HttpMethod, body: &str) -> Response {
   }
 
   let asked: Value = serde_json::from_str(body).unwrap_or_default();
+
+  made.lock().unwrap().push(asked.clone());
 
   axum::Json(json!({
     "id": 1, "accountKey": asked["accountKey"], "agentKey": asked["agentKey"], "name": asked["name"], "createdAt": 1,
@@ -71,6 +75,7 @@ struct Stood {
   _home: tempfile::TempDir,
   port: u16,
   brain_fails: Arc<AtomicBool>,
+  brains_asked: Asked,
 }
 
 impl Stood {
@@ -85,7 +90,9 @@ impl Stood {
     let brain_fails = Arc::new(AtomicBool::new(false));
 
     stub.name_to(&data);
-    ground.peers = brain(brain_fails.clone()).await;
+    let brains_asked = Asked::default();
+
+    ground.peers = brain(brain_fails.clone(), brains_asked.clone()).await;
 
     let folder = data.join("agency/skills/7/spare");
 
@@ -101,6 +108,7 @@ impl Stood {
       _home: home,
       port,
       brain_fails,
+      brains_asked,
     }
   }
 
@@ -164,6 +172,8 @@ async fn it_is_made_of_one_room_and_owned_by_who_made_it() {
     (&json!(-7), &json!(true), &json!(["jobs.file"])),
     "{shown}"
   );
+  assert_eq!(shown["resting"], json!(false), "{shown}");
+  assert_eq!(stood.brains_asked.lock().unwrap()[0]["listed"], json!(false));
 
   let mut body = stood.body().await;
 
@@ -196,6 +206,12 @@ async fn no_row_is_left_where_its_brain_is_not_made() {
 async fn only_its_owner_adds_to_what_it_is_handed_and_a_field_left_out_stands() {
   let stood = Stood::new().await;
   let path = stood.made().await;
+
+  let (status, refused) = stood
+    .send(Method::PATCH, &path, OWNER, json!({ "toolsAllowed": ["program.shell"] }))
+    .await;
+
+  assert_eq!(status, 403, "{refused}");
 
   for adding in [
     json!({ "toolsAllowed": null }),
@@ -231,6 +247,30 @@ async fn only_its_owner_adds_to_what_it_is_handed_and_a_field_left_out_stands() 
       .contains(&json!({ "name": "spare", "builtIn": false }))
   );
   assert_eq!(added["persona"], json!("Brief."));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_of_one_kind_gives_back_nothing_of_the_other() {
+  let stood = Stood::new().await;
+  let path = stood.made().await;
+
+  // A tool set it is held off that the tool host does not list now.
+  stood
+    .scratch
+    .run(r#"UPDATE "supervisors" SET "mcp_off" = '["unlisted"]'"#, vec![])
+    .await;
+
+  let adding = json!({ "skills": [{ "name": "spare", "builtIn": false }] });
+  let (status, changed) = stood.send(Method::PATCH, &path, OWNER, adding).await;
+
+  assert_eq!(status, 200, "{changed}");
+
+  let held_off = stood
+    .scratch
+    .count(r#"SELECT COUNT(*) FROM "supervisors" WHERE "mcp_off" = '["unlisted"]'"#, vec![])
+    .await;
+
+  assert_eq!(held_off, 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

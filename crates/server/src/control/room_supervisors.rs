@@ -9,6 +9,7 @@ use bmo_agency_client::{
   RoomSupervisorCreated, RoomSupervisorItem,
 };
 use harness_providers::{ARCHIVE_PROVIDERS, Machine};
+use policy::control_words::CONTROL_WORDS;
 use policy::person_nodes::PERSON_NODES;
 use policy::supervisors::SUPERVISORS;
 use sea_orm::TransactionTrait;
@@ -296,16 +297,23 @@ struct Handed {
   built_in: AttachmentBuiltIns,
   skills: Vec<String>,
   mcp: Vec<String>,
+  /// The built-ins it is held off as its row keeps them, some of which may not be listed now.
+  skills_off: Vec<String>,
+  mcp_off: Vec<String>,
 }
 
 impl Handed {
   async fn of(ground: &Ground, name: &str) -> Result<Self, Refused> {
     let sets = crate::builtins::tool_sets(ground).await;
 
+    let (skills_off, mcp_off) = crate::builtins::supervisor_off(ground, name).await?;
+
     Ok(Self {
       built_in: crate::builtins::of_supervisor(ground, name, &sets).await?,
       skills: attached(ground, name, SKILL).await?,
       mcp: attached(ground, name, MCP).await?,
+      skills_off,
+      mcp_off,
     })
   }
 
@@ -317,11 +325,27 @@ impl Handed {
       built_in: crate::builtins::handed_to_supervisors(ground, &sets, &[], &[]),
       skills: Vec::new(),
       mcp: Vec::new(),
+      skills_off: Vec::new(),
+      mcp_off: Vec::new(),
     }
   }
 
   fn attached(&self, kind: &str) -> &[String] {
     if kind == SKILL { &self.skills } else { &self.mcp }
+  }
+
+  fn off(&self, kind: &str) -> &[String] {
+    if kind == SKILL { &self.skills_off } else { &self.mcp_off }
+  }
+
+  // The kind as it stands, for a change that names only the other one.
+  fn unchanged(&self, kind: &str) -> Kept {
+    Kept {
+      off: self.off(kind).to_vec(),
+      attached: self.attached(kind).to_vec(),
+      adds: false,
+      changes: false,
+    }
   }
 
   fn items(&self, kind: &str) -> Vec<RoomSupervisorItem> {
@@ -339,25 +363,46 @@ struct Kept {
   attached: Vec<String>,
   /// Whether it hands anything not handed before.
   adds: bool,
+  /// Whether what is handed differs at all.
+  changes: bool,
 }
 
 fn kept(handed: &Handed, kind: &str, wanted: &[RoomSupervisorItem]) -> Kept {
   let held = handed.items(kind);
-  let built_in: Vec<&str> = wanted.iter().filter(|one| one.built_in).map(|one| one.name.as_str()).collect();
+  let listed = if kind == SKILL { &handed.built_in.skills } else { &handed.built_in.mcp };
+  let built_in: Vec<String> =
+    wanted.iter().filter(|one| one.built_in).map(|one| one.name.clone()).collect();
   let mut attached: Vec<String> =
     wanted.iter().filter(|one| !one.built_in).map(|one| one.name.clone()).collect();
 
   attached.sort();
   attached.dedup();
 
+  let adds = wanted.iter().any(|one| !held.contains(one));
+
   Kept {
-    off: built_in_of(&handed.built_in, kind)
-      .filter(|(name, _)| !built_in.contains(name))
-      .map(|(name, _)| name.to_owned())
-      .collect(),
+    off: crate::builtins::held_off(listed, &built_in, handed.off(kind)),
     attached,
-    adds: wanted.iter().any(|one| !held.contains(one)),
+    adds,
+    changes: adds || held.iter().any(|one| !wanted.contains(one)),
   }
+}
+
+// A change of MCP servers is judged against the tool sets the tool host lists, so none is made where they cannot
+// be read: unlisted sets would be taken for none held off.
+async fn sets_readable(ground: &Ground, body: &Value) -> Result<(), Refused> {
+  if body.get("mcp").is_none() {
+    return Ok(());
+  }
+
+  crate::builtins::extensions(ground).await.map(|_| ()).map_err(|why| {
+    eprintln!("agency: {why}");
+    Refused::new(
+      StatusCode::BAD_GATEWAY,
+      "The tool sets there are could not be read, so nothing was changed.",
+    )
+    .with_code("tool-host-unreached")
+  })
 }
 
 // Refused where a name wanted is no built-in there is, and no item of the owner's account or one attached already.
@@ -469,6 +514,8 @@ impl Route for Create {
         );
       }
     }
+
+    sets_readable(ground, &body).await?;
 
     let handed = Handed::new_one(ground).await;
     let mut kinds = Vec::new();
@@ -618,6 +665,17 @@ impl Route for Change {
 
     let settings = Settings::of(&ground.db, &name).await?;
     let tools = body.get("toolsAllowed").map(limit_of).transpose()?;
+    if let Some(Some(next)) = &tools {
+      let may = held_in_a_room(Some(next.clone()));
+
+      if let Some(tool) = next.iter().find(|tool| !may.contains(tool)) {
+        return Err(
+          forbidden(format!("The capability {tool} is none a supervisor of one room holds"))
+            .with_field("toolsAllowed"),
+        );
+      }
+    }
+
     let added: Vec<String> = match &tools {
       Some(next) => {
         let before = held_in_a_room(settings.tools_allowed.clone());
@@ -626,6 +684,8 @@ impl Route for Change {
       }
       None => Vec::new(),
     };
+    sets_readable(ground, &body).await?;
+
     let handed = Handed::of(ground, &name).await?;
     let mut kinds = Vec::new();
 
@@ -716,16 +776,22 @@ impl Route for Change {
       Err(fault) => return fault.answer(),
     };
 
-    let mut next: Vec<Kept> = Vec::new();
-    let mut extensions_changed = false;
+    let changes = kinds.iter().any(|(_, _, next)| next.as_ref().is_some_and(|next| next.changes));
+    let mut resets = made.resets;
 
-    for (kind, _, kept_of) in kinds {
-      extensions_changed |= kept_of.is_some();
-      next.push(kept_of.unwrap_or_else(|| kept(&handed, kind, &handed.items(kind))));
-    }
+    if changes {
+      let mut next =
+        kinds.into_iter().map(|(kind, _, next)| next.unwrap_or_else(|| handed.unchanged(kind)));
 
-    if extensions_changed {
-      extensions_written(&written, &name, owner, &next[0], &next[1]).await?;
+      if let (Some(skills), Some(mcp)) = (next.next(), next.next()) {
+        extensions_written(&written, &name, owner, &skills, &mcp).await?;
+      }
+
+      // A session reads its skills as it starts and its record names its entries as it is issued, so every one it
+      // holds is started afresh.
+      let reason = &CONTROL_WORDS.supervisors.reset_reason;
+
+      resets |= super::sessions::ask_agent_resets(&written, &name, &person.to_string(), reason).await?;
     }
 
     written.commit().await?;
@@ -739,7 +805,7 @@ impl Route for Change {
       tokio::spawn(async move { sessions.road_moved(&name).await });
     }
 
-    if made.resets {
+    if resets {
       super::sessions::carry_out_waiting(&call).await;
     }
 
