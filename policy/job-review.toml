@@ -161,8 +161,8 @@ plan_sent_back = "Your report holds no body of the plan's steps, so nothing can 
 # Why the supervisor is asked, filled in as `blocked_question`'s `{why}`, once the work was sent back its most for
 # that and the plan still has no steps.
 plan_unsettled = "The review itself stopped here. The investigation was sent back as often as the review allows and its report still holds no body of the plan's steps, so no implementation was started. Answer with the plan, or with how it is to be settled, and the answer goes to the investigation; or pass the work with a `report` that holds the whole plan, its steps numbered. Taking the work as it stands with no plan does not pass it, and you are asked again."
-# A line opened by a step's number, after any heading, list or bold mark, in English or as a Korean report writes it.
-plan_step_line = '(?m)^\s*(?:#+\s*|[-*]\s+)?(?:\*\*)?(?:(?:Step|단계)\s*)?\d+\s*(?:단계)?[.):]'
+# A line opened by a step's number, after any heading, list or bold mark, in English or with the Korean word for a step, which the escapes spell.
+plan_step_line = '(?m)^\s*(?:#+\s*|[-*]\s+)?(?:\*\*)?(?:(?:Step|\x{B2E8}\x{ACC4})\s*)?\d+\s*(?:\x{B2E8}\x{ACC4})?[.):]'
 # The plan with a later, shorter text of the investigation's that holds steps: `{plan}` and `{later}`.
 plan_amended = "{plan}\n\n## Amended since\n\nThe investigation wrote what follows after the plan above; where the two differ, this later text holds.\n\n{later}"
 # The share of the plan's length at which a later text holding steps replaces it rather than following it.
