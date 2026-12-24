@@ -151,6 +151,8 @@ struct StandIn {
   claimed: bool,
   pending: Option<Pending>,
   answer: String,
+  /// How long each send takes on the stand-in's clock.
+  takes: i64,
   /// The answers of the sends in turn, before `answer`.
   answers: Mutex<VecDeque<Result<String, String>>>,
   /// What each ask of a tending and each reading of one answers, in turn.
@@ -211,6 +213,7 @@ impl Night for StandIn {
     Box::pin(async move {
       self.asked.lock().unwrap().push(format!("{agent}: {instruction}"));
       self.steps.lock().unwrap().push("sleep");
+      self.clock.fetch_add(self.takes, Ordering::Relaxed);
 
       self.answers.lock().unwrap().pop_front().unwrap_or_else(|| Ok(self.answer.clone()))
     })
@@ -247,7 +250,7 @@ fn waiting() -> Option<Pending> {
 }
 
 async fn slept(night: &StandIn) -> Tried {
-  sleep_one(night, &rules(), "agent-a", "2026-11-24", (0, HOUR)).await
+  sleep_one(night, &rules(), "agent-a", "2026-11-24", (0, HOUR), false).await
 }
 
 fn tending(running: bool, ended: bool, needed: i64, unreached: i64) -> Tending {
@@ -327,6 +330,18 @@ async fn a_sleep_takes_sends_until_nothing_is_left_or_one_settles_nothing() {
     ..StandIn::default()
   };
 
+  let left_over = StandIn {
+    pending: Some(Pending::default()),
+    answer: ANSWER.to_owned(),
+    ..StandIn::default()
+  };
+  let came = sleep_one(&left_over, &rules(), "agent-a", "2026-11-24", (0, HOUR), true).await;
+
+  assert!(
+    matches!(came.outcome, Outcome::Slept { .. }),
+    "what was left is not rested over: {came:?}"
+  );
+
   assert!(matches!(slept(&broken).await.outcome, Outcome::Failed(_)));
   assert!(
     broken.summaries.lock().unwrap().is_empty(),
@@ -378,6 +393,30 @@ async fn a_missed_night_and_an_unreached_memory_are_each_alerted_once() {
   }
 
   assert_eq!(*night.alerts.lock().unwrap(), [("agent-a".to_owned(), unreached)]);
+}
+
+#[tokio::test]
+async fn a_supervisor_whose_window_those_before_it_used_up_sends_nothing_and_is_alerted() {
+  let scratch = Scratch::new().await;
+
+  supervisor(&scratch, "agent-a").await;
+  supervisor(&scratch, "agent-b").await;
+
+  let at_four = midnight() + 4 * HOUR + 60_000;
+  let night = StandIn {
+    pending: waiting(),
+    answer: ANSWER.to_owned(),
+    takes: 3 * HOUR,
+    clock: AtomicI64::new(at_four),
+    ..StandIn::default()
+  };
+  let came = pass(scratch.db(), &night, &rules(), at_four).await.unwrap();
+
+  assert!(matches!(came[1].1, Outcome::Failed(_)), "{came:?}");
+  assert_eq!(night.asked.lock().unwrap().len(), 1);
+  assert!(
+    matches!(night.alerts.lock().unwrap().as_slice(), [(agent, Alert::Missed { .. })] if agent == "agent-b")
+  );
 }
 
 #[tokio::test]

@@ -43,6 +43,9 @@ const HOUR_MS: i64 = 60 * 60 * 1_000;
 // How many readings of a tending under way fail one after another before the sleep goes on without it.
 const UNREAD_MOST: u32 = 5;
 
+/// The settings row the last sleep's `left` is kept in, followed by the supervisor's name.
+pub const LEFT: &str = "sleep_left:";
+
 /// The settings rows a supervisor's alerts are kept told in, each followed by its name.
 pub const MISSED_TOLD: &str = "sleep_missed_told:";
 pub const UNREACHED_TOLD: &str = "sleep_unreached_told:";
@@ -348,6 +351,7 @@ pub async fn sleep_one(
   agent: &str,
   date: &str,
   (since, until): (i64, i64),
+  left_before: bool,
 ) -> Tried {
   let mut tending = None;
   let outcome = async {
@@ -365,7 +369,9 @@ pub async fn sleep_one(
 
     tending = tended(night, agent, until).await;
 
-    if !pending.any() && tending.as_ref().is_none_or(|tending| tending.counts.open == 0) {
+    let open = tending.as_ref().is_some_and(|tending| tending.counts.open > 0);
+
+    if !pending.any() && !open && !left_before {
       return Outcome::Rested;
     }
 
@@ -411,7 +417,9 @@ async fn alerted<C: ConnectionTrait>(
     Outcome::Claimed => Some("a card stood under a claim".to_owned()),
     _ => None,
   };
-  let next = ((at.div_euclid(HOUR_MS) + 1) * HOUR_MS).max(night.now());
+  // The next try is the first pass of another hour.
+  let next_pass = night.now() + rules.tick_seconds as i64 * 1_000;
+  let next = ((at.div_euclid(HOUR_MS) + 1) * HOUR_MS).max(next_pass);
 
   if let Some(why) = why.filter(|_| next >= until) {
     let key = format!("{MISSED_TOLD}{agent}");
@@ -517,8 +525,9 @@ async fn slept<C: ConnectionTrait>(db: &C, agent: &str, date: &str) -> Result<()
   .map(|_| ())
 }
 
-/// One pass of the clock at the moment named: every supervisor due sleeps, one after another, each try recorded and
-/// each day slept recorded; what became of each one due, by its name.
+/// One pass of the clock at the moment named: every supervisor due sleeps, one after another, the longest unslept
+/// first, each try recorded and each day slept recorded; what became of each one due, by its name. One whose window
+/// those before it used up sends nothing.
 pub async fn pass<C: ConnectionTrait>(
   db: &C,
   night: &dyn Night,
@@ -526,22 +535,50 @@ pub async fn pass<C: ConnectionTrait>(
   now: i64,
 ) -> Result<Vec<(String, Outcome)>, Fault> {
   let mut came = vec![];
+  let mut due: Vec<(String, Setting, String)> = settings(db)
+    .await?
+    .into_iter()
+    .filter_map(|(agent, setting)| match judged(&setting, rules, now) {
+      Judged::Due { date } => Some((agent, setting, date)),
+      _ => None,
+    })
+    .collect();
 
-  for (agent, setting) in settings(db).await? {
-    let Judged::Due { date } = judged(&setting, rules, now) else {
-      continue;
-    };
+  due.sort_by(|a, b| a.1.slept_on.cmp(&b.1.slept_on));
 
-    tried(db, &agent, now).await?;
-
+  for (agent, setting, date) in due {
+    let at = now.max(night.now());
     let (since, until) = window(&setting, rules, now);
-    let came_to = sleep_one(night, rules, &agent, &date, (since, until)).await;
+
+    tried(db, &agent, at).await?;
+
+    let came_to = if at < until {
+      let left_key = format!("{LEFT}{agent}");
+      let left_before = kept::get(db, &left_key)
+        .await
+        .map_err(|why| Fault::new(why.detail))?
+        .is_some_and(|left| left != "0");
+      let came_to = sleep_one(night, rules, &agent, &date, (since, until), left_before).await;
+
+      if let Outcome::Slept { report, .. } = &came_to.outcome {
+        kept::set(db, &left_key, &report.left.to_string())
+          .await
+          .map_err(|why| Fault::new(why.detail))?;
+      }
+
+      came_to
+    } else {
+      Tried {
+        outcome: Outcome::Failed("the supervisors before it took the whole window".to_owned()),
+        tending: None,
+      }
+    };
 
     if came_to.outcome.slept() {
       slept(db, &agent, &date).await?;
     }
 
-    if let Err(why) = alerted(db, night, rules, &agent, &date, &came_to, (now, until)).await {
+    if let Err(why) = alerted(db, night, rules, &agent, &date, &came_to, (at, until)).await {
       eprintln!("sleep {agent}: its owner was not alerted: {why}");
     }
 

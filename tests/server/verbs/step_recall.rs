@@ -184,6 +184,10 @@ fn a_chat_line_is_asked_by_what_it_says_as_a_message_and_other_words_as_a_step()
   let ask = asked_at_prompt(place.path(), &spoken(1), None).unwrap();
 
   assert_eq!((&ask["words"], &ask["moment"]), (&json!("feed the bees"), &json!("message")));
+  assert_eq!(
+    ask["subjects"],
+    json!([{ "type": "room", "key": "-100" }, { "type": "person", "key": "7" }])
+  );
   assert!(
     asked_at_prompt(place.path(), &spoken(2), None).is_some(),
     "another message of the same words"

@@ -20,9 +20,10 @@ Agency's clock is what starts a sleep, and agency writes its summary and tells t
   never put off for one.
 - **Only where there is something to sleep on.** A supervisor with no brain does not sleep. One whose brain holds
   no unconsolidated episode and no row written since its last sleep — the moment of the newest summary its brain
-  holds — is counted as having slept that day, and no run goes out.
+  holds — is counted as having slept that day, and no run goes out, unless its last sleep ended with something left.
 - **The clock** is a pass of agency's own, every `tick_seconds`, that sleeps the supervisors due one after another
-  and never runs beside itself.
+  the longest unslept first, and never runs beside itself. One whose window those before it used up sends nothing,
+  which is a failed try.
 
 ## The tending first
 
@@ -32,7 +33,8 @@ Agency's clock is what starts a sleep, and agency writes its summary and tells t
   it runs on a night the supervisor's logins are spent too.
 - **It never holds the sleep back.** A brain that is not set up to tend, or a tending that cannot be read, leaves
   the run to go out all the same.
-- A supervisor with nothing pending runs only where the tending left a pair for it to judge.
+- A supervisor with nothing pending runs only where the tending left a pair for it to judge or its last sleep
+  left something.
 
 ## The run
 
