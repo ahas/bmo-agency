@@ -303,6 +303,9 @@ pub struct JobReview {
   /// The question put to the supervisor where a send said its work is blocked on what only the supervisor can
   /// settle: `{why}`, `{words}`, the job's report, and `{job}`.
   pub blocked_question: String,
+  /// The `{why}` of that question where the review holds back a close it already handed over, with no work
+  /// since: `{permitted}`.
+  pub close_repeated: String,
   /// The choice of that question that has the job go on as the answer says.
   pub blocked_go_on: String,
   /// How long a blocked job's question stands before its supervisor is told of it again.

@@ -23,6 +23,7 @@ fn the_blocked_words_name_the_marks_they_are_filled_with() {
   for (words, marks) in [
     (&JOB_REVIEW.blocked_question, &["why", "words", "job"][..]),
     (&JOB_REVIEW.blocked_answered, &["words"][..]),
+    (&JOB_REVIEW.close_repeated, &["permitted"][..]),
     (&JOB_REVIEW.blocked_waiting, &["item", "job", "question", "minutes"][..]),
   ] {
     for mark in marks {

@@ -141,6 +141,9 @@ resumed_stage = "Job {job} stopped or ended at this stage. Go on from where it l
 # send, not a step of the plan: no other send merges, and nothing is merged before the examination that permitted
 # it. `{stage}` and `{stages}` say where the plan stands.
 close_ask = "Every stage that works before the merge is done, and the review permitted {permitted} to merge. Close the change now, as this send's own work: commit nothing new, run the close the repository's documents give, naming every checkout the change spans, and end this send with the report of what it merged. Nothing else on this job merges; where the close refuses, report what it refused and change nothing further."
+# Why the review asks the supervisor, filled in as `blocked_question`'s `{why}`, where the same close would go out
+# again with no work since it was handed over: `{permitted}` names each repository and commit.
+close_repeated = "The review itself stopped here. It already sent the instruction to merge {permitted}, and with no new work since, the same commits still read as outside the main branch, so it did not send the instruction again. If you answer to go on, the job works by your answer and is handed the close once more. If the work is taken as it stands, the job ends and nothing more is merged, so first check that the main branch holds the content of those commits."
 # What the send of a stage that is not examined is told: the step runs on once the send said with `bmo job done`
 # that it is done whole, naming each check owed once the change is live; those checks are kept on the job and ride
 # its final report to the orderer (docs/job-review.md, 「A stage that is not examined runs on」).

@@ -336,7 +336,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **A commit a word named is owed even where its checkout has left it.** The heads each word names are kept per
   repository until a close is handed them or the job ends; one that main lacks and the checkout's head does not
   hold is permitted in the head's place, the checkout fast-forwarded to it where it is clean and stands behind it.
-  A head with no commit of its own never takes the place of a kept one main lacks.
+  A head with no commit of its own never takes the place of a kept one main lacks. A kept commit whose content main
+  holds under another number, as a rebase leaves it, is nothing more to merge.
+- **The same close is not handed over twice with no work between.** Where the commits to permit are the ones the
+  last close was handed and no work send has gone out since, the review sends no close and asks the supervisor, as a
+  blocked word's question with the policy's `close_repeated` (「The owner's word」). `take_it` ends the job with
+  nothing more merged; any other answer goes back to the job, whose next pass is handed the close again.
 - **Where the job holds nothing its mains do not, no close is owed and the verifier's report is the final one.**
   A pass reaching the close over checkouts that hold no commit their main branch does not — a job that only
   verified or read the live system, or that changed nothing — owes no close send and waits for none, so no job
@@ -570,14 +575,16 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 
 ## The owner's word
 
-- **A blocked word is a question no recommendation settles.** It is put on the item as `escalate`'s is, addressed
-  to the supervisor alone (`supervisorOnly`), its text the policy's `blocked_question`, its choices `blocked_go_on`
-  and `take_it`, with no recommendation and no wait that settles it. While it waits, no send goes out. An answer
-  other than `take_it`, a choice or words alone, is sent to the job in the same session as `blocked_answered`, and
-  `take_it` has the job go on as it stands. Its due time tells nobody: the job only gives its checkout and seat up.
-  A question still open is told to the supervisor again after the policy's `blocked_retell_seconds`, and once each
-  such span after that, as the policy's `blocked_waiting`, in place of the question's own notice. A blocked word counts as no sending back: the job's rejections, a
-  `fail` edge's count and the item's `rejection` entries stay as they were.
+- **A blocked word is a question no recommendation settles.** It is put on the item as `escalate`'s is, addressed to
+  the supervisor alone (`supervisorOnly`), its text the policy's `blocked_question`, its choices `blocked_go_on` and
+  `take_it`, with no recommendation and no wait that settles it. While it waits, no send goes out. An answer other
+  than `take_it`, a choice or words alone, is sent to the job in the same session as `blocked_answered`, and `take_it`
+  has the job go on as it stands. The review puts this question itself where it holds back a repeated close, and
+  `take_it` then ends the job (「The close's send」). Its due time tells nobody: the job only gives its checkout and
+  seat up. A question still open is told to the supervisor again after the policy's `blocked_retell_seconds`, and once
+  each such span after that, as the policy's `blocked_waiting`, in place of the question's own notice. A blocked word
+  counts as no sending back: the job's rejections, a `fail` edge's count and the item's `rejection` entries stay as
+  they were.
 - **`escalate` puts the work to the supervisor through the job service:** a question on the item (`POST
   /questions`), asked by agency, its text the review's words with the job, the stage and the rejections named and
   what each answer leads to, its choices to send the work back or to take it as it stands, each saying what follows,
