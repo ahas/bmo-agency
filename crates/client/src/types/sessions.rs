@@ -705,6 +705,10 @@ pub struct SendAsk {
   /// is answered with its end once it has ended.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub key: Option<String>,
+  /// Whether agency ends the session once this send has ended, however it ended and whether or not its sender
+  /// still waits.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub ends_session: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub room: Option<RoomBlockAsk>,
   #[serde(default, skip_serializing_if = "Option::is_none")]

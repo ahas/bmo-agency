@@ -138,6 +138,9 @@ pub struct WorkAsk {
   /// caller holding the control token alone (`SessionSend`).
   #[serde(default)]
   pub orderer: Option<String>,
+  /// Whether the session ends once the send has.
+  #[serde(default)]
+  pub ends_session: Option<bool>,
 }
 
 /// The road fields a send's body may not name: a send's road is its session's (docs/api.md, 「sessions」).
@@ -1307,6 +1310,7 @@ impl Route for SessionSend {
       context: context_read(&body)?,
     };
     let asked = work_asked(&body)?;
+    let ends_session = asked.ends_session == Some(true);
 
     // The run's program holds the variables of the supervisor it is run for: only the control token's holder runs
     // one for another supervisor.
@@ -1356,7 +1360,8 @@ impl Route for SessionSend {
     }
 
     // The send is carried on a task of its own, so a sender that goes away, or the server's drain, drops only
-    // the wait; a keyed send's end reaches every caller waiting on its key.
+    // the wait; a keyed send's end reaches every caller waiting on its key. The same task ends a session the send
+    // asked to have ended.
     let sent = {
       let ground = ground.clone();
       let (session, key) = (session.clone(), key.clone());
@@ -1368,10 +1373,19 @@ impl Route for SessionSend {
           key,
           fault: None,
         });
+        let target = send.session.clone();
         let sent = sessions.send(send).await;
 
         if let (Some(mut unsettled), Err(fault)) = (unsettled, &sent) {
           unsettled.fault = Some(fault.clone());
+        }
+
+        // A send refused as busy never entered the session, which is another send's.
+        if ends_session
+          && !matches!(&sent, Err(fault) if fault.kind == FaultKind::Busy)
+          && let Err(why) = sessions.end(&target).await
+        {
+          eprintln!("{target}: the session its send asked to end was not ended: {}", why.message);
         }
 
         sent

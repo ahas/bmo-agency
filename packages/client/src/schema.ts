@@ -4486,6 +4486,11 @@ export interface components {
              *     is answered with its end once it has ended.
              */
             key?: string | null;
+            /**
+             * @description Whether agency ends the session once this send has ended, however it ended and whether or not its sender
+             *     still waits.
+             */
+            endsSession?: boolean | null;
             room?: components["schemas"]["RoomBlockAsk"] | null;
             via?: string | null;
             basePersona?: string | null;

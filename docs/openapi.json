@@ -18785,6 +18785,13 @@
             ],
             "description": "The caller's key for the send: a repeat of the send with it attaches to the send standing under it, or\nis answered with its end once it has ended."
           },
+          "endsSession": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether agency ends the session once this send has ended, however it ended and whether or not its sender\nstill waits."
+          },
           "room": {
             "anyOf": [
               {

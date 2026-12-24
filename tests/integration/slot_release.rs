@@ -2,25 +2,32 @@
 //! lease at once, puts the stop to the send running in the role session the lease was bound to, and ends that
 //! session only once its send has ended — never under it — the send ending `stopped`, never failed, with the reason
 //! `released`, and the stop taken back once it has, so a later send under the same name is never refused for it.
+//! A send that ends its session gives its slot back itself, though its sender let go of the request.
 
 use crate::support::common;
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use agency_server::control::{Front, router};
 use agency_server::herdr_backend::{HerdrSessions, SessionChanged};
 use agency_server::order_run::dispatch;
 use agency_server::order_run::dispatch::{Asked, Wanted};
 use agency_server::places::{Ground, Places};
 use agency_server::queue::running::EXECUTION_CANCEL_PREFIX;
+use agency_server::run_pickup;
 use agent_session::{
   Apart, FaultKind, Mapping, Resume, Scope, Send, SendContext, Sessions, Start, WorkParts,
 };
 use common::Scratch;
 use common::herdr::HerdrModel;
 use harness_providers::Machine;
+use reqwest::Method;
+use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
+use serde_json::{Value, json};
 
 use crate::support::grounds::{deepseek_balance, seeded};
+use crate::support::requests::call;
 
 // A tool host that issues every program's token it is asked for, so a send goes on to stand its program.
 fn issuing_host(socket: &std::path::Path) {
@@ -219,4 +226,120 @@ async fn an_owner_s_release_under_a_running_send_cuts_it_and_ends_its_session_on
     None,
     "the stop is taken back once its send has ended, refusing no later send"
   );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_that_ends_its_session_gives_its_slot_back_after_its_sender_let_go() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let places = Places::new(seeded(scratch.db(), home.path()).await, Arc::default());
+  let line = places.ground.clone();
+
+  deepseek_balance(&line, 5.0).await;
+  crate::support::grounds::owned_session_agent(scratch.db(), "worker", "worker").await;
+
+  let asked = |owner: &str| Asked {
+    request_key: owner.into(),
+    owner: owner.into(),
+    wanted: Wanted {
+      role: "worker",
+      path: None,
+      fixed: None,
+      agent: None,
+    },
+    ..Asked::default()
+  };
+  let held = dispatch::enqueue(&line, &asked("ask:1"), "search", async |_, _| Ok(())).await.unwrap();
+  let held = dispatch::acquire(&line, &held).await.unwrap().expect("let in");
+  // The waiting request asks for the very seat the first was let in on.
+  let seat = held.seat.clone().expect("a seat");
+  let mut waiting = asked("ask:2");
+
+  waiting.wanted.agent = Some(&seat);
+
+  let next = dispatch::enqueue(&line, &waiting, "search", async |_, _| Ok(())).await.unwrap();
+
+  assert!(dispatch::acquire(&line, &next).await.unwrap().is_none(), "the seat is held");
+
+  let front = Arc::new(Front::new("secret".to_owned(), line.clone()).unwrap().with_places(places, None));
+  let sessions = front.sessions().unwrap();
+  let session = sessions
+    .start(Start {
+      agent: "worker".into(),
+      scope: Scope::Apart(Apart {
+        provider: "claude-code".into(),
+        model: "claude-sonnet-5".into(),
+        cwd: home.path().to_string_lossy().into_owned(),
+        role: Some("worker".into()),
+        ..Apart::default()
+      }),
+    })
+    .await
+    .unwrap()
+    .id;
+
+  dispatch::bind_session(&line.db, &line.events, &held.token, &session.0).await.unwrap();
+
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+  let app = router(front);
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  // The send is held just past its run's opening by an uncommitted write of the key it is kept in flight under.
+  let run = "ask-1";
+  let hold = scratch.db().begin().await.unwrap();
+
+  hold
+    .execute(Statement::from_sql_and_values(
+      DbBackend::Postgres,
+      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '{}')"#,
+      vec![format!("{}{run}", run_pickup::PREFIX).into()],
+    ))
+    .await
+    .unwrap();
+
+  let body = json!({ "prompt": "work", "name": run, "title": "a small task", "endsSession": true });
+  let path = format!("/sessions/{}/messages", session.0);
+  let sender = tokio::spawn(async move { call(Method::POST, port, "secret", &path, Some(body)).await });
+
+  for _ in 0..200 {
+    let (_, page) = call(Method::GET, port, "secret", "/runs?live=true", None).await;
+
+    if page["items"].as_array().is_some_and(|items| !items.is_empty()) || sender.is_finished() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+
+  assert!(!sender.is_finished(), "the send is held: {:?}", sender.await);
+  sender.abort();
+  assert!(sender.await.is_err_and(|why| why.is_cancelled()));
+
+  // Let go, the send ends on a machine with no herdr.
+  hold.rollback().await.unwrap();
+
+  let mut let_in = None;
+
+  for _ in 0..500 {
+    let_in = dispatch::acquire(&line, &next).await.unwrap();
+
+    if let_in.is_some() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+
+  assert!(let_in.is_some(), "the waiting request is let in");
+
+  let given = dispatch::request(&line.db, &held.token).await.unwrap().unwrap();
+
+  assert_eq!(given.state, "released");
+
+  let (status, ended): (u16, Value) =
+    call(Method::GET, port, "secret", &format!("/sessions/{}", session.0), None).await;
+
+  assert_eq!(status, 404, "{ended}");
 }
