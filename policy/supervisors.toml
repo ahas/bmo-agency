@@ -27,6 +27,11 @@ reference_on = true
 live_silence_ms = { min = 300, max = 3000, default = 300 }
 live_patience_ms = { min = 600, max = 10000, default = 1200 }
 
+# The thinking a live talk's answering program goes out with, whatever its road and row name: it answers at once
+# and hands long work on.
+live_effort = "low"
+live_thinking = false
+
 # How long, in characters, a persona its settings hold may be.
 persona_most = 100000
 

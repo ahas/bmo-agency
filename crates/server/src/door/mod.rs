@@ -27,6 +27,7 @@ pub mod session_secrets;
 pub mod stall;
 pub mod stand;
 pub mod surface;
+pub mod talk_times;
 pub mod tool_clock;
 pub mod word_timing;
 pub mod written_call;

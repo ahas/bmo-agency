@@ -22,6 +22,7 @@ use agent_host::place::ResidentCommand;
 use harness_machine::supervisor_prompt::Layers;
 use harness_providers::claude_code::ClaudeCode;
 use policy::run_lines::RUN_LINES;
+use policy::supervisors::SUPERVISORS;
 
 use super::claude::{Command, Runs, Session, command_env, handed, line_environment};
 use super::codex::{Shape, resident_command_of};
@@ -318,7 +319,7 @@ pub struct SystemParts {
   pub discipline: Option<String>,
   pub tool_discipline: Option<String>,
   pub servers: Vec<String>,
-  /// The tool host's entries shown by name beside the line's own, where the program stands on a node
+  /// The tool host's entries shown by name beside the line's own: a live talk's, and where the program stands on a node
   /// (docs/person-nodes.md, 「A supervisor's tools on a node」).
   pub hosted_shown: Vec<String>,
   /// The owner's texts of the chat's own documents, which stand in place of their files where kept.
@@ -766,7 +767,9 @@ pub async fn composed_system(
     hosted_shown: limits
       .hosted(LINE)
       .into_iter()
-      .flat_map(|hosted| hosted.shown.iter().cloned())
+      .flat_map(|hosted| &hosted.shown)
+      .chain(live_reasoning(place).map(|_| RUN_LINES.live_shown(LINE)).unwrap_or_default())
+      .cloned()
       .collect(),
   };
   // Claude Code lists its own tools to the session, every one but the line's denied list.
@@ -792,6 +795,15 @@ pub fn acting(own: &[(String, String)]) -> Vec<(String, String)> {
     .collect()
 }
 
+/// The thinking a live talk's own program goes out with, whatever its road and row name; none for any other
+/// place.
+pub(super) fn live_reasoning(place: &str) -> Option<Reasoning> {
+  crate::supervisor_run::own_rooms::live_place_room(place).map(|_| Reasoning {
+    thinking: Some(SUPERVISORS.live_thinking),
+    level: Some(SUPERVISORS.live_effort.clone()),
+  })
+}
+
 pub async fn chat_run(
   ground: &Ground,
   machine: &Machine,
@@ -801,7 +813,12 @@ pub async fn chat_run(
 ) -> Result<ChatRun, Refusal> {
   let trees = Trees::of(ground);
   let agent = launch.agent;
-  let reasoning = reasoning_of(ground, agent).await?;
+  let talk = live_reasoning(launch.place);
+  let live = talk.is_some();
+  let reasoning = match talk {
+    Some(reasoning) => reasoning,
+    None => reasoning_of(ground, agent).await?,
+  };
   let named = launch.model.map(str::trim).filter(|model| !model.is_empty());
   let mut held_thinking = None;
   let mut held_budget = None;
@@ -831,11 +848,13 @@ pub async fn chat_run(
           .await?
           .unwrap_or_default()
       } else {
-        road.effort.clone().or_else(|| reasoning.level.clone()).unwrap_or_default()
+        let held = road.effort.clone().filter(|_| !live);
+
+        held.or_else(|| reasoning.level.clone()).unwrap_or_default()
       };
 
-      held_thinking = road.thinks();
-      held_budget = road.thinking_budget;
+      held_thinking = road.thinks().filter(|_| !live);
+      held_budget = road.thinking_budget.filter(|_| !live);
       advisor = road.advisor_taken();
 
       (road.model, effort, None)

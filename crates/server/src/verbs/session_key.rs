@@ -53,12 +53,15 @@ fn name(place: &Path, key: &str) {
   write(&variables_file(place), &json!({ VARIABLE: key }).to_string());
 }
 
+/// The key a session's handouts are kept under now: the one its last compaction opened, else its session id.
+pub fn current(place: &Path, session: &str) -> String {
+  std::fs::read_to_string(kept_file(place, session)).unwrap_or_else(|_| session.to_owned())
+}
+
 /// Names the key of the hook's session to the tools: the one its last compaction opened, else its session id.
 pub fn stand(place: &Path, payload: &Value) {
   if let Some(session) = session_of(payload) {
-    let kept = std::fs::read_to_string(kept_file(place, session)).ok();
-
-    name(place, kept.as_deref().unwrap_or(session));
+    name(place, &current(place, session));
   }
 }
 

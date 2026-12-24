@@ -880,6 +880,37 @@ async fn a_supervisor_s_record_reads_the_media_of_its_own_road() {
   );
 }
 
+#[tokio::test]
+async fn a_live_talk_s_program_alone_is_listed_speak_by_name() {
+  use crate::support::rows::supervisor;
+  use std::path::Path;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let socket = home.path().join("mcp-host.sock");
+  let issued = issuing_host(&socket);
+  let machine = hosted(home.path(), &socket);
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+  supervisor(scratch.db(), "bmo", &[]).await;
+
+  let ground = ground(&scratch, &machine, None);
+
+  for (place, listed) in [("/tmp/bmo", false), ("/tmp/live--5_bmo", true)] {
+    agency_server::lines::token::issue(&ground, "chat", "bmo", Path::new(place), Path::new("/tmp"), None)
+      .await
+      .unwrap()
+      .expect("a token");
+
+    let record = issued.lock().unwrap().pop().expect("a record was issued");
+    let shown = record["shown"].as_array().unwrap();
+
+    for entry in ["bmo/speak", "bmo/talk_report"] {
+      assert_eq!(shown.contains(&json!(entry)), listed, "{entry} in {place}: {record}");
+    }
+  }
+}
+
 // The registered road judges a registration by the engine its row names, so every alias of one engine reads
 // the same media, and a model no rule reaches leaves the label off.
 #[tokio::test]
@@ -1469,6 +1500,7 @@ async fn stop_hook_answers(settings: &str, answer: &str) -> Vec<String> {
       claude: flag("--refuse-claude"),
       job: flag("--guard-job"),
     },
+    behind: None,
   };
   let hook_ground = HookGround {
     env: &BTreeMap::new(),

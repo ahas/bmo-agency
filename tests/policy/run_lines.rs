@@ -92,6 +92,17 @@ fn only_the_worker_runner_and_chat_lines_show_their_most_called_entries_by_name(
 }
 
 #[test]
+fn a_live_talk_s_place_alone_lists_speak_and_talk_report_by_name() {
+  assert_eq!(RUN_LINES.live_shown("chat"), ["bmo/speak", "bmo/talk_report"]);
+  assert!(!RUN_LINES.shows("chat", "bmo/speak"));
+  assert!(!RUN_LINES.shows("chat", "bmo/talk_report"));
+
+  for line in RUN_LINES.names() {
+    assert!(line == "chat" || RUN_LINES.live_shown(line).is_empty(), "{line}");
+  }
+}
+
+#[test]
 fn a_runner_line_writes_the_deployment_agent_s_brain_and_shows_the_tools_for_it() {
   for line in ["search", "browse"] {
     assert!(RUN_LINES.capabilities(line).iter().any(|one| one == "room.chat"), "{line}");

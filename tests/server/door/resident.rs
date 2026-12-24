@@ -7,10 +7,11 @@
 
 use agency_server::door::record::{Notices, at_round_end, background_going};
 use agency_server::door::resident::{
-  AsideOutcome, RestStep, RoundLook, RoundRest, end_written, over_on_error, rests_on_an_end, round_waited,
-  standing_outcome, takes_word,
+  AsideOutcome, RestStep, RoundLook, RoundRest, Spaced, Timings, end_written, over_on_error,
+  rests_on_an_end, round_waited, standing_outcome, takes_word,
 };
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 
 // How a round's wait is looked at in these tests: the record's length, the program's rest, whether the record
 // ends on a send's end the round is done with, whether a failed request was reported, whether background work
@@ -342,4 +343,25 @@ fn a_word_goes_in_while_the_send_works_or_rests() {
 fn a_word_that_cannot_go_in_now_is_answered_waiting_or_kept() {
   assert_eq!(standing_outcome(true), AsideOutcome::Waiting);
   assert_eq!(standing_outcome(false), AsideOutcome::Refused);
+}
+
+// A live talk's program is looked at as often as a word in it, and only looks as far apart as another send's
+// confirm that it rests.
+#[test]
+fn a_live_talk_looks_often_and_confirms_at_the_usual_pace() {
+  let usual = Timings::default();
+  let live = Timings::live_talk();
+
+  assert_eq!(live.poll, Duration::from_millis(100));
+  assert_eq!(live.settle, usual.poll);
+  assert_eq!(usual.settle, Duration::ZERO);
+
+  let start = Instant::now();
+  let mut spaced = Spaced::new(live.settle);
+  let due: Vec<u64> = (0..=20)
+    .map(|look| look * 100)
+    .filter(|at| spaced.due(start + Duration::from_millis(*at)))
+    .collect();
+
+  assert_eq!(due, [0, 1000, 2000]);
 }

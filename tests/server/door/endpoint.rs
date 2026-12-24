@@ -324,6 +324,7 @@ async fn a_compaction_types_nothing_where_a_hook_hands_its_words_and_a_notice_go
     clock: None,
     interrupt: Interrupt::Keys(vec!["escape".into()]),
     timings: Timings {
+      settle: Duration::ZERO,
       poll: Duration::from_millis(30),
       ..Timings::default()
     },

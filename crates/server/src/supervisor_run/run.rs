@@ -237,6 +237,18 @@ impl Watch for Watched<'_> {
     self.log.write(&db, Line::note(text)).await;
   }
 
+  // In the text, since a line that is no job's keeps no metadata of its own.
+  async fn timed(&mut self, line: &str) {
+    let db = self.ground.db.clone();
+    let line = Line {
+      kind: "time",
+      text: line.to_owned(),
+      ..Line::default()
+    };
+
+    self.log.write(&db, line).await;
+  }
+
   async fn record(&mut self, lines: &[String]) {
     let written = self.feed(lines).await;
 
@@ -634,6 +646,10 @@ pub async fn run_send(
     .and_then(|declared| declared.declared().resident.as_ref())
     .ok_or_else(|| failure(format!("{provider} stands no resident program")))?;
   let ended: Result<Result<Recorded, NoAnswer>, String> = if resident.sends == Sends::Transcript {
+    let timings = match crate::supervisor_run::own_rooms::live_place_room(&home.agent) {
+      Some(_) => Timings::live_talk(),
+      None => Timings::default(),
+    };
     let send = ResidentRun {
       name: run.clone(),
       title: title.clone(),
@@ -662,7 +678,7 @@ pub async fn run_send(
       ends_what_it_starts: false,
       clock: None,
       interrupt: interrupt_of(resident),
-      timings: Timings::default(),
+      timings,
     };
 
     let concurrency = crate::streaming::concurrency_watch(ground, &composed.session, &run, shown);

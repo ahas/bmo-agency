@@ -1137,6 +1137,56 @@ async fn a_registered_run_carries_its_road_s_thinking_budget_to_the_gateway() {
   assert!(!plain["ANTHROPIC_CUSTOM_HEADERS"].contains("x-bmo-thinking-budget"), "{plain:?}");
 }
 
+// A live talk's own program goes out at the policy's level and without thinking; the supervisor's other
+// programs keep theirs.
+#[tokio::test]
+async fn a_live_talk_s_launch_alone_thinks_less() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  home_chat_agent(&scratch).await;
+
+  let machine = launch_machine(home.path());
+  let variables: HashMap<String, String> = HashMap::new();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let ground = Ground::new(&service, &machine, None);
+  let cwd = home.path().to_string_lossy().into_owned();
+  let ordinary = chat_run(&ground, &machine, &chat_launch(&cwd), "hello", false).await.unwrap();
+  let talk = ChatLaunch {
+    place: "live--5_chat-agent",
+    ..chat_launch(&cwd)
+  };
+  let live = chat_run(&ground, &machine, &talk, "hello", false).await.unwrap();
+
+  assert_eq!((live.effort.as_str(), live.thinking), ("low", false));
+  assert_eq!(live.env.get("MAX_THINKING_TOKENS").map(String::as_str), Some("0"));
+  assert_ne!(ordinary.effort, "low");
+  assert!(ordinary.thinking);
+  assert!(!ordinary.env.contains_key("MAX_THINKING_TOKENS"));
+
+  // Its system prompt names the talk's tools, so they are called as tools.
+  for (run, named) in [(&live, true), (&ordinary, false)] {
+    let system = std::fs::read_to_string(&run.system_path).unwrap();
+
+    assert_eq!(system.contains("mcp__bmo__speak"), named);
+    assert_eq!(system.contains("mcp__bmo__talk_report"), named);
+  }
+
+  // The same on the supervisor's own road, which names no model to the launch.
+  scratch
+    .run(r#"UPDATE "supervisors" SET "effort" = 'high' WHERE "name" = 'chat-agent'"#, vec![])
+    .await;
+
+  let road = ChatLaunch {
+    model: None,
+    ..talk
+  };
+  let own = chat_run(&ground, &machine, &road, "hello", false).await.unwrap();
+
+  assert_eq!((own.effort.as_str(), own.thinking), ("low", false));
+}
+
 /// The items of the list a flag names, none where the words name no such flag.
 fn listed<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
   after(args, flag).map(|list| list.split(',').collect()).unwrap_or_default()
@@ -1460,6 +1510,17 @@ async fn pieces_command(
   model: &str,
   session: &str,
 ) -> ResidentCommand {
+  pieces_command_in(scratch, machine, provider, model, session, "chat-agent").await
+}
+
+async fn pieces_command_in(
+  scratch: &Scratch,
+  machine: &Machine,
+  provider: &str,
+  model: &str,
+  session: &str,
+  place: &str,
+) -> ResidentCommand {
   let variables: HashMap<String, String> = HashMap::new();
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
@@ -1471,7 +1532,7 @@ async fn pieces_command(
     machine,
     &agency_server::lines::pieces::SupervisorSend {
       agent: "chat-agent",
-      place: "chat-agent",
+      place,
       session,
       chat_id: -5,
       provider,
@@ -1565,6 +1626,12 @@ async fn a_pieces_send_goes_out_at_its_road_s_effort_and_names_none_where_the_ro
   let words = pieces_words(&scratch, home.path()).await;
 
   assert_eq!(after(&words, "--effort"), Some("high"), "{words:?}");
+
+  let machine = launch_machine(home.path());
+  let talk =
+    pieces_command_in(&scratch, &machine, "claude-code", "claude-model", "talk", "live--5_chat-agent");
+
+  assert_eq!(after(&talk.await.args, "--effort"), Some("low"));
 
   scratch
     .run(r#"UPDATE "supervisors" SET "effort" = NULL WHERE "name" = 'chat-agent'"#, vec![])

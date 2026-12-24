@@ -45,6 +45,7 @@ fn send_on(line: &str) -> ResidentRun {
     clock: None,
     interrupt: Interrupt::Keys(vec!["escape".into()]),
     timings: Timings {
+      settle: Duration::ZERO,
       poll: Duration::from_millis(30),
       redraw: Duration::from_millis(500),
       submit: Duration::from_secs(5),

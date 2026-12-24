@@ -342,11 +342,12 @@ pub async fn compose(
       .into_iter()
       .find(|road| road.provider == send.provider && road.model == send.model)
   });
-  let reasoning = Reasoning {
+  let talk = super::chat::live_reasoning(send.place);
+  let mapped = road.as_ref().and_then(|road| road.effort.as_deref()).filter(|_| talk.is_none());
+  let reasoning = talk.unwrap_or_else(|| Reasoning {
     thinking: road.as_ref().and_then(Entry::thinks),
     level: None,
-  };
-  let mapped = road.as_ref().and_then(|road| road.effort.as_deref());
+  });
   let effort = effort_of(ground, machine, send.provider, send.model, mapped, Some(&reasoning))
     .await?
     .unwrap_or_default();

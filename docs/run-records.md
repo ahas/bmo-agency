@@ -101,6 +101,15 @@ about a message is not agency's: the judgement records belong to the units that 
 - **A note in the bot's own words** is written into a run's log across the boundary by whoever carries
   the run, such as the job unit telling which road a send went out on or why the run ended. It stands
   beside the run's own lines, under the run's supervisor or role, room and job, and is kept whole.
+- **A live talk's times** are `time` lines of its send's log, whose `text` is one JSON object: `messages`, the
+  room messages the words carry, `receivedAt`, when agency's door was handed them, `enteredAt`, when the program's
+  record shows them taken, and `hooks`, the hooks that ran between, each `hook` (`submit`, `call` or `behind`, a
+  read a hook did not wait for), `at`, `ms`, and on a submit hook `gitMs` and, where it waited on the brain,
+  `recallMs`; moments are epoch milliseconds. The send's prompt and each word pushed into it get a line as the
+  record shows them taken. The program runs a submit hook once it has taken the prompt, so that hook's time, and a
+  read's that ends late, follow in a line of the same `messages` with `hooks` alone. A read ending after the
+  send's last look is in none. Words carrying no room message are not timed, nor are words a send taken up
+  again after a restart puts in.
 - **A job never stands running with an empty log.** Whatever its run waits on before its program
   starts, it says in one note of its log as the wait starts and in another as it goes out: a road to
   open, a slot of its role or the agent its item names, another send in the standing program it goes into,

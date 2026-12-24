@@ -85,6 +85,7 @@ impl Hook {
         claude: flags.contains(&"--refuse-claude"),
         job: flags.contains(&"--guard-job"),
       },
+      behind: None,
     };
     let ground = Ground {
       env: &self.env,

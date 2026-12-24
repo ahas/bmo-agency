@@ -133,6 +133,8 @@ enum Verb {
     #[arg(long)]
     hold_wording: bool,
     #[arg(long)]
+    live_talk: bool,
+    #[arg(long)]
     compose_typed: bool,
     /// The start hook words a compaction as the chat page's line.
     #[arg(long)]
@@ -716,6 +718,7 @@ async fn run(verb: Verb) -> ExitCode {
       hold_tasks,
       hold_text_tool_call,
       hold_wording,
+      live_talk,
       compose_typed,
       chat_line,
       carry_background,
@@ -728,6 +731,8 @@ async fn run(verb: Verb) -> ExitCode {
         hold_tasks,
         hold_text_tool_call,
         hold_wording,
+        // This process's own binary, which stands even where a deployment has since replaced its file.
+        behind: live_talk.then(|| PathBuf::from("/proc/self/exe")),
         compose_typed,
         chat_line,
         carry_background,

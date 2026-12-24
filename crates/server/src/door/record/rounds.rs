@@ -65,6 +65,14 @@ pub fn taken_in(records: &[Value], from: usize) -> Option<usize> {
     .map(|at| at + from)
 }
 
+/// Where the program first took words handed over at or after `from`, and that line's stamp in milliseconds.
+pub fn taken_at(records: &[Value], from: usize) -> Option<(usize, i64)> {
+  let at = taken_in(records, from)?;
+  let stamp = chrono::DateTime::parse_from_rfc3339(text_of(&records[at], "timestamp")?).ok()?;
+
+  Some((at, stamp.timestamp_millis()))
+}
+
 // Whether a line is a send's own first line: the words handed over that opened the send, or the background
 // task's notice the program took up as a send of its own. A tool's answer, the program's own bookkeeping and an
 // interruption begin nothing. Where a taking off the queue opened a send, this line is the record's mark that

@@ -140,6 +140,7 @@ pub(super) async fn watch_run<W: Watch>(
   let send = door.send;
   let timings = send.timings.clone();
   let every = timings.poll;
+  let mut confirming = Spaced::new(timings.settle);
   // The clock the caller keeps on the send: the run's own, else the bound its caller sets. A job's send
   // carries the bound that cuts it and releases its item; every other send's clock only asks.
   let clock = send.clock.or_else(|| door.watch.send_clock());
@@ -909,7 +910,9 @@ pub(super) async fn watch_run<W: Watch>(
 
     // No program to name while the pane shows none, and nothing it writes moved since the look before:
     // the other end is gone.
-    if let Some(lost) = door.judge.look(&peer, closed, &now, &signals) {
+    let confirms = confirming.due(std::time::Instant::now());
+
+    if confirms && let Some(lost) = door.judge.look(&peer, closed, &now, &signals) {
       *ending = End::Cancelled;
 
       return Ok(door.lost(pane, lost, now.word()).await);
@@ -959,14 +962,16 @@ pub(super) async fn watch_run<W: Watch>(
       let at_rest = now.at_rest() && !waiting;
 
       // A prompt gone from the queue of a resting program without being taken is never answered.
-      if at_rest && rested_at == Some(records.len()) {
+      if confirms && at_rest && rested_at == Some(records.len()) {
         own_from = records.len();
         answer_from = own_from;
         door.pushing(false);
         break;
       }
 
-      rested_at = at_rest.then_some(records.len());
+      if confirms || !at_rest {
+        rested_at = at_rest.then_some(records.len());
+      }
 
       if takes_word(now.is("working"), now.at_rest()) {
         door.take_word(pane, from, listening.as_ref()).await?;
@@ -990,11 +995,13 @@ pub(super) async fn watch_run<W: Watch>(
       }
 
       if now.at_rest() && (worked || command_closing_since(records, answer_from)) {
-        if rested_at == Some(records.len()) {
-          break;
-        }
+        if confirms {
+          if rested_at == Some(records.len()) {
+            break;
+          }
 
-        rested_at = Some(records.len());
+          rested_at = Some(records.len());
+        }
       } else {
         rested_at = None;
       }
@@ -1102,7 +1109,9 @@ pub(super) async fn watch_run<W: Watch>(
         break;
       }
 
-      if let Some(lost) = door.judge.look(&peer, false, &now, &signals) {
+      if confirming.due(std::time::Instant::now())
+        && let Some(lost) = door.judge.look(&peer, false, &now, &signals)
+      {
         lost_after_rest = Some((lost, now.word().to_owned()));
         break;
       }
@@ -1145,8 +1154,9 @@ pub(super) async fn watch_run<W: Watch>(
     && answered_since(door.lines(), own_from)
   {
     let mut rest = RoundRest::default();
-    let wake_after = Some(wake_looks(every));
-    let kill_after = kill_looks(every);
+    let apart = every.max(timings.settle);
+    let wake_after = Some(wake_looks(apart));
+    let kill_after = kill_looks(apart);
     // The same call clock the send's working calls were held to, kept over the commands this round rests on.
     let mut resting = rest_clock.map(|clock| RestClock::taken_up(clock, stall_clock.clone()));
 
@@ -1310,7 +1320,7 @@ pub(super) async fn watch_run<W: Watch>(
       // says nothing of either: its notice is still to come and wakes the program in this round. A notice that
       // never goes into a send at all is not waited out for ever: the program is woken with agency's own words
       // and told of, and a session that stays silent after them is ended.
-      let step = rest.step(RoundLook {
+      let look = RoundLook {
         lines: count,
         at_rest: now.at_rest(),
         at_end,
@@ -1319,7 +1329,11 @@ pub(super) async fn watch_run<W: Watch>(
         send_coming: coming,
         wake_after,
         kill_after,
-      });
+      };
+      let step = match confirming.due(std::time::Instant::now()) {
+        true => rest.step(look),
+        false => RestStep::Waiting,
+      };
 
       match step {
         RestStep::Waiting => {}

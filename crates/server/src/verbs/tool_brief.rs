@@ -3,12 +3,14 @@
 //! skill with the first call of any of that service's tools, and the brain's lessons for it; it hands nothing on any
 //! later call of it, nor where none of them can be read in time.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::process::Command;
+
+use super::behind::{self, Read, session_of};
 
 // How long either read may take before the call goes on without it.
 pub(super) const READ_SECONDS: u64 = 5;
@@ -254,12 +256,82 @@ pub fn lessons_in(printed: &str) -> Vec<String> {
     .collect()
 }
 
+// How long a brief being read is taken to be still under way.
+const ASKING: Duration = Duration::from_secs(60);
+
+// The file standing while a session's brief of a tool is being read.
+fn asking_file(place: &Path, session: &str, tool: &str) -> PathBuf {
+  place
+    .join("tool-briefs")
+    .join(format!("{}.{}.asking", session_name(session), session_name(tool)))
+}
+
+// Claims the reading of a tool's brief: false where another process has it under way.
+fn claim(place: &Path, session: &str, tool: &str) -> bool {
+  let file = asking_file(place, session, tool);
+  let under_way = std::fs::metadata(&file)
+    .and_then(|held| held.modified())
+    .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ASKING));
+
+  if under_way {
+    return false;
+  }
+
+  let _ = std::fs::remove_file(&file);
+
+  file.parent().is_some_and(|folder| std::fs::create_dir_all(folder).is_ok())
+    && std::fs::File::create_new(&file).is_ok()
+}
+
+/// The claim on a call's brief given up, once it was read or could not be.
+pub fn release(place: &Path, payload: &Value) {
+  if let Some(tool) = tool_named(payload) {
+    let _ = std::fs::remove_file(asking_file(place, session_of(payload), &tool));
+  }
+}
+
+fn answered(context: &str) -> String {
+  json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": context } })
+    .to_string()
+}
+
+/// The brief in a live talk's place, which no call waits for: the call is handed what the session's reads left,
+/// and a tool not yet briefed is read behind it. A subagent's call waits as any other place's, since what is
+/// left in the place is the session's own.
+pub async fn brief_behind(
+  place: &Path,
+  payload: &Value,
+  env: &BTreeMap<String, String>,
+  binary: &Path,
+) -> Option<String> {
+  if payload.get("agent_id").is_some() {
+    return brief(place, payload).await;
+  }
+
+  let left = behind::collect(place, payload);
+
+  if let Some(tool) = tool_named(payload) {
+    let session = session_of(payload);
+
+    if !briefed(place, session).contains(&tool) && claim(place, session, &tool) {
+      behind::spawn(binary, place, env, session, Read::Brief(payload.clone()));
+    }
+  }
+
+  (!left.is_empty()).then(|| answered(&left.join("\n\n")))
+}
+
 /// The brief a call is handed, as the hook's JSON answer: the tool's manual, its server's skill where the session
 /// was handed none of that server's yet, and the lessons for the call; none where the call names no MCP tool, the
 /// session has called that tool before, or nothing could be read of it.
 pub async fn brief(place: &Path, payload: &Value) -> Option<String> {
+  text(place, payload).await.map(|brief| answered(&brief))
+}
+
+/// The words of a call's brief, its tool marked as briefed.
+pub async fn text(place: &Path, payload: &Value) -> Option<String> {
   let tool = tool_named(payload)?;
-  let session = payload.get("session_id").and_then(Value::as_str).unwrap_or("session");
+  let session = session_of(payload);
 
   if briefed(place, session).contains(&tool) {
     return None;
@@ -296,8 +368,5 @@ pub async fn brief(place: &Path, payload: &Value) -> Option<String> {
 
   mark_briefed(place, session, &tool);
 
-  Some(
-    json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": parts.join("\n\n") } })
-      .to_string(),
-  )
+  Some(parts.join("\n\n"))
 }

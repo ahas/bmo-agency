@@ -371,6 +371,7 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
     clock: None,
     interrupt: Interrupt::Keys(vec!["escape".into()]),
     timings: Timings {
+      settle: Duration::ZERO,
       poll: Duration::from_millis(20),
       redraw: Duration::from_millis(500),
       submit: Duration::from_secs(5),

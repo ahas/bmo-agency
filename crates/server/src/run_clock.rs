@@ -507,6 +507,10 @@ impl<W: Watch + Send> Watch for Asked<'_, W> {
     self.inner.said(outcome)
   }
 
+  fn timed(&mut self, line: &str) -> impl Future<Output = ()> + Send {
+    self.inner.timed(line)
+  }
+
   async fn overtime(&mut self, overdue: &Overrun) -> Overtime {
     let asked = match self.ask {
       Some(ask) => self.looked(ask, overdue).await,

@@ -65,6 +65,8 @@ pub(super) struct Door<'a, W: Watch> {
   pub(super) sent_from: Option<usize>,
   // The words put in to be read at once that the record does not show taken yet.
   pub(super) timed: Vec<WordTiming>,
+  // A live talk's times; none for any other send.
+  pub(super) talk: Option<TalkTimes>,
 }
 
 // What the wait for a program to be told something came to: ready, as a look read it with the screen it kept, or
@@ -460,6 +462,15 @@ impl<W: Watch> Door<'_, W> {
     self.feed().await;
   }
 
+  // A live talk's words the record now shows taken, each told to the watch with where its time went.
+  async fn time_words(&mut self) {
+    let (Some(talk), Some((place, _))) = (&mut self.talk, &self.standing) else { return };
+
+    for line in talk.lines(&place.path, self.tail.look(), self.sent_from) {
+      self.watch.timed(&line).await;
+    }
+  }
+
   // What the record gained handed to the watch, once the send is under way.
   pub(super) async fn feed(&mut self) {
     let Some(at) = self.fed else {
@@ -477,6 +488,7 @@ impl<W: Watch> Door<'_, W> {
 
     self.fed = Some(fed);
     self.tail.forget_raw_before(fed);
+    self.time_words().await;
   }
 
   // A run that trusts its folder has the folder written as trusted, in the file its own login reads,
@@ -1092,6 +1104,16 @@ impl<W: Watch> Door<'_, W> {
       listening.typing(answers, self.tail.path())
     });
     let received = offered.as_ref().filter(|offered| offered.now).map(|offered| offered.at);
+
+    // Where a live talk's word is timed from, read before it goes in.
+    let timed = match &offered {
+      Some(offered) if self.talk.is_some() => {
+        let received_at = now_ms() - offered.at.elapsed().as_millis() as i64;
+
+        Some((offered.answers.clone(), received_at, self.lines().len()))
+      }
+      _ => None,
+    };
     let outcome = match self.push_word(pane, from, Put::Joined, &words, received).await {
       Ok(_) => AsideOutcome::Delivered,
       Err(fault) if is_blocked(&fault) => AsideOutcome::Waiting,
@@ -1100,6 +1122,12 @@ impl<W: Watch> Door<'_, W> {
 
     if let (Some(listening), Some(typing)) = (listening, typing) {
       listening.typed(typing, outcome == AsideOutcome::Delivered);
+    }
+
+    if outcome == AsideOutcome::Delivered
+      && let (Some(talk), Some((messages, received_at, at))) = (&mut self.talk, timed)
+    {
+      talk.word(messages, received_at, Some(at));
     }
 
     match (listening, offered) {

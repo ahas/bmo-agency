@@ -34,6 +34,10 @@ pub struct SupervisorRules {
   pub live_silence_ms: LiveWait,
   /// The wait after a line judged unfinished.
   pub live_patience_ms: LiveWait,
+  /// The thinking level a live talk's answering program goes out with.
+  pub live_effort: String,
+  /// Whether that program thinks before it answers.
+  pub live_thinking: bool,
   /// By output language setting, the languages it may be set to.
   pub output_languages: BTreeMap<String, Vec<String>>,
   /// What a supervisor of one room never holds.

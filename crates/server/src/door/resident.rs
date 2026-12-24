@@ -73,11 +73,13 @@ use super::stand::{
 use super::tool_clock::{RestCall, RestClock};
 use super::word_timing::{self, WordTiming};
 use crate::control::claude_accounts;
+use crate::door::talk_times::TalkTimes;
 use crate::lines::place::{Place, resident_of};
 use crate::now_ms;
 use crate::places::Ground;
 use crate::places::home::{Home, METADATA_SOURCE, short_title};
 use crate::places::trust::{Trust, approve_key, config_file, trust_folder};
+use crate::supervisor_run::own_rooms::live_place_room;
 use crate::worker_session::fold::FOLD_WORD;
 
 /// What the typed lead says about the words pasted after it, where the caller says nothing else: a
@@ -95,6 +97,8 @@ const JOB_WORK_KEY: &str = "job-worker";
 pub struct Timings {
   /// How often the agent is asked what it is doing.
   pub poll: Duration,
+  /// The least time between two looks that together take a send as over or lost; none where every look counts.
+  pub settle: Duration,
   /// How long a question just answered may still stand on the screen before it is answered again.
   pub redraw: Duration,
   /// How long after the words went in, and between presses after that, `enter` is pressed again while
@@ -109,9 +113,24 @@ impl Default for Timings {
 
     Self {
       poll: Duration::from_millis(declared.poll_ms),
+      settle: Duration::ZERO,
       redraw: Duration::from_millis(declared.redraw_ms),
       submit: Duration::from_millis(declared.submit_ms),
       gone: GoneConfirm::default(),
+    }
+  }
+}
+
+impl Timings {
+  /// A live talk's paces: the program is looked at as often as a word in it, and an end is still taken from
+  /// looks as far apart as any other send's.
+  pub fn live_talk() -> Self {
+    let base = Self::default();
+
+    Self {
+      poll: Duration::from_millis(RESIDENT_RUN.word_look_ms),
+      settle: base.poll,
+      ..base
     }
   }
 }
@@ -333,6 +352,7 @@ enum Submit {
 /// error is a send that never got under way or was thrown out of — cancelled before it went in, refused by
 /// the guard, a pane herdr would not take — and its row says so.
 pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -> Result<Ending, String> {
+  let received_at = now_ms();
   let herdr = send.seat.herdr();
 
   let machine = ground.machine();
@@ -428,7 +448,26 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     began: 0,
     sent_from: None,
     timed: vec![],
+    talk: None,
   };
+
+  if let Some((place, _)) = &door.standing
+    && place
+      .path
+      .file_name()
+      .and_then(|name| name.to_str())
+      .and_then(live_place_room)
+      .is_some()
+  {
+    let mut talk = TalkTimes::default();
+    let messages = send
+      .env
+      .get("BMO_RUN_MESSAGES")
+      .map_or(Vec::new(), |named| named.split(',').filter_map(|number| number.parse().ok()).collect());
+
+    talk.word(messages, received_at, None);
+    door.talk = Some(talk);
+  }
 
   door.node_take = door
     .standing

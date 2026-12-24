@@ -377,6 +377,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 - **It is a third lane beside the supervisor's rooms,** one per room, at the scope `live-talk`, on the road
   `liveRoad` names or else the supervisor's own, in the shape of the supervisor's own scope.
+- **Its program answers at once.** It goes out at `live_effort` and thinks as `live_thinking` says
+  (`policy/supervisors.toml`), whatever the road, the row or the room names, and lists `bmo/speak` and
+  `bmo/talk_report` by name (`live_shown` in `policy/run-lines.toml`).
 - **A start decides whether the talk goes on in the session kept.** It does while the model's cache is warm (an
   hour where its provider declares no lifetime), the road and login are those it opened on, what its prefix is
   composed of has not changed and its window is under the fold ratio. Otherwise what was kept is cleared and a

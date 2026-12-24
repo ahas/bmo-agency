@@ -361,6 +361,34 @@ fn a_supervisor_s_place_guards_its_shell_and_carries_its_background_on_its_stop_
   assert!(!carries_background(dir.path()), "a place with no settings carries nothing");
 }
 
+// A live talk's hooks are told not to wait for their reads; no other place's are.
+#[test]
+fn a_live_talk_s_place_alone_marks_the_hooks_that_read() {
+  let dir = tempfile::tempdir().unwrap();
+  let marked = |name: &str| {
+    let path = write_place_settings(
+      &dir.path().join(name),
+      Map::new(),
+      Path::new("/deploy"),
+      Holds::of_line("chat"),
+    )
+    .unwrap();
+    let settings: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+
+    ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"].map(|event| {
+      settings["hooks"][event]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| entry["hooks"][0]["command"].as_str().unwrap().contains("'--live-talk'"))
+    })
+  };
+
+  assert_eq!(marked("live--100_agent"), [true, true, true, true, false]);
+  assert_eq!(marked("own--100_agent"), [false; 5]);
+  assert_eq!(marked("agent"), [false; 5]);
+}
+
 // A pieces-shaped supervisor's send goes out on the chat line too, so its background work's end is carried to its
 // room as a window-shaped one's is, while a typed line stays as typed.
 #[test]

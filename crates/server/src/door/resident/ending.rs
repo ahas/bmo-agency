@@ -1,5 +1,7 @@
 //! How a round ends, rests and is written down as it goes.
 
+use std::time::Instant;
+
 use super::*;
 
 /// What one send came to.
@@ -306,6 +308,30 @@ impl RoundRest {
     }
 
     RestStep::Waiting
+  }
+}
+
+/// Which looks of a wait may confirm what an earlier one saw: those `apart` or more after the last that did.
+#[derive(Debug)]
+pub struct Spaced {
+  apart: Duration,
+  last: Option<Instant>,
+}
+
+impl Spaced {
+  pub fn new(apart: Duration) -> Self {
+    Self { apart, last: None }
+  }
+
+  /// Whether the look at `now` is one.
+  pub fn due(&mut self, now: Instant) -> bool {
+    let due = self.last.is_none_or(|last| now.duration_since(last) >= self.apart);
+
+    if due {
+      self.last = Some(now);
+    }
+
+    due
   }
 }
 

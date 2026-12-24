@@ -77,6 +77,12 @@ pub trait Watch {
     async {}
   }
 
+  /// Where the time of a live talk's words went, as the run log keeps it; a caller that keeps no log lets it
+  /// pass.
+  fn timed(&mut self, _line: &str) -> impl Future<Output = ()> + Send {
+    async {}
+  }
+
   /// What the call clock said of a tool call, as its sentence and its note, for whoever reads the run
   /// afterwards: a caller that keeps a log keeps the note's fields beside the sentence; any other takes the
   /// sentence as a note.

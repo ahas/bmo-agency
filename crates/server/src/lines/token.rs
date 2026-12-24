@@ -705,6 +705,14 @@ pub async fn issue(
     return Ok(None);
   }
 
+  if crate::supervisor_run::own_rooms::live_place_room(
+    crate::apps::place_name(place).as_deref().unwrap_or_default(),
+  )
+  .is_some()
+  {
+    reach.shown.extend(RUN_LINES.live_shown(line).iter().cloned());
+  }
+
   let role = reach.role.clone();
   let standing = reach.standing.take();
   let bound = reach.bound;

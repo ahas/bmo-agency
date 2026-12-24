@@ -5092,7 +5092,8 @@ Launch adapters require an installed archive before opening included work. Refus
   matter is left out, and it is handed whole up to the same bound. The session's list marks the service as
   briefed, so the skill is not handed again with its other tools.
 - **A brief never stands in a call's way.** Where the token is missing, the tool host or the brain does not answer
-  within a few seconds, or neither gives anything, the hook hands nothing and the call goes on as it would.
+  within a few seconds, or neither gives anything, the hook hands nothing and the call goes on as it would. In a
+  live talk's place the call waits for none of it (「A live talk's hooks wait for no read」).
 - **What it hands is read, never written:** the manual is the tool's own and the lessons are the brain's; the hook
   keeps no copy of either beyond the session's list of tools it briefed.
 
@@ -5133,6 +5134,29 @@ Launch adapters require an installed archive before opening included work. Refus
   refusal says the session does not hold the tool or the run has no brain to ask. A supervisor's `loopRecallOn`
   switches it off (`docs/supervisors.md`, 「Its settings」): the brain's tool then answers an empty block without
   asking the brain.
+
+## A live talk's program is looked at every tenth of a second
+
+- **A send into a live talk's place looks at its program as often as at a word** (`word_look_ms`), so words go
+  in as soon as the program takes them and are seen taken at once.
+- **Two looks still confirm an end only a second apart** (`poll_ms`): a round at rest, a command closed, a
+  queued prompt gone untaken and a program gone are each taken from looks that far apart.
+
+## A live talk's hooks wait for no read
+
+- **The submit, recall and tool hooks of a live talk's place** (`live-<room>_<supervisor>`) are started with
+  `--live-talk`. The hook hands the brain's ask or the tool's brief to a process of its own, which outlives it,
+  and ends at once.
+- **What that process reads is left in the place,** `step-recall/<session>.answers/`, one file each, and the
+  session's next submit, recall or tool hook hands the program all of it, each once. Memories read under a
+  session key a compaction has since renewed are dropped; a brief is kept. A tool is read by one process at a
+  time.
+- **A room's and a person's rules come before the first answer.** A prompt naming a room or a person the session
+  was not handed under its key is asked with `step` false and waited on, the place's own room being one. An ask
+  cut there is handed to the process behind and not waited on again. The supervisor's step recall switch silences
+  step recalls, not this ask.
+- **A read behind is cut after half a minute** and counted as any recall cut.
+- **A subagent's tool call waits for its brief** as in any other place.
 
 ## A recall that falls behind is told to the owner
 

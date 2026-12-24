@@ -39,6 +39,11 @@ pub fn live_place_key(agent: &str, room: &str) -> String {
   format!("{LIVE_MARK}{room}_{agent}")
 }
 
+/// The room of the live talk whose own program stands in the place a key names; none for any other place.
+pub fn live_place_room(key: &str) -> Option<&str> {
+  key.starts_with(LIVE_MARK).then(|| place_named(key)).flatten().map(|(_, room)| room)
+}
+
 fn is_room(room: &str) -> bool {
   !room.is_empty() && room.bytes().all(|byte| byte.is_ascii_digit() || byte == b'-')
 }

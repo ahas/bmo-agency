@@ -55,6 +55,9 @@ composes_typed_lines = true
 background_apart = true
 capabilities = ["room.tools", "gate.translate", "gate.reference", "research.ask"]
 namespaces = ["bmo", "gate", "eye", "ear", "testbed", "voice", "research"]
+# live_shown: shown by name beside `shown` to the program of a live talk's own place, whose first words wait on
+# them.
+live_shown = ["bmo/speak", "bmo/talk_report"]
 shown = [
   "bmo/brain_fold", "bmo/brain_confirm", "bmo/brain_consolidated", "bmo/brain_apart", "bmo/brain_duplicates", "bmo/brain_episode", "bmo/brain_learn",
   "bmo/brain_list", "bmo/brain_merge", "bmo/brain_move", "bmo/brain_schedule", "bmo/brain_similar",

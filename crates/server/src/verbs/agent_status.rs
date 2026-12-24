@@ -20,12 +20,13 @@
 //! still says what it can. A hook that ended otherwise would stand in the program's way.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use policy::shell_waits::SHELL_WAITS;
 use serde_json::{Value, json};
 
+use super::behind;
 use super::{CONTROL_PORT, CONTROL_TOKEN, control_port};
 use crate::command_reading::alongside;
 use crate::command_reading::job_guard::{
@@ -45,8 +46,17 @@ use crate::door::written_call::text_tool_call;
 use crate::lines::place::{FAILURE_KIND, RECALL_KIND, SHELL_KIND, TOOL_KIND};
 use crate::wording::{banned_terms_in, banned_terms_line, read_glossary};
 
-const KINDS: [&str; 8] =
-  ["status", "stop", FAILURE_KIND, "submit", "start", SHELL_KIND, TOOL_KIND, RECALL_KIND];
+const KINDS: [&str; 9] = [
+  "status",
+  "stop",
+  FAILURE_KIND,
+  "submit",
+  "start",
+  SHELL_KIND,
+  TOOL_KIND,
+  RECALL_KIND,
+  behind::KIND,
+];
 
 /// What one call of the hook is asked: the kind of call, the place, and what its line asks of it.
 #[derive(Clone, Debug, Default)]
@@ -65,6 +75,8 @@ pub struct Asked {
   pub carry_background: bool,
   /// What the shell hook refuses beside closing a shell command's standard input.
   pub refuses: Refuses,
+  /// In a live talk's place, the verbs binary the reads its hooks do not wait for go on in.
+  pub behind: Option<PathBuf>,
 }
 
 /// What the hook stands on beside the place: its own environment, the code tree whose `WORDING.md` it holds
@@ -479,17 +491,32 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   let place = Path::new(&asked.place);
   let kind = asked.kind.as_str();
 
+  if kind == behind::KIND {
+    behind::run(place, input, ground.env).await;
+
+    return vec![];
+  }
+
   // The tool brief reads only the call it is handed and the place's list of tools it briefed.
   if kind == TOOL_KIND {
     let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
+    let briefed = match &asked.behind {
+      Some(binary) => super::tool_brief::brief_behind(place, &payload, ground.env, binary).await,
+      None => super::tool_brief::brief(place, &payload).await,
+    };
 
-    return super::tool_brief::brief(place, &payload).await.into_iter().collect();
+    return briefed.into_iter().collect();
   }
 
   if kind == RECALL_KIND {
     let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
 
-    return super::step_recall::after_call(place, &payload, ground.env).await.into_iter().collect();
+    let behind = asked.behind.as_deref();
+
+    return super::step_recall::after_call(place, &payload, ground.env, behind)
+      .await
+      .into_iter()
+      .collect();
   }
 
   // What was handed over is kept as it came where it is not the JSON the program promises.
@@ -515,7 +542,8 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     }
 
     // The notice's words reach the chat as the line `[agency]` tells; only what they call up is added here.
-    let memories = super::step_recall::at_prompt(place, &payload, ground.env).await;
+    let memories =
+      super::step_recall::at_prompt(place, &payload, ground.env, asked.behind.as_deref()).await;
 
     return memories.map(|memories| submit_output(&memories)).into_iter().collect();
   }
@@ -608,7 +636,8 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   }
 
   if kind == "submit"
-    && let Some(memories) = super::step_recall::at_prompt(place, &payload, ground.env).await
+    && let Some(memories) =
+      super::step_recall::at_prompt(place, &payload, ground.env, asked.behind.as_deref()).await
   {
     add_context(&mut printed, &memories);
   }

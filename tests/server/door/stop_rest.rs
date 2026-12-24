@@ -21,9 +21,12 @@ use agency_server::door::resident::{
 };
 use agency_server::door::stall::{StallChange, StallClock};
 use agency_server::door::stand::Interrupt;
+use agency_server::door::talk_times::{self, HookTime};
 use agency_server::door::tool_clock::ToolClock;
 use agency_server::lines::place::{FAILURE_KIND, Place};
 use agency_server::places::Ground;
+use agency_server::run_log::{AgentKind, RunLog, Target};
+use agency_server::supervisor_run::run::Watched;
 use agent_host::identity::ProcessIdentity;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
@@ -225,6 +228,7 @@ async fn stage(name: &str) -> Stage {
     clock: None,
     interrupt: Interrupt::Keys(vec!["escape".into()]),
     timings: Timings {
+      settle: Duration::ZERO,
       poll: Duration::from_millis(30),
       redraw: Duration::from_millis(500),
       submit: Duration::from_secs(5),
@@ -243,6 +247,185 @@ async fn stage(name: &str) -> Stage {
   }
 }
 
+// The caller of a live talk's send, keeping the times it is told.
+#[derive(Clone, Default)]
+struct Timing(Arc<Mutex<Vec<Value>>>);
+
+impl Watch for Timing {
+  async fn timed(&mut self, line: &str) {
+    self.0.lock().unwrap().push(serde_json::from_str(line).unwrap());
+  }
+}
+
+fn stamped(mut line: Value) -> Value {
+  line["timestamp"] = json!(chrono::Utc::now().to_rfc3339());
+  line
+}
+
+// The prompt and each word pushed into the working send get a line under their own room messages, holding the
+// hooks that ran until the program took them; a submit hook's time, told after the record shows the prompt, and a
+// read ending later follow under the same messages.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_talk_s_words_are_each_timed_until_the_program_takes_them() {
+  let mut stage = standing_stage_at("live--100_agent", "timed-50").await;
+  stage.send.env.insert("BMO_RUN_MESSAGES".to_owned(), "41".to_owned());
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let run = stage.send.name.clone();
+  let place = Place::of(&stage.ground.roots.data, "live--100_agent").path;
+  let timing = Timing::default();
+  let told = timing.0.clone();
+  let writing = tokio::spawn(async move {
+    let hook = |kind: &str| {
+      talk_times::note(&place, &HookTime::new(kind, agency_server::now_ms()));
+    };
+    let told = &told;
+    let lines = |count: usize| comes_to("the line is told", move || told.lock().unwrap().len() >= count);
+
+    comes_to("the send's prompt goes in", || !herdr.prompts().is_empty()).await;
+    herdr.agent_status(&pane, "working");
+    append(&record, &[stamped(handed("the work"))]);
+    lines(1).await;
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    hook(talk_times::SUBMIT);
+    lines(2).await;
+
+    let mut words = Vec::new();
+
+    for (text, message) in [("one more thing", 42), ("and another", 43)] {
+      let word = pushed(&herdr, &run, text, vec![message]).await;
+
+      append(&record, &[stamped(queued("enqueue", text))]);
+      assert_eq!(word.await.unwrap(), AsideOutcome::Delivered);
+      words.push(text);
+    }
+
+    hook(talk_times::CALL);
+
+    for (count, text) in words.into_iter().enumerate() {
+      append(&record, &absorbed(text).map(stamped));
+      lines(3 + count).await;
+    }
+
+    hook(talk_times::BEHIND);
+    append(&record, &[answer("All taken in.")]);
+    lines(5).await;
+    append(&record, &[send_end()]);
+    herdr.agent_status(&pane, "idle");
+  });
+
+  let mut watch = timing.clone();
+  let ended = tokio::time::timeout(
+    Duration::from_secs(30),
+    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+  )
+  .await
+  .expect("the send ends within its bound")
+  .expect("the send is put in and ended");
+
+  writing.await.unwrap();
+
+  assert!(matches!(ended, Ending::Answered { .. }), "{ended:?}");
+
+  let lines = timing.0.lock().unwrap().clone();
+  let kinds = |line: &Value| -> Vec<String> {
+    line["hooks"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|hook| hook["hook"].as_str().unwrap().to_owned())
+      .collect()
+  };
+
+  assert_eq!(
+    lines.iter().map(|line| (line["messages"].clone(), kinds(line))).collect::<Vec<_>>(),
+    [
+      (json!([41]), vec![]),
+      (json!([41]), vec!["submit".to_owned()]),
+      (json!([42]), vec!["call".to_owned()]),
+      (json!([43]), vec![]),
+      (json!([43]), vec!["behind".to_owned()]),
+    ]
+  );
+}
+
+// A live talk looks every tenth of a second, and a rest still ends it only over looks as far apart as its
+// settling time.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rest_shorter_than_the_settling_time_does_not_end_the_send() {
+  let settle = Duration::from_millis(600);
+  let mut stage = stage("settling").await;
+  stage.send.prompt = "/context".into();
+  stage.send.timings.settle = settle;
+  let herdr = stage.herdr.clone();
+  let command = stage.send.command.clone();
+  let resting = tokio::spawn(async move {
+    let pane = prompt_taken(&herdr, &command).await;
+    herdr.agent_status(&pane, "working");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let rested = tokio::time::Instant::now();
+    herdr.agent_status(&pane, "idle");
+
+    rested
+  });
+
+  let mut watch = Timing::default();
+  tokio::time::timeout(
+    Duration::from_secs(30),
+    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+  )
+  .await
+  .expect("the send ends within its bound")
+  .expect("the send is put in and ended");
+
+  let rested = resting.await.unwrap();
+
+  assert!(rested.elapsed() >= settle, "{:?}", rested.elapsed());
+}
+
+// The times of a live talk's words stand in the run log as `time` lines, their text whole.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_talk_s_time_is_kept_in_the_run_log() {
+  let stage = standing_stage("timed-51").await;
+  let mut log = RunLog::new(Target {
+    agent: "agent-timed".into(),
+    kind: AgentKind::Supervisor,
+    run: "run-timed".into(),
+    chat_id: Some(-100),
+    job_id: None,
+  });
+  let mut watched = Watched {
+    ground: &stage.ground,
+    log: &mut log,
+    source: "claude-code",
+    run: "run-timed".into(),
+    guard: None,
+    tally: None,
+    started: std::time::Instant::now(),
+    last_tally: std::time::Instant::now(),
+    bound: None,
+    cut: None,
+    shown: None,
+    chat: true,
+  };
+  let line = json!({ "messages": [41], "enteredAt": 2 }).to_string();
+
+  watched.timed(&line).await;
+
+  let kept = store::one(
+    &stage.ground.db,
+    r#"SELECT "text" FROM "agent_log" WHERE "run" = $1 AND "kind" = 'time'"#,
+    vec!["run-timed".into()],
+  )
+  .await
+  .unwrap()
+  .expect("the time line");
+
+  assert_eq!(kept.try_get::<String>("", "text").unwrap(), line);
+}
+
 // What a job's send in a standing program stands on: the store, a fake herdr with the program's pane listed,
 // the program's place carrying it as working, and the send on that place.
 struct StandingStage {
@@ -257,6 +440,11 @@ struct StandingStage {
 }
 
 async fn standing_stage(name: &str) -> StandingStage {
+  standing_stage_at(&format!("worker-{name}"), name).await
+}
+
+// The same, in the place of the agent named.
+async fn standing_stage_at(agent: &str, name: &str) -> StandingStage {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let config = home.path().join("config");
@@ -278,7 +466,7 @@ async fn standing_stage(name: &str) -> StandingStage {
   );
   let service = common::service(&scratch, &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))]);
   let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr_model.socket.clone())));
-  let agent = format!("worker-{name}");
+  let agent = agent.to_owned();
   let session = own_session(name);
   let record = ClaudeCode::records_under(&config, &cwd, &session).swap_remove(0);
 
@@ -337,6 +525,7 @@ async fn standing_stage(name: &str) -> StandingStage {
     clock: None,
     interrupt: Interrupt::Keys(vec!["escape".into()]),
     timings: Timings {
+      settle: Duration::ZERO,
       poll: Duration::from_millis(30),
       redraw: Duration::from_millis(500),
       submit: Duration::from_secs(5),

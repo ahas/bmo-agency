@@ -59,6 +59,9 @@ const CHAT_LINE: &str = "--chat-line";
 /// The word the stop and submit hooks are started with where the line carries its program's background work
 /// apart (docs/agent-control.md, 「Background work on a line that carries it apart」).
 pub const CARRY_BACKGROUND: &str = "--carry-background";
+// The word the submit, recall and tool hooks are started with in a live talk's place, whose reads they do not
+// wait for (docs/agent-control.md, 「A live talk's hooks wait for no read」).
+const LIVE_TALK: &str = "--live-talk";
 // The word the shell hook is started with where its line guards its shell: it refuses a command that
 // starts Claude Code.
 const REFUSE_CLAUDE: &str = "--refuse-claude";
@@ -283,7 +286,17 @@ pub fn write_place_settings(
     stop_flags.push(HOLD_WORDING);
   }
 
-  let mut submit_flags = vec![];
+  let live: &[&str] = if place
+    .file_name()
+    .and_then(|name| name.to_str())
+    .and_then(crate::supervisor_run::own_rooms::live_place_room)
+    .is_some()
+  {
+    &[LIVE_TALK]
+  } else {
+    &[]
+  };
+  let mut submit_flags = live.to_vec();
 
   if holds.carry_background {
     stop_flags.push(CARRY_BACKGROUND);
@@ -327,11 +340,11 @@ pub fn write_place_settings(
   };
 
   own.push(shell_hook(&shell_calls, call(SHELL_KIND, &shell_flags)));
-  own.push(shell_hook(MCP_CALLS, call(TOOL_KIND, &[])));
+  own.push(shell_hook(MCP_CALLS, call(TOOL_KIND, live)));
 
   // A call that failed fires its own event in place of the one after a call.
   for event in ["PostToolUse", "PostToolUseFailure"] {
-    let recall = json!({ "type": "command", "command": call(RECALL_KIND, &[]) });
+    let recall = json!({ "type": "command", "command": call(RECALL_KIND, live) });
 
     own.push((event, json!({ "matcher": EVERY_CALL, "hooks": [recall] })));
   }
