@@ -520,7 +520,7 @@ pub async fn note_usage(
   let account = reply.account.clone().unwrap_or_else(|| SEED_ACCOUNT.to_owned());
 
   note_answer(db, agent, &reply.mode, reply.model.as_deref(), reply.effort.as_deref()).await?;
-  crate::usage_windows::keep_reply(windows, reply, at).await;
+  crate::usage_windows::keep_reply(windows, events, reply, at).await;
 
   note_spend(events, agent, &reply.spend, &account);
 
@@ -552,7 +552,7 @@ pub async fn note_job_usage(
   let account = reply.account.as_deref();
 
   note_answer(db, agent, &reply.mode, reply.model.as_deref(), reply.effort.as_deref()).await?;
-  crate::usage_windows::keep_reply(windows, reply, at).await;
+  crate::usage_windows::keep_reply(windows, events, reply, at).await;
 
   // A row its program named no provider for is the send's own provider's.
   let spend: Vec<ModelSpend> = reply

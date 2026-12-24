@@ -37,6 +37,9 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
   login a run was launched on, the login of the program that wrote the status record. A reading whose
   login cannot be named on a provider that holds logins is not written at all. A send that read no
   windows leaves the slot as it was.
+- **A reading kept from a send's answer is said at once,** as `usage.changed` with its provider
+  (`docs/api.md`, 「Events」), so a consumer that shows the windows reads them again without waiting for a
+  clock. Nothing is said where nothing was kept.
 - **A program on a node names its own login over the home bridge.** Its status line runs here through the
   bridge, which carries the program's configuration home as `BMO_NODE_CLAUDE_CONFIG_DIR`, read as this
   machine's, beside the node it names; the reading counts only to a login of that node, so a person's login

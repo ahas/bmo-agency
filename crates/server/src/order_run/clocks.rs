@@ -125,7 +125,7 @@ pub async fn keep_usage_windows(ground: Arc<Ground>) {
           ground.events.publish_named(crate::events::Named {
             id: 0,
             at: 0,
-            name: std::borrow::Cow::Borrowed("usage.changed"),
+            name: std::borrow::Cow::Borrowed(crate::usage_windows::READING_MOVED),
             body: serde_json::json!({ "mode": reader.mode() }),
           });
 
