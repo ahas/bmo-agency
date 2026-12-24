@@ -3,12 +3,13 @@
 //! takes the new number, its messages theirs, and nothing that names a person or a run does.
 
 use agency_server::outbox::key_moved;
-use agency_server::rooms::{MessageMove, forget, move_room, moves_with_a_room, names_a_room};
+use agency_server::rooms::{MessageMove, forget, move_room, moves_with_a_room, names_a_room, one_per_room};
 use agency_server::run_pickup;
 use agency_server::run_pickup::InFlight;
 use agency_server::supervisor_run::sessions::OF_A_ROOMS_SESSION;
 use serde_json::{Value, json};
 
+use crate::support::rows::room_settings;
 use crate::support::scratch::Scratch;
 
 async fn seed(scratch: &Scratch, room: i64) {
@@ -364,10 +365,34 @@ async fn every_room_column_of_the_store_moves_and_only_a_sessions_tables_are_uni
 
   for (table, column) in unique.iter().filter_map(|named| named.split_once('.')) {
     assert!(
-      !moves_with_a_room(column) || OF_A_ROOMS_SESSION.contains(&table),
+      !moves_with_a_room(column)
+        || OF_A_ROOMS_SESSION.contains(&table)
+        || one_per_room().any(|one| one == table),
       "{table} is unique by {column}, so a room's move can clash there"
     );
   }
+}
+
+// A room's settings follow it to its new number; where that number holds the supervisor's settings already, those
+// stand and the move still goes through.
+#[tokio::test]
+async fn a_rooms_settings_move_with_it_unless_the_new_number_holds_the_supervisors_own() {
+  let scratch = Scratch::new().await;
+
+  for (agent, chat_id) in [("pal", 7), ("mate", 7), ("mate", -9)] {
+    room_settings(scratch.db(), agent, chat_id, &[]).await;
+  }
+
+  move_room(scratch.db(), 7, -9, &[]).await.unwrap();
+
+  assert_eq!(
+    texts(
+      &scratch,
+      r#"SELECT "agent" || ' ' || "chat_id" AS "text" FROM "room_session_settings" ORDER BY "agent", "chat_id""#
+    )
+    .await,
+    ["mate -9", "mate 7", "pal -9"]
+  );
 }
 
 #[test]

@@ -33,6 +33,7 @@ pub(super) async fn pinned(ground: &Ground, agent: &str, place: &str) -> Result<
 // source first and fails with the one sentence where none is left; a reserved source is metered while the send
 // goes, the send cancelled once it ran out, and settled as it ends. The deployment's own supervisors go out as
 // they always went, their source kept on the ledger's run.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn supplied_send<F>(
   ground: &Ground,
   agent: &str,

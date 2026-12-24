@@ -11,7 +11,12 @@ use crate::control::harness::levels;
 use crate::order::Entry;
 use crate::places::Ground;
 use crate::road::Road;
+use crate::rooms::OnePerRoom;
 use crate::supervisors::Supervisor;
+
+crate::room_one_per_agent!(OnePerRoom {
+  table: "room_session_settings",
+});
 
 /// One room's settings of one supervisor; an empty one follows the supervisor's.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

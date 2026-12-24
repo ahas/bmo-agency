@@ -186,6 +186,27 @@ macro_rules! room_unmoved {
   };
 }
 
+/// A table holding one row an agent and a room that is no session's: where the room moved to holds the agent's
+/// row already, that one stands and the old room's stays.
+pub struct OnePerRoom {
+  pub table: &'static str,
+}
+
+inventory::collect!(OnePerRoom);
+
+/// Declares a table of one row an agent and a room, beside the code that owns the table.
+#[macro_export]
+macro_rules! room_one_per_agent {
+  ($table:expr) => {
+    ::inventory::submit! { $table }
+  };
+}
+
+/// Every table declared to hold one row an agent and a room.
+pub fn one_per_room() -> impl Iterator<Item = &'static str> {
+  inventory::iter::<OnePerRoom>.into_iter().map(|one| one.table)
+}
+
 /// A family of settings keys that end in an agent, `mark` and a room: `:` for a key by the two, `@` for one by the
 /// id of the agent's session in the room.
 pub struct RoomKey {
@@ -257,13 +278,21 @@ where
         .filter(move |(column, held)| held == kind && named(column))
         .map(|(column, _)| column.as_str())
     };
-    let stays = if sessions::OF_A_ROOMS_SESSION.contains(&table.as_str()) {
-      r#"AND "agent" NOT IN (SELECT jsonb_array_elements_text($3::jsonb))"#
-    } else {
-      "AND $3::jsonb IS NOT NULL"
-    };
+    let of_a_session = sessions::OF_A_ROOMS_SESSION.contains(&table.as_str());
+    let one_a_room = one_per_room().any(|one| one == table);
 
     for room in of_type("bigint", moves_with_a_room) {
+      let stays = if of_a_session {
+        r#"AND "agent" NOT IN (SELECT jsonb_array_elements_text($3::jsonb))"#.to_owned()
+      } else if one_a_room {
+        format!(
+          r#"AND $3::jsonb IS NOT NULL
+             AND "agent" NOT IN (SELECT "agent" FROM "{table}" WHERE "{room}" = $2)"#
+        )
+      } else {
+        "AND $3::jsonb IS NOT NULL".to_owned()
+      };
+
       // Each number is mapped in one statement, so one mapped onto another pair's is not mapped again, and while
       // the row still names the old room, so a move made again maps nothing.
       for message in of_type("bigint", names_a_message).filter(|_| !messages.is_empty()) {

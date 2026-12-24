@@ -718,6 +718,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   the model does not take is left to the model's default.
 - **A room with a model of its own keeps its supply under its place's name,** so two rooms of one supervisor on
   two providers never read each other's source.
+- **The row follows its room to a new number,** unless that number holds the supervisor's row already, which then
+  stands.
 
 ## Starting it afresh
 
