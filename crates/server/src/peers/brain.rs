@@ -209,6 +209,7 @@ impl PublishedBrain {
       agent_key: agent.to_owned(),
       kind: Some(BrainKind::Agent),
       name: Some(name.to_owned()).filter(|name| !name.is_empty()),
+      listed: None,
     };
 
     keyed_call!(self.client, client => client.brain_add(&asked)).await.map_err(fault)?;
