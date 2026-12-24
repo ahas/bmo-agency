@@ -6,6 +6,8 @@
 //! store, recording each try and each day slept and alerting a missed night and an unreached memory once.
 
 use std::collections::VecDeque;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -177,11 +179,9 @@ impl Night for StandIn {
     self.clock.load(Ordering::Relaxed)
   }
 
-  fn pause(&self) -> Going<'_, ()> {
+  fn pause(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
     Box::pin(async move {
       self.clock.fetch_add(30_000, Ordering::Relaxed);
-
-      Ok(())
     })
   }
 

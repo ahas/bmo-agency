@@ -229,7 +229,7 @@ pub trait Night: Send + Sync {
     crate::now_ms()
   }
   /// The wait between two readings of a tending under way.
-  fn pause(&self) -> Going<'_, ()>;
+  fn pause(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
   /// A tending of the agent's brain started or gone on with; none where there is none to run.
   fn tend<'a>(&'a self, agent: &'a str) -> Going<'a, Option<Tending>>;
   /// How the latest tending of the agent's brain stands.
@@ -732,12 +732,8 @@ pub fn claimed_in(picture: &Value) -> bool {
 }
 
 impl Night for Nightly {
-  fn pause(&self) -> Going<'_, ()> {
-    Box::pin(async {
-      tokio::time::sleep(std::time::Duration::from_secs(SLEEP.tending_poll_seconds)).await;
-
-      Ok(())
-    })
+  fn pause(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+    Box::pin(tokio::time::sleep(std::time::Duration::from_secs(SLEEP.tending_poll_seconds)))
   }
 
   fn tend<'a>(&'a self, agent: &'a str) -> Going<'a, Option<Tending>> {
