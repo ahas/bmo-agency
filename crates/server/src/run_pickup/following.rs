@@ -6,6 +6,11 @@ use super::*;
 pub(super) const LOST: &str =
   "agency restarted while the send went, and no record its program keeps names it";
 
+// Why a send of no job the pickup could not read ended: its program may still be working, with nothing
+// waiting on it.
+pub(super) const UNREAD: &str =
+  "agency restarted and could not read where the send stood, so nothing waits on its end";
+
 /// The ending of a job's send let go at the server's start for its job to be launched again: the end its repeated
 /// send is answered with is no end of the job's, and `continues` names the session its program worked in.
 pub const LET_GO: &str = "let-go";

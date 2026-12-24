@@ -139,7 +139,7 @@ async fn unwaited(ground: &Ground, flight: &InFlight) {
   ground.outputs.ended(&SessionId(flight.session.clone()), &flight.run);
 
   if let (None, Some(key)) = (flight.job, &flight.key) {
-    let end = SendEnd::failed(&flight.run, LOST.to_owned(), None);
+    let end = SendEnd::failed(&flight.run, UNREAD.to_owned(), None);
 
     ground.send_keys.ended(&ground.db, &flight.session, key, &end).await;
   }

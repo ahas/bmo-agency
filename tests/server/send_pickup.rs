@@ -858,7 +858,11 @@ async fn words_pushed_into_a_picked_up_chat_session_reach_its_send() {
     );
     herdr_model.agent_status(&pane, "done");
     record_call(&place.path, "stop", &hook, now_ms(), false, None).unwrap();
-    comes_to("the send's end is handed back", || ground.picked_up.lock().unwrap().is_empty()).await;
+    comes_to("the send's end is handed back", || {
+      ground.outputs.read(&session).is_some_and(|output| !output.running)
+    })
+    .await;
+    assert!(ground.picked_up.lock().unwrap().is_empty(), "{status}");
 
     let refused = sessions.push(&session, "after the end", &[], &[], false).await.unwrap_err();
 
