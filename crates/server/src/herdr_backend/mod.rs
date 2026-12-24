@@ -127,7 +127,11 @@ fn carried_scope_of(ground: &Ground, id: &SessionId) -> Option<(String, Apart)> 
 
 /// Remembers the run of a picked-up send that hears words, until its end is handed back.
 pub fn remember_picked_up(ground: &Ground, session: SessionId, run: String) {
-  ground.picked_up.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(session, run);
+  ground
+    .picked_up
+    .lock()
+    .unwrap_or_else(std::sync::PoisonError::into_inner)
+    .insert(session, run);
 }
 
 /// Lets go of a picked-up send as its run ends; another run the session stands on is left.
@@ -140,7 +144,12 @@ pub fn forget_picked_up(ground: &Ground, session: &SessionId, run: &str) {
 }
 
 fn picked_up_run_of(ground: &Ground, session: &SessionId) -> Option<String> {
-  ground.picked_up.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(session).cloned()
+  ground
+    .picked_up
+    .lock()
+    .unwrap_or_else(std::sync::PoisonError::into_inner)
+    .get(session)
+    .cloned()
 }
 
 // The provider a send across rooms goes out on: the chat line is mapped on Claude Code alone.
