@@ -34,6 +34,7 @@ use crate::control::registry::{self, Registration};
 use crate::order::Entry;
 use crate::places::Ground;
 use crate::places::trust::config_file;
+use crate::supervisor_run::room_settings;
 
 /// The line a supervisor's send goes out on: the chat line, as every conversational agent's does.
 pub const LINE: &str = super::chat::LINE;
@@ -162,8 +163,8 @@ pub fn generation_run(values: &IndexMap<String, Value>) -> (Option<i64>, IndexMa
 
 /// The login the walk offers an agent now on Claude Code's own road, none where it carries no login of the
 /// deployment's, and the refusal where every login it carries is closed.
-pub async fn walked_login(ground: &Ground, agent: &str) -> Result<Option<Account>, Refusal> {
-  walked_login_for(ground, agent, false).await
+pub async fn walked_login(ground: &Ground, agent: &str, place: &str) -> Result<Option<Account>, Refusal> {
+  walked_login_for(ground, agent, place, false).await
 }
 
 /// The login the walk offers an agent now on Claude Code's own road for a program standing here or, where
@@ -173,6 +174,7 @@ pub async fn walked_login(ground: &Ground, agent: &str) -> Result<Option<Account
 pub(crate) async fn walked_login_for(
   ground: &Ground,
   agent: &str,
+  place: &str,
   on_node: bool,
 ) -> Result<Option<Account>, Refusal> {
   let run_agent = run_agent_of(ground, agent).await;
@@ -185,9 +187,12 @@ pub(crate) async fn walked_login_for(
     }
     owner => owner,
   };
+  let kept_as = room_settings::supply_name(&ground.db, &run_agent, place)
+    .await
+    .map_err(|why| fault(why.detail))?;
   let carrying =
-    crate::supply::carrying(crate::supply::chosen_for(&ground.roots.data, &run_agent).as_ref(), owner);
-  let roads = road_accounts(ground, &run_agent).await;
+    crate::supply::carrying(crate::supply::chosen_for(&ground.roots.data, &kept_as).as_ref(), owner);
+  let roads = road_accounts(ground, &run_agent, place).await?;
 
   // A row whose roads name their accounts goes out on the first login its roads offer that answers, in its list's
   // order: a road naming an account offers that account, and one naming none, in its own place in the list, the
@@ -254,16 +259,19 @@ async fn run_agent_of(ground: &Ground, agent: &str) -> String {
 
 // The accounts a supervisor's or an agent's roads on Claude Code name, in its list's order, a road naming none
 // standing as none in its place; each once.
-async fn road_accounts(ground: &Ground, agent: &str) -> Vec<Option<String>> {
-  let roads = match crate::supervisors::named(&ground.db, agent).await {
-    Ok(Some(supervisor)) => supervisor.roads(),
-    _ => match crate::role_agents::named(&ground.db, agent).await {
+async fn road_accounts(ground: &Ground, agent: &str, place: &str) -> Result<Vec<Option<String>>, Refusal> {
+  let supervisor = room_settings::supervisor_at(ground, agent, place)
+    .await
+    .map_err(|why| fault(why.detail))?;
+  let roads = match supervisor {
+    Some(supervisor) => supervisor.roads(),
+    None => match crate::role_agents::named(&ground.db, agent).await {
       Ok(Some(held)) => held.roads(),
       _ => Vec::new(),
     },
   };
 
-  roads
+  let accounts = roads
     .into_iter()
     .filter(|road| road.provider == "claude-code")
     .map(|road| road.account)
@@ -273,7 +281,9 @@ async fn road_accounts(ground: &Ground, agent: &str) -> Vec<Option<String>> {
       }
 
       named
-    })
+    });
+
+  Ok(accounts)
 }
 
 /// The registration a run names, with an address, or the refusal naming it.
@@ -322,7 +332,7 @@ pub async fn compose(
 ) -> Result<ComposedSend, Refusal> {
   let trees = Trees::of(ground);
   let own = crate::supervisors::own_variables(&ground.db, send.agent).await?;
-  let supervisor = crate::supervisors::named(&ground.db, send.agent)
+  let supervisor = room_settings::supervisor_at(ground, send.agent, send.place)
     .await
     .map_err(|why| fault(why.detail))?;
   // The road the send goes out on, as the supervisor's row names it: the effort and the thinking are that
@@ -433,7 +443,7 @@ pub async fn compose(
   // Claude run does, and never on one that cannot answer: where none answers, the send is not run.
   let login = match gateway {
     Some(_) => None,
-    None => walked_login(ground, send.agent).await?,
+    None => walked_login(ground, send.agent, send.place).await?,
   };
   // A program asked to resume a session it keeps no record of ends before it reads a word: such a session
   // is refused in the program's own words, which the send reads as a session gone and opens a new one

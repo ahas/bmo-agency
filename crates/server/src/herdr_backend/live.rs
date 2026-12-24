@@ -38,7 +38,7 @@ impl HerdrSessions {
       return Ok(kept.held.is_some());
     }
 
-    let Some(pinned) = pinned(ground, agent).await? else {
+    let Some(pinned) = pinned(ground, agent, &lane.place()).await? else {
       return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
     };
     let refused = |why: String| fault(FaultKind::Refused, why);
@@ -147,7 +147,7 @@ impl HerdrSessions {
     let Some(opened) = kept.opened.clone() else {
       return Err(fault(FaultKind::Refused, format!("{} was not started", lane.session())));
     };
-    let Some(pinned) = pinned(ground, agent).await? else {
+    let Some(pinned) = pinned(ground, agent, &lane.place()).await? else {
       return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
     };
     let mut roads = vec![opened.road.clone()];
@@ -159,6 +159,7 @@ impl HerdrSessions {
       roads.push(own);
     }
 
+    let place = lane.place();
     let mut at = 0;
 
     loop {
@@ -179,7 +180,7 @@ impl HerdrSessions {
         self.live_send(&pinned, lane, &kept, &road, &opened.placement, last, run, prompt, context, shown)
       });
       let came = crate::on_heap(|| {
-        supplied_send(ground, agent, Some(chat_id), Some(road.clone()), run, ledger, send_of)
+        supplied_send(ground, agent, Some(chat_id), &place, Some(road.clone()), run, ledger, send_of)
       })
       .await?;
       let Came::Failed(why, _) = &came else { return Ok(came) };
@@ -526,9 +527,12 @@ async fn road_of(
 
   let order = supervisor.order();
   let mut ask = Ask::of(Row::Supervisor(&supervisor.name), "chat", &order);
+  let kept_as = room_settings::supply_name(&ground.db, &supervisor.name, &pinned.place)
+    .await
+    .map_err(|why| why.detail)?;
 
   ask.user = crate::supply::carrying(
-    crate::supply::chosen_for(&ground.roots.data, &supervisor.name).as_ref(),
+    crate::supply::chosen_for(&ground.roots.data, &kept_as).as_ref(),
     crate::role_agents::carrying_of(&ground.db, &supervisor.name).await,
   );
   ask.fixed = fixed;

@@ -20,6 +20,7 @@ use tokio::sync::Notify;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::herdr_backend::{HerdrSessions, SessionChanged, id_of, scope_of};
+use agency_server::lines::chat::{ChatLaunch, RoomContext, chat_run};
 use agency_server::lines::place::{Place, Program};
 use agency_server::now_ms;
 use agency_server::places::locks::{agent_lock_path, try_hold};
@@ -29,7 +30,9 @@ use agency_server::supervisor_run::own_rooms::{
   supervisor_of,
 };
 use agency_server::supervisor_run::replacement;
+use agency_server::supervisor_run::room_settings::{supervisor_at, supply_name};
 use agency_server::supervisor_run::sessions::{self, open_generation};
+use agency_server::supply::chosen_for;
 use agent_host::place::ResidentCommand;
 use agent_session::{FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions};
 use harness_providers::claude_code::ClaudeCode;
@@ -37,7 +40,7 @@ use harness_providers::claude_code::ClaudeCode;
 use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::{seeded, signed_in};
 use crate::support::resident::{ground_over_herdr, read_working, record_of, stood, written};
-use crate::support::rows::supervisor;
+use crate::support::rows::{room_settings, supervisor};
 use crate::support::scratch::Scratch;
 
 fn ground(scratch: &Scratch, data: &std::path::Path) -> Ground {
@@ -884,4 +887,140 @@ async fn a_clean_reset_of_a_lane_holding_no_session_is_still_told_to_the_receive
   assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
   assert_eq!(heard.lock().unwrap().as_slice(), [lane.session()], "the clean reset was told");
   program.abort();
+}
+
+// --- What a room keeps over its supervisor's settings (docs/supervisors.md, 「A room's own settings」).
+
+#[tokio::test]
+async fn a_rooms_model_and_effort_lie_over_its_supervisors_in_that_rooms_places_alone() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let ground = ground(&scratch, data.path());
+  let db = scratch.db();
+  let later = r#"[{"provider":"claude-code","model":"claude-haiku-4-5"}]"#;
+  let in_use = r#"{"provider":"claude-code","model":"claude-haiku-4-5","account":null}"#;
+
+  supervisor(
+    db,
+    "supervisor-a",
+    &[("effort", "high".into()), ("fallbacks", later.into()), ("road_in_use", in_use.into())],
+  )
+  .await;
+  room_settings(
+    db,
+    "supervisor-a",
+    7,
+    &[("provider", "claude-code".into()), ("model", "claude-sonnet-5".into())],
+  )
+  .await;
+
+  let roads = async |place: &str| {
+    let held = supervisor_at(&ground, "supervisor-a", place).await.unwrap().unwrap();
+
+    held.roads().into_iter().map(|road| (road.model, road.effort)).collect::<Vec<_>>()
+  };
+  let road = |model: &str, effort: Option<&str>| (model.to_owned(), effort.map(str::to_owned));
+  let own = place_key("supervisor-a", "7");
+  let row = vec![road("claude-haiku-4-5", None), road("claude-opus-5", Some("high"))];
+
+  // The model goes first, the supervisor's roads behind it as they are walked, the one in use leading them.
+  let laid = [vec![road("claude-sonnet-5", None)], row.clone()].concat();
+
+  assert_eq!(roads(&own).await, laid);
+  assert_eq!(roads(&live_place_key("supervisor-a", "7")).await, laid);
+  assert_eq!(roads("supervisor-a").await, row);
+  assert_eq!(roads(&place_key("supervisor-a", "8")).await, row);
+  assert_eq!(supply_name(db, "supervisor-a", &own).await.unwrap(), own);
+  assert_eq!(supply_name(db, "supervisor-a", "supervisor-a").await.unwrap(), "supervisor-a");
+
+  let changed =
+    async |set: &str| scratch.run(&format!(r#"UPDATE "room_session_settings" SET {set}"#), vec![]).await;
+
+  // An effort alone changes the first road walked and leaves the supply under the supervisor's name.
+  changed(r#""provider" = NULL, "model" = NULL, "effort" = 'low'"#).await;
+  assert_eq!(
+    roads(&own).await,
+    [vec![road("claude-haiku-4-5", Some("low"))], row[1..].to_vec()].concat()
+  );
+  assert_eq!(supply_name(db, "supervisor-a", &own).await.unwrap(), "supervisor-a");
+
+  // A level the model does not take is left to the model's default.
+  changed(r#""effort" = 'no-such-level'"#).await;
+  assert_eq!(roads(&own).await[0], road("claude-haiku-4-5", None));
+
+  changed(r#""effort" = NULL"#).await;
+  assert_eq!(roads(&own).await, row);
+}
+
+// A room's send goes out on the model and effort its room keeps, its supply kept under the room's place, while
+// the supervisor's main program composes on the row's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_in_a_room_with_a_model_of_its_own_goes_out_on_it_and_leaves_the_main_one_as_it_was() {
+  let stand = stand(None).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+  let own = Place::of(&stand.ground.roots.data, &lane.place());
+
+  room_settings(
+    stand.scratch.db(),
+    AGENT,
+    CHAT,
+    &[
+      ("provider", "claude-code".into()),
+      ("model", "claude-sonnet-5".into()),
+      ("effort", "low".into()),
+    ],
+  )
+  .await;
+  tokio::spawn(
+    OwnProgram {
+      herdr: stand.herdr.clone(),
+      place: Place::of(&stand.ground.roots.data, &lane.place()),
+      pane: stand.pane.clone(),
+    }
+    .run(),
+  );
+
+  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(send("hello")))
+    .await
+    .expect("the send ends")
+    .unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+
+  let args = own.program().expect("the room's program stands").command.args;
+
+  assert!(args.windows(2).any(|pair| pair == ["--model", "claude-sonnet-5"]), "{args:?}");
+  assert!(args.windows(2).any(|pair| pair == ["--effort", "low"]), "{args:?}");
+  assert!(chosen_for(&stand.ground.roots.data, &lane.place()).is_some());
+  assert!(chosen_for(&stand.ground.roots.data, AGENT).is_none());
+
+  // A model the caller names, as a live talk's send does, takes its road's effort in the room alone.
+  let composed = async |place: &str| {
+    let launch = ChatLaunch {
+      agent: AGENT,
+      place,
+      session: AGENT,
+      chat_id: CHAT,
+      room: RoomContext {
+        chat_id: CHAT,
+        text: String::new(),
+        mark: String::new(),
+      },
+      via: None,
+      resume: None,
+      ping: false,
+      base_persona: None,
+      model: Some("claude-sonnet-5"),
+      cwd: None,
+    };
+    let run = chat_run(&stand.ground, &stand.ground.machine(), &launch, "", false).await.unwrap();
+
+    run.effort
+  };
+
+  assert_eq!(composed(&lane.place()).await, "low");
+  assert_eq!(composed(AGENT).await, "");
 }

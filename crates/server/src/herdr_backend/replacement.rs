@@ -267,7 +267,11 @@ impl HerdrSessions {
     let Some(provider) = harness_providers::provider(name) else {
       return said(format!("its session stands on {name}, which this build does not hold"));
     };
-    let pinned = match pinned(ground, agent).await {
+    let place = match crate::supervisor_run::own_rooms::room_place(db, agent, chat_id).await {
+      Ok(place) => place,
+      Err(why) => return said(why.detail),
+    };
+    let pinned = match pinned(ground, agent, &place).await {
       Ok(Some(pinned)) => pinned,
       Ok(None) => return said(format!("no agent is named {agent}")),
       Err(fault) => return said(fault.message),

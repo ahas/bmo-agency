@@ -249,7 +249,7 @@ impl Sessions for HerdrSessions {
         };
         let (provider, model) = match lane.last_answered(&ground.db).await {
           Some(answered) => answered,
-          None => match pinned(ground, &agent).await? {
+          None => match pinned(ground, &agent, &key).await? {
             Some(pinned) => {
               pinned.supervisor.road().map(|road| (road.provider, road.model)).unwrap_or_default()
             }
@@ -267,7 +267,7 @@ impl Sessions for HerdrSessions {
         let road = held.as_ref().and_then(|held| held.harness.as_ref()).map(|harness| &harness.road);
         let (provider, model) = match road.and_then(|road| road.split_once("::")) {
           Some((provider, model)) => (provider.to_owned(), model.to_owned()),
-          None => match pinned(ground, &agent).await? {
+          None => match pinned(ground, &agent, &key).await? {
             Some(pinned) => {
               pinned.supervisor.road().map(|road| (road.provider, road.model)).unwrap_or_default()
             }
@@ -646,14 +646,11 @@ pub(super) fn road_of(supervisor: &crate::supervisors::Supervisor) -> Option<(St
 
 // A send across rooms as the chat line launches it: the room's block, the road and the base persona its
 // caller handed in for where the agent's brain gives none, on the session named.
-// The road the supervisor's session last answered on, where its row now names another: its provider and model as
-// the row keeps its last answer. None where they are one, or the row keeps no last answer.
-pub(super) async fn answered_road(
-  db: &sea_orm::DatabaseConnection,
-  lane: Lane<'_>,
-) -> Option<crate::road::Road> {
-  let held = crate::supervisors::named(db, lane.agent()).await.ok().flatten()?;
-  let (provider, model) = lane.last_answered(db).await?;
+// The road the supervisor's session last answered on, where the lane now names another: its provider and model
+// as the lane keeps its last answer. None where they are one, or it keeps no last answer.
+pub(super) async fn answered_road(ground: &Ground, lane: Lane<'_>) -> Option<crate::road::Road> {
+  let held = room_settings::supervisor_at(ground, lane.agent(), &lane.place()).await.ok().flatten()?;
+  let (provider, model) = lane.last_answered(&ground.db).await?;
   let road = held.road();
   let names = road.as_ref().map(|road| (road.provider.as_str(), road.model.as_str()));
 

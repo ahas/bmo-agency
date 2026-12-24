@@ -83,6 +83,7 @@ use crate::supervisor_run::guard::{Spent, send_bound, spent_out};
 use crate::supervisor_run::handoff::{Due, Speaker, Why, hand_over};
 use crate::supervisor_run::overtaken;
 use crate::supervisor_run::own_rooms::Lane;
+use crate::supervisor_run::room_settings;
 use crate::supervisor_run::run::{NoAnswer, Reply, Tally, let_go, run_send};
 use crate::supervisor_run::sessions::{self, Harness, RoomSession, harness_road};
 use crate::watches::machine::keep_worker_job;

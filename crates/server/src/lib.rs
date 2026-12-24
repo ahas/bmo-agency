@@ -42,6 +42,7 @@ pub mod supervisor_run {
   pub mod own_rooms;
   pub mod replacement;
   pub mod reset;
+  pub mod room_settings;
   pub mod run;
   pub mod sessions;
 }

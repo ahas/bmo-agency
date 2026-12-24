@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::os::unix::fs::PermissionsExt;
 
 use crate::support::grounds::{OrderEntry, set_provider_order};
-use crate::support::rows::supervisor;
+use crate::support::rows::{room_settings, supervisor};
 use agency_server::Service;
 use agency_server::chat_stand_in::road_send;
 use agency_server::config::Config;
@@ -24,6 +24,7 @@ use agency_server::lines::worker::Reasoning;
 use agency_server::places::Ground;
 use agency_server::run_log::{RunLog, Target};
 use agency_server::stand_in::{Step, held_thinking};
+use agency_server::supervisor_run::own_rooms::place_key;
 use agency_server::supervisor_run::run::NoAnswer;
 use harness_providers::Machine;
 use policy::providers::claude_code::CLAUDE_CODE;
@@ -995,4 +996,37 @@ async fn a_run_on_its_askers_research_road_is_mapped_by_that_setting() {
     (own.model.as_str(), own.effort.as_str())
   );
   assert_ne!(seated.effort, "max", "a seat on its own road keeps its own entry");
+}
+
+// A room's own model on another provider than its supervisor's is stepped from the room's entry, never looked up
+// on the supervisor's row, which holds no road on that provider: the send gets as far as that model itself.
+#[tokio::test]
+async fn a_rooms_model_on_another_provider_is_stepped_from_the_rooms_own_entry() {
+  let home = tempfile::tempdir().unwrap();
+  let scratch = store_on("claude-code", &[("claude-code", true), ("codex", true)]).await;
+  let ground = ground_on(scratch.db().clone(), home.path(), &[]);
+  let run = ChatRun {
+    place: place_key("chat-agent", "7"),
+    ..chat_run(home.path())
+  };
+  let road = agency_server::road::Road {
+    provider: "codex".into(),
+    model: "gpt-5.6-sol".into(),
+    account: None,
+  };
+
+  room_settings(
+    scratch.db(),
+    "chat-agent",
+    7,
+    &[("provider", "codex".into()), ("model", "gpt-5.6-sol".into())],
+  )
+  .await;
+
+  let sent = road_send(&ground, &mut log(), &run, "chat-agent", &[], 1, None, Some(&road)).await;
+  let Err(NoAnswer::Failed(why)) = sent else {
+    panic!("the test holds no model on that road")
+  };
+
+  assert!(why.contains("gpt-5.6-sol"), "{why}");
 }

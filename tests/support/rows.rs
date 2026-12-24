@@ -227,3 +227,12 @@ pub async fn rest_window(
 pub async fn no_rest_windows(scratch: &Scratch) {
   scratch.run(r#"DELETE FROM "rest_windows""#, vec![]).await;
 }
+
+/// What a room keeps over a supervisor's settings, the columns the test names beside the two that key it.
+pub async fn room_settings(db: &DatabaseConnection, agent: &str, chat_id: i64, with: &[(&str, Value)]) {
+  let mut columns: Vec<(&str, Value)> = vec![("agent", agent.into()), ("chat_id", chat_id.into())];
+
+  columns.extend(with.iter().cloned());
+  columns.push(("changed_at", 0i64.into()));
+  insert(db, "room_session_settings", columns).await;
+}

@@ -88,7 +88,7 @@ impl HerdrSessions {
       )),
       Scope::Room(room) | Scope::OwnRoom(room) => {
         let chat_id = room_number(room)?;
-        let Some(pinned) = pinned(ground, &agent).await? else {
+        let Some(pinned) = pinned(ground, &agent, &program_place(&agent, &scope)).await? else {
           return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
         };
         let (provider, model) =
@@ -153,7 +153,7 @@ impl HerdrSessions {
     let ground = self.ground();
     let agent = lane.agent();
     let place = lane.place();
-    let supervisor = crate::supervisors::named(&ground.db, agent)
+    let supervisor = room_settings::supervisor_at(ground, agent, &place)
       .await
       .map_err(|why| store_fault(why.into()))?;
     let (provider, model) = supervisor

@@ -11,6 +11,7 @@ use crate::control::claude_accounts::Judging;
 use crate::control::own_llm::{self, OwnLlmError};
 use crate::control::registry::{self, Mapping};
 use crate::lines::worker::{Reasoning, effort_of};
+use crate::order::Entry;
 use crate::places::Ground;
 
 /// Claude Code, the provider whose own session carries a send rather than a step of this module.
@@ -49,6 +50,20 @@ pub async fn step_of(
     Some(model) => crate::order::road_entry(db, key, provider, model, supervisor).await?,
     None => crate::order::row_entry(db, key, provider, supervisor).await?,
   };
+
+  step_from(ground, machine, key, provider, mapping, reasoning).await
+}
+
+/// The step an entry already read makes for a key on its provider.
+pub async fn step_from(
+  ground: &Ground,
+  machine: &Machine,
+  key: &str,
+  provider: &str,
+  mapping: Entry,
+  reasoning: &Reasoning,
+) -> Result<Step, String> {
+  let db = &ground.db;
   // The road's own switch reaches its provider beside the agent's choice, so a provider that says thinking by an
   // effort word says it (docs/provider-order.md, 「Effort and thinking」).
   let chosen = Reasoning {

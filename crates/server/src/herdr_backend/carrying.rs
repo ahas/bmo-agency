@@ -345,6 +345,7 @@ impl HerdrSessions {
       },
       (Scope::OwnRoom(room), _) if self.keeps_one(&agent).await => match room_number(room) {
         Ok(chat_id) => {
+          let place = program_place(&agent, &scope);
           let send_of = crate::on_heap(|| {
             // A room with a program of its own: the shape of the one session across rooms, on a session of that
             // room alone (docs/supervisors.md, 「A room with a program of its own」).
@@ -362,7 +363,7 @@ impl HerdrSessions {
           });
 
           crate::on_heap(|| {
-            supplied_send(self.ground(), &agent, Some(chat_id), None, &run, ledger, send_of)
+            supplied_send(self.ground(), &agent, Some(chat_id), &place, None, &run, ledger, send_of)
           })
           .await
         }
@@ -374,11 +375,12 @@ impl HerdrSessions {
             chat_id,
             own: matches!(scope, Scope::OwnRoom(_)),
           };
+          let place = program_place(&agent, &scope);
           let send_of =
             crate::on_heap(|| self.room_send(&agent, room, &run, &send.prompt, &send.context, shown));
 
           crate::on_heap(|| {
-            supplied_send(self.ground(), &agent, Some(chat_id), None, &run, ledger, send_of)
+            supplied_send(self.ground(), &agent, Some(chat_id), &place, None, &run, ledger, send_of)
           })
           .await
         }
@@ -389,7 +391,8 @@ impl HerdrSessions {
           self.agent_send(Lane::Main(&agent), &run, &send.prompt, &send.context, shown, lent)
         });
 
-        crate::on_heap(|| supplied_send(self.ground(), &agent, None, None, &run, ledger, send_of)).await
+        crate::on_heap(|| supplied_send(self.ground(), &agent, None, &agent, None, &run, ledger, send_of))
+          .await
       }
     };
 

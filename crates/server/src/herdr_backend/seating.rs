@@ -2,20 +2,23 @@
 
 use super::*;
 
-// What a supervisor's row holds that its send reads: who it is, its order, its prompts and its threshold.
+// What a supervisor's send reads of its row as the program in its place reads it: who it is, its order, its
+// prompts and its threshold.
 pub(super) struct Pinned {
+  pub(super) place: String,
   pub(super) speaker: Speaker,
   pub(super) supervisor: crate::supervisors::Supervisor,
   prompts: Option<String>,
 }
 
-pub(super) async fn pinned(ground: &Ground, agent: &str) -> Result<Option<Pinned>, Fault> {
-  let held = crate::supervisors::named(&ground.db, agent)
+pub(super) async fn pinned(ground: &Ground, agent: &str, place: &str) -> Result<Option<Pinned>, Fault> {
+  let held = room_settings::supervisor_at(ground, agent, place)
     .await
     .map_err(|why| store_fault(why.into()))?;
   let Some(supervisor) = held else { return Ok(None) };
 
   Ok(Some(Pinned {
+    place: place.to_owned(),
     speaker: Speaker {
       name: agent.to_owned(),
       label: supervisor.label.clone(),
@@ -34,6 +37,8 @@ pub(super) async fn supplied_send<F>(
   ground: &Ground,
   agent: &str,
   room: Option<i64>,
+  // The key of the place the send's program stands in.
+  place: &str,
   // The road the send goes out on where it is not the supervisor's own.
   on: Option<crate::road::Road>,
   run: &str,
@@ -45,7 +50,9 @@ where
 {
   use crate::supply::meter::Reading;
 
-  let supervisor = crate::supervisors::named(&ground.db, agent).await.ok().flatten();
+  let supervisor = room_settings::supervisor_at(ground, agent, place)
+    .await
+    .map_err(|why| store_fault(why.into()))?;
   let Some((supervisor, road)) = supervisor.and_then(|supervisor| {
     let own = supervisor.road().map(|road| crate::road::Road::of(&road));
 
@@ -65,8 +72,12 @@ where
     supervisor: Some(agent),
     room,
   };
+  let kept_as = room_settings::supply_name(&ground.db, agent, place)
+    .await
+    .map_err(|why| store_fault(why.into()))?;
   let supplying = Supplying {
-    kept_as: agent,
+    kept_as: &kept_as,
+    metered_as: agent,
     owner: supervisor.owner_account,
     told: crate::supply::told::Told {
       supervisor: Some(agent.to_owned()),
@@ -88,7 +99,7 @@ where
       &asked,
       |since| match claude {
         true => Reading::StatusLine {
-          place: ground.roots.place(agent),
+          place: ground.roots.place(place),
           since,
         },
         false => Reading::Gateway {
@@ -138,6 +149,7 @@ where
   };
   let supplying = Supplying {
     kept_as: &seat.name,
+    metered_as: &seat.name,
     owner: Some(owner),
     told: crate::supply::told::Told {
       supervisor: None,
@@ -176,6 +188,8 @@ where
 struct Supplying<'a> {
   // The name the choice is kept under, which the send's own program reads it by.
   kept_as: &'a str,
+  // The agent a reserved source's use is metered and told under.
+  metered_as: &'a str,
   owner: Option<i64>,
   told: crate::supply::told::Told,
   run: &'a str,
@@ -234,7 +248,7 @@ impl Supplying<'_> {
       eprintln!("{run}: its supply source was not kept: {why}");
     }
 
-    let Some(shared) = meter::metered(&chosen, reading(now_ms()), self.kept_as, None, room) else {
+    let Some(shared) = meter::metered(&chosen, reading(now_ms()), self.metered_as, None, room) else {
       return send.await;
     };
     let watch = meter::watch(ground, shared.clone());
@@ -344,8 +358,11 @@ pub(super) async fn choice_of(
   let mut ask = crate::road::Ask::of(crate::road::Row::Supervisor(&supervisor.name), "chat", &order);
 
   // A supervisor walks the logins its supply took, its owner's otherwise.
+  let kept_as = room_settings::supply_name(&ground.db, &supervisor.name, &pinned.place)
+    .await
+    .map_err(|why| why.detail)?;
   ask.user = crate::supply::carrying(
-    crate::supply::chosen_for(&ground.roots.data, &supervisor.name).as_ref(),
+    crate::supply::chosen_for(&ground.roots.data, &kept_as).as_ref(),
     crate::role_agents::carrying_of(&ground.db, &supervisor.name).await,
   );
   let resolution = crate::road::resolve(ground, &ask).await?;

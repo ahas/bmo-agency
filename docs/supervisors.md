@@ -707,6 +707,18 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   names its place.
 - **Removing the supervisor** waits on every program of it and takes every place of it away.
 
+## A room's own settings
+
+- **A room may keep a model and an effort over its supervisor's,** one row a supervisor and room
+  (`room_session_settings`). An empty one follows the supervisor's, read at every use.
+- **Only the room's own places read them:** the room's own program and its live talk's. The main program, every
+  other room and the jobs read the supervisor's row.
+- **The room's model is the first road,** the supervisor's roads behind it as they are walked. It goes out on the
+  login the supervisor's roads name for that provider, and on the room's effort, else the supervisor's; a level
+  the model does not take is left to the model's default.
+- **A room with a model of its own keeps its supply under its place's name,** so two rooms of one supervisor on
+  two providers never read each other's source.
+
 ## Starting it afresh
 
 - **A reset of a supervisor takes what it has said, what it remembers, or both, out of the system,**

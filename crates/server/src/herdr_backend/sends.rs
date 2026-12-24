@@ -142,7 +142,8 @@ impl HerdrSessions {
     let db = ground.db.clone();
     let failed = |why: String| Ok(Came::Failed(why, None));
     let detail = |refusal: Refusal| refusal.detail;
-    let Some(pinned) = pinned(ground, agent).await? else {
+    let scope = if own { Scope::OwnRoom(chat_id.to_string()) } else { Scope::Room(chat_id.to_string()) };
+    let Some(pinned) = pinned(ground, agent, &program_place(agent, &scope)).await? else {
       return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
     };
     let (provider, model) = match choice_of(ground, &pinned).await {
@@ -159,7 +160,6 @@ impl HerdrSessions {
     // of its own; a room that moved between the two takes its session along (docs/supervisors.md, 「A room with
     // a program of its own」).
     let place = crate::supervisor_run::own_rooms::moved_to(ground, agent, chat_id, own).await;
-    let scope = if own { Scope::OwnRoom(chat_id.to_string()) } else { Scope::Room(chat_id.to_string()) };
     let session_id = id_of(agent, &scope).expect("a room's scope names a session").0;
 
     let hold = &self.places.kept.reset;
@@ -636,7 +636,7 @@ impl HerdrSessions {
     // A send of the receiver's handoff goes out on the road the session last answered on where the row now names
     // another, so the program holding the session writes the note (docs/sessions.md, 「A restart hands the session
     // over」).
-    let handoff_road = if handoff { answered_road(&db, lane).await } else { None };
+    let handoff_road = if handoff { answered_road(ground, lane).await } else { None };
     let handoff_model = handoff_road.as_ref().map(|road| road.model.as_str());
 
     // A reset the owner asked of the supervisor's one session closes it before this send opens a new one,
@@ -812,7 +812,11 @@ impl HerdrSessions {
       Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
       Err(NoAnswer::Failed(_)) if self.stopped_by_name(run).await => return Ok(Came::Stopped),
       Err(no) => {
-        let road = crate::supervisors::named(&db, agent).await.ok().flatten().and_then(|held| held.road());
+        let road = room_settings::supervisor_at(ground, agent, &place)
+          .await
+          .ok()
+          .flatten()
+          .and_then(|held| held.road());
         let (provider, model) = road
           .map_or_else(|| (CHAT_PROVIDER.to_owned(), String::new()), |road| (road.provider, road.model));
 

@@ -44,6 +44,7 @@ use crate::run_log::RunLog;
 use crate::run_log::lines::Line;
 use crate::stand_in::Step;
 use crate::supervisor_limits::Limits;
+use crate::supervisor_run::room_settings;
 use crate::verbs::CONTROL_TOKEN;
 
 /// The line the deployment's chat goes out on.
@@ -800,18 +801,26 @@ pub async fn chat_run(
   let mut held_thinking = None;
   let mut held_budget = None;
   let mut advisor = None;
-  let (model, effort, tier) = match named {
+  // The supervisor's one road, or, in a room that keeps settings of its own, the road of the model the caller
+  // named, so its effort and thinking go with it.
+  let kept = room_settings::at(&ground.db, agent, launch.place)
+    .await
+    .map_err(|why| fault(why.detail))?;
+  let taken = if named.is_none() || kept.is_some() {
+    room_settings::supervisor_at(ground, agent, launch.place)
+      .await
+      .map_err(|why| fault(why.detail))?
+      .and_then(|held| held.roads().into_iter().find(|road| named.is_none_or(|model| road.model == model)))
+  } else {
+    None
+  };
+  let (model, effort, tier) = match (named, taken) {
     // A model the caller named belongs to the provider it named beside it, which this line does not
     // know; its agent's own level is the whole of what the chat line hands it.
-    Some(model) => (model.to_owned(), reasoning.level.clone().unwrap_or_default(), None),
-    // The supervisor's one road: on Claude Code its effort is read as Claude Code takes it; on another provider
-    // the road's own program carries the send, and the run only carries the road's model and effort.
-    None => {
-      let road = crate::supervisors::named(&ground.db, agent)
-        .await
-        .map_err(|why| fault(why.detail))?
-        .and_then(|held| held.road())
-        .ok_or_else(|| fault(format!("{agent} names no road to go out on")))?;
+    (Some(model), None) => (model.to_owned(), reasoning.level.clone().unwrap_or_default(), None),
+    // The road the send goes out on: on Claude Code its effort is read as Claude Code takes it; on another
+    // provider the road's own program carries the send, and the run only carries the road's model and effort.
+    (_, Some(road)) => {
       let effort = if road.provider == CLAUDE {
         effort_of(ground, machine, CLAUDE, &road.model, road.effort.as_deref(), Some(&reasoning))
           .await?
@@ -826,6 +835,7 @@ pub async fn chat_run(
 
       (road.model, effort, None)
     }
+    (None, None) => return Err(fault(format!("{agent} names no road to go out on"))),
   };
   let thinking = held_thinking.or(reasoning.thinking).unwrap_or(true);
   let composed = composed_system(ground, &trees, agent, launch.cwd, launch.base_persona).await?;
@@ -984,7 +994,7 @@ pub async fn compose_prepared(
   began: i64,
 ) -> Result<ComposedSend, Refusal> {
   let trees = Trees::of(ground);
-  let login = walked_login(ground, &run.agent).await?;
+  let login = walked_login(ground, &run.agent, &run.place).await?;
   let home = match login.as_ref().and_then(|login| login.credential.own_home()) {
     Some(home) => home.to_path_buf(),
     None => ClaudeCode::machine_config_dir(machine),

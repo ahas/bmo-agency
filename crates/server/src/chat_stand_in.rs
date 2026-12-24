@@ -23,7 +23,8 @@ use crate::road;
 use crate::run_log::RunLog;
 use crate::run_log::lines::Line;
 use crate::session_output::OutputWatch;
-use crate::stand_in::{CLAUDE, Step, held_thinking, listed, step_of};
+use crate::stand_in::{CLAUDE, Step, held_thinking, listed, step_from, step_of};
+use crate::supervisor_run::room_settings;
 use crate::supervisor_run::run::{NoAnswer, Reply, run_send};
 
 // Whether a provider's sends go through its pane program's inbox, as its declaration says.
@@ -99,7 +100,7 @@ pub async fn road_send(
 ) -> Result<Option<Reply>, NoAnswer> {
   let machine = ground.machine();
   let agent = run.agent.as_str();
-  let supervisor = crate::supervisors::named(&ground.db, agent)
+  let supervisor = room_settings::supervisor_at(ground, agent, &run.place)
     .await
     .map_err(|why| failed(why.detail))?
     .ok_or_else(|| failed(format!("No supervisor named {agent} is held")))?;
@@ -109,9 +110,12 @@ pub async fn road_send(
   }
 
   let order = supervisor.order();
+  let kept_as = room_settings::supply_name(&ground.db, agent, &run.place)
+    .await
+    .map_err(|why| failed(why.detail))?;
   // A supervisor's send walks the logins its supply took, its owner's otherwise.
   let ask = road::Ask::of(road::Row::Supervisor(agent), "chat", &order).carrying(crate::supply::carrying(
-    crate::supply::chosen_for(&ground.roots.data, agent).as_ref(),
+    crate::supply::chosen_for(&ground.roots.data, &kept_as).as_ref(),
     crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None),
   ));
   let resolution = match on {
@@ -137,7 +141,21 @@ pub async fn road_send(
 
   run.note_persona(ground, log).await;
 
-  let step = road_step(ground, &machine, key, taken, &run.reasoning, None).await.map_err(failed)?;
+  // A room with settings of its own steps out on the entry its roads hold, never on the supervisor's row.
+  let kept = room_settings::at(&ground.db, agent, &run.place)
+    .await
+    .map_err(|why| failed(why.detail))?;
+  let entry = kept.and_then(|_| {
+    supervisor
+      .roads()
+      .into_iter()
+      .find(|road| road.provider == taken.provider && road.model == taken.model)
+  });
+  let step = match entry {
+    Some(entry) => step_from(ground, &machine, key, &taken.provider, entry, &run.reasoning).await,
+    None => road_step(ground, &machine, key, taken, &run.reasoning, None).await,
+  }
+  .map_err(failed)?;
   let outcome = match taken.provider.as_str() {
     name if inbox_declared(name) => {
       crate::on_heap(|| inbox_road(ground, &machine, run, &step, log, answers, began, shown)).await?
@@ -610,7 +628,7 @@ async fn claude_road(
 ) -> Result<Result<Reply, String>, NoAnswer> {
   let place = Place::of(&ground.roots.data, &run.place);
   let on_node = matches!(Runs::of_place(&ground.roots.data, &place.path), Runs::OnNode { .. });
-  let login = match walked_login_for(ground, &run.agent, on_node).await {
+  let login = match walked_login_for(ground, &run.agent, &run.place, on_node).await {
     Ok(login) => login,
     Err(why) => return Ok(Err(why.detail)),
   };

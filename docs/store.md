@@ -213,7 +213,8 @@ seeds. The other crates and the server reach the store only through it.
   - the supervisors' room sessions and settings: `room_sessions`, `own_room_sessions`, the
     session a supervisor of the agent scope holds in a room with a program of its own (`docs/supervisors.md`, 「A
     room with a program of its own」),
-    `supervisor_settings` (`docs/supervisors.md`, 「Its settings」), and `supervisor_sleep`, one row a supervisor's
+    `supervisor_settings` (`docs/supervisors.md`, 「Its settings」), `room_session_settings`, what a room keeps over
+    its supervisor's settings (`docs/supervisors.md`, 「A room's own settings」), and `supervisor_sleep`, one row a supervisor's
     sleep — whether it sleeps, its own hour or none, the day it last slept for and when it last tried
     (`docs/sleep.md`, 「Its setting」);
     the window a room holds open for an agent is the room's owner's, and agency keeps none;
