@@ -587,6 +587,9 @@ pub struct SessionStart {
   pub scope: Value,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub room_id: Option<i64>,
+  /// The room whose settings a live talk reads in place of its own room's; a talk's start without it reads its own.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub settings_room_id: Option<i64>,
   /// The runner line a thrown-away session goes out on with the instructions its caller hands in whole.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub line: Option<String>,

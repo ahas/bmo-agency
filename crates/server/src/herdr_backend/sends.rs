@@ -137,7 +137,11 @@ impl HerdrSessions {
     context: &SendContext,
     shown: OutputWatch<'_>,
   ) -> Result<Came, Fault> {
-    let InRoom { chat_id, own } = room;
+    let InRoom {
+      chat_id,
+      own,
+      spoken,
+    } = room;
     let ground = self.ground();
     let db = ground.db.clone();
     let failed = |why: String| Ok(Came::Failed(why, None));
@@ -180,7 +184,7 @@ impl HerdrSessions {
       agent: agent.to_owned(),
       kind: AgentKind::Supervisor,
       run: run.to_owned(),
-      chat_id: Some(chat_id),
+      chat_id: Some(spoken),
       job_id: None,
     });
 
@@ -299,6 +303,7 @@ impl HerdrSessions {
         provider,
         &model,
         &session,
+        spoken,
         &system,
         &prompt,
         &generation,
@@ -341,6 +346,7 @@ impl HerdrSessions {
           provider,
           &model,
           &session,
+          spoken,
           &system,
           &aside::carried(run, &prompt),
           &generation,
@@ -361,14 +367,14 @@ impl HerdrSessions {
       Err(no) => {
         let _ = sessions::mark_spent(&db, agent, chat_id, Spent::default()).await;
 
-        let road = RoadWalked::unanswered(chat_id, run, provider.name(), &model, started);
+        let road = RoadWalked::unanswered(spoken, run, provider.name(), &model, started);
 
         return Ok(self.send_failed(&mut log, road, no).await);
       }
     };
 
     ground.events.publish(RoadWalked::of(
-      chat_id,
+      spoken,
       run,
       &reply.mode,
       &reply.model,
@@ -440,6 +446,8 @@ impl HerdrSessions {
     provider: &'static dyn harness_providers::Provider,
     model: &str,
     session: &RoomSession,
+    // The room the send is spoken in, which the program is told as its run's.
+    spoken: i64,
     system: &str,
     prompt: &str,
     generation: &IndexMap<String, Value>,
@@ -486,7 +494,7 @@ impl HerdrSessions {
           agent: &speaker.name,
           place,
           session: session_id,
-          chat_id: session.chat_id,
+          chat_id: spoken,
           provider: provider.name(),
           model,
           system,

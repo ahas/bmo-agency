@@ -4,8 +4,13 @@ use super::*;
 
 impl HerdrSessions {
   /// A session started as the contract starts it, with whether a live talk's went on in the session it kept; none
-  /// for a session of any other scope.
-  pub async fn start_told(&self, request: Start) -> Result<(Session, Option<bool>), Fault> {
+  /// for a session of any other scope. `settings_room` is the room whose settings a live talk reads in place of
+  /// its own.
+  pub async fn start_told(
+    &self,
+    request: Start,
+    settings_room: Option<i64>,
+  ) -> Result<(Session, Option<bool>), Fault> {
     // A send runs under a name. A role's run may name a node checkout `base@node`, whose thrown-away session
     // `base@node@run:<n>` reads its scope after the id's last `@`, so an `@` stands in that name.
     if matches!(&request.scope, Scope::Apart(_) | Scope::Conversation(_)) && request.agent.trim().is_empty()
@@ -27,7 +32,7 @@ impl HerdrSessions {
       Scope::LiveTalk(room) => {
         let chat_id = room_number(room)?;
 
-        Some(crate::on_heap(|| self.live_start(&request.agent, chat_id)).await?)
+        Some(crate::on_heap(|| self.live_start(&request.agent, chat_id, settings_room)).await?)
       }
       _ => None,
     };
@@ -103,7 +108,7 @@ impl HerdrSessions {
 
 impl Sessions for HerdrSessions {
   async fn start(&self, request: Start) -> Result<Session, Fault> {
-    Ok(self.start_told(request).await?.0)
+    Ok(self.start_told(request, None).await?.0)
   }
 
   async fn switch(

@@ -545,11 +545,16 @@ impl HerdrSessions {
 
     for (agent, chat_id) in owing {
       let room = chat_id.to_string();
-      let busy = [Scope::Room(room.clone()), Scope::OwnRoom(room)]
+      let sessions: Vec<SessionId> = [Scope::Room(room.clone()), Scope::OwnRoom(room)]
         .iter()
         .filter_map(|scope| id_of(&agent, scope))
-        .any(|session| self.session_run(&session).is_some())
-        || kept.iter().any(|send| send.agent == agent && send.chat_id == Some(chat_id));
+        .collect();
+      // A send of a linked room goes on this room's own session under the linked room's number.
+      let busy = sessions.iter().any(|session| self.session_run(session).is_some())
+        || kept.iter().any(|send| {
+          sessions.iter().any(|session| session.0 == send.session)
+            || (send.agent == agent && send.chat_id == Some(chat_id))
+        });
 
       if !busy {
         self.settle_room(&agent, chat_id).await;

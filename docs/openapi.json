@@ -18259,6 +18259,14 @@
             ],
             "format": "int64"
           },
+          "settingsRoomId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The room whose settings a live talk reads in place of its own room's; a talk's start without it reads its own."
+          },
           "line": {
             "type": [
               "string",

@@ -7,7 +7,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use store::{Fault, all, one, run};
 
-use super::own_rooms::place_named;
+use super::own_rooms::{is_live_place, place_named};
 use crate::control::claude_accounts::Judging;
 use crate::control::harness::levels;
 use crate::order::Entry;
@@ -18,6 +18,9 @@ use crate::supervisors::Supervisor;
 
 crate::room_one_per_agent!(OnePerRoom {
   table: "room_session_settings",
+});
+crate::room_one_per_agent!(OnePerRoom {
+  table: "live_talk_settings_rooms",
 });
 
 /// One room's settings of one supervisor; an empty one follows the supervisor's.
@@ -79,7 +82,7 @@ fn named(items: &[Item], built_in: bool) -> impl Iterator<Item = &String> {
 }
 
 /// The settings the place of `agent`'s program reads; none for a place that is no room's and for a room that
-/// keeps none.
+/// keeps none. A live talk's place reads those of the room its last start named, where it named one.
 pub async fn at<C: ConnectionTrait>(
   db: &C,
   agent: &str,
@@ -89,9 +92,53 @@ pub async fn at<C: ConnectionTrait>(
     .filter(|(of, _)| *of == agent)
     .and_then(|(_, room)| room.parse::<i64>().ok())
   {
-    Some(chat_id) => kept(db, agent, chat_id).await,
+    Some(chat_id) => {
+      let named = if is_live_place(place) { pointed(db, agent, chat_id).await? } else { None };
+
+      kept(db, agent, named.unwrap_or(chat_id)).await
+    }
     None => Ok(None),
   }
+}
+
+/// The room whose settings the live talk of `chat_id` reads from now on in place of its own; none has it read
+/// its own.
+pub async fn point_live<C: ConnectionTrait>(
+  db: &C,
+  agent: &str,
+  chat_id: i64,
+  settings_room: Option<i64>,
+) -> Result<(), Fault> {
+  match settings_room {
+    Some(settings_room) => run(
+      db,
+      r#"INSERT INTO "live_talk_settings_rooms" ("agent", "chat_id", "settings_chat_id") VALUES ($1, $2, $3)
+           ON CONFLICT ("agent", "chat_id") DO UPDATE SET "settings_chat_id" = $3"#,
+      vec![agent.into(), chat_id.into(), settings_room.into()],
+    )
+    .await?,
+    None => {
+      run(
+        db,
+        r#"DELETE FROM "live_talk_settings_rooms" WHERE "agent" = $1 AND "chat_id" = $2"#,
+        vec![agent.into(), chat_id.into()],
+      )
+      .await?
+    }
+  };
+
+  Ok(())
+}
+
+async fn pointed<C: ConnectionTrait>(db: &C, agent: &str, chat_id: i64) -> Result<Option<i64>, Fault> {
+  let row = one(
+    db,
+    r#"SELECT "settings_chat_id" FROM "live_talk_settings_rooms" WHERE "agent" = $1 AND "chat_id" = $2"#,
+    vec![agent.into(), chat_id.into()],
+  )
+  .await?;
+
+  Ok(row.map(|row| row.try_get("", "settings_chat_id")).transpose()?)
 }
 
 /// The settings a room keeps of one supervisor, none where it keeps none.

@@ -221,6 +221,8 @@ pub async fn keep_agent_session(
 struct InRoom {
   chat_id: i64,
   own: bool,
+  // The room the send is spoken in: `chat_id` itself, or a room linked to an own room.
+  spoken: i64,
 }
 
 pub struct HerdrSessions {
@@ -419,7 +421,10 @@ impl HerdrSessions {
       let settling = self.settling_rooms.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
       for room in rooms {
-        if going.values().chain(parked.values()).flatten().any(|send| send.room == Some(room)) {
+        if going.iter().chain(parked.iter()).any(|(session, runs)| {
+          runs.iter().any(|send| send.room == Some(room))
+            || (!runs.is_empty() && own_room_of(session) == Some(room))
+        }) {
           return busy(room, "carries a send");
         }
 
@@ -445,7 +450,9 @@ impl HerdrSessions {
     let kept = crate::run_pickup::in_flight(&self.ground().db).await.map_err(store_fault)?;
 
     for room in rooms {
-      if kept.iter().any(|send| send.chat_id == Some(room)) {
+      if kept.iter().any(|send| {
+        send.chat_id == Some(room) || own_room_of(&SessionId(send.session.clone())) == Some(room)
+      }) {
         return busy(room, "carries a send");
       }
     }

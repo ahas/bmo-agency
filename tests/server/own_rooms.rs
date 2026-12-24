@@ -20,6 +20,7 @@ use tokio::sync::Notify;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::{Front, router};
+use agency_server::door::place_run::read_run;
 use agency_server::herdr_backend::{HerdrSessions, SessionChanged, id_of, scope_of};
 use agency_server::lines::chat::{ChatLaunch, RoomContext, chat_run};
 use agency_server::lines::place::{Place, Program};
@@ -27,6 +28,7 @@ use agency_server::now_ms;
 use agency_server::personal_apps::POCKET_VARIABLE;
 use agency_server::places::locks::{agent_lock_path, try_hold};
 use agency_server::places::{Ground, Places};
+use agency_server::run_pickup::{InFlight, keep};
 use agency_server::supervisor_run::handoff::Why;
 use agency_server::supervisor_run::own_rooms::{
   Lane, held_rooms, live_place_key, mark, moved_to, place_key, place_named, places_of, room_place,
@@ -1389,4 +1391,120 @@ async fn a_saved_change_hands_the_room_s_session_over_for_what_moved() {
   assert_eq!(lane.held(db).await.unwrap().as_deref(), Some("harness-third"));
   assert_eq!(asked.lock().unwrap().len(), 2);
   assert_eq!(Lane::Main(AGENT).held(db).await.unwrap().as_deref(), Some("harness-main"));
+}
+
+// A send of a room linked to an own room goes on that room's session, place and settings, and its run is of the
+// linked room, whichever shape its supervisor's sessions have.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_of_a_linked_room_goes_on_the_own_room_s_session_and_its_run_names_the_linked_one() {
+  const LINKED: i64 = 8;
+
+  for scope in ["agent", "room"] {
+    let stand = stand(None).await;
+    let lane = Lane::Own {
+      agent: AGENT,
+      chat_id: CHAT,
+    };
+    let own = Place::of(&stand.ground.roots.data, &lane.place());
+
+    stand
+      .scratch
+      .run(
+        r#"UPDATE "supervisors" SET "session_scope" = $2 WHERE "name" = $1"#,
+        vec![AGENT.into(), scope.into()],
+      )
+      .await;
+
+    for (room, model) in [(CHAT, "claude-sonnet-5"), (LINKED, "claude-haiku-4-5")] {
+      room_settings(
+        stand.scratch.db(),
+        AGENT,
+        room,
+        &[("provider", "claude-code".into()), ("model", model.into())],
+      )
+      .await;
+    }
+
+    tokio::spawn(
+      OwnProgram {
+        herdr: stand.herdr.clone(),
+        place: Place::of(&stand.ground.roots.data, &lane.place()),
+        pane: stand.pane.clone(),
+      }
+      .run(),
+    );
+
+    let mut spoken = send("hello");
+
+    spoken.context.room.as_mut().unwrap().chat_id = LINKED;
+
+    let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(spoken))
+      .await
+      .expect("the send ends")
+      .unwrap();
+
+    assert_eq!(ended.outcome, Outcome::Answered, "{scope}: {ended:?}");
+    assert!(ended.run.starts_with(&format!("chat:{LINKED}:")), "{scope}: {}", ended.run);
+
+    let args = own.program().expect("the own room's program stands").command.args;
+
+    assert!(args.windows(2).any(|pair| pair == ["--model", "claude-sonnet-5"]), "{scope}: {args:?}");
+
+    let told = read_run(&own.path).and_then(|run| run.env).expect("the run's variables");
+
+    assert_eq!(told.get("BMO_RUN_CHAT"), Some(&LINKED.to_string()), "{scope}");
+
+    let count = async |sql: &str| stand.scratch.count(sql, vec![]).await;
+
+    assert_eq!(count(r#"SELECT COUNT(*) FROM "runs" WHERE "chat_id" = 8"#).await, 1, "{scope}");
+    assert_eq!(count(r#"SELECT COUNT(*) FROM "runs" WHERE "chat_id" = 7"#).await, 0, "{scope}");
+    assert_eq!(
+      count(
+        r#"SELECT (SELECT COUNT(*) FROM "room_sessions" WHERE "chat_id" = 8)
+                    + (SELECT COUNT(*) FROM "own_room_sessions" WHERE "chat_id" = 8)"#
+      )
+      .await,
+      0,
+      "{scope}: the linked room holds no session of its own"
+    );
+
+    if scope == "agent" {
+      assert!(lane.held(stand.scratch.db()).await.unwrap().is_some());
+    } else {
+      assert_eq!(
+        count(
+          r#"SELECT COUNT(*) FROM "room_sessions" WHERE "chat_id" = 7 AND "harness_session" IS NOT NULL"#
+        )
+        .await,
+        1
+      );
+    }
+  }
+}
+
+// A send of a linked room left in flight keeps the own room whose session carries it from moving.
+#[tokio::test]
+async fn a_linked_room_s_send_in_flight_holds_the_own_room_whose_session_carries_it() {
+  let stand = stand(None).await;
+
+  keep(
+    stand.scratch.db(),
+    &InFlight {
+      session: format!("{AGENT}@own-{CHAT}"),
+      run: "chat:8:1".into(),
+      agent: AGENT.into(),
+      key: None,
+      chat_id: Some(8),
+      ledger: None,
+      job: None,
+      seat: None,
+      started_at: now_ms(),
+    },
+  )
+  .await;
+
+  let refused = stand.sessions.hold_rooms(CHAT, 99).await.err().expect("the own room is held");
+
+  assert_eq!(refused.kind, FaultKind::Busy, "{}", refused.message);
+  assert!(stand.sessions.hold_rooms(100, 99).await.is_ok());
 }

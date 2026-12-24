@@ -47,8 +47,16 @@ impl HerdrSessions {
     send.prompt = self.files_laid(&agent, &scope, &send.prompt, &send.context.files).await;
 
     let at = now_ms();
+    // An own room's session answers the rooms linked to it too: its send is of the room it is spoken in.
     let room = match &scope {
-      Scope::Room(room) | Scope::OwnRoom(room) | Scope::LiveTalk(room) => Some(room.clone()),
+      Scope::Room(room) | Scope::LiveTalk(room) => Some(room.clone()),
+      Scope::OwnRoom(own) => Some(
+        send
+          .context
+          .room
+          .as_ref()
+          .map_or_else(|| own.clone(), |spoken| spoken.chat_id.to_string()),
+      ),
       Scope::Agent => send.context.room.as_ref().map(|room| room.chat_id.to_string()),
       Scope::Worker | Scope::Apart(_) | Scope::Conversation(_) => None,
     };
@@ -90,7 +98,9 @@ impl HerdrSessions {
       let mut going = self.going();
       let mut parked = self.parked();
 
-      if let Some(room) = room_id.filter(|room| self.moving_rooms().contains(room)) {
+      let moving = [room_id, own_room_of(&send.session)];
+
+      if let Some(room) = moving.into_iter().flatten().find(|room| self.moving_rooms().contains(room)) {
         return Err(fault(FaultKind::Busy, format!("the room {room} is being moved to another number")));
       }
 
@@ -374,7 +384,7 @@ impl HerdrSessions {
           });
 
           crate::on_heap(|| {
-            supplied_send(self.ground(), &agent, Some(chat_id), &place, None, &run, ledger, send_of)
+            supplied_send(self.ground(), &agent, room_id, &place, None, &run, ledger, send_of)
           })
           .await
         }
@@ -385,13 +395,14 @@ impl HerdrSessions {
           let room = InRoom {
             chat_id,
             own: matches!(scope, Scope::OwnRoom(_)),
+            spoken: room_id.unwrap_or(chat_id),
           };
           let place = program_place(&agent, &scope);
           let send_of =
             crate::on_heap(|| self.room_send(&agent, room, &run, &send.prompt, &send.context, shown));
 
           crate::on_heap(|| {
-            supplied_send(self.ground(), &agent, Some(chat_id), &place, None, &run, ledger, send_of)
+            supplied_send(self.ground(), &agent, room_id, &place, None, &run, ledger, send_of)
           })
           .await
         }

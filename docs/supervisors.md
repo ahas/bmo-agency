@@ -738,6 +738,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   supervisor and room (`room_session_settings`). An empty one follows the supervisor's, read at every use.
 - **Only the room's own places read them:** the room's own program and its live talk's. The main program, every
   other room and the jobs read the supervisor's row.
+- **A live talk reads another room's** where its start names that room (`live_talk_settings_rooms`), one row a
+  supervisor and talk's room, until a start names none; a send of another room on an own room's session stands in
+  the own room's place, so it reads the own room's.
 - **The room's model is the first road,** the supervisor's roads behind it as they are walked. It goes out on the
   login the supervisor's roads name for that provider, and on the room's effort, else the supervisor's; a level
   the model does not take is left to the model's default. Where it cannot answer, the send goes on along the

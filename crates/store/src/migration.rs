@@ -100,6 +100,7 @@ mod m20280126_000001_old_rest_hours_gone;
 mod m20280127_000001_room_session_settings;
 mod m20280128_000001_new_commit_check;
 mod m20280128_000002_room_bound_supervisors;
+mod m20280129_000001_live_talk_settings_rooms;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -325,6 +326,8 @@ pub const ROOM_SESSION_SETTINGS: &str = m20280127_000001_room_session_settings::
 pub const NEW_COMMIT_CHECK: &str = m20280128_000001_new_commit_check::NAME;
 /// The migration that keeps the one room a supervisor answers.
 pub const ROOM_BOUND_SUPERVISORS: &str = m20280128_000002_room_bound_supervisors::NAME;
+/// The migration that keeps the room whose settings a live talk reads.
+pub const LIVE_TALK_SETTINGS_ROOMS: &str = m20280129_000001_live_talk_settings_rooms::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -338,9 +341,10 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 89] = [
+pub const OWN_TABLES: [&str; 90] = [
   "supervisors",
   "room_session_settings",
+  "live_talk_settings_rooms",
   "roles",
   "role_layers",
   "role_seeded",
@@ -647,6 +651,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280127_000001_room_session_settings::Migration),
       Box::new(m20280128_000001_new_commit_check::Migration),
       Box::new(m20280128_000002_room_bound_supervisors::Migration),
+      Box::new(m20280129_000001_live_talk_settings_rooms::Migration),
     ]
   }
 

@@ -1000,10 +1000,13 @@ job asks its supervisor through the job service's question, which the supervisor
 A job's run is a role's run at its checkout. A session is started at one scope — `agent`, `room`, `own-room` or
 `live-talk` for a supervisor, `role` for a role's run, or `conversation` — and the scope says what is kept. `own-room` names
 a room, `roomId`, whose sends stand on a program of their own beside the supervisor's other rooms, in the shape
-of the supervisor's own scope (`docs/supervisors.md`, 「A room with a program of its own」). `live-talk` names
+of the supervisor's own scope (`docs/supervisors.md`, 「A room with a program of its own」). A send of an `own-room`
+session whose room block names another room answers that room, on the session and settings of `roomId`: its run,
+ledger row, road events and `BMO_RUN_CHAT` name the room the block names. `live-talk` names
 the session that answers a room's live talk apart from the supervisor's own, which is not folded; its start
 answers `resumed`, whether it goes on in the session kept, and its sends follow that start
-(`docs/supervisors.md`, 「The live talk's own session」). Its id names its
+(`docs/supervisors.md`, 「The live talk's own session」). A live talk's start may name `settingsRoomId`, the room
+whose settings the talk reads in place of its own room's, and a start without it has the talk read its own. Its id names its
 owner and the scope: the supervisor's name alone for its session, `<supervisor>@<room>` for a room's,
 `<supervisor>@own-<room>` for a room with a program of its own,
 `<supervisor>@live-<room>` for a live talk's, and a

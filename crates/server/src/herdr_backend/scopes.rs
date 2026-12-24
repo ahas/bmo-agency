@@ -47,6 +47,14 @@ pub fn program_place(agent: &str, scope: &Scope) -> String {
   }
 }
 
+// The room an own room's session is of, whichever room its send is spoken in.
+pub(super) fn own_room_of(session: &SessionId) -> Option<i64> {
+  match scope_of(session).1 {
+    Scope::OwnRoom(room) => room.parse().ok(),
+    _ => None,
+  }
+}
+
 /// The agent and scope a session's id names. The scope marker stands after the last `@`, since a node
 /// checkout's agent name holds one of its own and a room's id never does.
 pub fn scope_of(id: &SessionId) -> (String, Scope) {

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use agency_server::lines::place::Place;
 use agency_server::places::locks::{agent_lock_path, try_hold};
+use agency_server::rooms::forget;
 use agency_server::supervisor_run::own_rooms::Lane;
 use agent_session::{FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions, Start};
 
@@ -19,11 +20,15 @@ fn lane() -> Lane<'static> {
 }
 
 async fn started(stand: &Stand) -> bool {
+  started_reading(stand, None).await
+}
+
+async fn started_reading(stand: &Stand, settings_room: Option<i64>) -> bool {
   let start = Start {
     agent: AGENT.into(),
     scope: Scope::LiveTalk(CHAT.to_string()),
   };
-  let (session, resumed) = stand.sessions.start_told(start).await.unwrap();
+  let (session, resumed) = stand.sessions.start_told(start, settings_room).await.unwrap();
 
   assert_eq!(session.id, SessionId(lane().session()));
 
@@ -285,4 +290,64 @@ async fn a_room_s_settings_changed_in_a_talk_leave_it_in_its_session_and_reach_t
   answered(&stand).await;
   assert_eq!(held(&stand).await, Some(first), "the talk under way is not handed over");
   assert!(!started(&stand).await, "the next talk opens on the new settings");
+}
+
+// A talk in a linked room is told the room it is linked to, and reads that room's model and instructions until a
+// start names it no more.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_talk_reads_the_settings_of_the_room_its_start_names() {
+  const HOME: i64 = 8;
+
+  let stand = stand(None).await;
+
+  played(&stand);
+  room_settings(
+    stand.scratch.db(),
+    AGENT,
+    HOME,
+    &[
+      ("provider", "claude-code".into()),
+      ("model", "claude-sonnet-5".into()),
+      ("instructions", "Speak of the release.".into()),
+    ],
+  )
+  .await;
+
+  let launched = || {
+    let args = Place::of(&stand.ground.roots.data, &lane().place())
+      .program()
+      .expect("the talk's program stands")
+      .command
+      .args;
+    let after = |flag: &str| {
+      args
+        .windows(2)
+        .find(|pair| pair[0] == flag)
+        .map(|pair| pair[1].clone())
+        .unwrap_or_default()
+    };
+    let prompt = std::fs::read_to_string(after("--system-prompt-file")).unwrap();
+
+    (after("--model"), prompt.contains("Speak of the release."))
+  };
+
+  assert!(!started_reading(&stand, Some(HOME)).await);
+  answered(&stand).await;
+  assert_eq!(launched(), ("claude-sonnet-5".to_owned(), true));
+
+  assert!(!started(&stand).await, "its own settings open anew");
+  answered(&stand).await;
+  assert_eq!(launched(), ("claude-opus-5".to_owned(), false));
+
+  let pointers =
+    async || stand.scratch.count(r#"SELECT COUNT(*) FROM "live_talk_settings_rooms""#, vec![]).await;
+
+  assert_eq!(pointers().await, 0);
+  started_reading(&stand, Some(HOME)).await;
+  aged(&stand).await;
+  stand.sessions.clear_cooled_live().await;
+  assert_eq!(pointers().await, 1, "clearing the session keeps what it reads");
+
+  forget(stand.scratch.db(), HOME, false).await.unwrap();
+  assert_eq!(pointers().await, 0, "a forgotten room is read by no talk");
 }

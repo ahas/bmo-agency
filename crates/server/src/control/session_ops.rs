@@ -772,6 +772,7 @@ impl Route for SessionStart {
     let body = call.body().await?;
     let mut scope = scope_asked(&body)?;
     let composed = composed_asked(&body)?;
+    let settings_room = settings_room_asked(&body, &scope)?;
 
     // A composed start lays the road, the folder and the agent itself, past what a slot or a seat would give:
     // only the control token's holder starts one.
@@ -843,7 +844,7 @@ impl Route for SessionStart {
 
     let backend = backend(&call)?;
 
-    match backend.start_told(start).await {
+    match backend.start_told(start, settings_room).await {
       Ok((session, resumed)) => {
         // The slot the start names is bound to the session it opened, where it is bound to nothing yet, so
         // the lease ends with the session (docs/role-slots.md, 「The line」).
@@ -870,6 +871,17 @@ impl Route for SessionStart {
 }
 
 crate::moved!(SessionStart);
+
+/// The room whose settings a live talk's start names to read in place of its own; no other scope names one.
+pub fn settings_room_asked(body: &Value, scope: &Scope) -> Result<Option<i64>, Refused> {
+  match body.get("settingsRoomId") {
+    None | Some(Value::Null) => Ok(None),
+    Some(_) if !matches!(scope, Scope::LiveTalk(_)) => {
+      Err(bad("settingsRoomId is a live talk's start's alone"))
+    }
+    Some(value) => super::whole(value).map(Some).ok_or_else(|| bad("settingsRoomId is a room's number")),
+  }
+}
 
 // Whether a role's start is composed by its caller: its road, folder and agent are the body's own (docs/api.md,
 // 「sessions」).

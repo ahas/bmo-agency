@@ -63,6 +63,11 @@ pub fn place_key(agent: &str, room: &str) -> String {
   format!("{PLACE_MARK}{room}_{agent}")
 }
 
+/// Whether a place key is a live talk's.
+pub fn is_live_place(key: &str) -> bool {
+  key.starts_with(LIVE_MARK) && place_named(key).is_some()
+}
+
 /// The supervisor and the room a place key names, where it is the key of a room's own program or of a live
 /// talk's.
 pub fn place_named(key: &str) -> Option<(&str, &str)> {

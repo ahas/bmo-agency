@@ -4293,6 +4293,11 @@ export interface components {
             scope: unknown;
             /** Format: int64 */
             roomId?: number | null;
+            /**
+             * Format: int64
+             * @description The room whose settings a live talk reads in place of its own room's; a talk's start without it reads its own.
+             */
+            settingsRoomId?: number | null;
             /** @description The runner line a thrown-away session goes out on with the instructions its caller hands in whole. */
             line?: string | null;
             /**
