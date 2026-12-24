@@ -218,3 +218,36 @@ fn a_leftover_worktree_is_left_unlinked() {
   );
   assert!(leftover.join(".git").exists(), "the leftover itself is untouched");
 }
+
+#[test]
+fn a_worktree_standing_in_the_tree_keeps_its_own_links() {
+  let layout = Layout::new();
+  let standing = layout.consumer.join("../reviewed");
+  let installed = layout.root.path().join("installed");
+
+  std::fs::create_dir_all(&standing).unwrap();
+  std::fs::write(standing.join(".git"), "gitdir: elsewhere\n").unwrap();
+  std::os::unix::fs::symlink(&installed, standing.join("node_modules")).unwrap();
+
+  wire(
+    &shown(&layout.consumer),
+    &layout.base("bmo/services/receiver"),
+    &[layout.held_library()],
+  )
+  .unwrap();
+
+  assert_eq!(linked(&standing.join("node_modules")), Some(installed));
+}
+
+#[test]
+fn a_mirrored_repository_s_folder_is_still_settled() {
+  let layout = Layout::new();
+  let consumer = shown(&layout.consumer);
+  let base = layout.base("bmo/services/receiver");
+
+  std::fs::create_dir(layout.real.join("bmo/base/.git")).unwrap();
+  wire(&consumer, &base, &[layout.held_library()]).unwrap();
+  wire(&consumer, &base, &[]).unwrap();
+
+  assert_eq!(linked(&layout.consumer.join("../../base")), Some(layout.real.join("bmo/base")));
+}

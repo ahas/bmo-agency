@@ -12,6 +12,7 @@ pub mod job_guard;
 pub mod reading;
 pub mod records;
 pub mod removal;
+pub mod reviewed;
 pub mod saved_values;
 pub mod shell;
 pub mod testbed;

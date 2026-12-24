@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use store::all;
 
+use crate::command_reading::reviewed::Review;
 use crate::outbox::Receiver;
 use crate::peers::named::{address, service_credential, token};
 use crate::queue::orderer::{ORDERED_BY, Orderer};
@@ -346,6 +347,13 @@ fn is_review(item: &Value) -> bool {
   item["labels"]["lane"]
     .as_str()
     .is_some_and(|lane| lane == PULL_REQUESTS.lane || lane == PULL_REQUESTS.approval_lane)
+}
+
+/// What a review item says of the code it reviews; none for an item that reviews no pull request.
+pub fn review_of(item: &Value) -> Option<Review> {
+  is_review(item).then(|| Review {
+    head: item["labels"]["head"].as_str().map(str::to_owned),
+  })
 }
 
 // Whether an item still stands: neither done, dropped nor merged.

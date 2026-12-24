@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use agency_server::watches::pull_requests::{
   Delivered, Holder, PullRequest, SEARCH_GRAPHQL, act, holders, read_delivery, repository_of, review_item,
-  search_query, searched, signed,
+  review_of, search_query, searched, signed,
 };
 use axum::body::Bytes;
 use axum::extract::State;
@@ -604,4 +604,18 @@ async fn an_opening_files_again_only_for_a_head_no_review_was_filed_for() {
 
   assert_eq!(filed.len(), 1, "{filed:?}");
   assert_eq!(filed[0].2["labels"]["head"], "abc123");
+}
+
+#[test]
+fn only_an_item_in_a_review_lane_is_read_as_a_review() {
+  for lane in [&PULL_REQUESTS.lane, &PULL_REQUESTS.approval_lane] {
+    let filed = review_of(&json!({ "labels": { "lane": lane, "head": "abc123" } }));
+    let unfiled = review_of(&json!({ "labels": { "lane": lane } }));
+
+    assert_eq!(filed.and_then(|review| review.head).as_deref(), Some("abc123"), "{lane}");
+    assert_eq!(unfiled.map(|review| review.head), Some(None), "{lane}");
+  }
+
+  // An item that waits on a pull request carries `pr` and reviews nothing.
+  assert_eq!(review_of(&json!({ "labels": { "pr": "https://github.com/org/base-ui/pull/7" } })), None);
 }

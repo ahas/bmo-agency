@@ -103,7 +103,8 @@ pub struct Held {
 /// where they were one link, a worktree no main copy stands for left unlinked, and every other entry linked to the
 /// real one again, a folder of links nothing held or copied stands below folded back into one link. Each entry is
 /// settled from what is held and copied, so a link an earlier job left goes; a link is never followed, nor anything
-/// but a link removed. Nothing for a checkout that stands in no job tree.
+/// but a link removed, and a real folder with a `.git` of its own, a worktree or clone standing in the tree, is
+/// passed over with all it holds. Nothing for a checkout that stands in no job tree.
 pub fn wire(cwd: &str, base_cwd: &str, held: &[Held]) -> Result<(), String> {
   let Some((top, real)) = job_tree_of(cwd, base_cwd) else { return Ok(()) };
   let mains = top.parent().and_then(Path::parent).map(|workbench| workbench.join(MAINS));
@@ -155,6 +156,11 @@ fn settle(
         settle(&link, &real, &path, own, wanted, copy.as_deref())?;
       }
 
+      continue;
+    }
+
+    // Its links are its own. A linked `.git` is the tree's mirror of a repository, which is settled like any.
+    if is_folder && link.join(".git").symlink_metadata().is_ok_and(|git| !git.is_symlink()) {
       continue;
     }
 
