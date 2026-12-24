@@ -1293,12 +1293,15 @@ async fn a_room_s_changed_model_takes_its_next_send_and_no_other_session() {
   assert_eq!(heard.lock().unwrap().as_slice(), [lane.session()], "the room alone is handed over");
 }
 
+// The session a handoff was asked of, with the debt it stood under.
+type Asked = (String, Option<String>);
+
 // A change saved through the front hands the room's session over for what moved, the road or the prompt, and a
 // change of its skills alone asks nothing; the supervisor's main session is left as it stands.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_saved_change_hands_the_room_s_session_over_for_what_moved() {
   let scratch_db: Arc<OnceLock<sea_orm::DatabaseConnection>> = Arc::default();
-  let asked: Arc<Mutex<Vec<(String, Option<String>)>>> = Arc::default();
+  let asked: Arc<Mutex<Vec<Asked>>> = Arc::default();
   let session = format!("{AGENT}@own-{CHAT}");
   let port = {
     let (scratch_db, asked, session) = (scratch_db.clone(), asked.clone(), session.clone());
