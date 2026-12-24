@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::checkouts::{Installers, git_at, main_branch, set_up};
+use super::checkouts::{Installers, git_at, main_branch, set_up, worktree_at};
 use super::loan_branch::{has_open, is_job_branch, standing_branch};
 use super::workspace::same_place;
 use super::{Ground, locks};
@@ -216,7 +216,7 @@ pub fn keep_main_copy(base: &str, copy: &Path, installers: &Installers) -> Resul
       std::fs::create_dir_all(parent).map_err(|why| format!("{}: {why}", parent.display()))?;
     }
 
-    git_at(base, &["worktree", "add", "--detach", "--quiet", &at, &theirs])?;
+    worktree_at(base, &["add", "--detach", "--quiet", &at, &theirs])?;
   }
 
   if let Err(why) = set_up(copy, installers, false) {

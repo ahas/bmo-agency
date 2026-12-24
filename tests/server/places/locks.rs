@@ -4,7 +4,9 @@ use std::fs::File;
 use std::io::Read;
 use std::os::fd::{FromRawFd, OwnedFd};
 
-use agency_server::places::locks::{held, lock_file_name, try_hold};
+use agency_server::places::locks::{held, lock_file_name, try_hold, worktrees_lock_path};
+
+use crate::support::git::{at, git};
 
 #[test]
 fn a_lock_file_is_named_as_the_typescript_side_names_it() {
@@ -20,6 +22,22 @@ fn a_lock_file_is_named_as_the_typescript_side_names_it() {
     ),
     "that-goes-on-and-on-past-sixty-four-characters-of-slug-text-here-28c916cfda36.lock"
   );
+}
+
+#[test]
+fn a_repository_s_checkouts_share_one_worktrees_lock() {
+  let home = tempfile::tempdir().unwrap();
+  let base = home.path().join("repo");
+  let worktree = home.path().join("repo-w2");
+
+  git(&["init", "-q", &at(&base)]);
+  git(&["-C", &at(&base), "commit", "-q", "--allow-empty", "-m", "start"]);
+  git(&["-C", &at(&base), "worktree", "add", "-q", "--detach", &at(&worktree)]);
+
+  let shared = base.join(".git").canonicalize().unwrap().join("bmo-worktrees.lock");
+
+  assert_eq!(worktrees_lock_path(&at(&base)).unwrap(), shared);
+  assert_eq!(worktrees_lock_path(&at(&worktree)).unwrap(), shared);
 }
 
 // A child forked while the lock is held keeps a copy of its descriptor, as one forked by any other thread

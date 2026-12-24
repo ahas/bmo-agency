@@ -293,12 +293,12 @@ pub fn half_removed(cwd: &str, base_cwd: &str) -> bool {
 }
 
 // A worktree git cannot remove taken away as a folder, and the registration it leaves in the base pruned.
-fn discard(cwd: &str, base_cwd: &str) -> Result<(), String> {
+pub(super) fn discard(cwd: &str, base_cwd: &str) -> Result<(), String> {
   if Path::new(cwd).exists() {
     std::fs::remove_dir_all(cwd).map_err(|why| format!("{cwd}: {why}"))?;
   }
 
-  if let Err(why) = super::checkouts::git_at(base_cwd, &["worktree", "prune"]) {
+  if let Err(why) = super::checkouts::worktree_at(base_cwd, &["prune"]) {
     eprintln!("{base_cwd}: its worktrees are not pruned: {why}");
   }
 
@@ -319,7 +319,7 @@ pub fn take_away(checkout: &Worker, base_cwd: &str) -> Result<bool, String> {
 
   if Path::new(base_cwd).join(".git").exists() {
     if cwd.join(".git").is_file() {
-      let removed = super::checkouts::git_at(base_cwd, &["worktree", "remove", "--force", &checkout.cwd]);
+      let removed = super::checkouts::worktree_at(base_cwd, &["remove", "--force", &checkout.cwd]);
 
       if let Err(why) = removed {
         eprintln!("{}: git did not remove it, so its folder is deleted: {why}", checkout.cwd);

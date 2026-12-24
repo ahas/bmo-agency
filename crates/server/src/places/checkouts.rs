@@ -240,15 +240,21 @@ fn make_worktree(base: &str, cwd: &str, installers: &Installers) -> Result<(), S
     ));
   }
 
-  git_at(base, &["worktree", "prune"])?;
+  worktree_at(base, &["prune"])?;
 
   let main = main_branch(base);
 
-  git_at(base, &["worktree", "add", "--detach", cwd, &main])
+  worktree_at(base, &["add", "--detach", cwd, &main])
     .map_err(|why| format!("the worktree at {cwd} could not be made from {main}: {why}"))?;
 
   if let Err(why) = set_up(at, installers, true) {
-    let _ = git_at(base, &["worktree", "remove", "--force", cwd]);
+    if let Err(refused) = worktree_at(base, &["remove", "--force", cwd]) {
+      eprintln!("{cwd}: git did not remove it, so its folder is deleted: {refused}");
+
+      if let Err(left) = super::job_trees::discard(cwd, base) {
+        eprintln!("{left}");
+      }
+    }
 
     return Err(why);
   }
@@ -385,6 +391,14 @@ fn setup_script(at: &Path) -> bool {
     .ok()
     .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
     .is_some_and(|manifest| manifest["scripts"][WORKTREE_SETUP_SCRIPT].is_string())
+}
+
+/// One `git worktree` command in a checkout, under its repository's worktrees lock.
+pub(super) fn worktree_at(cwd: &str, args: &[&str]) -> Result<String, String> {
+  let lock = locks::worktrees_lock_path(cwd)?;
+  let _held = locks::hold_waiting(&lock).map_err(|why| format!("{}: {why}", lock.display()))?;
+
+  git_at(cwd, &[&["worktree"], args].concat())
 }
 
 // Git in a directory, asked nothing on its terminal and handed no editor: what it printed, or why it
@@ -642,6 +656,15 @@ async fn move_worktree(ground: &Ground, from: &str, to: &str) -> bool {
 
   let Some(_held) = locks::try_hold(&locks::lock_path(&ground.roots.data, from)) else {
     return false;
+  };
+
+  let _worktrees = match locks::hold_worktrees(Path::new(&main)).await {
+    Ok(held) => held,
+    Err(why) => {
+      eprintln!("{from}: not moved: {why}");
+
+      return false;
+    }
   };
 
   git(Path::new(&main), &["worktree", "move", from, to]).await.is_some() && Path::new(to).exists()

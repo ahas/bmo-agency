@@ -19,7 +19,7 @@ use crate::lines::Trees;
 use crate::lines::place::Place;
 use crate::lines::standing::worker_prefix_digest;
 use crate::places::branch::{self, place_agent, pool_of, pool_slots, slot_dir, slot_root};
-use crate::places::{AgentRow, Ground};
+use crate::places::{AgentRow, Ground, locks};
 use crate::queue::routes;
 
 /// A place a consumer's task sits in now: the checkout its order works in and the place's number. A place
@@ -354,7 +354,17 @@ async fn detach(cwd: &Path) {
 
   if let Some(owner) = owner {
     let parent = cwd.parent().unwrap_or(cwd);
-    let _ = git(&["--git-dir", &owner, "worktree", "prune"], parent, None).await;
+    let lock = match locks::worktrees_lock_in(Path::new(&owner)) {
+      Ok(path) => locks::hold(path).await,
+      Err(why) => Err(why),
+    };
+
+    match lock {
+      Ok(_held) => {
+        let _ = git(&["--git-dir", &owner, "worktree", "prune"], parent, None).await;
+      }
+      Err(why) => eprintln!("{owner}: its worktrees are not pruned: {why}"),
+    }
   }
 }
 
@@ -375,6 +385,13 @@ async fn common_dir(cwd: &Path) -> Option<String> {
   let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
 
   Some(std::fs::canonicalize(&path).map_or(path, |real| real.to_string_lossy().into_owned()))
+}
+
+// One `git worktree` command in a checkout, under its repository's worktrees lock.
+async fn git_worktree(args: &[&str], cwd: &Path) -> Result<Vec<u8>, Fault> {
+  let _held = locks::hold_worktrees(cwd).await?;
+
+  git(&[&["worktree"], args].concat(), cwd, None).await
 }
 
 // A git command in a directory, failing with what git said.
@@ -592,10 +609,7 @@ async fn tidy_slots(
     let place = slot_dir(&ground.roots.data, &pool, *slot);
     let place_text = place.to_string_lossy().into_owned();
 
-    if git(&["worktree", "remove", "--force", &place_text], Path::new(cwd), None)
-      .await
-      .is_err()
-    {
+    if git_worktree(&["remove", "--force", &place_text], Path::new(cwd)).await.is_err() {
       detach(&place).await;
     }
 
@@ -747,13 +761,13 @@ async fn rewind(source: &Path, commit: &str, cwd: &Path) -> Result<(), Fault> {
     tokio::fs::create_dir_all(parent).await.map_err(|why| why.to_string())?;
   }
 
-  git(&["worktree", "prune"], source, None).await?;
+  git_worktree(&["prune"], source).await?;
 
   let place = cwd.to_string_lossy().into_owned();
 
-  if git(&["worktree", "add", "--detach", &place, commit], source, None).await.is_err() {
+  if git_worktree(&["add", "--detach", &place, commit], source).await.is_err() {
     let _ = tokio::fs::remove_dir_all(cwd).await;
-    git(&["worktree", "add", "--detach", &place, commit], source, None).await?;
+    git_worktree(&["add", "--detach", &place, commit], source).await?;
   }
 
   bring_submodules(cwd).await

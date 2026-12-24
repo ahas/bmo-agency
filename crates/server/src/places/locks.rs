@@ -1,12 +1,15 @@
 //! The file locks agency's server holds (docs/worker-bench.md, 「It stands only while a job of the worker runs」): one file per checkout, per agent's
-//! program and per worker's dev pane under the data root's `locks/`, held by `flock`, so
-//! a lock of a process that died is no lock at all.
+//! program and per worker's dev pane under the data root's `locks/`, and one per repository in its git directory
+//! for the commands that change its worktrees, all held by `flock`, so a lock of a process that died is no lock
+//! at all.
 
 use std::fs::{File, OpenOptions};
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
+
+use super::checkouts::git_at;
 
 // How much of a name a lock file keeps, and how many hex digits of its digest follow it.
 const SLUG_MOST: usize = 64;
@@ -96,15 +99,45 @@ pub fn try_hold(path: &Path) -> Option<Held> {
   take(&file, false).then_some(Held(file))
 }
 
+/// The lock taken once whoever holds it lets go, waited for on this thread.
+pub fn hold_waiting(path: &Path) -> std::io::Result<Held> {
+  let file = open(path)?;
+
+  if take(&file, true) { Ok(Held(file)) } else { Err(std::io::Error::last_os_error()) }
+}
+
 /// The lock taken once whoever holds it lets go, waited for off the async threads.
 pub async fn hold(path: PathBuf) -> std::io::Result<Held> {
-  tokio::task::spawn_blocking(move || {
-    let file = open(&path)?;
+  tokio::task::spawn_blocking(move || hold_waiting(&path))
+    .await
+    .map_err(std::io::Error::other)?
+}
 
-    if take(&file, true) { Ok(Held(file)) } else { Err(std::io::Error::last_os_error()) }
-  })
-  .await
-  .map_err(std::io::Error::other)?
+// The name is shared with the testbed, which takes the same lock around its own worktree commands.
+const WORKTREES_LOCK: &str = "bmo-worktrees.lock";
+
+/// The lock one `git worktree` command at a time runs under in a repository, where its common git directory is
+/// known. Two commands at once can take each other's registrations: a removal drops its by name after the files.
+/// A caller already holding it never takes it again, which would wait on itself.
+pub fn worktrees_lock_in(common_dir: &Path) -> std::io::Result<PathBuf> {
+  Ok(common_dir.canonicalize()?.join(WORKTREES_LOCK))
+}
+
+/// The same lock found from any checkout of the repository, its own or a worktree of it.
+pub fn worktrees_lock_path(checkout: &str) -> Result<PathBuf, String> {
+  let common = git_at(checkout, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+
+  worktrees_lock_in(Path::new(&common)).map_err(|why| format!("{common}: {why}"))
+}
+
+/// That lock held, waited for off the async threads.
+pub async fn hold_worktrees(checkout: &Path) -> Result<Held, String> {
+  let checkout = checkout.to_string_lossy().into_owned();
+  let path = tokio::task::spawn_blocking(move || worktrees_lock_path(&checkout))
+    .await
+    .map_err(|why| why.to_string())??;
+
+  hold(path).await.map_err(|why| format!("the worktrees lock: {why}"))
 }
 
 /// Whether somebody holds the lock. A file that is not there is held by nobody; one that cannot be

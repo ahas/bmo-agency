@@ -158,6 +158,9 @@
   over, and a worktree whose setup failed is taken away so that the next launch starts it afresh. The
   setup runs until its script exits, however long a cold install takes, and a second launch of the same
   checkout waits for the first to finish making the worktree, then finds it standing.
+- **A repository's `git worktree` commands run one at a time,** each under `flock` on
+  `bmo-worktrees.lock` in the repository's common git directory, which the testbed takes too: a removal drops
+  its registration by name after the files, so a worktree made meanwhile under that name would lose it.
 - **An empty-folder support checkout is made empty at its launch** where it is missing, and runs no setup.
 - **The setup is run again every time agency moves a checkout's files under its installs:** whenever it
   puts a checkout lent to a job on that job's branch (「A checkout lent to a job」) and whenever it brings a

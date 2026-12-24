@@ -3,9 +3,16 @@
 //! both read their base checkouts again once nothing is held, the base checkouts themselves untouched; a base with a
 //! main copy is read at the copy, and a leftover worktree is left unlinked (「The main copies」).
 
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
-use agency_server::places::job_trees::{Held, mirror, wire};
+use agency_server::places::job_trees::{Held, mirror, take_away, wire};
+use agency_server::places::locks::{try_hold, worktrees_lock_path};
+use agency_server::queue::workers::Worker;
+
+use crate::support::git::{at, git};
 
 struct Layout {
   root: tempfile::TempDir,
@@ -250,4 +257,56 @@ fn a_mirrored_repository_s_folder_is_still_settled() {
   wire(&consumer, &base, &[]).unwrap();
 
   assert_eq!(linked(&layout.consumer.join("../../base")), Some(layout.real.join("bmo/base")));
+}
+
+// Whether some thread stands waiting for the `flock` of this file, as the kernel lists it.
+fn waited_for(path: &Path) -> bool {
+  let inode = format!(":{} ", std::fs::metadata(path).unwrap().ino());
+
+  std::fs::read_to_string("/proc/locks")
+    .unwrap()
+    .lines()
+    .any(|line| line.contains("-> FLOCK") && line.contains(&inode))
+}
+
+#[test]
+fn a_worktree_is_taken_away_only_once_the_repository_s_lock_is_free() {
+  let home = tempfile::tempdir().unwrap();
+  let base = home.path().join("repo");
+  let worktree = home.path().join("repo-w2");
+
+  git(&["init", "-q", &at(&base)]);
+  git(&["-C", &at(&base), "commit", "-q", "--allow-empty", "-m", "start"]);
+  git(&["-C", &at(&base), "worktree", "add", "-q", "--detach", &at(&worktree)]);
+
+  let lock = worktrees_lock_path(&at(&base)).unwrap();
+  let held = try_hold(&lock).unwrap();
+  let checkout = Worker {
+    name: "repo-w2".into(),
+    label: "repo-w2".into(),
+    cwd: at(&worktree),
+    support_of: Some("repo".into()),
+    support_slot: Some(2),
+    node: None,
+    umbrella: false,
+  };
+  let (done, finished) = mpsc::channel();
+  let base_cwd = at(&base);
+
+  std::thread::spawn(move || done.send(take_away(&checkout, &base_cwd)));
+
+  let deadline = Instant::now() + Duration::from_secs(30);
+
+  while !waited_for(&lock) {
+    assert!(finished.try_recv().is_err(), "it went past a lock somebody else holds");
+    assert!(Instant::now() < deadline, "it never came to the lock");
+    std::thread::yield_now();
+  }
+
+  assert!(worktree.join(".git").exists(), "the folder stands while the lock is held");
+  drop(held);
+
+  assert_eq!(finished.recv_timeout(Duration::from_secs(30)).unwrap(), Ok(true));
+  assert!(!worktree.exists(), "the folder goes");
+  assert!(!base.join(".git/worktrees/repo-w2").exists(), "and its registration with it");
 }
