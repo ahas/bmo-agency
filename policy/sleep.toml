@@ -17,8 +17,9 @@ start_delay_seconds = 120
 # The tokens a sleep may spend reading its brain, told to it in its instruction.
 budget_tokens = 200000
 
-# How often a tending under way is asked how it stands.
+# How often a tending under way is asked how it stands, and how long a sleep waits for it before it goes on.
 tending_poll_seconds = 30
+tending_wait_minutes = 60
 
 # The owner is alerted when more than this share of the memories a tending found needed stays out of reach:
 # `{agent}`, `{unreached}`, `{needed}` and `{percent}`; and when a window ends with no sleep: `{agent}`, `{date}`

@@ -398,12 +398,14 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     });
   }
 
-  // The supervisors' nightly sleep, on a clock of its own, one sleep after another (docs/sleep.md).
+  // The supervisors' nightly sleep, on a clock of its own whose passes do not wait on each other (docs/sleep.md).
   if let Some(sessions) = front.sessions() {
     let night = Arc::new(crate::sleep::Nightly {
       ground: ground.clone(),
       sessions,
     });
+
+    let underway = Arc::new(crate::sleep::Underway::default());
 
     tokio::spawn(async move {
       every(
@@ -411,13 +413,19 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
         Duration::from_secs(SLEEP.start_delay_seconds),
         Duration::from_secs(SLEEP.tick_seconds),
         move || {
-          let night = night.clone();
+          let (night, underway) = (night.clone(), underway.clone());
 
           async move {
-            crate::sleep::pass(&night.ground.db, night.as_ref(), &SLEEP, now_ms())
-              .await
-              .map(|_| ())
-              .map_err(|fault| fault.detail)
+            tokio::spawn(async move {
+              let came =
+                crate::sleep::pass(&night.ground.db, night.as_ref(), &SLEEP, &underway, now_ms()).await;
+
+              if let Err(fault) = came {
+                eprintln!("agency: the supervisors' sleep: {}", fault.detail);
+              }
+            });
+
+            Ok(())
           }
         },
       )

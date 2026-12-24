@@ -15,6 +15,7 @@ pub struct Sleep {
   pub budget_tokens: u64,
   pub instruction: String,
   pub tending_poll_seconds: u64,
+  pub tending_wait_minutes: i64,
   pub unreached_percent: i64,
   pub missed_order: String,
   pub unreached_order: String,

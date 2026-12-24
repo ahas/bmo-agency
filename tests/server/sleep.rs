@@ -10,15 +10,17 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::Duration;
 
 use agency_server::peers::brain::Pending;
 use agency_server::sleep::{
-  Alert, Going, Judged, Night, Outcome, Report, Setting, Tried, claimed_in, instruction, judged, pass,
-  report_of, set, setting, sleep_one, window,
+  Alert, Going, Judged, Night, Outcome, Report, Setting, Tried, Underway, claimed_in, instruction, judged,
+  pass, report_of, set, setting, sleep_one, window,
 };
 use bmo_brain_client::{Tending, TendingCounts};
 use policy::sleep::{SLEEP, Sleep};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 use crate::support::scratch::Scratch;
 
@@ -45,6 +47,7 @@ fn rules() -> Sleep {
     budget_tokens: SLEEP.budget_tokens,
     instruction: SLEEP.instruction.clone(),
     tending_poll_seconds: SLEEP.tending_poll_seconds,
+    tending_wait_minutes: SLEEP.tending_wait_minutes,
     unreached_percent: 10,
     missed_order: SLEEP.missed_order.clone(),
     unreached_order: SLEEP.unreached_order.clone(),
@@ -164,8 +167,9 @@ struct StandIn {
   claimed: bool,
   pending: Option<Pending>,
   answer: String,
-  /// How long each send takes on the stand-in's clock.
-  takes: i64,
+  /// The supervisor whose sends wait until `release` is notified.
+  held: Option<&'static str>,
+  release: Notify,
   /// The answers of the sends in turn, before `answer`.
   answers: Mutex<VecDeque<Result<String, String>>>,
   /// What each ask of a tending and each reading of one answers, in turn.
@@ -224,7 +228,9 @@ impl Night for StandIn {
     Box::pin(async move {
       self.asked.lock().unwrap().push(format!("{agent}: {instruction}"));
       self.steps.lock().unwrap().push("sleep");
-      self.clock.fetch_add(self.takes, Ordering::Relaxed);
+      if self.held == Some(agent) {
+        self.release.notified().await;
+      }
 
       self.answers.lock().unwrap().pop_front().unwrap_or_else(|| Ok(self.answer.clone()))
     })
@@ -418,7 +424,7 @@ async fn a_last_try_that_names_nothing_left_writes_nothing_and_alerts_with_that_
     ..StandIn::default()
   };
 
-  let came = pass(scratch.db(), &night, &rules(), at_six).await.unwrap();
+  let came = pass(scratch.db(), &night, &rules(), &Underway::default(), at_six).await.unwrap();
 
   assert!(matches!(came[0].1, Outcome::Failed(_)), "{came:?}");
   assert!(night.summaries.lock().unwrap().is_empty() && night.told.lock().unwrap().is_empty());
@@ -445,7 +451,7 @@ async fn a_missed_night_and_an_unreached_memory_are_each_alerted_once() {
 
   for hour in [4, 5, 6] {
     night.clock.store(at(hour), Ordering::Relaxed);
-    pass(scratch.db(), &night, &rules, at(hour)).await.unwrap();
+    pass(scratch.db(), &night, &rules, &Underway::default(), at(hour)).await.unwrap();
   }
 
   let missed = Alert::Missed {
@@ -468,14 +474,34 @@ async fn a_missed_night_and_an_unreached_memory_are_each_alerted_once() {
 
   for day in [28, 52] {
     night.clock.store(at(day), Ordering::Relaxed);
-    pass(scratch.db(), &night, &rules, at(day)).await.unwrap();
+    pass(scratch.db(), &night, &rules, &Underway::default(), at(day)).await.unwrap();
   }
 
   assert_eq!(*night.alerts.lock().unwrap(), [("agent-a".to_owned(), unreached)]);
 }
 
+// Waits until the stand-in was asked for that many sends.
+async fn asked(night: &StandIn, sends: usize) {
+  within(async {
+    while night.asked.lock().unwrap().len() < sends {
+      tokio::task::yield_now().await;
+    }
+  })
+  .await;
+}
+
+async fn within<T>(waited: impl Future<Output = T>) -> T {
+  tokio::time::timeout(Duration::from_secs(30), waited).await.expect("it did not come")
+}
+
+fn sends_to(night: &StandIn, agent: &str) -> usize {
+  let asked = night.asked.lock().unwrap();
+
+  asked.iter().filter(|asked| asked.starts_with(&format!("{agent}: "))).count()
+}
+
 #[tokio::test]
-async fn a_supervisor_whose_window_those_before_it_used_up_sends_nothing_and_is_alerted() {
+async fn a_supervisor_held_in_its_send_keeps_no_other_from_sleeping_that_night() {
   let scratch = Scratch::new().await;
 
   supervisor(&scratch, "agent-a").await;
@@ -485,17 +511,205 @@ async fn a_supervisor_whose_window_those_before_it_used_up_sends_nothing_and_is_
   let night = StandIn {
     pending: waiting(),
     answer: ANSWER.to_owned(),
-    takes: 3 * HOUR,
+    held: Some("agent-a"),
+    ..StandIn::default()
+  };
+  let (rules, underway) = (rules(), Underway::default());
+  let (came, ()) = tokio::join!(
+    pass(scratch.db(), &night, &rules, &underway, at_four),
+    within(async {
+      while setting(scratch.db(), "agent-b").await.unwrap().slept_on.is_none() {
+        tokio::task::yield_now().await;
+      }
+
+      night.release.notify_one();
+    })
+  );
+
+  assert!(came.unwrap().iter().all(|(_, outcome)| outcome.slept()));
+}
+
+#[tokio::test]
+async fn a_later_pass_tries_the_failed_again_and_leaves_the_one_still_sleeping_alone() {
+  let scratch = Scratch::new().await;
+
+  supervisor(&scratch, "agent-a").await;
+  supervisor(&scratch, "agent-b").await;
+
+  let at_four = midnight() + 4 * HOUR + 60_000;
+  let night = StandIn {
+    pending: waiting(),
+    answer: ANSWER.to_owned(),
+    // The held send takes no answer until it is released, so this one is agent-b's.
+    answers: Mutex::new([Err("no login".to_owned())].into()),
+    held: Some("agent-a"),
+    ..StandIn::default()
+  };
+  let (rules, underway) = (rules(), Underway::default());
+  let (first, later) = tokio::join!(
+    pass(scratch.db(), &night, &rules, &underway, at_four),
+    within(async {
+      asked(&night, 2).await;
+
+      let later = loop {
+        let came = pass(scratch.db(), &night, &rules, &underway, at_four + HOUR).await.unwrap();
+
+        if !came.is_empty() {
+          break came;
+        }
+
+        tokio::task::yield_now().await;
+      };
+
+      night.release.notify_one();
+      later
+    })
+  );
+
+  assert!(
+    matches!(later.as_slice(), [(agent, Outcome::Slept { .. })] if agent == "agent-b"),
+    "{later:?}"
+  );
+  assert_eq!(first.unwrap().len(), 2);
+  assert_eq!(sends_to(&night, "agent-a"), 1);
+  assert_eq!(sends_to(&night, "agent-b"), 2);
+}
+
+// The last try of agent-a's window cut in the middle of its send, as a restart cuts it.
+async fn cut_in_its_last_try(scratch: &Scratch) {
+  supervisor(scratch, "agent-a").await;
+
+  let at_six = midnight() + 6 * HOUR + 60_000;
+  let night = StandIn {
+    pending: waiting(),
+    held: Some("agent-a"),
+    clock: AtomicI64::new(at_six),
+    ..StandIn::default()
+  };
+  let (rules, underway) = (rules(), Underway::default());
+
+  tokio::select! {
+    _ = pass(scratch.db(), &night, &rules, &underway, at_six) => panic!("the held send ended"),
+    () = asked(&night, 1) => {}
+  }
+}
+
+#[tokio::test]
+async fn a_last_try_a_restart_cut_is_made_once_more_past_its_window() {
+  let scratch = Scratch::new().await;
+
+  cut_in_its_last_try(&scratch).await;
+
+  let after = midnight() + 7 * HOUR + 60_000;
+  let night = StandIn {
+    pending: waiting(),
+    answer: ANSWER.to_owned(),
+    clock: AtomicI64::new(after),
+    ..StandIn::default()
+  };
+  let (rules, underway) = (rules(), Underway::default());
+  let came = pass(scratch.db(), &night, &rules, &underway, after).await.unwrap();
+
+  assert!(matches!(came.as_slice(), [(_, Outcome::Slept { .. })]), "{came:?}");
+  assert_eq!(setting(scratch.db(), "agent-a").await.unwrap().slept_on.as_deref(), Some("2026-11-24"));
+  assert!(night.alerts.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_try_made_again_that_fails_alerts_once_with_its_reason_and_is_not_repeated() {
+  let scratch = Scratch::new().await;
+
+  cut_in_its_last_try(&scratch).await;
+
+  let after = midnight() + 7 * HOUR + 60_000;
+  let night = StandIn {
+    pending: waiting(),
+    answer: ANSWER.to_owned(),
+    answers: Mutex::new([Err("no login".to_owned())].into()),
+    clock: AtomicI64::new(after),
+    ..StandIn::default()
+  };
+  let (rules, underway) = (rules(), Underway::default());
+
+  pass(scratch.db(), &night, &rules, &underway, after).await.unwrap();
+
+  let again = pass(scratch.db(), &night, &rules, &underway, after + HOUR).await.unwrap();
+
+  assert!(again.is_empty(), "{again:?}");
+  assert_eq!(
+    *night.alerts.lock().unwrap(),
+    [(
+      "agent-a".to_owned(),
+      Alert::Missed {
+        date: "2026-11-24".to_owned(),
+        why: "no login".to_owned(),
+      }
+    )]
+  );
+}
+
+#[tokio::test]
+async fn a_tending_past_its_wait_is_not_waited_for_and_the_run_goes_out_within_the_window() {
+  let night = StandIn {
+    pending: waiting(),
+    answer: ANSWER.to_owned(),
+    tendings: Mutex::new((0..10).map(|_| tending(true, false, 0, 0)).collect()),
+    ..StandIn::default()
+  };
+  let rules = Sleep {
+    tending_wait_minutes: 1,
+    ..rules()
+  };
+
+  let came = sleep_one(&night, &rules, "agent-a", "2026-11-24", (0, 3 * HOUR), false).await;
+
+  assert!(matches!(came.outcome, Outcome::Slept { .. }), "{came:?}");
+  assert_eq!(night.now(), 60_000);
+}
+
+#[tokio::test]
+async fn a_tending_that_ends_after_the_run_too_far_out_of_reach_is_alerted_once() {
+  let scratch = Scratch::new().await;
+
+  supervisor(&scratch, "agent-a").await;
+
+  let at_four = midnight() + 4 * HOUR + 60_000;
+  // Under way when asked for, at both readings of its wait and at the one after the run; then ended.
+  let mut readings: VecDeque<_> = (0..4).map(|_| tending(true, false, 0, 0)).collect();
+
+  readings.extend([tending(false, true, 10, 2), tending(false, true, 10, 2)]);
+
+  let night = StandIn {
+    pending: waiting(),
+    answer: ANSWER.to_owned(),
+    tendings: Mutex::new(readings),
     clock: AtomicI64::new(at_four),
     ..StandIn::default()
   };
-  let came = pass(scratch.db(), &night, &rules(), at_four).await.unwrap();
+  let rules = Sleep {
+    tending_wait_minutes: 1,
+    ..rules()
+  };
+  let underway = Underway::default();
 
-  assert!(matches!(came[1].1, Outcome::Failed(_)), "{came:?}");
-  assert_eq!(night.asked.lock().unwrap().len(), 1);
-  assert!(
-    matches!(night.alerts.lock().unwrap().as_slice(), [(agent, Alert::Missed { .. })] if agent == "agent-b")
+  pass(scratch.db(), &night, &rules, &underway, at_four).await.unwrap();
+  assert!(night.alerts.lock().unwrap().is_empty());
+
+  for later in [1, 2] {
+    pass(scratch.db(), &night, &rules, &underway, at_four + later * 60_000).await.unwrap();
+  }
+
+  assert_eq!(
+    *night.alerts.lock().unwrap(),
+    [(
+      "agent-a".to_owned(),
+      Alert::Unreached {
+        unreached: 2,
+        needed: 10
+      }
+    )]
   );
+  assert_eq!(night.tendings.lock().unwrap().len(), 1, "one judged is read no more");
 }
 
 #[tokio::test]
@@ -517,9 +731,11 @@ async fn pairs_left_open_before_a_failed_run_are_not_rested_over_at_the_next_try
     ..StandIn::default()
   };
 
-  pass(scratch.db(), &night, &rules(), at_four).await.unwrap();
+  pass(scratch.db(), &night, &rules(), &Underway::default(), at_four).await.unwrap();
 
-  let came = pass(scratch.db(), &night, &rules(), at_four + HOUR).await.unwrap();
+  let came = pass(scratch.db(), &night, &rules(), &Underway::default(), at_four + HOUR)
+    .await
+    .unwrap();
 
   assert!(matches!(came[0].1, Outcome::Slept { .. }), "{came:?}");
 }
@@ -622,7 +838,7 @@ async fn the_pass_records_each_try_and_each_day_slept_and_holds_a_supervisors_ow
     answer: ANSWER.to_owned(),
     ..StandIn::default()
   };
-  let came = pass(scratch.db(), &claimed, &rules, at_four).await.unwrap();
+  let came = pass(scratch.db(), &claimed, &rules, &Underway::default(), at_four).await.unwrap();
 
   assert_eq!(came, [("agent-a".to_owned(), Outcome::Claimed)], "agent-b sleeps not");
   assert_eq!(setting(scratch.db(), "agent-a").await.unwrap().tried_at, Some(at_four));
@@ -635,9 +851,14 @@ async fn the_pass_records_each_try_and_each_day_slept_and_holds_a_supervisors_ow
     ..StandIn::default()
   };
 
-  assert!(pass(scratch.db(), &night, &rules, at_four + 10 * 60_000).await.unwrap().is_empty());
+  assert!(
+    pass(scratch.db(), &night, &rules, &Underway::default(), at_four + 10 * 60_000)
+      .await
+      .unwrap()
+      .is_empty()
+  );
 
-  let came = pass(scratch.db(), &night, &rules, at_four + HOUR).await.unwrap();
+  let came = pass(scratch.db(), &night, &rules, &Underway::default(), at_four + HOUR).await.unwrap();
 
   assert!(
     matches!(came.as_slice(), [(agent, Outcome::Slept { .. })] if agent == "agent-a"),
@@ -645,7 +866,10 @@ async fn the_pass_records_each_try_and_each_day_slept_and_holds_a_supervisors_ow
   );
   assert_eq!(setting(scratch.db(), "agent-a").await.unwrap().slept_on.as_deref(), Some("2026-11-24"));
   assert!(
-    pass(scratch.db(), &night, &rules, at_four + 2 * HOUR).await.unwrap().is_empty(),
+    pass(scratch.db(), &night, &rules, &Underway::default(), at_four + 2 * HOUR)
+      .await
+      .unwrap()
+      .is_empty(),
     "slept for the day"
   );
 
