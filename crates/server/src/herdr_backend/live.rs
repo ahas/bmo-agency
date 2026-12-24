@@ -509,6 +509,33 @@ async fn named_road(ground: &Ground, pinned: &Pinned, settings: &Settings) -> Op
   road_of(ground, pinned, Some(&entry)).await.ok()
 }
 
+// The model of the road that carries a send in a room with settings of its own, where that is not its first: the
+// room's model may be one that cannot answer now, and Claude Code is then launched on the road walked to.
+pub(super) async fn walked_past_first(
+  ground: &Ground,
+  agent: &str,
+  place: &str,
+) -> Result<Option<String>, Fault> {
+  let kept = room_settings::at(&ground.db, agent, place)
+    .await
+    .map_err(|why| store_fault(why.into()))?;
+
+  if kept.is_none() {
+    return Ok(None);
+  }
+
+  let Some(pinned) = pinned(ground, agent, place).await? else { return Ok(None) };
+  let taken = own_road(ground, &pinned).await.map_err(|why| fault(FaultKind::Refused, why))?;
+
+  Ok(
+    pinned
+      .supervisor
+      .road()
+      .is_none_or(|first| first.model != taken.model)
+      .then_some(taken.model),
+  )
+}
+
 // The road the supervisor's own sends go out on now.
 async fn own_road(ground: &Ground, pinned: &Pinned) -> Result<Road, String> {
   road_of(ground, pinned, None).await

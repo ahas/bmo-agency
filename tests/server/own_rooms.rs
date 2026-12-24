@@ -40,7 +40,7 @@ use harness_providers::claude_code::ClaudeCode;
 use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::{seeded, signed_in};
 use crate::support::resident::{ground_over_herdr, read_working, record_of, stood, written};
-use crate::support::rows::{room_settings, supervisor};
+use crate::support::rows::{own_key, room_settings, supervisor};
 use crate::support::scratch::Scratch;
 
 fn ground(scratch: &Scratch, data: &std::path::Path) -> Ground {
@@ -997,8 +997,9 @@ async fn a_send_in_a_room_with_a_model_of_its_own_goes_out_on_it_and_leaves_the_
   assert!(chosen_for(&stand.ground.roots.data, &lane.place()).is_some());
   assert!(chosen_for(&stand.ground.roots.data, AGENT).is_none());
 
-  // A model the caller names, as a live talk's send does, takes its road's effort in the room alone.
-  let composed = async |place: &str| {
+  // The main program composes on the row's model, the room's place on its own. A model the caller names, as a
+  // live talk's send does, takes its road's effort in the room alone.
+  let composed = async |place: &str, model: Option<&str>| {
     let launch = ChatLaunch {
       agent: AGENT,
       place,
@@ -1013,14 +1014,57 @@ async fn a_send_in_a_room_with_a_model_of_its_own_goes_out_on_it_and_leaves_the_
       resume: None,
       ping: false,
       base_persona: None,
-      model: Some("claude-sonnet-5"),
+      model,
       cwd: None,
     };
     let run = chat_run(&stand.ground, &stand.ground.machine(), &launch, "", false).await.unwrap();
 
-    run.effort
+    (run.model, run.effort)
   };
+  let went = |model: &str, effort: &str| (model.to_owned(), effort.to_owned());
 
-  assert_eq!(composed(&lane.place()).await, "low");
-  assert_eq!(composed(AGENT).await, "");
+  assert_eq!(composed(AGENT, None).await, went("claude-opus-5", ""));
+  assert_eq!(composed(&lane.place(), None).await, went("claude-sonnet-5", "low"));
+  assert_eq!(composed(&lane.place(), Some("claude-sonnet-5")).await.1, "low");
+  assert_eq!(composed(AGENT, Some("claude-sonnet-5")).await.1, "");
+}
+
+// A room's model that cannot answer now is walked past: Claude Code is launched on the supervisor's model.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_in_a_room_whose_model_cannot_answer_goes_out_on_the_supervisors() {
+  let stand = stand(None).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+  let own = Place::of(&stand.ground.roots.data, &lane.place());
+
+  // The owner holds a source of the model's provider, so the send gets as far as walking its roads.
+  own_key(stand.scratch.db(), crate::support::grounds::SEED_OWNER, "codex").await;
+  room_settings(
+    stand.scratch.db(),
+    AGENT,
+    CHAT,
+    &[("provider", "codex".into()), ("model", "gpt-5.6-sol".into())],
+  )
+  .await;
+  tokio::spawn(
+    OwnProgram {
+      herdr: stand.herdr.clone(),
+      place: Place::of(&stand.ground.roots.data, &lane.place()),
+      pane: stand.pane.clone(),
+    }
+    .run(),
+  );
+
+  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(send("hello")))
+    .await
+    .expect("the send ends")
+    .unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+
+  let args = own.program().expect("the room's program stands").command.args;
+
+  assert!(args.windows(2).any(|pair| pair == ["--model", "claude-opus-5"]), "{args:?}");
 }

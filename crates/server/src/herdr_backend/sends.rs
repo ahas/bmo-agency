@@ -736,6 +736,12 @@ impl HerdrSessions {
       Ok(Some(reply)) => Ok(reply),
       Err(no) => Err(no),
       Ok(None) => {
+        let walked = match handoff_model {
+          Some(_) => None,
+          None => live::walked_past_first(ground, agent, &place).await?,
+        };
+        let claude_model = handoff_model.or(walked.as_deref());
+
         // A fresh session in place of one the agent's program still stands on asks for its handoff first.
         if !moved {
           crate::on_heap(|| {
@@ -764,7 +770,7 @@ impl HerdrSessions {
             context,
             prompt,
             claude_held.clone(),
-            handoff_model,
+            claude_model,
             began,
             shown,
           )
@@ -798,7 +804,7 @@ impl HerdrSessions {
           let carried = aside::carried(run, prompt);
 
           asked = crate::on_heap(|| {
-            self.agent_run(&mut log, lane, room, context, &carried, None, handoff_model, began, shown)
+            self.agent_run(&mut log, lane, room, context, &carried, None, claude_model, began, shown)
           })
           .await;
         }
