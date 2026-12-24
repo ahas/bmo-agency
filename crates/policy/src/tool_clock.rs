@@ -129,6 +129,9 @@ pub struct StallClock {
   pub lines: usize,
   /// How many characters of a call's command and of each of its lines the notice carries.
   pub chars: usize,
+  /// The runs that take a turn at the machine, by the words their command line opens with: one alive under a
+  /// resting round's command is the round's progress.
+  pub turn_runs: Vec<String>,
   /// How many tool calls in a row, each the same call answered the same, before words are put into the send.
   pub repeat_say: usize,
   /// The words put into the send then: `{count}`.

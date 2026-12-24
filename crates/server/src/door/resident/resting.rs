@@ -48,6 +48,7 @@ pub(super) async fn rest_look<W: Watch>(
   name: &str,
   program: i32,
   calls: &[RestCall],
+  blocked: bool,
   resting: &mut RestClock,
 ) {
   let now = now_ms();
@@ -55,7 +56,7 @@ pub(super) async fn rest_look<W: Watch>(
 
   resting.note_subagents(&record, now);
 
-  for note in resting.look(name, program, calls, now).await {
+  for note in resting.look(name, program, calls, blocked, now).await {
     let sentence = note.sentence();
 
     println!("{sentence}");
@@ -78,7 +79,7 @@ pub(super) async fn rest_watch<W: Watch>(
   calls: &[RestCall],
   resting: &mut RestClock,
 ) {
-  rest_look(door, name, program, calls, resting).await;
+  rest_look(door, name, program, calls, false, resting).await;
 
   while let Some(silent) = resting.take_silent() {
     let now = now_ms();

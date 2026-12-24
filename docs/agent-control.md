@@ -1754,7 +1754,7 @@ it names a job.
   holds it no more, however long its round rests on background work of its own: that rest is held by the
   asks about its commands, the stall notice and the round's wake and kill. A live send and a send picked up
   across a restart are held to the bound alike; a picked-up send read off its pane of its own, where no place
-  holds its run, has no asks, wake or kill over its rest.
+  holds its run, has the asks over its rest but no wake or kill.
 - **A job's send that makes no progress is told to its orderer.** The call clock's rules judge one call at a
   time, and a call that waits on the job's own work in the background is held for as long as the writing
   process lives, however still it stands. So the same reads also keep one moment for the whole send, its last
@@ -1797,8 +1797,10 @@ it names a job.
     (`--chat-line`), so they stand ahead of the program's next request and open no send.
   - **When nothing is told.** While a call of the send stands under an overtime ask, a keep, or a wait on the
     job's own question, the supervisor already holds that wait, so no stall is told; one that outlasts them is
-    told at the next read. A send picked up across a restart counts its last progress from the time of the
-    record's last such line.
+    told at the next read. While a picked-up send's program rests on work of its own that still goes, the send's
+    clock tells no stall: the round is judged at rest (「A command the round rests on is held to the same clock」),
+    and the send's span counts again once the program leaves that rest. A send picked up across a restart counts
+    its last progress from the time of the record's last such line.
   - **What it carries.** The job, the item, the worker, how long the send has made no progress and since
     when, and what it waits on: each running call's tool and command, with the last lines (`[stall]`
     `lines`) of the file the job's own work writes where it waits on one, else of its own output; where no
@@ -1889,7 +1891,9 @@ and a send picked up across a restart.
 - **A round that makes no progress is told as stalled,** the way a working send is (`[stall]` above): the same
   reads keep the round's last progress as one moment — a line of the record the model wrote, the command's own
   output grown with a new last line, its tree burning over the idle share, and the file of the job's own work it
-  waits on grown or the process writing it burning — and a round standing past the span is told once to its
+  waits on grown or the process writing it burning. A run that takes a turn at the machine (`[stall] turn_runs`,
+  a check, a test or a close) standing under a command is progress for as long as it lives, unless the program
+  stands `blocked`: it repeats one waiting line while it queues. A round standing past the span is told once to its
   item's orderer as `job-stalled`, carrying each command it waits on with how long it has run and what its own log
   holds, or with its last output lines where none of it could be read. It is a notice, never a cut. A stall the send's own clock told before the rest began is not told twice: the rest takes up that telling, and the first
   progress after it lets the notice go. Where a command of the round stands under an ask, a keep or

@@ -12,7 +12,9 @@ use agency_server::door::aside;
 use agency_server::door::liveness::Program as LiveProgram;
 use agency_server::door::place_run::{pushed_messages, pushing_file, read_run, record_call};
 use agency_server::door::resident::AsideOutcome;
+use agency_server::door::stall::StallChange;
 use agency_server::herdr_backend::{HerdrSessions, forget_picked_up};
+use agency_server::job_listener::{JobMoment, Moment};
 use agency_server::lines::place::Place;
 use agency_server::now_ms;
 use agency_server::places::{Ground, Places};
@@ -1145,17 +1147,22 @@ async fn a_picked_up_job_send_ends_on_the_record_its_hooks_turn_to() {
 // What the record of an overdue job send holds: a send that started background work of its own, answered and
 // wrote its end, or one still at that call with no end written.
 fn overdue_record(answered: bool) -> Vec<Value> {
-  let call = json!({ "type": "assistant", "timestamp": stamp(now_ms()), "message": { "id": "a",
+  background_record(answered, now_ms())
+}
+
+// The same record, written at `at`.
+fn background_record(answered: bool, at: i64) -> Vec<Value> {
+  let call = json!({ "type": "assistant", "timestamp": stamp(at), "message": { "id": "a",
     "content": [{ "type": "tool_use", "id": "t", "name": "Bash",
       "input": { "command": "make", "run_in_background": true } }] } });
-  let launched = json!({ "type": "user", "timestamp": stamp(now_ms()), "message": { "content": [
+  let launched = json!({ "type": "user", "timestamp": stamp(at), "message": { "content": [
     { "type": "tool_result", "tool_use_id": "t", "content": "Command running in background with ID: b1" }] } });
-  let mut lines = vec![handed("the work", now_ms()), call, launched];
+  let mut lines = vec![handed("the work", at), call, launched];
 
   if answered {
-    lines.push(json!({ "type": "assistant", "timestamp": stamp(now_ms()), "message": { "id": "b",
+    lines.push(json!({ "type": "assistant", "timestamp": stamp(at), "message": { "id": "b",
       "content": [{ "type": "text", "text": "Waiting on the build." }] } }));
-    lines.push(json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(now_ms()) }));
+    lines.push(json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(at) }));
   }
 
   lines
@@ -1170,16 +1177,26 @@ enum Read {
   OwnPane,
 }
 
-// A job's send picked up long past its bound, its program the one named, waited on until a word offered to it is
-// reached. Answers how the send ended, where it did, and the shells recorded as kept.
-async fn overdue_send(
+// A job's send picked up and waited on, with what its test reads of it.
+struct PickedUp {
+  following: tokio::task::JoinHandle<()>,
+  ends: Arc<std::sync::Mutex<Vec<agent_session::SendEnd>>>,
+  stalls: Arc<std::sync::Mutex<Vec<StallChange>>>,
+  herdr_model: HerdrModel,
+  ground: Arc<Ground>,
+  scratch: Scratch,
+  _home: tempfile::TempDir,
+}
+
+// A job's send begun long past its bound picked up over `records`, its program the one named and read as at rest
+// or at work.
+async fn picked_up(
   read: Read,
-  answered: bool,
+  records: &[Value],
+  at_rest: bool,
   run: &str,
   identity: &ProcessIdentity,
-) -> (Option<agent_session::SendEnd>, Vec<KeptShell>) {
-  use agency_server::job_listener::{JobMoment, Moment};
-
+) -> PickedUp {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let config = home.path().join("config");
@@ -1187,7 +1204,7 @@ async fn overdue_send(
 
   let herdr_model = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
   let (_workspace, pane) = herdr_model.workspace("the worker", json!(null), None);
-  herdr_model.agent_status(&pane, if answered { "done" } else { "working" });
+  herdr_model.agent_status(&pane, if at_rest { "done" } else { "working" });
   let at = |path: &Path| path.to_string_lossy().into_owned();
   let machine = Machine::with_env(
     [
@@ -1202,10 +1219,13 @@ async fn overdue_send(
   let ground =
     Arc::new(Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr_model.socket.clone()))));
   let ends = Arc::new(std::sync::Mutex::new(Vec::<agent_session::SendEnd>::new()));
-  let taken = ends.clone();
+  let stalls = Arc::new(std::sync::Mutex::new(Vec::<StallChange>::new()));
+  let (taken, told) = (ends.clone(), stalls.clone());
   ground.hooks.register::<JobMoment, _, _>(move |(_, moment)| {
-    if let Moment::PickedUpEnded { end, .. } = moment {
-      taken.lock().unwrap().push(*end);
+    match moment {
+      Moment::PickedUpEnded { end, .. } => taken.lock().unwrap().push(*end),
+      Moment::Stall(change) => told.lock().unwrap().push(change),
+      _ => {}
     }
 
     async { None }
@@ -1215,7 +1235,7 @@ async fn overdue_send(
   let transcript = home.path().join("transcript.jsonl");
   let session = "worker-session".to_owned();
 
-  append(&transcript, &overdue_record(answered));
+  append(&transcript, records);
 
   let send = InFlight {
     session: session.clone(),
@@ -1282,6 +1302,35 @@ async fn overdue_send(
     waited(&waited_ground, &place, pane, Some(&own), &send, clock).await;
   });
 
+  PickedUp {
+    following,
+    ends,
+    stalls,
+    herdr_model,
+    ground,
+    scratch,
+    _home: home,
+  }
+}
+
+// A job's send picked up long past its bound, its program the one named, waited on until a word offered to it is
+// reached. Answers how the send ended, where it did, and the shells recorded as kept.
+async fn overdue_send(
+  read: Read,
+  answered: bool,
+  run: &str,
+  identity: &ProcessIdentity,
+) -> (Option<agent_session::SendEnd>, Vec<KeptShell>) {
+  let PickedUp {
+    following,
+    ends,
+    herdr_model,
+    ground,
+    scratch,
+    _home,
+    ..
+  } = picked_up(read, &overdue_record(answered), answered, run, identity).await;
+
   for _ in 0..600 {
     if aside::listens(run) {
       break;
@@ -1325,6 +1374,62 @@ async fn overdue_send(
   let shells = kept_records(&ground.roots.data).into_iter().flat_map(|(_, shells)| shells).collect();
 
   (ended, shells)
+}
+
+// What a send picked up resting on a shell it left running, its record twenty minutes still, was told of its
+// stalls: read until the first telling, then over further looks.
+async fn resting_stalls(read: Read, run: &str, shelled: &Shelled) -> Vec<StallChange> {
+  let records = background_record(true, now_ms() - 20 * 60 * 1_000);
+  let stage = picked_up(read, &records, true, run, &shelled.program).await;
+
+  for _ in 0..600 {
+    if !stage.stalls.lock().unwrap().is_empty() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+
+  let looks = stage.herdr_model.asked("agent.list");
+
+  for _ in 0..600 {
+    if stage.herdr_model.asked("agent.list") >= looks + 2 {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+
+  stage.following.abort();
+  let _ = stage.following.await;
+
+  stage.stalls.lock().unwrap().clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_job_send_resting_on_a_run_that_takes_a_turn_is_not_told_as_stalled() {
+  for (read, run) in [(Read::Hooks, "job-53-8"), (Read::OwnPane, "job-53-9")] {
+    let dir = tempfile::tempdir().unwrap();
+    let shelled = Shelled::stand_as(dir.path(), "b1", "bmo-testbed check");
+
+    assert_eq!(resting_stalls(read, run, &shelled).await, [StallChange::Resumed], "{read:?}");
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_job_send_resting_on_a_still_command_is_told_as_stalled_once_with_it() {
+  for (read, run) in [(Read::Hooks, "job-53-10"), (Read::OwnPane, "job-53-11")] {
+    let dir = tempfile::tempdir().unwrap();
+    let shelled = Shelled::stand(dir.path(), "b1", &[]);
+    let told = resting_stalls(read, run, &shelled).await;
+
+    let [StallChange::Stalled(stall)] = told.as_slice() else {
+      panic!("{read:?}: one stall is told: {told:?}");
+    };
+
+    assert_eq!(stall.waits.len(), 1, "{read:?}: {stall:?}");
+    assert!(stall.waits[0].tool.contains("make"), "{read:?}: {stall:?}");
+  }
 }
 
 #[tokio::test(flavor = "multi_thread")]

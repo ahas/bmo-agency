@@ -159,6 +159,7 @@ mod door {
   mod record_secrets;
   mod resident;
   mod rest_story;
+  mod resting_runs;
   mod rollout;
   mod session_digests;
   mod session_secrets;

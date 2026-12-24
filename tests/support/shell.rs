@@ -17,19 +17,32 @@ pub struct Shelled {
 impl Shelled {
   /// The program stood with `args` closing its command line, its shell writing task `task`'s output under `dir`.
   pub fn stand(dir: &Path, task: &str, args: &[&str]) -> Self {
+    Self::leaving(dir, task, args, r#"echo $$ > "$SAID"; exec sleep 600"#, "")
+  }
+
+  /// As [`Shelled::stand`], its shell standing as a run whose command line opens with `name`.
+  pub fn stand_as(dir: &Path, task: &str, name: &str) -> Self {
+    let renamed = r#"exec -a "$NAME" bash -c 'echo $$ > "$SAID"; while :; do sleep 1; done'"#;
+
+    Self::leaving(dir, task, &[], renamed, name)
+  }
+
+  fn leaving(dir: &Path, task: &str, args: &[&str], left: &str, name: &str) -> Self {
     let tasks = dir.canonicalize().unwrap().join("tasks");
     let output = tasks.join(format!("{task}.output"));
     let said = tasks.join(format!("{task}.pid"));
 
     std::fs::create_dir_all(&tasks).unwrap();
 
-    let script = "setsid sh -c 'echo building; echo $$ > \"$SAID\"; exec sleep 600' > \"$OUTPUT\" 2>&1 & \
+    let script = "setsid bash -c \"echo building; $LEFT\" > \"$OUTPUT\" 2>&1 & \
       while :; do sleep 0.05; done";
     let child = Command::new("bash")
       .args(["-c", script])
       .args(args)
       .env("OUTPUT", &output)
       .env("SAID", &said)
+      .env("LEFT", left)
+      .env("NAME", name)
       .stdin(Stdio::null())
       .stdout(Stdio::null())
       .stderr(Stdio::null())
@@ -60,9 +73,9 @@ impl Shelled {
 impl Drop for Shelled {
   fn drop(&mut self) {
     if self.shell.alive() {
-      // SAFETY: a signal sent to the shell this test's program started, still the process it was.
+      // SAFETY: a signal sent to the group of the shell this test's program started, still the process it was.
       unsafe {
-        libc::kill(self.shell.pid, libc::SIGKILL);
+        libc::kill(-self.shell.pid, libc::SIGKILL);
       }
     }
 

@@ -239,6 +239,20 @@ fn a_send_taken_up_says_its_first_move_so_a_stall_told_before_it_is_let_go() {
 }
 
 #[test]
+fn a_send_handed_to_its_rest_tells_no_stall_left_untaken_and_says_its_next_move() {
+  let mut progress = Progress::new(clock());
+
+  progress.records(&[called("bmo check", 0)], 0, 1_000);
+  progress.judge(SPAN, false, waits);
+  progress.hand_to_rest(SPAN);
+  progress.judge(SPAN + 1_000, false, waits);
+  assert!(changes(&mut progress).is_empty(), "the rest judges it from here");
+
+  progress.records(&[called("bmo check", 0), answered("check passed", SPAN + 2_000)], 0, SPAN + 2_000);
+  assert_eq!(changes(&mut progress), [StallChange::Resumed]);
+}
+
+#[test]
 fn a_run_of_alike_calls_is_told_once_at_the_policy_s_count() {
   let mut progress = Progress::new(clock());
   let mut records = vec![called("ls src", 0), answered("a.rs", 0)];

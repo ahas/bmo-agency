@@ -168,6 +168,18 @@ recent = 16
 lines = 5
 chars = 300
 
+# The runs that take a turn at the machine, by the words their command line opens with: one standing under a
+# command a resting round waits on is that round's progress, since it repeats one waiting line while it queues.
+# `bmo-testbed wait` and `status` are not of them: they only watch, so a round resting on one alone stands still.
+turn_runs = [
+  "bmo-job job close",
+  "bmo-testbed check",
+  "bmo-testbed run",
+  "bmo-testbed suite",
+  "bmo-testbed test",
+  "bmo-testbed cargo",
+]
+
 # A job's send that makes the same tool call this many times in a row, each answered the same, is told so in
 # the send itself, once a run of them (docs/agent-control.md, 「A call made again and again is told in the
 # send」): the call is keyed by its tool and its input less its description, its answer as the stall reads one.

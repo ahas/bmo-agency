@@ -312,7 +312,7 @@ impl Progress {
     self.moved_at
   }
 
-  fn moved(&mut self, now: i64) {
+  pub(super) fn moved(&mut self, now: i64) {
     self.moved_at = Some(now);
 
     if self.told || self.maybe_told {
@@ -321,6 +321,16 @@ impl Progress {
 
     self.told = false;
     self.maybe_told = false;
+  }
+
+  /// The send's program rests on work of its own, which the rest's watch judges from here: a stall not yet
+  /// taken is dropped, the span counts from `now`, and the first progress withdraws what the rest may have told.
+  pub fn hand_to_rest(&mut self, now: i64) {
+    self.changes.retain(|change| *change == StallChange::Resumed);
+    // Unset until the record was first read, which must stay the first read.
+    self.moved_at = self.moved_at.map(|_| now);
+    self.told = false;
+    self.maybe_told = true;
   }
 
   /// The record read: its lines from `from`, past those already read. A text, a tool call or a tool's result the

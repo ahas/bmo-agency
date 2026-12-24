@@ -486,6 +486,11 @@ impl Watch {
     self.progress.take()
   }
 
+  /// The send's program rests on work of its own: its progress is the rest's to judge until it moves again.
+  pub fn hand_to_rest(&mut self, now: i64) {
+    self.progress.hand_to_rest(now);
+  }
+
   /// The next shell command of the send that came to its end, oldest first.
   pub fn take_finished(&mut self) -> Option<FinishedRun> {
     self.finished.pop_front()

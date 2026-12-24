@@ -1288,7 +1288,7 @@ pub(super) async fn watch_run<W: Watch>(
         && let (Some(resting), Some(program)) = (resting.as_mut(), program)
       {
         resting.note_records(door.lines(), from, now_ms());
-        rest_look(door, &send.name, program, &shells, resting).await;
+        rest_look(door, &send.name, program, &shells, true, resting).await;
 
         while let Some(change) = resting.take_stall() {
           door.watch.stalled(&change).await;

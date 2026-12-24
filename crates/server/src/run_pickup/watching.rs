@@ -70,6 +70,8 @@ async fn followed(
   let mut resting = clocked.then(|| RestClock::taken_up(clock, crate::door::stall::StallClock::policy()));
   // The rest rule a send read off its place's hooks is ended by where their stop left its run open.
   let mut rest = RoundRest::default();
+  // Whether the last look found the program resting on work of its own, which the resting clock then judges.
+  let mut rests = false;
   let mut following = Following::of(ground, flight, place, pane).await;
   let provider = pane
     .map(|pane| pane.provider.as_str())
@@ -116,7 +118,7 @@ async fn followed(
 
     following.feed(ground, flight, place, pane).await;
 
-    if let (Some(watch), Some(tail)) = (tools.as_mut(), following.tail.as_ref()) {
+    if !rests && let (Some(watch), Some(tail)) = (tools.as_mut(), following.tail.as_ref()) {
       watch.subagent_records(tail.path(), now);
     }
 
@@ -232,11 +234,6 @@ async fn followed(
         }
       }
 
-      // A job's send standing still is told to its item's orderer as a live send's is.
-      while let Some(change) = watch.take_stall() {
-        job_listener::tell(ground, flight.job, Moment::Stall(change)).await;
-      }
-
       // A check that came to its end is kept with the state of the job's checkouts, and its send is told where
       // it failed again over checkouts nobody changed.
       while let Some(done) = watch.take_finished() {
@@ -294,6 +291,36 @@ async fn followed(
     let round = (listening.is_some() || pane.is_none())
       .then(|| following.round_in_place(place, flight))
       .flatten();
+
+    // The shells of a round waiting on work of its own that still goes, none where no such work goes: read off the
+    // place's hooks, or off the send's own lines in a pane of its own.
+    let waits_on = match pane {
+      Some(_) => {
+        let lines = following.send_lines();
+
+        (notices_of(place) == Notices::Joined && background_going(lines)).then(|| shells_left(lines))
+      }
+      None => round
+        .as_ref()
+        .filter(|round| round.read.work_going)
+        .map(|round| round.read.shells.clone()),
+    };
+    rests = waits_on.is_some() && looked.as_ref().is_some_and(|looked| looked.at_rest());
+
+    // A job's send standing still is told to its item's orderer as a live send's is; one resting on its own work
+    // is judged by the resting clock below instead. A look herdr left unanswered does not say which of the two
+    // such a round stands in, so the next one is waited for.
+    let unread = waits_on.is_some() && matches!(looked, Some(crate::door::looks::Look::Silent(_)));
+
+    if !unread && let Some(watch) = tools.as_mut() {
+      if rests {
+        watch.hand_to_rest(now);
+      }
+
+      while let Some(change) = watch.take_stall() {
+        job_listener::tell(ground, flight.job, Moment::Stall(change)).await;
+      }
+    }
 
     // A send over on the program's own error writes no closing line and, on a full window, leaves the program at
     // its own menu, which no notice or background work gets past: it is closed and the send ends here
@@ -390,8 +417,8 @@ async fn followed(
       return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
     }
 
-    // A pane of its own reads its program on every look above.
-    if pane.is_some() || handed {
+    // What a word just put in was read before is stale.
+    if handed {
       between_looks(listening.as_ref(), every).await;
       continue;
     }
@@ -400,30 +427,18 @@ async fn followed(
     // rest rule is read: the ask, the stall telling, and nothing cut but what a verdict cuts (docs/agent-control.md,
     // 「A command the round rests on is held to the same clock」).
     if let Some(resting) = resting.as_mut() {
-      let waited = round
-        .as_ref()
-        .filter(|_| looked.as_ref().is_some_and(|looked| looked.at_rest()))
-        .filter(|round| round.read.work_going);
-      let shells: Vec<RestCall> = round
-        .as_ref()
-        .filter(|round| round.read.work_going)
-        .map(|round| {
-          round
-            .read
-            .shells
-            .iter()
-            .cloned()
-            .map(|shell| RestCall {
-              task: shell.task,
-              command: shell.command,
-              description: shell.description,
-              started_at: shell.at,
-            })
-            .collect()
+      let shells: Vec<RestCall> = waits_on
+        .into_iter()
+        .flatten()
+        .map(|shell| RestCall {
+          task: shell.task,
+          command: shell.command,
+          description: shell.description,
+          started_at: shell.at,
         })
-        .unwrap_or_default();
+        .collect();
 
-      if let (Some(_), Some(program)) = (waited, program) {
+      if let (true, Some(program)) = (rests, program) {
         resting.note_records(following.send_lines(), 0, now);
 
         if let Some(record) = following.tail.as_ref().map(Tail::path) {
@@ -445,12 +460,18 @@ async fn followed(
           now,
         )
         .await;
-      } else if round.is_some() {
+      } else if pane.is_some() || round.is_some() {
         // A command that ended while the program woke, or with nothing of the round going, is handed over now,
         // since no later rest may come to look.
         resting.retire(&shells, now);
         rest_finished(ground, flight, resting, &mut following.log, target.as_deref(), provider).await;
       }
+    }
+
+    // A pane of its own has no round of its place for the rest rule below to end.
+    if pane.is_some() {
+      between_looks(listening.as_ref(), every).await;
+      continue;
     }
 
     // A round whose count expects a send none is coming for is over on the door's rest rule: the place's run is
@@ -815,7 +836,7 @@ async fn rest_tools(
   told: &mut RestTold<'_>,
   now: i64,
 ) {
-  let said = resting.look(&flight.run, program, shells, now).await;
+  let said = resting.look(&flight.run, program, shells, false, now).await;
 
   keep_notes(ground, &said, told.log).await;
 
