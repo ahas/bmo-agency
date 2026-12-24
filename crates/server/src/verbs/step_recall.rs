@@ -52,6 +52,10 @@ static CHAT_LINE: LazyLock<Regex> = LazyLock::new(|| {
   Regex::new(r"(?m)^\[chat:([^\]\s]+)\](?:\[voice\])?\[user:([^\]\s]+)\]").expect("a chat line pattern")
 });
 
+// A chat line's whole head, every bracket run up to its words.
+static LINE_HEAD: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(r"(?m)^\[chat:[^\]\s]+\](?:\[[^\]\n]*\])*: ?").expect("a line head pattern"));
+
 /// What a step is about, as a subject of the brain.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Subject {
@@ -157,12 +161,17 @@ fn bounded(words: &str) -> String {
     .collect()
 }
 
-// The brain's ask for a step, its words kept as the last asked; none where it has no words or those of the last.
-fn asked(file: &Path, mut kept: Kept, words: String, concepts: Vec<String>) -> Option<Value> {
-  let fresh = !words.is_empty() && words != kept.words;
+// The brain's ask for a step, its words kept as the last asked; none where it has no words or those of the last. A
+// chat line is asked by what it says alone, as a message; the kept words hold its head, so the same words of another
+// message are asked anew.
+fn asked(file: &Path, mut kept: Kept, words: &str, concepts: Vec<String>) -> Option<Value> {
+  let moment = if LINE_HEAD.is_match(words) { "message" } else { "step" };
+  let said = bounded(&LINE_HEAD.replace_all(words, ""));
+  let whole = bounded(words);
+  let fresh = !said.is_empty() && whole != kept.words;
 
   if fresh {
-    kept.words.clone_from(&words);
+    kept.words = whole;
   }
 
   if let (Some(folder), Ok(text)) = (file.parent(), serde_json::to_string(&kept)) {
@@ -170,7 +179,11 @@ fn asked(file: &Path, mut kept: Kept, words: String, concepts: Vec<String>) -> O
     let _ = std::fs::write(file, text);
   }
 
-  fresh.then(|| json!({ "words": words, "subjects": kept.subjects, "concepts": concepts, "step": true }))
+  fresh.then(|| {
+    json!({
+      "words": said, "subjects": kept.subjects, "concepts": concepts, "step": true, "moment": moment,
+    })
+  })
 }
 
 /// The brain's ask for a submitted prompt. The items, the checkouts and the chat lines' rooms and senders it
@@ -195,7 +208,7 @@ pub fn asked_at_prompt(place: &Path, payload: &Value, origin: Option<&str>) -> O
 
   let concepts = is_notice(prompt).then(|| NOTICE_CONCEPT.to_owned());
 
-  asked(&file, kept, bounded(prompt), concepts.into_iter().collect())
+  asked(&file, kept, prompt, concepts.into_iter().collect())
 }
 
 // The program and the first word it is given, of the first command of a shell line that does its work.
@@ -260,7 +273,7 @@ pub fn asked_after_call(place: &Path, payload: &Value) -> Option<Value> {
   if let Some(queued) = queued_words(&mut kept, payload) {
     keep_named(&mut kept.subjects, &queued);
 
-    return asked(&file, kept, bounded(&queued), Vec::new());
+    return asked(&file, kept, &queued, Vec::new());
   }
 
   let tool =
@@ -285,7 +298,7 @@ pub fn asked_after_call(place: &Path, payload: &Value) -> Option<Value> {
   words.extend(folders);
   words.extend(text("/error").and_then(error_line).map(str::to_owned));
 
-  asked(&file, kept, bounded(&words.join(" ")), command.into_iter().collect())
+  asked(&file, kept, &words.join(" "), command.into_iter().collect())
 }
 
 /// The memories a `bmo/brain_recall` answer hands, under their line; none where its block is empty or it reads as

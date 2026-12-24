@@ -174,6 +174,27 @@ fn a_chat_line_s_room_and_sender_are_its_subjects() {
 }
 
 #[test]
+fn a_chat_line_is_asked_by_what_it_says_as_a_message_and_other_words_as_a_step() {
+  let place = tempfile::tempdir().unwrap();
+  let spoken = |id: u32| {
+    prompt(&format!(
+      "[chat:-100][voice][user:7][message:{id}][audio:3s][time:12-21 14:16]: feed the bees"
+    ))
+  };
+  let ask = asked_at_prompt(place.path(), &spoken(1), None).unwrap();
+
+  assert_eq!((&ask["words"], &ask["moment"]), (&json!("feed the bees"), &json!("message")));
+  assert!(
+    asked_at_prompt(place.path(), &spoken(2), None).is_some(),
+    "another message of the same words"
+  );
+
+  let step = asked_at_prompt(place.path(), &prompt("Go on."), None).unwrap();
+
+  assert_eq!(step["moment"], "step");
+}
+
+#[test]
 fn words_queued_since_the_last_read_are_the_next_call_s_situation_once() {
   let place = tempfile::tempdir().unwrap();
   let record = place.path().join("session.jsonl");
@@ -194,7 +215,7 @@ fn words_queued_since_the_last_read_are_the_next_call_s_situation_once() {
 
   let ask = asked_after_call(place.path(), &ran).unwrap();
 
-  assert_eq!(ask["words"], line);
+  assert_eq!((&ask["words"], &ask["moment"]), (&json!("are you back?"), &json!("message")));
   assert_eq!(ask["concepts"], json!([]));
   assert_eq!(
     ask["subjects"],

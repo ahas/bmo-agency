@@ -4319,6 +4319,7 @@ Of the brain it asks an agent's own brain made as the agent is registered, found
 let go whole or only found for a preview, the discipline a chat launch's system prompt carries, and the
 base layer of the agent's persona that prompt ends with; and for a supervisor's sleep (`docs/sleep.md`), the
 newest summary of its sleeps (`GET /brains/{brainId}/memories` by the type `reflection` and the label `sleep`),
+the tending started and read before a sleep (`POST` and `GET /brains/{brainId}/tending`),
 the consolidation state since it (`GET /brains/{brainId}/consolidation` with `since`), and the summary written
 (`POST /brains/{brainId}/memories`). For the same sleep it reads the arbiter master's picture (`GET /cluster`) for a
 card under a claim, and hands the receiver's `POST /lines/{agentName}` the record-only line `slept`. For a

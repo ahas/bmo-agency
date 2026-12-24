@@ -1,9 +1,9 @@
 # The agents' sleep
 
-Once a day, at a quiet hour, agency starts each supervisor's sleep: one run of the supervisor's own outside every
-room, which consolidates what its brain holds pending, folds its duplicates together, closes what has ended and
-says what came of it (the brain's `docs/design.md`, 「Sleep」). The brain stays passive and runs nothing; agency's
-clock is what starts a sleep, and agency writes its summary and tells the owner.
+Once a day, at a quiet hour, agency starts each supervisor's sleep: the brain is asked to tend itself, then the
+supervisor's own runs outside every room consolidate what its brain holds pending, judge the duplicates the tending
+left open, close what has ended and say what came of it (the brain's `docs/design.md`, 「Sleep」 and 「Tending」).
+Agency's clock is what starts a sleep, and agency writes its summary and tells the owner.
 
 ## When a supervisor sleeps
 
@@ -24,6 +24,16 @@ clock is what starts a sleep, and agency writes its summary and tells the owner.
 - **The clock** is a pass of agency's own, every `tick_seconds`, that sleeps the supervisors due one after another
   and never runs beside itself.
 
+## The tending first
+
+- **Asked and waited for.** Once the cards are free and the supervisor has a brain, agency starts a tending
+  (`POST /brains/{brainId}/tending`) and reads it every `tending_poll_seconds` until it ends or the sleep's window
+  does; one cut off by a restart of the brain is asked for again. The tending reads with the brain's own model, so
+  it runs on a night the supervisor's logins are spent too.
+- **It never holds the sleep back.** A brain that is not set up to tend, or a tending that cannot be read, leaves
+  the run to go out all the same.
+- A supervisor with nothing pending runs only where the tending left a pair for it to judge.
+
 ## The run
 
 - **On the supervisor's own road, apart from its sessions.** The sleep is a conversation of the supervisor's
@@ -35,19 +45,33 @@ clock is what starts a sleep, and agency writes its summary and tells the owner.
   answers no room, resumes none of the supervisor's sessions, and leaves none of them changed. Its record is
   pulled back here off the node as the supervisor's other send records are, so its send reads its end off it
   (`docs/work-nodes.md`, 「The link」).
-- **What it is asked** is the policy's sleep instruction, with the date and the token budget in it: read every
-  unconsolidated episode, as many readings as it takes and within the budget, write what each comes to through the
-  write judgement and mark each consolidated; read the duplicate candidates and merge the rows that say one thing,
-  write the fuller of two as a new version, and for a contradiction keep the newer or the better grounded and
-  invalidate the other; walk the live `state`, `followup`, `promise` and `situation` rows and the rows an ending
+- **As many sends as it takes.** Each answer says what is left; while something is, a new conversation goes out,
+  until nothing is left, a send settles nothing, or the window ends. The counts are summed and the summaries joined.
+- **What it is asked** is the policy's sleep instruction, with the date, the token budget and the moment the window
+  began in it: read every unconsolidated episode, as many readings as it takes and within the budget, write what
+  each comes to through the write judgement and mark each consolidated; judge the duplicate candidates a tending
+  left open, merging the rows about one thing, invalidating the lesser of a contradiction and setting a distinct
+  pair apart; walk the live `state`, `followup`, `promise` and `situation` rows and the rows an ending
   situation is tied to, longest unchecked first, move to `done` what something shows has ended and confirm what
   still holds; say nothing in any room; and answer one JSON object, `summary` (what was learned, merged
-  and closed, in English) and the counts `learned`, `merged` and `closed`.
+  and closed, in English), the counts `learned`, `merged`, `closed` and `checked`, and `left`, what still waits.
+  An answer with no `left` does not read.
 - **What agency writes of it.** An answer that reads is written into the supervisor's brain as one `reflection`,
   its text the summary, labelled `sleep` with the date, written as `sleep`; the owner is then told in one record-only
   line, the receiver's `slept` with the date and the counts, kept in the supervisor's owner's private room and sent
   to no chat service (the receiver's `docs/api.md`, 「Kept lines」). The day is then slept. An answer that does not
-  read writes nothing and tells nobody, and the sleep is tried again in the next hour of the window.
+  read writes no summary and tells nobody, and the sleep is tried again in the next hour of the window; what
+  earlier sends wrote into the brain stands.
+
+## What the owner is alerted of
+
+Each alert is an instruction to the private room of the account that owns the supervisor, the deployment owner's
+where no account does; its words are the policy's.
+
+- **A night missed:** the window's last try did not end slept, whether it failed or a card stood under a claim.
+  Once for the day, as `sleep-missed`.
+- **Memories out of reach:** the tending found more than `unreached_percent` of the memories past asks needed that
+  their words still do not bring. Once, as `tending-unreached`, and anew only after a tending that did not.
 
 ## Its setting
 

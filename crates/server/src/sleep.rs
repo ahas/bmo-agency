@@ -1,7 +1,9 @@
 //! The agents' sleep (docs/sleep.md): once a day, at its hour on the deployment's clock and within the policy's
 //! window, each supervisor with something in its brain to sleep on is run once apart from its sessions, on its own
-//! road, while no card stands under a claim; what the run answers is written into its brain as one summary and told
-//! to its owner in one record-only line. The judgement of when is a function of the moment it is handed, so a test
+//! road, while no card stands under a claim: its brain is tended first, then the run is repeated until nothing is
+//! left, and what it answers is written into its brain as one summary and told to its owner in one record-only line.
+//! A window that ends with no sleep, and a tending that leaves needed memories out of reach, are alerted. The
+//! judgement of when is a function of the moment it is handed, so a test
 //! drives it with any clock; what reaches outside agency stands behind `Night`.
 
 use std::future::Future;
@@ -9,6 +11,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use agent_session::{Conversation, Scope, Send as SessionSend, SendContext, Sessions, Start};
+use bmo_brain_client::Tending;
 use chrono::{DateTime, Duration as Span, NaiveDateTime, Timelike};
 use policy::sleep::{SLEEP, Sleep};
 use sea_orm::{ConnectionTrait, QueryResult};
@@ -18,9 +21,11 @@ use store::{Fault, all, one, run};
 
 use crate::herdr_backend::Shared;
 use crate::lines::Trees;
-use crate::outbox::Receiver;
+use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::peers::brain::Pending;
 use crate::places::Ground;
+use crate::queue::orderer::Orderer;
+use crate::queue::settings as kept;
 use crate::road;
 
 /// The folder beneath a supervisor's own folder a sleep's conversation goes out in.
@@ -34,6 +39,13 @@ pub fn folder(data_root: &std::path::Path, agent: &str) -> std::path::PathBuf {
 }
 
 const HOUR_MS: i64 = 60 * 60 * 1_000;
+
+// How many readings of a tending under way fail one after another before the sleep goes on without it.
+const UNREAD_MOST: u32 = 5;
+
+/// The settings rows a supervisor's alerts are kept told in, each followed by its name.
+pub const MISSED_TOLD: &str = "sleep_missed_told:";
+pub const UNREACHED_TOLD: &str = "sleep_unreached_told:";
 
 /// A supervisor's sleep as its setting and its record hold it; a supervisor with no row sleeps at the policy's
 /// hour and has never slept.
@@ -126,12 +138,30 @@ pub fn judged(setting: &Setting, rules: &Sleep, now: i64) -> Judged {
   Judged::Due { date }
 }
 
-/// The instruction a sleep is asked, for the day named.
-pub fn instruction(rules: &Sleep, date: &str) -> String {
-  policy::fill_marks(&rules.instruction, &[("date", date), ("budget", &rules.budget_tokens.to_string())])
+/// The window the moment stands in, from its first moment to the one past its last; for a moment a supervisor is
+/// due at.
+pub fn window(setting: &Setting, rules: &Sleep, now: i64) -> (i64, i64) {
+  let hour = setting.hour.unwrap_or(rules.hour) % 24;
+  let into = (local(now, rules.utc_offset_hours).hour() + 24 - hour) % 24;
+  let since = (now.div_euclid(HOUR_MS) - i64::from(into)) * HOUR_MS;
+
+  (since, since + i64::from(rules.window_hours) * HOUR_MS)
 }
 
-/// What a sleep answers: the summary and the counts.
+/// The instruction a sleep is asked, for the day named whose window began at `since`.
+pub fn instruction(rules: &Sleep, date: &str, since: i64) -> String {
+  policy::fill_marks(
+    &rules.instruction,
+    &[
+      ("date", date),
+      ("budget", &rules.budget_tokens.to_string()),
+      ("since", &since.to_string()),
+    ],
+  )
+}
+
+/// What one send of a sleep answers: the summary, the counts and what still waits. A sleep of several sends is
+/// the sum of them, with the last one's `left`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Report {
   pub summary: String,
@@ -141,6 +171,17 @@ pub struct Report {
   pub merged: i64,
   #[serde(default)]
   pub closed: i64,
+  /// What it settled beside those: pairs set apart, rows confirmed, episodes that came to nothing.
+  #[serde(default)]
+  pub checked: i64,
+  /// An answer that names none does not read, so it is never taken for a finished sleep.
+  pub left: i64,
+}
+
+impl Report {
+  fn settled(&self) -> i64 {
+    self.learned + self.merged + self.closed + self.checked
+  }
 }
 
 /// The report a sleep's answer holds: the one JSON object it was asked for, read by the JSON reader from its first
@@ -169,8 +210,29 @@ pub fn line(agent: &str, date: &str, report: &Report) -> Value {
 /// A boxed answer of `Night`.
 pub type Going<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
+/// What the owner is alerted of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Alert {
+  /// The window of the day named ended with no sleep.
+  Missed { date: String, why: String },
+  /// The tending left more than the policy's share of the needed memories out of reach.
+  Unreached { unreached: i64, needed: i64 },
+}
+
 /// What a sleep reaches outside agency's own store.
 pub trait Night: Send + Sync {
+  /// The moment now, in epoch milliseconds.
+  fn now(&self) -> i64 {
+    crate::now_ms()
+  }
+  /// The wait between two readings of a tending under way.
+  fn pause(&self) -> Going<'_, ()>;
+  /// A tending of the agent's brain started or gone on with; none where there is none to run.
+  fn tend<'a>(&'a self, agent: &'a str) -> Going<'a, Option<Tending>>;
+  /// How the latest tending of the agent's brain stands.
+  fn tending<'a>(&'a self, agent: &'a str) -> Going<'a, Option<Tending>>;
+  /// The owner of the agent alerted.
+  fn alert<'a>(&'a self, agent: &'a str, alert: Alert) -> Going<'a, ()>;
   /// Whether any card of any node stands under a claim now.
   fn claimed(&self) -> Going<'_, bool>;
   /// What the agent's brain holds to sleep on; none where it has no brain.
@@ -205,43 +267,187 @@ impl Outcome {
   }
 }
 
-/// One supervisor's sleep for the day named, through what it reaches.
-pub async fn sleep_one(night: &dyn Night, agent: &str, date: &str) -> Outcome {
-  match night.claimed().await {
-    Ok(false) => {}
-    Ok(true) => return Outcome::Claimed,
-    Err(why) => return Outcome::Failed(format!("the cards could not be read: {why}")),
-  }
-
-  match night.pending(agent).await {
-    Ok(None) => return Outcome::NoBrain,
-    Ok(Some(pending)) if !pending.any() => return Outcome::Rested,
-    Ok(Some(_)) => {}
-    Err(why) => return Outcome::Failed(format!("the brain could not be read: {why}")),
-  }
-
-  let answer = match night.sleep(agent, &instruction(&SLEEP, date)).await {
-    Ok(answer) => answer,
-    Err(why) => return Outcome::Failed(why),
-  };
-  let Some(report) = report_of(&answer) else {
-    return Outcome::Failed("the sleep answered no report".to_owned());
-  };
-
-  if let Err(why) = night.summary(agent, date, report.summary.trim()).await {
-    return Outcome::Failed(format!("the summary was not written: {why}"));
-  }
-
-  let told = match night.tell(agent, line(agent, date, &report)).await {
-    Ok(()) => true,
+/// The agent's brain tended and waited for until the tending ends or `until` passes; one cut off by a restart of
+/// the brain is asked for again. None where there is none to run or the brain could not be asked: the sleep goes on
+/// without it.
+async fn tended(night: &dyn Night, agent: &str, until: i64) -> Option<Tending> {
+  let mut state = match night.tend(agent).await {
+    Ok(state) => state?,
     Err(why) => {
-      eprintln!("sleep {agent}: the owner's line was not kept: {why}");
+      eprintln!("sleep {agent}: its brain was not tended: {why}");
 
-      false
+      return None;
     }
   };
+  let mut unread = 0;
 
-  Outcome::Slept { report, told }
+  while (state.running || state.ended_at.is_none()) && night.now() < until {
+    night.pause().await;
+
+    let read = if state.running { night.tending(agent).await } else { night.tend(agent).await };
+
+    match read {
+      Ok(Some(next)) => {
+        state = next;
+        unread = 0;
+      }
+      Ok(None) => break,
+      Err(why) => {
+        unread += 1;
+
+        if unread == UNREAD_MOST {
+          eprintln!("sleep {agent}: its tending was not read: {why}");
+          break;
+        }
+      }
+    }
+  }
+
+  if let Some(error) = &state.error {
+    eprintln!("sleep {agent}: its tending failed {} times, last: {error}", state.counts.failed);
+  }
+
+  Some(state)
+}
+
+/// What one try of a sleep came to, and the tending it ran first.
+#[derive(Debug)]
+pub struct Tried {
+  pub outcome: Outcome,
+  pub tending: Option<Tending>,
+}
+
+/// The sleep's sends, one after another until nothing is left, one settles nothing or `until` passes.
+async fn slept_through(night: &dyn Night, agent: &str, asked: &str, until: i64) -> Result<Report, String> {
+  let mut whole = Report::default();
+  let mut summaries = vec![];
+
+  loop {
+    let answer = night.sleep(agent, asked).await?;
+    let report = report_of(&answer).ok_or_else(|| "the sleep answered no report".to_owned())?;
+
+    summaries.push(report.summary.trim().to_owned());
+    whole.learned += report.learned;
+    whole.merged += report.merged;
+    whole.closed += report.closed;
+    whole.checked += report.checked;
+    whole.left = report.left;
+
+    if report.left <= 0 || report.settled() <= 0 || night.now() >= until {
+      whole.summary = summaries.join(" ");
+
+      return Ok(whole);
+    }
+  }
+}
+
+/// One supervisor's sleep for the day named, whose window runs from `since` to `until`, through what it reaches.
+pub async fn sleep_one(
+  night: &dyn Night,
+  rules: &Sleep,
+  agent: &str,
+  date: &str,
+  (since, until): (i64, i64),
+) -> Tried {
+  let mut tending = None;
+  let outcome = async {
+    match night.claimed().await {
+      Ok(false) => {}
+      Ok(true) => return Outcome::Claimed,
+      Err(why) => return Outcome::Failed(format!("the cards could not be read: {why}")),
+    }
+
+    let pending = match night.pending(agent).await {
+      Ok(None) => return Outcome::NoBrain,
+      Ok(Some(pending)) => pending,
+      Err(why) => return Outcome::Failed(format!("the brain could not be read: {why}")),
+    };
+
+    tending = tended(night, agent, until).await;
+
+    if !pending.any() && tending.as_ref().is_none_or(|tending| tending.counts.open == 0) {
+      return Outcome::Rested;
+    }
+
+    let report = match slept_through(night, agent, &instruction(rules, date, since), until).await {
+      Ok(report) => report,
+      Err(why) => return Outcome::Failed(why),
+    };
+
+    if let Err(why) = night.summary(agent, date, &report.summary).await {
+      return Outcome::Failed(format!("the summary was not written: {why}"));
+    }
+
+    let told = match night.tell(agent, line(agent, date, &report)).await {
+      Ok(()) => true,
+      Err(why) => {
+        eprintln!("sleep {agent}: the owner's line was not kept: {why}");
+
+        false
+      }
+    };
+
+    Outcome::Slept { report, told }
+  }
+  .await;
+
+  Tried { outcome, tending }
+}
+
+// Alerts once a day where the window has no later try, and once each time a tending turns to leaving too much out of
+// reach. An alert that was not kept is left untold, for a later try.
+async fn alerted<C: ConnectionTrait>(
+  db: &C,
+  night: &dyn Night,
+  rules: &Sleep,
+  agent: &str,
+  date: &str,
+  tried: &Tried,
+  (at, until): (i64, i64),
+) -> Result<(), String> {
+  let fault = |why: crate::Refusal| why.detail;
+  let why = match &tried.outcome {
+    Outcome::Failed(why) => Some(why.clone()),
+    Outcome::Claimed => Some("a card stood under a claim".to_owned()),
+    _ => None,
+  };
+  let next = ((at.div_euclid(HOUR_MS) + 1) * HOUR_MS).max(night.now());
+
+  if let Some(why) = why.filter(|_| next >= until) {
+    let key = format!("{MISSED_TOLD}{agent}");
+
+    if kept::get(db, &key).await.map_err(fault)?.as_deref() != Some(date) {
+      night
+        .alert(
+          agent,
+          Alert::Missed {
+            date: date.to_owned(),
+            why,
+          },
+        )
+        .await?;
+      kept::set(db, &key, date).await.map_err(fault)?;
+    }
+  }
+
+  let Some(tending) =
+    tried.tending.as_ref().filter(|tending| !tending.running && tending.counts.needed > 0)
+  else {
+    return Ok(());
+  };
+  let (unreached, needed) = (tending.counts.unreached, tending.counts.needed);
+  let key = format!("{UNREACHED_TOLD}{agent}");
+
+  if unreached * 100 <= needed * rules.unreached_percent {
+    return kept::forget(db, &key).await.map_err(fault);
+  }
+
+  if kept::get(db, &key).await.map_err(fault)?.is_none() {
+    night.alert(agent, Alert::Unreached { unreached, needed }).await?;
+    kept::set(db, &key, date).await.map_err(fault)?;
+  }
+
+  Ok(())
 }
 
 /// Every supervisor with its sleep setting, the default where it has none.
@@ -328,18 +534,26 @@ pub async fn pass<C: ConnectionTrait>(
 
     tried(db, &agent, now).await?;
 
-    let outcome = sleep_one(night, &agent, &date).await;
+    let (since, until) = window(&setting, rules, now);
+    let came_to = sleep_one(night, rules, &agent, &date, (since, until)).await;
 
-    if outcome.slept() {
+    if came_to.outcome.slept() {
       slept(db, &agent, &date).await?;
     }
 
+    if let Err(why) = alerted(db, night, rules, &agent, &date, &came_to, (now, until)).await {
+      eprintln!("sleep {agent}: its owner was not alerted: {why}");
+    }
+
+    let outcome = came_to.outcome;
+
     match &outcome {
       Outcome::Slept { report, told } => println!(
-        "sleep {agent}: slept for {date}: {} learned, {} merged, {} closed{}",
+        "sleep {agent}: slept for {date}: {} learned, {} merged, {} closed, {} left{}",
         report.learned,
         report.merged,
         report.closed,
+        report.left,
         if *told { "" } else { "; the owner was not told" }
       ),
       Outcome::Rested => println!("sleep {agent}: nothing to sleep on for {date}"),
@@ -369,6 +583,26 @@ impl Nightly {
     let picture = master.picture().await.map_err(|why| format!("{why:?}"))?;
 
     Ok(claimed_in(&picture))
+  }
+
+  // An instruction to the private room of the account that owns the supervisor, else the deployment owner's.
+  async fn alerted_now(&self, agent: &str, alert: Alert) -> Result<(), String> {
+    let supervisor = crate::supervisors::named(&self.ground.db, agent).await.map_err(|why| why.detail)?;
+    let account = supervisor.and_then(|supervisor| supervisor.owner_account);
+    let to = Orderer {
+      room: Receiver::room_of(self.ground.vars(), account).await,
+      ..Orderer::default()
+    };
+    let (event, summary, order) = words(&SLEEP, agent, &alert);
+    let body = crate::watches::availability::owner_instruction(
+      event,
+      &format!("{event}:{agent}"),
+      summary,
+      order,
+      &to,
+    );
+
+    outbox::owe(&self.ground.db, self.ground.vars(), Notice::instruction(body, Keep::Once)).await
   }
 
   async fn slept_now(&self, agent: &str, instruction: &str) -> Result<String, String> {
@@ -425,6 +659,30 @@ impl Nightly {
   }
 }
 
+/// An alert's event, its summary and the order it is told with.
+pub fn words(rules: &Sleep, agent: &str, alert: &Alert) -> (&'static str, String, String) {
+  match alert {
+    Alert::Missed { date, why } => (
+      "sleep-missed",
+      format!("{agent} did not sleep for {date}"),
+      policy::fill_marks(&rules.missed_order, &[("agent", agent), ("date", date), ("why", why)]),
+    ),
+    Alert::Unreached { unreached, needed } => (
+      "tending-unreached",
+      format!("Needed memories of {agent} are out of reach"),
+      policy::fill_marks(
+        &rules.unreached_order,
+        &[
+          ("agent", agent),
+          ("unreached", &unreached.to_string()),
+          ("needed", &needed.to_string()),
+          ("percent", &rules.unreached_percent.to_string()),
+        ],
+      ),
+    ),
+  }
+}
+
 /// Whether any card of any node of the master's picture stands under a claim.
 pub fn claimed_in(picture: &Value) -> bool {
   picture["nodes"].as_array().into_iter().flatten().any(|node| {
@@ -437,6 +695,26 @@ pub fn claimed_in(picture: &Value) -> bool {
 }
 
 impl Night for Nightly {
+  fn pause(&self) -> Going<'_, ()> {
+    Box::pin(async {
+      tokio::time::sleep(std::time::Duration::from_secs(SLEEP.tending_poll_seconds)).await;
+
+      Ok(())
+    })
+  }
+
+  fn tend<'a>(&'a self, agent: &'a str) -> Going<'a, Option<Tending>> {
+    Box::pin(async move { self.ground.peers.brain.tend(agent).await.map_err(|why| why.to_string()) })
+  }
+
+  fn tending<'a>(&'a self, agent: &'a str) -> Going<'a, Option<Tending>> {
+    Box::pin(async move { self.ground.peers.brain.tending(agent).await.map_err(|why| why.to_string()) })
+  }
+
+  fn alert<'a>(&'a self, agent: &'a str, alert: Alert) -> Going<'a, ()> {
+    Box::pin(self.alerted_now(agent, alert))
+  }
+
   fn claimed(&self) -> Going<'_, bool> {
     Box::pin(self.claimed_now())
   }

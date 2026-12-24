@@ -4602,6 +4602,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A node's link lost or heard again, for a node an agent names as its home or a registration names an address on | the account the node is the machine of | instruction, from the minute pass, once for each change | `node-link:<node>` |
 | The machine's room short or returned (「A launch waits for room」) | the owner's private room | instruction, from the machine watch, once a shortage has lasted `held_long_seconds` and once at its return; the return rides with the next round | `machine-room-held`, `machine-room-returned` |
 | Memory recall fallen behind or well again (「A recall that falls behind is told to the owner」) | the owner's private room | instruction, from the recall watch, once a state has been read twice running; the return to `well` rides with the next round | `recall-state` |
+| A supervisor's window ended with no sleep, or its tending left needed memories out of reach (`docs/sleep.md`, 「What the owner is alerted of」) | the private room of the account that owns the supervisor, the owner's where none does | instruction, from the sleep pass, once for the day missed and once for each turn to out of reach | `sleep-missed:<agent>`, `tending-unreached:<agent>` |
 | A job's question asked, one that does not say its asker tells of it itself (`bmo job ask` does: it hands every question to the supervisor as `question-for-supervisor`, and wakes the supervisor again on one it did not take up; the job service's `docs/cli.md`) | the orderer | instruction, from the events; withdrawn once a settling reply comes | `question-awaits-answer:<question>`, `question-awaits-answer:#<question>` |
 | A job's question the supervisor holds whose wait passed once, so it settles it or puts it to the owner before its recommendation settles it (`job-question-due-supervisor`); a question open with the owner past its due time (`job-question-due`) | the orderer | instruction, from the events | `job-question-due-supervisor:<question>` or `job-question-due:<question>`, and `…:#<question>` |
 | A job's question settled on its recommendation because its due time passed with no answer (a settling `reply.created` whose `source` is `recommendation`) | the orderer | instruction, from the events | `job-question-settled:<question>`, `job-question-settled:#<question>` |
@@ -5096,6 +5097,8 @@ Launch adapters require an installed archive before opening included work. Refus
   recall hooks write the current session's key into the place's `session-variables.json`, which the program's record
   names as its variables file, so the brain's tools are handed it at each call. A subagent's hooks change nothing.
   A job's record names `BMO_RUN_NAME`, which the brain's tools take before this key.
+- **A chat line is a message.** Its words are asked without the line's head, with `moment` `message`; every other
+  step is asked with `moment` `step`.
 - **A prompt's situation** is its words, the items it names (`Item #N`), the repositories it names (a checkout
   of one), the rooms and senders its chat lines name, the working directory's origin where the session names no
   repository, and the concept `background work finished` for a background task's notice. What is named is kept for

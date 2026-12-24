@@ -2,15 +2,19 @@
 //! window, the day a window past midnight is for, one try an hour, a day slept and a setting turned off; one
 //! supervisor's sleep through a stand-in for what it reaches — put off under a card's claim, passed over with no
 //! brain, rested with nothing to sleep on, and otherwise run, its summary written labelled with the day and its owner
-//! told in one line; and the pass over the store, recording each try and each day slept.
+//! told in one line, after its brain was tended and in as many sends as leave nothing waiting; and the pass over the
+//! store, recording each try and each day slept and alerting a missed night and an unreached memory once.
 
+use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use agency_server::peers::brain::Pending;
 use agency_server::sleep::{
-  Going, Judged, Night, Outcome, Report, Setting, claimed_in, instruction, judged, pass, report_of, set,
-  setting, sleep_one,
+  Alert, Going, Judged, Night, Outcome, Report, Setting, Tried, claimed_in, instruction, judged, pass,
+  report_of, set, setting, sleep_one, window,
 };
+use bmo_brain_client::{Tending, TendingCounts};
 use policy::sleep::{SLEEP, Sleep};
 use serde_json::{Value, json};
 
@@ -38,6 +42,10 @@ fn rules() -> Sleep {
     start_delay_seconds: SLEEP.start_delay_seconds,
     budget_tokens: SLEEP.budget_tokens,
     instruction: SLEEP.instruction.clone(),
+    tending_poll_seconds: SLEEP.tending_poll_seconds,
+    unreached_percent: 10,
+    missed_order: SLEEP.missed_order.clone(),
+    unreached_order: SLEEP.unreached_order.clone(),
   }
 }
 
@@ -100,15 +108,16 @@ fn a_window_past_midnight_is_for_the_day_it_began_on_and_a_supervisors_own_hour_
 
 #[test]
 fn the_instruction_names_the_day_and_the_budget_and_the_answer_is_read_out_of_its_words() {
-  let asked = instruction(&SLEEP, "2026-11-24");
+  let asked = instruction(&SLEEP, "2026-11-24", 1_234);
 
   assert!(
     asked.contains("2026-11-24") && asked.contains(&SLEEP.budget_tokens.to_string()),
     "{asked}"
   );
-  assert!(!asked.contains("{date}") && !asked.contains("{budget}"));
+  assert!(asked.contains("1234"), "{asked}");
+  assert!(!asked.contains("{date}") && !asked.contains("{budget}") && !asked.contains("{since}"));
 
-  let fenced = "Done.\n```json\n{\"summary\": \"Learned two facts.\", \"learned\": 2, \"merged\": 1, \"closed\": 0}\n```";
+  let fenced = "Done.\n```json\n{\"summary\": \"Learned two facts.\", \"learned\": 2, \"merged\": 1, \"closed\": 0, \"left\": 0}\n```";
 
   assert_eq!(
     report_of(fenced),
@@ -117,8 +126,11 @@ fn the_instruction_names_the_day_and_the_budget_and_the_answer_is_read_out_of_it
       learned: 2,
       merged: 1,
       closed: 0,
+      checked: 0,
+      left: 0,
     })
   );
+  assert_eq!(report_of("{\"summary\": \"Done.\", \"learned\": 2}"), None, "no word of what is left");
   assert_eq!(report_of("I slept well."), None);
   assert_eq!(report_of("{\"summary\": \"  \"}"), None);
 }
@@ -139,12 +151,54 @@ struct StandIn {
   claimed: bool,
   pending: Option<Pending>,
   answer: String,
+  /// The answers of the sends in turn, before `answer`.
+  answers: Mutex<VecDeque<Result<String, String>>>,
+  /// What each ask of a tending and each reading of one answers, in turn.
+  tendings: Mutex<VecDeque<Tending>>,
+  steps: Mutex<Vec<&'static str>>,
+  clock: AtomicI64,
+  alerts: Mutex<Vec<(String, Alert)>>,
   asked: Mutex<Vec<String>>,
   summaries: Mutex<Vec<(String, String, String)>>,
   told: Mutex<Vec<(String, Value)>>,
 }
 
+impl StandIn {
+  fn read(&self, step: &'static str) -> Option<Tending> {
+    self.steps.lock().unwrap().push(step);
+    self.tendings.lock().unwrap().pop_front()
+  }
+}
+
 impl Night for StandIn {
+  fn now(&self) -> i64 {
+    self.clock.load(Ordering::Relaxed)
+  }
+
+  fn pause(&self) -> Going<'_, ()> {
+    Box::pin(async move {
+      self.clock.fetch_add(30_000, Ordering::Relaxed);
+
+      Ok(())
+    })
+  }
+
+  fn tend<'a>(&'a self, _agent: &'a str) -> Going<'a, Option<Tending>> {
+    Box::pin(async move { Ok(self.read("tend")) })
+  }
+
+  fn tending<'a>(&'a self, _agent: &'a str) -> Going<'a, Option<Tending>> {
+    Box::pin(async move { Ok(self.read("tending")) })
+  }
+
+  fn alert<'a>(&'a self, agent: &'a str, alert: Alert) -> Going<'a, ()> {
+    Box::pin(async move {
+      self.alerts.lock().unwrap().push((agent.to_owned(), alert));
+
+      Ok(())
+    })
+  }
+
   fn claimed(&self) -> Going<'_, bool> {
     Box::pin(async move { Ok(self.claimed) })
   }
@@ -156,8 +210,9 @@ impl Night for StandIn {
   fn sleep<'a>(&'a self, agent: &'a str, instruction: &'a str) -> Going<'a, String> {
     Box::pin(async move {
       self.asked.lock().unwrap().push(format!("{agent}: {instruction}"));
+      self.steps.lock().unwrap().push("sleep");
 
-      Ok(self.answer.clone())
+      self.answers.lock().unwrap().pop_front().unwrap_or_else(|| Ok(self.answer.clone()))
     })
   }
 
@@ -182,13 +237,147 @@ impl Night for StandIn {
   }
 }
 
-const ANSWER: &str = r#"{"summary": "Learned that the member keeps bees; merged two names; closed one promise.", "learned": 3, "merged": 1, "closed": 1}"#;
+const ANSWER: &str = r#"{"summary": "Learned that the member keeps bees; merged two names; closed one promise.", "learned": 3, "merged": 1, "closed": 1, "left": 0}"#;
 
 fn waiting() -> Option<Pending> {
   Some(Pending {
     unconsolidated: 4,
     written_since: 9,
   })
+}
+
+async fn slept(night: &StandIn) -> Tried {
+  sleep_one(night, &rules(), "agent-a", "2026-11-24", (0, HOUR)).await
+}
+
+fn tending(running: bool, ended: bool, needed: i64, unreached: i64) -> Tending {
+  Tending {
+    running,
+    ended_at: ended.then_some(1),
+    counts: TendingCounts {
+      needed,
+      unreached,
+      ..TendingCounts::default()
+    },
+    ..Tending::default()
+  }
+}
+
+fn answer(summary: &str, learned: i64, left: i64) -> Result<String, String> {
+  Ok(json!({ "summary": summary, "learned": learned, "left": left }).to_string())
+}
+
+#[test]
+fn a_window_runs_from_the_supervisors_hour_through_the_policys_hours() {
+  let four = midnight() + 4 * HOUR;
+
+  assert_eq!(window(&Setting::default(), &rules(), four + HOUR + 5), (four, four + 3 * HOUR));
+}
+
+#[tokio::test]
+async fn the_brain_is_tended_to_its_end_before_the_run_even_where_the_run_then_fails() {
+  let night = StandIn {
+    pending: waiting(),
+    answers: Mutex::new([Err("the login's limit is reached".to_owned())].into()),
+    // Under way, then cut off by a restart of the brain, then asked for again and ended.
+    tendings: Mutex::new(
+      [tending(true, false, 0, 0), tending(false, false, 0, 0), tending(false, true, 4, 0)].into(),
+    ),
+    ..StandIn::default()
+  };
+
+  let came = slept(&night).await;
+
+  assert_eq!(came.outcome, Outcome::Failed("the login's limit is reached".to_owned()));
+  assert_eq!(came.tending.unwrap().counts.needed, 4);
+  assert_eq!(*night.steps.lock().unwrap(), ["tend", "tending", "tend", "sleep"]);
+}
+
+#[tokio::test]
+async fn a_sleep_takes_sends_until_nothing_is_left_or_one_settles_nothing() {
+  let twice = StandIn {
+    pending: waiting(),
+    answers: Mutex::new([answer("First.", 2, 5), answer("Second.", 1, 0)].into()),
+    ..StandIn::default()
+  };
+  let came = slept(&twice).await.outcome;
+
+  assert!(
+    matches!(&came, Outcome::Slept { report, .. } if report.learned == 3 && report.left == 0),
+    "{came:?}"
+  );
+  assert_eq!(twice.summaries.lock().unwrap()[0].2, "First. Second.");
+  assert_eq!(twice.summaries.lock().unwrap().len(), 1);
+
+  let stuck = StandIn {
+    pending: waiting(),
+    answers: Mutex::new(
+      [answer("First.", 2, 5), answer("Nothing.", 0, 5), answer("Unasked.", 1, 0)].into(),
+    ),
+    ..StandIn::default()
+  };
+  let came = slept(&stuck).await.outcome;
+
+  assert!(matches!(&came, Outcome::Slept { report, .. } if report.left == 5), "{came:?}");
+  assert_eq!(stuck.asked.lock().unwrap().len(), 2);
+
+  let broken = StandIn {
+    pending: waiting(),
+    answers: Mutex::new([answer("First.", 2, 5), Err("the run was cut".to_owned())].into()),
+    ..StandIn::default()
+  };
+
+  assert!(matches!(slept(&broken).await.outcome, Outcome::Failed(_)));
+  assert!(
+    broken.summaries.lock().unwrap().is_empty(),
+    "the next hour's try still finds it unslept"
+  );
+}
+
+#[tokio::test]
+async fn a_missed_night_and_an_unreached_memory_are_each_alerted_once() {
+  let scratch = Scratch::new().await;
+
+  supervisor(&scratch, "agent-a").await;
+
+  let rules = rules();
+  let at = |hours: i64| midnight() + hours * HOUR + 60_000;
+  let night = StandIn {
+    pending: waiting(),
+    answers: Mutex::new((0..3).map(|_| Err("no login".to_owned())).collect()),
+    tendings: Mutex::new((0..3).map(|_| tending(false, true, 10, 2)).collect()),
+    ..StandIn::default()
+  };
+
+  for hour in [4, 5, 6] {
+    night.clock.store(at(hour), Ordering::Relaxed);
+    pass(scratch.db(), &night, &rules, at(hour)).await.unwrap();
+  }
+
+  let missed = Alert::Missed {
+    date: "2026-11-24".to_owned(),
+    why: "no login".to_owned(),
+  };
+  let unreached = Alert::Unreached {
+    unreached: 2,
+    needed: 10,
+  };
+
+  assert_eq!(
+    *night.alerts.lock().unwrap(),
+    [("agent-a".to_owned(), unreached.clone()), ("agent-a".to_owned(), missed)]
+  );
+
+  // Well again the next night, then short again: told anew.
+  night.alerts.lock().unwrap().clear();
+  *night.tendings.lock().unwrap() = [tending(false, true, 10, 1), tending(false, true, 10, 2)].into();
+
+  for day in [28, 52] {
+    night.clock.store(at(day), Ordering::Relaxed);
+    pass(scratch.db(), &night, &rules, at(day)).await.unwrap();
+  }
+
+  assert_eq!(*night.alerts.lock().unwrap(), [("agent-a".to_owned(), unreached)]);
 }
 
 #[tokio::test]
@@ -199,7 +388,7 @@ async fn a_sleep_writes_one_summary_labelled_with_its_day_and_tells_the_owner_in
     ..StandIn::default()
   };
 
-  let came = sleep_one(&night, "agent-a", "2026-11-24").await;
+  let came = slept(&night).await.outcome;
 
   assert!(
     matches!(&came, Outcome::Slept { told: true, report } if report.learned == 3),
@@ -232,7 +421,7 @@ async fn a_claim_puts_the_sleep_off_and_nothing_to_sleep_on_or_no_brain_runs_not
     ..StandIn::default()
   };
 
-  assert_eq!(sleep_one(&claimed, "agent-a", "2026-11-24").await, Outcome::Claimed);
+  assert_eq!(slept(&claimed).await.outcome, Outcome::Claimed);
   assert!(claimed.asked.lock().unwrap().is_empty(), "no run went out under a claim");
 
   let rested = StandIn {
@@ -241,7 +430,7 @@ async fn a_claim_puts_the_sleep_off_and_nothing_to_sleep_on_or_no_brain_runs_not
     ..StandIn::default()
   };
 
-  assert_eq!(sleep_one(&rested, "agent-a", "2026-11-24").await, Outcome::Rested);
+  assert_eq!(slept(&rested).await.outcome, Outcome::Rested);
   assert!(rested.asked.lock().unwrap().is_empty());
 
   let brainless = StandIn {
@@ -249,7 +438,7 @@ async fn a_claim_puts_the_sleep_off_and_nothing_to_sleep_on_or_no_brain_runs_not
     ..StandIn::default()
   };
 
-  assert_eq!(sleep_one(&brainless, "agent-a", "2026-11-24").await, Outcome::NoBrain);
+  assert_eq!(slept(&brainless).await.outcome, Outcome::NoBrain);
 
   let unread = StandIn {
     pending: waiting(),
@@ -257,7 +446,7 @@ async fn a_claim_puts_the_sleep_off_and_nothing_to_sleep_on_or_no_brain_runs_not
     ..StandIn::default()
   };
 
-  assert!(matches!(sleep_one(&unread, "agent-a", "2026-11-24").await, Outcome::Failed(_)));
+  assert!(matches!(slept(&unread).await.outcome, Outcome::Failed(_)));
   assert!(unread.summaries.lock().unwrap().is_empty() && unread.told.lock().unwrap().is_empty());
 }
 
