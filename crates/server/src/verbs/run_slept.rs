@@ -9,6 +9,8 @@ use chrono::{DateTime, Utc};
 use clap::Parser;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
+use policy::fill_marks;
+use policy::verb_words::VERB_WORDS;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -20,10 +22,10 @@ use crate::door::record::{each_line, ended_notices};
 /// What `bmo-agency run slept` is asked.
 #[derive(Parser, Debug)]
 pub struct SleptArgs {
-  /// The first moment whose calls are counted, as RFC 3339.
+  /// The first moment whose calls are counted, as RFC 3339 with seconds.
   #[arg(long)]
   pub from: DateTime<Utc>,
-  /// The moment the counting ends, as RFC 3339.
+  /// The moment the counting ends, as RFC 3339 with seconds.
   #[arg(long)]
   pub to: DateTime<Utc>,
   /// The same figures as structure.
@@ -221,24 +223,28 @@ fn read(folders: &BTreeSet<PathBuf>, asked: &SleptArgs) -> Slept {
 }
 
 fn text(slept: &Slept) -> Vec<String> {
+  let words = &VERB_WORDS.run_slept;
+
   [
-    ("plain sleep", &slept.plain_sleep),
-    ("condition loop", &slept.condition_loop),
-    ("bmo wait", &slept.waiting_verb),
-    ("background timer", &slept.background_timer),
-    ("after the run ended", &slept.after_the_run_ended),
-    ("all foreground Bash", &slept.foreground_bash),
+    (&words.plain_sleep, &slept.plain_sleep),
+    (&words.condition_loop, &slept.condition_loop),
+    (&words.waiting_verb, &slept.waiting_verb),
+    (&words.background_timer, &slept.background_timer),
+    (&words.after_the_run_ended, &slept.after_the_run_ended),
+    (&words.foreground_bash, &slept.foreground_bash),
   ]
-  .iter()
   .map(|(name, figure)| {
-    format!(
-      "{name}: {} calls, {:.0} s ({:.1} h)",
-      figure.calls,
-      figure.seconds,
-      figure.seconds / 3600.0
+    fill_marks(
+      &words.figure,
+      &[
+        ("name", name),
+        ("calls", &figure.calls.to_string()),
+        ("seconds", &format!("{:.0}", figure.seconds)),
+        ("hours", &format!("{:.1}", figure.seconds / 3600.0)),
+      ],
     )
   })
-  .collect()
+  .to_vec()
 }
 
 pub async fn run_slept(data_root: &Path, asked: &SleptArgs) -> Result<Answer, VerbError> {

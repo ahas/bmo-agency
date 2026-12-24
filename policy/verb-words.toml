@@ -321,3 +321,12 @@ confirmed = "confirmed {target}"
 not_confirmed = "{target} was asked to end; it has not gone yet"
 all_done = "{asked} asked, {confirmed} confirmed"
 row = "{target}  {what}"
+
+[run_slept]
+plain_sleep = "plain sleep"
+condition_loop = "condition loop"
+waiting_verb = "bmo wait"
+background_timer = "background timer"
+after_the_run_ended = "after the run ended"
+foreground_bash = "all foreground Bash"
+figure = "{name}: {calls} calls, {seconds} s ({hours} h)"

@@ -313,6 +313,21 @@ pub struct VerbWords {
   pub machine_memory: MachineMemoryWords,
   pub run_list: RunListWords,
   pub run_stop: RunStopWords,
+  pub run_slept: RunSleptWords,
+}
+
+/// The words of `bmo-agency run slept` (docs/api.md, 「The command」): each figure's name, and its line, with
+/// `{name}`, `{calls}`, `{seconds}` and `{hours}`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunSleptWords {
+  pub plain_sleep: String,
+  pub condition_loop: String,
+  pub waiting_verb: String,
+  pub background_timer: String,
+  pub after_the_run_ended: String,
+  pub foreground_bash: String,
+  pub figure: String,
 }
 
 /// The supervisor's verdict on a run past its clock (docs/agent-control.md, 「A clock asks, it never cuts」).
