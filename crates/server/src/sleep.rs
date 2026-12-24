@@ -43,7 +43,7 @@ const HOUR_MS: i64 = 60 * 60 * 1_000;
 // How many readings of a tending under way fail one after another before the sleep goes on without it.
 const UNREAD_MOST: u32 = 5;
 
-/// The settings row the last sleep's `left` is kept in, followed by the supervisor's name.
+/// The settings row what the last sleep left waiting is kept in, followed by the supervisor's name.
 pub const LEFT: &str = "sleep_left:";
 
 /// The settings rows a supervisor's alerts are kept told in, each followed by its name.
@@ -560,8 +560,16 @@ pub async fn pass<C: ConnectionTrait>(
         .is_some_and(|left| left != "0");
       let came_to = sleep_one(night, rules, &agent, &date, (since, until), left_before).await;
 
-      if let Outcome::Slept { report, .. } = &came_to.outcome {
-        kept::set(db, &left_key, &report.left.to_string())
+      // A failed run leaves the pairs its tending left open, which the next try's tending no longer counts.
+      let open = came_to.tending.as_ref().map_or(0, |tending| tending.counts.open);
+      let left = match &came_to.outcome {
+        Outcome::Slept { report, .. } => Some(report.left),
+        Outcome::Failed(_) if open > 0 => Some(open),
+        _ => None,
+      };
+
+      if let Some(left) = left {
+        kept::set(db, &left_key, &left.to_string())
           .await
           .map_err(|why| Fault::new(why.detail))?;
       }

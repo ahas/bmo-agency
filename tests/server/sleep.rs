@@ -420,6 +420,32 @@ async fn a_supervisor_whose_window_those_before_it_used_up_sends_nothing_and_is_
 }
 
 #[tokio::test]
+async fn pairs_left_open_before_a_failed_run_are_not_rested_over_at_the_next_try() {
+  let scratch = Scratch::new().await;
+
+  supervisor(&scratch, "agent-a").await;
+
+  let at_four = midnight() + 4 * HOUR + 60_000;
+  let mut left_open = tending(false, true, 0, 0);
+
+  left_open.counts.open = 1;
+
+  let night = StandIn {
+    pending: Some(Pending::default()),
+    answer: ANSWER.to_owned(),
+    answers: Mutex::new([Err("no login".to_owned())].into()),
+    tendings: Mutex::new([left_open, tending(false, true, 0, 0)].into()),
+    ..StandIn::default()
+  };
+
+  pass(scratch.db(), &night, &rules(), at_four).await.unwrap();
+
+  let came = pass(scratch.db(), &night, &rules(), at_four + HOUR).await.unwrap();
+
+  assert!(matches!(came[0].1, Outcome::Slept { .. }), "{came:?}");
+}
+
+#[tokio::test]
 async fn a_sleep_writes_one_summary_labelled_with_its_day_and_tells_the_owner_in_one_line() {
   let night = StandIn {
     pending: waiting(),
