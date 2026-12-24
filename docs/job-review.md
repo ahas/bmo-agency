@@ -342,14 +342,21 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 ## The close's send
 
 - **The close is the review's send, not the worker's choice.** Once the examination reaches it, agency permits
-  the commit the stage passed — one entry per repository the job holds a checkout of, each naming the commit its
-  head stands at — and hands over a send whose only work is the close. The permission is the job service's
+  the commit the stage passed — one entry per repository the job holds or gave back a checkout of, each naming the
+  commit a held checkout's head stands at, or the tip of the job's branch for one given back or given up while a
+  question waited, whoever works in that folder since — and hands over a send whose only work is the close. The permission is the job service's
   `open` phase of the item's record of closes, and only the caller the settings mark as supervising writes it:
   a job's own close merges nothing that no examination passed, whatever the job's own plan or its worker says
   (the job service's `docs/api.md`, 「Where its closes stand」).
+- **One repository that cannot be read holds every permission back.** Where a checkout of a repository with an
+  `origin` gives no commit, its remote cannot be asked, or git cannot tell whether main holds a commit, nothing is
+  permitted and the close waits, to be read again. A verifier's pass that meets this has its report examined as the
+  final one, and the pass that takes it reads the repositories again. A folder that is no git checkout, has no
+  `origin` or whose remote has no main holds nothing to merge.
 - **A commit a word named is owed even where its checkout has left it.** The heads each word names are kept per
   repository until a close is handed them or the job ends; one that main lacks and the checkout's head does not
-  hold is permitted in the head's place, the checkout fast-forwarded to it where it is clean and stands behind it.
+  hold is permitted in the head's place, a held checkout fast-forwarded to it where it is clean and stands behind
+  it.
   A head with no commit of its own never takes the place of a kept one main lacks. A kept commit whose content main
   holds under another number, as a rebase leaves it, is nothing more to merge.
 - **The same close is not handed over twice with no work between.** Where the commits to permit are the ones the
@@ -366,7 +373,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   they end, and an examined report is told to its examiner with the files its checkouts hold outside any commit.
   A pass that would carry the work past its last stage — to the close or to the job's end — over such files sends
   the work back instead, as agency's own rejection under the review's actor, counted as any sending back and
-  naming the files; no pass is entered. A checkout that stands but cannot be read for its files is sent back the
+  naming the files; no pass is entered. A checkout the job gave up that stands on another job's branch is not read
+  for them: what stands open there is that job's. A checkout that stands but cannot be read for its files is sent back the
   same way, naming why, so a failed reading never lets the work end unseen. Whoever passes it, the orderer, agency's own review or the pass over a
   check the policy holds not, a job never ends with its work outside a commit, and the close's send is handed only
   for commits that already stand, never to commit for the work.
