@@ -4523,8 +4523,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 - **A notice that reaches no one is told of.** At `unplaced_tries` failed tries of a notice the receiver has no
   room for, and at once where one is refused, agency owes the default supervisor a notice of its own,
   `notice-undelivered:<key>`: an order naming no room and no agent, carrying the key, the supervisor the notice
-  names and why, and nothing of what the notice said. One stands for a key at most, and is let go once the
-  notice it tells of is taken or let go. It is kept where its notice found no room or is standing, else let go
+  names and why, and nothing of what the notice said. One stands for a key at most, and its row is deleted once
+  the notice it tells of is taken or let go, a copy the receiver already took not withdrawn. It is kept where its notice found no room or is standing, else let go
   once delivered. A notice of this kind that finds no room is told of by no other.
 - **A change written before its notice's row stays owed in the store.** Three changes are written before their
   notice's row can be, since the orderer is read between the two: a job's end, a check of a job's review coming
