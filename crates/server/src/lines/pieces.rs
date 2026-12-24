@@ -163,8 +163,8 @@ pub fn generation_run(values: &IndexMap<String, Value>) -> (Option<i64>, IndexMa
 
 /// The login the walk offers an agent now on Claude Code's own road, none where it carries no login of the
 /// deployment's, and the refusal where every login it carries is closed.
-pub async fn walked_login(ground: &Ground, agent: &str, place: &str) -> Result<Option<Account>, Refusal> {
-  walked_login_for(ground, agent, place, false).await
+pub async fn walked_login(ground: &Ground, agent: &str) -> Result<Option<Account>, Refusal> {
+  walked_login_for(ground, agent, agent, false).await
 }
 
 /// The login the walk offers an agent now on Claude Code's own road for a program standing here or, where
@@ -443,7 +443,7 @@ pub async fn compose(
   // Claude run does, and never on one that cannot answer: where none answers, the send is not run.
   let login = match gateway {
     Some(_) => None,
-    None => walked_login(ground, send.agent, send.place).await?,
+    None => walked_login_for(ground, send.agent, send.place, false).await?,
   };
   // A program asked to resume a session it keeps no record of ends before it reads a word: such a session
   // is refused in the program's own words, which the send reads as a session gone and opens a new one

@@ -28,7 +28,7 @@ use super::codex::{Shape, resident_command_of};
 use super::dsh::Composed;
 use super::openrouter::resident_command;
 use super::ordered::Ordered;
-use super::pieces::{ComposedSend, LOST_SESSION, Window, walked_login};
+use super::pieces::{ComposedSend, LOST_SESSION, Window, walked_login_for};
 use super::place::{Holds, PLACE_VARIABLE, Place, is_run_variable, read_settings, write_place_settings};
 use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
 use super::token::{self, facts};
@@ -994,7 +994,7 @@ pub async fn compose_prepared(
   began: i64,
 ) -> Result<ComposedSend, Refusal> {
   let trees = Trees::of(ground);
-  let login = walked_login(ground, &run.agent, &run.place).await?;
+  let login = walked_login_for(ground, &run.agent, &run.place, false).await?;
   let home = match login.as_ref().and_then(|login| login.credential.own_home()) {
     Some(home) => home.to_path_buf(),
     None => ClaudeCode::machine_config_dir(machine),
