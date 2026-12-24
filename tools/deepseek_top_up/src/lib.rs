@@ -25,7 +25,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tool_call::{Answer, Asked, Control, Handed, Session};
 
-pub use browser::{Place, firefox_environment, launch_line};
+pub use bidi::{Connection, Unanswered};
+pub use browser::{Lost, Place, firefox_environment, launch_line};
 pub use mail::MailService;
 pub use platform::{MailRoad, Paid, Platform, Stop, Waits};
 pub use profile::default_profile;
@@ -265,7 +266,9 @@ fn stopped(stop: Stop, payer: &Payer, login: &str, policy: &TopUp) -> Result<Str
     Stop::Busy => Err(words.busy.clone()),
     Stop::FirefoxOpen => Err(words.firefox_open.clone()),
     Stop::Browser(why) => Err(fill_marks(&words.browser_failed, &[("why", &why)])),
-    Stop::Lost(what) => Err(fill_marks(&words.browser_lost, &[("what", what)])),
+    Stop::Lost(what, why) => {
+      Err(fill_marks(&words.browser_lost, &[("what", what), ("why", &why.to_string())]))
+    }
     Stop::Unread(what) => Err(fill_marks(
       &words.page_unread,
       &[("what", what), ("seconds", &payer.platform.waits.step.as_secs().to_string())],

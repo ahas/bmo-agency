@@ -68,8 +68,8 @@ pub enum Stop {
   FirefoxOpen,
   /// The browser could not be started, with why.
   Browser(String),
-  /// The browser stopped answering at a step.
-  Lost(&'static str),
+  /// The browser failed at a step, with why.
+  Lost(&'static str, Lost),
   /// A step's page or control did not show within the step wait.
   Unread(&'static str),
   /// The platform asks a person to finish the sign-in.
@@ -101,6 +101,17 @@ enum Approval {
 enum Found {
   Code(String),
   Link(String),
+}
+
+/// The stop of a browser that failed at the step `what`.
+fn lost(what: &'static str) -> impl FnOnce(Lost) -> Stop {
+  move |why| Stop::Lost(what, why)
+}
+
+/// The line the error stream takes where the browser is lost once pay may have been pressed: the answer says only
+/// that nothing was confirmed.
+fn say_lost_at_payment(why: &Lost) {
+  eprintln!("deepseek_top_up: the browser failed at the payment: {why}");
 }
 
 /// Each run of ASCII digits in a text.
@@ -185,7 +196,7 @@ impl<'a> Drive<'a> {
     let deadline = Instant::now() + self.platform.waits.step;
 
     loop {
-      let frames = self.browser.frames().await.map_err(|_| Stop::Lost(what))?;
+      let frames = self.browser.frames().await.map_err(lost(what))?;
 
       if let Some((main, _)) = frames.first()
         && let Ok(Some(found)) = self.browser.find(main, wanted).await
@@ -212,7 +223,7 @@ impl<'a> Drive<'a> {
     let deadline = Instant::now() + self.platform.waits.step;
 
     loop {
-      if let Some(found) = self.browser.find_anywhere(wanted).await.map_err(|_| Stop::Lost(what))? {
+      if let Some(found) = self.browser.find_anywhere(wanted).await.map_err(lost(what))? {
         return Ok(Some(found));
       }
 
@@ -231,11 +242,11 @@ impl<'a> Drive<'a> {
   async fn press_main(&mut self, words: &[String], what: &'static str) -> Result<(), Stop> {
     let control = self.wait_main(&Wanted::Control { words }, what).await?;
 
-    self.browser.press(&control).await.map_err(|_| Stop::Lost(what))
+    self.browser.press(&control).await.map_err(lost(what))
   }
 
   async fn type_into(&mut self, field: &Element, text: &str, what: &'static str) -> Result<(), Stop> {
-    self.browser.type_into(field, text).await.map_err(|_| Stop::Lost(what))
+    self.browser.type_into(field, text).await.map_err(lost(what))
   }
 
   /// The top-up page opened and its form shown, signed in first with the login where the platform asks for it.
@@ -252,10 +263,10 @@ impl<'a> Drive<'a> {
     let mut began = 0;
     let mut deadline = Instant::now() + self.platform.waits.step;
 
-    self.browser.go(&top_up).await.map_err(|_| Stop::Lost("the top-up page"))?;
+    self.browser.go(&top_up).await.map_err(lost("the top-up page"))?;
 
     loop {
-      let look = self.look().await.map_err(|_| Stop::Lost("the top-up page"))?;
+      let look = self.look().await.map_err(lost("the top-up page"))?;
       let Some(path) = web_path(&look.address) else {
         if Instant::now() >= deadline {
           return Err(Stop::Unread("the top-up page"));
@@ -293,7 +304,7 @@ impl<'a> Drive<'a> {
           deadline = Instant::now() + self.platform.waits.step;
         }
       } else if path.starts_with(&self.platform.top_up_path) {
-        let frames = self.browser.frames().await.map_err(|_| Stop::Lost("the top-up page"))?;
+        let frames = self.browser.frames().await.map_err(lost("the top-up page"))?;
 
         if let Some((main, _)) = frames.first()
           && let Ok(Some(_)) = self.browser.find(main, &custom).await
@@ -303,7 +314,7 @@ impl<'a> Drive<'a> {
       } else if signed && !sent_back {
         // The platform's own landing page after a sign-in: the top-up page is asked for again, once.
         sent_back = true;
-        self.browser.go(&top_up).await.map_err(|_| Stop::Lost("the top-up page"))?;
+        self.browser.go(&top_up).await.map_err(lost("the top-up page"))?;
       }
 
       if Instant::now() >= deadline {
@@ -345,7 +356,7 @@ impl<'a> Drive<'a> {
         )
         .await
     {
-      self.browser.press(&send).await.map_err(|_| Stop::Lost(what))?;
+      self.browser.press(&send).await.map_err(lost(what))?;
     }
 
     let deadline = Instant::now() + road.wait;
@@ -384,11 +395,7 @@ impl<'a> Drive<'a> {
         Ok(Approval::Code)
       }
       Found::Link(link) => {
-        self
-          .browser
-          .visit(&link, self.platform.waits.step)
-          .await
-          .map_err(|_| Stop::Lost(what))?;
+        self.browser.visit(&link, self.platform.waits.step).await.map_err(lost(what))?;
         Ok(Approval::Link)
       }
     }
@@ -435,7 +442,7 @@ impl<'a> Drive<'a> {
       password: true,
       alone: false,
     };
-    let frames = self.browser.frames().await.map_err(|_| Stop::Lost(what))?;
+    let frames = self.browser.frames().await.map_err(lost(what))?;
     let main = frames.first().map(|(frame, _)| frame.clone()).ok_or(Stop::Unread(what))?;
 
     if self.browser.find(&main, &password_field).await.ok().flatten().is_none()
@@ -449,7 +456,7 @@ impl<'a> Drive<'a> {
         )
         .await
     {
-      self.browser.press(&tab).await.map_err(|_| Stop::Lost(what))?;
+      self.browser.press(&tab).await.map_err(lost(what))?;
     }
 
     let identity = self
@@ -514,12 +521,12 @@ impl<'a> Drive<'a> {
       }
 
       if !went_on {
-        let frames = self.browser.frames().await.map_err(|_| Stop::Lost("the next step"))?;
+        let frames = self.browser.frames().await.map_err(lost("the next step"))?;
 
         if let Some((main, _)) = frames.first()
           && let Ok(Some(control)) = self.browser.find(main, &next).await
         {
-          self.browser.press(&control).await.map_err(|_| Stop::Lost("the next step"))?;
+          self.browser.press(&control).await.map_err(lost("the next step"))?;
           went_on = true;
         }
       }
@@ -590,19 +597,28 @@ impl<'a> Drive<'a> {
     let deadline = Instant::now() + self.platform.waits.confirm;
 
     loop {
-      if let Ok(look) = self.look().await {
-        let shown = |words: &[String]| look.frames.iter().any(|(_, text)| shows(text, words));
+      let failed = match self.look().await {
+        Ok(look) => {
+          let shown = |words: &[String]| look.frames.iter().any(|(_, text)| shows(text, words));
 
-        if shown(&self.words.paid) {
-          return Paid::Paid { at };
-        }
+          if shown(&self.words.paid) {
+            return Paid::Paid { at };
+          }
 
-        if shown(&self.words.refused) {
-          return Paid::Refused;
+          if shown(&self.words.refused) {
+            return Paid::Refused;
+          }
+
+          None
         }
-      }
+        Err(why) => Some(why),
+      };
 
       if Instant::now() >= deadline {
+        if let Some(why) = &failed {
+          say_lost_at_payment(why);
+        }
+
         return Paid::Unconfirmed;
       }
 
@@ -646,8 +662,9 @@ impl Drive<'_> {
       .duration_since(std::time::UNIX_EPOCH)
       .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX));
 
-    if self.browser.press(&pay).await.is_err() {
-      // The press may have reached the page before the browser stopped answering, so it is not called unpaid.
+    if let Err(why) = self.browser.press(&pay).await {
+      // The press may have reached the page before the browser failed, so it is not called unpaid.
+      say_lost_at_payment(&why);
       return Ok(Paid::Unconfirmed);
     }
 

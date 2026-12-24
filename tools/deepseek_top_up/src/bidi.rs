@@ -5,8 +5,9 @@
 //! the JSON objects the specification defines, over a maintained WebSocket client and serde_json.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -19,12 +20,28 @@ type Sink = futures_util::stream::SplitSink<
   tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
   Message,
 >;
-type Waiting = Arc<Mutex<HashMap<u64, oneshot::Sender<Value>>>>;
+/// The commands awaiting their reply; none once the connection is gone, so no later command waits for one.
+type Waiting = Arc<Mutex<Option<HashMap<u64, oneshot::Sender<Value>>>>>;
 
-/// A command the browser did not answer as asked: an error reply, no reply within the wait, or a connection gone.
-/// What the browser said is not kept, since it may quote what a page held.
-#[derive(Debug)]
-pub struct Unanswered;
+/// Why a command was not answered as asked. Of an error reply only the protocol's `error` code is kept, since the
+/// reply's own words may quote what a page held.
+#[derive(Debug, Clone)]
+pub enum Unanswered {
+  Refused(String),
+  /// No reply within this wait.
+  Silent(Duration),
+  Gone,
+}
+
+impl fmt::Display for Unanswered {
+  fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match self {
+      Self::Refused(code) => write!(out, "it answered with the error `{code}`"),
+      Self::Silent(waited) => write!(out, "it gave no answer within {} seconds", waited.as_secs()),
+      Self::Gone => out.write_str("its connection closed"),
+    }
+  }
+}
 
 /// One session on the browser's WebDriver BiDi endpoint.
 pub struct Connection {
@@ -45,29 +62,30 @@ impl Connection {
       .map_err(|_| format!("its endpoint did not answer within {} seconds", patience.as_secs()))?
       .map_err(|why| format!("its endpoint did not answer: {why}"))?;
     let (sink, mut stream) = socket.split();
-    let waiting: Waiting = Arc::default();
+    let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
     let reader = tokio::spawn({
       let waiting = waiting.clone();
 
       async move {
         while let Some(Ok(message)) = stream.next().await {
-          let Message::Text(text) = message else {
-            continue;
+          let text = match message {
+            Message::Text(text) => text,
+            Message::Close(_) => break,
+            _ => continue,
           };
           let Ok(reply) = serde_json::from_str::<Value>(&text) else {
             continue;
           };
 
           if let Some(id) = reply["id"].as_u64()
-            && let Some(sender) =
-              waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&id)
+            && let Some(sender) = locked(&waiting).as_mut().and_then(|waiting| waiting.remove(&id))
           {
             let _ = sender.send(reply);
           }
         }
 
         // The connection is gone: every command still waiting is let go unanswered.
-        waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
+        locked(&waiting).take();
       }
     });
     let connection = Self {
@@ -81,7 +99,7 @@ impl Connection {
     connection
       .call("session.new", json!({ "capabilities": {} }))
       .await
-      .map_err(|_| "its endpoint opened no session".to_owned())?;
+      .map_err(|why| format!("its endpoint opened no session: {why}"))?;
     Ok(connection)
   }
 
@@ -90,24 +108,36 @@ impl Connection {
     let id = self.next.fetch_add(1, Ordering::Relaxed);
     let (sender, receiver) = oneshot::channel();
 
-    self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(id, sender);
+    locked(&self.waiting).as_mut().ok_or(Unanswered::Gone)?.insert(id, sender);
 
     let sent = json!({ "id": id, "method": method, "params": params }).to_string();
 
     if self.sink.lock().await.send(Message::text(sent)).await.is_err() {
-      self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&id);
-      return Err(Unanswered);
+      self.forget(id);
+      return Err(Unanswered::Gone);
     }
 
     let reply = tokio::time::timeout(self.patience, receiver).await;
 
-    self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&id);
+    self.forget(id);
 
     match reply {
+      Err(_) => Err(Unanswered::Silent(self.patience)),
+      Ok(Err(_)) => Err(Unanswered::Gone),
       Ok(Ok(mut reply)) if reply["type"] == "success" => Ok(reply["result"].take()),
-      _ => Err(Unanswered),
+      Ok(Ok(reply)) => Err(Unanswered::Refused(reply["error"].as_str().unwrap_or("unnamed").to_owned())),
     }
   }
+
+  fn forget(&self, id: u64) {
+    if let Some(waiting) = locked(&self.waiting).as_mut() {
+      waiting.remove(&id);
+    }
+  }
+}
+
+fn locked(waiting: &Waiting) -> MutexGuard<'_, Option<HashMap<u64, oneshot::Sender<Value>>>> {
+  waiting.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Drop for Connection {

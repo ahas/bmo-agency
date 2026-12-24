@@ -567,5 +567,10 @@ here.
   or a page the tool could not read each answer zero paid, the sentence a person acts on, and the balance as the
   reader last read it. None moves the balance, and none is tried again on its own: a person checks DeepSeek's
   billing page before asking for another top-up.
-- **A browser that cannot be started** answers that nothing was paid, with why it could not start; a profile
-  the owner's Firefox has open, or another call holds, answers that nothing was paid and when to call again.
+- **A browser that cannot be started, or is lost before pay is pressed,** answers that nothing was paid, with
+  why: the error code the browser answered with, no answer within the wait, or a closed connection, which every
+  command meets at once. The browser's own error message is never passed on, since it may quote what a page held.
+  A browser lost as pay is pressed or after it leaves the answer unconfirmed, the reason written once on the
+  error stream.
+- **A profile the owner's Firefox has open, or another call holds,** answers that nothing was paid and when to
+  call again.

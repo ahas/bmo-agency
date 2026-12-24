@@ -197,8 +197,8 @@ busy = "Nothing was paid: another DeepSeek top-up is under way on this machine. 
 firefox_open = "Nothing was paid: the owner's Firefox is open on this machine, and the top-up pays in his Firefox's own profile, which one Firefox opens at a time. Call again once Firefox is closed."
 # The browser could not be started or reached.
 browser_failed = "Nothing was paid: the browser the DeepSeek top-up pays in could not be started: {why}"
-# The browser stopped answering at a step before the payment.
-browser_lost = "Nothing was paid: the browser the DeepSeek top-up pays in stopped answering at {what}, before the payment."
+# The browser failed at a step before the payment.
+browser_lost = "Nothing was paid: the browser the DeepSeek top-up pays in failed at {what}, before the payment: {why}"
 # A step's page or control did not show as the tool finds it.
 page_unread = "Nothing was paid: DeepSeek's platform did not show {what} within {seconds} seconds, so the tool stopped there, before the payment."
 # DeepSeek asks a person to finish the sign-in.

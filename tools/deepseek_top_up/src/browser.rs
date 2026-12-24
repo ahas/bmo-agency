@@ -19,6 +19,7 @@
 //! his telemetry identity and queues a request to delete his data. So the call starts Firefox with them switched
 //! off, as an ordinary start of his own browser, and the profile's settings are given back as they stood.
 
+use std::fmt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -62,13 +63,26 @@ pub enum Unopened {
   Start(String),
 }
 
-/// A browser stopped answering a step; the step is named by the caller, never by the browser's own words.
-#[derive(Debug)]
-pub struct Lost;
+/// Why a browser failed a step; the step is named by the caller, and neither names what a page held.
+#[derive(Debug, Clone)]
+pub enum Lost {
+  Unanswered(Unanswered),
+  /// It answered, without what was asked.
+  Lacking(&'static str),
+}
 
 impl From<Unanswered> for Lost {
-  fn from(_: Unanswered) -> Self {
-    Self
+  fn from(why: Unanswered) -> Self {
+    Self::Unanswered(why)
+  }
+}
+
+impl fmt::Display for Lost {
+  fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match self {
+      Self::Unanswered(why) => why.fmt(out),
+      Self::Lacking(what) => out.write_str(what),
+    }
   }
 }
 
@@ -279,8 +293,8 @@ const SAID_KEPT: usize = 2000;
 /// How long the last of a failed start's error stream is read once its group has ended.
 const SAID_READ: Duration = Duration::from_secs(1);
 
-/// What a browser and its launch line said while it started, the last `SAID_KEPT` bytes of it, so a start that
-/// fails says why. Nothing is typed into a page before the browser listens, so it carries no typed value.
+/// What a browser and its launch line said, the last `SAID_KEPT` bytes of it, so a start that fails says why. It is
+/// read only where a start fails, before anything is typed into a page, so it carries no typed value.
 #[derive(Clone, Default)]
 struct Said(std::sync::Arc<std::sync::Mutex<String>>);
 
@@ -351,7 +365,7 @@ impl Said {
 /// its session given back, by `_held`, which is let go only once the browser has ended.
 pub struct Browser {
   screen: Child,
-  /// Reads the browser's output away once its endpoint is announced.
+  /// Reads the rest of the browser's output once its endpoint is announced.
   output: JoinHandle<()>,
   bidi: Connection,
   tab: String,
@@ -419,9 +433,14 @@ impl Browser {
         _held: held,
       }),
       Err(why) => {
-        output.abort();
         end_group(&mut screen);
-        Err(Unopened::Start(why))
+
+        // As above, both streams' last words are read within a bound.
+        let reading = output.abort_handle();
+        let _ = tokio::time::timeout(SAID_READ, async { tokio::join!(output, errors) }).await;
+
+        reading.abort();
+        Err(Unopened::Start(said.after(why)))
       }
     }
   }
@@ -432,26 +451,34 @@ impl Browser {
     bidi
       .call("script.addPreloadScript", json!({ "functionDeclaration": UNMARKED }))
       .await
-      .map_err(|_| "its pages could not be unmarked".to_owned())?;
+      .map_err(|why| format!("its pages could not be unmarked: {why}"))?;
 
     // A window of the call's own rather than a tab: some Firefox builds, Playwright's among them, never answer a
     // tab asked for over WebDriver BiDi, while every one opens a window.
     let made = bidi
       .call("browsingContext.create", json!({ "type": "window" }))
       .await
-      .map_err(|_| "no tab could be opened".to_owned())?;
-    let tab = made["context"].as_str().ok_or("no tab could be opened")?.to_owned();
+      .map_err(|why| format!("no tab could be opened: {why}"))?;
+    let tab = made["context"]
+      .as_str()
+      .ok_or("no tab could be opened: its answer named none")?
+      .to_owned();
     let deadline = tokio::time::Instant::now() + start;
 
     loop {
-      let sized = call_in(bidi, &tab, "() => innerWidth > 0 && innerHeight > 0", &[]).await;
-
-      if sized.is_ok_and(|sized| sized["value"] == true) {
-        return Ok(tab);
-      }
+      let failed = match call_in(bidi, &tab, "() => innerWidth > 0 && innerHeight > 0", &[]).await {
+        Ok(sized) if sized["value"] == true => return Ok(tab),
+        Ok(_) => None,
+        Err(why @ Lost::Unanswered(Unanswered::Gone)) => {
+          return Err(format!("its window's size could not be read: {why}"));
+        }
+        Err(why) => Some(why),
+      };
 
       if tokio::time::Instant::now() >= deadline {
-        return Err(format!("its window had no size within {} seconds", start.as_secs()));
+        let why = failed.map(|why| format!(": {why}")).unwrap_or_default();
+
+        return Err(format!("its window had no size within {} seconds{why}", start.as_secs()));
       }
 
       tokio::time::sleep(Duration::from_millis(100)).await;
@@ -459,9 +486,9 @@ impl Browser {
   }
 
   /// The endpoint the browser announces once it listens, within the start wait, on its output or, where `xvfb-run`
-  /// hands its error stream on apart, through `heard`, and the task that reads the rest of its output away so the
-  /// browser never stands on a full pipe. Only the browser's own word names its endpoint, on the port it chose; what
-  /// it said before it is kept in `said`. The browser has ended before it listened once both streams have closed.
+  /// hands its error stream on apart, through `heard`, and the task that reads the rest of its output into `said` so
+  /// the browser never stands on a full pipe. Only the browser's own word names its endpoint, on the port it chose;
+  /// what it said before it is kept in `said` too. The browser has ended before it listened once both streams have closed.
   async fn announced(
     output: Option<ChildStdout>,
     screen: &mut Child,
@@ -503,7 +530,12 @@ impl Browser {
 
     match announced {
       Ok(Some(endpoint)) => {
-        let rest = tokio::spawn(async move { while let Ok(Some(_)) = lines.next_segment().await {} });
+        let said = said.clone();
+        let rest = tokio::spawn(async move {
+          while let Ok(Some(line)) = lines.next_segment().await {
+            said.add(&String::from_utf8_lossy(&line));
+          }
+        });
 
         Ok((endpoint, rest))
       }
@@ -591,7 +623,8 @@ impl Browser {
     }"#;
     let main = self.tab.clone();
     let read = call_in(&self.bidi, &main, &format!("() => ({READ})({})", Value::from(html)), &[]).await?;
-    let read: Value = serde_json::from_str(read["value"].as_str().unwrap_or_default()).map_err(|_| Lost)?;
+    let read: Value = serde_json::from_str(read["value"].as_str().unwrap_or_default())
+      .map_err(|_| Lost::Lacking("its reading of a mail could not be read"))?;
     let text = read["text"].as_str().unwrap_or_default().to_owned();
     let links = read["links"]
       .as_array()
@@ -613,7 +646,7 @@ impl Browser {
       .bidi
       .call("browsingContext.create", json!({ "type": "window", "background": true }))
       .await?;
-    let tab = made["context"].as_str().ok_or(Lost)?.to_owned();
+    let tab = made["context"].as_str().ok_or(Lost::Lacking("its answer named no window"))?.to_owned();
 
     self
       .bidi
@@ -625,8 +658,10 @@ impl Browser {
     while tokio::time::Instant::now() < deadline {
       let loaded = call_in(&self.bidi, &tab, "() => document.readyState === 'complete'", &[]).await;
 
-      if loaded.is_ok_and(|loaded| loaded["value"] == true) {
-        break;
+      match loaded {
+        Ok(loaded) if loaded["value"] == true => break,
+        Err(why @ Lost::Unanswered(Unanswered::Gone)) => return Err(why),
+        _ => {}
       }
 
       tokio::time::sleep(Duration::from_millis(200)).await;
@@ -697,8 +732,10 @@ impl Browser {
       .call("input.performActions", json!({ "context": frame, "actions": actions }))
       .await;
 
-    self.bidi.call("input.releaseActions", json!({ "context": frame })).await?;
+    let released = self.bidi.call("input.releaseActions", json!({ "context": frame })).await;
+
     performed?;
+    released?;
     Ok(())
   }
 
@@ -740,7 +777,11 @@ async fn call_in(
     )
     .await?;
 
-  if called["type"] == "success" { Ok(called["result"].take()) } else { Err(Lost) }
+  if called["type"] == "success" {
+    Ok(called["result"].take())
+  } else {
+    Err(Lost::Lacking("a script of the tool's threw in the page"))
+  }
 }
 
 impl Drop for Browser {

@@ -61,6 +61,7 @@ dependencies = [
  "store",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "toml 0.8.23",
  "tool-call",
  "worker-ask-tool",

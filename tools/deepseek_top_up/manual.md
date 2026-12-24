@@ -47,5 +47,5 @@ An answer with `isError: true` is a refusal; its text says why. Nothing was paid
 | `... over the single top-up cap ...`, `No single top-up cap is held for <currency>` | Tell the owner; a larger top-up, or one in that currency, is his own on DeepSeek's platform. |
 | `the owner's Firefox is open on this machine` | Call again once the owner has closed Firefox. |
 | `another DeepSeek top-up is under way` | Call again once that call has answered. |
-| `the browser ... could not be started`, `stopped answering`, `did not show <what> within <n> seconds` | Tell the owner what the sentence says; call again only on his word. |
+| `the browser ... could not be started`, `failed at <step>`, `did not show <what> within <n> seconds` | Tell the owner what the sentence says; call again only on his word. |
 | `Agency's settings could not be read ...`, `The DeepSeek balance could not be read from agency ...` | Agency did not answer; call again once it does. |

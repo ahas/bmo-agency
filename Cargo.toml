@@ -301,6 +301,7 @@ sse-stream.workspace = true
 store = { path = "crates/store" }
 tempfile.workspace = true
 tokio.workspace = true
+tokio-tungstenite.workspace = true
 tool-call = { path = "crates/tool-call" }
 toml.workspace = true
 
