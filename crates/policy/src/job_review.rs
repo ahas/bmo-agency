@@ -304,6 +304,8 @@ pub struct JobReview {
   pub plan_sent_back: String,
   /// The `{why}` of the blocked question once the work was sent back its most and the plan still has no steps.
   pub plan_unsettled: String,
+  /// The pattern a line of a plan's text is matched by where it opens with a step's number.
+  pub plan_step_line: String,
   /// The plan followed by a later, shorter text holding steps: `{plan}` and `{later}`.
   pub plan_amended: String,
   /// The share of the plan's length at which a later text holding steps replaces it.
