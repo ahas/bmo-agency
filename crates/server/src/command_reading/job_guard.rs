@@ -13,8 +13,9 @@
 //! the send may not take, and counts the looks it lets through.
 //!
 //! What it needs beyond the command's text it asks of its ground: the testbed's reading of the line, the
-//! configuration directories of the accounts, the job's opening and the other workers' checkouts. A ground that
-//! cannot answer lets a command through.
+//! configuration directories of the accounts, the job's opening, the other workers' checkouts and whether the
+//! job's item reviews a pull request. A ground that cannot answer lets a command through, but for the last:
+//! without that answer the code under review is refused like any old code.
 
 use serde_json::{Map, Value};
 
@@ -24,6 +25,7 @@ use super::habits::habit_refusal;
 use super::reading::shortly;
 use super::records::{CliRecords, command_refusal, print_mode_refusal};
 use super::removal::removal_refusal;
+use super::reviewed::Review;
 use super::saved_values::print_refusal;
 use super::testbed::{Classified, testbed_refusal};
 use super::unread::unread_refusal;
@@ -62,6 +64,11 @@ pub trait JobGround {
   /// names it; none where the store cannot be read.
   fn deploy_trees(&self) -> impl Future<Output = Vec<DeployTree>> {
     async { Vec::new() }
+  }
+  /// What the job's item says of the code it reviews; none for an item that reviews no pull request, and where
+  /// the job or its item cannot be read.
+  fn review(&self) -> impl Future<Output = Option<Review>> {
+    async { None }
   }
 }
 
@@ -331,7 +338,8 @@ pub async fn job_refusal(
 }
 
 // What the command's looks count as, or why the send may not take one. The store is asked only where the command
-// looks at all, and the checkouts only where a look stands somewhere.
+// looks at all, the checkouts only where a look stands somewhere, and the job's item only where a review could
+// let a look through.
 async fn look_verdict(looks: Vec<Look>, ground: &impl JobGround) -> Result<Vec<String>, String> {
   if looks.is_empty() {
     return Ok(Vec::new());
@@ -340,10 +348,15 @@ async fn look_verdict(looks: Vec<Look>, ground: &impl JobGround) -> Result<Vec<S
   let Some(mark) = ground.browser_mark().await else {
     return Ok(Vec::new());
   };
-  let own = match looks.iter().any(|look| look.standing_at().is_some()) {
+  let stands = looks.iter().any(|look| look.standing_at().is_some());
+  let own = match stands {
     true => ground.checkouts().await.own,
     false => Vec::new(),
   };
+  let review = match stands || looks.iter().any(|look| matches!(look, Look::OldCode { .. })) {
+    true => ground.review().await,
+    false => None,
+  };
 
-  browser::verdict(&looks, &mark, &own)
+  browser::verdict(&looks, &mark, &own, review.as_ref())
 }

@@ -71,6 +71,9 @@ repository, and a merge lets the item that waited on the pull request go on.
   A pull request that is not the owner's own (「Who opened it」) carries the approval goal instead: the same
   review and checks, what was found left as a review comment, no merge, and the owner's room told that the merge
   waits for the owner. The words stand in `policy/pull-requests.toml`.
+- **The checks run on the head in a worktree beside the job's checkout,** where the repository's relative paths
+  still reach their siblings. The job guard lets a review job stand it up (`docs/live-claude-guard.md`, 「A job
+  looks at a screen once, and once more after a mend」).
 - **It is the repository's owner account's.** Where the repository row names an owner account, the item carries it
   as its `account` and its `account` label, so that account's seats take it; where that account has a private
   room and a supervisor, the room is the item's `scope` and the supervisor, the first by name, its `ordered-by`

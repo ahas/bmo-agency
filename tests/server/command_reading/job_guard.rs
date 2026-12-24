@@ -5,12 +5,15 @@
 use std::sync::Mutex;
 
 use agency_server::command_reading::job_guard::JobGround;
+use agency_server::command_reading::reviewed::Review;
 use agency_server::command_reading::testbed::Classified;
 use agency_server::command_reading::writes::{Checkouts, DeployTree, ForeignCheckout, SealedTree};
 use agency_server::queue::job_browser::BrowserMark;
 use agency_server::verbs::agent_status::{CLOSED_INPUT, Refuses, shell_hook};
 use agency_server::verbs::job_guard::{through_trees, with_main_copies};
 use serde_json::{Value, json};
+
+use crate::support::git::{at, git};
 
 const HOME: &str = "/home/tester";
 
@@ -27,6 +30,7 @@ struct Stand {
   asked_checkouts: Mutex<usize>,
   recorded: Mutex<Vec<(i64, String)>>,
   mark: Mutex<Option<BrowserMark>>,
+  review: Option<Review>,
 }
 
 impl JobGround for Stand {
@@ -52,6 +56,10 @@ impl JobGround for Stand {
     *self.asked_checkouts.lock().unwrap() += 1;
 
     self.checkouts.clone()
+  }
+
+  async fn review(&self) -> Option<Review> {
+    self.review.clone()
   }
 
   async fn browser_mark(&self) -> Option<BrowserMark> {
@@ -814,6 +822,76 @@ async fn a_run_cannot_be_repeated_around_the_count() {
 
   assert_eq!(answer("bun test", &plain, (1, 3)).await, None);
   assert_eq!(answer("bun test tests/unit/words.test.ts", &client, (1, 3)).await, None);
+}
+
+#[tokio::test]
+async fn a_review_job_stands_the_reviewed_code_up_and_looks_at_it_there_and_no_other_job_does() {
+  let folder = tempfile::tempdir().unwrap();
+  let root = at(folder.path());
+  let (checkout, beside) = (format!("{root}/web"), format!("{root}/reviewed"));
+  let run = |args: &[&str]| git(&[&["-C", checkout.as_str()], args].concat());
+  let commit = |subject: &str| {
+    run(&["commit", "--quiet", "--allow-empty", "-m", subject]);
+    run(&["rev-parse", "HEAD"])
+  };
+
+  git(&["init", "--quiet", "--initial-branch=main", &checkout]);
+  let main = commit("main");
+
+  run(&["update-ref", "refs/remotes/origin/main", &main]);
+  run(&["switch", "--quiet", "-c", "pull"]);
+  let head = commit("head");
+
+  run(&["switch", "--quiet", "main"]);
+  run(&["worktree", "add", "--quiet", "--detach", &beside, &head]);
+  std::fs::create_dir_all(format!("{beside}/tests/browser")).unwrap();
+  std::fs::write(format!("{beside}/tests/browser/sign-in.test.ts"), "").unwrap();
+
+  let job = |review: Option<Review>| Stand {
+    checkouts: Checkouts {
+      own: vec![checkout.clone()],
+      ..Checkouts::default()
+    },
+    review,
+    ..looking(None)
+  };
+  let refusal = async |command: &str, stand: &Stand| {
+    let call = json!({ "tool_name": "Bash", "cwd": checkout, "tool_input": { "command": command } });
+
+    shell_hook(&call.to_string(), JOB, HOME, stand)
+      .await
+      .filter(|answer| answer.contains("\"deny\""))
+  };
+  let review = Some(Review {
+    head: Some(head.clone()),
+  });
+
+  for command in [
+    format!("git worktree add --detach ../next {head}"),
+    format!("git -C {root} -C web worktree add -b look \"../next\" '{head}'"),
+    "cd ../reviewed && bun test tests/browser/sign-in.test.ts".to_owned(),
+  ] {
+    assert_eq!(refusal(&command, &job(review.clone())).await, None, "{command}");
+    let reason = refusal(&command, &job(None)).await.expect(&command);
+
+    assert!(reason.contains("old code"), "no review: {command}: {reason}");
+  }
+
+  for command in [
+    "git worktree add --detach ../next origin/main".to_owned(),
+    "git worktree add --detach ../next".to_owned(),
+    format!("git archive {head} | tar -x -C ../next"),
+    format!("git worktree add -fb {head} ../next origin/main"),
+    format!("git --git-dir=../other/.git worktree add --detach ../next {head}"),
+    format!("git -C $ELSEWHERE worktree add --detach ../next {head}"),
+    format!("git restore --source {head} -- . && bun test tests/unit/words.test.ts"),
+    "cd .. && bun test web/tests/browser/sign-in.test.ts && bun /tmp/tests/browser/sign-in.test.ts"
+      .to_owned(),
+  ] {
+    let reason = refusal(&command, &job(review.clone())).await.expect(&command);
+
+    assert!(reason.contains("old code"), "{command}: {reason}");
+  }
 }
 
 // A session's record holding these calls, each answered `ago` seconds before now after taking `took` seconds.

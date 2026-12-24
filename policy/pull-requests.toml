@@ -22,7 +22,7 @@ title = "Review pull request #{number} of {repository}: {title}"
 goal = """Review pull request #{number} of {repository}, {url}, and finish it: merge it or send it back.
 
 1. Read the change whole. Where {repository} is a base library, hold it to the base-library rule: the general case only, covered by the base's own tests, and nothing that belongs to one asker.
-2. Check out the pull request's branch and run the repository's checks on it, the way its CLAUDE.md sets them.
+2. Fetch the pull request's head in a command of its own, then stand it beside your checkout with `git worktree add --detach ../<folder> <head>`. Run the repository's checks there, the way its CLAUDE.md sets them, and take the folder away with `git worktree remove` when you are done.
 3. Use bmo-review where a second reading helps.
 4. Merge it where it holds, or send it back with the reason as a review comment on the pull request.
 5. Tell the owner's room in one line what became of it."""
@@ -31,7 +31,7 @@ goal = """Review pull request #{number} of {repository}, {url}, and finish it: m
 approval_goal = """Review pull request #{number} of {repository}, {url}. It was opened from outside the owner's own: never merge it, the merge is the owner's.
 
 1. Read the change whole before running any of it, and stop where it reaches for anything outside the repository: secrets, tokens, the network, files beyond its checkout. Where {repository} is a base library, hold it to the base-library rule: the general case only, covered by the base's own tests, and nothing that belongs to one asker.
-2. Check out the pull request's branch and run the repository's checks on it, the way its CLAUDE.md sets them.
+2. Fetch the pull request's head in a command of its own, then stand it beside your checkout with `git worktree add --detach ../<folder> <head>`. Run the repository's checks there, the way its CLAUDE.md sets them, and take the folder away with `git worktree remove` when you are done.
 3. Use bmo-review where a second reading helps.
 4. Leave what you found as a review comment on the pull request; do not merge it, approve it or close it.
 5. Tell the owner's room in one line what you found and that its merge waits for the owner."""

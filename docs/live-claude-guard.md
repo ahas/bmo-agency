@@ -393,6 +393,12 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **Old code is not stood up to compare with:** `git archive`, `git worktree add`, a `git checkout` or
   `git restore` of paths from a commit in a command that also runs a check, and a screen or browser file run
   from outside the job's checkouts.
+- **A review job may stand up the code under review.** For a job whose item stands in a review lane
+  (`docs/pull-request-reviews.md`, 「The review item」), a `git worktree add` naming that code passes, and so does a
+  screen or browser file run from outside the job's checkouts where the `HEAD` there is that code. The code under
+  review is a commit that `origin`'s main does not hold and, where the item names a `head`, that is no earlier
+  commit of it. What cannot be read (the job, its item, the job service's answer, a commit, `origin`'s main)
+  refuses. `git archive` and the restore of older paths stay refused.
 - **Only a command let through is counted.** A refusal names `bmo job done --blocked` as the way on where the
   work cannot go on without the look. The words and numbers stand in `policy/job-checks.toml`.
 - **A reading of text:** a program that stands a screen up by itself is out of its sight.

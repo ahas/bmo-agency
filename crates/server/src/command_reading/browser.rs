@@ -9,7 +9,8 @@ use policy::job_checks::JOB_CHECKS;
 
 use super::reading::{Run, expand_assigned, program_of, read_command, shortly};
 use super::records::INNER_TEXT_DEPTH;
-use super::shell::{Heredoc, SHELLS};
+use super::reviewed::{Review, is_reviewed};
+use super::shell::{Heredoc, SHELLS, unquoted};
 use super::writes::{Standing, handed_text, resolved, within};
 use crate::queue::job_browser::BrowserMark;
 
@@ -32,12 +33,19 @@ pub enum Look {
   },
   /// A browser test run whose files the reading cannot name.
   Unnamed(String),
-  /// A copy of older code made.
-  OldCode(String),
+  /// A copy of older code made, and the commit it stands up where the reading can tell it.
+  OldCode { what: String, stands: Option<Stood> },
   /// Older files put back into the checkout.
   Restore(String),
   /// A check run, and whether it runs the browser files with the rest.
   Check { what: String, browser: bool },
+}
+
+/// A commit a command stands up, by the name it gives it, and the folder its git reads that name in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stood {
+  pub folder: String,
+  pub commit: String,
 }
 
 impl Look {
@@ -66,17 +74,32 @@ pub fn looks(command: &str, standing: &Standing) -> Vec<Look> {
 }
 
 /// What the looks count as, or why the send may not take one. `own` is the checkouts the job works in; where
-/// none is known, no place is outside them.
-pub fn verdict(looks: &[Look], mark: &BrowserMark, own: &[String]) -> Result<Vec<String>, String> {
+/// none is known, no place is outside them. A job whose item is a `review` may stand up the code under review and
+/// look at it where it stands.
+pub fn verdict(
+  looks: &[Look],
+  mark: &BrowserMark,
+  own: &[String],
+  review: Option<&Review>,
+) -> Result<Vec<String>, String> {
   let policy = &*JOB_CHECKS;
   let refused = |sentence: &str, what: &str| {
     sentence.replace("{what}", what).replace("{runs}", &policy.browser_runs.to_string())
   };
   let mut ran: Vec<String> = Vec::new();
 
+  let reviewed =
+    |folder: &str, commit: &str| review.is_some_and(|review| is_reviewed(folder, commit, review));
+
   for look in looks {
     match look {
-      Look::OldCode(what) | Look::Restore(what) => return Err(refused(&policy.browser_old_code, what)),
+      Look::OldCode {
+        stands: Some(stood),
+        ..
+      } if reviewed(&stood.folder, &stood.commit) => {}
+      Look::OldCode { what, .. } | Look::Restore(what) => {
+        return Err(refused(&policy.browser_old_code, what));
+      }
       Look::Check { what, browser } if *browser && mark.middle() => {
         return Err(refused(&policy.browser_middle, what));
       }
@@ -89,6 +112,7 @@ pub fn verdict(looks: &[Look], mark: &BrowserMark, own: &[String]) -> Result<Vec
         if let Some(at) = at
           && !own.is_empty()
           && !own.iter().any(|root| within(at, root))
+          && !reviewed(&folder_of(at), "HEAD")
         {
           return Err(refused(&policy.browser_old_code, what));
         }
@@ -165,7 +189,7 @@ impl Reader {
     let what = shortly(&line);
 
     if program == "git" {
-      self.git(&run.args, what);
+      self.git(&run.args, standing, what);
       return;
     }
 
@@ -328,11 +352,24 @@ impl Reader {
     }
   }
 
-  fn git(&mut self, args: &[String], what: String) {
+  fn git(&mut self, args: &[String], standing: &Standing, what: String) {
     let mut at = 0;
+    let mut folder = standing.at.clone();
+    // An option that may point git at another repository leaves the folder unknown.
+    let mut read_here = true;
 
     while at < args.len() && args[at].starts_with('-') {
-      at += if args[at] == "-C" || args[at] == "-c" { 2 } else { 1 };
+      match args[at].as_str() {
+        "-C" => {
+          folder = args.get(at + 1).and_then(|to| placed(&unquoted(to), folder.as_deref()));
+          at += 2;
+        }
+        "-c" => at += 2,
+        option => {
+          read_here &= option == "--no-pager";
+          at += 1;
+        }
+      }
     }
 
     let Some(verb) = args.get(at) else { return };
@@ -340,8 +377,15 @@ impl Reader {
     let plain = |words: &[String]| words.iter().filter(|word| !word.starts_with('-')).count();
 
     match verb.as_str() {
-      "archive" => self.looks.push(Look::OldCode(what)),
-      "worktree" if rest.first().is_some_and(|word| word == "add") => self.looks.push(Look::OldCode(what)),
+      "archive" => self.looks.push(Look::OldCode { what, stands: None }),
+      "worktree" if rest.first().is_some_and(|word| word == "add") => {
+        let stands = folder
+          .filter(|_| read_here)
+          .zip(added_commit(&rest[1..]))
+          .map(|(folder, commit)| Stood { folder, commit });
+
+        self.looks.push(Look::OldCode { what, stands });
+      }
       // A commit stands before `--`, or before the paths where the line writes no `--`.
       "checkout" => {
         let from_commit = match rest.iter().position(|word| word == "--") {
@@ -358,6 +402,34 @@ impl Reader {
       }
       _ => {}
     }
+  }
+}
+
+// The commit `git worktree add` names after its path; none where it names none, or more than those two words
+// are left, so an option read wrong never has another word judged.
+fn added_commit(args: &[String]) -> Option<String> {
+  let mut words = Vec::new();
+  let mut left = args.iter();
+
+  while let Some(arg) = left.next() {
+    if ["-b", "-B", "--reason"].contains(&arg.as_str()) {
+      left.next();
+    } else if !arg.starts_with('-') {
+      words.push(arg);
+    }
+  }
+
+  match words[..] {
+    [_, commit] => Some(unquoted(commit)),
+    _ => None,
+  }
+}
+
+// The folder a screen run from `at` stands in: itself, or the one holding the file it names.
+fn folder_of(at: &str) -> String {
+  match Path::new(at).parent() {
+    Some(parent) if Path::new(at).is_file() => parent.to_string_lossy().into_owned(),
+    _ => at.to_owned(),
   }
 }
 

@@ -116,7 +116,8 @@
     (「The main copies」), else as its base checkout, but where its job holds a checkout of it (「A checkout lent
     to a job」); a worktree standing among them that no main copy stands for, a leftover of someone's work, is
     left unlinked, so no search through the tree reads it for the repository it was cut from. The links are
-    settled again at every launch;
+    settled again at every launch, and a worktree the job stood in its tree itself is left as it is, its links
+    with it;
   - **for a base that is no checkout,** the `tree` folder itself, empty.
 
   The folder is written on the slot's record when the slot is first made, so the root is read once.

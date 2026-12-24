@@ -1,18 +1,21 @@
 //! What the job guard stands on in the shell hook's process (docs/live-claude-guard.md): the testbed's
 //! `classify` verb for a heavy command, agency's store for the accounts' record directories, the job's
 //! live-Claude opening, its own checkout and the ones it borrowed, the machine's own configuration directory,
-//! and the job service for the job's item. The store is opened once, and only where a reading needs it; one
+//! and the job service for the job's item, which says whether the job reviews a pull request. The store is opened once, and only where a reading needs it; one
 //! that cannot be reached answers that nothing is known.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::Duration;
 
 use harness_providers::Machine;
 use sea_orm::DatabaseConnection;
 use tokio::sync::OnceCell;
 
 use super::live_claude;
+use super::tool_brief::READ_SECONDS;
 use crate::command_reading::job_guard::JobGround;
+use crate::command_reading::reviewed::Review;
 use crate::command_reading::testbed::Classified;
 use crate::command_reading::writes::{
   Checkouts, DeployTree, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree,
@@ -21,8 +24,10 @@ use crate::control::claude_accounts::{accounts, named_machine_config_dir};
 use crate::places::job_trees::MAINS;
 use crate::queue::holds::JOB_HOLDER;
 use crate::queue::job_browser::{self, BrowserMark};
+use crate::queue::orderer::JobService;
 use crate::queue::paths::resolve;
 use crate::queue::workers::{Worker, job_tree_of, workers};
+use crate::watches::pull_requests::review_of;
 use store::{all, one, run};
 
 /// The testbed's binary, found on the path as every caller finds it.
@@ -161,6 +166,28 @@ impl JobGround for StoreGround {
       .await
       .inspect_err(|why| eprintln!("job-guard: {}", why.detail))
       .ok()?
+  }
+
+  async fn review(&self) -> Option<Review> {
+    let (job, db) = (self.job().await?, self.db().await?);
+    let id = crate::job_facts::item_of(db, job.id)
+      .await
+      .inspect_err(|why| eprintln!("job-guard: {}", why.detail))
+      .ok()??;
+    let vars = self.machine.vars().map(|(name, value)| (name.to_owned(), value.to_owned())).collect();
+    let Some(service) = JobService::of(&vars) else {
+      eprintln!("job-guard: item {id}: the deployment names no job service or no credential for it");
+      return None;
+    };
+    // Bounded, so a job service that does not answer refuses the command rather than holding the hook.
+    let item = tokio::time::timeout(Duration::from_secs(READ_SECONDS), service.item(id))
+      .await
+      .map_err(|why| why.to_string())
+      .and_then(|read| read)
+      .inspect_err(|why| eprintln!("job-guard: item {id}: {why}"))
+      .ok()??;
+
+    review_of(&item)
   }
 
   async fn count_browser(&self, ran: &[String]) {
