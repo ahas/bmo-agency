@@ -147,6 +147,23 @@ pub fn pack_lessons(app_key: &str, holder: &str, memories: &[Value]) -> Vec<Decl
       let text =
         |field: &str| lesson.get(field).and_then(Value::as_str).filter(|text| !text.trim().is_empty());
       let kind = text("type").filter(|kind| *kind == "tip" || *kind == "check")?;
+      let words = |field: &str| {
+        let said: Vec<String> = lesson
+          .get(field)?
+          .as_array()?
+          .iter()
+          .filter_map(Value::as_str)
+          .map(str::to_owned)
+          .collect();
+        (!said.is_empty()).then_some(said)
+      };
+      let (situations, matters) = (words("situations"), words("matters"));
+      let always = lesson.get("always").and_then(Value::as_bool).filter(|always| *always);
+      // A version kept with a recall condition alone, which the brain reads as a situation before every turn.
+      let recall_condition = text("recallCondition").map(str::to_owned);
+      if situations.is_none() && matters.is_none() && always.is_none() && recall_condition.is_none() {
+        return None;
+      }
 
       Some(DeclaredMemory {
         key: format!("{app_key}.{}", text("key")?),
@@ -154,7 +171,10 @@ pub fn pack_lessons(app_key: &str, holder: &str, memories: &[Value]) -> Vec<Decl
         text: text("text")?.to_owned(),
         actor_name: Some(holder.to_owned()),
         importance: lesson.get("importance").and_then(Value::as_i64),
-        recall_condition: Some(text("recallCondition")?.to_owned()),
+        recall_condition,
+        situations,
+        matters,
+        always,
         ..Default::default()
       })
     })

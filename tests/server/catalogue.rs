@@ -147,7 +147,7 @@ if args[2] == "catalogue":
                          "contributes": extension.get("contributes", {})})
         memories = []
         if "memory.toml" in files:
-            memories = [{"key": one["key"], "type": one["type"], "text": one["text"], "recallCondition": one["recall_condition"], "importance": one.get("importance")} for one in tomllib.loads(files["memory.toml"])["memory"]]
+            memories = [{"key": one["key"], "type": one["type"], "text": one["text"], "situations": one["situations"], "importance": one.get("importance")} for one in tomllib.loads(files["memory.toml"])["memory"]]
         print(json.dumps({"kind": kind, "name": name, "title": {"en": title}, "description": {"en": description},
                           "language": "en",
                           "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])},
@@ -194,7 +194,7 @@ if args[2] == "catalogue":
         if opt("--listing"):
             apply_listing(record, json.load(open(opt("--listing"))))
         if "memory.toml" in files:
-            record["versions"][-1]["memories"] = [{"key": one["key"], "type": one["type"], "text": one["text"], "recallCondition": one["recall_condition"], "importance": one.get("importance")} for one in tomllib.loads(files["memory.toml"])["memory"]]
+            record["versions"][-1]["memories"] = [{"key": one["key"], "type": one["type"], "text": one["text"], "situations": one["situations"], "importance": one.get("importance")} for one in tomllib.loads(files["memory.toml"])["memory"]]
         if extension is not None:
             record["versions"][-1]["extension"] = {
                 "name": extension.get("name", name),

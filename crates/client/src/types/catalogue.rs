@@ -273,8 +273,15 @@ pub struct CatalogueLesson {
   pub kind: String,
   /// The instruction.
   pub text: String,
-  /// The situation that calls for it.
-  pub recall_condition: String,
+  /// The situations that call for it, each in a brain node's words.
+  #[serde(default)]
+  pub situations: Vec<String>,
+  /// The matters that call for it, each in a node's words.
+  #[serde(default)]
+  pub matters: Vec<String>,
+  /// Whether it stands before every turn.
+  #[serde(default)]
+  pub always: bool,
   /// 1 to 10, where the maker gave one.
   #[serde(default)]
   pub importance: Option<i64>,

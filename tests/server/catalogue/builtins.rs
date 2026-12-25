@@ -51,7 +51,7 @@ async fn the_store_lists_the_platform_s_own_services_and_a_person_switches_one_o
     "key": "note.when",
     "type": "tip",
     "text": "Keep and find notes with bmo/note_*.",
-    "recallCondition": "a note to keep or find",
+    "situations": ["a note to keep or find"],
   }]);
   std::fs::write(kept.join("note.json"), note_record.to_string()).unwrap();
   std::fs::write(kept.join("stage.json"), built("stage", "theater", json!({ "personas": ["stage"] })))
@@ -89,9 +89,9 @@ async fn the_store_lists_the_platform_s_own_services_and_a_person_switches_one_o
     note
       .memories
       .iter()
-      .map(|one| (one.key.as_str(), one.recall_condition.as_str()))
+      .map(|one| (one.key.as_str(), one.situations.join(", ")))
       .collect::<Vec<_>>(),
-    vec![("note.when", "a note to keep or find")],
+    vec![("note.when", "a note to keep or find".to_owned())],
     "the lessons a built-in leaves stand as its memories"
   );
   assert!(

@@ -2949,7 +2949,7 @@ where the shell stands in an agent's program, else the owner.
   `maker`, `owner`, `targets`, `version` (the newest), `versions` (each `version`,
   `sharedAt`, `sourceHash`, `permissions`, `memories` and `review`), `permissions`, `memories` and `review` of the
   newest, `memories` being the version's memory pack as the tool host kept it, each lesson `key`, `type` (`tip` or
-  `check`), `text`, `recallCondition` and `importance` (null where the maker gave none), empty where it carries none
+  `check`), `text`, `situations`, `matters`, `always` and `importance` (null where the maker gave none), empty where it carries none
   (the tool host's `docs/catalogue.md`, 「Kinds」), `approval`
   (`required`, `approved`), `installs` (how many), `withdrawn`, `promotion`, `installed` (the account's copy,
   `version` and `how`, or null), `origin` (where the store installed the entry from a GitHub repository: `repository`,

@@ -16,7 +16,7 @@ fn memories() -> Vec<toml::Value> {
 }
 
 #[test]
-fn every_held_memory_says_when_it_is_recalled_and_what_to_do() {
+fn every_held_memory_stands_before_every_turn_and_says_what_to_do() {
   let held = memories();
 
   assert!(!held.is_empty(), "{FILE} declares no memory");
@@ -24,7 +24,8 @@ fn every_held_memory_says_when_it_is_recalled_and_what_to_do() {
   for one in &held {
     let key = one["key"].as_str().unwrap_or_default();
 
-    for field in ["key", "type", "recall_condition", "text"] {
+    assert_eq!(one["always"].as_bool(), Some(true), "{key} stands before every turn");
+    for field in ["key", "type", "text"] {
       let said = one[field].as_str().unwrap_or_default();
 
       assert!(!said.is_empty(), "{key} declares no {field}");
@@ -38,7 +39,7 @@ fn every_held_memory_says_when_it_is_recalled_and_what_to_do() {
 fn the_held_line_sends_its_reader_to_the_background_run_s_own_log() {
   let found = memories()
     .into_iter()
-    .filter(|one| one["recall_condition"].as_str().is_some_and(|said| said.contains("background")))
+    .filter(|one| one["situations"][0].as_str().is_some_and(|said| said.contains("background")))
     .collect::<Vec<_>>();
 
   assert_eq!(found.len(), 1, "the line about background work stands once: {found:?}");

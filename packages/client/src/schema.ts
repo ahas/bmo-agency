@@ -10989,8 +10989,21 @@ export interface components {
             type: string;
             /** @description The instruction. */
             text: string;
-            /** @description The situation that calls for it. */
-            recallCondition: string;
+            /**
+             * @description The situations that call for it, each in a brain node's words.
+             * @default []
+             */
+            situations: string[];
+            /**
+             * @description The matters that call for it, each in a node's words.
+             * @default []
+             */
+            matters: string[];
+            /**
+             * @description Whether it stands before every turn.
+             * @default false
+             */
+            always: boolean;
             /**
              * Format: int64
              * @description 1 to 10, where the maker gave one.

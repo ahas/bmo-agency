@@ -5,36 +5,42 @@ held_by = "agency"
 [[memory]]
 key = "agency.when"
 type = "tip"
-recall_condition = "work a repository owns, launching an item's job, or a job's report to review"
 text = "File work a repository owns with file_item, unless the room's own service files its work (a project's room: its own line wins); act on each queue notice; launch with the lease, assign_worker, then run_job. Work that has to be done waits for no leave of the owner: resume a job a bug, an incident or a restart stopped or ended with run_job's resume, or run it again; stop a job, or move a stage to another seat with move_job, as the work calls for it; take a hold off once the deployment, earlier work or seat it waits for has come; put merged work live in the batch deployment at once. Only what the owner himself stopped or held waits for his word. Hold for a deployment or earlier work with waitsFor. Under review, any reason to send the work back sends it back with review_job reject."
+situations = ["work a repository owns, launching an item's job, or a job's report to review"]
+always = true
 
 [[memory]]
 key = "agency.fallback"
 type = "tip"
-recall_condition = "an agent's road cannot answer, adding or ordering an agent's roads or the accounts they name"
 text = "An agent's roads are one list changed with agent_road_add, agent_road_set, agent_road_remove and agent_road_move, each Claude Code road naming its account; a later road stands in only where those above cannot answer for a clear reason, never for an error a send met."
+situations = ["an agent's road cannot answer, adding or ordering an agent's roads or the accounts they name"]
+always = true
 
 [[memory]]
 key = "agency.supervisor-accounts"
 type = "tip"
-recall_condition = "a supervisor's own account on a chat service, such as a bot it answers through"
 text = "A supervisor's accounts on chat services, one per service, are listed and changed with supervisor_account_list, supervisor_account_add, supervisor_account_set and supervisor_account_remove; each names the account's number there and the name of the saved secret its sign-in is kept in, never the secret's value."
+situations = ["a supervisor's own account on a chat service, such as a bot it answers through"]
+always = true
 
 
 [[memory]]
 key = "agency.secret"
 type = "tip"
-recall_condition = "work needs a key, a token, a password or a login"
 text = "Ask bmo/secret_request first: it names a saved secret to use by its name, or gives the console link to send; never ask for a value in a room."
+situations = ["work needs a key, a token, a password or a login"]
+always = true
 
 [[memory]]
 key = "agency.skill"
 type = "tip"
-recall_condition = "a person asks to add, save or write a skill"
 text = "A skill a person asks you to add is their personal skill by default: write it and save it with bmo/skill_put. Make it built-in (a skill, tool or rule that ships with a deployment, committed to a repository) only when that person plainly says built-in, in whatever language. Where the personal save is refused, tell them; never make it built-in instead."
+situations = ["a person asks to add, save or write a skill"]
+always = true
 
 [[memory]]
 key = "agency.background-run"
 type = "tip"
-recall_condition = "a notice, an overtime ask or the queue's standing about a job or an agent waiting on work running in its own background"
 text = "Never answer a notice about background work by the run being alive: open the log its output really reaches (a run under bmo-testbed writes a log of its own, not the file its command names), read whether results still come and how many fail, whether the failures share one cause, and whether what the run waits for can still come at all, then let it go on, tell the job what is wrong, or stop the run."
+situations = ["a notice, an overtime ask or the queue's standing about a job or an agent waiting on work running in its own background"]
+always = true

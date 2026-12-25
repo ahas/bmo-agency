@@ -36141,9 +36141,26 @@
             "type": "string",
             "description": "The instruction."
           },
-          "recallCondition": {
-            "type": "string",
-            "description": "The situation that calls for it."
+          "situations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The situations that call for it, each in a brain node's words.",
+            "default": []
+          },
+          "matters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The matters that call for it, each in a node's words.",
+            "default": []
+          },
+          "always": {
+            "type": "boolean",
+            "description": "Whether it stands before every turn.",
+            "default": false
           },
           "importance": {
             "type": [
@@ -36159,7 +36176,9 @@
           "key",
           "type",
           "text",
-          "recallCondition",
+          "situations",
+          "matters",
+          "always",
           "importance"
         ],
         "description": "CatalogueLesson: one lesson of a version's memory pack as its maker wrote it, which stands in the brain of every\nagent a holder of a copy owns."

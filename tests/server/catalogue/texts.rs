@@ -150,7 +150,7 @@ async fn an_entry_carries_its_versions_memory_pack_as_shared() {
 
   files.insert(
     "memory.toml".to_owned(),
-    "[[memory]]\nkey = \"when\"\ntype = \"tip\"\ntext = \"Tidy a note with the tidy-notes skill.\"\nrecall_condition = \"a messy note\"\nimportance = 4\n"
+    "[[memory]]\nkey = \"when\"\ntype = \"tip\"\ntext = \"Tidy a note with the tidy-notes skill.\"\nsituations = [\"a messy note\"]\nimportance = 4\n"
       .to_owned(),
   );
   agency_server::skills::save(ground, &MAKER.to_string(), "tidy-notes", &files)
@@ -164,6 +164,9 @@ async fn an_entry_carries_its_versions_memory_pack_as_shared() {
   assert_eq!(shared.memories.len(), 1);
   assert_eq!((lesson.key.as_str(), lesson.kind.as_str()), ("when", "tip"));
   assert_eq!(lesson.text, "Tidy a note with the tidy-notes skill.");
-  assert_eq!((lesson.recall_condition.as_str(), lesson.importance), ("a messy note", Some(4)));
+  assert_eq!(
+    (lesson.situations.as_slice(), lesson.importance),
+    (&["a messy note".to_owned()][..], Some(4))
+  );
   assert_eq!(shared.versions.last().map(|one| &one.memories), Some(&shared.memories));
 }
