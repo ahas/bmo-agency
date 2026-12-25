@@ -465,31 +465,42 @@ async fn a_live_talk_opens_with_its_people_and_a_later_name_is_matched_with_no_w
 
   talk.knows_people();
 
-  let record = talk.root.path().join("session.jsonl");
-
-  append(&record, "");
-
-  let opening = talk.hook("submit", &recorded(spoken(1, "hello"), &record)).await;
+  let opening = talk.hook("submit", &spoken(1, "hello")).await;
 
   assert!(opening.contains("Call Alder chief."), "{opening}");
 
   // The brain is held from here on.
-  let next = talk.hook("submit", &recorded(spoken(2, "greet Bo"), &record)).await;
+  let next = talk.hook("submit", &spoken(2, "greet Bo")).await;
 
   assert!(next.contains("Do not choose") && !next.contains("- the"), "{next}");
   assert!(talk.submit_times().last().unwrap().recall_ms.is_none());
+}
 
-  // Words a working program takes in are matched at its next tool hook.
-  std::fs::remove_file(talk.root.path().join("people.json")).unwrap();
-
-  let other = "[chat:-200][voice][user:7][message:3][live][time:12-21 14:17:00]: greet Bo";
-
-  append(&record, &enqueued(other));
-
+#[tokio::test]
+async fn people_read_for_one_room_are_not_told_to_words_of_another() {
+  let talk = Talk::new();
+  let record = talk.root.path().join("session.jsonl");
+  let queued = |room: &str| {
+    enqueued(&format!("[chat:{room}][voice][user:7][message:2][live][time:12-21 14:17:00]: greet Bo"))
+  };
   let read = recorded(call("Read", json!({ "file_path": "/trees/own/a/b.rs" })), &record);
+
+  talk.knows_people();
+  append(&record, "");
+  talk.hook("submit", &recorded(spoken(1, "hello"), &record)).await;
+  // No later ask answers people, so the kept list stays the first room's.
+  std::fs::remove_file(talk.root.path().join("people.json")).unwrap();
+  append(&record, &queued("-200"));
+
   let elsewhere = talk.hook("recall", &read).await;
 
-  assert!(!elsewhere.contains("goes by"), "a list read for another room: {elsewhere}");
+  assert!(!elsewhere.contains("Bo") && !elsewhere.contains("Alder"), "{elsewhere}");
+
+  append(&record, &queued("-100"));
+
+  let back = talk.hook("recall", &read).await;
+
+  assert!(back.contains("Do not choose"), "{back}");
 }
 
 #[tokio::test]

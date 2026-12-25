@@ -347,10 +347,14 @@ fn people_due(place: &Path, payload: &Value, words: Option<&str>) -> Option<Stri
 
   kept.told.under(key);
 
-  let said = words
-    .filter(|words| LINE_HEAD.is_match(words))
-    .map(|words| LINE_HEAD.replace_all(words, ""));
-  let due = listed.hand(&mut kept.told, said.as_deref());
+  // Names are matched in what chat lines say alone, never in what a send carries beside them.
+  let said: Vec<_> = words
+    .into_iter()
+    .flat_map(str::lines)
+    .filter(|line| LINE_HEAD.is_match(line))
+    .map(|line| LINE_HEAD.replace(line, ""))
+    .collect();
+  let due = listed.hand(&mut kept.told, Some(&said.join("\n")));
 
   keep(&file, &kept);
 

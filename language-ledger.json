@@ -3,6 +3,7 @@
   "crates/server/src/worker_english.rs": 1,
   "tests/literals.rs": 2,
   "tests/server/control/supervisor_road.rs": 2,
+  "tests/server/verbs/named_people.rs": 1,
   "tests/server/wording.rs": 2,
   "tests/server/worker_english.rs": 1
 }
