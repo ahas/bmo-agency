@@ -132,6 +132,20 @@ pub struct ChatWords {
   pub relay: String,
 }
 
+/// How a live talk's hooks tell words that ask for an answer, the tools that answer them, and the refusal of
+/// another tool called first.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TalkGuard {
+  /// The mark in a line's head of a part said in the talk, and of one whose speaker had not finished.
+  pub part: String,
+  pub unfinished: String,
+  /// The openings of the talk's instructions that ask for an answer.
+  pub asks: Vec<String>,
+  pub speaks: Vec<String>,
+  pub refused: String,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DoorWords {
@@ -146,6 +160,7 @@ pub struct DoorWords {
   pub background_stop: BackgroundStop,
   pub status_line: StatusLine,
   pub chat: ChatWords,
+  pub talk_guard: TalkGuard,
 }
 
 crate::part!(pub DOOR_WORDS: DoorWords = "door-words.toml");

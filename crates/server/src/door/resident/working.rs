@@ -306,7 +306,7 @@ pub(super) async fn watch_run<W: Watch>(
         door.pushing(true);
         door.type_marked(pane, from, from, &lead, &send.prompt, send.timings.poll).await
       } else {
-        prompt_with_lead(door.herdr, pane, &lead, &send.prompt).await
+        door.put_words(pane, from, from, &lead, &send.prompt).await
       }
     } else {
       // A pane of the send's own runs nothing else, so its first line needs no name of the run.
@@ -478,14 +478,13 @@ pub(super) async fn watch_run<W: Watch>(
           door.watch.note(&said).await;
         } else if takes_words_mid_send(&send.provider) {
           let words = send.spoken(&DOOR_WORDS.notes.compacted, &DOOR_WORDS.chat.compacted);
-          let said =
-            match prompt_with_lead(door.herdr, pane, Put::Notice.lead(send.on_chat()), &words).await {
-              Ok(_) => format!("{}: its session was compacted, its words put into the send", send.name),
-              Err(fault) => format!(
-                "{}: the compaction words did not go in: {}: {}",
-                send.name, fault.code, fault.message
-              ),
-            };
+          let said = match door.type_notice(pane, Put::Notice.lead(send.on_chat()), &words).await {
+            Ok(_) => format!("{}: its session was compacted, its words put into the send", send.name),
+            Err(fault) => format!(
+              "{}: the compaction words did not go in: {}: {}",
+              send.name, fault.code, fault.message
+            ),
+          };
 
           println!("{said}");
           door.watch.note(&said).await;
@@ -501,13 +500,9 @@ pub(super) async fn watch_run<W: Watch>(
       // the record as they went in.
       while let Some(cut) = watching.take_in_process_cut() {
         if takes_words_mid_send(&send.provider) {
-          let said = match prompt_with_lead(
-            door.herdr,
-            pane,
-            Put::Notice.lead(send.on_chat()),
-            &send.wrapped(&cut.words),
-          )
-          .await
+          let said = match door
+            .type_notice(pane, Put::Notice.lead(send.on_chat()), &send.wrapped(&cut.words))
+            .await
           {
             Ok(_) => format!(
               "{}: the call {} was cut, its words put into the send: {}",
@@ -557,23 +552,17 @@ pub(super) async fn watch_run<W: Watch>(
         if let Some(words) = answered.words
           && takes_words_mid_send(&send.provider)
         {
-          let said = match prompt_with_lead(
-            door.herdr,
-            pane,
-            Put::Notice.lead(send.on_chat()),
-            &send.wrapped(&words),
-          )
-          .await
-          {
-            Ok(_) => format!(
-              "{}: the call {} was cut on its ask, its words put into the send: {words}",
-              send.name, silent.tool
-            ),
-            Err(fault) => format!(
-              "{}: the cut words of the call {} did not go in: {}: {}",
-              send.name, silent.tool, fault.code, fault.message
-            ),
-          };
+          let said =
+            match door.type_notice(pane, Put::Notice.lead(send.on_chat()), &send.wrapped(&words)).await {
+              Ok(_) => format!(
+                "{}: the call {} was cut on its ask, its words put into the send: {words}",
+                send.name, silent.tool
+              ),
+              Err(fault) => format!(
+                "{}: the cut words of the call {} did not go in: {}: {}",
+                send.name, silent.tool, fault.code, fault.message
+              ),
+            };
 
           println!("{said}");
           door.watch.note(&said).await;
@@ -593,17 +582,13 @@ pub(super) async fn watch_run<W: Watch>(
       while let Some(done) = watching.take_finished() {
         if let Some(looping) = door.watch.run_finished(&done).await {
           let said = match takes_words_mid_send(&send.provider) {
-            true => {
-              match prompt_with_lead(door.herdr, pane, Put::Notice.lead(send.on_chat()), &looping.words)
-                .await
-              {
-                Ok(_) => format!("{}: {}, its words put into the send", send.name, looping.note),
-                Err(fault) => format!(
-                  "{}: the words on its looping check did not go in: {}: {}",
-                  send.name, fault.code, fault.message
-                ),
-              }
-            }
+            true => match door.type_notice(pane, Put::Notice.lead(send.on_chat()), &looping.words).await {
+              Ok(_) => format!("{}: {}, its words put into the send", send.name, looping.note),
+              Err(fault) => format!(
+                "{}: the words on its looping check did not go in: {}: {}",
+                send.name, fault.code, fault.message
+              ),
+            },
             false => format!("{}: {}", send.name, looping.note),
           };
 
@@ -643,13 +628,9 @@ pub(super) async fn watch_run<W: Watch>(
             },
             &[("count", &count.to_string())],
           );
-          let said = match prompt_with_lead(
-            door.herdr,
-            pane,
-            Put::Notice.lead(send.on_chat()),
-            &send.wrapped(&words),
-          )
-          .await
+          let said = match door
+            .type_notice(pane, Put::Notice.lead(send.on_chat()), &send.wrapped(&words))
+            .await
           {
             Ok(_) => format!("{}: {count} alike tool calls in a row told in its send: {words}", send.name),
             Err(fault) => format!(
@@ -729,13 +710,13 @@ pub(super) async fn watch_run<W: Watch>(
             return Err(why);
           }
 
-          let _ = prompt_with_lead(
-            door.herdr,
-            pane,
-            Put::Joined.lead(send.on_chat()),
-            &send.spoken(&policy::run_stop::RUN_STOP.instruction, &DOOR_WORDS.chat.stop),
-          )
-          .await;
+          let _ = door
+            .type_notice(
+              pane,
+              Put::Joined.lead(send.on_chat()),
+              &send.spoken(&policy::run_stop::RUN_STOP.instruction, &DOOR_WORDS.chat.stop),
+            )
+            .await;
           tokio::time::sleep(every).await;
           continue;
         }
@@ -1023,8 +1004,7 @@ pub(super) async fn watch_run<W: Watch>(
       } else {
         owed
       };
-      let told =
-        prompt_with_lead(door.herdr, pane, Put::Joined.lead(send.on_chat()), &send.wrapped(&owed)).await;
+      let told = door.type_notice(pane, Put::Joined.lead(send.on_chat()), &send.wrapped(&owed)).await;
 
       door.questions.paid();
 
@@ -1344,7 +1324,7 @@ pub(super) async fn watch_run<W: Watch>(
         RestStep::Wake => {
           let woke = wake_line(&owed, ended);
           let wake = door.send.spoken(&TOOL_CLOCK.round.wake_words, &TOOL_CLOCK.chat.wake_words);
-          let went_in = match door.push_word(pane, from, Put::Joined, &wake, None).await {
+          let went_in = match door.push_word(pane, from, Put::Joined, &wake, None, None).await {
             Ok(_) => {
               let said = format!("{}: {woke}", send.name);
 

@@ -45,8 +45,8 @@ fn handed_words(record: &Value) -> bool {
   !text.is_empty() && !text.starts_with(NOTICE_MARK) && !text.starts_with(INTERRUPTED_MARK)
 }
 
-// The words of a queued prompt the program took mid-send.
-fn absorbed_words(record: &Value) -> Option<&str> {
+/// The words of a queued prompt the program took mid-send.
+pub fn absorbed_words(record: &Value) -> Option<&str> {
   let attachment = record.get("attachment")?;
 
   (text_of(attachment, "type") == Some("queued_command")

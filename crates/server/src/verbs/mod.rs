@@ -33,6 +33,7 @@ pub mod run_stop;
 pub mod session_key;
 pub mod step_recall;
 pub mod supervisor_reset;
+pub mod talk_guard;
 pub mod tool_brief;
 pub mod work_node;
 pub mod work_node_hub;

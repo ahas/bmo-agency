@@ -20,6 +20,8 @@ pub struct ResidentRun {
   pub poll_ms: u64,
   /// How often the record is looked at for a word asked to be read at once.
   pub word_look_ms: u64,
+  pub talk_paste_chars: usize,
+  pub talk_enter_ms: u64,
   pub redraw_ms: u64,
   pub screen_answers: u32,
   pub submit_ms: u64,

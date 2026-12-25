@@ -303,6 +303,7 @@ mod verbs {
   mod reload;
   mod session_key;
   mod step_recall;
+  mod talk_guard;
   mod tool_brief;
   mod work_node_setup;
 }

@@ -523,21 +523,16 @@ pub async fn after_call(
     return None;
   }
 
-  let began = crate::now_ms();
   let mut memories = behind.map(|_| behind::collect(place, payload)).unwrap_or_default();
 
-  if holds_token(env) {
-    if let Some(ask) = asked_after_call(place, payload) {
-      stand(place, payload);
+  if holds_token(env)
+    && let Some(ask) = asked_after_call(place, payload)
+  {
+    stand(place, payload);
 
-      match behind {
-        None => memories.extend(recalled(ask, env, READ_BOUND).await.unwrap_or_default()),
-        Some(binary) => behind::spawn(binary, place, env, session_of(payload), Read::Recall(ask)),
-      }
-    }
-
-    if behind.is_some() {
-      talk_times::note(place, &HookTime::new(talk_times::CALL, began));
+    match behind {
+      None => memories.extend(recalled(ask, env, READ_BOUND).await.unwrap_or_default()),
+      Some(binary) => behind::spawn(binary, place, env, session_of(payload), Read::Recall(ask)),
     }
   }
 

@@ -27,14 +27,16 @@ pub(super) async fn rest_finished<W: Watch>(
 ) {
   while let Some(done) = resting.take_finished() {
     if let Some(looping) = door.watch.run_finished(&done).await {
-      let said =
-        match door.push_word(pane, from, Put::Notice, &door.send.wrapped(&looping.words), None).await {
-          Ok(_) => format!("{name}: {}, its words put into the program", looping.note),
-          Err(fault) => format!(
-            "{name}: the words on its looping check did not go in: {}: {}",
-            fault.code, fault.message
-          ),
-        };
+      let said = match door
+        .push_word(pane, from, Put::Notice, &door.send.wrapped(&looping.words), None, None)
+        .await
+      {
+        Ok(_) => format!("{name}: {}, its words put into the program", looping.note),
+        Err(fault) => format!(
+          "{name}: the words on its looping check did not go in: {}: {}",
+          fault.code, fault.message
+        ),
+      };
 
       println!("{said}");
       door.watch.note(&said).await;
@@ -95,7 +97,8 @@ pub(super) async fn rest_watch<W: Watch>(
     }
 
     if let Some(words) = answered.words {
-      let said = match door.push_word(pane, from, Put::Notice, &door.send.wrapped(&words), None).await {
+      let said = match door.push_word(pane, from, Put::Notice, &door.send.wrapped(&words), None, None).await
+      {
         Ok(_) => {
           format!("{name}: its background command was cut on its ask, its words put into the program")
         }
@@ -143,7 +146,7 @@ pub(super) async fn rest_watch<W: Watch>(
 
     // The command runs on: what the telling is there to stop is the program waiting it out in silence without
     // ever reading what its own log says, so the words go into the resting round with the orderer told.
-    let said = match door.push_word(pane, from, Put::Notice, &door.send.wrapped(&words), None).await {
+    let said = match door.push_word(pane, from, Put::Notice, &door.send.wrapped(&words), None, None).await {
       Ok(_) => format!(
         "{name}: its failing background run was told to its orderer, its words put into the program"
       ),
@@ -205,7 +208,7 @@ pub(super) async fn stop_while_resting<W: Watch>(
     None => {
       let at = door.lines().len();
       let stop = door.send.spoken(&policy::run_stop::RUN_STOP.instruction, &DOOR_WORDS.chat.stop);
-      let went_in = match door.push_word(pane, from, Put::Joined, &stop, None).await {
+      let went_in = match door.push_word(pane, from, Put::Joined, &stop, None, None).await {
         Ok(_) => {
           let said = format!(
             "{}: stopped while it rests, so its stop words were put into the program for a send of its own",

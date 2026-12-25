@@ -27,7 +27,7 @@ use policy::shell_waits::SHELL_WAITS;
 use serde_json::{Value, json};
 
 use super::behind;
-use super::{CONTROL_PORT, CONTROL_TOKEN, control_port};
+use super::{CONTROL_PORT, CONTROL_TOKEN, control_port, talk_guard};
 use crate::command_reading::alongside;
 use crate::command_reading::job_guard::{
   FILE_WRITERS, JobGround, edit_refusal, file_refusal, job_refusal, supervisor_refusal,
@@ -42,6 +42,7 @@ use crate::door::place_run::{
 };
 use crate::door::record::{Notices, background_going, read_send, sends_owed};
 use crate::door::resident::program_login;
+use crate::door::talk_times::{self, HookTime};
 use crate::door::written_call::text_tool_call;
 use crate::lines::place::{FAILURE_KIND, RECALL_KIND, SHELL_KIND, TOOL_KIND};
 use crate::wording::{banned_terms_in, banned_terms_line, read_glossary};
@@ -473,6 +474,18 @@ pub fn names_config_dir(env: &BTreeMap<String, String>) -> bool {
     .any(|name| env.get(*name).is_some_and(|value| !value.is_empty()))
 }
 
+// The time of a hook around a call of a live talk's own session, left for the door with the tool it names.
+fn note_call(place: &Path, hook: &str, began: i64, payload: &Value, refused: bool) {
+  talk_times::note(
+    place,
+    &HookTime {
+      tool: talk_guard::called(payload),
+      refused,
+      ..HookTime::new(hook, began)
+    },
+  );
+}
+
 /// One call of the hook: what it writes into the place, and the lines it prints — the status line, a block,
 /// or a typed line's composition. What goes wrong is said on the error stream and never ends the call with
 /// a fault.
@@ -499,24 +512,35 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
   // The tool brief reads only the call it is handed and the place's list of tools it briefed.
   if kind == TOOL_KIND {
+    let began = crate::now_ms();
     let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
-    let briefed = match &asked.behind {
-      Some(binary) => super::tool_brief::brief_behind(place, &payload, ground.env, binary).await,
-      None => super::tool_brief::brief(place, &payload).await,
+    let talk = talk_guard::answers(place, &payload);
+    // Settled before the brief, which takes what the session's reads left: a refused call would lose it.
+    let refused = talk.then(|| talk_guard::before_call(place, &payload)).flatten();
+    let printed = match (&refused, &asked.behind) {
+      (Some(why), _) => Some(hook_refusal(why)),
+      (None, Some(binary)) => super::tool_brief::brief_behind(place, &payload, ground.env, binary).await,
+      (None, None) => super::tool_brief::brief(place, &payload).await,
     };
 
-    return briefed.into_iter().collect();
+    if talk {
+      note_call(place, talk_times::BEFORE, began, &payload, refused.is_some());
+    }
+
+    return printed.into_iter().collect();
   }
 
   if kind == RECALL_KIND {
+    let began = crate::now_ms();
     let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
-
     let behind = asked.behind.as_deref();
+    let memories = super::step_recall::after_call(place, &payload, ground.env, behind).await;
 
-    return super::step_recall::after_call(place, &payload, ground.env, behind)
-      .await
-      .into_iter()
-      .collect();
+    if talk_guard::answers(place, &payload) {
+      note_call(place, talk_times::CALL, began, &payload, false);
+    }
+
+    return memories.into_iter().collect();
   }
 
   // What was handed over is kept as it came where it is not the JSON the program promises.
@@ -599,6 +623,14 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
   if let Err(why) = written {
     eprintln!("agent-status: {why}");
+  }
+
+  if talk_guard::answers(place, &payload) {
+    match kind {
+      "submit" => talk_guard::heard(place, &payload),
+      "stop" | FAILURE_KIND if held.is_none() => talk_guard::ended(place, &payload),
+      _ => {}
+    }
   }
 
   if kind == "status" {

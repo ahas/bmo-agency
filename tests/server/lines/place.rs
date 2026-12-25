@@ -384,9 +384,26 @@ fn a_live_talk_s_place_alone_marks_the_hooks_that_read() {
     })
   };
 
+  // A live talk's hook around a call reads every call, to time it; another place's reads the MCP tools alone.
+  let tool_calls = |name: &str| {
+    let settings: Value =
+      serde_json::from_str(&std::fs::read_to_string(dir.path().join(name).join("settings.json")).unwrap())
+        .unwrap();
+
+    settings["hooks"]["PreToolUse"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|entry| entry["hooks"][0]["command"].as_str().unwrap().contains("'tool'"))
+      .map(|entry| entry["matcher"].clone())
+      .unwrap()
+  };
+
   assert_eq!(marked("live--100_agent"), [true, true, true, true, false]);
+  assert_eq!(tool_calls("live--100_agent"), "*");
   assert_eq!(marked("own--100_agent"), [false; 5]);
   assert_eq!(marked("agent"), [false; 5]);
+  assert_eq!(tool_calls("agent"), "mcp__.*");
 }
 
 // A pieces-shaped supervisor's send goes out on the chat line too, so its background work's end is carried to its

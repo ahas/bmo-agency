@@ -149,6 +149,35 @@ pub async fn prompt_with_lead(herdr: &Herdr, pane: &str, lead: &str, text: &str)
   herdr.call("agent.prompt", json!({ "target": pane, "text": text }), None).await
 }
 
+// The marks a terminal sets around pasted text, which a program reads as one paste.
+const PASTE_OPEN: &str = "\x1b[200~";
+const PASTE_CLOSE: &str = "\x1b[201~";
+
+/// Whether words can be pasted by the door: none holding an escape, which could close the paste early.
+pub fn pastes(text: &str) -> bool {
+  !text.contains('\x1b')
+}
+
+/// Words pasted into a program's input box, left unsubmitted.
+pub async fn paste(herdr: &Herdr, pane: &str, text: &str) -> Result<Value, Fault> {
+  let text = format!("{PASTE_OPEN}{text}{PASTE_CLOSE}");
+
+  herdr.call("pane.send_text", json!({ "pane_id": pane, "text": text }), None).await
+}
+
+/// Why nothing may be typed at a pane, one look: its program stopped on a question, or herdr saying nothing of it.
+pub async fn typing_refusal(herdr: &Herdr, pane: &str) -> Option<Fault> {
+  let (code, message) = match look_at(herdr, pane).await {
+    Look::Silent(why) => ("herdr_silent".to_owned(), why),
+    now if now.is("blocked") => {
+      (AGENT_BLOCKED.to_owned(), "the program is stopped on a question".to_owned())
+    }
+    _ => return None,
+  };
+
+  Some(Fault { code, message })
+}
+
 /// A command of the program's own put in as the whole of what it is told.
 pub async fn prompt(herdr: &Herdr, pane: &str, text: &str) -> Result<Value, Fault> {
   herdr.call("agent.prompt", json!({ "target": pane, "text": text }), None).await

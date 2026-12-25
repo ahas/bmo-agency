@@ -10,8 +10,10 @@ use serde_json::{Value, json};
 
 use crate::door::record::taken_at;
 
-/// The hooks a time is kept of: the submit hook, the hook after a call, and a read one of them went on without.
+/// The hooks a time is kept of: the submit hook, the hooks before and after a call, and a read one of them went
+/// on without.
 pub const SUBMIT: &str = "submit";
+pub const BEFORE: &str = "before";
 pub const CALL: &str = "call";
 pub const BEHIND: &str = "behind";
 
@@ -27,6 +29,11 @@ pub struct HookTime {
   pub git_ms: Option<i64>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub recall_ms: Option<i64>,
+  /// The tool a call's hook ran around, and whether the hook before it refused it.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub tool: Option<String>,
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub refused: bool,
 }
 
 impl HookTime {
@@ -94,15 +101,14 @@ pub struct TalkTimes {
 }
 
 impl TalkTimes {
-  /// Words carrying room messages handed to the door; words carrying none are timed by nobody.
+  /// Words handed to the door. Words carrying no room message get no line, and still take their place in the
+  /// record.
   pub fn word(&mut self, messages: Vec<i64>, received_at: i64, from: Option<usize>) {
-    if !messages.is_empty() {
-      self.words.push(Word {
-        messages,
-        received_at,
-        from,
-      });
-    }
+    self.words.push(Word {
+      messages,
+      received_at,
+      from,
+    });
   }
 
   /// The lines now due: one for each word the record shows taken, and one for the times told after its line
@@ -123,12 +129,18 @@ impl TalkTimes {
       else {
         return true;
       };
+
+      self.taken = Some(taken);
+
+      if word.messages.is_empty() {
+        return false;
+      }
+
       let (own, rest): (Vec<HookTime>, Vec<HookTime>) = std::mem::take(&mut self.hooks)
         .into_iter()
         .partition(|time| time.at >= word.received_at && time.at <= entered);
 
       self.hooks = rest;
-      self.taken = Some(taken);
       self.last = Some((word.messages.clone(), word.received_at));
       lines.push(
         json!({
@@ -144,7 +156,7 @@ impl TalkTimes {
       let waiting = self.words.iter().map(|word| word.received_at).min().unwrap_or(i64::MAX);
       let (late, rest): (Vec<HookTime>, Vec<HookTime>) = std::mem::take(&mut self.hooks)
         .into_iter()
-        .partition(|time| time.hook != CALL && time.at >= *received_at && time.at < waiting);
+        .partition(|time| time.at >= *received_at && time.at < waiting);
 
       self.hooks = rest.into_iter().filter(|time| time.at >= waiting).collect();
 

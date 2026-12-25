@@ -133,3 +133,14 @@ typed = "[typed][time:{time}]: {words}"
 # the sending BMO, `{time}` and `{words}` as above. The page says the words are another supervisor's, never a
 # person's.
 relay = "[bmo:{from}][time:{time}]: {words}"
+
+# A live talk answers before it looks anything up (docs/agent-control.md, 「A live talk answers before it looks
+# anything up」): words ask for an answer where a line's head holds `part` and not `unfinished`, or a line opens
+# with one of `asks`, the receiver's instructions that ask for one; `speaks` are the tools that answer aloud; and
+# `refused` is what another tool called first is refused with, once for those words.
+[talk_guard]
+part = "[live]"
+unfinished = "[more]"
+asks = ["[live-talk] He has stopped", "[live-talk] Your line "]
+speaks = ["bmo/speak"]
+refused = "Not yet: what was said to you in the live talk has had no answer. First say one short sentence with speak that meets it, then make this call again. If it was not said to you, say nothing."

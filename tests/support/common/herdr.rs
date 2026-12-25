@@ -51,6 +51,9 @@ struct Arrangement {
   agents: Vec<(String, String)>,
   // The words typed into panes rather than put as a prompt.
   typed: Vec<(String, String)>,
+  // The words pasted into a pane and not submitted yet, and how many `enter`s it does not take.
+  pasted: Vec<(String, String)>,
+  swallows: u32,
   // A pane whose program ends right after the next picture is read, its pane going with it.
   ends_after_snapshot: Option<String>,
 }
@@ -241,7 +244,12 @@ impl Arrangement {
           return Value::Null;
         }
 
-        self.typed.push((pane, text("text")));
+        let typed = text("text");
+
+        match typed.strip_prefix("\x1b[200~").and_then(|rest| rest.strip_suffix("\x1b[201~")) {
+          Some(words) => self.pasted.push((pane, words.to_owned())),
+          None => self.typed.push((pane, typed)),
+        }
         json!({ "type": "ok" })
       }
       "agent.list" if !self.agents.is_empty() => json!({
@@ -256,7 +264,21 @@ impl Arrangement {
           .and_then(|keys| serde_json::from_value(keys.clone()).ok())
           .unwrap_or_default();
 
-        self.keys.push((text("pane_id"), keys));
+        let pane = text("pane_id");
+
+        if keys == ["enter"]
+          && let Some(at) = self.pasted.iter().position(|(one, _)| *one == pane)
+        {
+          if self.swallows > 0 {
+            self.swallows -= 1;
+          } else {
+            let words = self.pasted.remove(at);
+
+            self.prompts.push(words);
+          }
+        }
+
+        self.keys.push((pane, keys));
         json!({ "type": "ok" })
       }
       "workspace.move" => {
@@ -459,6 +481,11 @@ impl HerdrModel {
   /// Words put into a pane are refused from here on, as a pane waiting on a person refuses them.
   pub fn refuses_prompts(&self) {
     self.held.lock().unwrap().refuses_prompts = true;
+  }
+
+  /// The next `enter`s at pasted words are not taken.
+  pub fn swallows_enters(&self, count: u32) {
+    self.held.lock().unwrap().swallows = count;
   }
 
   /// A pane carrying a run's token.

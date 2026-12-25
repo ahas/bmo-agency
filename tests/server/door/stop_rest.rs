@@ -262,13 +262,12 @@ fn stamped(mut line: Value) -> Value {
   line
 }
 
-// The prompt and each word pushed into the working send get a line under their own room messages, holding the
-// hooks that ran until the program took them; a submit hook's time, told after the record shows the prompt, and a
-// read ending later follow under the same messages.
+// Each word pushed into the working send gets a line under its own room messages, holding the hooks that ran until
+// the program took it. A prompt or a word carrying no room message gets no line and still takes its place in the
+// record, a hook's time after it going under the messages before.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_live_talk_s_words_are_each_timed_until_the_program_takes_them() {
-  let mut stage = standing_stage_at("live--100_agent", "timed-50").await;
-  stage.send.env.insert("BMO_RUN_MESSAGES".to_owned(), "41".to_owned());
+  let stage = standing_stage_at("live--100_agent", "timed-50").await;
   let herdr = stage.herdr.clone();
   let record = stage.record.clone();
   let pane = stage.pane.clone();
@@ -277,19 +276,30 @@ async fn a_live_talk_s_words_are_each_timed_until_the_program_takes_them() {
   let timing = Timing::default();
   let told = timing.0.clone();
   let writing = tokio::spawn(async move {
-    let hook = |kind: &str| {
-      talk_times::note(&place, &HookTime::new(kind, agency_server::now_ms()));
+    let hook = |kind: &str, tool: &str| {
+      let time = HookTime {
+        tool: Some(tool.to_owned()),
+        ..HookTime::new(kind, agency_server::now_ms())
+      };
+
+      talk_times::note(&place, &time);
     };
     let told = &told;
-    let lines = |count: usize| comes_to("the line is told", move || told.lock().unwrap().len() >= count);
+    let lines = |count: usize| async move {
+      for _ in 0..600 {
+        if told.lock().unwrap().len() >= count {
+          return;
+        }
+
+        tokio::time::sleep(Duration::from_millis(10)).await;
+      }
+
+      panic!("{count} lines are told: {:?}", told.lock().unwrap());
+    };
 
     comes_to("the send's prompt goes in", || !herdr.prompts().is_empty()).await;
     herdr.agent_status(&pane, "working");
     append(&record, &[stamped(handed("the work"))]);
-    lines(1).await;
-    tokio::time::sleep(Duration::from_millis(2)).await;
-    hook(talk_times::SUBMIT);
-    lines(2).await;
 
     let mut words = Vec::new();
 
@@ -301,17 +311,22 @@ async fn a_live_talk_s_words_are_each_timed_until_the_program_takes_them() {
       words.push(text);
     }
 
-    hook(talk_times::CALL);
+    hook(talk_times::BEFORE, "Bash");
+    hook(talk_times::CALL, "Bash");
 
     for (count, text) in words.into_iter().enumerate() {
       append(&record, &absorbed(text).map(stamped));
-      lines(3 + count).await;
+      lines(1 + count).await;
     }
 
-    hook(talk_times::BEHIND);
-    append(&record, &[answer("All taken in.")]);
-    lines(5).await;
-    append(&record, &[send_end()]);
+    let rested = pushed(&herdr, &run, "answer it now", vec![]).await;
+
+    append(&record, &[stamped(queued("enqueue", "answer it now"))]);
+    assert_eq!(rested.await.unwrap(), AsideOutcome::Delivered);
+    hook(talk_times::BEFORE, "bmo/speak");
+    append(&record, &absorbed("answer it now").map(stamped));
+    lines(3).await;
+    append(&record, &[answer("All taken in."), send_end()]);
     herdr.agent_status(&pane, "idle");
   });
 
@@ -334,20 +349,75 @@ async fn a_live_talk_s_words_are_each_timed_until_the_program_takes_them() {
       .as_array()
       .unwrap()
       .iter()
-      .map(|hook| hook["hook"].as_str().unwrap().to_owned())
+      .map(|hook| format!("{} {}", hook["hook"].as_str().unwrap(), hook["tool"].as_str().unwrap()))
       .collect()
   };
 
   assert_eq!(
     lines.iter().map(|line| (line["messages"].clone(), kinds(line))).collect::<Vec<_>>(),
     [
-      (json!([41]), vec![]),
-      (json!([41]), vec!["submit".to_owned()]),
-      (json!([42]), vec!["call".to_owned()]),
+      (json!([42]), vec!["before Bash".to_owned(), "call Bash".to_owned()]),
       (json!([43]), vec![]),
-      (json!([43]), vec!["behind".to_owned()]),
+      (json!([43]), vec!["before bmo/speak".to_owned()]),
     ]
   );
+}
+
+// A live talk's words are pasted by the door once and `enter` pressed until the record holds them, and nothing is
+// typed at a program stopped on a question.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_talk_s_words_are_pasted_once_and_entered_until_taken() {
+  let mut stage = standing_stage_at("live--100_agent", "pasted-50").await;
+
+  // A talk's words go in as the chat page's lines, which no lead is typed before.
+  stage.send.line = "chat".into();
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let run = stage.send.name.clone();
+  let writing = tokio::spawn(async move {
+    comes_to("the send's prompt is submitted", || !herdr.prompts().is_empty()).await;
+    herdr.agent_status(&pane, "working");
+    append(&record, &[stamped(handed("the work"))]);
+
+    let enters = herdr.keys().len();
+
+    herdr.swallows_enters(2);
+
+    let word = pushed(&herdr, &run, "one more thing", vec![42]).await;
+
+    append(&record, &[stamped(queued("enqueue", "one more thing"))]);
+    assert_eq!(word.await.unwrap(), AsideOutcome::Delivered);
+    assert!(herdr.keys().len() >= enters + 3, "{:?}", herdr.keys());
+    append(&record, &absorbed("one more thing").map(stamped));
+
+    herdr.agent_status(&pane, "blocked");
+
+    let asked = herdr.asked("pane.send_text");
+    let offered = aside::offer(&run, "not now", vec![43], false).expect("the door listens");
+
+    assert_eq!(offered.answer.await.unwrap(), AsideOutcome::Waiting);
+    assert_eq!(herdr.asked("pane.send_text"), asked);
+    herdr.agent_status(&pane, "working");
+    append(&record, &[answer("All taken in."), send_end()]);
+    herdr.agent_status(&pane, "idle");
+
+    let words: Vec<String> = herdr.prompts().into_iter().map(|(_, words)| words).collect();
+
+    assert_eq!(words, ["the work", "one more thing"]);
+    assert_eq!(herdr.asked("agent.prompt"), 0);
+  });
+
+  let mut watch = Timing::default();
+  tokio::time::timeout(
+    Duration::from_secs(30),
+    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+  )
+  .await
+  .expect("the send ends within its bound")
+  .expect("the send is put in and ended");
+
+  writing.await.unwrap();
 }
 
 // A live talk looks every tenth of a second, and a rest still ends it only over looks as far apart as its

@@ -937,6 +937,7 @@ impl<W: Watch> Door<'_, W> {
     put: Put,
     text: &str,
     received: Option<tokio::time::Instant>,
+    timed: Option<(Vec<i64>, tokio::time::Instant)>,
   ) -> Result<Value, Fault> {
     self.hand(true);
     self.pushing(true);
@@ -983,6 +984,13 @@ impl<W: Watch> Door<'_, W> {
       return said;
     }
 
+    // Every word a talk's program takes holds a place in its times, one carrying no room message too.
+    if let Some(talk) = &mut self.talk {
+      let (messages, offered) = timed.unwrap_or_else(|| (Vec::new(), tokio::time::Instant::now()));
+
+      talk.word(messages, now_ms() - offered.elapsed().as_millis() as i64, Some(at));
+    }
+
     // A word the record never took has no submit coming, which would leave its mark to a person's line.
     if !word_written_down(self.lines(), at) {
       self.hand(false);
@@ -991,6 +999,65 @@ impl<W: Watch> Door<'_, W> {
     self.pushing(false);
 
     said
+  }
+
+  // A notice typed into the working send, which holds its place in a talk's times like any word taken.
+  pub(super) async fn type_notice(&mut self, pane: &str, lead: &str, text: &str) -> Result<Value, Fault> {
+    let at = self.lines().len();
+    let said = prompt_with_lead(self.herdr, pane, lead, text).await;
+
+    if said.is_ok()
+      && let Some(talk) = &mut self.talk
+    {
+      talk.word(Vec::new(), now_ms(), Some(at));
+    }
+
+    said
+  }
+
+  // Words put into the program: a live talk's short words of no lead pasted and submitted here, `enter` pressed
+  // until the record holds them past `at`, and every other word by herdr's own prompt. Once the words are pasted
+  // nothing refuses them, since a refusal would have them put in twice.
+  pub(super) async fn put_words(
+    &mut self,
+    pane: &str,
+    from: usize,
+    at: usize,
+    lead: &str,
+    text: &str,
+  ) -> Result<Value, Fault> {
+    if self.talk.is_none()
+      || !lead.is_empty()
+      || text.chars().count() > RESIDENT_RUN.talk_paste_chars
+      || !pastes(text)
+    {
+      return prompt_with_lead(self.herdr, pane, lead, text).await;
+    }
+
+    if let Some(refused) = typing_refusal(self.herdr, pane).await {
+      return Err(refused);
+    }
+
+    let said = paste(self.herdr, pane, text).await?;
+    let by = tokio::time::Instant::now() + self.send.timings.submit;
+
+    loop {
+      tokio::time::sleep(Duration::from_millis(RESIDENT_RUN.talk_enter_ms)).await;
+
+      if word_written_down(self.lines(), at)
+        || self.round_state(from) == RoundState::Interrupted
+        || tokio::time::Instant::now() >= by
+      {
+        return Ok(said);
+      }
+
+      // An `enter` at a question would answer it.
+      if typing_refusal(self.herdr, pane).await.is_none()
+        && let Err(fault) = send_keys(self.herdr, pane, &["enter"]).await
+      {
+        println!("{}: the enter for a pasted word did not go: {fault}", self.send.name);
+      }
+    }
   }
 
   // Words typed into the program under the run's `handed` and `pushing` marks, which the caller has set, and
@@ -1004,7 +1071,7 @@ impl<W: Watch> Door<'_, W> {
     text: &str,
     pace: Duration,
   ) -> Result<Value, Fault> {
-    let said = prompt_with_lead(self.herdr, pane, lead, text).await;
+    let said = self.put_words(pane, from, at, lead, text).await;
 
     if said.is_err() {
       self.pushing(false);
@@ -1105,16 +1172,8 @@ impl<W: Watch> Door<'_, W> {
     });
     let received = offered.as_ref().filter(|offered| offered.now).map(|offered| offered.at);
 
-    // Where a live talk's word is timed from, read before it goes in.
-    let timed = match &offered {
-      Some(offered) if self.talk.is_some() => {
-        let received_at = now_ms() - offered.at.elapsed().as_millis() as i64;
-
-        Some((offered.answers.clone(), received_at, self.lines().len()))
-      }
-      _ => None,
-    };
-    let outcome = match self.push_word(pane, from, Put::Joined, &words, received).await {
+    let timed = offered.as_ref().map(|offered| (offered.answers.clone(), offered.at));
+    let outcome = match self.push_word(pane, from, Put::Joined, &words, received, timed).await {
       Ok(_) => AsideOutcome::Delivered,
       Err(fault) if is_blocked(&fault) => AsideOutcome::Waiting,
       Err(_) => AsideOutcome::Refused,
@@ -1122,12 +1181,6 @@ impl<W: Watch> Door<'_, W> {
 
     if let (Some(listening), Some(typing)) = (listening, typing) {
       listening.typed(typing, outcome == AsideOutcome::Delivered);
-    }
-
-    if outcome == AsideOutcome::Delivered
-      && let (Some(talk), Some((messages, received_at, at))) = (&mut self.talk, timed)
-    {
-      talk.word(messages, received_at, Some(at));
     }
 
     match (listening, offered) {

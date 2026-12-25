@@ -38,7 +38,7 @@ pub const FAILURE_KIND: &str = "failure";
 /// The hook kind that briefs a tool's first call in a session (docs/agent-control.md, 「The tool brief」).
 pub const TOOL_KIND: &str = "tool";
 
-// The calls the tool brief is read before: every MCP tool.
+// The calls the tool brief is read before, outside a live talk's place: every MCP tool.
 const MCP_CALLS: &str = "mcp__.*";
 
 /// The hook kind that recalls memories after a tool call (docs/agent-control.md, 「The step recall」).
@@ -340,7 +340,11 @@ pub fn write_place_settings(
   };
 
   own.push(shell_hook(&shell_calls, call(SHELL_KIND, &shell_flags)));
-  own.push(shell_hook(MCP_CALLS, call(TOOL_KIND, live)));
+  // A live talk times every call and holds other tools behind its answer (「A live talk answers before it looks
+  // anything up」).
+  let tool_calls = if live.is_empty() { MCP_CALLS } else { EVERY_CALL };
+
+  own.push(shell_hook(tool_calls, call(TOOL_KIND, live)));
 
   // A call that failed fires its own event in place of the one after a call.
   for event in ["PostToolUse", "PostToolUseFailure"] {

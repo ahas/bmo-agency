@@ -5149,6 +5149,10 @@ Launch adapters require an installed archive before opening included work. Refus
 
 - **A send into a live talk's place looks at its program as often as at a word** (`word_look_ms`), so words go
   in as soon as the program takes them and are seen taken at once.
+- **The door submits a live talk's short words itself,** since herdr's `agent.prompt` waits 0.3 s before its
+  `enter`: words of no typed lead, up to `talk_paste_chars` and holding no escape, go in by `pane.send_text` as
+  one paste, `enter` follows after `talk_enter_ms` and is pressed again at that pace until the record holds them.
+  Nothing is pasted or entered at a program stopped on a question. Longer words go by `agent.prompt`.
 - **Two looks still confirm an end only a second apart** (`poll_ms`): a round at rest, a command closed, a
   queued prompt gone untaken and a program gone are each taken from looks that far apart.
 
@@ -5167,6 +5171,16 @@ Launch adapters require an installed archive before opening included work. Refus
   step recalls, not this ask.
 - **A read behind is cut after half a minute** and counted as any recall cut.
 - **A subagent's tool call waits for its brief** as in any other place.
+
+## A live talk answers before it looks anything up
+
+- **Words ask for an answer** where a line's head is a part said in the talk and not an unfinished one, or a line
+  is the receiver's instruction that asks for one (`[talk_guard]` of `policy/door-words.toml`). The submit hook
+  reads them off the prompt; words a working program takes fire no submit hook, so the hook before a call reads
+  them off the session record.
+- **While they have none, the first call other than `speak` is refused,** once for those words, with what to do
+  first. A `speak` call, made as the tool or through `bmo use`, and the send's end settle them. A subagent's call
+  is never refused.
 
 ## A recall that falls behind is told to the owner
 

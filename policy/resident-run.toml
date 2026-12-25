@@ -33,6 +33,12 @@ poll_ms = 1000
 # have it read follow it without a whole pace's wait.
 word_look_ms = 100
 
+# A live talk's words of no typed lead, up to this many characters, are pasted into the program and submitted by
+# the door itself rather than by herdr, which waits a fixed stretch before its `enter`: `enter` follows the paste
+# after `talk_enter_ms` and is pressed again at that pace until the record holds the words.
+talk_paste_chars = 2000
+talk_enter_ms = 100
+
 # How long a question just answered may still stand on the screen before its answer is read as not taken
 # and typed again: the program redraws within a poll or two of the keys.
 redraw_ms = 5000
