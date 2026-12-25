@@ -20,13 +20,12 @@
   "x-stage": 5,
   "x-calls": [
     "brain",
-    "node",
-    "arbiter",
+    "agency/machines",
+    "agency/cards",
     "pocket",
     "testbed",
     "gate",
-    "chat",
-    "cache-warmer"
+    "chat"
   ],
   "x-harness": {
     "plugin": "bmo-agency",
@@ -12080,7 +12079,7 @@
           "unprocessable-entity",
           "road-not-supplied",
           "declared-fixed",
-          "project-use-off",
+          "place-use-off",
           "access-unchecked",
           "not-peak-resting"
         ],
@@ -13349,7 +13348,7 @@
           "label-taken",
           "unit-holds-no-seat",
           "declared-fixed",
-          "project-use-off",
+          "place-use-off",
           "not-peak-resting",
           "road-choice-withheld",
           "own-roles-withheld",
@@ -13466,7 +13465,7 @@
           "unprocessable-entity",
           "forbidden",
           "label-taken",
-          "project-use-off"
+          "place-use-off"
         ],
         "parameters": [
           {
@@ -31256,7 +31255,7 @@
             "description": "when it is free of the peak hours it rests for now, in epoch seconds; null where it does not",
             "default": null
           },
-          "projectUse": {
+          "placeUse": {
             "type": "boolean",
             "description": "whether it is used in projects: off, it is copied into no project and its copies take no work",
             "default": true
@@ -31449,7 +31448,7 @@
           "peakRest",
           "peakWorkUntil",
           "peakRestUntil",
-          "projectUse",
+          "placeUse",
           "declared",
           "editable",
           "fixed",
@@ -32269,7 +32268,7 @@
               "null"
             ]
           },
-          "projectUse": {
+          "placeUse": {
             "type": [
               "boolean",
               "null"
@@ -33057,7 +33056,7 @@
             ],
             "description": "true works through the peak it rests for now, false rests again; 409 `not-peak-resting` where it rests for\nnone"
           },
-          "projectUse": {
+          "placeUse": {
             "type": [
               "boolean",
               "null"
@@ -33300,7 +33299,7 @@
             ],
             "description": "true works through the peak it rests for now, false rests again; 409 `not-peak-resting` where it rests for\nnone"
           },
-          "projectUse": {
+          "placeUse": {
             "type": [
               "boolean",
               "null"
@@ -33657,7 +33656,7 @@
             ],
             "description": "true works through the peak it rests for now, false rests again; 409 `not-peak-resting` where it rests for\nnone"
           },
-          "projectUse": {
+          "placeUse": {
             "type": [
               "boolean",
               "null"
@@ -37783,7 +37782,7 @@
             "description": "the request, active, where it is let in; null otherwise"
           },
           "demand": {
-            "description": "the card demand a slot on a registration the arbiter stands asks, or null"
+            "description": "the card demand a slot on a registration the card master stands asks, or null"
           },
           "state": {
             "type": "string",
@@ -39556,8 +39555,8 @@
           }
         }
       },
-      "PrivateAddress": {
-        "description": "private-address",
+      "PlaceUseOff": {
+        "description": "place-use-off",
         "content": {
           "application/json": {
             "schema": {
@@ -39566,8 +39565,8 @@
           }
         }
       },
-      "ProjectUseOff": {
-        "description": "project-use-off",
+      "PrivateAddress": {
+        "description": "private-address",
         "content": {
           "application/json": {
             "schema": {
@@ -40326,10 +40325,6 @@
       "why": "a queue notice says its next step, and a tool's manual and its server's skill are handed with its first call in a session"
     },
     {
-      "what": "the cache-warmer crate carried here",
-      "why": "moved into bmo-cache-warmer-schedule and imported from there"
-    },
-    {
       "what": "the routes GET, PUT and DELETE /session-summaries/{agentName} and GET /session-summaries/{agentName}/task, the webhook session-summarising, and the hand-over's note and thread",
       "why": "no session summary is kept anywhere: a session going away writes its own handoff note, and no summary of it is made"
     },
@@ -40354,10 +40349,6 @@
     {
       "what": "word-chain procedure",
       "to": "retired with the word chain"
-    },
-    {
-      "what": "the cache-warmer crate",
-      "to": "bmo-cache-warmer-schedule"
     }
   ]
 }

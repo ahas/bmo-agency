@@ -131,24 +131,6 @@ async fn master_standin(held: Vec<Value>) -> (String, Shared) {
   (address, shared)
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn the_master_is_asked_under_agency_s_key_and_once_more_under_its_token_where_it_refuses_the_key() {
-  let master = Callee::old(401).await;
-  let mut world = World::new(&format!("{PAIR}{CARDED}")).await;
-  put_key(&world.root().join("data"), KEY);
-  private(&world.root().join("arbiter.env"), &format!("CARD_MASTER_TOKEN={OLD}\n"), 0o600);
-  world.master = Some(master.address.clone());
-  let _world = world.start().await;
-
-  let bound = Instant::now() + Duration::from_secs(20);
-  while master.bearers().len() < 2 {
-    assert!(Instant::now() < bound, "the master was never asked: {:?}", master.heard());
-    tokio::time::sleep(Duration::from_millis(20)).await;
-  }
-
-  assert_eq!(&master.bearers()[..2], carrying(&[KEY, OLD]).as_slice());
-}
-
 async fn carded_world(held: Vec<Value>) -> (World, Shared) {
   let (address, master) = master_standin(held).await;
   let mut world = World::new(&format!("{PAIR}{CARDED}")).await;

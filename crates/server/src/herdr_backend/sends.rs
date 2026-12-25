@@ -472,8 +472,8 @@ impl HerdrSessions {
     // A send that resumes no session opens one under an id chosen here, so its card is asked under the work
     // key the session's later sends ask under and they go back to the node that holds its prefix.
     let opens = uuid::Uuid::new_v4().to_string();
-    // A registration whose engine the arbiter stands is asked a card first, held for the send and given
-    // back at its end (docs/own-llm.md, 「An engine the arbiter stands」).
+    // A registration whose engine the card master stands is asked a card first, held for the send and given
+    // back at its end (docs/own-llm.md, 「An engine the card master stands」).
     let card = crate::cards::hold_for_model(
       ground,
       provider.name(),
@@ -1265,9 +1265,13 @@ impl HerdrSessions {
       crate::watches::links::mark_place_on(&ground.roots.place(&place), Some(node), &composed.cwd)
         .map_err(refused)?;
 
-      if let Err(why) =
-        crate::watches::links::write_node_spec(&ground.db, ground.peers.node.as_ref(), &ground.roots, node)
-          .await
+      if let Err(why) = crate::watches::links::write_node_spec(
+        &ground.db,
+        ground.peers.machines.as_ref(),
+        &ground.roots,
+        node,
+      )
+      .await
       {
         eprintln!("{place}: {node}'s link spec was not written again: {why}");
       }

@@ -10,11 +10,11 @@
 //! provider by name. A move off the top of the order, a return to it and an order that cannot answer at all
 //! are each published once, as the facts of `road.changed` (docs/api.md, 「Events」).
 
-use cache_siren::Slot;
 use harness_providers::{Machine, Provider};
 use policy::fill_marks;
 use policy::roads::ROADS;
 use serde::{Deserialize, Serialize};
+use usage_windows::Slot;
 
 use crate::control::claude_accounts::{self, Judging, moment_words};
 use crate::control::harness;

@@ -19,6 +19,7 @@ use policy::job_notices::JOB_NOTICES;
 
 use super::token::{PARAGRAPH, tool_host};
 use crate::support::bearers::{KEY, put_key};
+use crate::support::plugged::{every_service, line_host, server_files};
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 
@@ -625,7 +626,6 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
       ("BMO_JOB_PLUGIN".to_owned(), "/opt/bmo-job".to_owned()),
       ("BMO_JOB_URL".to_owned(), "http://[::1]:1".to_owned()),
       ("BMO_AGENCY_URL".to_owned(), "http://[::1]:2".to_owned()),
-      ("BMO_EXPLORER_PLUGIN".to_owned(), "/opt/bmo-explorer".to_owned()),
       ("BMO_DATA_DIR".to_owned(), at(&home.path().join("data"))),
       ("AGENCY_CONTROL_TOKEN".to_owned(), "control-token-value".to_owned()),
       ("BMO_JOB_TOKEN".to_owned(), "job-token-value".to_owned()),
@@ -636,8 +636,8 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
-  let path =
-    mcp_config(&ground, &Trees::of(&ground), "chat-agent", "chat-agent", &Limits::open(), &[]).unwrap();
+  let open = Limits::open().over(every_service());
+  let path = mcp_config(&ground, &Trees::of(&ground), "chat-agent", "chat-agent", &open, &[]).unwrap();
   let text = std::fs::read_to_string(&path).unwrap();
 
   // No token stands in the configuration by value: each server is handed the file it stands in, and the job
@@ -657,8 +657,7 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   let explorer = args("explorer");
 
   assert!(path.ends_with("chat.chat-agent.mcp.json"), "{}", path.display());
-  let root = at(&home.path().join("data"));
-  assert_eq!(explorer, vec!["mcp".to_owned(), "--data-root".to_owned(), root]);
+  assert_eq!(explorer, ["mcp", "--data-root", "/data"]);
   assert_eq!(config["mcpServers"]["explorer"]["command"].as_str(), Some("/opt/bmo-explorer"));
   assert!(job.windows(2).any(|pair| pair == ["--without", "job_item_create"]), "{job:?}");
   assert!(agency.windows(2).any(|pair| pair == ["--agent", "chat-agent"]), "{agency:?}");
@@ -681,15 +680,9 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   // Another supervisor's configuration carries the same servers, agency's own plugin among them, under its
   // own name, and the job plugin approves as the account its row names.
   let owner = [("BMO_OWNER_ACCOUNT".to_owned(), "1".to_owned())];
-  let supervisor = mcp_config(
-    &ground,
-    &Trees::of(&ground),
-    "supervisor-agent",
-    "supervisor-agent",
-    &Limits::open(),
-    &owner,
-  )
-  .unwrap();
+  let supervisor =
+    mcp_config(&ground, &Trees::of(&ground), "supervisor-agent", "supervisor-agent", &open, &owner)
+      .unwrap();
   let config: serde_json::Value =
     serde_json::from_str(&std::fs::read_to_string(&supervisor).unwrap()).unwrap();
   let agency = config["mcpServers"]["agency"]["args"].as_array().unwrap();
@@ -710,7 +703,7 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
 
   // A supervisor whose tool limit leaves filing jobs out holds neither the job service's server nor agency's own,
   // and keeps every server the limit does not close.
-  let limits = Limits::new(true, true, Some(vec!["web.pages".to_owned()]));
+  let limits = Limits::new(true, true, Some(vec!["web.pages".to_owned()])).over(every_service());
   let limited =
     mcp_config(&ground, &Trees::of(&ground), "limited-agent", "limited-agent", &limits, &[]).unwrap();
   let config: serde_json::Value =
@@ -795,8 +788,15 @@ async fn the_job_server_a_supervisor_s_config_names_starts_and_answers_on_the_pl
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
-  let path =
-    mcp_config(&ground, &Trees::of(&ground), "chat-agent", "chat-agent", &Limits::open(), &[]).unwrap();
+  let path = mcp_config(
+    &ground,
+    &Trees::of(&ground),
+    "chat-agent",
+    "chat-agent",
+    &Limits::open().over(every_service()),
+    &[],
+  )
+  .unwrap();
   let config: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
   let job = &config["mcpServers"]["job"];
   let words = |value: &serde_json::Value| -> Vec<String> {
@@ -872,11 +872,9 @@ fn launch_machine(home: &Path) -> Machine {
 
   let at = |path: &Path| path.to_string_lossy().into_owned();
   let data = home.join("data");
-  let artifact_token = home.join("artifact.token");
   let key = data.join("env/llm-gateway.key");
   let members = data.join("llm-gateway/members.json");
 
-  std::fs::write(&artifact_token, "artifact-token-value").unwrap();
   std::fs::create_dir_all(key.parent().unwrap()).unwrap();
   std::fs::write(&key, "sk-gateway\n").unwrap();
   std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -899,8 +897,15 @@ fn launch_machine(home: &Path) -> Machine {
   )
   .unwrap();
 
+  let socket = home.join("mcp-host.sock");
+
+  line_host(&socket);
+  server_files(&data);
+
   Machine::with_env(
     [
+      ("BMO_MCP_HOST_SOCKET".to_owned(), at(&socket)),
+      ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
       ("HOME".to_owned(), at(home)),
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
       ("BMO_DEPLOY_DIR".to_owned(), at(&tree())),
@@ -908,11 +913,7 @@ fn launch_machine(home: &Path) -> Machine {
       ("BMO_JOB_PLUGIN".to_owned(), "/opt/bmo-job".to_owned()),
       ("BMO_JOB_URL".to_owned(), "http://[::1]:1".to_owned()),
       ("BMO_AGENCY_URL".to_owned(), "http://[::1]:2".to_owned()),
-      ("BMO_EXPLORER_PLUGIN".to_owned(), "/opt/bmo-explorer".to_owned()),
       ("BMO_DATA_DIR".to_owned(), at(&data)),
-      ("BMO_ARTIFACT_URL".to_owned(), "http://127.0.0.1:3".to_owned()),
-      ("BMO_ARTIFACT_TOKEN_FILE".to_owned(), at(&artifact_token)),
-      ("BMO_ARTIFACT_PLUGIN".to_owned(), "/opt/bmo-artifact".to_owned()),
     ],
     data,
   )
@@ -1203,6 +1204,7 @@ fn configured(args: &[String]) -> serde_json::Value {
 async fn limited_to(scratch: &Scratch, capabilities: &[String]) {
   agency_server::control::supervisor_settings::saved(
     scratch.db(),
+    &every_service(),
     &serde_json::json!({ "agent": "chat-agent", "toolsAllowed": capabilities }),
     "tester",
   )
@@ -1223,7 +1225,7 @@ async fn a_supervisor_s_program_bypasses_permissions_and_holds_every_chat_server
 
   let launched = launched_supervisor(&scratch, home.path()).await;
   let denied = denied();
-  let mut servers: Vec<String> = policy::run_lines::RUN_LINES.namespaces(LINE).to_vec();
+  let mut servers: Vec<String> = every_service().namespaces(LINE);
 
   // Beside them the tool host's `web` namespace stands at home, carrying entries the explorer server does not
   // (docs/supervisors.md, 「What each capability stands for」).
@@ -1260,7 +1262,7 @@ async fn a_limit_leaving_out(capability: &str) {
 
   home_chat_agent(&scratch).await;
 
-  let offered = agency_server::supervisor_limits::offered();
+  let offered = agency_server::supervisor_limits::offered(&every_service());
 
   assert!(offered.iter().any(|one| one == capability), "{capability}: {offered:?}");
 
@@ -1269,7 +1271,7 @@ async fn a_limit_leaving_out(capability: &str) {
   limited_to(&scratch, &named).await;
 
   let launched = launched_supervisor(&scratch, home.path()).await;
-  let held = policy::run_lines::RUN_LINES.held(LINE);
+  let held = every_service().held(LINE);
 
   for (road, args) in &launched.words {
     let kept = listed(args, "--tools");
@@ -1278,7 +1280,7 @@ async fn a_limit_leaving_out(capability: &str) {
 
     assert!(kept.contains(&"ToolSearch") && kept.contains(&"Skill"), "{road}: {args:?}");
 
-    for entry in held {
+    for entry in &held {
       let stays = entry.capability != capability;
 
       for tool in &entry.tools {
@@ -1443,8 +1445,15 @@ async fn the_chat_s_agency_plugin_is_named_through_the_deploy_link_and_never_a_r
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let ground = Ground::new(&service, &machine, None);
-  let path =
-    mcp_config(&ground, &Trees::of(&ground), "chat-agent", "chat-agent", &Limits::open(), &[]).unwrap();
+  let path = mcp_config(
+    &ground,
+    &Trees::of(&ground),
+    "chat-agent",
+    "chat-agent",
+    &Limits::open().over(every_service()),
+    &[],
+  )
+  .unwrap();
   let config: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
   let command = config["mcpServers"]["agency"]["command"].as_str().unwrap_or_else(|| panic!("{config}"));
 

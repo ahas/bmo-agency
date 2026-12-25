@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use agency_server::peers::Asking;
-use agency_server::peers::node::{NodeRow, NodeService};
+use agency_server::peers::machines::{Machines, NodeRow};
 use bmo_agency_client::{AgencyClient, OrgUnitRemovalQuery};
 use sea_orm::Value;
 
@@ -34,7 +34,7 @@ fn zeros(of: &BTreeMap<String, i64>) -> BTreeMap<String, i64> {
 #[derive(Default)]
 struct Removals(Mutex<Vec<String>>);
 
-impl NodeService for Removals {
+impl Machines for Removals {
   fn link_up<'a>(&'a self, _node: &'a str) -> Asking<'a, bool> {
     Box::pin(async { Ok(false) })
   }
@@ -298,7 +298,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
   let removals = Arc::new(Removals::default());
   let mut ground = ground_on(scratch.db().clone(), home.path());
 
-  ground.peers.node = removals.clone();
+  ground.peers.machines = removals.clone();
 
   let port = front(ground).await;
   let owner = administrator(port);

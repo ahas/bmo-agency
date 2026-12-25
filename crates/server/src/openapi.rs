@@ -209,7 +209,7 @@ pub const EVENTS: [&str; 37] = [
 ];
 
 /// The upstreams this service reaches, through what each repository publishes.
-const CALLS: [&str; 8] = ["brain", "node", "arbiter", "pocket", "testbed", "gate", "chat", "cache-warmer"];
+const CALLS: [&str; 7] = ["brain", "agency/machines", "agency/cards", "pocket", "testbed", "gate", "chat"];
 
 const DESCRIPTION: &str = "The agency's agents, their sessions, sends and runs, the executions on the agent host, \
   the co-worker pool and places, providers, models, tiers and roads, accounts and rest, supervisors and workers, \
@@ -309,7 +309,7 @@ fn status_of(code: &str) -> u16 {
     | "pipeline-in-use"
     | "work-check-exists"
     | "checks-failed"
-    | "project-use-off" => 409,
+    | "place-use-off" => 409,
     "gone" | "run-ended" => 410,
     "too-large" => 413,
     "failed" | "checkout-not-made" | "members-unwritten" => 500,
@@ -553,10 +553,6 @@ const REMOVED: &[(&str, &str)] = &[
     "a queue notice says its next step, and a tool's manual and its server's skill are handed with its first call in a session",
   ),
   (
-    "the cache-warmer crate carried here",
-    "moved into bmo-cache-warmer-schedule and imported from there",
-  ),
-  (
     "the routes GET, PUT and DELETE /session-summaries/{agentName} and GET /session-summaries/{agentName}/task, the webhook session-summarising, and the hand-over's note and thread",
     "no session summary is kept anywhere: a session going away writes its own handoff note, and no summary of it is made",
   ),
@@ -581,5 +577,4 @@ const MOVED_OUT: &[(&str, &str)] = &[
     "the tools of the upstreams the session calls, or a seat of the co-worker pool",
   ),
   ("word-chain procedure", "retired with the word chain"),
-  ("the cache-warmer crate", "bmo-cache-warmer-schedule"),
 ];

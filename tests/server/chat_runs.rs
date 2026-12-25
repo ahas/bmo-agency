@@ -13,6 +13,7 @@ use agency_server::places::{Ground, Places};
 use agency_server::run_ledger;
 use agency_server::seeds::deployment;
 use agent_session::{RoomBlock, Scope, Send, SendContext, Sessions, Start};
+use harness_machine::card_master::{Cards, MasterAddress};
 use serde_json::{Value, json};
 
 use crate::support::resident::{read_working, stood};
@@ -456,13 +457,19 @@ impl Waiting {
       ],
       home.path().join("data"),
     );
-    let mut variables = vec![("AGENCY_SOURCE_DIR", at(&home.path().join("source")))];
+    let variables = vec![("AGENCY_SOURCE_DIR", at(&home.path().join("source")))];
+    let cards = arbiter.map(|arbiter| {
+      Cards::At(MasterAddress {
+        url: arbiter.parse().unwrap(),
+        token: None,
+      })
+    });
+    let mut service = crate::support::common::service(&scratch, &variables);
 
-    if let Some(arbiter) = arbiter {
-      variables.push(("AGENCY_ARBITER_URL", arbiter.to_owned()));
+    if let Some(cards) = cards {
+      service.peers.cards = cards;
     }
 
-    let service = crate::support::common::service(&scratch, &variables);
     let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
     let place = agency_server::lines::place::Place::of(&ground.roots.data, AGENT);
     let (_, pane) = herdr.workspace("played", serde_json::Value::Null, None);

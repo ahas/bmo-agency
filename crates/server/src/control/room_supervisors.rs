@@ -10,7 +10,6 @@ use bmo_agency_client::{
 };
 use harness_providers::{ARCHIVE_PROVIDERS, Machine};
 use policy::control_words::CONTROL_WORDS;
-use policy::person_nodes::PERSON_NODES;
 use policy::supervisors::SUPERVISORS;
 use sea_orm::TransactionTrait;
 use serde::Serialize;
@@ -23,11 +22,12 @@ use super::supervisor_settings::{Settings, written_in};
 use super::{Call, Refused, Route, answer, forbidden};
 use crate::access::Acting;
 use crate::attachments::SUPERVISOR;
+use crate::lines::plugged;
 use crate::order::Entry;
 use crate::organisation::own_agents;
 use crate::peers::brain::Made;
 use crate::places::Ground;
-use crate::supervisor_limits::{held_in_a_room, keeps_a_limit, offered};
+use crate::supervisor_limits::{held_in_a_room, keeps_a_limit, offered, operating};
 use crate::supervisors::{self, Supervisor};
 
 const SKILL: &str = "skill";
@@ -97,9 +97,11 @@ async fn bound(ground: &Ground, name: &str) -> Result<(Supervisor, i64), Refused
 // operate the platform for a platform administrator alone.
 async fn nameable(ground: &Ground, person: i64) -> Result<Vec<String>, Refused> {
   let operates = crate::relations::is_admin(ground, person).await?;
-  let mut all = held_in_a_room(Some(offered()));
+  let lines = plugged::current(ground).await;
+  let mut all = held_in_a_room(&lines, Some(offered(&lines)));
+  let operating = operating(&lines);
 
-  all.retain(|capability| operates || !PERSON_NODES.administrator_capabilities.contains(capability));
+  all.retain(|capability| operates || !operating.contains(capability));
   Ok(all)
 }
 
@@ -198,7 +200,7 @@ impl Route for Choices {
     let skills = kinds.pop().unwrap_or_default();
 
     let capabilities = nameable(ground, person).await?;
-    let mut unlimited = held_in_a_room(None);
+    let mut unlimited = held_in_a_room(&*plugged::current(ground).await, None);
 
     unlimited.retain(|capability| capabilities.contains(capability));
 
@@ -565,7 +567,9 @@ impl Route for Create {
       settings["persona"] = persona.clone();
     }
 
-    if let Err(fault) = written_in(&written, &settings, &owner.to_string()).await {
+    if let Err(fault) =
+      written_in(&written, &*plugged::current(ground).await, &settings, &owner.to_string()).await
+    {
       return fault.answer();
     }
 
@@ -673,8 +677,9 @@ impl Route for Change {
 
     let settings = Settings::of(&ground.db, &name).await?;
     let tools = body.get("toolsAllowed").map(limit_of).transpose()?;
+    let lines = plugged::current(ground).await;
     if let Some(Some(next)) = &tools {
-      let may = held_in_a_room(Some(next.clone()));
+      let may = held_in_a_room(&lines, Some(next.clone()));
 
       if let Some(tool) = next.iter().find(|tool| !may.contains(tool)) {
         return Err(
@@ -686,9 +691,12 @@ impl Route for Change {
 
     let added: Vec<String> = match &tools {
       Some(next) => {
-        let before = held_in_a_room(settings.tools_allowed.clone());
+        let before = held_in_a_room(&lines, settings.tools_allowed.clone());
 
-        held_in_a_room(next.clone()).into_iter().filter(|tool| !before.contains(tool)).collect()
+        held_in_a_room(&lines, next.clone())
+          .into_iter()
+          .filter(|tool| !before.contains(tool))
+          .collect()
       }
       None => Vec::new(),
     };
@@ -779,7 +787,7 @@ impl Route for Change {
       }
     }
 
-    let made = match written_in(&written, &saved, &person.to_string()).await {
+    let made = match written_in(&written, &lines, &saved, &person.to_string()).await {
       Ok(made) => made,
       Err(fault) => return fault.answer(),
     };

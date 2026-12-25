@@ -477,7 +477,7 @@ When a demotion first catches — when a healthy session first drops — two thi
   - **no credential on this machine** — the presence its member reads (`docs/provider-presence.md`):
     Codex's executable, OpenRouter's key, the gateway's key file and an offered registration — one with
     an address or one naming a card service, whose engine standing or stopped at that moment is no part of
-    its presence (`docs/own-llm.md`, 「An engine the arbiter stands」) — DeepSeek's key file; Claude Code's
+    its presence (`docs/own-llm.md`, 「An engine the card master stands」) — DeepSeek's key file; Claude Code's
     credentials are its logins, below;
   - **its balance spent** — where it offers a balance, the one its reader last kept for its own road is
     at or below zero (`docs/usage-windows.md`, 「Balances」); a balance never read closes nothing, and a
@@ -668,7 +668,7 @@ When a demotion first catches — when a healthy session first drops — two thi
     - **A registration closed for an outage is asked again before it is passed over:** a run's judgement asks
       the engine behind the registration for its health, and an engine that answers opens the road again
       at once, while a registration whose engine gives no health waits out its minute.
-      A registration whose engine the arbiter stands (`docs/own-llm.md`, 「An engine the arbiter stands」)
+      A registration whose engine the card master stands (`docs/own-llm.md`, 「An engine the card master stands」)
       is asked through the arbiter's master instead: a stopped engine is no outage, and the road stays
       open while its card service is placed on a node no claim and no lower tier holds.
   - **A gate** is no run of agency's and goes out on no row's roads (`docs/own-llm.md`, 「Gates are not agency's

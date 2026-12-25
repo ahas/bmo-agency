@@ -101,7 +101,7 @@ them.
 
 - `crates/`: the Rust crates. `agent-session`, `herdr`, `agent-host`, `pane-head`, `harness-machine`,
   `harness-providers`, `node-link`, `llm-gateway`, `policy`, `store`, `tool-call`, `credential` (the credential a unit is
-  called with, `docs/account-isolation.md`, 「A unit's key」), `cache-siren` (the
+  called with, `docs/account-isolation.md`, 「A unit's key」), `usage-windows` (the
   accounts' usage windows and the cache-lifetime judgement, `docs/usage-windows.md`) and `server`.
 - `tools/`: the tools agency provides to the tool host, `worker_ask`, `secret_request`, `app_put`, `skill_put`, `relay`,
   `deepseek_top_up`, `agents` and `person-nodes`, each a folder with its `tool.toml` and the crate of its

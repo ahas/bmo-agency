@@ -208,7 +208,7 @@ pub(crate) fn lay(agent: &mut RoleAgent, declaration: &RoleAgent, groups: &[Grou
       }
       Group::Switch => {
         agent.enabled = declaration.enabled;
-        agent.project_use = declaration.project_use;
+        agent.place_use = declaration.place_use;
       }
       Group::Instructions => {
         agent.prompt = declaration.prompt.clone();

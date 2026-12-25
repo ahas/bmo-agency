@@ -1,5 +1,5 @@
 [package]
-name = "cache-siren"
+name = "usage-windows"
 description = "Agency's keeping of the accounts' usage windows, their readers, and its cache-lifetime judgement."
 version.workspace = true
 edition.workspace = true

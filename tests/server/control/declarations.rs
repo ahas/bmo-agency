@@ -637,7 +637,7 @@ async fn a_declaration_laid_on_a_given_agent_goes_on_to_its_project_copies() {
     copied_from: None,
     enabled: true,
     place: Some("todo".to_owned()),
-    project_use: true,
+    place_use: true,
     prompt: Some("Declared words.".to_owned()),
     ..role_agents::named(scratch.db(), "making-p").await.unwrap().unwrap()
   };

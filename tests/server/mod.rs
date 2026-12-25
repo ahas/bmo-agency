@@ -213,6 +213,7 @@ mod lines {
   mod ordered;
   mod persona;
   mod place;
+  mod plugged;
   mod prefix;
   mod runner;
   mod standing;

@@ -14,7 +14,7 @@ use crate::control::harness;
 use crate::now_ms;
 use crate::places::Ground;
 use crate::repositories::Pin;
-use cache_siren::{FULL, Slot};
+use usage_windows::{FULL, Slot};
 
 /// Whether a list holds this road already: the same provider, account and model, the one at `besides` aside.
 pub fn held_twice(roads: &[Entry], road: &Entry, besides: Option<usize>) -> bool {
@@ -416,7 +416,7 @@ pub struct Quota {
   /// with it.
   pub currency: Option<String>,
   pub balance_seen_at: Option<i64>,
-  pub requests: Option<cache_siren::balance::Requests>,
+  pub requests: Option<usage_windows::balance::Requests>,
   pub resets_at: Option<i64>,
   /// The login that counts first, on a provider that holds logins.
   #[serde(skip)]
@@ -433,7 +433,7 @@ pub fn window_left(used: f64, resets_at: Option<i64>, now: i64) -> Option<f64> {
 }
 
 /// The window with the least left of a reading, standing at `now` in epoch seconds.
-pub fn least_left(reading: &cache_siren::Reading, now: i64) -> Option<(f64, String, Option<i64>)> {
+pub fn least_left(reading: &usage_windows::Reading, now: i64) -> Option<(f64, String, Option<i64>)> {
   reading
     .standing(now)
     .filter_map(|kept| {

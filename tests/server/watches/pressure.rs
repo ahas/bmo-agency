@@ -1,7 +1,7 @@
 //! A pressure the node service tells, published again with the worker at work in each place and the job
 //! and item its send named.
 
-use agency_server::peers::node::{
+use agency_server::peers::machines::{
   Alert, KernelReading, Largest, Machine, MachineKind, Pressure, PressureLine, ScopeUse, Standing,
 };
 use agency_server::watches::machine::AtWork;
@@ -14,11 +14,6 @@ fn machine(standing: Standing) -> Machine {
     name: "local".into(),
     label: "This machine".into(),
     kind: MachineKind::Local,
-    tracking: true,
-    cpu_limit: None,
-    read_at: Some(1_700_000_000_000),
-    hardware: None,
-    failure: None,
     standing: Some(standing),
   }
 }

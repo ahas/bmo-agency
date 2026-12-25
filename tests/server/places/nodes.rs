@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::peers::Asking;
-use agency_server::peers::node::{NodeKind, NodeRow, NodeService};
+use agency_server::peers::machines::{Machines, NodeKind, NodeRow};
 use agency_server::places::Ground;
 use agency_server::places::nodes::{NodeList, NodesMoved, label, settle};
 use harness_providers::Machine;
@@ -27,7 +27,7 @@ fn row(node: &str, label: Option<&str>, state: &str) -> NodeRow {
 #[derive(Default)]
 struct Listed(Mutex<Vec<NodeRow>>);
 
-impl NodeService for Listed {
+impl Machines for Listed {
   fn link_up<'a>(&'a self, _node: &'a str) -> Asking<'a, bool> {
     Box::pin(async { Ok(false) })
   }
@@ -69,7 +69,7 @@ async fn nodes_moved_is_published_when_the_node_services_list_moves() {
   let mut service = Service::new(DatabaseConnection::Disconnected, Config::read(|_| None).unwrap());
   let listed = Arc::new(Listed::default());
 
-  service.peers.node = listed.clone();
+  service.peers.machines = listed.clone();
 
   let ground =
     Ground::new(&service, &Machine::with_env([("HOME".to_owned(), "/home".to_owned())], "/data"), None);

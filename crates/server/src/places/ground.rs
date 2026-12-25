@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use agent_session::{Apart, SessionId};
-use cache_siren::Keeping;
 use harness_providers::Machine;
 use herdr::Herdr;
 use policy::fill_marks;
 use policy::place_words::PLACE_WORDS;
 use sea_orm::{DatabaseConnection, QueryResult};
 use store::{all, one};
+use usage_windows::Keeping;
 
 use super::home::{HEAD_MARK, HEAD_STOPPED, Home, Launch};
 use crate::config::Config;
@@ -45,13 +45,8 @@ pub const VERBS_BINARY: &str = "bmo-agency";
 
 /// The tokens of agency's own deployment a program it starts is handed as the file each stands in, never by
 /// value (docs/agent-control.md, 「A token is handed as the file it stands in」).
-pub const HANDED_AS_FILES: [&str; 5] = [
-  "AGENCY_CONTROL_TOKEN",
-  "AGENCY_BRAIN_TOKEN",
-  "AGENCY_NODE_TOKEN",
-  "BMO_JOB_TOKEN",
-  "BMO_JOB_CHAT_TOKEN",
-];
+pub const HANDED_AS_FILES: [&str; 4] =
+  ["AGENCY_CONTROL_TOKEN", "AGENCY_BRAIN_TOKEN", "BMO_JOB_TOKEN", "BMO_JOB_CHAT_TOKEN"];
 
 /// The variable naming the file a token stands in.
 pub fn file_variable(name: &str) -> String {
@@ -298,6 +293,8 @@ pub struct Ground {
   pub send_keys: Arc<crate::send_keys::SendKeys>,
   /// Whether the server drains on its stop (docs/sessions.md, 「A restart hands the session over」).
   pub drain: crate::drain::Drain,
+  /// What the run lines take of the placed tools, as the tool host last answered.
+  pub plugged: Arc<crate::lines::plugged::Plugged>,
   /// The session contract the server carries over these places, once it stands: a job whose picked-up send
   /// ended on its road unable to serve goes on through it (docs/sessions.md, 「A restart hands the session
   /// over」).
@@ -366,6 +363,7 @@ impl Ground {
       outputs: Arc::default(),
       send_keys: Arc::default(),
       drain: crate::drain::Drain::default(),
+      plugged: Arc::default(),
       sessions: crate::herdr_backend::SessionsStand::default(),
       road_wait: None,
       status_after: None,

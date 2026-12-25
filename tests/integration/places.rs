@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use agency_server::peers::Asking;
-use agency_server::peers::node::{NodeKind, NodeRow, NodeService};
+use agency_server::peers::machines::{Machines, NodeKind, NodeRow};
 use agency_server::places::nodes::{NodeList, NodesMoved};
 use agency_server::places::{Ground, Places, checkout_key, checkouts, dev, heads, locks, nodes};
 use common::Scratch;
@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 #[derive(Default)]
 struct Listed(Mutex<Vec<NodeRow>>);
 
-impl NodeService for Listed {
+impl Machines for Listed {
   fn link_up<'a>(&'a self, _node: &'a str) -> Asking<'a, bool> {
     Box::pin(async { Ok(false) })
   }
@@ -92,7 +92,7 @@ impl Bench {
       &[("AGENCY_SOURCE_DIR", home.join("source").to_string_lossy().into_owned())],
     );
 
-    service.peers.node = listed;
+    service.peers.machines = listed;
 
     let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
 

@@ -8,6 +8,7 @@ use agency_server::lines::place::stderr_file;
 use agency_server::session_tools::*;
 use serde_json::json;
 
+use crate::support::plugged::every_service;
 use crate::support::wording::assert_no_instruction;
 
 // What dsh's launcher writes when two clients of a standing session did not activate, as measured.
@@ -44,21 +45,22 @@ fn each_client_that_did_not_activate_is_named_with_the_cause_under_its_stack() {
 
 #[test]
 fn a_server_is_absent_where_dsh_says_so_or_the_host_saw_other_servers_reached_but_not_it() {
+  let chat = every_service().namespaces("chat");
   let inactive = vec![("job".to_owned(), "it would not start".to_owned())];
   let reached = vec!["web".to_owned(), "toolbook".to_owned()];
   let named =
     |absent: Vec<(String, String)>| absent.into_iter().map(|(server, _)| server).collect::<Vec<_>>();
 
-  assert_eq!(named(absent("chat", &inactive, None)), ["job"]);
+  assert_eq!(named(absent(&chat, &inactive, None)), ["job"]);
   assert_eq!(
-    named(absent("chat", &inactive, Some(&reached))),
-    ["job", "bmo", "gate", "eye", "ear", "testbed", "voice", "research"]
+    named(absent(&chat, &inactive, Some(&reached))),
+    ["job", "bmo", "gate", "testbed", "ear", "eye", "research", "voice"]
   );
   // A host that saw no client since it started knows nothing either way.
-  assert_eq!(named(absent("chat", &[], Some(&[]))), Vec::<String>::new());
+  assert_eq!(named(absent(&chat, &[], Some(&[]))), Vec::<String>::new());
   assert_eq!(
     named(absent(
-      "chat",
+      &chat,
       &[],
       Some(&[
         "bmo".into(),

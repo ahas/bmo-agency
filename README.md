@@ -56,7 +56,7 @@ its sends, reads what it says and ends it. herdr is one backend behind the sessi
 | `crates/node-link` | the link between machines |
 | `crates/llm-gateway` | the front of the registered models |
 | `crates/policy` | the readers of `policy/` |
-| `crates/cache-siren` | the accounts' usage windows, their readers and the cache-lifetime judgement |
+| `crates/usage-windows` | the accounts' usage windows, their readers and the cache-lifetime judgement |
 | `crates/client` | the crate `bmo-agency-client`: every body and member of agency's API as a Rust type, and one method for each route |
 | `crates/store` | agency's tables, their migrations and the statements over them |
 | `crates/tool-call` | agency's side of the tool host's call protocol, which its tools share |
@@ -85,7 +85,7 @@ cargo run -p agency-server --bin bmo-agency -- openapi > docs/openapi.json
 
 ## Licence
 
-The repository's own code is MIT; its text stands in `LICENSE` at the root. The `cache-siren` crate is
+The repository's own code is MIT; its text stands in `LICENSE` at the root. The `usage-windows` crate is
 derived from an upstream project whose licence could not be confirmed, so it carries no licence
 declaration and is not covered by the repository's MIT licence.
 

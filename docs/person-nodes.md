@@ -238,11 +238,10 @@ reached the way the node already reaches the tool host: over the link, behind th
   | `web.pages` | `explorer` | the tool host's `web` namespace, the explorer service's `web_search` and `web_fetch` | `web.read` |
   | `documents.file` | `artifact` | the tool host's `artifact` namespace, the artifact service's own entries of its harness tools (the artifact service's `docs/api.md`) | `documents.file` |
 
-- **One of them is handed at home as well:** the tool host's `web` namespace carries entries the explorer server
-  does not, so a supervisor keeping `web.pages` holds that namespace and the `web.read` capability beside the
-  explorer server where its program runs at home, reaches those entries with `bmo use`, and is shown none of them by
-  name, the server showing its own (`docs/supervisors.md`, 「What each capability stands for」). The `agency` and
-  `artifact` namespaces stand on a node alone, where they stand in for servers that could not start there.
+- **One may be handed at home as well:** where a server file says `hosted_at_home`, the tool host's namespace and
+  capability stand beside that server on this machine too, reached with `bmo use` and shown by no name, the server
+  showing its own (`docs/supervisors.md`, 「What each capability stands for」). The rest stand on a node alone,
+  where they stand in for servers that could not start there.
 - **The names stay the program's own:** the `agency` and `artifact` namespaces stand under the names the
   servers they replace stand under at home, and their entries keep the servers' tool names, so a supervisor calls
   `file_item` or `artifact_publish` by the same name wherever its program stands.
@@ -900,8 +899,8 @@ them unless it is held off, and the listing of 「Attaching skills and MCP serve
     agency's DeepSeek top-up declares (`docs/tools.md`, 「The DeepSeek top-up」). A record holds what was true when it was issued, and a session issued
     again reads its caller afresh.
   - **the capabilities that operate the platform** go with the grant, on a record of a line that hands its runs
-    tools: `deploy`, which the testbed's deploy asks, `research.owner`, which the research unit's taking,
-    dismissing, stopping and resuming of the research queue ask, `agents.manage`, which agency's role agent tools
+    tools: `deploy`, which the testbed's deploy asks, those a placed tool states for the
+    `administrator` line (`docs/launch-lines.md`, 「What plugs into a line」), `agents.manage`, which agency's role agent tools
     ask (`docs/tools.md`, 「The role agent tools」), `nodes.manage`, which the node service's node tools and
     agency's person-node tools ask (`docs/tools.md`, 「The person-node tools」), `accounts.manage`, which the web
     console's account tool asks for the people's accounts and the organisation (bmo-web's `docs/verbs.md`), and
@@ -1090,7 +1089,7 @@ The link of a person's node carries what the SSH link carries (`docs/work-nodes.
   said once in the link's log, which is agency's, each time what it could not listen on changes; a send of a program
   on the node says it waits on that port, and ends on it (`docs/work-nodes.md`, 「When a node drops」).
 - **The spec writer writes a jake spec for a node with no SSH login and a hub reach:** the agent the node service
-  names, the hub's connect program run as the hub's executable the deployment names in `AGENCY_JAKE_HUB` with its
+  names, the hub's connect program run as the hub's executable the deployment names in `AGENCY_MACHINE_HUB` with its
   `connect` mode, the hub's settings file, and the far end's two ports from agency's policy. A node whose hub program
   is not named has no spec, and the pass says why.
 - **A connection the PC has not been heard on is dropped and dialed again** (`docs/work-nodes.md`, 「The link」),

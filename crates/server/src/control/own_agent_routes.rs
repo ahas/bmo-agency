@@ -482,16 +482,15 @@ impl Route for OwnAgentChange {
 
       if enabled
         && let Some(refused) =
-          role_agents::project_use_refused(&ground.db, &agent).await.map_err(Refused::failed)?
+          role_agents::place_use_refused(&ground.db, &agent).await.map_err(Refused::failed)?
       {
         return Err(refused);
       }
     }
 
-    if let Some(project_use) = body.get("projectUse") {
-      agent.project_use = project_use.as_bool().ok_or_else(|| {
-        Refused::new(StatusCode::UNPROCESSABLE_ENTITY, "projectUse: true or false.")
-          .with_field("projectUse")
+    if let Some(place_use) = body.get("placeUse") {
+      agent.place_use = place_use.as_bool().ok_or_else(|| {
+        Refused::new(StatusCode::UNPROCESSABLE_ENTITY, "placeUse: true or false.").with_field("placeUse")
       })?;
     }
 

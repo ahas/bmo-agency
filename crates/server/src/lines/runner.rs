@@ -17,14 +17,11 @@ use super::token::TOKEN_VARIABLE;
 use super::worker::{reasoning_of, system_prompt_file};
 use super::{Trees, fault, publish_text};
 use crate::Refusal;
+use crate::lines::plugged::Lines;
 use crate::places::Ground;
 
 /// The provider a runner's line is warmed on.
 pub const PROVIDER: &str = "claude-code";
-
-// The web reaches every runner through the deployment's own server, and no built-in tool is shown to any.
-// A hosted tool the namespaces do not show is reached with `bmo use`.
-const WEB_TOOLS: &str = "mcp__bmo,mcp__web,mcp__eye,mcp__research";
 
 /// Claude Code's own tool that opens a subagent.
 const SUBAGENT_TOOL: &str = "Agent";
@@ -33,11 +30,12 @@ const SUBAGENT_TOOL: &str = "Agent";
 pub trait Runner: Sync {
   fn name(&self) -> &'static str;
 
-  /// What it is allowed of the servers it is handed.
-  fn tools_allowed(&self) -> &'static str;
+  /// What it is allowed of the servers it is handed: every namespace the line takes, and no built-in tool. A
+  /// hosted tool the namespaces do not show is reached with `bmo use`.
+  fn tools_allowed(&self, lines: &Lines) -> String;
 
   /// Its standing MCP configuration, written where the line reads it.
-  fn mcp_config(&self, ground: &Ground, trees: &Trees) -> Result<PathBuf, Refusal>;
+  fn mcp_config(&self, ground: &Ground, trees: &Trees, lines: &Lines) -> Result<PathBuf, Refusal>;
 }
 
 /// The search runner: the web, and nothing else.
@@ -58,7 +56,7 @@ pub struct RunnerRun {
   pub tier: String,
   pub system_prompt: PathBuf,
   pub mcp_config: PathBuf,
-  pub tools_allowed: &'static str,
+  pub tools_allowed: String,
   pub host_commands: bool,
   /// Whether the run is shown the subagent tool for the types its line keeps.
   pub delegates: bool,
@@ -114,14 +112,14 @@ impl Runner for Search {
     "search"
   }
 
-  fn tools_allowed(&self) -> &'static str {
-    WEB_TOOLS
+  fn tools_allowed(&self, lines: &Lines) -> String {
+    allowed(lines.namespaces("search"))
   }
 
   // Every namespace the search line names, on the tool host.
-  fn mcp_config(&self, ground: &Ground, trees: &Trees) -> Result<PathBuf, Refusal> {
+  fn mcp_config(&self, ground: &Ground, trees: &Trees, lines: &Lines) -> Result<PathBuf, Refusal> {
     handed_config(trees.agents.join("search.mcp.json"), || {
-      Ok(line_servers(ground, &named_namespaces("search")))
+      Ok(line_servers(ground, &named(&lines.namespaces("search"))))
     })
   }
 }
@@ -131,13 +129,18 @@ impl Runner for Browse {
     "browse"
   }
 
-  fn tools_allowed(&self) -> &'static str {
-    "mcp__bmo,mcp__chrome-devtools,mcp__web,mcp__eye,mcp__research"
+  fn tools_allowed(&self, lines: &Lines) -> String {
+    let mut namespaces = lines.namespaces("browse");
+
+    namespaces.insert(namespaces.len().min(1), "chrome-devtools".to_owned());
+    allowed(namespaces)
   }
 
   // The browse agent's servers as a run on the headless strategy is handed them.
-  fn mcp_config(&self, ground: &Ground, trees: &Trees) -> Result<PathBuf, Refusal> {
-    handed_config(trees.agents.join("browse").join(".mcp.json"), || browse_servers(ground, trees, None))
+  fn mcp_config(&self, ground: &Ground, trees: &Trees, lines: &Lines) -> Result<PathBuf, Refusal> {
+    handed_config(trees.agents.join("browse").join(".mcp.json"), || {
+      browse_servers(ground, trees, None, lines)
+    })
   }
 }
 
@@ -146,12 +149,12 @@ impl Runner for Plain {
     "plain"
   }
 
-  fn tools_allowed(&self) -> &'static str {
-    ""
+  fn tools_allowed(&self, _lines: &Lines) -> String {
+    String::new()
   }
 
   // A configuration naming no server, so the strict flag beside it leaves the program none.
-  fn mcp_config(&self, _ground: &Ground, trees: &Trees) -> Result<PathBuf, Refusal> {
+  fn mcp_config(&self, _ground: &Ground, trees: &Trees, _lines: &Lines) -> Result<PathBuf, Refusal> {
     handed_config(trees.agents.join("plain.mcp.json"), || Ok(Ordered::map::<&str>([])))
   }
 }
@@ -172,6 +175,7 @@ pub fn browse_servers(
   ground: &Ground,
   trees: &Trees,
   shown: Option<&Shown<'_>>,
+  lines: &Lines,
 ) -> Result<Ordered, Refusal> {
   let own_path = trees.agent_dir("browse").join(".mcp.json");
   let own: Ordered = serde_json::from_str(
@@ -224,16 +228,21 @@ pub fn browse_servers(
     servers.insert("chrome-devtools".to_owned(), Ordered::Map(started));
   }
 
-  for (name, server) in line_servers(ground, &named_namespaces("browse")).entries().into_iter().flatten() {
+  let namespaces = lines.namespaces("browse");
+
+  for (name, server) in line_servers(ground, &named(&namespaces)).entries().into_iter().flatten() {
     servers.insert(name.clone(), server.clone());
   }
 
   Ok(Ordered::Map(servers))
 }
 
-// The tool host namespaces a line names, each a server of its configuration.
-fn named_namespaces(line: &str) -> Vec<&'static str> {
-  policy::run_lines::RUN_LINES.namespaces(line).iter().map(String::as_str).collect()
+fn named(namespaces: &[String]) -> Vec<&str> {
+  namespaces.iter().map(String::as_str).collect()
+}
+
+fn allowed(servers: Vec<String>) -> String {
+  servers.iter().map(|server| format!("mcp__{server}")).collect::<Vec<_>>().join(",")
 }
 
 /// The runner lines a thrown-away session may name to go out on with instructions its caller hands in whole
@@ -270,7 +279,8 @@ pub async fn given_run(
   };
   let name = runner.name();
   let carries = RUN_LINES.carries(name);
-  let mcp_config = runner.mcp_config(ground, trees)?;
+  let lines = super::plugged::current(ground).await;
+  let mcp_config = runner.mcp_config(ground, trees, &lines)?;
   let text = given_prompt(trees, &carries.prompt, instructions)?;
   let digest = sha2::Sha256::digest(text.as_bytes());
   let advisor = match crate::role_agents::seated_at(&ground.db, None, None).await? {
@@ -289,7 +299,7 @@ pub async fn given_run(
     tier: tier.to_owned(),
     system_prompt: system_prompt_file(trees, &format!("{name}-given-{named}"), &text)?,
     mcp_config,
-    tools_allowed: runner.tools_allowed(),
+    tools_allowed: runner.tools_allowed(&lines),
     host_commands: carries.slash_commands,
     delegates: false,
     thinking: reasoning_of(ground, name).await?.thinking.unwrap_or(true),

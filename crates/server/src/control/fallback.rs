@@ -8,11 +8,11 @@ use std::path::Path;
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use cache_siren::{Keeping, KeptBalance, Slot};
 use harness_providers::{Window, providers};
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use serde_json::{Value, json};
+use usage_windows::{Keeping, KeptBalance, Slot};
 
 use super::claude_account_changes::{
   self as changes, BasePromptGiven, CredentialGiven, Owning, SecretRefused,
@@ -96,7 +96,7 @@ pub(super) async fn account_headlines(
 
   let id = if account.id.is_empty() { SEED_ACCOUNT } else { account.id.as_str() };
 
-  headline_windows(windows, cache_siren::claude::MODE, Some(id), account.needs_login_at).await
+  headline_windows(windows, usage_windows::claude::MODE, Some(id), account.needs_login_at).await
 }
 
 // A balance as the routes answer it: what is left, its currency, when it was seen and the request allowance

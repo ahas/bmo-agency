@@ -77,15 +77,15 @@ pub struct Payer {
 }
 
 impl Payer {
-  /// The platform, the owner's Firefox under `$HOME` and the waits, as the policy holds them; the mail service as
-  /// `data_root` names it.
-  pub fn of(data_root: &Path) -> Result<Self, String> {
-    Self::at(data_root, std::env::var_os("HOME"))
+  /// The platform, the owner's Firefox under `$HOME` and the waits, as the policy holds them; no mail service,
+  /// which the call reads from its slot.
+  pub fn of() -> Result<Self, String> {
+    Self::at(std::env::var_os("HOME"))
   }
 
   /// `of` with the home folder given, for a test that sets no process variable; a home that is not named is
   /// refused, naming `HOME`.
-  pub fn at(data_root: &Path, home: Option<std::ffi::OsString>) -> Result<Self, String> {
+  pub fn at(home: Option<std::ffi::OsString>) -> Result<Self, String> {
     let policy = &DEEPSEEK.top_up;
     let waits = &policy.waits;
     let home = home
@@ -111,7 +111,7 @@ impl Payer {
           look: Duration::from_millis(waits.look_ms),
         },
         mail: MailRoad {
-          service: MailService::read(data_root, |name| std::env::var(name).ok()),
+          service: None,
           senders: policy.mail.senders.clone(),
           link_words: policy.mail.link_words.clone(),
           code_digits: policy.mail.code_digits,
@@ -362,7 +362,10 @@ async fn top_up(session: &Session, input: &TopUpInput) -> Result<Answer, String>
   let control = Control::read(&data_root, |name| std::env::var(name).ok())?;
   let agency = AgencyClient::new(&control.base(), control.token)?.with_old_token(control.old_token);
 
-  top_up_with(&agency, &data_root, &Payer::of(&data_root)?, input).await
+  let mut payer = Payer::of()?;
+
+  payer.platform.mail.service = MailService::read(&data_root, |name| std::env::var(name).ok()).await;
+  top_up_with(&agency, &data_root, &payer, input).await
 }
 
 /// The tool's entry point: one call, answered. A call that does not read is refused by a fixed sentence, never

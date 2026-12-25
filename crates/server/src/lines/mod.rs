@@ -12,6 +12,7 @@ pub mod ordered;
 pub mod persona;
 pub mod pieces;
 pub mod place;
+pub mod plugged;
 pub mod prefix;
 pub mod role;
 pub mod runner;

@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::LazyLock;
 
-use harness_machine::card_master::{Master, MasterAddress};
+use harness_machine::card_master::Cards;
 use harness_machine::engine_health::{self, Aside, EngineHealth};
 use harness_machine::{gateway, keys};
 use policy::control_words::CONTROL_WORDS;
@@ -18,7 +18,6 @@ use policy::registry::{REGISTRY, WholeBounds};
 use regex::Regex;
 use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait};
 use serde_json::{Value, json};
-use tool_call::account_service::identity_key;
 
 use super::Refused;
 use super::fault::{Fault, refused};
@@ -73,7 +72,7 @@ pub struct Registration {
   pub walked: bool,
   pub keeps_research: bool,
   /// The arbiter service its engine is, none where it is served at addresses of its own
-  /// (docs/own-llm.md, 「An engine the arbiter stands」).
+  /// (docs/own-llm.md, 「An engine the card master stands」).
   pub card_service: Option<String>,
   /// Whether the card service's instances keep role files (docs/own-llm.md, 「Role files」).
   pub role_files: bool,
@@ -212,7 +211,7 @@ pub async fn registration<C: ConnectionTrait>(db: &C, name: &str) -> Result<Opti
 /// (docs/own-llm.md, 「The registry」). A registration naming a card service is asked through the
 /// arbiter's master: a stopped engine is no outage, so it stands while the service is placed on a node no
 /// claim and no lower tier holds, its details those of an instance standing where one answers, and stands
-/// aside while every node of its placement is held (「An engine the arbiter stands」).
+/// aside while every node of its placement is held (「An engine the card master stands」).
 pub async fn registration_health<C: ConnectionTrait>(
   db: &C,
   data_root: &Path,
@@ -249,18 +248,10 @@ pub async fn registration_health<C: ConnectionTrait>(
   Ok(health)
 }
 
-/// The arbiter's master the variables name through `variable`, asked under agency's key where `data_root` holds one;
-/// none where no address is named or it does not read.
-pub fn card_master(data_root: &Path, variable: impl Fn(&str) -> Option<String>) -> Option<Master> {
-  let address = MasterAddress::read(variable).ok().flatten()?;
-
-  Some(Master::new(address.under_held(identity_key(data_root).as_deref())))
-}
-
 // The health of a card service as the arbiter's master shows it, none where the master is named nowhere,
 // cannot be read or places no such service.
 async fn card_health(data_root: &Path, service: &str) -> Option<EngineHealth> {
-  let master = card_master(data_root, |name| std::env::var(name).ok())?;
+  let master = Cards::of_machine(data_root).master().await?;
   let standing = master.standing(service).await.ok().flatten()?;
   let addresses: Vec<engine_health::Address> = standing
     .instances

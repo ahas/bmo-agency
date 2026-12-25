@@ -7,24 +7,25 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, ACCOUNT_REST_HOURS, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS,
-  AGENT_FOLLOWS_SOURCE, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PROJECT_USE,
-  AGENT_PROVIDER_PROMPTS, AGENT_ROAD_IN_USE, BASELINE, BEFORE, BUILTIN_HOLDS, CARD_WINDOW,
-  CATALOGUE_GITHUB, CATALOGUE_OWNERS, CATALOGUE_PIECES, CATALOGUE_REGISTRY, CUSTOM_PROVIDER_HEADERS,
-  CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS, DECLARATION_DECLARED_BY, DECLARATION_EDITABLE,
-  DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_HELD_KIND, JOB_LINE_STAGE,
-  JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS, JOB_REVIEW_NODES, JOB_REVIEW_PART_REPOSITORIES,
-  JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN, JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD,
-  LIVE_TALK_SESSION, LIVE_TALK_SETTINGS_ROOMS, MCP_SERVER_PLUGIN, MIGRATIONS_TABLE, Migrator,
-  NEW_COMMIT_CHECK, NODE_OWNERS, OLD_REST_HOURS_GONE, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP,
-  PEAK_HOURS, PERSONAL_ROLES, PIPELINES, PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE,
-  QUEUE_NOTICES, QUEUE_TAKE, REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REST_WINDOWS, REVIEW_WAIT_CLOCK,
-  REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, ROOM_BOUND_SUPERVISORS, ROOM_SESSION_SETTINGS, RUN_STAGE,
-  RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SESSION_ANSWERED_AT, SUBAGENT_MODEL, SUBJECT_SETTINGS,
-  SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_ANSWER, SUPERVISOR_LIVE_ON, SUPERVISOR_LIVE_SESSION,
-  SUPERVISOR_LIVE_SPEECH, SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL, SUPERVISOR_MEMORY_SHARES,
-  SUPERVISOR_NAME_TAG, SUPERVISOR_OUTPUT_LANGUAGE, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE,
-  SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_GONE,
-  TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
+  AGENT_FOLLOWS_SOURCE, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PLACE_USE,
+  AGENT_PROJECT_USE, AGENT_PROVIDER_PROMPTS, AGENT_ROAD_IN_USE, BASELINE, BEFORE, BUILTIN_HOLDS,
+  CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_OWNERS, CATALOGUE_PIECES, CATALOGUE_REGISTRY,
+  CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS, DECLARATION_DECLARED_BY,
+  DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE,
+  JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
+  JOB_REVIEW_NODES, JOB_REVIEW_PART_REPOSITORIES, JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN,
+  JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD, LIVE_TALK_SESSION, LIVE_TALK_SETTINGS_ROOMS,
+  MCP_SERVER_PLUGIN, MIGRATIONS_TABLE, Migrator, NEW_COMMIT_CHECK, NODE_OWNERS, OLD_REST_HOURS_GONE,
+  OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES, PIPELINES,
+  PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
+  REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REST_WINDOWS, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
+  ROLE_DECLARER, ROOM_BOUND_SUPERVISORS, ROOM_SESSION_SETTINGS, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE,
+  SEAT_UNITS, SESSION_ANSWERED_AT, SUBAGENT_MODEL, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS,
+  SUPERVISOR_LIVE_ANSWER, SUPERVISOR_LIVE_ON, SUPERVISOR_LIVE_SESSION, SUPERVISOR_LIVE_SPEECH,
+  SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL, SUPERVISOR_MEMORY_SHARES, SUPERVISOR_NAME_TAG,
+  SUPERVISOR_OUTPUT_LANGUAGE, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT,
+  SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD,
+  TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
 };
 
 use crate::support::scratch::Scratch;
@@ -99,6 +100,7 @@ const JOB_REVIEW_PARTS_SQL: &str = include_str!("../../crates/store/src/migratio
 const JOB_REVIEW_NODES_SQL: &str = include_str!("../../crates/store/src/migration/job_review_nodes.sql");
 const PIPELINES_SQL: &str = include_str!("../../crates/store/src/migration/pipelines.sql");
 const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_project_use.sql");
+const AGENT_PLACE_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_place_use.sql");
 const AGENT_FOLLOWS_SOURCE_SQL: &str =
   include_str!("../../crates/store/src/migration/agent_follows_source.sql");
 const TURN_GONE_SQL: &str = include_str!("../../crates/store/src/migration/turn_gone.sql");
@@ -481,6 +483,7 @@ fn every_run() -> Vec<String> {
       NEW_COMMIT_CHECK.to_owned(),
       ROOM_BOUND_SUPERVISORS.to_owned(),
       LIVE_TALK_SETTINGS_ROOMS.to_owned(),
+      AGENT_PLACE_USE.to_owned(),
     ])
     .collect()
 }
@@ -530,6 +533,26 @@ async fn a_live_talk_set_before_its_switch_stays_on_and_one_with_no_model_stays_
 
   assert_eq!(scratch.count(on, vec![]).await, 1);
   assert_eq!(scratch.count(off, vec![]).await, 1);
+}
+
+#[tokio::test]
+async fn an_agent_switched_off_for_use_in_places_stays_off_under_the_new_name() {
+  let scratch = Scratch::blank().await;
+
+  scratch
+    .db()
+    .execute_unprepared(
+      r#"CREATE TABLE "role_agents" ("name" text, "project_use" bigint NOT NULL DEFAULT 1);
+         INSERT INTO "role_agents" VALUES ('off', 0), ('on', 1);"#,
+    )
+    .await
+    .unwrap();
+  scratch.db().execute_unprepared(AGENT_PLACE_USE_SQL).await.unwrap();
+
+  let kept = r#"SELECT COUNT(*) FROM "role_agents"
+    WHERE ("name" = 'off' AND "place_use" = 0) OR ("name" = 'on' AND "place_use" = 1)"#;
+
+  assert_eq!(scratch.count(kept, vec![]).await, 2);
 }
 
 #[tokio::test]
@@ -736,6 +759,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(ROOM_SESSION_SETTINGS_SQL).await.unwrap();
   laid.db().execute_unprepared(ROOM_BOUND_SUPERVISORS_SQL).await.unwrap();
   laid.db().execute_unprepared(LIVE_TALK_SETTINGS_ROOMS_SQL).await.unwrap();
+  laid.db().execute_unprepared(AGENT_PLACE_USE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -1363,6 +1387,9 @@ async fn a_copy_keeps_as_its_own_only_the_settings_that_differ_from_its_source()
 
   store::migration::up(db).await.unwrap();
   db.execute_unprepared(r#"ALTER TABLE "role_agents" DROP COLUMN "overrides", DROP COLUMN "ending""#)
+    .await
+    .unwrap();
+  db.execute_unprepared(r#"ALTER TABLE "role_agents" RENAME COLUMN "place_use" TO "project_use""#)
     .await
     .unwrap();
   db.execute_unprepared(

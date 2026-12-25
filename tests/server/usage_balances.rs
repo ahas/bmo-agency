@@ -5,9 +5,9 @@
 use std::os::unix::fs::PermissionsExt;
 
 use agency_server::usage_windows::ProviderBalances;
-use cache_siren::balance::BalanceSource;
 use harness_providers::deepseek::DeepSeek;
 use harness_providers::{Machine, provider};
+use usage_windows::balance::BalanceSource;
 
 use crate::support::scratch::Scratch;
 
@@ -35,7 +35,7 @@ async fn the_road_and_each_endpoint_account_on_the_provider_s_origin_are_asked_w
     .await;
 
   let balances = ProviderBalances::of(&DeepSeek, &machine, scratch.db()).unwrap();
-  let asked = |asks: Vec<cache_siren::balance::BalanceAsk>| {
+  let asked = |asks: Vec<usage_windows::balance::BalanceAsk>| {
     asks.into_iter().map(|ask| (ask.account, ask.url, ask.key)).collect::<Vec<_>>()
   };
 

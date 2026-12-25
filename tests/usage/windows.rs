@@ -6,8 +6,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use cache_siren::reader::Passing;
-use cache_siren::{Keeping, Reader, Slot, Window};
+use usage_windows::reader::Passing;
+use usage_windows::{Keeping, Reader, Slot, Window};
 
 use crate::support::scratch::Scratch;
 

@@ -581,7 +581,7 @@ fn runner_asked(body: &Value) -> Result<Apart, Refused> {
     system_prompt,
     labels,
     tools_allowed,
-    // The demands of the caller's own a registration whose engine the arbiter stands runs on: one granted to
+    // The demands of the caller's own a registration whose engine the card master stands runs on: one granted to
     // stand on, or the run's demand each send's own is asked within (docs/own-llm.md, 「An engine the arbiter
     // stands」).
     demand: demand(body, "demandId")?,

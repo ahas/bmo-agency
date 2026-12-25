@@ -642,7 +642,7 @@ statements below about either are kept for a rollback to the road a deployment l
   leaves a kept session nothing to outlive: the next run of its key resumes it however long the wait before
   it, a job's wait for its road included.
 - **The judgement itself,** the lifetime in milliseconds, the warm/cold line and a record's own life, is the
-  `cache-siren` crate's, which is handed the declared lifetime and knows no provider.
+  `usage-windows` crate's, which is handed the declared lifetime and knows no provider.
 - **A kept session's record goes cold with its cache.** A record whose last answer is past the cache lifetime
   its provider declares, where it declares one, is retired as it is read;
   `BMO_WORKER_SESSION_TTL_MINUTES`, where the deployment sets it, retires a record sooner, never later.

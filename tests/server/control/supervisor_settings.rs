@@ -4,6 +4,7 @@ use policy::supervisors::GENERATION;
 use serde_json::json;
 
 use crate::support::grounds;
+use crate::support::plugged::every_service;
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
@@ -17,14 +18,19 @@ async fn the_live_talk_starts_off_and_a_save_switches_it_alone() {
   assert!(!Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_on);
 
   let on = json!({ "agent": "supervisor-a", "liveOn": true });
-  let resets = saved(scratch.db(), &on, "tester").await.unwrap();
+  let resets = saved(scratch.db(), &every_service(), &on, "tester").await.unwrap();
 
   assert!(!resets, "no session starts afresh over the live talk");
   assert!(Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_on);
   assert_eq!(
-    saved(scratch.db(), &json!({ "agent": "supervisor-a", "liveOn": 1 }), "tester")
-      .await
-      .unwrap_err(),
+    saved(
+      scratch.db(),
+      &every_service(),
+      &json!({ "agent": "supervisor-a", "liveOn": 1 }),
+      "tester"
+    )
+    .await
+    .unwrap_err(),
     "The live talk switch is on or off."
   );
 }
@@ -42,7 +48,7 @@ async fn who_answers_a_live_talk_reads_as_a_separate_session_until_saved_and_sta
   };
   let save = async |mut change: serde_json::Value| {
     change["agent"] = json!("supervisor-a");
-    saved(scratch.db(), &change, "tester").await
+    saved(scratch.db(), &every_service(), &change, "tester").await
   };
 
   assert_eq!(held().await, ("separate".to_owned(), None, true));
@@ -162,7 +168,7 @@ async fn an_output_language_is_one_of_those_offered_kept_until_null_and_starts_n
   };
   let save = async |mut change: serde_json::Value| {
     change["agent"] = json!("supervisor-a");
-    saved(scratch.db(), &change, "tester").await
+    saved(scratch.db(), &every_service(), &change, "tester").await
   };
 
   assert_eq!(languages().await, [None, None, None]);
@@ -207,13 +213,13 @@ async fn the_live_talk_s_registrations_and_waits_are_kept_as_saved_and_cleared_b
   let change = json!({
     "agent": "supervisor-a", "liveHearing": 3, "liveVoice": 4, "liveSilenceMs": 3000, "livePatienceMs": 10000
   });
-  let resets = saved(scratch.db(), &change, "tester").await.unwrap();
+  let resets = saved(scratch.db(), &every_service(), &change, "tester").await.unwrap();
 
   assert!(!resets, "no session starts afresh over the live talk");
 
   let other = json!({ "agent": "supervisor-a", "brainOn": false });
 
-  saved(scratch.db(), &other, "tester").await.unwrap();
+  saved(scratch.db(), &every_service(), &other, "tester").await.unwrap();
 
   let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
 
@@ -224,7 +230,7 @@ async fn the_live_talk_s_registrations_and_waits_are_kept_as_saved_and_cleared_b
     "agent": "supervisor-a", "liveHearing": null, "liveVoice": null, "liveSilenceMs": null, "livePatienceMs": null
   });
 
-  saved(scratch.db(), &cleared, "tester").await.unwrap();
+  saved(scratch.db(), &every_service(), &cleared, "tester").await.unwrap();
 
   let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
 
@@ -240,7 +246,7 @@ async fn a_live_wait_out_of_bounds_or_out_of_order_is_refused() {
 
   let save = async |mut change: serde_json::Value| {
     change["agent"] = json!("supervisor-a");
-    saved(scratch.db(), &change, "tester").await
+    saved(scratch.db(), &every_service(), &change, "tester").await
   };
 
   for bad in [json!(0), json!("3"), json!(1.5)] {

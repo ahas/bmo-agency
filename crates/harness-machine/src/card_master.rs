@@ -1,96 +1,91 @@
-//! The arbiter's master as agency asks it (docs/own-llm.md, 「An engine the arbiter stands」): where the
+//! The card master as agency asks it (docs/own-llm.md, 「An engine the card master stands」): where the
 //! deployment names it, a demand for one card of a service, the demand read and given back, the demands it
 //! holds, and the instances of a service the master reports standing. Each call is the master's documented
 //! route (the arbiter's `docs/api.md`, 「Demands」 and 「The cluster」).
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
+use bmo_app_attach::{Account, Slots};
 use credential::Credential;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
 
-/// The variable naming the master's address.
-pub const URL_VARIABLE: &str = "AGENCY_ARBITER_URL";
-
-/// The variable naming the settings file of the arbiter's deployment the master's token is read from.
-pub const TOKEN_FILE_VARIABLE: &str = "AGENCY_ARBITER_TOKEN_FILE";
-
-/// The entry of that file holding the master's token.
-pub const TOKEN_ENTRY: &str = "CARD_MASTER_TOKEN";
+/// The slot a master of cards fills.
+pub const SLOT: &str = "agency/cards";
 
 /// How long one read of a demand holds its answer open at the master, the longest a read waits for.
 pub const DEMAND_WAIT: Duration = Duration::from_secs(30);
 
-/// Where the master is reached, and the token it is called with where the deployment names one. Under agency's key
-/// the token is the key and `old_token` the one the deployment named, which a refusal of the key is asked again under.
+/// Where the master is reached, and agency's key it is called with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MasterAddress {
   pub url: Url,
   pub token: Option<String>,
-  pub old_token: Option<String>,
 }
 
-impl MasterAddress {
-  /// The address the variables name through `variable`: none where the address is unset or blank, and a
-  /// fault naming the variable where it does not read as an HTTP URL. The token is the settings file's
-  /// `CARD_MASTER_TOKEN`, read as the arbiter's deployment keeps it; a file that does not read or holds no
-  /// such entry is no token.
-  pub fn read(variable: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, String> {
-    let named =
-      |name: &str| variable(name).map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
-    let Some(given) = named(URL_VARIABLE) else {
-      return Ok(None);
-    };
-    let url =
-      Url::parse(&given).map_err(|why| format!("{URL_VARIABLE}: {given} is not an address: {why}"))?;
+/// Where the master is read from: none, a fixed address, or whatever fills the slot, asked under agency's key.
+#[derive(Clone, Debug, Default)]
+pub enum Cards {
+  #[default]
+  None,
+  At(MasterAddress),
+  Filled(Arc<Slots>, String),
+}
 
-    if !matches!(url.scheme(), "http" | "https") {
-      return Err(format!("{URL_VARIABLE}: {given} is not an HTTP address"));
-    }
+impl Cards {
+  /// The slot as the machine's account service names it, under agency's key of this data root; none where the
+  /// machine names no account service.
+  pub fn of_machine(data_root: &Path) -> Self {
+    let read = Account::of_machine(data_root, "agency").and_then(|account| {
+      account
+        .map(|account| Ok((account, bmo_chain::identity_key(data_root, "agency")?)))
+        .transpose()
+    });
 
-    Ok(Some(Self {
-      url,
-      token: named(TOKEN_FILE_VARIABLE).and_then(|file| token_of(Path::new(&file))),
-      old_token: None,
-    }))
-  }
+    match read {
+      Ok(Some((account, key))) => Self::Filled(Arc::new(Slots::new(account)), key),
+      Ok(None) => Self::None,
+      Err(why) => {
+        eprintln!("agency: the account service is not read, so no {SLOT} is: {why}");
 
-  /// The address called under `key`, the token the deployment named becoming the old token.
-  pub fn under_key(mut self, key: &str) -> Self {
-    self.old_token = self.token.replace(key.to_owned());
-    self
-  }
-
-  /// The address called under `key` where one is held, and as the variables named it where none is.
-  pub fn under_held(self, key: Option<&str>) -> Self {
-    match key {
-      Some(key) => self.under_key(key),
-      None => self,
+        Self::None
+      }
     }
   }
 
-  /// The address this process's environment names.
-  pub fn of_process() -> Result<Option<Self>, String> {
-    Self::read(|name| std::env::var(name).ok())
+  /// The master standing now; none where nothing fills the slot or its filler cannot be read.
+  pub async fn master(&self) -> Option<Master> {
+    match self {
+      Self::None => None,
+      Self::At(address) => Some(Master::new(address.clone())),
+      Self::Filled(slots, key) => {
+        let attached = match slots.first(SLOT).await {
+          Ok(attached) => attached?,
+          Err(why) => {
+            eprintln!("agency: who fills {SLOT} was not read: {why}");
+
+            return None;
+          }
+        };
+        let url = match Url::parse(&attached.address) {
+          Ok(url) => url,
+          Err(why) => {
+            eprintln!("agency: {} names no address for {SLOT}: {why}", attached.service);
+
+            return None;
+          }
+        };
+
+        Some(Master::new(MasterAddress {
+          url,
+          token: Some(key.clone()),
+        }))
+      }
+    }
   }
-}
-
-/// The master's token in a settings file of `KEY=value` lines, or none.
-pub fn token_of(file: &Path) -> Option<String> {
-  entry_of(file, TOKEN_ENTRY)
-}
-
-/// One entry of a settings file of `KEY=value` lines, trimmed, or none where the file does not read or
-/// holds no such entry or an empty one.
-pub fn entry_of(file: &Path, entry: &str) -> Option<String> {
-  dotenvy::from_path_iter(file)
-    .ok()?
-    .filter_map(Result::ok)
-    .find(|(name, _)| name == entry)
-    .map(|(_, value)| value.trim().to_owned())
-    .filter(|value| !value.is_empty())
 }
 
 /// One card a demand was granted, as the master names it.
@@ -270,9 +265,9 @@ pub enum MasterFault {
 impl std::fmt::Display for MasterFault {
   fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match self {
-      Self::Unreachable(detail) => write!(out, "the arbiter's master could not be reached: {detail}"),
-      Self::Failed { status, error } => write!(out, "the arbiter's master answered {status}: {error}"),
-      Self::Malformed(detail) => write!(out, "the arbiter's master answered out of shape: {detail}"),
+      Self::Unreachable(detail) => write!(out, "the master of cards could not be reached: {detail}"),
+      Self::Failed { status, error } => write!(out, "the master of cards answered {status}: {error}"),
+      Self::Malformed(detail) => write!(out, "the master of cards answered out of shape: {detail}"),
     }
   }
 }
@@ -293,10 +288,7 @@ impl Master {
       http: bmo_app_transport::apply(reqwest::Client::builder(), address.url.as_str())
         .build()
         .expect("a client with no TLS always builds"),
-      credential: address
-        .token
-        .clone()
-        .map(|token| Credential::new("arbiter's master", token).or_old(address.old_token.clone())),
+      credential: address.token.clone().map(|token| Credential::new("card master", token)),
       address,
     }
   }
@@ -310,7 +302,7 @@ impl Master {
   }
 
   // A call waits for the master's answer: its end is that answer, or the connection refused or broken. It is sent
-  // under the credential the address holds: the token, and once more the old token where the master refuses it.
+  // under the credential the address holds.
   async fn sent(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, reqwest::Error> {
     credential::send(self.credential.as_ref(), request).await
   }

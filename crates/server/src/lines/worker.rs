@@ -4,6 +4,7 @@
 //! platform's harness opening, with the standing rules after it — the MCP configuration, the settings, the
 //! plugin and the co-worker definitions it is handed.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -18,6 +19,7 @@ use crate::Refusal;
 use crate::control::claude_accounts::Account;
 use crate::control::harness::{levels, named};
 use crate::control::registry;
+use crate::lines::plugged::Lines;
 use crate::places::Ground;
 use crate::text::listed;
 use store::one;
@@ -453,11 +455,19 @@ pub fn harnessed_system_prompt(
   system_prompt_file(trees, &format!("worker-system-harness-{}", &digest[..12]), &text)
 }
 
-/// The worker line's MCP configuration, on the tool host — the web namespace and the worker's own — written
-/// where the line reads it. A hosted tool those namespaces do not show is reached with `bmo use`.
-pub fn mcp_config(ground: &Ground, trees: &Trees) -> Result<PathBuf, Refusal> {
+/// The worker line's MCP configuration, on the tool host — each namespace holding an entry the line shows by name
+/// — written where the line reads it. A hosted tool those namespaces do not show is reached with `bmo use`.
+pub fn mcp_config(ground: &Ground, trees: &Trees, lines: &Lines) -> Result<PathBuf, Refusal> {
+  let shown = lines.shown("worker");
+  let namespaces: BTreeSet<&str> = shown
+    .iter()
+    .filter_map(|entry| entry.split_once('/'))
+    .map(|(namespace, _)| namespace)
+    .collect();
+  let namespaces: Vec<&str> = namespaces.into_iter().collect();
+
   super::runner::handed_config(trees.agents.join("worker.mcp.json"), || {
-    Ok(super::runner::line_servers(ground, &["web", "worker"]))
+    Ok(super::runner::line_servers(ground, &namespaces))
   })
 }
 
@@ -715,7 +725,7 @@ async fn run_on_line(
     system_prompt,
     harnessed,
     rules,
-    mcp_config: mcp_config(ground, trees)?,
+    mcp_config: mcp_config(ground, trees, &*super::plugged::current(ground).await)?,
     settings: worker_dir.join("settings.json"),
     plugin_dir,
     tools_denied: seat_denied(ground, super::claude::line_denied(LINE), model).await,

@@ -5,31 +5,19 @@ fn the_worker_line_leaves_its_tools_but_its_own_capabilities_to_its_agents_role(
   assert!(!RUN_LINES.composes_typed_lines("worker"));
   assert!(RUN_LINES.composes_typed_lines("chat"));
   assert!(RUN_LINES.background_apart("chat") && !RUN_LINES.background_apart("worker"));
-  // A pull request's review job reaches bmo-review whatever its role (docs/pull-request-reviews.md, 「Its reach」),
-  // and every job reaches bmo/node_exec, which its change rules send node commands through.
-  assert_eq!(RUN_LINES.capabilities("worker"), ["review.code", "node.exec"]);
-  assert_eq!(RUN_LINES.namespaces("worker"), ["web", "worker", "bmo", "review"]);
+  assert!(RUN_LINES.capabilities("worker").is_empty(), "what else it holds plugs in");
+  assert_eq!(RUN_LINES.namespaces("worker"), ["worker", "bmo"]);
   assert_eq!(
     RUN_LINES.capabilities("chat"),
-    ["room.tools", "gate.translate", "gate.reference", "research.ask"],
+    ["room.tools", "gate.translate", "gate.reference"],
     "no line gives a capability that operates the platform"
   );
   assert_eq!(
     policy::person_nodes::PERSON_NODES.administrator_capabilities,
-    [
-      "deploy",
-      "research.owner",
-      "agents.manage",
-      "nodes.manage",
-      "accounts.manage",
-      "repositories.remove"
-    ]
+    ["deploy", "agents.manage", "nodes.manage", "accounts.manage", "repositories.remove"]
   );
   assert_eq!(policy::person_nodes::PERSON_NODES.administrator_namespaces, ["agency"]);
-  assert_eq!(
-    RUN_LINES.namespaces("chat"),
-    ["bmo", "gate", "eye", "ear", "testbed", "voice", "research"]
-  );
+  assert_eq!(RUN_LINES.namespaces("chat"), ["bmo", "gate", "testbed"]);
   assert!(RUN_LINES.capabilities("gate").is_empty());
 }
 
@@ -45,13 +33,6 @@ fn the_worker_line_keeps_out_the_cli_s_own_question_tool() {
 #[test]
 fn only_the_worker_runner_and_chat_lines_show_their_most_called_entries_by_name() {
   assert!(!RUN_LINES.shows("worker", "worker/graph_impact"), "the graph service is retired");
-  assert!(RUN_LINES.shows("worker", "web/web_fetch"));
-  assert!(!RUN_LINES.shows("worker", "web/research"));
-  assert!(RUN_LINES.shows("search", "web/research"));
-  assert!(RUN_LINES.shows("browse", "web/web_fetch"));
-  assert!(!RUN_LINES.shows("search", "web/reddit"), "the site tools stay in the legacy repository");
-  assert!(RUN_LINES.shows("browse", "eye/see"));
-  assert!(RUN_LINES.shows("search", "eye/see"));
   assert!(RUN_LINES.shows("worker", "worker/todo_show"));
   assert!(!RUN_LINES.shows("editor", "fragments/fragment_write"), "no editor line stands");
   assert!(!RUN_LINES.shows("chat", "bmo/todo_show"), "the registry holds no such entry");
@@ -132,38 +113,20 @@ fn the_worker_line_works_for_a_supervisor_s_brain_and_stays_its_own() {
   assert!(!RUN_LINES.works_for_brain("chat"));
 }
 
-// Every server the chat line holds under a capability and starts with this machine's addresses and secrets has the
-// tool host's entries standing in for it on a node (docs/person-nodes.md, 「A supervisor's tools on a node」), and
-// the `web` namespace alone is handed beside the servers where those run at home.
+// The job and agency servers start with this machine's addresses and secrets, so the tool host's entries stand in for
+// them on a node (docs/person-nodes.md, 「A supervisor's tools on a node」); what else is held plugs in.
 #[test]
-fn each_hosted_capability_stands_in_on_a_node_and_web_pages_alone_stands_at_home() {
-  let hosted = |capability: &str| {
-    RUN_LINES
-      .held("chat")
-      .iter()
-      .find(|held| held.capability == capability)
-      .and_then(|held| held.hosted.as_ref())
-      .unwrap_or_else(|| panic!("{capability} has no stand-in"))
-  };
+fn the_jobs_capability_stands_in_on_a_node_alone() {
+  let held = RUN_LINES.held("chat");
+  let jobs = held
+    .iter()
+    .find(|held| held.capability == "jobs.file")
+    .and_then(|held| held.hosted.as_ref());
+  let jobs = jobs.expect("jobs.file has a stand-in");
 
-  assert_eq!(hosted("jobs.file").namespaces, ["agency"]);
-  assert!(hosted("jobs.file").shown.contains(&"agency/file_item".to_owned()));
-  assert_eq!(hosted("web.pages").namespaces, ["web"]);
-  assert_eq!(hosted("web.pages").capabilities, ["web.read"]);
-  assert_eq!(hosted("documents.file").namespaces, ["artifact"]);
-  assert_eq!(hosted("documents.file").capabilities, ["documents.file"]);
-  // The `web` namespace carries entries the explorer server does not, so it stands in a home record beside that
-  // server; what only stands in for a server on a node does not (docs/supervisors.md, 「What each capability
-  // stands for」).
-  assert!(hosted("web.pages").at_home, "the tool host's web entries are handed at home too");
-  assert!(!hosted("jobs.file").at_home && !hosted("documents.file").at_home);
-  assert!(
-    RUN_LINES
-      .held("chat")
-      .iter()
-      .filter(|held| !held.servers.is_empty())
-      .all(|held| held.hosted.is_some())
-  );
+  assert_eq!(jobs.namespaces, ["agency"]);
+  assert!(jobs.shown.contains(&"agency/file_item".to_owned()) && !jobs.at_home);
+  assert!(held.iter().filter(|held| !held.servers.is_empty()).all(|held| held.hosted.is_some()));
 }
 
 // The plain line hands its run the instructions its caller gives and nothing of the tool host's

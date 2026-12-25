@@ -132,12 +132,12 @@
   in the CLI's own place (`--system-prompt-file`); on dsh, whose own prompt is its harness, every layer after
   the harness goes as the persona suffix of its system prompt and the platform's opening is not sent. No settings sources, no
   skills, no Chrome, and the chat line's MCP servers, named in `chat.mcp.json` beside the strict flag that
-  keeps every other server out: the tool host's namespaces the chat line names — `bmo`, `gate`, `eye`,
-  `ear`, `testbed`, `voice` and `research` (`policy/run-lines.toml`, the chat line's `namespaces`) —
+  keeps every other server out: the tool host's namespaces the chat line names — `bmo`, `gate` and `testbed`
+  (`policy/run-lines.toml`, the chat line's `namespaces`) and those that plug into it (「What plugs into a line」) —
   each a streamable HTTP server behind the run's session token (the tool host's `mcp-host.md`), which is
   where the supervisor's own tools stand — sending, its brain's memory tools, and the gate's translator
-  among them; the artifact and explorer services as first-class servers of the line, `artifact` and
-  `explorer`, which publish a document and read a page; the job service's harness plugin, `job`, which
+  among them; each MCP server this machine's services offer by a file (「What plugs into a line」); the job service's
+  harness plugin, `job`, which
   leases an item from a queue, asking under agency's key, whose file `BMO_JOB_KEY_FILE` names where the data root
   holds one, so the job service records what the chat does as agency's, and behind the key on the old token a
   service that refuses it is asked again under: the chat's own caller token where the deployment names one
@@ -152,15 +152,10 @@
   composed for (`--agent`, one configuration a program, with `--place` naming a room's own program's place),
   which files an item through agency and launches
   the item's job (`docs/api.md`, 「assignments and jobs」). A supervisor whose program stands on a node is
-  handed none of the job, agency, artifact and explorer servers, which run with this machine's addresses and
-  secrets, and the tool host's `agency`, `web` and `artifact` namespaces in their place, each where its tool limit
-  keeps the capability the server stands under (`docs/person-nodes.md`, 「A supervisor's tools on a node」). A
-  hosted tool those namespaces do not show is reached with `bmo use`. The chat line names the tool host's `web`
-  namespace at home too, beside the explorer server, for that namespace holds entries the server does not; none of
-  them is shown by name there. The CLI's own `WebSearch` and `WebFetch` are denied, and the explorer server stays
-  the search and page reader the program is shown (`docs/supervisors.md`, 「What each capability stands for」). The
-  search and browse lines keep their `web` tools, since a search or a browse is the open web's work and they have
-  no explorer server of their own. The permission mode is bypass-permissions, the same words a role's run is
+  handed none of the job, agency and file servers, which run with this machine's addresses and secrets, and the
+  tool host's namespaces that carry their work in their place, each where its tool limit keeps the capability the
+  server stands under (`docs/person-nodes.md`, 「A supervisor's tools on a node」). A hosted tool those namespaces
+  do not show is reached with `bmo use`. The CLI's own `WebSearch` and `WebFetch` are denied. The permission mode is bypass-permissions, the same words a role's run is
   started with, and the chat line's denied list is its only restriction (`policy/run-lines.toml`, the chat
   line's `tools_denied`): the CLI's web search and fetch, its Artifact tools, the claude.ai Docs connector,
   the tools that bring a session back after its send has ended — `Monitor`, `ScheduleWakeup` and the
@@ -295,11 +290,9 @@
   tools (`docs/worker-mcp.md`), shown to a run by its role's bundles (`docs/agent-roles.md`, 「The
   bundles」). The line's record names a third, `bmo`, which no configuration names: the brain's lessons form
   the `brain.lessons` bundle holds is reached there with `bmo use`, on the brain the record's
-  `BMO_BRAIN_AGENT` names, the line's policy marking it a line that works for a supervisor's brain. It names a
-  fourth, `review`, which no configuration names either: bmo-review's code review, which the line's own
-  capability `review.code` opens to every run of it whatever its role, reached with `bmo use`
-  (`docs/pull-request-reviews.md`, 「Its reach」). Its other own capability, `node.exec`, likewise opens
-  `bmo/node_exec` to every run of it, bounded by the tool's own check of each node's owner. No other line is
+  `BMO_BRAIN_AGENT` names, the line's policy marking it a line that works for a supervisor's brain. What a placed
+  tool states for the worker line reaches every run of it too (「What plugs into a line」), such as the node
+  service's capability that opens `bmo/node_exec`, bounded by the tool's own check of each node's owner. No other line is
   handed that file, so what is added to it reaches runs on the worker line and nothing else. So exactly one
   copy of each reaches a run, a checkout on another machine runs the same job, and changing any of it is a
   commit here rather than an edit to the machine. The deploy unit's `deploy.md` says what the whole of it adds up to and what to do when it moves.
@@ -567,6 +560,21 @@
   value is one for every line and every role rather than one per role, and a line handed no value keeps the
   program's own window; the program reads it for a session's main agent alone, and the calls a co-agent of the
   program opens keep the window the program fixes itself.
+
+## What plugs into a line
+
+`policy/run-lines.toml` names what a line takes without any other service. The rest is read, at most a minute old,
+from two places, and a tool host that does not answer leaves what it last answered:
+
+- **A placed tool's part,** the tool host's `GET /lines/{line}`: namespaces, shown entries, the entries that open a
+  branch, capabilities, and the same under a supervisor capability, `held`. The part named `administrator` gives the
+  capabilities a supervisor of the administrator's account holds beside its line's.
+- **A server file,** `env/harness-servers/<name>.toml` in the data root, written by the service's deployment and
+  removed with it: `command`, `args`, `[env]`, `held` (the supervisor capability the server stands under), `owner`
+  (hand it the variables naming whom the program acts as) and `hosted_at_home` (the tool host's entries of that
+  capability stand beside it on this machine too). The chat line's configuration names each server, in the order of
+  the file names; a program standing on a node is handed none. A file is read from this machine alone, since it
+  names a program that is run here.
 
 ## What a line carries
 

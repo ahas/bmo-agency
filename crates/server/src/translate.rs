@@ -483,7 +483,7 @@ async fn recorded(
 
 // One translation on the registry's provider: on a registration naming a card service, the card every
 // translation out on it at once shares, asked by the first and given back once the last is answered or
-// has failed, and the request naming the card's entry (docs/own-llm.md, 「An engine the arbiter stands」).
+// has failed, and the request naming the card's entry (docs/own-llm.md, 「An engine the card master stands」).
 /// Whether a road's provider serves its models on agency's model gateway, the registry's and every member road's
 /// alike, so a request with no tools goes out there by the model's name (docs/providers.md, 「Where it is
 /// changed」: every line stands on every provider).

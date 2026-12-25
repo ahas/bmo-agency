@@ -1,5 +1,5 @@
-//! The cards the arbiter's master grants the runs on a registration naming a card service
-//! (docs/own-llm.md, 「An engine the arbiter stands」): a demand asked for every run and held for its send,
+//! The cards the card master grants the runs on a registration naming a card service
+//! (docs/own-llm.md, 「An engine the card master stands」): a demand asked for every run and held for its send,
 //! waited on however long its grant takes; the run placed on the card granted once the gateway serves that
 //! card's entry; a demand asked within the run's own for work the run asks, and the run told where its own
 //! engine stood down for it; a card shared by the runs a caller has out at once on one registration, asked
@@ -101,7 +101,7 @@ pub async fn only_supervisor_of_room<C: ConnectionTrait>(
   }
 }
 
-// The rank of the supervisor that ordered a job (docs/own-llm.md, 「An engine the arbiter stands」): the job's
+// The rank of the supervisor that ordered a job (docs/own-llm.md, 「An engine the card master stands」): the job's
 // item, its orderer's room, and the one supervisor whose sends went into that room. Anything short of that is no
 // answer, said in the log and never guessed.
 async fn job_rank(ground: &Ground, job: i64) -> Option<u32> {
@@ -145,16 +145,16 @@ impl RunWatch {
   }
 }
 
-/// The send of this run watched on the demand it holds (docs/own-llm.md, 「An engine the arbiter stands」).
+/// The send of this run watched on the demand it holds (docs/own-llm.md, 「An engine the card master stands」).
 pub fn watch_run(ground: &Ground, held: &Held, run: &str) -> RunWatch {
   let taken = Arc::new(std::sync::atomic::AtomicBool::new(false));
-  let master = master_of(ground);
+  let cards = ground.peers.cards.clone();
   let demand = held.demand;
   let stops = crate::queue::stops::Stops::of(ground, None);
   let name = run.to_owned();
   let raised = Arc::clone(&taken);
   let watch = tokio::spawn(async move {
-    let Some(master) = master else { return };
+    let Some(master) = cards.master().await else { return };
     let Some(by) = until_taken(&master, demand).await else { return };
 
     TAKEN_FROM
@@ -232,9 +232,9 @@ pub struct Held {
   pub context_tokens: Option<i64>,
 }
 
-/// The master the configuration names.
-pub fn master_of(ground: &Ground) -> Option<Master> {
-  ground.config.peers.arbiter.clone().map(Master::new)
+/// The master standing now.
+pub async fn master_of(ground: &Ground) -> Option<Master> {
+  ground.peers.cards.master().await
 }
 
 /// A card held for a run on a registration naming a card service, or none on one that names none: a
@@ -254,7 +254,7 @@ pub async fn hold(
   let Some(service) = registration.card_service.clone() else {
     return Ok(None);
   };
-  let Some(master) = master_of(ground) else {
+  let Some(master) = master_of(ground).await else {
     return Err(no_master(&registration.name, &service));
   };
   let held = hold_on(
@@ -295,7 +295,7 @@ pub async fn window(
   let (opened, at) = match card {
     Some(card) => (card.context_tokens, card.node.clone()),
     None => {
-      let Some(master) = master_of(ground) else {
+      let Some(master) = master_of(ground).await else {
         return Err(no_master(&registration.name, service));
       };
       let standing = master.standing(service).await.map_err(|why| {
@@ -620,7 +620,7 @@ pub async fn hold_shared(
   let Some(service) = registration.card_service.clone() else {
     return Ok(None);
   };
-  let Some(master) = master_of(ground) else {
+  let Some(master) = master_of(ground).await else {
     return Err(no_master(&registration.name, &service));
   };
   let asking = SharedAsk {
@@ -866,10 +866,7 @@ async fn ask_kept(
     match master.ask(&ask).await {
       Ok(demand) => break demand,
       Err(MasterFault::Failed { status, error }) if status != 502 && status != 503 => {
-        return Err(fault(format!(
-          "the arbiter's master refused a demand for {}: {error}",
-          asking.service
-        )));
+        return Err(fault(format!("the card master refused a demand for {}: {error}", asking.service)));
       }
       Err(_) => unreached(asking.service, waiting).await,
     }
@@ -1021,7 +1018,7 @@ async fn served_at(
 /// for it, the run's demand is read until it is granted again and its engine answers health, however long
 /// that takes, and the sentence telling the run so is answered.
 pub async fn give_back(ground: &Ground, held: &Held) -> Option<String> {
-  let master = master_of(ground)?;
+  let master = master_of(ground).await?;
 
   give_back_on(&ground.db, &master, &ground.roots.data, held).await
 }
@@ -1195,7 +1192,7 @@ pub async fn seat_card(
   seat: &crate::order_run::dispatch::Request,
   ask: Ask,
 ) -> Result<Option<SeatCard>, Refusal> {
-  seat_card_on(&ground.db, master_of(ground).as_ref(), seat, ask).await
+  seat_card_on(&ground.db, master_of(ground).await.as_ref(), seat, ask).await
 }
 
 /// The same, on a master of the caller's; refused where the registration names a card service and no
@@ -1276,7 +1273,7 @@ pub async fn seat_card_on(
 /// for it, the run's demand is read until it is granted again and its engine answers health, and the
 /// sentence telling the run so is answered.
 pub async fn give_back_seat(ground: &Ground, token: &str) -> Result<Option<String>, Refusal> {
-  match master_of(ground) {
+  match master_of(ground).await {
     Some(master) => give_back_lease(&ground.db, &master, &ground.roots.data, token).await,
     None => Ok(None),
   }

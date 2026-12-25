@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use agency_server::peers::Asking;
-use agency_server::peers::node::{HubReach, NodeRow, NodeService};
+use agency_server::peers::machines::{HubReach, Machines, NodeRow};
 use agency_server::watches::links::{
   LinkUnits, Roots, Skipped, deployed_commit, link_unit, loopback_port, mark_place_node, node_path,
   place_node, program_records, project_dir, settle,
@@ -85,7 +85,7 @@ struct LogsInToOne;
 
 const LOGIN: [&str; 4] = ["ssh", "-o", "BatchMode=yes", "tester@n1.example"];
 
-impl NodeService for LogsInToOne {
+impl Machines for LogsInToOne {
   fn link_up<'a>(&'a self, _node: &'a str) -> Asking<'a, bool> {
     Box::pin(async { Ok(false) })
   }
@@ -158,7 +158,7 @@ async fn a_workplace_not_ready_is_checked_again_once_its_while_has_passed_and_st
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    jake_hub: Some("/opt/jake/jake-hub".into()),
+    machine_hub: Some("/opt/jake/jake-hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };
@@ -187,7 +187,7 @@ async fn a_workplace_not_ready_is_checked_again_once_its_while_has_passed_and_st
 /// A node service whose hub holds the PCs `u7`, `u8` and `u9` now, and not `u6`.
 struct HoldsPcs;
 
-impl NodeService for HoldsPcs {
+impl Machines for HoldsPcs {
   fn link_up<'a>(&'a self, node: &'a str) -> Asking<'a, bool> {
     Box::pin(async move { Ok(["u7", "u8", "u9"].contains(&node)) })
   }
@@ -215,7 +215,7 @@ async fn a_persons_pc_is_neither_stood_up_nor_checked_and_another_hub_node_is_ch
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    jake_hub: Some("/opt/jake/jake-hub".into()),
+    machine_hub: Some("/opt/jake/jake-hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };
@@ -281,7 +281,7 @@ async fn no_link_is_made_to_a_node_agency_holds_no_editor_on() {
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    jake_hub: Some("/opt/jake/jake-hub".into()),
+    machine_hub: Some("/opt/jake/jake-hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };
@@ -334,7 +334,7 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    jake_hub: Some("/opt/jake/jake-hub".into()),
+    machine_hub: Some("/opt/jake/jake-hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };
@@ -468,7 +468,7 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    jake_hub: None,
+    machine_hub: None,
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };
@@ -647,7 +647,7 @@ async fn each_account_sharing_a_node_keeps_its_supervisors_folders_under_a_root_
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    jake_hub: Some("/opt/jake/jake-hub".into()),
+    machine_hub: Some("/opt/jake/jake-hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };

@@ -28,17 +28,17 @@ hex.workspace = true
 hmac.workspace = true
 bmo-agency-client.workspace = true
 bmo-brain-client.workspace = true
-bmo-cache-warmer-schedule.workspace = true
+keepalive-schedule.workspace = true
 bmo-chat.workspace = true
 bmo-secret-shapes.workspace = true
 bmo-chain.workspace = true
 bmo-app-service.workspace = true
 bmo-gate-client.workspace = true
 bmo-job-client.workspace = true
-bmo-node-client.workspace = true
+bmo-app-attach.workspace = true
 bmo-pocket-client.workspace = true
 brush-parser.workspace = true
-cache-siren = { path = "../cache-siren" }
+usage-windows = { path = "../usage-windows" }
 credential.workspace = true
 chrono = { workspace = true, features = ["clock"] }
 chrono-tz.workspace = true

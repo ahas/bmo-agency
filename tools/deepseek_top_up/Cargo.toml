@@ -19,6 +19,7 @@ doctest = false
 
 [dependencies]
 bmo-agency-client.workspace = true
+bmo-app-attach.workspace = true
 chrono.workspace = true
 credential.workspace = true
 futures-util.workspace = true

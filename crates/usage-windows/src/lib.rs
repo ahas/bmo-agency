@@ -1,7 +1,7 @@
 //! Agency's keeping of the accounts' usage windows and their readers (docs/usage-windows.md), and its
 //! cache-lifetime judgement (docs/sessions.md, 「A worker's session per model」).
 //!
-//! Derived from the cache-siren project, carried forward through bmo-cache-siren; the repository's
+//! Derived from the usage-windows project, carried forward through bmo-usage-windows; the repository's
 //! NOTICE states the derivation and the crate's licence standing.
 //!
 //! The keeping and the judgement know no provider: each reader is one provider's member and declares its

@@ -291,11 +291,11 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   follows them again. `own`, a list of the same names, marks each as the copy's own at the value it has once the
   request's other fields are laid; a setting named in both `follow` and `own` is refused (422), as are an unknown
   name and an agent that is no copy. Marking `enabled` as own while the copy is off is taken whatever its source's
-  project use says and for a copy whose source is gone, so a project is archived by switching its copies off with
+  place use says and for a copy whose source is gone, so a project is archived by switching its copies off with
   `own` and never by switching one on. A copy is never copied again (422). A new copy starts with no road in use:
   that is the agent's own state, followed and marked by no setting.
 - **A copy's switch is read by the first rule that holds:** off where the copy is ending; off where its source's
-  project use is off, which drops the mark of a switch on and keeps the mark of a switch off; its own where
+  place use is off, which drops the mark of a switch on and keeps the mark of a switch off; its own where
   `enabled` is among `overrides`; else its source's.
 - **A source gone takes its copies with it.** A copy whose source is gone, or stands under another owner now, is
   marked `ending` and switched off at once, takes no new run, and cannot be switched on (409 `source-removed`); it is
@@ -303,9 +303,9 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   of an agent and every sixty seconds with the queue's reconciliation, so a source changed in the store alone reaches
   its copies there too.
 - **A declaration is never copied,** and the caller may copy only a seat it may change.
-- **Whether a seat is used in projects,** `projectUse`, on by default: off, it is copied into no project, the copies
-  already standing are switched off, and a copy may not be switched on while its source's project use is off (409
-  `project-use-off`). Switching it on again switches its copies on again. A seat with project use off is still used
+- **Whether a seat is used in places,** `placeUse`, on by default: off, it is copied into no project, the copies
+  already standing are switched off, and a copy may not be switched on while its source's place use is off (409
+  `place-use-off`). Switching it on again switches its copies on again. A seat with place use off is still used
   in its own global place.
 - **A seat of a project's place is none of a person's global set:** it is not listed among their own agents, not
   counted against the most a role holds, and stands for no seat a declaration supplies.

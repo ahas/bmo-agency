@@ -15,7 +15,7 @@ use agent_session::SessionId;
 use harness_providers::Machine;
 
 use agency_server::peers::Asking;
-use agency_server::peers::node::{NodeKind, NodeRead, NodeRow, NodeService};
+use agency_server::peers::machines::{Machines, NodeKind, NodeRead, NodeRow};
 use agency_server::person_nodes;
 use agency_server::person_nodes::{
   ActingFor, Caller, NodeWait, Placement, RunPlaced, Waited, asker_placed, run_placed, supervisors_placed,
@@ -31,7 +31,7 @@ use crate::support::scratch::Scratch;
 /// A node service keeping an SSH node, a hub node reserved for a service and a person's hub node.
 struct TwoNodes;
 
-impl NodeService for TwoNodes {
+impl Machines for TwoNodes {
   fn link_up<'a>(&'a self, _node: &'a str) -> Asking<'a, bool> {
     Box::pin(async { Ok(false) })
   }
@@ -45,7 +45,7 @@ impl NodeService for TwoNodes {
       detail: None,
     };
 
-    Box::pin(async move { Ok(vec![row("box", NodeKind::Ssh), row("pc-7", NodeKind::Jake)]) })
+    Box::pin(async move { Ok(vec![row("box", NodeKind::Ssh), row("pc-7", NodeKind::Hub)]) })
   }
 
   fn ssh_login<'a>(&'a self, _node: &'a str) -> Asking<'a, Option<Vec<String>>> {
@@ -65,8 +65,8 @@ impl NodeService for TwoNodes {
     Box::pin(async move {
       Ok(vec![
         read("box", NodeKind::Ssh, None),
-        read("engine", NodeKind::Jake, Some("voice")),
-        read("pc-7", NodeKind::Jake, None),
+        read("engine", NodeKind::Hub, Some("voice")),
+        read("pc-7", NodeKind::Hub, None),
       ])
     })
   }

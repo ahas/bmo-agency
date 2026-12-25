@@ -8,7 +8,6 @@ use std::path::Path;
 
 use policy::chat_line::CHAT_LINE;
 use policy::fill_marks;
-use policy::run_lines::RUN_LINES;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -78,19 +77,19 @@ pub fn absent_fact(server: &str, why: &str) -> String {
   fill_marks(&CHAT_LINE.tools.absent, &[("server", server), ("why", why)])
 }
 
-/// The servers of `line` a program did not attach: each one its harness said did not activate, with the
+/// The servers of a line, whose tool host namespaces these are, a program did not attach: each one its harness said did not activate, with the
 /// cause it gave, and each tool host namespace of the line no client of the session reached where the host
 /// saw it reach some other; a host that saw none says nothing, since a host started since the token was
 /// issued has seen none.
 pub fn absent(
-  line: &str,
+  namespaces: &[String],
   inactive: &[(String, String)],
   connected: Option<&[String]>,
 ) -> Vec<(String, String)> {
   let mut absent: Vec<(String, String)> = inactive.to_vec();
 
   if let Some(connected) = connected.filter(|connected| !connected.is_empty()) {
-    for namespace in RUN_LINES.namespaces(line) {
+    for namespace in namespaces {
       if !connected.contains(namespace) && !absent.iter().any(|(server, _)| server == namespace) {
         absent.push((namespace.clone(), CHAT_LINE.tools.unreached.clone()));
       }
@@ -147,7 +146,9 @@ pub async fn look<W: Watch>(
     None => None,
   };
 
-  for (server, why) in absent(line, inactive, connected.as_deref()) {
+  let namespaces = crate::lines::plugged::current(ground).await.namespaces(line);
+
+  for (server, why) in absent(&namespaces, inactive, connected.as_deref()) {
     watch.note(&absent_fact(&server, &why)).await;
 
     let fact = Notice::instruction(absent_instruction(agent, room, &server, &why), Keep::Once);

@@ -1,5 +1,5 @@
 //! Agency's server as a program: the store settled with the deployment's seeds and the ground stood on it, the places
-//! stood in this machine's herdr, the clocks started, the cache siren's quota source on its loopback port, and the
+//! stood in this machine's herdr, the clocks started, the usage windows' quota source on its loopback port, and the
 //! control routes on the control port under the server's token, for as long as the process runs (docs/api.md). What
 //! stands above the service, the job pipeline, runs in a process of its own: it is asked over its routes and stands
 //! on a ground of its own (`apart_ground`). The program also takes it handed in (`Above`), in the server's process.
@@ -56,7 +56,7 @@ struct Args {
   /// The token every caller carries; no front stands without it.
   #[arg(long, env = CONTROL_TOKEN, hide_env_values = true)]
   token: Option<String>,
-  /// The cache siren's quota source, a loopback listener of its own beside the control port.
+  /// The usage windows' quota source, a loopback listener of its own beside the control port.
   #[arg(long, env = QUOTA_PORT, default_value_t = DEFAULT_QUOTA_PORT)]
   quota_port: u16,
 }
@@ -152,7 +152,10 @@ async fn stored(data_root: &Path) -> Result<(DatabaseConnection, Machine), Strin
 fn service_over(db: DatabaseConnection, data_root: &Path) -> Result<Service, String> {
   let config = Config::read(|name| std::env::var(name).ok())?
     .under_key(tool_call::account_service::identity_key(data_root).as_deref());
-  let service = Service::new(db, config);
+  let mut service = Service::new(db, config);
+
+  service.peers.machines = crate::peers::machines::of_machine(data_root);
+  service.peers.cards = harness_machine::card_master::Cards::of_machine(data_root);
 
   // A hook's consumer on this machine is asked under agency's key, its registered token behind it.
   service.hooks.under_key(data_root);
@@ -311,13 +314,13 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     Err(why) => eprintln!("agency: the runs left open: {}", why.detail),
   }
 
-  // The demands a process before this one asked on the arbiter's master and left behind, given back:
-  // no run of this process holds any yet (docs/own-llm.md, 「An engine the arbiter stands」).
-  if let Some(master) = crate::cards::master_of(&ground) {
+  // The demands a process before this one asked on the card master and left behind, given back:
+  // no run of this process holds any yet (docs/own-llm.md, 「An engine the card master stands」).
+  if let Some(master) = crate::cards::master_of(&ground).await {
     match crate::cards::give_back_left(&ground.db, &master).await {
       Ok(0) => {}
-      Ok(given) => println!("agency: {given} demands left on the arbiter's master given back"),
-      Err(why) => eprintln!("agency: the demands left on the arbiter's master: {}", why.detail),
+      Ok(given) => println!("agency: {given} demands left on the card master given back"),
+      Err(why) => eprintln!("agency: the demands left on the card master: {}", why.detail),
     }
   }
 
@@ -677,11 +680,13 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
       let ground = held.clone();
 
       async move {
-        if let Err(why) = machine::watch_room(&ground.db, ground.peers.node.as_ref(), ground.vars()).await {
+        if let Err(why) =
+          machine::watch_room(&ground.db, ground.peers.machines.as_ref(), ground.vars()).await
+        {
           eprintln!("machine: the room was not told: {why}");
         }
 
-        machine::watch_held(&ground.db, ground.peers.node.as_ref(), &ground.events)
+        machine::watch_held(&ground.db, ground.peers.machines.as_ref(), &ground.events)
           .await
           .map(|_| ())
           .map_err(|refusal| refusal.detail)

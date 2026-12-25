@@ -1,22 +1,22 @@
-//! The mail service, bmo-mail, as the top-up reads DeepSeek's sign-in mail from it (docs/api.md, 「Calls agency
-//! makes」; docs/tools.md, 「Where a person is asked」): its address, its token and the owner key it is read for,
-//! each from the tool's environment, else from the mail unit's settings file under the data root. It is asked
-//! under agency's key first, where the data root holds one, with the token behind it as the old token a refusal of
-//! the key is asked again under. Neither is read for anything but sending; a body read here is handed back whole
-//! and never written anywhere.
+//! The mail service filling the `web/mail` slot, as the top-up reads DeepSeek's sign-in mail from it (docs/api.md,
+//! 「Calls agency makes」; docs/tools.md, 「Where a person is asked」): the address is the slot filler's, asked under
+//! agency's key, for the owner key `BMO_MAIL_OWNER` names, else the one the mail unit's settings file under the
+//! data root holds. Neither is read for anything but sending; a body read here is handed back whole and never
+//! written anywhere.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use bmo_app_attach::{Account, Slots};
 use credential::Credential;
 use serde::Deserialize;
 use serde_json::Value;
 use url::Url;
 
-/// The variables naming the mail service's address, its token and the owner key it is read for, and the mail
-/// unit's settings file under the data root, which holds each where no variable does.
-pub const ADDRESS_VARIABLE: &str = "BMO_MAIL_ADDRESS";
-pub const TOKEN_VARIABLE: &str = "BMO_MAIL_TOKEN";
+/// The slot a mail service fills.
+pub const SLOT: &str = "web/mail";
+/// The variable naming the owner key the mail is read for, and the mail unit's settings file under the data root,
+/// which holds it where the variable does not.
 pub const OWNER_VARIABLE: &str = "BMO_MAIL_OWNER";
 pub const SETTINGS_FILE: &str = "env/mail.toml";
 /// The role the mail service is read with: its administrator's, whose key the settings name.
@@ -25,15 +25,7 @@ const ROLE: &str = "administrator";
 #[derive(Default, Deserialize)]
 struct Settings {
   #[serde(default)]
-  server: Server,
-  #[serde(default)]
   accounts: Accounts,
-}
-
-#[derive(Default, Deserialize)]
-struct Server {
-  listen: Option<String>,
-  token: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -41,13 +33,15 @@ struct Accounts {
   administrator: Option<String>,
 }
 
+fn unread(why: &dyn std::fmt::Display) {
+  eprintln!("deepseek_top_up: the {SLOT} slot is not read: {why}");
+}
+
 /// The mail service as the tool reaches it.
 #[derive(Clone)]
 pub struct MailService {
   pub address: String,
   pub token: String,
-  /// Agency's key, sent before the token where the data root holds one.
-  pub key: Option<String>,
   pub owner: String,
 }
 
@@ -67,26 +61,24 @@ pub struct Bodies {
 }
 
 impl MailService {
-  /// The mail service a data root names, each variable `variable` answers standing first; none where its address,
-  /// its token or its owner key stands nowhere.
-  pub fn read(data_root: &Path, variable: impl Fn(&str) -> Option<String>) -> Option<Self> {
+  /// What fills the slot as the data root's account service names it, asked under agency's key; none where nothing
+  /// fills it or no owner key stands anywhere.
+  pub async fn read(data_root: &Path, variable: impl Fn(&str) -> Option<String>) -> Option<Self> {
+    let account = Account::of_machine(data_root, "agency").map_err(|why| unread(&why)).ok()??;
+    let filler = Slots::new(account).first(SLOT).await.map_err(|why| unread(&why)).ok()??;
     let settings: Settings = std::fs::read_to_string(data_root.join(SETTINGS_FILE))
       .ok()
       .and_then(|text| toml::from_str(&text).ok())
       .unwrap_or_default();
-    let given =
-      |name: &str| variable(name).map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
-    let address = given(ADDRESS_VARIABLE)
-      .or_else(|| settings.server.listen.map(|listen| format!("http://{listen}")))?;
-    let token = given(TOKEN_VARIABLE).or(settings.server.token).filter(|token| !token.is_empty())?;
-    let owner = given(OWNER_VARIABLE)
+    let owner = variable(OWNER_VARIABLE)
+      .map(|value| value.trim().to_owned())
+      .filter(|value| !value.is_empty())
       .or(settings.accounts.administrator)
       .filter(|owner| !owner.is_empty())?;
 
     Some(Self {
-      address: address.trim_end_matches('/').to_owned(),
-      token,
-      key: tool_call::account_service::identity_key(data_root),
+      address: filler.address.trim_end_matches('/').to_owned(),
+      token: tool_call::account_service::identity_key(data_root)?,
       owner,
     })
   }
@@ -106,10 +98,7 @@ impl MailService {
       .query(query)
       .header("Owner-Role", ROLE)
       .header("Owner-Key", &self.owner);
-    let credential = match &self.key {
-      Some(key) => Credential::new("mail service", key).or_old(Some(self.token.clone())),
-      None => Credential::new("mail service", &self.token),
-    };
+    let credential = Credential::new("mail service", &self.token);
     let answer = credential.send(request).await.ok()?;
 
     if !answer.status().is_success() {

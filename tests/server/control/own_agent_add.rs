@@ -165,10 +165,10 @@ async fn a_project_s_seats_are_not_counted_among_the_person_s_own() {
   serving.abort();
 }
 
-// A person's agent has project use on by default, and switching it off on the own route switches its copies off
+// A person's agent has place use on by default, and switching it off on the own route switches its copies off
 // and refuses switching a copy on while it is off (docs/role-agents.md, 「A seat copied into a place」).
 #[tokio::test(flavor = "multi_thread")]
-async fn project_use_switches_copies_off_on_the_own_agent_route() {
+async fn place_use_switches_copies_off_on_the_own_agent_route() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (address, serving) = chain_service().await;
@@ -191,7 +191,7 @@ async fn project_use_switches_copies_off_on_the_own_agent_route() {
     declared_from: None,
     owner_account: Some(7),
     place: Some("todo".to_owned()),
-    project_use: true,
+    place_use: true,
     ..template()
   };
 
@@ -205,7 +205,7 @@ async fn project_use_switches_copies_off_on_the_own_agent_route() {
       owner_account: Some(7),
       place: Some("project-3".to_owned()),
       copied_from: Some("making-u7".to_owned()),
-      project_use: true,
+      place_use: true,
       ..template()
     },
   )
@@ -228,18 +228,18 @@ async fn project_use_switches_copies_off_on_the_own_agent_route() {
     (status, answer.json::<Value>().await.unwrap_or(Value::Null))
   };
 
-  let (status, off) = patch("making-u7", json!({ "projectUse": false })).await;
+  let (status, off) = patch("making-u7", json!({ "placeUse": false })).await;
 
   assert_eq!(status, 200, "{off}");
-  assert_eq!(off["agent"]["projectUse"], json!(false));
+  assert_eq!(off["agent"]["placeUse"], json!(false));
   assert!(
     !role_agents::named(scratch.db(), "making-copy-1").await.unwrap().unwrap().enabled,
-    "the copy is switched off with its source's project use"
+    "the copy is switched off with its source's place use"
   );
 
   let (status, refused) = patch("making-copy-1", json!({ "enabled": true })).await;
 
-  assert_eq!((status, refused["code"].as_str()), (409, Some("project-use-off")), "{refused}");
+  assert_eq!((status, refused["code"].as_str()), (409, Some("place-use-off")), "{refused}");
 
   // The person's own route takes the peak rest and the word to work through it.
   crate::support::rows::no_rest_windows(&scratch).await;
@@ -265,13 +265,13 @@ async fn project_use_switches_copies_off_on_the_own_agent_route() {
   assert_eq!(status, 200, "{working}");
   assert!(working["agent"]["peakWorkUntil"].is_i64(), "{working}");
 
-  let (status, on) = patch("making-u7", json!({ "projectUse": true })).await;
+  let (status, on) = patch("making-u7", json!({ "placeUse": true })).await;
 
   assert_eq!(status, 200, "{on}");
-  assert_eq!(on["agent"]["projectUse"], json!(true));
+  assert_eq!(on["agent"]["placeUse"], json!(true));
   assert!(
     role_agents::named(scratch.db(), "making-copy-1").await.unwrap().unwrap().enabled,
-    "the copy comes back on with its source's project use"
+    "the copy comes back on with its source's place use"
   );
   serving.abort();
 }

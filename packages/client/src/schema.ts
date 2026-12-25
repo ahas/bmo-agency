@@ -9269,7 +9269,7 @@ export interface components {
              * @description whether it is used in projects: off, it is copied into no project and its copies take no work
              * @default true
              */
-            projectUse: boolean;
+            placeUse: boolean;
             /**
              * @description a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch
              * @default false
@@ -9655,7 +9655,7 @@ export interface components {
             model?: string | null;
             effort?: string | null;
             enabled?: boolean | null;
-            projectUse?: boolean | null;
+            placeUse?: boolean | null;
             peakRest?: boolean | null;
             /** @description true works through the peak it rests for now, false rests again */
             peakWork?: boolean | null;
@@ -9877,7 +9877,7 @@ export interface components {
              */
             peakWork?: boolean | null;
             /** @description whether the seat is used in projects: off, it is copied into no project and its copies take no work */
-            projectUse?: boolean | null;
+            placeUse?: boolean | null;
             declared?: boolean | null;
             editable?: boolean | null;
             /** @description for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it */
@@ -9956,7 +9956,7 @@ export interface components {
              */
             peakWork?: boolean | null;
             /** @description whether the seat is used in projects: off, it is copied into no project and its copies take no work */
-            projectUse?: boolean | null;
+            placeUse?: boolean | null;
             declared?: boolean | null;
             editable?: boolean | null;
             /** @description for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it */
@@ -10073,7 +10073,7 @@ export interface components {
              */
             peakWork?: boolean | null;
             /** @description whether the seat is used in projects: off, it is copied into no project and its copies take no work */
-            projectUse?: boolean | null;
+            placeUse?: boolean | null;
             declared?: boolean | null;
             editable?: boolean | null;
             /** @description for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it */
@@ -11586,7 +11586,7 @@ export interface components {
         SlotAdmission: {
             /** @description the request, active, where it is let in; null otherwise */
             request: components["schemas"]["SlotRequest"] | null;
-            /** @description the card demand a slot on a registration the arbiter stands asks, or null */
+            /** @description the card demand a slot on a registration the card master stands asks, or null */
             demand: unknown;
             /** @description `waiting`, `reserved`, `active`, `released` or `cancelled`: the request now */
             state: string;
@@ -12839,8 +12839,8 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description private-address */
-        PrivateAddress: {
+        /** @description place-use-off */
+        PlaceUseOff: {
             headers: {
                 [name: string]: unknown;
             };
@@ -12848,8 +12848,8 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description project-use-off */
-        ProjectUseOff: {
+        /** @description private-address */
+        PrivateAddress: {
             headers: {
                 [name: string]: unknown;
             };

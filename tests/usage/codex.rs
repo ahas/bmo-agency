@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use cache_siren::codex::{CodexReader, SLOT, windows_of_answer, windows_of_rollout};
-use cache_siren::{Keeping, Reader, Window};
 use serde_json::{Value, json};
+use usage_windows::codex::{CodexReader, SLOT, windows_of_answer, windows_of_rollout};
+use usage_windows::{Keeping, Reader, Window};
 
 use crate::support::scratch::Scratch;
 

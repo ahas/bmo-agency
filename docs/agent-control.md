@@ -3791,7 +3791,7 @@ enters the prefix.
 - **The release a program reads is among them.** `BMO_DEPLOY_DIR` names it, and it is part of the
   program's identity like every `BMO_` variable (「The job's release」).
 - **A token is handed as the file it stands in.** The tokens of agency's own deployment —
-  `AGENCY_CONTROL_TOKEN`, `AGENCY_BRAIN_TOKEN`, `AGENCY_NODE_TOKEN`, `BMO_JOB_TOKEN` and
+  `AGENCY_CONTROL_TOKEN`, `AGENCY_BRAIN_TOKEN`, `BMO_JOB_TOKEN` and
   `BMO_JOB_CHAT_TOKEN` — are never handed by value: not in a resident program's environment, so not in the
   program a place holds, not in a run's, and not in an MCP configuration agency writes. Each goes as its
   name with `_FILE` after it: where agency's own environment holds the value, naming a file agency writes
@@ -3804,9 +3804,7 @@ enters the prefix.
     server's bearer from their environment alone (Claude Code's `${BMO_MCP_TOKEN}` in the configuration,
     dsh's `process.env`), and the token is the place's own, issued for one program with the line's
     capabilities and taken back once no written program carries it. A provider's key the harness calls with
-    (the route's `key_env`, DeepSeek's and OpenRouter's), which dsh reads from its environment alone. The
-    artifact plugin's token where the deployment names a plugin of its own (`BMO_ARTIFACT_PLUGIN`), which
-    agency cannot know to read a file; the deploy tree's own `artifact-mcp.sh` reads the file.
+    (the route's `key_env`, DeepSeek's and OpenRouter's), which dsh reads from its environment alone.
   - **A place written before takes the files at its next composition.** The token variables are part of
     the program's identity, so the first launch that composes an agent's program again writes the new one
     into its place and ends the one standing, which the head starts again on the same session
@@ -4285,7 +4283,7 @@ them run a browser, and whose a place is.
      (`docs/provider-order.md`, 「A road that fails」);
   4. on the registry's road (`registered`, `docs/own-llm.md`), its registration is gone, switched off, or holds no
      address and names no card service;
-  5. on a registration the arbiter stands, the arbiter's master answers that every node its card service is
+  5. on a registration the card master stands, the card master answers that every node its card service is
      placed on is held by a claim or a lower tier, so no card can be loaded for it now;
   6. the registration's engine answers that it stands aside, with its reason;
   7. the registration's most runs at once (its `mostRuns`, or its addresses' mosts added up where every address

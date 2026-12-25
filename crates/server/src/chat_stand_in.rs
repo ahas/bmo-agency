@@ -560,8 +560,8 @@ async fn registered_road(
       &opening
     }
   };
-  // A registration whose engine the arbiter stands is asked a card first, which the send holds until its
-  // end; its send goes out on the card granted (docs/own-llm.md, 「An engine the arbiter stands」).
+  // A registration whose engine the card master stands is asked a card first, which the send holds until its
+  // end; its send goes out on the card granted (docs/own-llm.md, 「An engine the card master stands」).
   let card = match registry::registration(&ground.db, &step.model).await.map_err(|why| failed(why.error))? {
     Some(held) => {
       match cards::hold_logged(

@@ -17,10 +17,14 @@ use axum::extract::State;
 use axum::http::{Method, StatusCode, Uri};
 use axum::{Json, Router};
 use bmo_agency_client::AgencyClient;
-use deepseek_top_up_tool::{Payer, Place, TopUpInput, answer, default_profile, launch_line, top_up_with};
+use deepseek_top_up_tool::{
+  MailService, Payer, Place, TopUpInput, answer, default_profile, launch_line, top_up_with,
+};
 use serde_json::{Value, json};
 use tool_call::{Asked, Handed, PROTOCOL, Session};
 
+use crate::support::attached::filled;
+use crate::support::bearers::{Callee, KEY, carrying, data_root_with_key};
 use crate::support::common::alone::alone;
 
 pub(super) const NUMBER: &str = "4000123412341234";
@@ -339,7 +343,7 @@ pub(super) fn assert_profile_as_planted(root: &Path) {
 /// A payer on a throwaway profile under `root`'s `firefox`, with a browser that stands nowhere and a platform
 /// nothing listens on: a call that reached the browser would fail there, not pay.
 fn nowhere(root: &Path) -> Payer {
-  let mut payer = Payer::at(root, Some(root.as_os_str().to_owned())).unwrap();
+  let mut payer = Payer::at(Some(root.as_os_str().to_owned())).unwrap();
   let place = &mut payer.platform.place;
 
   place.profiles = root.join("firefox");
@@ -925,13 +929,23 @@ async fn a_call_where_no_control_token_is_named_is_refused_naming_it_before_anyt
 
 #[test]
 fn a_payer_without_a_home_is_refused_naming_it() {
-  let root = tempfile::tempdir().unwrap();
-
   for home in [None, Some(std::ffi::OsString::new())] {
-    let Err(why) = Payer::at(root.path(), home) else {
-      panic!("a payer with no home is refused")
-    };
+    let Err(why) = Payer::at(home) else { panic!("a payer with no home is refused") };
 
     assert!(why.contains("HOME"), "{why}");
   }
+}
+
+#[tokio::test]
+async fn the_mail_is_read_at_what_fills_the_mail_slot_under_the_key() {
+  let root = data_root_with_key();
+  let callee = Callee::new().await;
+
+  filled(root.path(), "web/mail", &callee.address);
+  std::fs::write(root.path().join("env/identity/agency.token"), format!("{KEY}\n")).unwrap();
+
+  let mail = MailService::read(root.path(), |_| Some("1".to_owned())).await.unwrap();
+
+  assert_eq!(mail.account_for("owner@example.com").await, None);
+  assert_eq!(callee.bearers(), carrying(&[KEY]));
 }

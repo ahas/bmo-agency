@@ -133,9 +133,6 @@ BMO_GATE_URL=http://127.0.0.1:{{port.gate.server}}
 BMO_GATE_TOKEN_FILE={{data_root}}/env/gate.token
 BMO_RECEIVER_URL=http://127.0.0.1:{{port.receiver.server}}
 BMO_RECEIVER_TOKEN_FILE={{data_root}}/env/receiver.token
-BMO_ARTIFACT_URL=http://127.0.0.1:{{port.artifact.server}}
-BMO_ARTIFACT_TOKEN_FILE={{data_root}}/env/artifact.token
-BMO_EXPLORER_PLUGIN={{prefix}}/bmo-explorer/deploy/bin/bmo-explorer
 BMO_CONSOLE_ADDRESS={{input.web.public-address}}
 '''
 

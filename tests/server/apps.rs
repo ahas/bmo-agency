@@ -21,6 +21,7 @@ use tool_call::account_service::AccountService;
 
 use crate::support::grounds::empty_registry;
 use crate::support::grounds::{ground_with, seeded_with};
+use crate::support::plugged::every_service;
 use crate::support::relations::Stub as Relations;
 use crate::support::rows;
 use crate::support::scratch::Scratch;
@@ -648,7 +649,9 @@ async fn a_supervisor_with_step_recall_off_has_the_records_working_for_its_brain
 
   rows::supervisor(db, "quiet", &[]).await;
   rows::supervisor(db, "loud", &[]).await;
-  saved(db, &json!({ "agent": "quiet", "loopRecallOn": false }), "tester").await.unwrap();
+  saved(db, &every_service(), &json!({ "agent": "quiet", "loopRecallOn": false }), "tester")
+    .await
+    .unwrap();
 
   for (agent, expected) in [("quiet", Some("off")), ("loud", None)] {
     let env = BTreeMap::from([("BMO_RUN_AGENT".to_owned(), agent.to_owned())]);

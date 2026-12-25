@@ -1,4 +1,4 @@
-//! The cache siren's quota source (docs/api.md, 「Accounts」): `GET /api/claude` on a loopback port of its
+//! The usage windows' quota source (docs/api.md, 「Accounts」): `GET /api/claude` on a loopback port of its
 //! own. The siren, a monitor outside agency, asks a fixed address on this machine with no token of its own,
 //! so this is a listener apart from the control port: it answers one path — which login the deployment's
 //! chat runs on, and each login's own windows as agency keeps them — and can do nothing else.

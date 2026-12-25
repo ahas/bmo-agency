@@ -99,12 +99,9 @@ repository, and a merge lets the item that waited on the pull request go on.
 
 ## Its reach
 
-- **The review job reaches bmo-review.** A review item names no role, so its job runs as the job role on the
-  worker line, or as whichever role the owner sets on the item; the worker line itself holds the capability
-  `review.code` and names the tool host's `review` namespace (`policy/run-lines.toml`, the worker line), so every
-  run of it reaches bmo-review's tools with `bmo use review/<tool>` whatever its role's bundles, and the tool host
-  hands the bmo-review skill with the first call (`docs/launch-lines.md`, 「Worker line」). No role's bundle
-  gives it, since a role the store already holds never takes a bundle the policy adds.
+- **The review job reaches what plugs into its line.** A review item names no role, so its job runs as the job
+  role on the worker line, or as whichever role the owner sets on the item, and it reaches a code review service's
+  hosted entries where their capabilities are among those the run holds.
 
 ## After the pull request
 

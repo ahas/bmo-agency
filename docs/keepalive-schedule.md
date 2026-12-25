@@ -3,7 +3,7 @@
 When a kept prompt-cache prefix is worth a ping, and whose prefixes agency keeps warm. Agency warms each
 supervisor's resident program, on each provider its row switches warming on for, and the kept session of
 each role's agent whose row switches it on. No repository and no standing branch checkout is warmed, and no
-switch warms or stops everything at once. The general rule is the schedule library `bmo-cache-warmer-schedule` publishes, plain values that use
+switch warms or stops everything at once. The general rule is the `keepalive-schedule` crate's, plain values that use
 nothing outside themselves, which agency and any other repository that keeps prefixes warm build on
 (`docs/api.md`, 「Calls agency makes」). Agency's own schedule stands in the server's keepalive module and
 calls it; the ping itself goes into the supervisor's program (`docs/agent-control.md`, 「The keepalive ping

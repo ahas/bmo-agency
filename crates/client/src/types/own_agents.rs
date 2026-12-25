@@ -156,7 +156,7 @@ pub struct OwnAgentChange {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub enabled: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub project_use: Option<bool>,
+  pub place_use: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub peak_rest: Option<bool>,
   /// true works through the peak it rests for now, false rests again

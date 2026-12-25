@@ -11,7 +11,7 @@ use store::all;
 
 use crate::Refusal;
 use crate::events::{Bus, Event};
-use crate::peers::node::{NodeService, Standing};
+use crate::peers::machines::{Machines, Standing};
 use crate::queue::orderer::Orderer;
 use crate::queue::settings;
 
@@ -201,13 +201,13 @@ pub fn counted(at_work: &[AtWork], standing: &Standing) -> (u64, u64) {
 /// This machine's room: the machine's four limits over the standing the node service reports, then
 /// agency's own job-count limits met. A standing that cannot be read holds nothing of the machine's part
 /// and counts no browser.
-pub async fn room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<Room, Refusal> {
+pub async fn room(db: &DatabaseConnection, nodes: &dyn Machines) -> Result<Room, Refusal> {
   room_counting(db, nodes, true).await
 }
 
 /// The machine's room for a checkout lent to a job already running: its memory, load and disk, but not its count
 /// of jobs, which a loan does not raise.
-pub async fn loan_room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<LaunchRoom, Refusal> {
+pub async fn loan_room(db: &DatabaseConnection, nodes: &dyn Machines) -> Result<LaunchRoom, Refusal> {
   let room = room_counting(db, nodes, false).await?;
 
   Ok(LaunchRoom {
@@ -220,7 +220,7 @@ pub async fn loan_room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Resu
 
 async fn room_counting(
   db: &DatabaseConnection,
-  nodes: &dyn NodeService,
+  nodes: &dyn Machines,
   counts: bool,
 ) -> Result<Room, Refusal> {
   let standing = nodes.machine_standing().await.unwrap_or_else(|fault| {
@@ -320,7 +320,7 @@ pub struct LaunchRoom {
 }
 
 /// The room the launcher reads: the machine's own reasons, and the reasons the launcher itself left.
-pub async fn launch_room(db: &DatabaseConnection, nodes: &dyn NodeService) -> Result<LaunchRoom, Refusal> {
+pub async fn launch_room(db: &DatabaseConnection, nodes: &dyn Machines) -> Result<LaunchRoom, Refusal> {
   let room = room(db, nodes).await?;
   let mut reasons = room.held;
 
@@ -359,7 +359,7 @@ pub async fn launch_held(db: &DatabaseConnection) -> Result<Option<LaunchHeld>, 
 /// Answers whether the room returned.
 pub async fn watch_held(
   db: &DatabaseConnection,
-  nodes: &dyn NodeService,
+  nodes: &dyn Machines,
   events: &Bus,
 ) -> Result<bool, Refusal> {
   let Some(kept) = settings::get(db, LAUNCH_HELD).await? else {
@@ -402,7 +402,7 @@ pub const ROOM_TOLD: &str = "machine_room_told";
 /// nothing. Answers the state read.
 pub async fn watch_room(
   db: &DatabaseConnection,
-  nodes: &dyn NodeService,
+  nodes: &dyn Machines,
   vars: &std::collections::BTreeMap<String, String>,
 ) -> Result<&'static str, String> {
   use policy::job_notices::JOB_NOTICES;

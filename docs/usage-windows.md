@@ -7,7 +7,7 @@ account is paid by the request and has none, so it holds no window slot and no w
 is its balance, kept beside the windows (「Balances」 below). The account judgement, the road judgement's
 reading of what a provider has left, the fallback's view and the quota source all read them from here
 (`docs/cache-fallback.md`, 「The account judgement」, `docs/provider-order.md`, 「Quota: what a provider has
-left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate, whose cache-lifetime judgement is
+left」, `docs/api.md`, 「Accounts」). The keeping is the `usage-windows` crate, whose cache-lifetime judgement is
 `docs/sessions.md`'s.
 
 ## A window and its slot

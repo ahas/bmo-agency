@@ -436,7 +436,6 @@ async fn mail_service(fake: &Fake) -> MailService {
   MailService {
     address: format!("http://127.0.0.1:{port}"),
     token: MAIL_TOKEN.to_owned(),
-    key: None,
     owner: MAIL_OWNER.to_owned(),
   }
 }
@@ -457,8 +456,8 @@ struct Firefox {
 /// keeps its caches inside the throwaway folder rather than mirroring it into the cache root; else the newest
 /// Firefox Playwright keeps, as on a machine whose browser tests run on Playwright's, with its profiles in the
 /// temporary folder. None where the machine holds neither, as a placed test machine holding no browser build does.
-fn machine_firefox(root: &std::path::Path) -> Option<Firefox> {
-  let place = Payer::of(root).ok()?.platform.place;
+fn machine_firefox() -> Option<Firefox> {
+  let place = Payer::of().ok()?.platform.place;
 
   if std::path::Path::new(&place.firefox).is_file()
     && place.profiles.is_dir()
@@ -505,7 +504,7 @@ async fn payer(
   confirm: Duration,
   firefox: &Firefox,
 ) -> Payer {
-  let mut payer = Payer::at(root, Some(root.as_os_str().to_owned())).unwrap();
+  let mut payer = Payer::at(Some(root.as_os_str().to_owned())).unwrap();
 
   payer.platform.mail.service = Some(mail_service(fake).await);
   payer.platform.mail.senders = vec!["example.test".to_owned(), "127.0.0.1".to_owned()];
@@ -571,7 +570,7 @@ fn files_holding_a_secret(folder: &std::path::Path) -> Vec<String> {
 /// The machine's Firefox and a throwaway profiles folder for it; none, said on the error stream, where the machine
 /// holds no Firefox or no `xvfb-run` to give it a display, so the test that asked is passed over there, as every browser test of the platform is on
 /// such a machine.
-fn firefox_on_machine(root: &std::path::Path) -> Option<(Firefox, Throwaway)> {
+fn firefox_on_machine() -> Option<(Firefox, Throwaway)> {
   // The tool raises its Firefox on a display of its own through `xvfb-run`, so a machine without it cannot start
   // the browser either.
   let virtual_display = std::env::var_os("PATH")
@@ -584,7 +583,7 @@ fn firefox_on_machine(root: &std::path::Path) -> Option<(Firefox, Throwaway)> {
     return None;
   }
 
-  let Some(firefox) = machine_firefox(root) else {
+  let Some(firefox) = machine_firefox() else {
     eprintln!(
       "passed over: no Firefox stands on this machine, neither the policy's nor a Playwright Firefox"
     );
@@ -603,7 +602,7 @@ fn mirror_of(firefox: &Firefox, profiles: &std::path::Path) -> Option<std::path:
 
 /// One call paid on the fake platform in the machine's Firefox and its answer, checked as `pay_in` says.
 async fn pay_on(fake: &Fake, root: &std::path::Path, confirm: Duration) -> Option<String> {
-  let (firefox, profiles) = firefox_on_machine(root)?;
+  let (firefox, profiles) = firefox_on_machine()?;
 
   Some(pay_in(fake, root, profiles.path(), confirm, &firefox).await)
 }
@@ -669,7 +668,7 @@ async fn a_payment_the_platform_makes_answers_the_amount_and_the_balance_after_a
   let fake = platform(Scenario::Pays).await;
   let root = data_root(Some(&whole_card()), Some(&whole_login()));
 
-  let Some((firefox, profiles)) = firefox_on_machine(root.path()) else {
+  let Some((firefox, profiles)) = firefox_on_machine() else {
     return;
   };
   let said = pay_in(&fake, root.path(), profiles.path(), Duration::from_secs(20), &firefox).await;

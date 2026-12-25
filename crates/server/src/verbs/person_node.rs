@@ -8,7 +8,7 @@ use clap::Subcommand;
 use sea_orm::DatabaseConnection;
 
 use super::{Answer, VerbError, service};
-use crate::peers::node::NodeService;
+use crate::peers::machines::Machines;
 use crate::person_nodes::{self, Marks, PersonNode};
 
 /// The steps of `node person`, each record keyed by its account and its node, the node by its key.
@@ -59,7 +59,7 @@ pub enum PersonNodeVerb {
 /// organisation's nodes」).
 pub async fn person_node(data_root: &Path, verb: PersonNodeVerb) -> Result<Answer, VerbError> {
   let service = service(data_root).await?;
-  let nodes = super::node_service(data_root, &service);
+  let nodes = service.peers.machines.clone();
 
   let mode = tool_call::account_service::Mode::read(data_root);
   let relations = crate::relations::Relations::new(tool_call::account_service::AccountService::read(
@@ -74,7 +74,7 @@ pub async fn person_node(data_root: &Path, verb: PersonNodeVerb) -> Result<Answe
 /// The step asked on the store, the node service and the account service's relations given.
 pub async fn person_node_on(
   db: &DatabaseConnection,
-  nodes: &dyn NodeService,
+  nodes: &dyn Machines,
   relations: &crate::relations::Relations,
   verb: PersonNodeVerb,
 ) -> Result<Answer, VerbError> {
@@ -226,7 +226,7 @@ async fn standing(db: &DatabaseConnection, account: &str, node: &str) -> Result<
 /// `admin` on the platform, no unit's node, and none another account's record holds unless both are co-owned.
 async fn written(
   db: &DatabaseConnection,
-  nodes: &dyn NodeService,
+  nodes: &dyn Machines,
   relations: &crate::relations::Relations,
   account: &str,
   node: &str,

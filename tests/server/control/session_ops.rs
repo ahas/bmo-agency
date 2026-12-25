@@ -1419,11 +1419,11 @@ async fn weekly_full(ground: &agency_server::places::Ground, account: &str) {
   ground
     .windows
     .replace(
-      cache_siren::Slot {
+      usage_windows::Slot {
         mode: "claude-code",
         account,
       },
-      &[cache_siren::Window {
+      &[usage_windows::Window {
         name: "seven_day".into(),
         utilization: 1.0,
         resets_at: Some(now + 3_600),

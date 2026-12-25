@@ -19,7 +19,7 @@ impl Route for MachineRoom {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let ground = call.ground();
-    let room = launch_room(&ground.db, ground.peers.node.as_ref()).await?;
+    let room = launch_room(&ground.db, ground.peers.machines.as_ref()).await?;
 
     Ok(answer(StatusCode::OK, json!(room)))
   }
@@ -62,7 +62,7 @@ impl Route for LaunchHeldTold {
     .await?;
 
     let ground = call.ground();
-    let room = launch_room(&ground.db, ground.peers.node.as_ref()).await?;
+    let room = launch_room(&ground.db, ground.peers.machines.as_ref()).await?;
 
     Ok(answer(StatusCode::OK, json!(room)))
   }

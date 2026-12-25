@@ -345,7 +345,7 @@ pub struct SlotRequest {
 pub struct SlotAdmission {
   /// the request, active, where it is let in; null otherwise
   pub request: Option<SlotRequest>,
-  /// the card demand a slot on a registration the arbiter stands asks, or null
+  /// the card demand a slot on a registration the card master stands asks, or null
   pub demand: Option<Value>,
   /// `waiting`, `reserved`, `active`, `released` or `cancelled`: the request now
   pub state: String,

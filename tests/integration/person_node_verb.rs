@@ -3,7 +3,7 @@
 //! not name, and the steps as the command line reads them.
 
 use agency_server::peers::Asking;
-use agency_server::peers::node::{NodeKind, NodeRead, NodeRow, NodeService};
+use agency_server::peers::machines::{Machines, NodeKind, NodeRead, NodeRow};
 use agency_server::person_nodes;
 use agency_server::verbs::VerbError;
 use agency_server::verbs::person_node::{PersonNodeVerb, person_node_on};
@@ -14,7 +14,7 @@ use crate::support::common::Scratch;
 /// A node service keeping two persons' hub nodes, `pc-7` and `pc-8`, and a hub node reserved for a service.
 struct HubNodes;
 
-impl NodeService for HubNodes {
+impl Machines for HubNodes {
   fn link_up<'a>(&'a self, _node: &'a str) -> Asking<'a, bool> {
     Box::pin(async { Ok(false) })
   }
@@ -31,7 +31,7 @@ impl NodeService for HubNodes {
     let read = |name: &str, role: Option<&str>| NodeRead {
       name: name.into(),
       label: format!("{name} shown"),
-      kind: NodeKind::Jake,
+      kind: NodeKind::Hub,
       role: role.map(str::to_owned),
       state: "connected".into(),
       checked_at: None,

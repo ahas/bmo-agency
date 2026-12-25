@@ -9,13 +9,13 @@
 //! never counts toward the deployment's rest.
 
 use axum::http::StatusCode;
-use cache_siren::claude::MODE as CLAUDE_CODE_MODE;
-use cache_siren::{FULL, Slot};
 use policy::rest::REST;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use store::one;
 use store::settings::epoch_seconds;
+use usage_windows::claude::MODE as CLAUDE_CODE_MODE;
+use usage_windows::{FULL, Slot};
 
 use crate::Refusal;
 use crate::control::claude_accounts::{self, Judging, SEED_ACCOUNT, full_window_until};

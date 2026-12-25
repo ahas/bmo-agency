@@ -42,7 +42,7 @@ pub(crate) fn fresh(role: &str, name: Option<String>) -> RoleAgent {
     rest: true,
     peak_rest: false,
     peak_work_until: None,
-    project_use: true,
+    place_use: true,
     declared: false,
     declared_by: None,
     editable: true,

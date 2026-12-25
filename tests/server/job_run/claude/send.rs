@@ -481,7 +481,7 @@ async fn an_answered_job_sends_usage_is_recorded_under_its_agent_and_the_run_it_
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(&scratch, home.path()).await;
   let mut spent = ground.events.subscribe::<UsageSpent>();
-  let second = cache_siren::Slot {
+  let second = usage_windows::Slot {
     mode: "claude-code",
     account: "second",
   };
@@ -568,7 +568,7 @@ async fn an_answered_job_sends_usage_is_recorded_under_its_agent_and_the_run_it_
   assert!(
     ground
       .windows
-      .read(cache_siren::Slot {
+      .read(usage_windows::Slot {
         mode: "claude-code",
         account: "default"
       })

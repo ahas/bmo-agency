@@ -145,7 +145,7 @@ impl Carries {
 }
 
 /// One capability a supervisor's tool limit may leave out, and what stands under it outside the tool host.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Held {
   pub capability: String,
@@ -166,7 +166,7 @@ pub struct Held {
 /// name beside the line's, the capabilities its record holds for them, and the entries shown by name. Where the
 /// capability's servers cannot stand, because the program runs on a node holding none of the addresses and secrets
 /// they run with, these stand in their place and are shown by name.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Hosted {
   #[serde(default)]

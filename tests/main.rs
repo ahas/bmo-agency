@@ -7,7 +7,6 @@ mod support;
 
 mod agent_host;
 mod brain_holder;
-mod cache_siren;
 mod credential;
 mod deploy_quiet;
 mod first_lessons;
@@ -25,6 +24,7 @@ mod policy;
 mod server;
 mod store;
 mod tools;
+mod usage;
 
 /// The repository's root, where the programs a test stands find the prompts and the documents.
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");

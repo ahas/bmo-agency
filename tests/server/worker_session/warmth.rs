@@ -1,5 +1,5 @@
 //! Whether a worker's session is still warm: by the lifetime its provider declares for its model, and an hour
-//! for a session set aside where its provider declares none. The judgement itself is the cache-siren
+//! for a session set aside where its provider declares none. The judgement itself is the usage-windows
 //! crate's, tested with it.
 
 use agency_server::worker_session::warmth::{lifetime_ms, set_aside_lifetime_ms};

@@ -27,7 +27,7 @@ fn name_of(call: &Call) -> Result<String, Refused> {
 }
 
 /// Why a node takes no job, or none where it takes them (docs/work-nodes.md, 「Which nodes take jobs」).
-fn jobs_refusal(node: &crate::peers::node::NodeRead) -> Option<String> {
+fn jobs_refusal(node: &crate::peers::machines::NodeRead) -> Option<String> {
   crate::verbs::work_node::work_refusal(&node.name, node.kind.over_ssh(), node.role.as_deref())
 }
 
@@ -37,7 +37,7 @@ pub async fn placing_refusal(
   ground: &crate::places::Ground,
   node: &str,
 ) -> Result<Option<String>, Refused> {
-  let nodes = ground.peers.node.node_reads().await.map_err(unanswered)?;
+  let nodes = ground.peers.machines.node_reads().await.map_err(unanswered)?;
 
   Ok(match nodes.iter().find(|held| held.name == node) {
     None => Some(format!("The node service keeps no node named {node}.")),
@@ -54,7 +54,7 @@ impl Route for ListNodes {
   const PATH: &'static str = "/nodes";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let nodes = call.ground().peers.node.node_reads().await.map_err(unanswered)?;
+    let nodes = call.ground().peers.machines.node_reads().await.map_err(unanswered)?;
     let items: Vec<serde_json::Value> = nodes
       .iter()
       .map(|node| {
@@ -89,7 +89,7 @@ impl Route for NodeReach {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = name_of(&call)?;
 
-    Ok(match call.ground().peers.node.ssh_reach(&name).await.map_err(unanswered)? {
+    Ok(match call.ground().peers.machines.ssh_reach(&name).await.map_err(unanswered)? {
       Some(reach) => answer(StatusCode::OK, json!(reach)),
       None => {
         WireError::new(ErrorCode::NotFound, format!("{name} has no SSH reach the node service holds"))

@@ -60,7 +60,7 @@
 | `crates/node-link` | マシン間のリンク |
 | `crates/llm-gateway` | 登録済みモデルのフロント |
 | `crates/policy` | `policy/` のリーダー |
-| `crates/cache-siren` | アカウントの利用量ウィンドウ、そのリーダー、キャッシュ寿命の判断 |
+| `crates/usage-windows` | アカウントの利用量ウィンドウ、そのリーダー、キャッシュ寿命の判断 |
 | `crates/client` | クレート `bmo-agency-client`: agency API のすべてのボディとメンバーを Rust の型として持ち、ルートごとにメソッドを一つずつ提供します |
 | `crates/store` | agency のテーブル、そのマイグレーション、それに対するステートメント |
 | `crates/tool-call` | ツールホストの呼び出しプロトコルの agency 側。agency のツールが共有します |
@@ -87,7 +87,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ## ライセンス
 
-リポジトリ自身のコードは MIT ライセンスで、その全文はルートの `LICENSE` にあります。`cache-siren` クレートは
+リポジトリ自身のコードは MIT ライセンスで、その全文はルートの `LICENSE` にあります。`usage-windows` クレートは
 ライセンスを確認できなかった上流プロジェクトから派生したものであるため、ライセンス表記を持たず、リポジトリの
 MIT ライセンスの対象外です。
 

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use super::json::Json;
-use super::lines::{BRANCH_TOOLS, called_tool};
+use super::lines::{called_tool, opens_branch};
 use crate::now_ms;
 
 /// One span of where a job's time or spending went, as the run log and the runner's clock state it: its
@@ -90,7 +90,7 @@ impl SpanTally {
       }
 
       let Some(id) = id else { continue };
-      let branch = BRANCH_TOOLS.contains(&name.as_str());
+      let branch = opens_branch(&name);
 
       self.open.insert(
         id.to_owned(),

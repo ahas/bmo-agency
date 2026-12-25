@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -56,6 +56,7 @@ use crate::shapes::Shapes;
 use crate::streams::{SESSION_HEADER, Streams};
 use crate::supply::{Payer, Supply};
 use crate::table::Owner;
+use harness_machine::card_master::Master;
 
 /// The header the front names a request's payer to the child in, in place of any the caller sent.
 pub const PAYER_HEADER: &str = "x-bmo-payer";
@@ -100,7 +101,7 @@ pub struct Front {
   /// Told each time a new child takes over, for the requests waiting on an entry to be served.
   taken: watch::Sender<u64>,
   /// Where cards are asked, where the arbiter's master is named.
-  door: Option<Arc<Door>>,
+  door: OnceLock<Arc<Door>>,
   /// Each name of a person's own member or registration, with whom it answers, as the last beat read them.
   owners: Mutex<BTreeMap<String, Owner>>,
   /// Each registration naming a card service, with the service, as the registry last read says.
@@ -342,6 +343,12 @@ fn terms_of(headers: &HeaderMap) -> CardTerms {
 }
 
 impl Front {
+  /// The door opened on the master, where none is open yet: a demand a launcher that ended left under its
+  /// reference is given back first.
+  pub fn open_door(&self, master: &Master) {
+    self.door.get_or_init(|| Door::new(master.clone()));
+  }
+
   /// A front checking every request against the gateway's own key, which is never empty, and the call
   /// keys `supply` holds, asking its cards at the door where one is given, cutting a streamed answer silent
   /// for `stall`, and writing each request's cost into `records`.
@@ -359,7 +366,7 @@ impl Front {
       key,
       held: Mutex::new(Held::default()),
       taken: watch::channel(0).0,
-      door,
+      door: door.map(OnceLock::from).unwrap_or_default(),
       owners: Mutex::new(BTreeMap::new()),
       card_services: Mutex::new(HashMap::new()),
       lines: Arc::new(Lines::default()),
@@ -686,7 +693,7 @@ impl Front {
         }
         _ => None,
       };
-      let door = self.door.as_ref().filter(|_| carding && self.stands());
+      let door = self.door.get().filter(|_| carding && self.stands());
       let (bytes, seat) = match (door, model.as_deref()) {
         (Some(door), Some(named)) => match self.carded(door, bytes, named, &terms_of(&parts.headers)).await
         {

@@ -52,7 +52,7 @@ here.
   relations answer `admin` on the platform (`docs/account-isolation.md`, 「Relations」), and none on
   any other record: not another account's supervisor's, a role agent's, a seat's run's or
   a job's (`docs/person-nodes.md`, 「Who reaches a node」). The capabilities that operate the platform, `deploy`,
-  `research.owner`, `agents.manage`, `nodes.manage`, `accounts.manage` and `repositories.remove`, go on the same records alone, with the namespace the role
+  those the `administrator` line states, `agents.manage`, `nodes.manage`, `accounts.manage` and `repositories.remove`, go on the same records alone, with the namespace the role
   agent tools and the person-node tools stand under, `agency`, beside the line's (「The role agent tools」 and 「The
   person-node tools」 below). A supervisor whose program stands on a node is written the namespaces, capabilities
   and shown entries that carry the work of its line's servers there (`docs/person-nodes.md`, 「A supervisor's tools
@@ -535,7 +535,7 @@ here.
 ### Where a person is asked
 
 - **The sign-in's check is approved from the platform's own mailbox.** Where DeepSeek holds the sign-in for a
-  check of the account it mails, the tool approves it itself from the mail service, bmo-mail, as the API
+  check of the account it mails, the tool approves it itself from the mail service filling the `web/mail` slot, as the API
   document's 「Calls agency makes」 says it is reached:
   1. Where the check offers to send a code, the tool asks for it, once.
   2. It reads the mail account carrying the DeepSeek login's address for mail from DeepSeek's sender that
@@ -548,8 +548,8 @@ here.
   4. Where no such mail comes within the wait, or no mail account carries the login's address, or the mail
      service cannot be asked, the call ends before any card is entered, as a person's step below.
   - No code or link leaves the tool: none is answered, written to its error stream or kept.
-  - The tool needs no capability or grant of the tool host for it: it reaches the mail service directly, under
-    agency's key with the mail unit's own token behind it.
+  - The tool needs no capability or grant of the tool host for it: it reaches what fills the `web/mail` slot
+    directly, under agency's key.
 - **The tool does nothing a person must do, and stops where the platform asks for one:**
   - **a human check, or a sign-in check no mail approved.** Where DeepSeek shows a human check, or holds the
     sign-in for a check the mailbox did not approve, the call ends before any card is entered, saying so. The

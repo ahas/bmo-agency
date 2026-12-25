@@ -127,24 +127,6 @@ object = "agency/route:job-stops"
 why = "`bmo-job job reassign` stops the item's job, under the job key."
 
 [[relation]]
-subject = "service:node"
-relation = "viewer"
-object = "agency/route:nodes"
-why = "The node service asks who owns a node and who reaches it."
-
-[[relation]]
-subject = "service:node"
-relation = "viewer"
-object = "agency/route:person-nodes"
-why = "The node service reads the records of the people's nodes."
-
-[[relation]]
-subject = "service:calendar"
-relation = "viewer"
-object = "agency/route:person-nodes"
-why = "The calendar reads the node agency records as an account's own machine."
-
-[[relation]]
 subject = "service:testbed"
 relation = "viewer"
 object = "agency/route:health"
@@ -301,8 +283,8 @@ why = "The brain's embeddings and its classifier ask the gateway's models."
 # permission gates switched off in the program, not an access between principals.
 # no relation: the agent host's socket (0600), the shared bridge and herdr sockets (0666), the node link's control
 # socket and the loopback port of a person's local AI are OS file modes and loopback reach.
-# no relation: the HMAC credential per agent of the node hub is a service-local credential rule of the hub; agency's
-# reach of a node is judged on `node/node:<name>`, which the node service declares (docs/person-nodes.md).
+# no relation: the HMAC credential per agent of a machine hub is a service-local credential rule of the hub; agency's
+# reach of a machine is judged by what fills the machines slot (docs/person-nodes.md).
 # no relation: the model gateway's call to its LiteLLM child, and the child's cost hook, run inside one process the
 # gateway spawns under the gateway's own key.
 # no relation: a provider's usage endpoint and the OpenRouter model listing are external services.
@@ -317,192 +299,129 @@ why = "The brain's embeddings and its classifier ask the gateway's models."
 # no relation: the platform rule `app.<key>.offered` is a value of the delegation chain, not a relation.
 # no relation: a client that is handed a bearer (packages/client) passes whatever it is given; the caller it stands
 # for is the key it carries.
-# no relation: agency's calls to other units (the account service, brain, node, gate, job, receiver, artifact,
-# pocket, the tool host's issuer, the arbiter's master) are `service:agency` lines in each callee's own
-# relations.toml; none can be declared here, since a unit declares objects in its own namespace alone. The explorer
-# is a program its caller starts, with no call to judge.
-# no relation: the mail service is asked under its own token where it takes no key; its lines are its repository's.
+# no relation: agency's calls to other units (the account service, brain, gate, job, receiver, pocket, the tool
+# host's issuer, what fills a slot) are `service:agency` lines in each callee's own
+# relations.toml; none can be declared here, since a unit declares objects in its own namespace alone. A program its
+# caller starts takes no call to judge.
 # no relation: a consumer's hook that agency calls with the bearer the consumer registered it with is the consumer's
 # own credential for its own route.
 # no relation: agency's own runs reach the model gateway under the gateway's key and the account call keys, not under agency's unit key.
-# no relation: the cache siren reads the quota source agency stands on a loopback port of its own, which checks no caller.
+# no relation: the usage windows' reader reads the quota source agency stands on a loopback port of its own, which checks no caller.
 # no relation: the platform's own declarations are listed to every person by the route itself, which judges no object.
 # no relation: job's hosted tools file, rewrite and read items at agency under agency's key, judged by the `service:agency` lines; the job service calls agency under its own key for `job reassign` alone.
 
-# --- #4922
+# What a service that attaches may ask for (bmo-app-sdk's docs/attach.md, 「Rights a service asks」).
 
 [[relation]]
-subject = "service:project"
-relation = "editor"
-object = "agency/route:role-agents"
-why = "The project unit registers and ends the role agents of its projects."
-
-[[relation]]
-subject = "service:project"
-relation = "viewer"
-object = "agency/route:supervisors"
-why = "The project unit reads what a project's agents are chosen from."
-
-[[relation]]
-subject = "service:project"
-relation = "editor"
-object = "agency/route:own-room-settings"
-why = "The project unit keeps what a project's room lays over its supervisors' settings."
-
-[[relation]]
-subject = "service:project"
-relation = "editor"
-object = "agency/route:room-supervisors"
-why = "The project unit makes, changes and rests the supervisors its projects alone hold."
-
-[[relation]]
-subject = "service:project"
-relation = "viewer"
-object = "agency/route:roles"
-why = "The project unit reads what a project's agents are chosen from."
-
-[[relation]]
-subject = "service:project"
-relation = "viewer"
-object = "agency/route:models"
-why = "The project unit reads what a project's agents are chosen from."
-
-[[relation]]
-subject = "service:project"
-relation = "viewer"
-object = "agency/route:repositories"
-why = "The project unit reads what a project's agents are chosen from."
-
-[[relation]]
-subject = "service:project"
-relation = "editor"
-object = "agency/route:hooks"
-why = "The project unit registers the room-queue hook it answers."
-
-[[relation]]
-subject = "service:project"
-relation = "viewer"
-object = "agency/route:jobs"
-why = "The project unit reads the jobs at work beside a project's queue."
-
-[[relation]]
-subject = "service:project"
-relation = "editor"
-object = "agency/route:owned-pipelines"
-why = "The project unit keeps the pipelines its projects own."
-
-[[relation]]
-subject = "service:project"
+subject = "service:?"
 relation = "act_for"
 object = "agency/user:*"
-why = "The project unit calls for the person it names with Owner-Key."
+why = "A service that asks for it names the person it acts for."
 
 [[relation]]
-subject = "service:note"
+subject = "service:?"
+relation = "editor"
+object = "agency/route:hooks"
+why = "A service that asks for it changes what the hooks routes keep."
+
+[[relation]]
+subject = "service:?"
+relation = "editor"
+object = "agency/route:own-room-settings"
+why = "A service that asks for it changes what the own-room-settings routes keep."
+
+[[relation]]
+subject = "service:?"
+relation = "editor"
+object = "agency/route:owned-pipelines"
+why = "A service that asks for it changes what the owned-pipelines routes keep."
+
+[[relation]]
+subject = "service:?"
 relation = "editor"
 object = "agency/route:role-agents"
-why = "The note unit stands the Agent of a talk over a note and speaks with it."
+why = "A service that asks for it changes what the role-agents routes keep."
 
 [[relation]]
-subject = "service:note"
+subject = "service:?"
 relation = "editor"
-object = "agency/route:slot-requests"
-why = "The note unit stands the Agent of a talk over a note and speaks with it."
+object = "agency/route:room-supervisors"
+why = "A service that asks for it changes what the room-supervisors routes keep."
 
 [[relation]]
-subject = "service:note"
-relation = "editor"
-object = "agency/route:sessions"
-why = "The note unit stands the Agent of a talk over a note and speaks with it."
-
-[[relation]]
-subject = "service:note"
-relation = "viewer"
-object = "agency/route:supervisors"
-why = "The note unit reads whose a supervisor is."
-
-[[relation]]
-subject = "service:work"
-relation = "viewer"
-object = "agency/route:supervisors"
-why = "The work unit reads who a session holder is and the node records."
-
-[[relation]]
-subject = "service:work"
-relation = "viewer"
-object = "agency/route:role-agents"
-why = "The work unit reads who a session holder is and the node records."
-
-[[relation]]
-subject = "service:work"
-relation = "viewer"
-object = "agency/route:person-nodes"
-why = "The work unit reads who a session holder is and the node records."
-
-[[relation]]
-subject = "service:research"
-relation = "editor"
-object = "agency/route:slot-requests"
-why = "The research unit launches and speaks with its research and translation runs."
-
-[[relation]]
-subject = "service:research"
+subject = "service:?"
 relation = "editor"
 object = "agency/route:sessions"
-why = "The research unit launches and speaks with its research and translation runs."
+why = "A service that asks for it changes what the sessions routes keep."
 
 [[relation]]
-subject = "service:research"
+subject = "service:?"
+relation = "editor"
+object = "agency/route:slot-requests"
+why = "A service that asks for it changes what the slot-requests routes keep."
+
+[[relation]]
+subject = "service:?"
 relation = "editor"
 object = "agency/route:translation-runs"
-why = "The research unit launches and speaks with its research and translation runs."
+why = "A service that asks for it changes what the translation-runs routes keep."
 
 [[relation]]
-subject = "service:research"
+subject = "service:?"
 relation = "viewer"
-object = "agency/route:roles"
-why = "The research unit reads what a run is launched with."
+object = "agency/route:jobs"
+why = "A service that asks for it reads the jobs routes."
 
 [[relation]]
-subject = "service:research"
-relation = "viewer"
-object = "agency/route:repositories"
-why = "The research unit reads what a run is launched with."
-
-[[relation]]
-subject = "service:research"
+subject = "service:?"
 relation = "viewer"
 object = "agency/route:launch-room"
-why = "The research unit reads what a run is launched with."
+why = "A service that asks for it reads the launch-room routes."
 
 [[relation]]
-subject = "service:voice"
-relation = "editor"
-object = "agency/route:slot-requests"
-why = "The voice unit launches and speaks with its runs."
-
-[[relation]]
-subject = "service:voice"
-relation = "editor"
-object = "agency/route:sessions"
-why = "The voice unit launches and speaks with its runs."
-
-[[relation]]
-subject = "service:mail"
+subject = "service:?"
 relation = "viewer"
-object = "agency/route:person-nodes"
-why = "The mail unit reads the node a person chose."
+object = "agency/route:models"
+why = "A service that asks for it reads the models routes."
 
 [[relation]]
-subject = "service:theater"
+subject = "service:?"
+relation = "viewer"
+object = "agency/route:nodes"
+why = "A service that asks for it reads the nodes routes."
+
+[[relation]]
+subject = "service:?"
 relation = "viewer"
 object = "agency/route:person-ground"
-why = "The theater unit reads the ground a person's session stands on."
-
-# --- #4923
+why = "A service that asks for it reads the person-ground routes."
 
 [[relation]]
-subject = "service:telegram"
+subject = "service:?"
+relation = "viewer"
+object = "agency/route:person-nodes"
+why = "A service that asks for it reads the person-nodes routes."
+
+[[relation]]
+subject = "service:?"
+relation = "viewer"
+object = "agency/route:repositories"
+why = "A service that asks for it reads the repositories routes."
+
+[[relation]]
+subject = "service:?"
+relation = "viewer"
+object = "agency/route:role-agents"
+why = "A service that asks for it reads the role-agents routes."
+
+[[relation]]
+subject = "service:?"
+relation = "viewer"
+object = "agency/route:roles"
+why = "A service that asks for it reads the roles routes."
+
+[[relation]]
+subject = "service:?"
 relation = "viewer"
 object = "agency/route:supervisors"
-why = "The telegram provider reads the supervisors to find the bot tokens their registrations name."
+why = "A service that asks for it reads the supervisors routes."

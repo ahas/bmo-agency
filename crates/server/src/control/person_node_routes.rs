@@ -232,7 +232,7 @@ impl Route for SetPersonNode {
     let administrators = account_is_admin(call.ground(), &account).await?;
 
     if let Some(why) =
-      person_nodes::refusal(call.ground().peers.node.as_ref(), &node, marks, administrators)
+      person_nodes::refusal(call.ground().peers.machines.as_ref(), &node, marks, administrators)
         .await
         .map_err(unanswered)?
     {
@@ -343,7 +343,7 @@ impl Route for NodeReach {
 
     let administrator = account_is_admin(call.ground(), &account).await?;
     let nodes =
-      person_nodes::reached(call.store(), call.ground().peers.node.as_ref(), &account, administrator)
+      person_nodes::reached(call.store(), call.ground().peers.machines.as_ref(), &account, administrator)
         .await?;
 
     Ok(answer(StatusCode::OK, json!({ "account": account, "nodes": nodes })))
@@ -416,10 +416,14 @@ impl Route for SetUnitNode {
     let node = node_in(&body)?;
     let setter = setter_of(&call, Some(&node)).await?;
 
-    if let Some(why) =
-      person_nodes::refusal(call.ground().peers.node.as_ref(), &node, person_nodes::Marks::default(), true)
-        .await
-        .map_err(unanswered)?
+    if let Some(why) = person_nodes::refusal(
+      call.ground().peers.machines.as_ref(),
+      &node,
+      person_nodes::Marks::default(),
+      true,
+    )
+    .await
+    .map_err(unanswered)?
     {
       return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code("not-a-hub-node"));
     }

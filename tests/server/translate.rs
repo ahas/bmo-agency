@@ -6,7 +6,7 @@
 //! translation on the registry naming no wait of its own, waited for however long the gateway takes; and a
 //! translation on a gateway member's road asked of the gateway under the member.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -30,6 +30,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use bmo_agency_client::TranslationTerm;
+use harness_machine::card_master::{Cards, MasterAddress};
 use harness_providers::Machine;
 use policy::providers::registered::REGISTERED;
 use policy::roles::ROLES;
@@ -317,8 +318,12 @@ async fn a_translation_on_a_card_service_with_no_engine_standing_asks_its_demand
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
   let (base, shared) = stand_in().await;
-  let variables: HashMap<String, String> = [("AGENCY_ARBITER_URL".to_owned(), base.clone())].into();
-  let service = Service::new(db.clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let mut service = Service::new(db.clone(), Config::read(|_| None).unwrap());
+
+  service.peers.cards = Cards::At(MasterAddress {
+    url: base.parse().unwrap(),
+    token: None,
+  });
   let at = |path: &std::path::Path| path.to_string_lossy().into_owned();
   let machine = Machine::with_env(
     [
@@ -777,4 +782,31 @@ async fn a_translation_goes_out_on_its_seats_fallback_road_as_that_road_holds_it
     ["deepseek-flash"],
     "asked of the gateway under the fallback's model"
   );
+}
+
+#[tokio::test]
+async fn with_nothing_filling_the_cards_slot_a_registration_naming_a_card_service_is_refused() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::tempdir().unwrap();
+  let machine = Machine::with_env(
+    [("HOME".to_owned(), home.path().to_string_lossy().into_owned())],
+    home.path().join("data"),
+  );
+  let service = Service::new(db.clone(), Config::read(|_| None).unwrap());
+  let ground = Ground::new(&service, &machine, None);
+
+  scratch
+    .run(
+      r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens",
+            "thinking", "walked", "added_at", "keeps_research", "card_service", "role_files")
+         VALUES ('hy', 'hy', 'served', 32768, 2048, 0, 0, 1, 0, 'gguf', 0)"#,
+      vec![],
+    )
+    .await;
+
+  let registration = agency_server::control::registry::registration(db, "hy").await.unwrap().unwrap();
+  let refused = agency_server::cards::window(&ground, &registration, None).await.unwrap_err();
+
+  assert!(refused.detail.contains("agency/cards"), "{}", refused.detail);
 }

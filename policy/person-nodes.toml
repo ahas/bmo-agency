@@ -24,16 +24,15 @@ administrator_grants = ["node.admin", "platform.payment"]
 # The capabilities that operate the platform (docs/person-nodes.md, 「Who reaches a node」): held by every tool
 # session agency issues for a supervisor of the administrator's account, beside what its line and
 # its bundles give, and by no other caller's, a person's supervisor among them. The testbed's deploy asks deploy,
-# the research unit's taking, dismissing, stopping and resuming of the research queue ask research.owner,
 # agency's role agent tools, listing, showing, adding, changing and removing a role's agents, ask agents.manage
 # (docs/tools.md, 「The role agent tools」), the node service's node tools and agency's person-node tools,
 # listing, showing, adding, changing and removing the nodes an account stands on, ask nodes.manage (「The
 # person-node tools」), the web console's account tool, working the people's accounts and the organisation,
 # asks accounts.manage (bmo-web's docs/verbs.md), and agency's repository removal asks a run's session for
-# repositories.remove (docs/repositories.md, 「Removing a repository」).
+# repositories.remove (docs/repositories.md, 「Removing a repository」). A placed tool adds its own by its
+# `administrator` line (docs/launch-lines.md, 「What plugs into a line」).
 administrator_capabilities = [
   "deploy",
-  "research.owner",
   "agents.manage",
   "nodes.manage",
   "accounts.manage",

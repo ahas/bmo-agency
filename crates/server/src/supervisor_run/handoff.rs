@@ -204,8 +204,8 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
   let model = due.model.clone();
   let run_name = log.run().to_owned();
   let machine = harness_providers::Machine::of_process(ground.roots.data.clone());
-  // A registration whose engine the arbiter stands is asked a card for the handoff's send, as every send on
-  // it is (docs/own-llm.md, 「An engine the arbiter stands」).
+  // A registration whose engine the card master stands is asked a card for the handoff's send, as every send on
+  // it is (docs/own-llm.md, 「An engine the card master stands」).
   let card = match crate::cards::hold_for_model(
     ground,
     due.provider.name(),

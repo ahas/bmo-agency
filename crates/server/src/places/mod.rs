@@ -272,7 +272,8 @@ impl Places {
     }
 
     let settled =
-      links::settle(&ground.db, ground.peers.node.as_ref(), &Systemd(&ground.roots), &ground.roots).await?;
+      links::settle(&ground.db, ground.peers.machines.as_ref(), &Systemd(&ground.roots), &ground.roots)
+        .await?;
 
     for node in &settled.started {
       println!("node link {node}: started");

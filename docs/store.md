@@ -108,7 +108,7 @@ seeds. The other crates and the server reach the store only through it.
     logins, a model, and the effort, thinking, answer ceiling, advisor and subagent model there; empty where it holds none),
     whether it is switched on, the one queue it takes work of its own from (`place`, null for a seat of no place,
     which takes only the runs that name it) and whether it rests (`rest`, docs/role-agents.md, 「A seat at rest」),
-    whether it is used in projects (`project_use`, docs/role-agents.md, 「A seat copied into a place」), for a copy the
+    whether it is used in places (`place_use`, docs/role-agents.md, 「A seat copied into a place」), for a copy the
     settings its project holds as its own (`overrides`, a JSON list or null) and whether its source is gone (`ending`), whether it is a
     declaration rather than a seat (`declared`), filed then under the unit declaring it or none for the platform's,
     whether the people given an agent of it may change that agent (`editable`), the declaration a seat was given of

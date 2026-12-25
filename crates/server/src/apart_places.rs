@@ -164,7 +164,7 @@ pub async fn placed_now(ground: &Ground, name: &str) -> Result<Option<String>, R
 
   if let Some(node) = &now
     && let Err(why) =
-      links::write_node_spec(&ground.db, ground.peers.node.as_ref(), &ground.roots, node).await
+      links::write_node_spec(&ground.db, ground.peers.machines.as_ref(), &ground.roots, node).await
   {
     eprintln!("{name}: {node}'s link spec was not written again: {why}");
   }

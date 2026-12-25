@@ -26,7 +26,6 @@ use sqlx::postgres::PgConnection;
 use sqlx::{Connection, Executor, Row};
 use tokio::net::TcpStream;
 
-use crate::support::bearers::{Callee, KEY, OLD, carrying, put_key};
 use crate::support::scratch::Scratch;
 
 const GATEWAY_KEY: &str = "gateway-key-0123456789";
@@ -432,14 +431,9 @@ impl World {
       command.env("BMO_CODE_ROOT", env!("CARGO_MANIFEST_DIR"));
       command
     };
-    // No master but the test's own: the worker's environment names none to the gateway.
-    command.env_remove("AGENCY_ARBITER_URL").env_remove("AGENCY_ARBITER_TOKEN_FILE");
+    // No master but the test's own, filling the cards slot.
     if let Some(master) = &self.master {
-      command.env("AGENCY_ARBITER_URL", master);
-      let settings = self.root().join("arbiter.env");
-      if settings.exists() {
-        command.env("AGENCY_ARBITER_TOKEN_FILE", settings);
-      }
+      crate::support::attached::filled(&self.root().join("data"), "agency/cards", master);
     }
     command
       .env_remove("LLM_GATEWAY_STALL_MS")

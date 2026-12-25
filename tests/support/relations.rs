@@ -15,7 +15,7 @@ use agency_server::relations::{PLATFORM, Relation, Relations, Subject, Tuple};
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::{post, put};
+use axum::routing::{get, post, put};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
@@ -85,6 +85,7 @@ impl Stub {
       .route("/relations", put(write).delete(remove))
       .route("/relations/designed", put(declare))
       .route("/callers/check", post(caller_check))
+      .route("/attachments", get(|| async { axum::Json(serde_json::json!({ "attachments": [] })) }))
       .with_state(state.clone())
       .merge(routes);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -184,6 +185,16 @@ impl Stub {
   }
 
   /// The relations declared, as the lines of each declaration with the key it came under.
+  /// A right a unit asked for and the console gives.
+  pub fn granting(&self, unit: &str, relation: &str, object: &str) {
+    self
+      .state
+      .granted
+      .lock()
+      .unwrap()
+      .insert((unit.to_owned(), relation.to_owned(), object.to_owned()));
+  }
+
   pub fn declared(&self) -> Vec<(String, Value)> {
     self.state.declared.lock().unwrap().clone()
   }

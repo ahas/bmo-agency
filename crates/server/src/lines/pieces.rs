@@ -365,7 +365,7 @@ pub async fn compose(
   std::fs::create_dir_all(&folder).map_err(|why| fault(format!("{}: {why}", folder.display())))?;
 
   let cwd = folder.to_string_lossy().into_owned();
-  let limits = crate::supervisor_limits::Limits::of(&ground.db, send.agent).await?;
+  let limits = crate::supervisor_limits::Limits::of(ground, send.agent).await?;
   let mcp =
     super::chat::mcp_config(ground, &trees, send.agent, send.place, &limits, &super::chat::acting(&own))?;
   // The send's own variables, which the place holds for the run while the program keeps none of them.

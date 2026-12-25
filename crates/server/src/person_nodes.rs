@@ -17,7 +17,7 @@ use store::{all, one, run};
 
 use crate::Refusal;
 use crate::peers::PeerFault;
-use crate::peers::node::{NodeKind, NodeService};
+use crate::peers::machines::{Machines, NodeKind};
 
 /// One account's node as its record holds it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -303,7 +303,7 @@ pub async fn clear_one(db: &DatabaseConnection, account: &str, node: &str) -> Re
 /// so a record naming one carries neither `own` nor `default` unless the account is an administrator's, whose own
 /// machine this one may be. `administrator` is whether the relations answer the account `admin` on the platform.
 pub async fn refusal(
-  nodes: &dyn NodeService,
+  nodes: &dyn Machines,
   node: &str,
   marks: Marks,
   administrator: bool,
@@ -323,7 +323,7 @@ pub async fn refusal(
         "{node} is reserved for {role}, so it is no account's own machine: name another node; only a \
            platform administrator frees a reserved node"
       )),
-      None if read.kind != NodeKind::Jake && marks.names_pc() => Some(format!(
+      None if read.kind != NodeKind::Hub && marks.names_pc() => Some(format!(
         "{node} is no hub node, so it is no PC of the account: a record naming it carries neither `own` nor \
            `default`; name a hub node the console's node screen lists for that mark, or hold {node} unmarked"
       )),
@@ -339,7 +339,7 @@ pub async fn refusal(
 /// 「Who reaches a node」, read at once by a service above that lists machines for a person.
 pub async fn reached(
   db: &DatabaseConnection,
-  nodes: &dyn NodeService,
+  nodes: &dyn Machines,
   account: &str,
   administrator: bool,
 ) -> Result<Vec<String>, Refusal> {
@@ -538,11 +538,14 @@ impl ActingFor {
     }
   }
 
-  /// The capabilities that operate the platform a tool session's record for this caller holds: the policy's for an
-  /// administrator's supervisor, none for any other.
-  pub fn capabilities(&self) -> Vec<String> {
+  /// The capabilities that operate the platform a tool session's record for this caller holds: the policy's and the
+  /// placed tools' for an administrator's supervisor, none for any other.
+  pub fn capabilities(&self, lines: &crate::lines::plugged::Lines) -> Vec<String> {
     if self.administrator {
-      policy::person_nodes::PERSON_NODES.administrator_capabilities.clone()
+      let mut held = policy::person_nodes::PERSON_NODES.administrator_capabilities.clone();
+
+      held.extend(lines.administrator_capabilities());
+      held
     } else {
       Vec::new()
     }

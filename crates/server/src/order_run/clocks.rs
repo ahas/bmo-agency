@@ -73,7 +73,7 @@ pub async fn keep_bound(db: DatabaseConnection, events: Bus, running: Running) {
 /// given back once that lease is no longer active, whatever path ended it (docs/coworker-pool.md,
 /// 「Concurrency limits」). A process that names no master keeps no such clock.
 pub async fn keep_card_demands(ground: Arc<Ground>) {
-  let Some(master) = crate::cards::master_of(&ground) else { return };
+  let Some(master) = crate::cards::master_of(&ground).await else { return };
 
   every("card demands", Duration::ZERO, BOUND_PASS, move || {
     let db = ground.db.clone();

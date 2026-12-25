@@ -58,6 +58,53 @@ fn every_line_the_file_holds_is_read_and_no_unknown_field_hides_in_it() {
   assert!(read(&text).is_err());
 }
 
+#[test]
+fn every_right_another_service_may_ask_for_is_opened_in_the_file() {
+  let opened: Vec<String> = lines()
+    .expect("the relations read")
+    .iter()
+    .filter(|line| line.subject == "service:?")
+    .map(|line| format!("{} {}", line.relation, line.object.strip_prefix("agency/").unwrap()))
+    .collect();
+  let editor = [
+    "hooks",
+    "own-room-settings",
+    "owned-pipelines",
+    "role-agents",
+    "room-supervisors",
+    "sessions",
+    "slot-requests",
+    "translation-runs",
+  ];
+  let viewer = [
+    "jobs",
+    "launch-room",
+    "models",
+    "nodes",
+    "person-ground",
+    "person-nodes",
+    "repositories",
+    "role-agents",
+    "roles",
+    "supervisors",
+  ];
+  let expected: Vec<String> = std::iter::once("act_for user:*".to_owned())
+    .chain(editor.iter().map(|route| format!("editor route:{route}")))
+    .chain(viewer.iter().map(|route| format!("viewer route:{route}")))
+    .collect();
+
+  assert_eq!(opened, expected);
+}
+
+// What the console gives a unit that asks for every right the file opens; the naming of a person only where it asks.
+fn asked_for(stub: &Stub, unit: &str, names_a_person: bool) {
+  for line in lines().unwrap().iter().filter(|line| line.subject == "service:?") {
+    if line.relation != "act_for" || names_a_person {
+      stub.granting(unit, &line.relation, &line.object);
+    }
+  }
+}
+
 fn service(stub: &Stub, mode: Mode) -> AccountService {
   AccountService {
     address: stub.address.clone(),
@@ -229,6 +276,7 @@ async fn the_work_units_keys_pass_the_doors_the_declaration_gives_them_and_no_ot
     let key = format!("{unit}-key");
 
     stub.key(&key, unit);
+    asked_for(&stub, unit, unit == "project");
 
     for (method, path) in open {
       let caller = judge(&ground, &key, &Door::of(method, path), None).await;
@@ -259,6 +307,7 @@ async fn the_telegram_provider_s_key_reads_the_supervisors_and_changes_none() {
   std::fs::write(data.path().join("env/identity/agency.token"), "agency-key").unwrap();
   stub.key("agency-key", "agency").key("telegram-key", "telegram");
   declare(&service(&stub, Mode::Console), data.path()).await;
+  asked_for(&stub, "telegram", false);
 
   let chain = chain::of(&service(&stub, Mode::Console));
 

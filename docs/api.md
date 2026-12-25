@@ -699,7 +699,7 @@ performs.
   asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」),
   `peakRest`, `peakWorkUntil` and `peakRestUntil` (its resting at its provider's peak hours, times in epoch seconds,
   `docs/peak-hours.md`, 「An agent that rests at peak」),
-  `projectUse` (whether it is used in projects, on by default: off, it is copied into no project and its copies take
+  `placeUse` (whether it is used in projects, on by default: off, it is copied into no project and its copies take
   no work, `docs/role-agents.md`, 「A seat copied into a place」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `copiedFrom` (the seat it was copied of, or null, `docs/role-agents.md`, 「A seat copied into a place」), `overrides` (for a copy, the names of the settings its project set for itself, which its source's changes do not reach) and `ending` (for a copy, whether its source is gone so it is kept off until its work ends and then removed), `sessions`, `foldRatio`, `prompt`, `providerPrompts` (by provider, the text in place of its role's provider prompt, an empty one giving none; a provider not named follows the role), `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
@@ -714,7 +714,7 @@ performs.
   and answers 200; `providerPrompts` changes the providers it names alone, a text set, an empty one giving that provider's runs none and null giving the role's back, and one that is no object of providers of this build each with a text or null is refused 422; `peakWork` true works through the peak it rests for, refused 409 `not-peak-resting` where it
   rests for none, and false rests again; a person's change of their own agent, and their add of one, is refused 403
   `declared-fixed`, `road-choice-withheld`, `own-roles-withheld` or `agent-extensions-withheld` as
-  `docs/role-agents.md`, 「A person's own agents」, says; `follow`, a list of setting names, hands those settings of a copy back to its source's value (422 for a name that is none of the fourteen a copy follows or for an agent that is no copy), `own`, a list of the same names, marks each as the copy's own at the value it has after the request's other fields are laid (422 as `follow` is, and for a name in both lists; `enabled` off is marked whatever the source's project use says or whether it is gone), and a change that makes a copy's setting differ from what it held lists the setting in `overrides`; the answer carries `runningWork` `run-to-end` where the agent carries a run: the run finishes as it was
+  `docs/role-agents.md`, 「A person's own agents」, says; `follow`, a list of setting names, hands those settings of a copy back to its source's value (422 for a name that is none of the fourteen a copy follows or for an agent that is no copy), `own`, a list of the same names, marks each as the copy's own at the value it has after the request's other fields are laid (422 as `follow` is, and for a name in both lists; `enabled` off is marked whatever the source's place use says or whether it is gone), and a change that makes a copy's setting differ from what it held lists the setting in `overrides`; the answer carries `runningWork` `run-to-end` where the agent carries a run: the run finishes as it was
   admitted and the change holds from the next admission (`docs/change-branches.md`). Both refuse 422 a role the store does not hold (`unknown-role`), a name out of the
   pattern, a provider without a model or a model without a provider, a provider that holds logins without an
   account, an account on the registry's provider, a key on Claude Code, a key of another road or none held, a credential the agent's owner may not use, a road judged as a supervisor's road is
@@ -731,8 +731,8 @@ performs.
   is fixed.
 - **`POST /role-agents/{agentName}/copies`** takes `place`, the queue the copy takes work of its own from, and
   answers 201 with the copy made, or 200 with the copy of that agent already standing there (`docs/role-agents.md`,
-  「A seat copied into a place」). It refuses 404 an agent the store does not hold, 409 `project-use-off` a seat whose
-  project use is off, 422 a declaration or a body
+  「A seat copied into a place」). It refuses 404 an agent the store does not hold, 409 `place-use-off` a seat whose
+  place use is off, 422 a declaration or a body
   naming no place, 403 a caller who may not change the agent, and 409 `label-taken` where the copy would read alike
   with another agent of its owner and place under its source's label and its role's.
 - **An agent's roads are changed one at a time** (`docs/role-agents.md`, 「An agent's roads」), never written whole
@@ -831,7 +831,7 @@ performs.
   first (`docs/role-agents.md`), for a label 422 `bad-label` and 409 `label-taken` where another of the person's
   agents is shown by it, and for a road named 403 `road-choice-withheld` and 409 `road-not-supplied`.
 - **`PATCH /own-agents/{ownerAccount}/{agentName}`** takes a road — `provider` with `model` and `effort`, or both
-  null to follow the asker —, `enabled`, `projectUse`, `peakRest`, `peakWork` (409 `not-peak-resting` where the
+  null to follow the asker —, `enabled`, `placeUse`, `peakRest`, `peakWork` (409 `not-peak-resting` where the
   agent rests for no peak), and the settings `followsAsker`, `sessions`, `keepsCache`, `foldRatio`, `prompt`,
   `providerPrompts`, `bundles`, `skills` and `mcpOff`, each judged as `PATCH /role-agents/{agentName}` judges it
   (422): null has `prompt`, `bundles`, `skills` and `followsAsker` follow the role again and `foldRatio` and `mcpOff`
@@ -839,8 +839,8 @@ performs.
   `own-roles-withheld` and `agent-extensions-withheld` for a setting the person's chain withholds
   (`docs/role-agents.md`, 「A person's own agents」), 404 `not-found` for no agent of the person's, 403
   `road-choice-withheld` and 409 `road-not-supplied` for a road, 403 `own-agents-withheld` for a supplied agent
-  switched off, 403 `declared-fixed` for a group held fixed on it, 409 `project-use-off` for a copy switched on
-  while its source's project use is off, and 409 `source-removed` for a copy whose source is gone
+  switched off, 403 `declared-fixed` for a group held fixed on it, 409 `place-use-off` for a copy switched on
+  while its source's place use is off, and 409 `source-removed` for a copy whose source is gone
   (`docs/role-agents.md`, 「A seat copied into a place」).
 - **`POST /own-agents/{ownerAccount}/{agentName}/back`** answers the agent standing as supplied; 404 `not-supplied`
   for a name no seat supplied to the person holds. **`DELETE`** answers 204; 409 `supplied-agent` for a seat
@@ -1056,7 +1056,7 @@ item's launch, so the global place — and never a seat of another place, or of 
 name them. Such a run asks no place in the role's line and binds no
 lease: it is counted against no cap and makes no agent busy, and what bounds it is its road and the cards the
 arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The cap」; `docs/role-agents.md`,
-「When an agent is busy」; `docs/own-llm.md`, 「An engine the arbiter stands」).
+「When an agent is busy」; `docs/own-llm.md`, 「An engine the card master stands」).
 
 - **The session still goes by its role's name.** An `agent` named on a start holding no slot names what the run
   goes out as, not what the session is known by: the start's answer, the session's state and every listing of
@@ -1116,7 +1116,7 @@ prompt. Beside them its road is checked, and the start may name the rest below:
   a conversation — the sentence saying which (`docs/launch-lines.md`, 「Providers and what a route may
   promise」).
 - **`demandId` and `within`:** on a registration naming a card service, a granted demand of the caller's
-  own that every send of the session stands on, with no other asked, or the caller's granted demand each send's own is asked within (`docs/own-llm.md`, 「An engine the arbiter stands」); each a demand's id, a
+  own that every send of the session stands on, with no other asked, or the caller's granted demand each send's own is asked within (`docs/own-llm.md`, 「An engine the card master stands」); each a demand's id, a
   positive whole number, refused 400 otherwise. A start naming no `demandId` on a slot whose lease holds a
   demand stands on that demand.
 - **`cardRank` and `cardPool`:** the rank a demand its sends ask stands at, a whole number of zero or more, and
@@ -1367,7 +1367,7 @@ push does: 404 `unknown-session`, 409 `no-run`, 410 `run-ended`.
 **A running send says what it waits for.** `waiting` is null while nothing holds the send back, and while
 the run waits before its program is put to work it names the wait, typed: `for`, what it waits for —
 `card`, a card the arbiter's master has not yet granted the run on a registration naming a card service
-(`docs/own-llm.md`, 「An engine the arbiter stands」), or `node-program`, a program on a node that has stood
+(`docs/own-llm.md`, 「An engine the card master stands」), or `node-program`, a program on a node that has stood
 past its notice without taking the send, or whose node's far end could not listen on a port the program reaches
 home through (`docs/work-nodes.md`, 「When a node drops」), or `node-link`, a person's node whose link is not
 heard, on which a send of its account waits before it starts (`docs/person-nodes.md`, 「Which node is a
@@ -1768,7 +1768,7 @@ given back with `{ "state": "finished", "outcome": … }`, and cancelled, where 
 cut first and the answer given once the session has ended (`docs/role-slots.md`, 「The line」).
 
 A slot on a registration naming a card service asks its demand once the line lets it in (`docs/own-llm.md`,
-「An engine the arbiter stands」): the admission answers `demand` beside `request` — its `id`, `state`,
+「An engine the card master stands」): the admission answers `demand` beside `request` — its `id`, `state`,
 `nodeName` once a card is granted and `reason` while it waits, null on any other slot — and answers `request`
 null until the card is granted, the caller asking again, with no clock of agency's. An admission may name
 `cardRank` and `cardPool`, as a session's start names them, the demand a slot asks of its own; `demandId`, a granted demand of the caller's own the slot stands on, refused 400 `demand-gone` where the
@@ -2112,7 +2112,7 @@ notice that holds nothing is withdrawn.
   wants kept, and bounds how many parts it has out at once.
 - **A caller that stops waiting** ends its translation there, as one that failed: the card the
   translations out on a registration share stays with the others still out and is given back once none
-  is, whether its demand was granted yet or not (`docs/own-llm.md`, 「An engine the arbiter stands」).
+  is, whether its demand was granted yet or not (`docs/own-llm.md`, 「An engine the card master stands」).
 - **A note** is the caller's word on this one part — what an earlier answer for it got wrong, or that a
   one-line title is wanted — carried in the run's system prompt after the translator's own, as an
   instruction the model reads and does not render; the input is the language line and the text, and the
@@ -2681,7 +2681,7 @@ where the shell stands in an agent's program, else the owner.
 | GET | `/nodes` | The nodes the node service keeps, each with whether it takes jobs. |
 
 - **The nodes are the node service's,** read afresh and handed on in the node list's order: each `name`,
-  `label`, `kind` — `ssh`, or `jake` for a node reached through a hub — `role`, the services the node service
+  `label`, `kind` — `ssh`, or `hub` for a node reached through a hub — `role`, the services the node service
   reserves it for or null, `state` and `checkedAt` in epoch seconds or null.
 - **Whether a node takes jobs is agency's,** `takesJobs`, with `jobsRefusal`, the English sentence saying why
   not, or null where it takes them (`docs/work-nodes.md`, 「Which nodes take jobs」). A repository's placement and
@@ -3712,7 +3712,7 @@ service.
   and the job is ended `failed` at once, its report naming the agent and what became of it — a job is never left
   waiting in `starting` on an impossible seat. A job's send waiting for its card
   names that wait as its `heldFor` until the
-  card is granted (`docs/own-llm.md`, 「An engine the arbiter stands」). A job held so — for a road, for its
+  card is granted (`docs/own-llm.md`, 「An engine the card master stands」). A job held so — for a road, for its
   card — or not let in at its first ask for a slot of its role, is told to its item's orderer (`job-waiting`) when
   `docs/agent-control.md`, 「A job's wait is told as it begins only where no end is in sight」, says.
 - **A job whose send makes no progress is told.** A running job's send that has made no progress for the stall
@@ -4264,9 +4264,9 @@ as a failure. The jobs tool on a node answers the same way.
 
 ## Calls agency makes
 
-Agency reaches upstreams through what their repositories publish: brain, node, arbiter,
-pocket, testbed, gate and chat through their clients, and cache-warmer through the schedule library
-`bmo-cache-warmer-schedule`. Each skill registry the store is attached to is read over its public HTTP API
+Agency reaches upstreams through what their repositories publish (the machines and the master of cards through
+the slots they fill, below): brain,
+pocket, testbed, gate and chat through their clients. Each skill registry the store is attached to is read over its public HTTP API
 (`docs/person-nodes.md`, 「Installing from a registry」). The job service's bodies and answers are the same kind of published thing: agency
 sends and reads the types `bmo-job-client` holds, so a body is shaped by the contract it is handed to rather than by
 a copy of it kept here, and a body the route cannot read is never written by accident. These routes below it are
@@ -4392,10 +4392,9 @@ mail service the DeepSeek top-up asks, while DeepSeek's sign-in waits on a code 
 /accounts` for the account carrying the DeepSeek login's address, then `GET /accounts/{accountName}/messages` with
 `q` naming DeepSeek's sender and `after` the moment the sign-in began, and `GET
 /accounts/{accountName}/messages/{messageId}` for each message's bodies (`docs/tools.md`, 「Where a person is
-asked」). It reaches the service at `BMO_MAIL_ADDRESS` with `BMO_MAIL_TOKEN`, acting for `BMO_MAIL_OWNER` with the
-role `administrator`, each else from the mail unit's settings file `env/mail.toml` under the data root: its
-`server.listen`, `server.token` and `accounts.administrator`. The bearer is agency's key, with that token behind it
-(`docs/account-isolation.md`, 「A unit's key」).
+asked」). It reaches the service filling the
+`web/mail` slot under agency's key, acting for the owner key `BMO_MAIL_OWNER` names, else the mail unit's
+`accounts.administrator` in `env/mail.toml` under the data root, with the role `administrator`.
 
 - **Whom a call to the receiver acts for.** Every receiver route above, the instructions, the handoffs and the kept
   lines, is the deployment's own delivery to the agent or room it names, made under agency's key, the receiver's
@@ -4404,29 +4403,48 @@ role `administrator`, each else from the mail unit's settings file `env/mail.tom
   archive verb's, under the account or the unit its program holds (`docs/agent-ownership.md`, 「What the
   supervisor's row carries」).
 
-- **Where the arbiter's master is.** `AGENCY_ARBITER_URL` names its address and `AGENCY_ARBITER_TOKEN_FILE`
-  the arbiter deployment's settings file whose `CARD_MASTER_TOKEN` is its token. A run on a registration
-  naming a card service asks it `POST /demands` for one card, reads `GET /demands/{demandId}` with its answer
-  held open, and gives the demand back with `DELETE /demands/{demandId}`; health reads `GET /cluster`, and
-  the gateway's launcher reads it on its beat for each service's standing instances (`docs/own-llm.md`, 「An
-  engine the arbiter stands」). With no address, no demand is asked and a run on such a registration is
-  refused.
+- **The slots agency reads.** `agency/machines` and `agency/cards` are the core's contracts for a service of
+  machines and a master of cards: whatever fills a slot (the account service's attachments, read under agency's key
+  through `env/web.env` of the data root and kept a minute) is called at its attached address with agency's key as
+  the bearer. A failure answers `{code, error}`. With a slot unfilled, this machine is the only one and no card is
+  asked; a filler that does not answer is a fault, never an empty answer.
+- **`agency/machines`.** Times are epoch milliseconds; fields not named here are ignored.
+  - `GET /nodes?after={name}` answers `{items, more}` in the list's order, each node `{name, label, kind, state,
+    role, detail, checkedAt, up}`: `kind` `ssh`, any other word a node reached through a hub; `state` a word;
+    `up` whether its link stands.
+  - `GET /nodes/{name}` answers one node, 404 for none. `DELETE /nodes/{name}` takes it off the list, 404 for
+    none.
+  - `GET /nodes/{name}/target` answers `{host, port, user, keyPath, shell, sshArgs, hubAddress, hubTokenFile,
+    agentName}`: an ssh node's login, `sshArgs` the `ssh` arguments of a batch login ahead of the command, empty
+    for a hub node, whose hub's control address, control token file and agent name stand instead.
+  - `GET /machines/local` answers `{name, label, kind, standing}` for the filler's own machine, `standing`
+    `{reading, alerts, browsers, scopes, largest}` or null: `reading` `{at, load1, threads, memTotalGb,
+    memAvailableGb, swapTotalGb, swapFreeGb, diskFreeGb, memory, cpu}`, each pressure `{some, full}` of
+    `{avg10, avg60, avg300}`; each alert `{cause: "memory", fullPct, alertPct, minutes}` or
+    `{cause: "disk", freeGb, limitGb}`; each scope `{scope, megabytes, browsers}`; each largest process
+    `{pid, name, megabytes, scope}`.
+  - `GET /events?kinds=machine.changed&machineName=local` is a stream of server-sent events, each data
+    `{kind, data}`, `data` of a `machine.changed` the machine as above.
+- **`agency/cards`.** A run on a registration naming a card service asks the filler `POST /demands` for one card,
+  reads `GET /demands/{demandId}` with its answer held open, and gives the demand back with `DELETE
+  /demands/{demandId}`; health reads `GET /cluster`, and the gateway's launcher reads it on its beat for each
+  service's standing instances (`docs/own-llm.md`, 「An engine the card master stands」). With the slot unfilled, no
+  demand is asked and a run on such a registration is refused. The demand and cluster bodies are the filler's
+  `docs/api.md`, 「Demands」 and 「The cluster」, the fields read in `crates/harness-machine/src/card_master.rs`.
 - **The gateway's door asks the master too.** The gateway's front, for a request on a registration naming
   a card service with no instance standing, asks `POST /demands` for one card with the door as its `ref`,
   reads `GET /demands/{demandId}` with `waitMs` until it is granted, and gives it back with `DELETE
-  /demands/{demandId}` once the last request waiting on it has ended; as the launcher starts it reads `GET
-  /demands` and gives back every demand under the door's reference (`docs/own-llm.md`, 「The gateway」).
-  The launcher reads the master's address and token as 「The gateway」 says.
+  /demands/{demandId}` once the last request waiting on it has ended; as it first finds the slot filled it reads
+  `GET /demands` and gives back every demand under the door's reference (`docs/own-llm.md`, 「The gateway」).
 - **Where the gate is.** `BMO_GATE_URL` names its address and `BMO_GATE_TOKEN_FILE` the path of the file
   its token stands in. With no address, no reference is asked and a job carries only its own
   words.
 - **Where the brain is.** `AGENCY_BRAIN_URL` names its address and `AGENCY_BRAIN_TOKEN` the token it is
-  called with, or `AGENCY_BRAIN_TOKEN_FILE` the file it stands in; the node's token is read the same way
-  (`AGENCY_NODE_TOKEN`, `AGENCY_NODE_TOKEN_FILE`). With no address, no agent has a brain: nothing is made, counted or let go.
+  called with, or `AGENCY_BRAIN_TOKEN_FILE` the file it stands in. With no address, no agent has a brain: nothing is made, counted or let go.
 - **A person's PC's hub.** The node service's target of a hub node names its hub's control address, the hub's
   settings file, and the agent; for a PC's workplace and link agency asks that hub itself — `GET
   /status`, `POST /exec`, `POST /upload` and `POST /listen` — and runs the hub's
-  executable `AGENCY_JAKE_HUB` names in its `connect` mode for each byte stream, each with a control credential
+  executable `AGENCY_MACHINE_HUB` names in its `connect` mode for each byte stream, each with a control credential
   scoped to that agent alone, made from the hub's `JAKE_CONTROL_KEY` and never the control token
   (`docs/person-nodes.md`, 「Who reaches a node」).
 - **The account a brain is filed under.** The brain keeps one brain per agent, keyed by an account key

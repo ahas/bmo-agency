@@ -26,6 +26,7 @@ use super::sessions::{agent_row, ask_agent_resets, asked_by, carry_out_waiting, 
 use super::{Call, Refused, Route, answer};
 use crate::conversational::{Settings as Conversation, Shape, prompt_folder};
 use crate::hooks::Hooks;
+use crate::lines::plugged::Lines;
 use crate::now_ms;
 use crate::places::RoomTitle;
 use crate::text::{grouped, length};
@@ -684,6 +685,7 @@ async fn checked<C: ConnectionTrait>(
   row: &QueryResult,
   body: &Value,
   agent: &str,
+  lines: &Lines,
 ) -> Result<Checked, Fault> {
   let mut change = Change::default();
 
@@ -799,7 +801,7 @@ async fn checked<C: ConnectionTrait>(
   }
 
   if let Some(tools) = body.get("toolsAllowed") {
-    let offered = crate::supervisor_limits::offered();
+    let offered = crate::supervisor_limits::offered(lines);
     let named = |tools: &Vec<Value>| {
       tools
         .iter()
@@ -1092,9 +1094,9 @@ pub async fn shown(
 /// A save of one supervisor's settings, read as a route's body is read and written whole or refused, by a
 /// verb outside a route: whether agency is to carry out the resets it asked, or the sentence of what
 /// stopped it.
-pub async fn saved(db: &DatabaseConnection, body: &Value, by: &str) -> Result<bool, String> {
+pub async fn saved(db: &DatabaseConnection, lines: &Lines, body: &Value, by: &str) -> Result<bool, String> {
   let written = db.begin().await.map_err(|why| why.to_string())?;
-  let made = written_in(&written, body, by).await.map_err(said)?;
+  let made = written_in(&written, lines, body, by).await.map_err(said)?;
 
   written.commit().await.map_err(|why| why.to_string())?;
 
@@ -1105,12 +1107,13 @@ pub async fn saved(db: &DatabaseConnection, body: &Value, by: &str) -> Result<bo
 /// transaction.
 pub(super) async fn written_in(
   written: &DatabaseTransaction,
+  lines: &Lines,
   body: &Value,
   by: &str,
 ) -> Result<Saved, Fault> {
   let agent = body.get("agent").and_then(Value::as_str).unwrap_or_default();
   let row = supervisor_row(written, agent).await?;
-  let checked = checked(written, &row, body, agent).await?;
+  let checked = checked(written, &row, body, agent, lines).await?;
 
   write(written, &row, agent, checked, by).await
 }
@@ -1164,7 +1167,8 @@ impl Route for SupervisorSettingsChange {
     let written = db.begin().await?;
     let made = async {
       let row = supervisor_row(&written, &agent).await?;
-      let saved = checked(&written, &row, &body, &agent).await?;
+      let lines = crate::lines::plugged::current(ground).await;
+      let saved = checked(&written, &row, &body, &agent, &lines).await?;
 
       if let Some(road) = saved.change.get("liveRoad").filter(|road| !road.is_null()) {
         let owner = crate::supervisors::Supervisor::of(&row)?.owner_account;

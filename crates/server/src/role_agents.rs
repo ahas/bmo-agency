@@ -63,9 +63,9 @@ pub struct RoleAgent {
   pub peak_rest: bool,
   /// Until when, in epoch seconds, it was told to work through the peak; none where it was not.
   pub peak_work_until: Option<i64>,
-  /// Whether it is used in projects (docs/role-agents.md, 「A seat copied into a place」): off, it is copied into
+  /// Whether it is used in places (docs/role-agents.md, 「A seat copied into a place」): off, it is copied into
   /// no project and its copies take no work.
-  pub project_use: bool,
+  pub place_use: bool,
   /// A declaration the agents people are given are made from, which takes no run and no launch seats
   /// (docs/role-agents.md, 「What an agent is」).
   pub declared: bool,
@@ -167,7 +167,7 @@ impl Group {
     match field {
       "provider" | "account" | "model" | "effort" | "thinking" | "thinkingBudget" | "answerTokens"
       | "advisor" | "subagentModel" | "followsAsker" | "roads" => Some(Self::Roads),
-      "enabled" | "projectUse" => Some(Self::Switch),
+      "enabled" | "placeUse" => Some(Self::Switch),
       "prompt" | "providerPrompts" => Some(Self::Instructions),
       "bundles" | "skills" | "mcpOff" => Some(Self::Extensions),
       "keepsCache" | "sessions" | "foldRatio" => Some(Self::Settings),
@@ -219,7 +219,7 @@ impl RoleAgent {
       rest: row.try_get::<i64>("", "rest")? != 0,
       peak_rest: row.try_get::<i64>("", "peak_rest")? != 0,
       peak_work_until: row.try_get("", "peak_work_until")?,
-      project_use: row.try_get::<i64>("", "project_use")? != 0,
+      place_use: row.try_get::<i64>("", "place_use")? != 0,
       declared: row.try_get::<i64>("", "declared")? != 0,
       declared_by: text("declared_by")?,
       editable: row.try_get::<i64>("", "editable")? != 0,
@@ -1050,9 +1050,9 @@ pub async fn copy_alone<C: ConnectionTrait + TransactionTrait>(
   Ok(Ok((copy, true)))
 }
 
-/// The refusal of switching a copy on while its source's project use is off (docs/role-agents.md, 「A seat copied
+/// The refusal of switching a copy on while its source's place use is off (docs/role-agents.md, 「A seat copied
 /// into a place」), none for any other agent.
-pub async fn project_use_refused<C: ConnectionTrait>(
+pub async fn place_use_refused<C: ConnectionTrait>(
   db: &C,
   agent: &RoleAgent,
 ) -> Result<Option<crate::control::Refused>, Fault> {
@@ -1077,7 +1077,7 @@ pub async fn project_use_refused<C: ConnectionTrait>(
     return Ok(None);
   };
 
-  if source.project_use {
+  if source.place_use {
     return Ok(None);
   }
 
@@ -1085,11 +1085,11 @@ pub async fn project_use_refused<C: ConnectionTrait>(
     crate::control::Refused::new(
       axum::http::StatusCode::CONFLICT,
       format!(
-        "The agent {} is a copy of {}, whose project use is off; switch project use on before switching the copy on.",
+        "The agent {} is a copy of {}, whose place use is off; switch place use on before switching the copy on.",
         agent.name, source.name
       ),
     )
-    .with_code("project-use-off"),
+    .with_code("place-use-off"),
   ))
 }
 
@@ -1157,7 +1157,7 @@ impl RoleAgent {
   }
 
   /// This copy with every setting it does not hold as its own laid to `source`'s value, and its switch set as
-  /// the rules read it: off where it is ending, off where the source's project use is off (the mark of a copy
+  /// the rules read it: off where it is ending, off where the source's place use is off (the mark of a copy
   /// switched on by itself is dropped there and a mark of one switched off stays), its own where it holds the
   /// switch, else the source's.
   pub fn follow(&mut self, source: &RoleAgent) {
@@ -1243,7 +1243,7 @@ impl RoleAgent {
 
     if self.ending {
       self.enabled = false;
-    } else if !source.project_use {
+    } else if !source.place_use {
       if self.enabled_overridden_on() {
         self.overrides.retain(|held| held != "enabled");
       }
@@ -1382,7 +1382,7 @@ async fn store_row<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          ("name", "role", "provider", "model", "effort", "thinking", "answer_tokens", "enabled",
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
-          "place", "rest", "project_use", "declared", "editable", "declared_from", "fixed", "locked",
+          "place", "rest", "place_use", "declared", "editable", "declared_from", "fixed", "locked",
           "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by", "subagent_model", "road_in_use",
           "overrides", "ending", "peak_rest", "peak_work_until", "provider_prompts")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
@@ -1399,7 +1399,7 @@ async fn store_row<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "home_node" = excluded."home_node", "advisor" = excluded."advisor",
          "follows_asker" = excluded."follows_asker", "fallbacks" = excluded."fallbacks",
          "label" = excluded."label", "account" = excluded."account", "place" = excluded."place",
-         "rest" = excluded."rest", "project_use" = excluded."project_use",
+         "rest" = excluded."rest", "place_use" = excluded."place_use",
          "declared" = excluded."declared", "editable" = excluded."editable",
          "declared_from" = excluded."declared_from", "fixed" = excluded."fixed", "locked" = excluded."locked",
          "withdrawn" = excluded."withdrawn", "mcp_off" = excluded."mcp_off",
@@ -1434,7 +1434,7 @@ async fn store_row<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.account.clone().into(),
       agent.place.clone().into(),
       i64::from(agent.rest).into(),
-      i64::from(agent.project_use).into(),
+      i64::from(agent.place_use).into(),
       i64::from(agent.declared).into(),
       i64::from(agent.editable).into(),
       agent.declared_from.clone().into(),

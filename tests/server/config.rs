@@ -27,18 +27,14 @@ fn a_named_address_is_read_with_its_token() {
   let config = read(&[
     ("AGENCY_BRAIN_URL", " http://127.0.0.1:7000/brain "),
     ("AGENCY_BRAIN_TOKEN", "brain-token"),
-    ("AGENCY_NODE_URL", "https://nodes.example/"),
   ])
   .unwrap();
   let brain = config.peers.brain.unwrap();
-  let node = config.peers.node.unwrap();
 
   assert_eq!(brain.url.as_str(), "http://127.0.0.1:7000/brain");
   assert_eq!(brain.token.as_deref(), Some("brain-token"));
-  assert_eq!(node.url.as_str(), "https://nodes.example/");
-  assert_eq!(node.token, None);
   assert_eq!(
-    read(&[("AGENCY_NODE_URL", "   ")]).unwrap().peers.node,
+    read(&[("AGENCY_BRAIN_URL", "   ")]).unwrap().peers.brain,
     None,
     "a blank address names no service"
   );
@@ -56,9 +52,9 @@ fn the_persona_values_file_is_the_named_one_and_none_where_unnamed() {
 
 #[test]
 fn an_address_that_is_not_a_url_is_a_fault_naming_its_variable() {
-  let fault = read(&[("AGENCY_NODE_URL", "nodes over there")]).unwrap_err();
+  let fault = read(&[("AGENCY_BRAIN_URL", "brain over there")]).unwrap_err();
 
-  assert!(fault.contains("AGENCY_NODE_URL"), "{fault}");
+  assert!(fault.contains("AGENCY_BRAIN_URL"), "{fault}");
 
   let fault = read(&[("AGENCY_BRAIN_URL", "ftp://brain.example/")]).unwrap_err();
 

@@ -15,11 +15,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use harness_machine::card_master::{Master, MasterAddress, entry_of};
+use harness_machine::card_master::{Cards, Master};
 use harness_machine::members::{self, Member};
 use llm_gateway::child::{Place, start, write_private};
 use llm_gateway::costs::Records;
-use llm_gateway::door::Door;
 use llm_gateway::front::{Front, Status, router};
 use llm_gateway::keys::read_key;
 use llm_gateway::lines::lines_of;
@@ -33,7 +32,7 @@ use store::open_read;
 use store::registry::{Registration, registrations};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tool_call::account_service::{AccountService, Mode, NAMESPACE, identity_key};
+use tool_call::account_service::{AccountService, Mode, NAMESPACE};
 
 // How long the account service is waited on over a unit's key.
 const UNIT_ASK: Duration = Duration::from_secs(10);
@@ -96,7 +95,7 @@ async fn registry(address: &str) -> Result<Vec<Registration>, sqlx::Error> {
 
 /// The table of the registry and the members. A registration naming a card service is served by the
 /// instances the arbiter's master reports standing, its picture read on the same beat; a picture that
-/// cannot be read leaves the last good table standing (docs/own-llm.md, 「An engine the arbiter stands」).
+/// cannot be read leaves the last good table standing (docs/own-llm.md, 「An engine the card master stands」).
 /// The front is told each registration naming a card service, and every registration's line with its
 /// addresses' seats, as the registry reads, whatever the table.
 async fn registry_table(
@@ -261,25 +260,7 @@ async fn main() -> ExitCode {
     );
     return ExitCode::FAILURE;
   };
-  // The master as the server's settings name it: the launcher's own environment first, else the two
-  // entries of the server's settings file, and nothing else of that file. It is asked under agency's key
-  // where the data root holds one.
-  let settings = data_root.join("env").join("agency.env");
-  let master = match MasterAddress::read(|name| {
-    std::env::var(name)
-      .ok()
-      .filter(|value| !value.trim().is_empty())
-      .or_else(|| entry_of(&settings, name))
-  }) {
-    Ok(address) => {
-      let key = identity_key(&data_root);
-      address.map(|address| Master::new(address.under_held(key.as_deref())))
-    }
-    Err(why) => {
-      eprintln!("llm-gateway: {why}");
-      return ExitCode::FAILURE;
-    }
-  };
+  let cards = Cards::of_machine(&data_root);
   let members_path = members::path(&data_root);
   let hooks_dir = code_root().join("crates/llm-gateway/hooks");
   let env_dir = data_root.join("env");
@@ -348,9 +329,6 @@ async fn main() -> ExitCode {
   place.clear_leftovers();
 
   let status_path = place.folder.join("status.json");
-  // The door asks the master for the cards of the requests on an engine standing nowhere; a demand a
-  // launcher that ended left under its reference is given back first.
-  let door = master.clone().map(Door::new);
   // The request records are written on a connection of their own, the one write the launcher makes.
   let records = match Records::new(&store) {
     Ok(records) => records,
@@ -361,7 +339,7 @@ async fn main() -> ExitCode {
   };
   let front = Front::new(
     gateway_key,
-    door,
+    None,
     stall,
     table_wait,
     Supply::new(store.clone()).judging(units(&data_root)),
@@ -386,6 +364,10 @@ async fn main() -> ExitCode {
       beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
       loop {
         beat.tick().await;
+        let master = cards.master().await;
+        if let Some(master) = &master {
+          front.open_door(master);
+        }
         refresh(&front, &place, &store, master.as_ref(), &members_path, &mut last).await;
       }
     }

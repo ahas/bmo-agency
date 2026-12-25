@@ -268,7 +268,7 @@ impl Route for SlotMove {
           ),
         };
         let admitted = acquire(call.ground(), &held).await.map_err(refused)?;
-        // A slot on a registration whose engine the arbiter stands is let out once its card is granted; while
+        // A slot on a registration whose engine the card master stands is let out once its card is granted; while
         // its demand waits it answers none and the demand says why, and the caller asks again.
         let card = match admitted.as_ref().filter(|seat| seat.state == "active") {
           Some(seat) => crate::cards::seat_card(call.ground(), seat, ask).await.map_err(Refused::from)?,

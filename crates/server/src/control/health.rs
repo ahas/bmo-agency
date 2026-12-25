@@ -20,7 +20,7 @@ impl Route for Health {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let ground = call.ground();
     let ready = ground.readiness.answer(&ground.code_root());
-    let nodes = match ground.peers.node.node_rows().await {
+    let nodes = match ground.peers.machines.node_rows().await {
       Ok(rows) => json!(
         rows
           .iter()

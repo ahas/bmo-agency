@@ -163,12 +163,12 @@ pub struct ChatRun {
   pub resume_else: Option<String>,
   /// The id of the session a run that resumes none opens, where it was chosen before the run went out, so the
   /// card the run holds was asked under the work key the session's later runs ask under (docs/own-llm.md,
-  /// 「An engine the arbiter stands」); none opens one of a new id.
+  /// 「An engine the card master stands」); none opens one of a new id.
   pub opens: Option<String>,
   pub cwd: String,
   pub env: BTreeMap<String, String>,
   /// The demands of its own the run's caller handed in, on a registration whose engine the arbiter
-  /// stands (docs/own-llm.md, 「An engine the arbiter stands」).
+  /// stands (docs/own-llm.md, 「An engine the card master stands」).
   pub cards: crate::cards::Ask,
   /// The worker line whole, where the run is a role's run on it: a program that is Claude Code is started on
   /// the worker line's own words — its permission mode, denied tools, settings, plugin, co-workers and MCP
@@ -319,8 +319,9 @@ pub struct SystemParts {
   pub discipline: Option<String>,
   pub tool_discipline: Option<String>,
   pub servers: Vec<String>,
-  /// The tool host's entries shown by name beside the line's own: a live talk's, and where the program stands on a node
-  /// (docs/person-nodes.md, 「A supervisor's tools on a node」).
+  /// The tool host's entries shown by name beside the line policy's own: what the placed tools show on the line, a
+  /// live talk's, and where the program stands on a node, those standing in for its servers (docs/person-nodes.md,
+  /// 「A supervisor's tools on a node」).
   pub hosted_shown: Vec<String>,
   /// The owner's texts of the chat's own documents, which stand in place of their files where kept.
   pub documents: ChatDocuments,
@@ -545,74 +546,30 @@ fn harness_servers(
     servers.push(("job".to_owned(), Ordered::map(fields)));
   }
 
-  // The explorer service's harness plugin, first-class beside the artifact and job plugins: its six page
-  // and search tools are not reached through the tool host's placed copies. The deployment names the
-  // program and the data root its store reads; where it names neither, the server is left out.
-  if let (Some(program), Some(root)) = (
-    env.get("BMO_EXPLORER_PLUGIN").filter(|program| !program.trim().is_empty()),
-    env.get("BMO_DATA_DIR").filter(|root| !root.trim().is_empty()),
-  ) {
-    let fields = vec![
-      ("type", Ordered::text("stdio")),
-      ("command", Ordered::text(program.clone())),
-      (
-        "args",
-        Ordered::List(vec![
-          Ordered::text("mcp"),
-          Ordered::text("--data-root"),
-          Ordered::text(root.clone()),
-        ]),
-      ),
-      (
-        "env",
-        Ordered::map([("HOME", Ordered::text(crate::verbs::home().to_string_lossy().into_owned()))]),
-      ),
-    ];
+  // The servers the services of this machine offer by their files (docs/launch-lines.md, 「What plugs into a
+  // line」).
+  for server in limits.lines().servers() {
+    let mut server_env: Vec<(&str, Ordered)> = server
+      .env
+      .iter()
+      .map(|(name, value)| (name.as_str(), Ordered::text(value.as_str())))
+      .collect();
 
-    servers.push(("explorer".to_owned(), Ordered::map(fields)));
-  }
-
-  // The artifact service's harness plugin, which files a document and answers its permanent share link.
-  // Its address and its token are the deployment's, read from the environment the chat inherits; a
-  // deployment that names neither leaves it out. It acts for the account or the unit the program does, written
-  // into its own environment, since a harness starts it on that alone; with neither it names no owner, and the
-  // service answers it public documents alone.
-  // The deploy tree's own wrapper reads the token's file; a plugin the deployment names is handed the value,
-  // since agency cannot know it reads a file.
-  if let (Some(url), Some(token_file)) = (
-    env.get("BMO_ARTIFACT_URL").filter(|url| !url.trim().is_empty()),
-    env.get("BMO_ARTIFACT_TOKEN_FILE").filter(|file| !file.trim().is_empty()),
-  ) && let Some(token) = token_or_file(None, Some(token_file.clone()))
-  {
-    let named = env.get("BMO_ARTIFACT_PLUGIN").filter(|program| !program.trim().is_empty()).cloned();
-    let token = match named {
-      Some(_) => ("BMO_ARTIFACT_SERVER__TOKEN", Ordered::text(token)),
-      None => ("BMO_ARTIFACT_TOKEN_FILE", Ordered::text(token_file.as_str())),
-    };
-    let program = named.unwrap_or_else(|| {
-      ground
-        .roots
-        .deploy
-        .join("deploy")
-        .join("artifact-mcp.sh")
-        .to_string_lossy()
-        .into_owned()
-    });
-    let mut server_env =
-      vec![token, ("HOME", Ordered::text(crate::verbs::home().to_string_lossy().into_owned()))];
-
-    for (name, value) in owner {
-      server_env.push((name.as_str(), Ordered::text(value.as_str())));
+    if server.owner {
+      server_env.extend(owner.iter().map(|(name, value)| (name.as_str(), Ordered::text(value.as_str()))));
     }
 
     let fields = vec![
       ("type", Ordered::text("stdio")),
-      ("command", Ordered::text(program)),
-      ("args", Ordered::List(vec![Ordered::text(url.as_str())])),
+      ("command", Ordered::text(server.command.as_str())),
+      (
+        "args",
+        Ordered::List(server.args.iter().map(|arg| Ordered::text(arg.as_str())).collect()),
+      ),
       ("env", Ordered::map(server_env)),
     ];
 
-    servers.push(("artifact".to_owned(), Ordered::map(fields)));
+    servers.push((server.name.clone(), Ordered::map(fields)));
   }
 
   if let (Ok(server), Some(url)) = (std::env::current_exe(), env.get("BMO_AGENCY_URL")) {
@@ -739,7 +696,7 @@ pub async fn composed_system(
   let layers = crate::supervisor_run::room_settings::layered(&ground.db, agent, place, layers)
     .await
     .map_err(|why| fault(why.detail))?;
-  let limits = Limits::of(&ground.db, agent).await?;
+  let limits = Limits::of(ground, agent).await?;
   let owner = crate::outbox::Receiver::owner_for_prompt(ground.env()).await;
   let reference = match ground.peers.gate.reference(agent, vec![]).await {
     Ok(entries) => entries,
@@ -765,11 +722,15 @@ pub async fn composed_system(
       .map(|(name, _)| name.clone())
       .collect(),
     hosted_shown: limits
-      .hosted(LINE)
+      .shown(LINE)
       .into_iter()
-      .flat_map(|hosted| &hosted.shown)
-      .chain(live_reasoning(place).map(|_| RUN_LINES.live_shown(LINE)).unwrap_or_default())
-      .cloned()
+      .chain(
+        live_reasoning(place)
+          .map(|_| RUN_LINES.live_shown(LINE))
+          .unwrap_or_default()
+          .iter()
+          .cloned(),
+      )
       .collect(),
   };
   // Claude Code lists its own tools to the session, every one but the line's denied list.
@@ -867,7 +828,7 @@ pub async fn chat_run(
   let (system, system_hash, parts, persona) =
     (composed.system, composed.hash, composed.parts, composed.persona);
   let system_path = system_prompt_file(&trees, launch.place, &system)?;
-  let limits = Limits::of(&ground.db, agent).await?;
+  let limits = Limits::of(ground, agent).await?;
   let own = crate::supervisors::own_variables(&ground.db, agent).await?;
   let mcp = mcp_config(ground, &trees, agent, launch.place, &limits, &acting(&own))?;
   let plugin_dir = crate::attachments::supervisor_plugin(ground, agent, launch.place).await?;

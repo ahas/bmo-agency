@@ -502,11 +502,11 @@ async fn an_agent_s_road_in_use_moves_on_a_request_that_names_its_road() {
   declare_own_road(&scratch).await;
 
   let now = agency_server::now_ms() / 1000;
-  let slot = |account| cache_siren::Slot {
+  let slot = |account| usage_windows::Slot {
     mode: "claude-code",
     account,
   };
-  let full = cache_siren::Window {
+  let full = usage_windows::Window {
     name: "seven_day".into(),
     utilization: 1.0,
     resets_at: Some(now + 3_600),

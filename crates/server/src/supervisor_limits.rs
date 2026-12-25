@@ -15,11 +15,13 @@ use policy::providers::Sends;
 use policy::roles::ROLES;
 use policy::run_lines::{Hosted, RUN_LINES};
 use policy::supervisors::SUPERVISORS;
-use sea_orm::ConnectionTrait;
+use std::sync::Arc;
 
 use crate::Refusal;
 use crate::control::supervisor_settings::Settings;
 use crate::lines::fault;
+use crate::lines::plugged::{self, Lines};
+use crate::places::Ground;
 
 /// The line a supervisor's sends go out on, whose `held` names what a limit closes outside the tool host.
 const CHAT_LINE: &str = "chat";
@@ -32,6 +34,7 @@ pub struct Limits {
   reference_on: bool,
   tools_allowed: Option<Vec<String>>,
   on_node: bool,
+  lines: Arc<Lines>,
 }
 
 impl Limits {
@@ -42,6 +45,7 @@ impl Limits {
       reference_on: true,
       tools_allowed: None,
       on_node: false,
+      lines: Arc::default(),
     }
   }
 
@@ -51,7 +55,18 @@ impl Limits {
       reference_on,
       tools_allowed,
       on_node: false,
+      lines: Arc::default(),
     }
+  }
+
+  /// The same limits over the lines as what plugs in leaves them.
+  pub fn over(mut self, lines: Arc<Lines>) -> Self {
+    self.lines = lines;
+    self
+  }
+
+  pub fn lines(&self) -> &Lines {
+    &self.lines
   }
 
   /// The same limits for a supervisor whose program stands on a node, or does not.
@@ -65,14 +80,15 @@ impl Limits {
   /// capabilities no such supervisor holds. It is handed the tool host's entries in the place of the servers as a
   /// program on a node is, since those servers reach past what its record names.
   pub fn of_a_room(mut self) -> Self {
-    self.tools_allowed = Some(held_in_a_room(self.tools_allowed.take()));
+    self.tools_allowed = Some(held_in_a_room(&self.lines, self.tools_allowed.take()));
     self.on_node = true;
     self
   }
 
   /// The supervisor's limits, read afresh from its settings, and whether its program stands on a node: the one its
   /// account's runs stand on (docs/person-nodes.md, 「Which node is a person's」).
-  pub async fn of<C: ConnectionTrait>(db: &C, supervisor: &str) -> Result<Self, Refusal> {
+  pub async fn of(ground: &Ground, supervisor: &str) -> Result<Self, Refusal> {
+    let db = &ground.db;
     let settings = Settings::of(db, supervisor)
       .await
       .map_err(|refused| fault(format!("{supervisor}'s settings could not be read: {}", refused.error)))?;
@@ -81,8 +97,9 @@ impl Limits {
     let bound = crate::supervisors::named(db, supervisor)
       .await?
       .is_some_and(|row| row.bound_room.is_some());
-    let limits =
-      Self::new(settings.brain_on, settings.reference_on, settings.tools_allowed).standing_on_node(on_node);
+    let limits = Self::new(settings.brain_on, settings.reference_on, settings.tools_allowed)
+      .standing_on_node(on_node)
+      .over(plugged::current(ground).await);
 
     Ok(if bound { limits.of_a_room() } else { limits })
   }
@@ -109,10 +126,15 @@ impl Limits {
   }
 
   /// Whether the chat line's configuration keeps the server of that name: every server no `held` entry
-  /// names, and each one whose capability the limit allows, unless the program stands on a node and the tool
-  /// host's entries stand in for it there.
+  /// names, and each one whose capability the limit allows, unless the program stands on a node, where no server of
+  /// this machine's files stands and the tool host's entries stand in for the others it carries.
   pub fn keeps_server(&self, server: &str) -> bool {
-    RUN_LINES
+    if self.on_node && self.lines.servers().iter().any(|one| one.name == server) {
+      return false;
+    }
+
+    self
+      .lines
       .held(CHAT_LINE)
       .iter()
       .filter(|held| held.servers.iter().any(|name| name == server))
@@ -122,9 +144,9 @@ impl Limits {
   /// What stands in on the tool host for the servers of `line` the configuration leaves out because the program
   /// stands on a node: each capability's hosted entries, where the limit allows the capability; none where the
   /// program stands on no node.
-  pub fn hosted(&self, line: &str) -> Vec<&'static Hosted> {
+  pub fn hosted(&self, line: &str) -> Vec<Hosted> {
     match self.on_node {
-      true => self.carrying(line).collect(),
+      true => self.carrying(line),
       false => vec![],
     }
   }
@@ -132,27 +154,35 @@ impl Limits {
   /// What the tool host carries of `line` for a program standing where this one does: on a node, the entries
   /// standing in for the servers its configuration leaves out; at home, the entries carrying work its servers do
   /// not (`Hosted::at_home`), which the configuration and the record name beside those servers.
-  pub fn carried(&self, line: &str) -> Vec<&'static Hosted> {
-    self.carrying(line).filter(|hosted| self.on_node || hosted.at_home).collect()
+  pub fn carried(&self, line: &str) -> Vec<Hosted> {
+    let mut carried = self.carrying(line);
+
+    carried.retain(|hosted| self.on_node || hosted.at_home);
+    carried
   }
 
   /// The hosted entries of each capability of `line` the limit allows, wherever the program stands.
-  fn carrying(&self, line: &str) -> impl Iterator<Item = &'static Hosted> {
-    RUN_LINES
+  fn carrying(&self, line: &str) -> Vec<Hosted> {
+    self
+      .lines
       .held(line)
-      .iter()
+      .into_iter()
       .filter(|held| self.allows(&held.capability))
-      .filter_map(|held| held.hosted.as_ref())
+      .filter_map(|held| held.hosted)
+      .collect()
   }
 
   /// The tool host's namespaces a configuration and a record of `line` name: the line's, then those the entries it
   /// carries add, each once.
   pub fn namespaces(&self, line: &str) -> Vec<String> {
+    let carried = self.carried(line);
+
     once_each(
-      RUN_LINES
+      self
+        .lines
         .namespaces(line)
         .iter()
-        .chain(self.carried(line).into_iter().flat_map(|hosted| &hosted.namespaces)),
+        .chain(carried.iter().flat_map(|hosted| &hosted.namespaces)),
     )
   }
 
@@ -160,12 +190,9 @@ impl Limits {
   /// on a node show, each once. What the tool host carries beside servers that stand in the configuration is
   /// shown by no name of its own, those servers showing their own tools.
   pub fn shown(&self, line: &str) -> Vec<String> {
-    once_each(
-      RUN_LINES
-        .shown(line)
-        .iter()
-        .chain(self.hosted(line).into_iter().flat_map(|hosted| &hosted.shown)),
-    )
+    let hosted = self.hosted(line);
+
+    once_each(self.lines.shown(line).iter().chain(hosted.iter().flat_map(|hosted| &hosted.shown)))
   }
 
   /// The chat line's denied list, `denied` as the line declares it, with every program tool whose
@@ -219,23 +246,35 @@ impl Limits {
 /// Every capability a supervisor's tool limit may name: what the chat line gives, every bundle the policy
 /// declares, what the chat line holds outside the tool host, and the capabilities that operate the platform, which
 /// an administrator's supervisor holds.
-pub fn offered() -> Vec<String> {
+pub fn offered(lines: &Lines) -> Vec<String> {
+  let held = lines.held(CHAT_LINE);
+  let capabilities = lines.capabilities(CHAT_LINE);
+  let administrator = lines.administrator_capabilities();
+
   once_each(
-    RUN_LINES
-      .capabilities(CHAT_LINE)
+    capabilities
       .iter()
       .chain(ROLES.bundles.iter().map(|bundle| &bundle.name))
-      .chain(RUN_LINES.held(CHAT_LINE).iter().map(|held| &held.capability))
-      .chain(&PERSON_NODES.administrator_capabilities),
+      .chain(held.iter().map(|held| &held.capability))
+      .chain(&PERSON_NODES.administrator_capabilities)
+      .chain(&administrator),
   )
 }
 
-/// The capabilities a supervisor of one room holds under a tool limit of `named`, or under none.
-pub fn held_in_a_room(named: Option<Vec<String>>) -> Vec<String> {
-  let mut held = named.unwrap_or_else(|| {
-    let mut all = offered();
+/// The capabilities that operate the platform: the policy's, and those a placed tool gives an administrator.
+pub fn operating(lines: &Lines) -> Vec<String> {
+  let placed = lines.administrator_capabilities();
 
-    all.retain(|capability| !PERSON_NODES.administrator_capabilities.contains(capability));
+  once_each(PERSON_NODES.administrator_capabilities.iter().chain(&placed))
+}
+
+/// The capabilities a supervisor of one room holds under a tool limit of `named`, or under none.
+pub fn held_in_a_room(lines: &Lines, named: Option<Vec<String>>) -> Vec<String> {
+  let mut held = named.unwrap_or_else(|| {
+    let mut all = offered(lines);
+    let operating = operating(lines);
+
+    all.retain(|capability| !operating.contains(capability));
     all
   });
 

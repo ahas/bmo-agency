@@ -308,8 +308,8 @@ pub struct RoleAgent {
   #[serde(default)]
   pub peak_rest_until: Option<i64>,
   /// whether it is used in projects: off, it is copied into no project and its copies take no work
-  #[serde(default = "project_use_by_default")]
-  pub project_use: bool,
+  #[serde(default = "place_use_by_default")]
+  pub place_use: bool,
   /// a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch
   #[serde(default)]
   pub declared: bool,
@@ -531,7 +531,7 @@ pub struct RoleAgentChange {
   pub peak_work: Option<bool>,
   /// whether the seat is used in projects: off, it is copied into no project and its copies take no work
   #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub project_use: Option<bool>,
+  pub place_use: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub declared: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -672,6 +672,6 @@ fn editable_by_default() -> bool {
 }
 
 // An agent is used in projects unless it says otherwise.
-fn project_use_by_default() -> bool {
+fn place_use_by_default() -> bool {
   true
 }

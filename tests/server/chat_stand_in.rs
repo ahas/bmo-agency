@@ -255,7 +255,7 @@ async fn an_openrouter_member_step_stands_claude_code_on_the_gateway() {
 }
 
 // A run that resumes no session opens it under the id chosen before its card was asked, the work key its later
-// runs ask under (docs/own-llm.md, 「An engine the arbiter stands」).
+// runs ask under (docs/own-llm.md, 「An engine the card master stands」).
 #[tokio::test]
 async fn a_gateway_step_opens_its_session_under_the_id_its_run_chose() {
   let home = tempfile::tempdir().unwrap();

@@ -6,8 +6,6 @@
 
 use std::path::{Path, PathBuf};
 
-use cache_siren::claude::{Credential as WindowCredential, MODE as CLAUDE_CODE_MODE};
-use cache_siren::{Keeping, Slot};
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use policy::providers::claude_code::CLAUDE_CODE;
@@ -16,6 +14,8 @@ use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use store::{all, run};
+use usage_windows::claude::{Credential as WindowCredential, MODE as CLAUDE_CODE_MODE};
+use usage_windows::{Keeping, Slot};
 
 use super::{Refused, setting};
 use crate::keepalive::logins::{login_command, node_token_command, node_token_standing};

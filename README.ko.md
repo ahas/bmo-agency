@@ -59,7 +59,7 @@
 | `crates/node-link` | 머신 사이의 연결 |
 | `crates/llm-gateway` | 등록된 모델들의 앞단 |
 | `crates/policy` | `policy/`를 읽는 리더 |
-| `crates/cache-siren` | 계정들의 사용량 윈도, 그 리더, 캐시 수명 판단 |
+| `crates/usage-windows` | 계정들의 사용량 윈도, 그 리더, 캐시 수명 판단 |
 | `crates/client` | 크레이트 `bmo-agency-client`: agency API의 모든 본문과 멤버를 Rust 타입으로, 라우트마다 메서드 하나씩 |
 | `crates/store` | agency의 테이블, 그 마이그레이션, 그 위의 구문 |
 | `crates/tool-call` | 도구 호스트 호출 프로토콜의 agency 쪽 구현으로, agency의 도구들이 공유합니다 |
@@ -86,7 +86,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ## 라이선스
 
-저장소 자체의 코드는 MIT 라이선스이며, 전문은 루트의 `LICENSE`에 있습니다. `cache-siren` 크레이트는
+저장소 자체의 코드는 MIT 라이선스이며, 전문은 루트의 `LICENSE`에 있습니다. `usage-windows` 크레이트는
 라이선스를 확인할 수 없었던 업스트림 프로젝트에서 파생되었기 때문에 라이선스 선언이 없으며, 저장소의 MIT
 라이선스 적용 대상이 아닙니다.
 

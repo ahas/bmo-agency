@@ -3,6 +3,9 @@
 //! is logged as a stream would be: what the run said and thought, each tool it called, and what each call
 //! handed back.
 
+use std::collections::BTreeSet;
+use std::sync::{PoisonError, RwLock};
+
 use harness_providers::toolbook;
 
 use crate::door::tool_clock::ClockNote;
@@ -49,8 +52,18 @@ impl Line {
   }
 }
 
-/// The tools that open a branch: a co-worker, or a search's pooled branch.
-pub const BRANCH_TOOLS: [&str; 3] = ["Task", "Agent", "mcp__web__research"];
+// The hosted entries that open a branch, as the tool host last answered them.
+static PLUGGED_BRANCHES: RwLock<BTreeSet<String>> = RwLock::new(BTreeSet::new());
+
+pub(crate) fn plug_branches(branches: BTreeSet<String>) {
+  *PLUGGED_BRANCHES.write().unwrap_or_else(PoisonError::into_inner) = branches;
+}
+
+/// Whether a tool opens a branch: a co-worker, or a hosted entry whose line says so.
+pub fn opens_branch(name: &str) -> bool {
+  matches!(name, "Task" | "Agent")
+    || PLUGGED_BRANCHES.read().unwrap_or_else(PoisonError::into_inner).contains(name)
+}
 
 /// A call as the run log records it: the tool it reached and what that tool was handed.
 pub struct CalledTool {
@@ -81,7 +94,7 @@ pub fn called_tool(name: &str, input: &Json) -> CalledTool {
 
 fn tool_name(called: &CalledTool) -> String {
   match called.input.get("subagent_type").and_then(Json::as_str) {
-    Some(kind) if BRANCH_TOOLS.contains(&called.name.as_str()) && !kind.is_empty() => {
+    Some(kind) if opens_branch(&called.name) && !kind.is_empty() => {
       format!("{}({kind})", called.name)
     }
     _ => called.name.clone(),

@@ -259,7 +259,10 @@ pub async fn service(data_root: &Path) -> Result<Service, VerbError> {
   let config = Config::read(|name| std::env::var(name).ok())
     .map_err(VerbError::Refused)?
     .under_key(tool_call::account_service::identity_key(data_root).as_deref());
-  let service = Service::new(db, config);
+  let mut service = Service::new(db, config);
+
+  service.peers.machines = crate::peers::machines::of_machine(data_root);
+  service.peers.cards = harness_machine::card_master::Cards::of_machine(data_root);
 
   PUBLISHED
     .lock()
@@ -267,35 +270,6 @@ pub async fn service(data_root: &Path) -> Result<Service, VerbError> {
     .push(service.events.subscribe_wire(None));
 
   Ok(service)
-}
-
-/// The node service a node verb asks (docs/work-nodes.md, 「The workplace on a node」): the one this process's
-/// environment names, else the one the data root's `env/agency.env` names, the file the links' units run on, so a
-/// verb run from a shell reaches the node service those units reach. None is asked where neither names one.
-pub fn node_service(
-  data_root: &Path,
-  service: &Service,
-) -> std::sync::Arc<dyn crate::peers::node::NodeService> {
-  let address = &crate::peers::node::ADDRESS;
-
-  if std::env::var(address.url).is_ok_and(|url| !url.trim().is_empty()) {
-    return service.peers.node.clone();
-  }
-
-  match crate::peers::PeerAddress::read(address, |name| deployment_setting(data_root, name)) {
-    Ok(named) => {
-      let key = tool_call::account_service::identity_key(data_root);
-
-      crate::peers::node::client(named.map(|named| match &key {
-        Some(key) => named.under_key(key),
-        None => named,
-      }))
-    }
-    Err(why) => {
-      eprintln!("agency: the node service's address in env/agency.env did not read: {why}");
-      service.peers.node.clone()
-    }
-  }
 }
 
 /// Every event this verb's process published told to the running server, which publishes each on its own

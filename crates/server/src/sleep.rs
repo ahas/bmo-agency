@@ -801,7 +801,7 @@ pub struct Nightly {
 
 impl Nightly {
   async fn claimed_now(&self) -> Result<bool, String> {
-    let Some(master) = crate::cards::master_of(&self.ground) else {
+    let Some(master) = crate::cards::master_of(&self.ground).await else {
       return Ok(false);
     };
     let picture = master.picture().await.map_err(|why| format!("{why:?}"))?;

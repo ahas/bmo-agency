@@ -1129,10 +1129,10 @@ async fn a_seat_is_copied_into_a_place_once_by_whoever_may_change_it() {
   assert_eq!(status, 422, "{refused}");
 }
 
-// A seat's project use is on by default; off, it is copied into no project, its standing copies are switched off,
+// A seat's place use is on by default; off, it is copied into no project, its standing copies are switched off,
 // and a copy may not be switched on until it comes back on (docs/role-agents.md, 「A seat copied into a place」).
 #[tokio::test(flavor = "multi_thread")]
-async fn project_use_off_stops_copies_and_switches_the_standing_ones_with_it() {
+async fn place_use_off_stops_copies_and_switches_the_standing_ones_with_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (port, _stub) = access::granted(&scratch, home.path()).await;
@@ -1144,7 +1144,7 @@ async fn project_use_off_stops_copies_and_switches_the_standing_ones_with_it() {
 
   source.enabled = true;
   source.place = Some("todo".to_owned());
-  source.project_use = true;
+  source.place_use = true;
   role_agents::write(db, &source).await.unwrap();
 
   let copy = |place: &'static str| async move {
@@ -1169,7 +1169,7 @@ async fn project_use_off_stops_copies_and_switches_the_standing_ones_with_it() {
   let (status, second) = copy("project-4").await;
 
   assert_eq!(status, 201, "{second}");
-  assert_eq!(first["projectUse"], json!(true), "project use is on by default");
+  assert_eq!(first["placeUse"], json!(true), "place use is on by default");
 
   let names = [first["name"].as_str().unwrap().to_owned(), second["name"].as_str().unwrap().to_owned()];
   let enabled = |name: String| {
@@ -1181,34 +1181,34 @@ async fn project_use_off_stops_copies_and_switches_the_standing_ones_with_it() {
   assert!(enabled(names[0].clone()).await);
   assert!(enabled(names[1].clone()).await);
 
-  let (status, off) = change("/role-agents/worker-seven".to_owned(), json!({ "projectUse": false })).await;
+  let (status, off) = change("/role-agents/worker-seven".to_owned(), json!({ "placeUse": false })).await;
 
   assert_eq!(status, 200, "{off}");
-  assert_eq!(off["projectUse"], json!(false));
+  assert_eq!(off["placeUse"], json!(false));
   assert!(!enabled(names[0].clone()).await, "a standing copy is switched off");
   assert!(!enabled(names[1].clone()).await, "every standing copy is switched off");
 
   let (status, refused) = copy("project-5").await;
 
-  assert_eq!((status, refused["code"].as_str()), (409, Some("project-use-off")), "{refused}");
+  assert_eq!((status, refused["code"].as_str()), (409, Some("place-use-off")), "{refused}");
   assert!(
     role_agents::every(db)
       .await
       .unwrap()
       .iter()
       .all(|agent| agent.place.as_deref() != Some("project-5")),
-    "no copy is made into another project while project use is off"
+    "no copy is made into another project while place use is off"
   );
 
   let (status, refused) = change(format!("/role-agents/{}", names[0]), json!({ "enabled": true })).await;
 
-  assert_eq!((status, refused["code"].as_str()), (409, Some("project-use-off")), "{refused}");
+  assert_eq!((status, refused["code"].as_str()), (409, Some("place-use-off")), "{refused}");
   assert!(!enabled(names[0].clone()).await, "the refused switch writes nothing");
 
-  let (status, back) = change("/role-agents/worker-seven".to_owned(), json!({ "projectUse": true })).await;
+  let (status, back) = change("/role-agents/worker-seven".to_owned(), json!({ "placeUse": true })).await;
 
   assert_eq!(status, 200, "{back}");
-  assert_eq!(back["projectUse"], json!(true));
+  assert_eq!(back["placeUse"], json!(true));
   assert!(enabled(names[0].clone()).await, "every copy comes back on");
   assert!(enabled(names[1].clone()).await);
 }
@@ -1295,7 +1295,7 @@ async fn a_copy_follows_its_source_in_each_setting_it_does_not_hold_as_its_own()
 
   source.enabled = true;
   source.place = Some("todo".to_owned());
-  source.project_use = true;
+  source.place_use = true;
   source.provider = Some("claude-code".to_owned());
   source.model = Some("claude-opus-5".to_owned());
   role_agents::write(db, &source).await.unwrap();
@@ -1354,7 +1354,7 @@ async fn a_copy_follows_its_source_in_each_setting_it_does_not_hold_as_its_own()
   assert_eq!(own.label.as_deref(), Some("Renamed again"));
   assert_eq!(read(second.name.clone()).await.model.as_deref(), Some("claude-opus-5"));
 
-  // Project use off keeps every copy off; a copy switched off by itself stays off as it comes back, a copy
+  // Place use off keeps every copy off; a copy switched off by itself stays off as it comes back, a copy
   // switched on by itself goes off with it and follows again afterwards.
   let mut on = read(first.name.clone()).await;
 
@@ -1384,17 +1384,17 @@ async fn a_copy_follows_its_source_in_each_setting_it_does_not_hold_as_its_own()
     )
     .await
   };
-  let (status, off) = change(json!({ "projectUse": false })).await;
+  let (status, off) = change(json!({ "placeUse": false })).await;
 
   assert_eq!(status, 200, "{off}");
 
   let (kept_on, kept_off) = (read(first.name.clone()).await, read(second.name.clone()).await);
 
   assert!(!kept_on.enabled && !kept_off.enabled);
-  assert!(kept_on.overrides.is_empty(), "the mark of a switch on goes with project use");
+  assert!(kept_on.overrides.is_empty(), "the mark of a switch on goes with place use");
   assert_eq!(kept_off.overrides, ["enabled"], "the mark of a switch off stays");
 
-  let (status, back) = change(json!({ "projectUse": true })).await;
+  let (status, back) = change(json!({ "placeUse": true })).await;
 
   assert_eq!(status, 200, "{back}");
   assert!(read(first.name.clone()).await.enabled, "it follows its source's switch again");
@@ -1496,7 +1496,7 @@ async fn a_copy_changed_by_hand_holds_that_setting_until_it_is_handed_back() {
 
   source.enabled = true;
   source.place = Some("todo".to_owned());
-  source.project_use = true;
+  source.place_use = true;
   source.provider = Some("claude-code".to_owned());
   source.model = Some("claude-opus-5".to_owned());
   role_agents::write(db, &source).await.unwrap();
@@ -1574,7 +1574,7 @@ async fn a_copy_of_a_removed_source_is_removed_once_its_work_ends() {
 
   source.enabled = true;
   source.place = Some("todo".to_owned());
-  source.project_use = true;
+  source.place_use = true;
   source.provider = Some("claude-code".to_owned());
   source.model = Some("claude-opus-5".to_owned());
   role_agents::write(db, &source).await.unwrap();
@@ -1650,7 +1650,7 @@ async fn a_new_copy_starts_with_no_road_in_use() {
   let mut source = role_agents::named(db, "worker-seven").await.unwrap().unwrap();
 
   source.place = Some("todo".to_owned());
-  source.project_use = true;
+  source.place_use = true;
   role_agents::write(db, &source).await.unwrap();
   scratch
     .run(
@@ -1686,7 +1686,7 @@ async fn own_marks_a_copy_s_settings_as_its_project_s_own_whatever_its_source_sa
 
   source.enabled = true;
   source.place = Some("todo".to_owned());
-  source.project_use = true;
+  source.place_use = true;
   source.provider = Some("claude-code".to_owned());
   source.model = Some("claude-opus-5".to_owned());
   role_agents::write(db, &source).await.unwrap();
@@ -1714,8 +1714,8 @@ async fn own_marks_a_copy_s_settings_as_its_project_s_own_whatever_its_source_sa
   assert_eq!(status, 422, "a source has nothing to own: {refused}");
   assert!(read().await.overrides.is_empty());
 
-  // The source's project use is off: the copy is off with no mark, and `own` marks the switch.
-  source.project_use = false;
+  // The source's place use is off: the copy is off with no mark, and `own` marks the switch.
+  source.place_use = false;
   role_agents::write(db, &source).await.unwrap();
   assert!(!read().await.enabled && read().await.overrides.is_empty());
 
@@ -1724,12 +1724,9 @@ async fn own_marks_a_copy_s_settings_as_its_project_s_own_whatever_its_source_sa
   assert_eq!(status, 200, "{marked}");
   assert_eq!(read().await.overrides, ["enabled"]);
 
-  source.project_use = true;
+  source.place_use = true;
   role_agents::write(db, &source).await.unwrap();
-  assert!(
-    !read().await.enabled,
-    "switching the source's project use on leaves the marked copy off"
-  );
+  assert!(!read().await.enabled, "switching the source's place use on leaves the marked copy off");
 
   // A plain request with an equal value marks nothing, and `own` marks a setting at the value it holds.
   let (status, plain) = change(path.clone(), json!({ "model": "claude-opus-5" })).await;
@@ -1758,7 +1755,7 @@ async fn own_marks_the_switch_of_a_copy_whose_source_is_gone() {
 
   source.enabled = true;
   source.place = Some("todo".to_owned());
-  source.project_use = true;
+  source.place_use = true;
   role_agents::write(db, &source).await.unwrap();
 
   let (working, _) = role_agents::copy_alone(db, &source, "project-4").await.unwrap().unwrap();

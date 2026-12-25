@@ -21,6 +21,10 @@
 #   agent's role gives (docs/agent-roles.md), or that is handed no tools.
 # namespaces: the tool host namespaces a run of the line is issued; absent on a line that is handed no
 #   tools.
+#
+# What plugs into a line adds to its capabilities, namespaces, shown entries and `held`: each placed tool's part
+# for the line, and each server this machine's services offer the chat line (docs/launch-lines.md, 「What plugs
+# into a line」). This file names what stands without them.
 # shown: the placed tool entries, by full name, every run of the line is shown by name in their namespace
 #   whatever its agent's role, where it holds them; every other entry it holds is reached with `bmo use`.
 #   Each must be an entry the tool host's registry holds, which no build can read (docs/policy.md, 「A
@@ -53,8 +57,8 @@ carries.slash_commands = true
 carries.subagents = ["Explore", "general-purpose"]
 composes_typed_lines = true
 background_apart = true
-capabilities = ["room.tools", "gate.translate", "gate.reference", "research.ask"]
-namespaces = ["bmo", "gate", "eye", "ear", "testbed", "voice", "research"]
+capabilities = ["room.tools", "gate.translate", "gate.reference"]
+namespaces = ["bmo", "gate", "testbed"]
 # live_shown: shown by name beside `shown` to the program of a live talk's own place, whose first words wait on
 # them.
 live_shown = ["bmo/speak", "bmo/talk_report"]
@@ -68,7 +72,7 @@ shown = [
 ]
 # The one restriction on a supervisor's program, which runs in bypass-permissions mode on every road
 # (docs/launch-lines.md, 「What a line's program is allowed, by road」): the CLI's own web search and fetch and
-# its Artifact tools, since explorer and artifact are the chat line's own servers; the claude.ai Docs
+# its Artifact tools, whose work the servers and hosted tools that plug in carry; the claude.ai Docs
 # connector, named by its server; the tools that bring a session back after its send has ended, since a
 # supervisor's sends are the ones its runner puts in; and the job plugin's own item creation, since an item is
 # filed through the agency's file_item, which reads the send's room and whether the owner asked it
@@ -114,19 +118,6 @@ limited_keeps = ["ToolSearch", "Skill"]
 capability = "jobs.file"
 servers = ["job", "agency"]
 hosted = { namespaces = ["agency"], capabilities = ["jobs.file"], shown = ["agency/file_item", "bmo/todo_list", "bmo/todo_show"] }
-
-# The tool host's `web` namespace holds entries of its own beside the explorer server's search and fetch, so it
-# stands in a home record too: reached with `bmo use`, shown by no name of its own, the explorer server staying
-# the page reader the program is shown (docs/supervisors.md, 「What each capability stands for」).
-[[chat.held]]
-capability = "web.pages"
-servers = ["explorer"]
-hosted = { namespaces = ["web"], capabilities = ["web.read"], shown = ["web/web_search", "web/web_fetch"], at_home = true }
-
-[[chat.held]]
-capability = "documents.file"
-servers = ["artifact"]
-hosted = { namespaces = ["artifact"], capabilities = ["documents.file"], shown = ["artifact/artifact_publish", "artifact/artifact_search", "artifact/artifact_share"] }
 
 [[chat.held]]
 capability = "program.shell"
@@ -178,18 +169,13 @@ carries.slash_commands = true
 carries.subagents = ["Explore"]
 holds_stops = true
 guards_job_shell = true
-# `bmo` and `review` stand in the record alone, reached with `bmo use`: `bmo` for the brain's lessons form, `review`
-# for bmo-review's code review, which a pull request's review job is told to use whatever role it runs as
-# (docs/pull-request-reviews.md, 「Its reach」); no configuration names either. `node.exec` opens bmo/node_exec,
-# the one way a job's change rules let it run a command on a node; the tool bounds it to the nodes its account owns.
-capabilities = ["review.code", "node.exec"]
-namespaces = ["web", "worker", "bmo", "review"]
+# `bmo` stands in the record alone, reached with `bmo use`, for the brain's lessons form and the hosted tools that
+# plug into the line; no configuration names it.
+namespaces = ["worker", "bmo"]
 # The gate's address and the path of its token file, which the queue tools read the titles' kept translations with.
 variables = ["BMO_GATE_URL", "BMO_GATE_TOKEN_FILE"]
 lessons = true
-shown = [
-  "web/web_fetch", "web/web_search", "worker/todo_show",
-]
+shown = ["worker/todo_show"]
 tools_denied = [
   "WebSearch", "WebFetch", "Artifact", "ArtifactCheck", "ArtifactComments", "ArtifactData",
   "mcp__claude_ai_Claude_Docs", "Monitor", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList",
@@ -211,9 +197,8 @@ carries.slash_commands = false
 carries.subagents = []
 
 # A run of the search or browse line goes out with the instructions its caller hands in, its record narrowed
-# to the capabilities that caller lets it keep (docs/api.md, 「sessions」). The research namespace shows a run
-# the research unit's rulebook reader where its record holds web.rulebooks. The eye namespace and the
-# room.tools capability its entries ask for give a run its look at a picture, eye/see. The brain tools it
+# to the capabilities that caller lets it keep (docs/api.md, 「sessions」). What it reads the web and looks at a
+# picture with plugs in, and the room.tools capability is what a picture's look asks. The brain tools it
 # holds are the supervisor's own memory (docs/agent-roles.md, 「The voyager and the seeker roles」): the
 # record names the supervisor, the default answerer, as the send its brain tools write, so a run
 # establishes what it found in the same brain the supervisor reads. A search on Claude Code's own road keeps the
@@ -227,8 +212,8 @@ carries.mcp = ["line"]
 carries.slash_commands = true
 carries.subagents = ["Explore"]
 capabilities = ["room.chat", "room.tools"]
-namespaces = ["bmo", "web", "eye", "research"]
-shown = ["bmo/brain_learn", "bmo/brain_similar", "research/rulebook", "web/research", "web/web_fetch", "web/web_search", "eye/see"]
+namespaces = ["bmo"]
+shown = ["bmo/brain_learn", "bmo/brain_similar"]
 brain_agent = true
 tools_denied = ["Agent(fork)", "Workflow"]
 
@@ -241,6 +226,6 @@ carries.mcp = ["line"]
 carries.slash_commands = true
 carries.subagents = []
 capabilities = ["room.chat", "room.tools"]
-namespaces = ["bmo", "web", "eye", "research"]
-shown = ["bmo/brain_learn", "bmo/brain_similar", "research/rulebook", "web/research", "web/web_fetch", "web/web_search", "eye/see"]
+namespaces = ["bmo"]
+shown = ["bmo/brain_learn", "bmo/brain_similar"]
 brain_agent = true

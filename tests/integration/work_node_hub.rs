@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use agency_server::peers::Asking;
-use agency_server::peers::node::{HubReach, NodeKind, NodeRow, NodeService};
+use agency_server::peers::machines::{HubReach, Machines, NodeKind, NodeRow};
 use agency_server::verbs::work_node::{WorkNodeVerb, work_node_on};
 use agency_server::verbs::work_node_hub::{HubDoor, HubHands, wsl_said};
 use agency_server::verbs::work_node_setup::{FarEnd, SetupHands, SetupShell};
@@ -425,7 +425,7 @@ fn a_file_s_place_on_a_windows_agent_is_the_folder_s_windows_view_and_its_name()
 /// The node service standing in: one hub node, reached as the hub stand-in is.
 struct OneHubNode(HubReach);
 
-impl NodeService for OneHubNode {
+impl Machines for OneHubNode {
   fn link_up<'a>(&'a self, _node: &'a str) -> Asking<'a, bool> {
     Box::pin(async { Ok(true) })
   }
@@ -435,7 +435,7 @@ impl NodeService for OneHubNode {
       Ok(vec![NodeRow {
         node: "desk".into(),
         label: None,
-        kind: NodeKind::Jake,
+        kind: NodeKind::Hub,
         state: "ready".into(),
         detail: None,
       }])

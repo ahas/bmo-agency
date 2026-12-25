@@ -8,7 +8,7 @@ stall_seconds = 180
 table_wait_seconds = 60
 # How long a run whose card was granted waits for the gateway to serve that card's entry, in seconds, before
 # it gives up saying so: the launcher takes a standing instance into a new table on its beat, and a new table
-# answers once its child has started (docs/own-llm.md, 「An engine the arbiter stands」).
+# answers once its child has started (docs/own-llm.md, 「An engine the card master stands」).
 serve_seconds = 600
 # A request on a registration its engine answers busy (429) is not handed back to its caller: it gives its place
 # in the registration's line back and waits, then stands at the end of the line again and is sent once more

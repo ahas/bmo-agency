@@ -57,9 +57,8 @@ base_libraries = [
   "bmo-gate-client",
   "bmo-ui",
   "bmo-brain-client",
-  "bmo-cache-warmer-schedule",
   "bmo-job-client",
-  "bmo-node-client",
+  "bmo-app-attach",
   "bmo-pocket-client",
 ]
 
@@ -190,6 +189,18 @@ set -eu
 mkdir -p "$HOME/.local/share/bmo/data/llm-gateway"
 if [ ! -e "$HOME/.local/share/bmo/data/llm-gateway/members.json" ]; then
   cp deploy/llm-gateway-members.json "$HOME/.local/share/bmo/data/llm-gateway/members.json"
+fi
+'''
+
+# The setting naming the hub program a person's machine is reached through, under the name the server reads.
+[[deploy.step]]
+id = "machine-hub-setting"
+phase = "before-flip"
+command = '''
+set -eu
+env="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/agency.env"
+if grep -qs '^AGENCY_JAKE_HUB=' "$env"; then
+  sed -i 's/^AGENCY_JAKE_HUB=/AGENCY_MACHINE_HUB=/' "$env"
 fi
 '''
 

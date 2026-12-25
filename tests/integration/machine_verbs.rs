@@ -7,7 +7,7 @@ use crate::support::common;
 
 use std::path::Path;
 
-use agency_server::peers::node::{NodeKind, NodeRow};
+use agency_server::peers::machines::{NodeKind, NodeRow};
 use agency_server::verbs::node_pane::node_pane_text;
 use common::Scratch;
 use policy::fill_marks;
@@ -28,7 +28,7 @@ fn a_node_s_pane_shows_the_node_its_kind_its_state_and_what_enter_does() {
   let plain = NodeRow {
     node: "agent-a".into(),
     label: None,
-    kind: NodeKind::Jake,
+    kind: NodeKind::Hub,
     state: "up".into(),
     detail: None,
   };
@@ -38,7 +38,7 @@ fn a_node_s_pane_shows_the_node_its_kind_its_state_and_what_enter_does() {
 
   assert!(ssh.starts_with("home pc (pc-node)"));
   assert!(ssh.contains(&fill_marks(&pane.kind, &[("kind", "ssh")])));
-  assert!(hub.contains(&fill_marks(&pane.kind, &[("kind", "jake")])));
+  assert!(hub.contains(&fill_marks(&pane.kind, &[("kind", "hub")])));
   assert!(ssh.contains(&fill_marks(&pane.state, &[("state", "auth"), ("detail", &detail)])));
   assert!(ssh.ends_with(&pane.ssh_enter));
   assert!(hub.starts_with("agent-a (agent-a)"));

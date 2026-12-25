@@ -18,6 +18,7 @@ use agency_server::supervisor_limits::Limits;
 use serde_json::{Value, json};
 
 use crate::support::grounds::seeded_with;
+use crate::support::plugged::{every_service, routes, server_files};
 use crate::support::rows;
 use crate::support::scratch::Scratch;
 
@@ -47,7 +48,7 @@ fn issuing_host(socket: &Path) -> Arc<Mutex<Vec<Value>>> {
     }),
   );
 
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  tokio::spawn(async move { axum::serve(listener, app.merge(routes())).await.unwrap() });
   issued
 }
 
@@ -63,9 +64,10 @@ async fn issuing_ground(scratch: &Scratch, home: &Path) -> (Ground, Arc<Mutex<Ve
     ("BMO_JOB_PLUGIN".to_owned(), "/opt/bmo-job".to_owned()),
     ("BMO_JOB_URL".to_owned(), "http://[::1]:1".to_owned()),
     ("BMO_AGENCY_URL".to_owned(), "http://[::1]:2".to_owned()),
-    ("BMO_EXPLORER_PLUGIN".to_owned(), "/opt/bmo-explorer".to_owned()),
     ("BMO_DATA_DIR".to_owned(), at(&home.join("data"))),
   ]);
+
+  server_files(&home.join("data"));
 
   (seeded_with(scratch.db(), home, &more).await, issued)
 }
@@ -176,7 +178,7 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
     let ground = &ground;
 
     async move {
-      let limits = Limits::of(&ground.db, agent).await.unwrap();
+      let limits = Limits::of(ground, agent).await.unwrap();
       let path = mcp_config(ground, &Trees::of(ground), agent, agent, &limits, &[]).unwrap();
       let config: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
 
@@ -204,7 +206,9 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
   assert!(at_home["web"]["url"].as_str().unwrap().ends_with("/mcp/web"), "{at_home}");
 
   // A tool limit closes what stands in on a node as it closes the servers at home.
-  let limited = Limits::new(true, true, Some(vec!["web.pages".to_owned()])).standing_on_node(true);
+  let limited = Limits::new(true, true, Some(vec!["web.pages".to_owned()]))
+    .over(every_service())
+    .standing_on_node(true);
 
   assert_eq!(limited.namespaces("chat").iter().filter(|name| *name == "web").count(), 1);
   assert!(!limited.namespaces("chat").contains(&"agency".to_owned()));
@@ -229,6 +233,7 @@ async fn a_supervisor_at_home_holds_the_web_namespace_only_with_web_pages() {
 
     agency_server::control::supervisor_settings::saved(
       scratch.db(),
+      &every_service(),
       &json!({ "agent": name, "toolsAllowed": allowed }),
       "tester",
     )

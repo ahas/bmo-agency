@@ -51,7 +51,7 @@
 | `crates/node-link` | 机器之间的连接 |
 | `crates/llm-gateway` | 已注册模型的前端 |
 | `crates/policy` | `policy/` 的读取器 |
-| `crates/cache-siren` | 各账户的用量窗口、其读取器，以及缓存寿命的判断 |
+| `crates/usage-windows` | 各账户的用量窗口、其读取器，以及缓存寿命的判断 |
 | `crates/client` | crate `bmo-agency-client`：agency API 的每个请求体和成员都对应一个 Rust 类型，每条路由对应一个方法 |
 | `crates/store` | agency 的数据表、迁移以及作用于其上的语句 |
 | `crates/tool-call` | 工具宿主调用协议中 agency 一侧的实现，由 agency 的各个工具共享 |
@@ -78,7 +78,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ## 许可证
 
-本仓库自身的代码采用 MIT 许可证，全文见根目录下的 `LICENSE`。`cache-siren` crate 派生自一个无法确认其许可证
+本仓库自身的代码采用 MIT 许可证，全文见根目录下的 `LICENSE`。`usage-windows` crate 派生自一个无法确认其许可证
 的上游项目，因此不带任何许可证声明，也不在本仓库 MIT 许可证的覆盖范围内。
 
 ## 版本

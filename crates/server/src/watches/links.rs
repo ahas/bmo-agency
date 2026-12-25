@@ -27,7 +27,7 @@ use store::{all, one};
 use crate::Refusal;
 use crate::control::claude_accounts::accounts;
 use crate::deployed::read_json;
-use crate::peers::node::{HubReach, NodeService};
+use crate::peers::machines::{HubReach, Machines};
 
 /// The place files that go to the node: what the launcher writes and the program on the node reads.
 const PUSHED_PLACE_FILES: [&str; 4] = ["program.json", "settings.json", "run.json", "handed"];
@@ -192,7 +192,7 @@ pub struct Roots {
   pub gateway_key: PathBuf,
   /// The jake hub's executable, whose connect mode carries a link to a person's PC, where the deployment
   /// names one (docs/person-nodes.md, 「The link over jake」).
-  pub jake_hub: Option<PathBuf>,
+  pub machine_hub: Option<PathBuf>,
   /// The CLI's own configuration directory, where an account keeps its records unless it names a
   /// directory of its own.
   pub config_dir: PathBuf,
@@ -219,7 +219,7 @@ impl Roots {
         .unwrap_or(MCP_HOST_PORT),
       gateway_port: loopback_port(&harness_machine::gateway::url(machine.var("BMO_LLM_GATEWAY_URL"))),
       gateway_key: harness_providers::registered::Registered::key_file(machine),
-      jake_hub: machine.var(crate::config::JAKE_HUB).map(PathBuf::from),
+      machine_hub: machine.var(crate::config::MACHINE_HUB).map(PathBuf::from),
       config_dir: machine.var("CLAUDE_CONFIG_DIR").map_or_else(|| home.join(".claude"), PathBuf::from),
       path: machine.var("PATH").unwrap_or("/usr/bin:/bin").to_owned(),
       home: home.to_path_buf(),
@@ -595,7 +595,7 @@ fn join(base: &str, part: &str) -> String {
 /// The spec of a node's link as the store and the node service stand now, or why the node has none.
 pub async fn spec(
   db: &DatabaseConnection,
-  nodes: &dyn NodeService,
+  nodes: &dyn Machines,
   roots: &Roots,
   node: &str,
 ) -> Result<Result<Spec, String>, Refusal> {
@@ -846,10 +846,10 @@ pub fn ports_of(roots: &Roots) -> Vec<u16> {
 
 // How the link reaches a person's PC through its hub, or why it cannot yet.
 fn jake_of(roots: &Roots, node: &str, reach: HubReach) -> Result<Jake, String> {
-  let Some(program) = &roots.jake_hub else {
+  let Some(program) = &roots.machine_hub else {
     return Err(format!(
       "{node} is reached through a hub, and the deployment names no hub program in {}",
-      crate::config::JAKE_HUB
+      crate::config::MACHINE_HUB
     ));
   };
   let ports = &PERSON_NODES;
@@ -951,7 +951,7 @@ pub fn link_heard(data_root: &Path, node: &str) -> bool {
 /// without waiting for the next pass.
 pub async fn write_node_spec(
   db: &DatabaseConnection,
-  nodes: &dyn NodeService,
+  nodes: &dyn Machines,
   roots: &Roots,
   node: &str,
 ) -> Result<(), String> {
@@ -999,7 +999,7 @@ async fn moved_off(roots: &Roots, agent: &str) {
 /// on, or unmarked where it came back.
 pub async fn settle(
   db: &DatabaseConnection,
-  nodes: &dyn NodeService,
+  nodes: &dyn Machines,
   units: &impl LinkUnits,
   roots: &Roots,
 ) -> Result<Settled, String> {

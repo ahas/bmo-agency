@@ -5,7 +5,7 @@ use crate::support::common;
 
 use std::sync::Mutex;
 
-use agency_server::peers::node::NoNodeService;
+use agency_server::peers::machines::NoMachines;
 use agency_server::verbs::work_node::{
   WorkNodeVerb, far_end_taken, refused_listens, work_node_on, work_refusal,
 };
@@ -378,7 +378,7 @@ async fn a_workplace_is_listed_its_runs_switched_and_let_go() {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
   let db = scratch.db();
-  let listed = work_node_on(db, &NoNodeService, data.path(), None).await.unwrap();
+  let listed = work_node_on(db, &NoMachines, data.path(), None).await.unwrap();
 
   assert_eq!(listed.lines, ["no workplace on any node"]);
   scratch
@@ -388,7 +388,7 @@ async fn a_workplace_is_listed_its_runs_switched_and_let_go() {
     )
     .await;
 
-  let listed = work_node_on(db, &NoNodeService, data.path(), None).await.unwrap();
+  let listed = work_node_on(db, &NoMachines, data.path(), None).await.unwrap();
 
   assert_eq!(
     listed.lines,
@@ -400,7 +400,7 @@ async fn a_workplace_is_listed_its_runs_switched_and_let_go() {
   assert_eq!(
     work_node_on(
       db,
-      &NoNodeService,
+      &NoMachines,
       data.path(),
       Some(WorkNodeVerb::Runs {
         node: "n1".into(),
@@ -413,14 +413,14 @@ async fn a_workplace_is_listed_its_runs_switched_and_let_go() {
     ["n1: heavy runs on"]
   );
   assert_eq!(
-    work_node_on(db, &NoNodeService, data.path(), Some(WorkNodeVerb::Remove { node: "n1".into() }))
+    work_node_on(db, &NoMachines, data.path(), Some(WorkNodeVerb::Remove { node: "n1".into() }))
       .await
       .unwrap()
       .lines,
     ["n1: its workplace is no longer one; what stands on the node is left as it is"]
   );
   assert!(
-    work_node_on(db, &NoNodeService, data.path(), Some(WorkNodeVerb::Remove { node: "n1".into() }))
+    work_node_on(db, &NoMachines, data.path(), Some(WorkNodeVerb::Remove { node: "n1".into() }))
       .await
       .is_err()
   );

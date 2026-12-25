@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use agent_host::place::ResidentCommand;
-use cache_siren::codex::{newest_first, windows_of_rollout};
 use policy::providers::Resident;
 use policy::resident_run::RESIDENT_RUN;
 use serde_json::{Value, json};
+use usage_windows::codex::{newest_first, windows_of_rollout};
 
 use super::guard::prompt_refusal;
 use super::looks::{GoneConfirm, Look, screen_of, status_of};

@@ -8,6 +8,7 @@
 
 pub mod access;
 pub mod agents;
+pub mod attached;
 pub mod bearers;
 pub mod binary;
 pub mod common;
@@ -17,6 +18,7 @@ pub mod git;
 pub mod grounds;
 pub mod minted;
 pub mod peers;
+pub mod plugged;
 pub mod relations;
 pub mod requests;
 pub mod resident;

@@ -67,7 +67,7 @@ credential_closed = "No supply is left for this run: its road names a credential
 
 # The test of one source of a road (docs/supply.md, 「Testing a source」): how long its one request through the
 # gateway is waited for, in seconds, on a gateway road's member and on a registration, whose engine may be a card the
-# arbiter stands first; and the one word it asks.
+# card master stands first; and the one word it asks.
 [test]
 gateway_seconds = 30
 registered_seconds = 60

@@ -10,7 +10,7 @@ use policy::fill_marks;
 use policy::verb_words::VERB_WORDS;
 
 use super::{Answer, VerbError, service};
-use crate::peers::node::{NodeRow, NodeService};
+use crate::peers::machines::{Machines, NodeRow};
 use crate::places::home::HEAD_STOPPED;
 
 // How often the pane draws the node again while nobody is logged in from it.
@@ -38,14 +38,14 @@ pub fn node_pane_text(node: &NodeRow) -> String {
 }
 
 // The node as it stands now, or none where it left the list.
-async fn current(nodes: &dyn NodeService, name: &str) -> Result<Option<NodeRow>, VerbError> {
+async fn current(nodes: &dyn Machines, name: &str) -> Result<Option<NodeRow>, VerbError> {
   let rows = nodes.node_rows().await.map_err(|fault| VerbError::Refused(fault.to_string()))?;
 
   Ok(rows.into_iter().find(|row| row.node == name))
 }
 
 // The login the node service names to a node reached over SSH, or none.
-async fn login(nodes: &dyn NodeService, node: &NodeRow) -> Option<Vec<String>> {
+async fn login(nodes: &dyn Machines, node: &NodeRow) -> Option<Vec<String>> {
   if !node.kind.over_ssh() {
     return None;
   }
@@ -81,20 +81,8 @@ fn draw(node: &NodeRow) {
 
 /// The pane run until its node leaves the list.
 pub async fn node_pane(data_root: &Path, name: &str) -> Result<Answer, VerbError> {
-  // A pane named no node service would read an empty list and close as if its node were gone.
-  if std::env::var(crate::peers::node::ADDRESS.url)
-    .ok()
-    .filter(|url| !url.is_empty())
-    .is_none()
-  {
-    return Err(VerbError::Refused(format!(
-      "no node service is named: set {} for the pane",
-      crate::peers::node::ADDRESS.url
-    )));
-  }
-
   let service = service(data_root).await?;
-  let nodes = service.peers.node.clone();
+  let nodes = service.peers.machines.clone();
   let gone = || Answer {
     lines: vec![fill_marks(&VERB_WORDS.node_pane.gone, &[("name", name)])],
     code: u8::try_from(HEAD_STOPPED).unwrap_or(1),

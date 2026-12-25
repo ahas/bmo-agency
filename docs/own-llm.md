@@ -152,7 +152,7 @@ never the model's name.
 - **Whether it is walked:** on or off, kept with the registration.
 - **Its card service:** the arbiter service its engine is, or none, and whether that service's instances
   keep role files. A registration naming one holds no addresses of its own: where its engine stands, and so
-  where a run on it goes, is the arbiter's to say at that moment (「An engine the arbiter stands」 below).
+  where a run on it goes, is the arbiter's to say at that moment (「An engine the card master stands」 below).
   Naming one takes away the addresses the registration held, and no address is added to it while it names
   one.
 - **Whether it keeps its research:** on or off, kept for the caller that sends a search or a browse out and
@@ -357,17 +357,14 @@ never the model's name.
   again. A session whose node has left the registration is not resumed; the run opens a new one.
 - **A registration with one address** has no nodes to choose from, and its runs name it alone.
 
-### An engine the arbiter stands
+### An engine the card master stands
 
 - **Routing is automatic.** A run names the model it needs, its registration; where that model runs and
   on which card is decided by the arbiter's master and this registry at that moment, never by a setting,
   a node list or an assignment a person makes. The arbiter's master is asked through the same path every
   caller of a service standing on several nodes uses (the arbiter's `docs/placement.md`, 「Demands」), and
-  its address and token file are agency settings, read from the files the arbiter's deployment keeps:
-  `AGENCY_ARBITER_URL` names the master's address and `AGENCY_ARBITER_TOKEN_FILE` the arbiter deployment's
-  settings file, whose `CARD_MASTER_TOKEN` is the token every call carries. The server reads both from its
-  environment, and the gateway's launcher from its own or else from the server's settings file. A run on a registration naming a card service where no master
-  is named is refused, the sentence naming the setting.
+  the server and the gateway's launcher find it in the `agency/cards` slot (`docs/api.md`, 「Calls agency
+  makes」). A run on a registration naming a card service while the slot is unfilled is refused.
 - **A registration naming a card service is served wherever the master grants it.** Its instances are the
   ones the master reports standing, each with the address callers reach it at and the file its key is
   read from, and the context window the engine opened its model with, as the engine's own deployment
@@ -397,7 +394,7 @@ never the model's name.
   supervisor's run waits so as it waits for an engine a job holds (`docs/supervisors.md`, 「The engine it
   shares」); a job's run waits so as its job's `heldFor`, told to the item's orderer once
   (`docs/api.md`, 「assignments and jobs」); a role's run waits for its grant as it waits for its slot
-  (`docs/role-slots.md`, 「On a registration the arbiter stands」). Agency adds no clock to that wait. A stop ends it: a run whose cancellation stands over its
+  (`docs/role-slots.md`, 「On a registration the card master stands」). Agency adds no clock to that wait. A stop ends it: a run whose cancellation stands over its
   name — the interrupt of the send it goes out for — gives back the demand it asked and goes out on nothing.
 - **A demand's rank and pool are the caller's settings, handed on as they are** (the arbiter's
   `docs/placement.md`, 「A demand's rank」, 「A pool」). A caller names them on its slot or session ask
@@ -756,7 +753,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   - A caller that leaves closes the front's connection to the child and its place among the requests in
     hand; LiteLLM still holds the node until the node has answered.
 - **A request on an engine standing nowhere asks for its card,** as a translation's request does (「An
-  engine the arbiter stands」 above). A request on the chat completions path, the embeddings route, the rerank
+  engine the card master stands」 above). A request on the chat completions path, the embeddings route, the rerank
   route or the Messages route that names a registration naming a card service, or `<name>@<node>` of one, under
   a name the table it would be served from holds no entry for, is not handed to LiteLLM, which would answer it
   with an unknown model:

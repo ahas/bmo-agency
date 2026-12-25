@@ -285,7 +285,7 @@ no_address = "{name} has no address on {node}."
 the_registration = "The registration {name}"
 card_service = "A card service starts with a lowercase letter and holds only lowercase letters, digits and hyphens, at most 40 characters."
 card_role_files = "Whether a card service's instances keep role files is on or off."
-card_service_address = "{name} names the card service {service}: where it stands is the arbiter's to say, so it holds no address."
+card_service_address = "{name} names the card service {service}: where it stands is the card master's to say, so it holds no address."
 no_window = "{name} holds no context window."
 card_service_window = "{name} names the card service {service}: a run on it reads the window the instance on its card opened, so it holds no window of its own."
 languages = "Languages are a list of at most {most} names, each a language's English name of letters, spaces and hyphens, at most 40 characters, or none."
@@ -326,7 +326,7 @@ node_long = "The node label {node} of the provider {provider} joins as {joined},
 models = "A provider's models are a list of the registry's models, each named once by its key."
 model_twice = "The model {model} stands twice."
 not_registered = "{model} is not a model of the registry."
-card_model = "{model} names a card service, whose addresses are the arbiter's: it is never a custom provider's."
+card_model = "{model} names a card service, whose addresses are the card master's: it is never a custom provider's."
 node_taken = "{model} already has its own address {node}."
 # Headers whose name is no header's name or whose value breaks its line.
 headers = "A provider's headers are an object of names, each letters, digits and hyphens, with a text value on one line."
@@ -384,21 +384,21 @@ not_supervisor = "There is no supervisor {agent}."
 brain_root = "{agent}'s memory folder is the brain root, so it is not reset."
 reason = "supervisor reset"
 
-# The cards the arbiter's master grants a run on a registration naming a card {service}: a master named
+# The cards the card master grants a run on a registration naming a card {service}: a master named
 # nowhere, a run waiting on its grant and {why}, a master that could not be reached, a {demand} handed in
 # that the master no longer holds, what an ask hands back where its run's own model stood down for it, a
 # {run} stopped while it waited, its demand given back, a card's {entry} the gateway did not serve within
 # its {seconds}, a {node}'s instance that reports no window it opened, and an {answer} ceiling that leaves
 # no room in the {window} it opened, and the master unread for {why}.
 [cards]
-no_master = "{name} names the card service {service}, and no arbiter master is named (AGENCY_ARBITER_URL)."
+no_master = "{name} names the card service {service}, and nothing fills the agency/cards slot."
 waiting = "Waiting for a card of {service}: {why}"
-unreachable = "The arbiter's master could not be reached; asked again."
-gone = "The demand {demand} handed in is one the arbiter's master no longer holds."
+unreachable = "The master of cards could not be reached; asked again."
+gone = "The demand {demand} handed in is one the card master no longer holds."
 stood_down = "Your own model stood down while this work ran on its card, and it has come back."
 stopped = "{run} was stopped while it waited for a card of {service}; its demand was given back."
 unserved = "The gateway did not take {entry} into its table within {seconds} seconds."
 no_window = "{name} runs on {service}, whose instance on {node} reports no context window it opened, so a run on it cannot be sized."
 any_node = "any node it stands on"
-window_unread = "The arbiter's master could not be read for the window of {name}: {why}"
+window_unread = "The card master could not be read for the window of {name}: {why}"
 answer_past_window = "The answer ceiling {answer} of a run on {name} is not smaller than the context window {window} its instance on {node} opened."

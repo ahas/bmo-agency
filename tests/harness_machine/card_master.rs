@@ -1,37 +1,8 @@
-//! The arbiter's master as agency reads it (docs/harness-machine.md, 「The arbiter's master」): its token out
-//! of the arbiter deployment's settings file, and a service's standing instances and whether a node of its
+//! The master of cards as agency reads it (docs/harness-machine.md, 「The master of cards」): a service's standing instances and whether a node of its
 //! placement is open.
 
-use harness_machine::card_master::{Demand, MasterAddress, standing_in, token_of};
+use harness_machine::card_master::{Demand, standing_in};
 use serde_json::json;
-
-#[test]
-fn the_token_is_the_settings_file_s_card_master_token() {
-  let dir = tempfile::tempdir().unwrap();
-  let file = dir.path().join("env");
-
-  std::fs::write(&file, "CARD_MASTER_PORT=7440\nCARD_MASTER_TOKEN=master-token\n").unwrap();
-  assert_eq!(token_of(&file).as_deref(), Some("master-token"));
-
-  std::fs::write(&file, "CARD_MASTER_PORT=7440\n").unwrap();
-  assert_eq!(token_of(&file), None, "a file with no such entry is no token");
-
-  let named = file.to_string_lossy().into_owned();
-
-  std::fs::write(&file, "CARD_MASTER_TOKEN=master-token\n").unwrap();
-
-  let read = MasterAddress::read(|name| match name {
-    "AGENCY_ARBITER_URL" => Some("http://127.0.0.1:7440".to_owned()),
-    "AGENCY_ARBITER_TOKEN_FILE" => Some(named.clone()),
-    _ => None,
-  })
-  .unwrap()
-  .unwrap();
-
-  assert_eq!(read.token.as_deref(), Some("master-token"));
-  assert_eq!(MasterAddress::read(|_| None).unwrap(), None, "no address names no master");
-  assert!(MasterAddress::read(|_| Some("ftp://host".to_owned())).is_err());
-}
 
 fn picture(cards: serde_json::Value) -> serde_json::Value {
   json!({

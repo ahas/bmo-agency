@@ -646,7 +646,7 @@ fn demand(body: &Value, field: &str) -> Result<Option<i64>, Refused> {
       .as_i64()
       .filter(|id| *id > 0)
       .map(Some)
-      .ok_or_else(|| bad(format!("{field} is the id of a demand the arbiter's master granted"))),
+      .ok_or_else(|| bad(format!("{field} is the id of a demand the card master granted"))),
   }
 }
 

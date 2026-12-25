@@ -1,7 +1,7 @@
 //! A session's warmth judged by the lifetime its provider declares, an hour for a session set aside where
 //! none is declared, and a kept record's life the sooner of the lifetime and the deployment's.
 
-use cache_siren::lifetime::{lifetime_ms, record_ttl_ms, set_aside_lifetime_ms, warm};
+use usage_windows::lifetime::{lifetime_ms, record_ttl_ms, set_aside_lifetime_ms, warm};
 
 const MINUTE: i64 = 60_000;
 

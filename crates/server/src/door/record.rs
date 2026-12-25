@@ -568,7 +568,7 @@ pub enum ReplyWindow {
 /// One window of an account's limit as a program that names each window's length and its limit writes
 /// it, in the shape agency keeps every window in (docs/usage-windows.md): the share of it used, when it
 /// resets in epoch seconds, and how long it runs and what its provider calls it where the provider says.
-pub type AccountWindow = cache_siren::Window;
+pub type AccountWindow = usage_windows::Window;
 
 impl From<&ReplyWindow> for AccountWindow {
   /// Every window in the one shape it is kept in: the status line's reset rounded to a second, and its

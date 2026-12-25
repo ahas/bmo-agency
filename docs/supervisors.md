@@ -32,8 +32,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   by its provider, account and model, so the mark stays on it through a move or a change of that road; removing
   it puts the first road in use again. A supervisor's roads are walked in this order wherever another run
   takes them.
-- **Its card rank:** the rank the demands of every run for it are asked at on an engine the arbiter stands, the
-  lower first, or none for the default (`docs/own-llm.md`, 「An engine the arbiter stands」). What the rank
+- **Its card rank:** the rank the demands of every run for it are asked at on an engine the card master stands, the
+  lower first, or none for the default (`docs/own-llm.md`, 「An engine the card master stands」). What the rank
   means is the arbiter's; which supervisor stands at which is the owner's to set here.
 - **The road its researches take:** which road the researches it asks go out on (「The road its researches
   take」 below).
@@ -315,10 +315,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   same for every supervisor, read from the roles policy's `supervisor` list: `room.chat`, its own records
   and the TODO; `room.send`, sending into the rooms it answers under its own name; and `web.read`, web
   search and page fetch (`docs/agent-roles.md`, 「The bundles」).
-- **The chat line itself holds `gate.translate`, `gate.reference`, `research.ask` and the voice namespace,**
-  whatever the supervisor, as `docs/launch-lines.md` declares.
+- **The chat line itself holds `gate.translate`, `gate.reference` and what plugs into it,** whatever the
+  supervisor, as `docs/launch-lines.md` declares.
 - **The capabilities that operate the platform are a platform administrator's supervisors' alone:** `deploy`,
-  `research.owner`, `agents.manage`, which a role's agents are managed under (`docs/tools.md`, 「The role agent
+  those a placed tool states for the `administrator` line, `agents.manage`, which a role's agents are managed under (`docs/tools.md`, 「The role agent
   tools」), `nodes.manage`, which the nodes an account stands on are managed under (`docs/tools.md`, 「The
   person-node tools」), `accounts.manage`, which the people's accounts and the organisation are worked under
   (bmo-web's `docs/verbs.md`), and `repositories.remove`, which a repository is removed under

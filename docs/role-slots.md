@@ -321,10 +321,10 @@ the first stage's role stands it is refused 422 `agent-unnamed`, or `no-seat-in-
   place within its lifetime and with a matching fingerprint first, the shortfall opened as cooled or new
   places, up to the most branches one stage launches at once.
 
-## On a registration the arbiter stands
+## On a registration the card master stands
 
-- **A slot on a registration whose engine the arbiter stands** asks its demand once the line lets it in
-  (`docs/own-llm.md`, 「An engine the arbiter stands」). The role's agents are the ceiling and the master's
+- **A slot on a registration whose engine the card master stands** asks its demand once the line lets it in
+  (`docs/own-llm.md`, 「An engine the card master stands」). The role's agents are the ceiling and the master's
   grants are what run: a run waits for its grant as it waits for its slot, and gives its demand back with
   its lease. A slot asked from a run on such a registration asks within that run's demand, and a slot whose
   caller hands in a granted demand of its own stands on that demand and asks none. A session started on a

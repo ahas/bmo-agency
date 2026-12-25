@@ -12,7 +12,7 @@ use serde_json::json;
 use super::Ground;
 use super::home::{HEAD_STOPPED, Launch, METADATA_SOURCE, short_title};
 use crate::events::Event;
-use crate::peers::node::NodeRow;
+use crate::peers::machines::NodeRow;
 
 /// The token a node's workspace is reported under, and the verb its pane runs.
 const NODE_TOKEN: &str = "node";
@@ -67,14 +67,7 @@ pub fn label(node: &NodeRow) -> String {
 fn pane(ground: &Ground, node: &NodeRow) -> Launch {
   let root = ground.code_root();
   let mark = format!("bmo-node-{}", node.node);
-  let mut env = ground.run_env(&mark);
-
-  // The verb reads the node list itself, so it is handed the node service as the server reaches it.
-  for name in [crate::peers::node::ADDRESS.url, crate::peers::node::ADDRESS.token] {
-    if let Some(value) = ground.vars().get(name) {
-      env.insert(name.to_owned(), value.clone());
-    }
-  }
+  let env = ground.run_env(&mark);
 
   Launch {
     command: vec![
@@ -256,7 +249,7 @@ pub async fn stand_workspaces(herdr: &Herdr, ground: &Ground, nodes: &[NodeRow])
 /// changes nothing.
 pub async fn settle(ground: &Ground, list: &NodeList) {
   let _lock = list.pass.lock().await;
-  let nodes = match ground.peers.node.node_rows().await {
+  let nodes = match ground.peers.machines.node_rows().await {
     Ok(nodes) => nodes,
     Err(fault) => return eprintln!("node workspaces: {fault}"),
   };

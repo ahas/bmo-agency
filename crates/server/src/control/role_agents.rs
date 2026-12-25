@@ -428,7 +428,7 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
 
     if enabled
       && let Some(refused) =
-        role_agents::project_use_refused(&ground.db, &agent).await.map_err(Refused::failed)?
+        role_agents::place_use_refused(&ground.db, &agent).await.map_err(Refused::failed)?
     {
       return Err(refused);
     }
@@ -455,8 +455,8 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     agent.peak_rest = peak_rest_judged(peak_rest)?;
   }
 
-  if let Some(project_use) = body.get("projectUse") {
-    agent.project_use = project_use.as_bool().ok_or_else(|| unprocessable("projectUse: true or false."))?;
+  if let Some(place_use) = body.get("placeUse") {
+    agent.place_use = place_use.as_bool().ok_or_else(|| unprocessable("placeUse: true or false."))?;
   }
 
   settings_laid(ground, &mut agent, body)?;
@@ -623,7 +623,7 @@ async fn home_judged(ground: &Ground, agent: &mut RoleAgent) -> Result<(), Refus
 
   let kept = ground
     .peers
-    .node
+    .machines
     .node_reads()
     .await
     .map_err(|why| Refused::new(StatusCode::BAD_GATEWAY, why.to_string()).with_code("upstream-failed"))?
@@ -640,7 +640,7 @@ async fn home_judged(ground: &Ground, agent: &mut RoleAgent) -> Result<(), Refus
         .with_code("no-such-node"),
       );
     }
-    Some(read) if read.kind != crate::peers::node::NodeKind::Jake => {
+    Some(read) if read.kind != crate::peers::machines::NodeKind::Hub => {
       return Err(unprocessable(format!(
         "{node} is an ssh node: no agent place stands on it; the node's link carries the place only on a hub node, \
          so name a hub node the console's node screen lists, or leave homeNode null for this machine"
@@ -814,7 +814,7 @@ impl Route for RoleAgentCreate {
       rest: true,
       peak_rest: false,
       peak_work_until: None,
-      project_use: true,
+      place_use: true,
       declared: false,
       declared_by: None,
       editable: true,
@@ -928,13 +928,13 @@ impl Route for RoleAgentCopy {
       return Err(unprocessable(format!("{name} is a copy, which is never copied again.")));
     }
 
-    if !held.project_use {
+    if !held.place_use {
       return Err(
         Refused::new(
           StatusCode::CONFLICT,
-          format!("{name} has project use off, so it is copied into no project."),
+          format!("{name} has place use off, so it is copied into no project."),
         )
-        .with_code("project-use-off"),
+        .with_code("place-use-off"),
       );
     }
 

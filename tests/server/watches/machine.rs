@@ -3,8 +3,8 @@
 //! launch kept, and the room's return told once nothing holds a launch.
 
 use agency_server::events::Bus;
-use agency_server::peers::node::{
-  KernelReading, NodeRow, NodeService, Pressure as MemoryPressure, PressureLine, ScopeUse, Standing,
+use agency_server::peers::machines::{
+  KernelReading, Machines, NodeRow, Pressure as MemoryPressure, PressureLine, ScopeUse, Standing,
 };
 use agency_server::peers::{Asking, PeerFault};
 use agency_server::watches::machine::{
@@ -88,7 +88,7 @@ fn standing(reading: KernelReading) -> Standing {
   }
 }
 
-impl NodeService for Machine {
+impl Machines for Machine {
   fn machine_standing(&self) -> Asking<'_, Standing> {
     let answer = if self.down { Err(unreachable()) } else { Ok(self.standing.clone()) };
 

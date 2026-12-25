@@ -8,9 +8,9 @@
   - the gateway's status, as its launcher last wrote it;
   - the gateway's members, read and validated, with the road each belongs to;
   - an engine's health, asked at a registration's addresses;
-  - the arbiter's master, where the deployment names it: a demand for a card asked, read and given back,
-    and a service's standing instances and whether a node of its placement is open (「The arbiter's
-    master」 below);
+  - the master of cards, where the `agency/cards` slot is filled: a demand for a card asked, read and given
+    back, and a service's standing instances and whether a node of its placement is open (「The master of
+    cards」 below);
   - a model's use on its engine: the unit it runs in, the engine's installer and its log;
   - a pieces-shaped supervisor's system prompt, composed out of the agent documents, and the home each
     supervisor stands in.
@@ -83,11 +83,10 @@ flowchart TD
   reads as none.
 - **No address answering is no health,** which every caller reads as nothing known.
 
-## The arbiter's master
+## The master of cards
 
-- **Where it is:** the address `AGENCY_ARBITER_URL` names, and the token the `CARD_MASTER_TOKEN` entry of
-  the settings file `AGENCY_ARBITER_TOKEN_FILE` names, read as `KEY=value` lines by a maintained reader; a
-  file that does not read or holds no such entry is no token.
+- **Where it is:** the address of what fills the `agency/cards` slot, called with agency's key (`docs/api.md`,
+  「Calls agency makes」). With the slot unfilled there is no master.
 - **What it asks:** `POST /demands` for one card of a service, with the demand it is asked within, the work
   key, a shown reference, a rank and a pool where they are named; `GET /demands/{demandId}` with its answer held
   open up to thirty seconds and asked again by a caller that waits on longer, or with `watch` for a caller

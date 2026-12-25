@@ -1,6 +1,7 @@
 //! A runner line's configuration, the servers it names on the tool host; the directory its run goes out in;
 //! and the prompt files the server sweeps as it starts.
 
+use crate::support::plugged::every_service;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -50,7 +51,7 @@ async fn a_line_s_configuration_is_written_again_only_where_the_file_holds_somet
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground(&scratch, home.path());
-  let written = || worker::mcp_config(&ground, &Trees::of(&ground)).unwrap();
+  let written = || worker::mcp_config(&ground, &Trees::of(&ground), &every_service()).unwrap();
 
   let path = written();
   let composed = std::fs::read_to_string(&path).unwrap();

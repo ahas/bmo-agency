@@ -13,7 +13,7 @@ use super::machine::{AtWork, at_work, counted};
 use crate::Refusal;
 use crate::events::Event;
 use crate::peers::PeerFault;
-use crate::peers::node::{Alert, Machine, Standing};
+use crate::peers::machines::{Alert, Machine, Standing};
 use crate::places::Ground;
 
 /// A pressure on this machine, as agency publishes it for the consumer that tells the supervisor.
@@ -151,7 +151,7 @@ pub async fn relay(ground: Arc<Ground>) {
   let mut told: Vec<&'static str> = vec![];
 
   loop {
-    match ground.peers.node.pressures().await {
+    match ground.peers.machines.pressures().await {
       Ok(mut changed) => {
         said_closed = false;
 

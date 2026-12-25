@@ -21,7 +21,7 @@ use sse_stream::SseStream;
 use super::work_node_setup::{
   COPY_LEFT_OUT, FarEnd, NO_CODE, SetupHands, SetupShell, ShellRun, shell_word,
 };
-use crate::peers::node::HubReach;
+use crate::peers::machines::HubReach;
 
 /// What a Windows PC's Linux shell is asked of its networking: WSL's networking mode, then the range of ports Linux
 /// takes for its own connections, which mirrored networking keeps from every Windows program.
