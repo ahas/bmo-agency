@@ -51,10 +51,11 @@ if [ "$held" -gt 0 ]; then
   echo "the brain already holds memories: no lessons are written"
   exit 0
 fi
-jq -c '.lessons[] | {type: "situation", text, recallCondition, labels: {source: "seed"}, actorName: "install"}' \
+jq -c '.lessons[] | {type: "rule", text, situations: [.situations[] | {text: .}], source: "own", labels: {source: "seed"},
+  actorName: "install"}' \
   "$lessons" | while read -r lesson; do
   printf '%s' "$lesson" |
     curl -sf -o /dev/null -H @"$header" -H 'Content-Type: application/json' --data-binary @- \
-      "$base/brains/$brain/memories"
+      "$base/brains/$brain/learnings"
 done
 echo "wrote $(jq '.lessons | length' "$lessons") lessons into brain $brain"

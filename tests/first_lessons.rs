@@ -91,7 +91,8 @@ async fn stand(held: Vec<Value>) -> (Held, tempfile::TempDir) {
   let address = format!("http://{}", listener.local_addr().unwrap());
   let app = axum::Router::new()
     .route("/brains", get(brains))
-    .route("/brains/{id}/memories", get(memories).post(write))
+    .route("/brains/{id}/memories", get(memories))
+    .route("/brains/{id}/learnings", axum::routing::post(write))
     .with_state(brain.clone());
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
@@ -143,9 +144,9 @@ fn every_shipped_lesson_has_words_and_the_situation_that_recalls_it() {
 
   assert!(!lessons.is_empty());
   for lesson in &lessons {
-    for field in ["text", "recallCondition"] {
-      let words = lesson[field].as_str().unwrap_or_default();
-      assert!(!words.trim().is_empty(), "a lesson holds no {field}: {lesson}");
+    for words in [&lesson["text"], &lesson["situations"][0]] {
+      let words = words.as_str().unwrap_or_default();
+      assert!(!words.trim().is_empty(), "a lesson lacks its words or its situation: {lesson}");
     }
   }
 }
@@ -163,8 +164,8 @@ async fn an_empty_brain_of_the_first_chat_agent_is_given_every_lesson() {
   assert_eq!(written.len(), lessons.len(), "{printed}");
   for (memory, lesson) in written.iter().zip(&lessons) {
     assert_eq!(memory["text"], lesson["text"]);
-    assert_eq!(memory["recallCondition"], lesson["recallCondition"]);
-    assert_eq!(memory["type"], "situation");
+    assert_eq!(memory["situations"], json!([{ "text": lesson["situations"][0] }]));
+    assert_eq!(memory["type"], "rule");
     assert_eq!(memory["labels"], json!({ "source": "seed" }));
     assert_eq!(memory["actorName"], "install");
   }

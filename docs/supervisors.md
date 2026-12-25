@@ -1164,12 +1164,12 @@ rule to.
 
 - **The install's first chat agent starts with the lessons agency ships,** `deploy/first-lessons.json`: general
   rules for situations a supervisor meets — how it reports, researches, draws, queues work and tunes models —
-  written for any owner, with nothing of one owner's machines, people or projects. Each is a `situation`
-  memory with its words and the situation that recalls it, labelled `source` `seed`, about no room and no person.
+  written for any owner, with nothing of one owner's machines, people or projects. Each is a `rule`
+  memory with its words and the situation node that calls it, labelled `source` `seed`, about no room and no person.
 - **They are written once, by the install, and only into an empty brain.** The install's `first-lessons`
   after-step, run once the first chat agent is registered and its brain made, finds that brain as agency does,
   by the agent's key among the brains of the kind `agent`, and writes each lesson through the brain's own
-  `POST /brains/{brainId}/memories` where the brain holds no memory of any status. A brain that already holds one,
+  `POST /brains/{brainId}/learnings` where the brain holds no memory of any status. A brain that already holds one,
   kept from an earlier install or written since, is left as it is, and so is every brain of a supervisor added
   later. No brain deployed means nothing is written.
 - **What the owner teaches later is the brain's own:** the lessons are rows like any other, confirmed,
