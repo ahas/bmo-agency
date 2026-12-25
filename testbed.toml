@@ -199,8 +199,8 @@ phase = "before-flip"
 command = '''
 set -eu
 env="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/agency.env"
-if grep -qs '^AGENCY_JAKE_HUB=' "$env"; then
-  sed -i 's/^AGENCY_JAKE_HUB=/AGENCY_MACHINE_HUB=/' "$env"
+if ! grep -qs '^AGENCY_MACHINE_HUB=' "$env" && [ "$(grep -cs '^AGENCY_[A-Z]*_HUB=' "$env")" = 1 ]; then
+  sed -i 's/^AGENCY_[A-Z]*_HUB=/AGENCY_MACHINE_HUB=/' "$env"
 fi
 '''
 

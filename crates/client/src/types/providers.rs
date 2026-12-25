@@ -275,7 +275,7 @@ pub struct Model {
   pub label: String,
   pub provider: String,
   pub model: String,
-  /// The arbiter service its engine is, where it names one: its instances are those the arbiter's master
+  /// The card service its engine is, where it names one: its instances are those the card master
   /// reports standing, and it holds no address of its own.
   #[serde(default)]
   pub card_service: Option<String>,
@@ -592,7 +592,7 @@ pub struct ModelChange {
   /// whether its instances do; left as it stands where none is named.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub role_files: Option<bool>,
-  /// The arbiter service the registration's engine is, or `none`; naming one takes its addresses away.
+  /// The card service the registration's engine is, or `none`; naming one takes its addresses away.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub card_service: Option<String>,
   /// The languages a run on the registration writes a result for a person in, each by its English name; an

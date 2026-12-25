@@ -218,7 +218,7 @@ static LIMIT_NAMED: LazyLock<Regex> = LazyLock::new(|| {
 static LIMIT_RESET: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"(?i)limit reached\|(\d{9,11})").expect("the reset wording is a pattern"));
 
-// The seconds a server error's body names before the provider can answer again, as the arbiter's refusal
+// The seconds a server error's body names before the provider can answer again, as the card master's refusal
 // names them. The body reaches the run inside the CLI's error sentence, often as the gateway's printed form of
 // it rather than as JSON, so the one key is read in either quoting.
 static RETRY_AFTER: LazyLock<Regex> = LazyLock::new(|| {

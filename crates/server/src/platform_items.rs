@@ -401,7 +401,10 @@ pub async fn listing(
   reach: &mut Reach<'_>,
   account: Option<i64>,
 ) -> Result<PlatformItems, Refused> {
-  let tools = crate::lines::token::every_tool(ground).await.map_err(|why| unread(HOST_UNREAD, why))?;
+  let tools = crate::lines::token::every_tool(ground)
+    .await
+    .map_err(|why| unread(HOST_UNREAD, why))?
+    .tools;
   let extensions = builtins::extensions(ground).await.map_err(|why| unread(HOST_UNREAD, why))?;
   let Holders { users, supervisors } = users(ground, reach, account).await?;
   let trees = Trees::of(ground);

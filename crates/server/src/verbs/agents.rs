@@ -52,7 +52,7 @@ pub struct AgentsArgs {
   /// service's instances do.
   #[arg(long)]
   pub role_files: Option<String>,
-  /// The arbiter service a registration's engine is, or `none`.
+  /// The card service a registration's engine is, or `none`.
   #[arg(long)]
   pub card_service: Option<String>,
   /// The registration's name, and the node of the one address to take away.
@@ -453,7 +453,7 @@ async fn registry_change(stand: &Stand<'_>, args: &AgentsArgs) -> Result<Said, V
     if let Some(service) = one["cardService"].as_str() {
       let kept = if flag("roleFiles") { ", role files" } else { "" };
 
-      said.line(format!("  card service {service}, standing where the arbiter grants it{kept}"));
+      said.line(format!("  card service {service}, standing where the card master grants it{kept}"));
     }
 
     for address in one["addresses"].as_array().into_iter().flatten() {

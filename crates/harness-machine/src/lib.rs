@@ -1,5 +1,5 @@
 //! What the harness reads, writes and starts on this machine (docs/harness-machine.md): the registered
-//! models' key files, the gateway's status, the gateway's members, an engine's health, the arbiter's master
+//! models' key files, the gateway's status, the gateway's members, an engine's health, the master
 //! a card is asked of, a model's use on its engine, and a supervisor's system prompt. Nothing here reads the archive: each side reads its own and
 //! hands over what the rows hold.
 

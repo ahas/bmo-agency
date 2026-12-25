@@ -18364,7 +18364,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "A granted demand of the caller's own on the arbiter's master, which each send of a thrown-away session\non a registration naming a card service stands on, with no other asked."
+            "description": "A granted demand of the caller's own on the card master, which each send of a thrown-away session\non a registration naming a card service stands on, with no other asked."
           },
           "within": {
             "type": [
@@ -18993,7 +18993,7 @@
         "properties": {
           "for": {
             "$ref": "#/components/schemas/RunWaitKind",
-            "description": "What it waits for: `card`, a card the arbiter's master has not yet granted, `node-program`, a program on\na node that has stood past its notice without taking the send, or `node-link`, a person's node whose link is\nnot heard."
+            "description": "What it waits for: `card`, a card the card master has not yet granted, `node-program`, a program on\na node that has stood past its notice without taking the send, or `node-link`, a person's node whose link is\nnot heard."
           },
           "service": {
             "type": "string",
@@ -22076,7 +22076,7 @@
               "string",
               "null"
             ],
-            "description": "The arbiter service its engine is, where it names one: its instances are those the arbiter's master\nreports standing, and it holds no address of its own.",
+            "description": "The card service its engine is, where it names one: its instances are those the card master\nreports standing, and it holds no address of its own.",
             "default": null
           },
           "roleFiles": {
@@ -22334,7 +22334,7 @@
               "string",
               "null"
             ],
-            "description": "The arbiter service the registration's engine is, or `none`; naming one takes its addresses away."
+            "description": "The card service the registration's engine is, or `none`; naming one takes its addresses away."
           },
           "languages": {
             "type": [

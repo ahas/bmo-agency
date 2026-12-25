@@ -167,7 +167,7 @@ pub struct ChatRun {
   pub opens: Option<String>,
   pub cwd: String,
   pub env: BTreeMap<String, String>,
-  /// The demands of its own the run's caller handed in, on a registration whose engine the arbiter
+  /// The demands of its own the run's caller handed in, on a registration whose engine the card master
   /// stands (docs/own-llm.md, 「An engine the card master stands」).
   pub cards: crate::cards::Ask,
   /// The worker line whole, where the run is a role's run on it: a program that is Claude Code is started on
@@ -459,8 +459,8 @@ fn harness_servers(
     .flatten()
     .map(|(name, server)| (name.clone(), server.clone()))
     .collect();
-  // The tool host's namespaces stand first and stay whatever the limit says: the `agency` and `artifact`
-  // namespaces a program on a node is handed share their names with the servers they stand in for.
+  // The tool host's namespaces stand first and stay whatever the limit says: some a program on a node is handed
+  // share their names with the servers they stand in for.
   let hosted = servers.len();
 
   if let (Some(plugin), Some(url)) = (env.get("BMO_JOB_PLUGIN"), env.get("BMO_JOB_URL")) {

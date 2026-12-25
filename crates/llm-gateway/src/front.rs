@@ -100,7 +100,7 @@ pub struct Front {
   held: Mutex<Held>,
   /// Told each time a new child takes over, for the requests waiting on an entry to be served.
   taken: watch::Sender<u64>,
-  /// Where cards are asked, where the arbiter's master is named.
+  /// Where cards are asked, where the card master is named.
   door: OnceLock<Arc<Door>>,
   /// Each name of a person's own member or registration, with whom it answers, as the last beat read them.
   owners: Mutex<BTreeMap<String, Owner>>,

@@ -1,5 +1,5 @@
 //! The usage windows' quota source (docs/api.md, 「Accounts」): `GET /api/claude` on a loopback port of its
-//! own. The siren, a monitor outside agency, asks a fixed address on this machine with no token of its own,
+//! own. The cache manager, a monitor outside agency, asks a fixed address on this machine with no token of its own,
 //! so this is a listener apart from the control port: it answers one path — which login the deployment's
 //! chat runs on, and each login's own windows as agency keeps them — and can do nothing else.
 
@@ -24,7 +24,7 @@ use crate::places::Ground;
 /// The one path the source answers.
 pub const QUOTA_PATH: &str = "/api/claude";
 
-// A share of a window as the siren reads it: a percentage to one decimal, or nothing where the slot holds
+// A share of a window as the cache manager reads it: a percentage to one decimal, or nothing where the slot holds
 // no such window.
 fn percent(window: &Value) -> Value {
   window["utilization"]
@@ -32,7 +32,7 @@ fn percent(window: &Value) -> Value {
     .map_or(Value::Null, |share| json!((share * 1000.0).round() / 10.0))
 }
 
-// One slot as the siren reads it.
+// One slot as the cache manager reads it.
 fn slot(provider: &str, account: &Value, tier: &str, session: &Value, week: &Value, active: bool) -> Value {
   json!({
     "five_hour_utilization": percent(session),
@@ -46,8 +46,8 @@ fn slot(provider: &str, account: &Value, tier: &str, session: &Value, week: &Val
   })
 }
 
-/// What the source answers: the active agent's slot first and marked, so a siren that reads only the first
-/// slot still shows the login the runs go out on, then the provider's other logins in the order it holds
+/// What the source answers: the active agent's slot first and marked, so a reader of the first slot alone
+/// still shows the login the runs go out on, then the provider's other logins in the order it holds
 /// them.
 pub async fn quota_source(judging: Judging<'_>) -> Result<Value, Refused> {
   let db = judging.db;

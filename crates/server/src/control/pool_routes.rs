@@ -246,8 +246,8 @@ impl Route for SlotMove {
         }
 
         // The card the slot held goes back with it; where the asking run's own card was lent, the answer
-        // waits until that run's engine is back and says so (docs/own-llm.md, 「An engine the arbiter
-        // stands」).
+        // waits until that run's engine is back and says so (docs/own-llm.md, 「An engine the card
+        // master stands」).
         let note = crate::cards::give_back_seat(call.ground(), &token).await.map_err(Refused::from)?;
 
         Ok(answer(

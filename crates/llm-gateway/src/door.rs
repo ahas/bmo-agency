@@ -1,5 +1,5 @@
 //! The cards the gateway's door asks (docs/own-llm.md, 「The gateway」): a request on a registration naming
-//! a card service whose engine stands nowhere asks the arbiter's master for one card of the service and
+//! a card service whose engine stands nowhere asks the card master for one card of the service and
 //! waits for it with no clock. The demand is the door's line's, one for each service and each rank and pool
 //! its requests name: every request of those that comes while it waits or stands waits on the same grant, and
 //! once the last of them has ended it is given back, granted or still waiting.

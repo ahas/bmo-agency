@@ -671,7 +671,7 @@ pub struct Waiting {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum WaitKind {
-  /// A card the arbiter's master has not yet granted the run on a registration naming a card service.
+  /// A card the card master has not yet granted the run on a registration naming a card service.
   Card,
   /// A program on a node that has stood past its notice without taking the send.
   NodeProgram,

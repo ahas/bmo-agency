@@ -582,8 +582,8 @@ fn runner_asked(body: &Value) -> Result<Apart, Refused> {
     labels,
     tools_allowed,
     // The demands of the caller's own a registration whose engine the card master stands runs on: one granted to
-    // stand on, or the run's demand each send's own is asked within (docs/own-llm.md, 「An engine the arbiter
-    // stands」).
+    // stand on, or the run's demand each send's own is asked within (docs/own-llm.md, 「An engine the card
+    // master stands」).
     demand: demand(body, "demandId")?,
     within: demand(body, "within")?,
     card_rank: card_rank(body)?,
@@ -989,7 +989,7 @@ pub async fn on_slot(
 /// the seat it goes out as — the agent its start names, else the one its role's order took its road from —
 /// with that seat's road, effort and home node read off its own row. It asks no place in the role's line,
 /// holds no seat against any other run and counts against no cap: what it waits on is the road it goes out on,
-/// which the one road resolution answers for it now, and the card the arbiter grants where the engine watch
+/// which the one road resolution answers for it now, and the card the card master grants where the engine watch
 /// stands one. `role` is required, `agent` and a road named outright are not; a seat named by the start is
 /// that seat alone, and its roads are walked in their order, from the one the start names where it names one.
 pub async fn on_seat(

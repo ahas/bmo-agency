@@ -138,9 +138,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **It never holds the shell or the files,** whatever its tool limit names (`bound` in the supervisors policy); with
   no limit it holds everything offered but those and what operates the platform. Its program is handed the tool
   host's entries in the place of the servers, as one on a node is.
-- **Its records name the entries they reach:** every entry the tool host serves but those the policy withholds, the
-  ones that reach past its room, and the entries of the MCP servers attached to it. None is issued where either
-  list cannot be read.
+- **Its records name the entries they reach:** every entry the tool host serves and the entries of the MCP servers
+  attached to it, but those that reach past its room: the ones the policy withholds, and the ones whose tool states
+  it (`lists.beyond_room` of its `[entry.facts]`). None is issued where either list cannot be read.
 - **It is kept through `room-supervisors`** (`docs/api.md`), where only its owner adds to what it is handed.
 
 ## Its settings

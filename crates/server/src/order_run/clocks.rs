@@ -2,7 +2,7 @@
 //! raised into room another process gave back; every minute from
 //! the start the leases bound to a launched child read against what stands, one whose child was seen standing
 //! and stands no longer given back, and the
-//! demand a lease no longer active held on the arbiter's master given back with it; from the start
+//! demand a lease no longer active held on the card master given back with it; from the start
 //! and every ten minutes what runs and places left in herdr swept. Beside them, each reader of the accounts' usage windows
 //! passes on the cadence it declares (docs/usage-windows.md). Each runs for as long as the process stands,
 //! never beside itself.
@@ -69,7 +69,7 @@ pub async fn keep_bound(db: DatabaseConnection, events: Bus, running: Running) {
   .await;
 }
 
-/// The card demands' clock, from the process's start: a demand a seat's lease held on the arbiter's master
+/// The card demands' clock, from the process's start: a demand a seat's lease held on the card master
 /// given back once that lease is no longer active, whatever path ended it (docs/coworker-pool.md,
 /// 「Concurrency limits」). A process that names no master keeps no such clock.
 pub async fn keep_card_demands(ground: Arc<Ground>) {

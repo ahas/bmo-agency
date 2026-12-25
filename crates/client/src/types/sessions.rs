@@ -184,7 +184,7 @@ pub enum SpannedAnswerOpened {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RunWaiting {
-  /// What it waits for: `card`, a card the arbiter's master has not yet granted, `node-program`, a program on
+  /// What it waits for: `card`, a card the card master has not yet granted, `node-program`, a program on
   /// a node that has stood past its notice without taking the send, or `node-link`, a person's node whose link is
   /// not heard.
   #[serde(rename = "for")]
@@ -628,7 +628,7 @@ pub struct SessionStart {
   /// The capabilities the session's record keeps, of those its line and its agent's role give.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub tools_allowed: Option<Vec<String>>,
-  /// A granted demand of the caller's own on the arbiter's master, which each send of a thrown-away session
+  /// A granted demand of the caller's own on the card master, which each send of a thrown-away session
   /// on a registration naming a card service stands on, with no other asked.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub demand_id: Option<i64>,

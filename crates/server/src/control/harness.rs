@@ -107,7 +107,7 @@ pub async fn set_provider_enabled(db: &DatabaseConnection, name: &str, on: bool)
 }
 
 /// The registrations a run may name, in the order they were added: each with an address, or naming a card
-/// service the arbiter's master places, whether or not an instance of it stands at this moment
+/// service the card master places, whether or not an instance of it stands at this moment
 /// (docs/own-llm.md, 「An engine the card master stands」).
 pub async fn offered_registrations(db: &DatabaseConnection) -> Result<Vec<String>, Refused> {
   Ok(

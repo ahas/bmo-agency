@@ -13,13 +13,14 @@ use crate::support::grounds::seeded_with;
 use crate::support::rows;
 use crate::support::scratch::Scratch;
 
-const ENTRIES: [(&str, &str); 6] = [
+const ENTRIES: [(&str, &str); 7] = [
   ("agency", "file_item"),
   ("bmo", "queue_list"),
   ("bmo", "relay"),
   ("bmo", "room"),
   ("bmo", "say"),
   ("bmo", "todo_show"),
+  ("unit", "reach_out"),
 ];
 
 // A tool host standing in on `socket` that lists the entries above where it `lists` them, and keeps every record
@@ -57,10 +58,14 @@ fn tool_host(socket: &Path, lists: bool) -> Arc<Mutex<Vec<Value>>> {
       .route(
         "/namespaces",
         get(|| async {
-          let items: Vec<Value> = ["agency", "bmo"]
-            .iter()
-            .map(|name| json!({ "name": name, "facts": {}, "toolCount": 1 }))
-            .collect();
+          let items: Vec<Value> = [
+            ("agency", json!({})),
+            ("bmo", json!({})),
+            ("unit", json!({ "beyond_room": [{ "name": "reach_out" }] })),
+          ]
+          .into_iter()
+          .map(|(name, facts)| json!({ "name": name, "facts": facts, "toolCount": 1 }))
+          .collect();
 
           axum::Json(json!({ "items": items, "more": false }))
         }),

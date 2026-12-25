@@ -1,6 +1,6 @@
 //! The deployment's configuration: the names its agent and its owner go by (docs/policy.md, 「The
 //! deployment's names」), where each service agency calls is reached (docs/api.md, 「Calls agency
-//! makes」), the arbiter's master among them, the brain repository the agents' brain folders stand in (docs/agent-ownership.md, 「Long-term
+//! makes」), the card master among them, the brain repository the agents' brain folders stand in (docs/agent-ownership.md, 「Long-term
 //! memory」), the file
 //! the persona's placeholder values are kept in (docs/api.md, 「Calls agency makes」), and the trees its
 //! release is read from (docs/agent-control.md, 「The job's release」). Each is read through the variables

@@ -71,7 +71,7 @@ pub struct Registration {
   pub thinking: bool,
   pub walked: bool,
   pub keeps_research: bool,
-  /// The arbiter service its engine is, none where it is served at addresses of its own
+  /// The card service its engine is, none where it is served at addresses of its own
   /// (docs/own-llm.md, 「An engine the card master stands」).
   pub card_service: Option<String>,
   /// Whether the card service's instances keep role files (docs/own-llm.md, 「Role files」).
@@ -209,7 +209,7 @@ pub async fn registration<C: ConnectionTrait>(db: &C, name: &str) -> Result<Opti
 /// answers or the registry holds no such registration. An engine that answers at all is written down as
 /// having answered now, so a screen shows when it last did even after it stops answering
 /// (docs/own-llm.md, 「The registry」). A registration naming a card service is asked through the
-/// arbiter's master: a stopped engine is no outage, so it stands while the service is placed on a node no
+/// card master: a stopped engine is no outage, so it stands while the service is placed on a node no
 /// claim and no lower tier holds, its details those of an instance standing where one answers, and stands
 /// aside while every node of its placement is held (「An engine the card master stands」).
 pub async fn registration_health<C: ConnectionTrait>(
@@ -248,7 +248,7 @@ pub async fn registration_health<C: ConnectionTrait>(
   Ok(health)
 }
 
-// The health of a card service as the arbiter's master shows it, none where the master is named nowhere,
+// The health of a card service as the card master shows it, none where the master is named nowhere,
 // cannot be read or places no such service.
 async fn card_health(data_root: &Path, service: &str) -> Option<EngineHealth> {
   let master = Cards::of_machine(data_root).master().await?;
@@ -1151,7 +1151,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
 
   // The card service and its instances' role files, each as the change names it and else as it stands,
   // none and off on a new registration. Naming a card service takes away the addresses it held, since
-  // where its engine stands is the arbiter's to say (docs/own-llm.md, 「What a registration holds」).
+  // where its engine stands is the card master's to say (docs/own-llm.md, 「What a registration holds」).
   async fn card_service(
     &mut self,
     body: &Value,

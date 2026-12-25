@@ -21,7 +21,7 @@ pub struct Registration {
   pub thinking: bool,
   pub walked: bool,
   pub keeps_research: bool,
-  /// The arbiter service its engine is, none where it is served at addresses of its own
+  /// The card service its engine is, none where it is served at addresses of its own
   /// (docs/own-llm.md, 「An engine the card master stands」).
   pub card_service: Option<String>,
   /// Whether the card service's instances keep role files (docs/own-llm.md, 「Role files」).

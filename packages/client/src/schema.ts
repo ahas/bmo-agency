@@ -4332,7 +4332,7 @@ export interface components {
             toolsAllowed?: string[] | null;
             /**
              * Format: int64
-             * @description A granted demand of the caller's own on the arbiter's master, which each send of a thrown-away session
+             * @description A granted demand of the caller's own on the card master, which each send of a thrown-away session
              *     on a registration naming a card service stands on, with no other asked.
              */
             demandId?: number | null;
@@ -4552,7 +4552,7 @@ export interface components {
         /** @description RunWaiting: what a running send waits for, typed. */
         RunWaiting: {
             /**
-             * @description What it waits for: `card`, a card the arbiter's master has not yet granted, `node-program`, a program on
+             * @description What it waits for: `card`, a card the card master has not yet granted, `node-program`, a program on
              *     a node that has stood past its notice without taking the send, or `node-link`, a person's node whose link is
              *     not heard.
              */
@@ -5662,7 +5662,7 @@ export interface components {
             provider: string;
             model: string;
             /**
-             * @description The arbiter service its engine is, where it names one: its instances are those the arbiter's master
+             * @description The card service its engine is, where it names one: its instances are those the card master
              *     reports standing, and it holds no address of its own.
              * @default null
              */
@@ -5783,7 +5783,7 @@ export interface components {
              *     whether its instances do; left as it stands where none is named.
              */
             roleFiles?: boolean | null;
-            /** @description The arbiter service the registration's engine is, or `none`; naming one takes its addresses away. */
+            /** @description The card service the registration's engine is, or `none`; naming one takes its addresses away. */
             cardService?: string | null;
             /**
              * @description The languages a run on the registration writes a result for a person in, each by its English name; an

@@ -2,7 +2,7 @@
 //! started on. Every registration is served under its name with one entry for each of its addresses,
 //! and a registration of several addresses once more under `<name>@<node>` for each, one address
 //! alone, so a session placed on a node asks that node only. A registration naming a card service is served
-//! the same way over the instances the arbiter's master reports standing, each under `<name>@<node>` even
+//! the same way over the instances the card master reports standing, each under `<name>@<node>` even
 //! where one stands alone, since a run names the entry of the card its demand was granted. Each address is asked
 //! in its protocol's shape, an OpenAI-compatible one as `openai/<model>` and an Anthropic-compatible one as
 //! `anthropic/<model>` (docs/providers.md, 「The form」); a registration marked as a reranker is served as

@@ -94,7 +94,7 @@ async fn registry(address: &str) -> Result<Vec<Registration>, sqlx::Error> {
 }
 
 /// The table of the registry and the members. A registration naming a card service is served by the
-/// instances the arbiter's master reports standing, its picture read on the same beat; a picture that
+/// instances the card master reports standing, its picture read on the same beat; a picture that
 /// cannot be read leaves the last good table standing (docs/own-llm.md, 「An engine the card master stands」).
 /// The front is told each registration naming a card service, and every registration's line with its
 /// addresses' seats, as the registry reads, whatever the table.

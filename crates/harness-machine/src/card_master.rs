@@ -1,7 +1,7 @@
 //! The card master as agency asks it (docs/own-llm.md, 「An engine the card master stands」): where the
 //! deployment names it, a demand for one card of a service, the demand read and given back, the demands it
 //! holds, and the instances of a service the master reports standing. Each call is the master's documented
-//! route (the arbiter's `docs/api.md`, 「Demands」 and 「The cluster」).
+//! route (the card master's `docs/api.md`, 「Demands」 and 「The cluster」).
 
 use std::path::Path;
 use std::sync::Arc;

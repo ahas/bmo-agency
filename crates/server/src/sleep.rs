@@ -792,7 +792,7 @@ pub async fn pass<C: ConnectionTrait>(
   Ok(join_all(turns).await.into_iter().flatten().collect())
 }
 
-/// What a sleep reaches in a running agency: the arbiter's master, the brain, the supervisor's road and its
+/// What a sleep reaches in a running agency: the card master, the brain, the supervisor's road and its
 /// sessions, and the receiver.
 pub struct Nightly {
   pub ground: Arc<Ground>,

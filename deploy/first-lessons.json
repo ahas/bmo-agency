@@ -166,7 +166,7 @@
     },
     {
       "situations": ["handing out or doing model serving, training or bench tuning work"],
-      "text": "Before model serving, engine, training or bench tuning, draw the whole environment as a graph read from the machines themselves: each node's GPU, memory, buses, disks and links, the card arbiter's occupants, and every way of moving data with its measured speed."
+      "text": "Before model serving, engine, training or bench tuning, draw the whole environment as a graph read from the machines themselves: each node's GPU, memory, buses, disks and links, the card master's occupants, and every way of moving data with its measured speed."
     }
   ]
 }

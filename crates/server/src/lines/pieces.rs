@@ -67,12 +67,12 @@ pub struct SupervisorSend<'a> {
   /// The harness session the send goes on in, and the place it stands on; none opens a new one.
   pub resume: Option<(&'a str, Option<&'a str>)>,
   /// The session a send that resumes none opens, where its caller chose it before the send, so the card it holds
-  /// was asked under the same work key as the session's later sends (docs/own-llm.md, 「An engine the arbiter
-  /// stands」); none opens one of a new id.
+  /// was asked under the same work key as the session's later sends (docs/own-llm.md, 「An engine the card
+  /// master stands」); none opens one of a new id.
   pub opens: Option<&'a str>,
   /// The card the send holds, on a registration naming a card service: the send is placed on its node whatever
   /// its session last stood on, and sized to the window its instance opened (docs/own-llm.md, 「An engine the
-  /// arbiter stands」, 「The context window」).
+  /// card master stands」, 「The context window」).
   pub card: Option<&'a crate::cards::Held>,
   pub run: &'a str,
   /// The messages the send answers.
