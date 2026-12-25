@@ -25,7 +25,7 @@ pub struct StageTime {
   /// Check words beside `job_checks`'s own.
   pub more_check_words: Vec<String>,
   /// The notice: `{job}`, `{item}`, `{stage}`, `{minutes}`, `{model}`, `{checks}`, `{queue}`, `{other}`,
-  /// `{longest}` and `{running}`.
+  /// `{step_waits}`, `{longest}` and `{running}`.
   pub notice: String,
   /// One run of the notice: `{command}` and `{minutes}`.
   pub run: String,

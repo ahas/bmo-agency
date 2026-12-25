@@ -18,7 +18,17 @@ fn every_sentence_names_the_marks_it_is_filled_with() {
     (
       &STAGE_TIME.notice,
       &[
-        "job", "item", "stage", "minutes", "model", "checks", "queue", "other", "longest", "running",
+        "job",
+        "item",
+        "stage",
+        "minutes",
+        "model",
+        "checks",
+        "queue",
+        "other",
+        "step_waits",
+        "longest",
+        "running",
       ][..],
     ),
     (&STAGE_TIME.run, &["command", "minutes"][..]),

@@ -1974,11 +1974,16 @@ is counted while it runs, so its orderer mends the cause then rather than auditi
   commands it waits for, and as itself where there is none. The four sum to the worked time, so time held for
   earlier work, a deployment or a seat is not in it. One reading counts at most `read_cap_seconds`, so a stretch
   the pipeline was not running is counted to that alone.
+- **The steps' waits.** Apart from the four, every reading adds the time passed once for each step of the job's
+  checks and merges that waits in the testbed's line, a check or merge running in the background while the model
+  works among them; a step moved to another machine waits until its run starts there, and a held job adds
+  nothing. Where steps wait side by side, this sum can exceed the worked time.
 - **When it is told.** Once as the worked time passes `first_minutes`, once at `second_minutes`, then every
   `every_minutes`; a reading that passed several tells the largest alone. A run whose log still grows is told
   like any other.
 - **What is told.** The notice `job-stage-long:<item>` with the event `job-stage-long:#<item>`, to the job's
-  orderer: the job, the stage, the worked minutes, the four parts of them, the longest runs and what runs now.
+  orderer: the job, the stage, the worked minutes, the four parts of them, the sum of the steps' waits, the
+  longest runs and what runs now.
   Nothing is stopped or sent back for time alone.
 
 ### What standing costs
