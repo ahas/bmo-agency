@@ -623,3 +623,34 @@ async fn the_verifier_carries_its_own_short_change_rules_and_every_other_run_the
     assert_ne!(verifier.file, other.file);
   }
 }
+
+// A service's skills reach a default run in its plugin and its rules name their folder, and neither once the
+// service's file is gone (docs/launch-lines.md, 「What plugs into a line」).
+#[tokio::test]
+async fn a_default_run_holds_a_services_skills_only_while_its_file_stands() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground(&scratch, &home).await;
+  let trees = Trees::of(&ground);
+  let offered = home.path().join("service-skills");
+  let file = trees.data.join("env/harness-skills/service.toml");
+  let cwd = home.path().to_string_lossy().into_owned();
+
+  std::fs::create_dir_all(offered.join("dives")).unwrap();
+  std::fs::write(offered.join("dives/SKILL.md"), "dives").unwrap();
+  std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+  std::fs::write(&file, format!("folder = {offered:?}\nbundles = [\"worker\"]\n")).unwrap();
+
+  let folder = format!("`{}`", offered.display());
+  let run = worker_run(&ground, &trees, Some("helper"), None, "claude-opus-5", &cwd).await.unwrap();
+
+  assert!(run.plugin_dir.join("skills/dives/SKILL.md").is_file());
+  assert!(std::fs::read_to_string(&run.rules).unwrap().contains(&folder));
+
+  std::fs::remove_file(&file).unwrap();
+
+  let run = worker_run(&ground, &trees, Some("helper"), None, "claude-opus-5", &cwd).await.unwrap();
+
+  assert!(run.plugin_dir.starts_with(&trees.code));
+  assert!(!std::fs::read_to_string(&run.rules).unwrap().contains(&folder));
+}

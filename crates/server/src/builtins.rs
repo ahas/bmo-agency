@@ -81,7 +81,7 @@ pub async fn tool_sets(ground: &Ground) -> Vec<AttachmentBuiltIn> {
 }
 
 /// The skills a role hands this account's agent that names none of its own: the list the account lays over the role,
-/// else the role's where it names one, else every skill of the plugin its runs are handed.
+/// else the role's where it names one, else every skill its runs are handed with no list.
 pub async fn role_skills(
   ground: &Ground,
   role: &str,
@@ -92,7 +92,9 @@ pub async fn role_skills(
     .and_then(|held| held.skills_for(account).map(<[String]>::to_vec));
 
   Ok(named.unwrap_or_else(|| {
-    agent_plugin::held_in(&crate::lines::worker::role_plugin(&Trees::of(ground), Some(role)))
+    let trees = Trees::of(ground);
+
+    agent_plugin::bundle_skills(&trees, &crate::lines::worker::role_plugin(&trees, Some(role)))
   }))
 }
 

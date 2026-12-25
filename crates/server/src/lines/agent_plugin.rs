@@ -1,6 +1,8 @@
 //! The plugin a run is handed where its agent or its role names skills (docs/role-agents.md, 「What a run
 //! reads off its agent」): a folder of the list's own under the agents root, holding the manifest of the role's
-//! plugin and the skills named alone, each copied from the first of the release's plugins that carries it.
+//! plugin and the skills named alone, each copied from the first of the release's plugins that carries it,
+//! else from the folder a service of this machine offers it in (docs/launch-lines.md, 「What plugs into a
+//! line」). A run of a plugin no list narrows holds its own skills and those offered to its bundle.
 //! It is written whole whenever what it should hold differs from what it holds, so a release that moved a
 //! skill's text and a list that changed both reach the next run. The skills of a person's attached to the run's
 //! holder join it (docs/person-nodes.md, 「Attaching skills and MCP servers」). A supervisor is handed a plugin of
@@ -9,10 +11,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use sha2::{Digest, Sha256};
 
-use super::{Trees, fault};
+use super::{Trees, fault, plugged};
 use crate::Refusal;
 use crate::supervisor_run::own_rooms::place_named;
 
@@ -47,9 +50,56 @@ pub fn own(trees: &Trees) -> Vec<(String, PathBuf)> {
   held
 }
 
-/// The names of every skill a plugin of the release carries, which an agent may name as its own.
+/// The names of every skill a plugin of the release carries or a service offers, which an agent may name as its
+/// own.
 pub fn carried(trees: &Trees) -> BTreeSet<String> {
-  carried_folders(trees).into_keys().collect()
+  carried_folders(trees).into_keys().chain(offered(trees).into_keys()).collect()
+}
+
+struct Offered {
+  folder: PathBuf,
+  bundles: Vec<String>,
+}
+
+// Every skill the services offer by name, the first offer of a name standing; one the release carries is the
+// release's, so it is none of these.
+fn offered(trees: &Trees) -> BTreeMap<String, Offered> {
+  let released = carried_folders(trees);
+  let mut found = BTreeMap::new();
+
+  for offer in plugged::skill_folders(&trees.data) {
+    let Ok(read) = std::fs::read_dir(&offer.folder) else { continue };
+
+    for entry in read.filter_map(Result::ok).filter(|entry| entry.path().join("SKILL.md").is_file()) {
+      let name = entry.file_name().to_string_lossy().into_owned();
+
+      if !released.contains_key(&name) {
+        found.entry(name).or_insert_with(|| Offered {
+          folder: entry.path(),
+          bundles: offer.bundles.clone(),
+        });
+      }
+    }
+  }
+
+  found
+}
+
+/// The skills a run handed `base`, a role's plugin, holds where no list names them: the plugin's own and those
+/// offered to its bundle, the name of the folder the plugin stands in.
+pub fn bundle_skills(trees: &Trees, base: &Path) -> Vec<String> {
+  let bundle = base.parent().and_then(Path::file_name);
+  let mut names: BTreeSet<String> = held_in(base).into_iter().collect();
+
+  names.extend(
+    offered(trees)
+      .into_iter()
+      .filter(|(_, skill)| {
+        skill.bundles.iter().any(|one| bundle.is_some_and(|bundle| bundle == one.as_str()))
+      })
+      .map(|(name, _)| name),
+  );
+  names.into_iter().collect()
 }
 
 /// Every skill a plugin of the release carries, by name, with the folder of the first plugin carrying it.
@@ -111,12 +161,13 @@ fn copy_skill(from: &Path, to: &Path) -> Result<(), Refusal> {
 }
 
 /// The folder of a skill a list names: from `base`, the role's plugin, where it carries it, else from the first other
-/// plugin of the release that does; none where no plugin carries it.
+/// plugin of the release that does, else from the service offering it; none where neither has it.
 pub fn found(trees: &Trees, base: &Path, skill: &str) -> Option<PathBuf> {
   std::iter::once(base.to_owned())
     .chain(plugins(trees))
     .map(|plugin| plugin.join("skills").join(skill))
     .find(|folder| folder.is_dir())
+    .or_else(|| offered(trees).remove(skill).map(|offered| offered.folder))
 }
 
 /// Whose list of skills a plugin is placed for: an agent's own, its role's, or a supervisor's attached skills.
@@ -200,7 +251,7 @@ impl Whose<'_> {
 
 /// The plugin folder of a list of skills, holding `skills` alone under the manifest of `base`, the role's
 /// plugin: each skill from `base` where it carries it, else from the first other plugin of the release that
-/// does. A skill no plugin of the release carries is left out, and said. Each of `attached`, a skill's name and
+/// does, else from the service offering it. A skill neither has is left out, and said. Each of `attached`, a skill's name and
 /// its folder, joins them under its name in order, one whose name the list holds already left out and said: a
 /// supervisor's own skills come first there, so one attached under the same name never stands in for them. The
 /// folder stands under the agents root at the same path run after run, so the command a run goes out on names it
@@ -228,7 +279,7 @@ pub fn placed(
     match found(trees, base, skill) {
       Some(folder) => sources.push((skill.clone(), folder)),
       None => eprintln!(
-        "agency: {} names the skill {skill}, which no plugin of this release carries",
+        "agency: {} names the skill {skill}, which neither this release nor a service carries",
         whose.said()
       ),
     }
@@ -244,6 +295,10 @@ pub fn placed(
       sources.push((skill.clone(), folder.clone()));
     }
   }
+
+  // Runs share a role's folder, so one writes it at a time.
+  static PLACING: Mutex<()> = Mutex::new(());
+  let _placing = PLACING.lock().unwrap_or_else(PoisonError::into_inner);
 
   // What the folder should hold, as one digest: the manifest and every file of every skill it names.
   let mut digest = Sha256::new();

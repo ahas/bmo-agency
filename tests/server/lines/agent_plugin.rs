@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use agency_server::lines::Trees;
-use agency_server::lines::agent_plugin::{Whose, carried, placed};
+use agency_server::lines::agent_plugin::{Whose, bundle_skills, carried, found, placed};
 
 // A folder of the test's own, gone with it.
 struct Scratch(PathBuf);
@@ -131,4 +131,48 @@ fn an_agents_plugin_is_written_again_only_when_what_it_should_hold_moved() {
   placed(&trees, &base, Whose::Agent("coder-03"), &[], &[]).unwrap();
   assert!(placed_at.join("skills").is_dir());
   assert!(!placed_at.join("skills/clean").exists());
+}
+
+#[test]
+fn a_services_skills_join_the_bundles_it_names_and_leave_with_its_file() {
+  let root = Scratch::new("offered");
+  let trees = trees(root.path());
+  let offered = root.path().join("service/skills");
+
+  for bundle in ["worker", "producer", "coder"] {
+    manifest(root.path(), bundle);
+    skill(root.path(), bundle, "clean", "clean");
+  }
+  skill(root.path(), "coder", "shared", "the release's");
+  for name in ["dives", "shared"] {
+    std::fs::create_dir_all(offered.join(name)).unwrap();
+    std::fs::write(offered.join(name).join("SKILL.md"), "the service's").unwrap();
+  }
+
+  let file = trees.data.join("env/harness-skills/service.toml");
+
+  std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+  std::fs::write(&file, format!("folder = {offered:?}\nbundles = [\"worker\", \"producer\"]\n")).unwrap();
+
+  let base = |bundle: &str| trees.agent_dir(bundle).join("plugin");
+
+  // A name the release carries anywhere is the release's, so no bundle takes the service's copy of it.
+  assert_eq!(bundle_skills(&trees, &base("worker")), ["clean", "dives"]);
+  assert_eq!(bundle_skills(&trees, &base("producer")), ["clean", "dives"]);
+  assert_eq!(bundle_skills(&trees, &base("coder")), ["clean", "shared"]);
+  assert!(carried(&trees).contains("dives"));
+
+  // A list finds an offered skill whatever bundle its plugin is.
+  let names = ["dives", "shared"].map(str::to_owned);
+  let placed_at = placed(&trees, &base("coder"), Whose::Role("coder"), &names, &[]).unwrap();
+  let text =
+    |name: &str| std::fs::read_to_string(placed_at.join("skills").join(name).join("SKILL.md")).unwrap();
+
+  assert_eq!(text("dives"), "the service's");
+  assert_eq!(text("shared"), "the release's");
+
+  std::fs::remove_file(&file).unwrap();
+
+  assert_eq!(bundle_skills(&trees, &base("worker")), ["clean"]);
+  assert!(found(&trees, &base("worker"), "dives").is_none());
 }

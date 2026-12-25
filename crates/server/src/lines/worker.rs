@@ -143,12 +143,20 @@ fn change_rules_of<'a>(trees: &Trees, role: Option<&'a str>) -> (PathBuf, Option
     )
 }
 
-/// The report trailer every job is held to, the worker plugin's skills and the plain-writing rulebook filled in
-/// as the deployment shows them (docs/launch-lines.md): `shown` is the code root by the deployment's link, the
-/// documents being read out of `trees`.
+/// The report trailer every job is held to, the folders of the worker plugin's skills and of those the services
+/// offer and the plain-writing rulebook filled in as the deployments show them (docs/launch-lines.md): `shown` is
+/// the code root by the deployment's link, the documents being read out of `trees`.
 pub fn job_trailer(trees: &Trees, shown: &Trees) -> Result<String, Refusal> {
   let documents = trees.agent_dir(LINE);
-  let skills = shown.agent_dir(LINE).join("plugin").join("skills").to_string_lossy().into_owned();
+  let offered = super::plugged::skill_folders(&trees.data)
+    .into_iter()
+    .map(|offer| offer.folder)
+    .filter(|folder| folder.is_dir());
+  let skills = std::iter::once(shown.agent_dir(LINE).join("plugin").join("skills"))
+    .chain(offered)
+    .map(|folder| format!("`{}`", folder.display()))
+    .collect::<Vec<_>>()
+    .join(", ");
   let plain = shown.rulebook_path("plain-writing").to_string_lossy().into_owned();
 
   Ok(super::render(
@@ -656,7 +664,8 @@ async fn run_on_line(
   // A role that places a plugin of its own carries its own bundle; every other run carries the
   // general worker's. A run whose agent names skills carries those alone, else the ones its owner lays over its
   // role, else the ones its role names, each in a plugin of the list's own (docs/role-agents.md, 「What a run
-  // reads off its agent」).
+  // reads off its agent」). Where no list names them, the skills services offer to the plugin's bundle join it in
+  // a plugin of the role's own.
   let role_plugin = role_plugin(trees, role);
   let held_role = match role {
     Some(role) => crate::agent_roles::named(&ground.db, role)
@@ -700,10 +709,20 @@ async fn run_on_line(
       trees,
       &role_plugin,
       Whose::Agent(own),
-      &super::agent_plugin::held_in(&role_plugin),
+      &super::agent_plugin::bundle_skills(trees, &role_plugin),
       &attached,
     )?,
-    (None, None, None) => role_plugin,
+    (None, None, None) => {
+      let handed = super::agent_plugin::bundle_skills(trees, &role_plugin);
+
+      if handed == super::agent_plugin::held_in(&role_plugin) {
+        role_plugin
+      } else {
+        let whose = Whose::Role(role.unwrap_or(LINE));
+
+        super::agent_plugin::placed(trees, &role_plugin, whose, &handed, &[])?
+      }
+    }
   };
   let reasoning = match worker {
     Some(worker) => Some(reasoning_of(ground, worker).await?),

@@ -1,15 +1,16 @@
 //! What the run lines take of what plugs in (docs/launch-lines.md, 「What plugs into a line」): each line's part of
-//! the placed tools as the tool host answers it, and the MCP servers the services of this machine offer by a file
-//! each in the data root's `env/harness-servers/`.
+//! the placed tools as the tool host answers it, and the MCP servers and skill folders the services of this
+//! machine offer by a file each in the data root's `env/harness-servers/` and `env/harness-skills/`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use bmo_pocket_client::Line;
 use policy::run_lines::{Held, Hosted, RUN_LINES};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use crate::places::Ground;
 
@@ -23,6 +24,8 @@ const ADMINISTRATOR: &str = "administrator";
 const KEPT_FOR: Duration = Duration::from_secs(60);
 
 const SERVERS: &str = "env/harness-servers";
+
+const SKILLS: &str = "env/harness-skills";
 
 /// One MCP server a service of this machine offers the programs run here, named as its file is.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -43,6 +46,20 @@ pub struct HarnessServer {
   /// Whether the tool host's entries of its capability stand beside it on this machine too.
   #[serde(default)]
   pub hosted_at_home: bool,
+}
+
+/// The folder of skills one service of this machine offers the programs run here, named as its file is.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct HarnessSkills {
+  #[serde(skip)]
+  pub name: String,
+  /// Holds a folder for each skill; a file naming none offers no skill.
+  #[serde(default)]
+  pub folder: PathBuf,
+  /// The agent folders under the release's prompts whose plugin takes the skills.
+  #[serde(default)]
+  pub bundles: Vec<String>,
 }
 
 /// The line policy with what plugs in laid over it.
@@ -192,11 +209,26 @@ pub async fn current(ground: &Ground) -> Arc<Lines> {
   Arc::new(lines)
 }
 
-/// The servers the files of the data root name, in the order of their names; a file that does not read is left
-/// out and said.
+/// The servers the files of the data root name, in the order of their names.
 pub fn servers(data_root: &Path) -> Vec<HarnessServer> {
-  let folder = data_root.join(SERVERS);
-  let Ok(files) = std::fs::read_dir(&folder) else {
+  offered(&data_root.join(SERVERS), "server")
+    .into_iter()
+    .map(|(name, server)| HarnessServer { name, ..server })
+    .collect()
+}
+
+/// The skill folders the files of the data root name, in the order of their names.
+pub fn skill_folders(data_root: &Path) -> Vec<HarnessSkills> {
+  offered(&data_root.join(SKILLS), "skill folder")
+    .into_iter()
+    .map(|(name, skills)| HarnessSkills { name, ..skills })
+    .collect()
+}
+
+// Each TOML file of a folder under its stem, in the order of the names; one that does not read is left out and
+// said.
+fn offered<T: DeserializeOwned>(folder: &Path, what: &str) -> Vec<(String, T)> {
+  let Ok(files) = std::fs::read_dir(folder) else {
     return Vec::new();
   };
   let mut paths: Vec<_> = files
@@ -211,15 +243,12 @@ pub fn servers(data_root: &Path) -> Vec<HarnessServer> {
     .filter_map(|path| {
       let read = std::fs::read_to_string(path)
         .map_err(|why| why.to_string())
-        .and_then(|text| toml::from_str::<HarnessServer>(&text).map_err(|why| why.to_string()));
+        .and_then(|text| toml::from_str::<T>(&text).map_err(|why| why.to_string()));
 
       match read {
-        Ok(server) => Some(HarnessServer {
-          name: path.file_stem()?.to_string_lossy().into_owned(),
-          ..server
-        }),
+        Ok(offer) => Some((path.file_stem()?.to_string_lossy().into_owned(), offer)),
         Err(why) => {
-          eprintln!("agency: {} names no server: {why}", path.display());
+          eprintln!("agency: {} names no {what}: {why}", path.display());
           None
         }
       }
