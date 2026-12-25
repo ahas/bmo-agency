@@ -22,4 +22,3 @@ serde_json.workspace = true
 sqlx.workspace = true
 sha2.workspace = true
 store-read = { path = "../store-read" }
-tokio.workspace = true

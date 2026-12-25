@@ -49,7 +49,7 @@ side of a remote agent, the rotation, and what a dropped node does.
      against its own C library, so it builds nothing: the deploy tree's own three binaries are copied into its
      workplace, each put in place as a built one is, and no Rust toolchain is installed there for them
      (`docs/account-isolation.md`, 「Standing it up」). They are built in a workspace of their own under `<root>/build`, the crates they are
-     made of (the agent host, the store beneath it, the pane head and the node link) each at the path it
+     made of (the agent host, the store's read-only connection beneath it, the pane head and the node link) each at the path it
      holds in the repository, with the node link's node build manifest and the repository's lockfile,
      so a node builds those crates alone and nothing of the server's; the manifest's members, package
      fields and dependencies are the repository workspace's own, which a test holds it to. The testbed binary a
