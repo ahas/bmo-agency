@@ -654,3 +654,39 @@ async fn a_default_run_holds_a_services_skills_only_while_its_file_stands() {
   assert!(run.plugin_dir.starts_with(&trees.code));
   assert!(!std::fs::read_to_string(&run.rules).unwrap().contains(&folder));
 }
+
+// A run no list narrows and a run of the role that names its own list each keep their skills beside the other.
+#[tokio::test]
+async fn a_default_run_and_a_listed_role_s_run_each_keep_their_own_skills() {
+  use agency_server::lines::agent_plugin::held_in;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground(&scratch, &home).await;
+  let trees = Trees::of(&ground);
+  let offered = home.path().join("service-skills");
+  let file = trees.data.join("env/harness-skills/service.toml");
+  let cwd = home.path().to_string_lossy().into_owned();
+
+  std::fs::create_dir_all(offered.join("dives")).unwrap();
+  std::fs::write(offered.join("dives/SKILL.md"), "dives").unwrap();
+  std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+  std::fs::write(&file, format!("folder = {offered:?}\nbundles = [\"worker\"]\n")).unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "prompt", "position", "created_at",
+           "updated_at", "description", "line", "skills")
+         VALUES ('worker', 'Worker', '[]', 1, 'Work.', 0, 0, 0, 'Works', 'worker', '["bmo-asking"]')
+         ON CONFLICT ("name") DO UPDATE SET "skills" = excluded."skills""#,
+      vec![],
+    )
+    .await;
+
+  let default = worker_run(&ground, &trees, None, None, "claude-opus-5", &cwd).await.unwrap();
+  let held = held_in(&default.plugin_dir);
+  let listed = worker_run(&ground, &trees, Some("worker"), None, "claude-opus-5", &cwd).await.unwrap();
+
+  assert!(held.contains(&"dives".to_owned()), "{held:?}");
+  assert_eq!(held_in(&listed.plugin_dir), ["bmo-asking"]);
+  assert_eq!(held_in(&default.plugin_dir), held);
+}

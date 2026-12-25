@@ -665,7 +665,7 @@ async fn run_on_line(
   // general worker's. A run whose agent names skills carries those alone, else the ones its owner lays over its
   // role, else the ones its role names, each in a plugin of the list's own (docs/role-agents.md, 「What a run
   // reads off its agent」). Where no list names them, the skills services offer to the plugin's bundle join it in
-  // a plugin of the role's own.
+  // a plugin of the bundle's own.
   let role_plugin = role_plugin(trees, role);
   let held_role = match role {
     Some(role) => crate::agent_roles::named(&ground.db, role)
@@ -718,7 +718,7 @@ async fn run_on_line(
       if handed == super::agent_plugin::held_in(&role_plugin) {
         role_plugin
       } else {
-        let whose = Whose::Role(role.unwrap_or(LINE));
+        let whose = Whose::Bundle(super::agent_plugin::bundle_of(&role_plugin));
 
         super::agent_plugin::placed(trees, &role_plugin, whose, &handed, &[])?
       }

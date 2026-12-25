@@ -300,7 +300,7 @@
   tree's link: the job carries that release in `BMO_DEPLOY_DIR` (`docs/agent-control.md`, 「The
   job's release」), so a deployment during the job changes none of them under it. A plugin that joins skills
   is the exception: where a service offers skills to the role's bundle (「What plugs into a line」) or a list
-  names them, it stands under the agents root and is written again at the next run after a skill changed, so a
+  names them, it stands under the agents root, a bundle no list narrows at `bundle-skills/<bundle>/plugin`, and is written again at the next run after a skill changed, so a
   job under way may read the changed text. The rules name each offered folder as its service's deployment shows
   it.
   The skills and plugins the CLI carries of itself reach no run of the line (「The CLI's own skills and

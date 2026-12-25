@@ -88,17 +88,22 @@ pub fn offered(trees: &Trees) -> BTreeMap<String, Offered> {
   found
 }
 
+/// The bundle `base`, a plugin of the release, is: the name of the folder it stands in.
+pub fn bundle_of(base: &Path) -> &str {
+  base.parent().and_then(Path::file_name).and_then(|name| name.to_str()).unwrap_or_default()
+}
+
 /// The skills a run handed `base`, a role's plugin, holds where no list names them: the plugin's own and those
-/// offered to its bundle, the name of the folder the plugin stands in.
+/// offered to its bundle.
 pub fn bundle_skills(trees: &Trees, base: &Path) -> Vec<String> {
-  let bundle = base.parent().and_then(Path::file_name);
+  let bundle = bundle_of(base);
   let mut names: BTreeSet<String> = held_in(base).into_iter().collect();
 
   names.extend(
     offered(trees)
       .into_iter()
       .filter(|(_, skill)| {
-        skill.bundles.iter().any(|one| bundle.is_some_and(|bundle| bundle == one.as_str()))
+        skill.bundles.iter().any(|one| one == bundle)
       })
       .map(|(name, _)| name),
   );
@@ -173,11 +178,13 @@ pub fn found(trees: &Trees, base: &Path, skill: &str) -> Option<PathBuf> {
     .or_else(|| offered(trees).remove(skill).map(|offered| offered.folder))
 }
 
-/// Whose list of skills a plugin is placed for: an agent's own, its role's, or a supervisor's attached skills.
+/// Whose skills a plugin is placed for: an agent's own, its role's, a supervisor's attached skills, or a bundle's
+/// where no list narrows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Whose<'a> {
   Agent(&'a str),
   Role(&'a str),
+  Bundle(&'a str),
   Supervisor(&'a str),
   /// A room's place whose room sets its supervisor's skills.
   Room(&'a str),
@@ -237,6 +244,7 @@ impl Whose<'_> {
     match self {
       Self::Agent(agent) => trees.agents.join("role-agents").join(agent),
       Self::Role(role) => trees.agents.join("role-skills").join(role),
+      Self::Bundle(bundle) => trees.agents.join("bundle-skills").join(bundle),
       Self::Supervisor(supervisor) => trees.agents.join("supervisor-skills").join(supervisor),
       Self::Room(place) => trees.agents.join(ROOM_SKILLS).join(place),
     }
@@ -246,6 +254,7 @@ impl Whose<'_> {
     match self {
       Self::Agent(agent) => format!("the agent {agent}"),
       Self::Role(role) => format!("the role {role}"),
+      Self::Bundle(bundle) => format!("the bundle {bundle}"),
       Self::Supervisor(supervisor) => format!("the supervisor {supervisor}"),
       Self::Room(place) => format!("the room place {place}"),
     }
@@ -299,7 +308,7 @@ pub fn placed(
     }
   }
 
-  // Runs share a role's folder, so one writes it at a time.
+  // Runs share a role's or a bundle's folder, so one writes it at a time.
   static PLACING: Mutex<()> = Mutex::new(());
   let _placing = PLACING.lock().unwrap_or_else(PoisonError::into_inner);
 
