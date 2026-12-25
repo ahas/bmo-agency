@@ -283,8 +283,9 @@ why = "The brain's embeddings and its classifier ask the gateway's models."
 # permission gates switched off in the program, not an access between principals.
 # no relation: the agent host's socket (0600), the shared bridge and herdr sockets (0666), the node link's control
 # socket and the loopback port of a person's local AI are OS file modes and loopback reach.
-# no relation: the HMAC credential per agent of a machine hub is a service-local credential rule of the hub; agency's
-# reach of a machine is judged by what fills the machines slot (docs/person-nodes.md).
+# no relation: the HMAC credential per agent of a machine hub is a service-local credential rule of the hub; agency
+# reaches a machine only where its own key holds `editor` on `node:<name>` of what fills the machines slot, which
+# declares that right (docs/person-nodes.md).
 # no relation: the model gateway's call to its LiteLLM child, and the child's cost hook, run inside one process the
 # gateway spawns under the gateway's own key.
 # no relation: a provider's usage endpoint and the OpenRouter model listing are external services.

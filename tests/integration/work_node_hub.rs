@@ -422,7 +422,8 @@ fn a_file_s_place_on_a_windows_agent_is_the_folder_s_windows_view_and_its_name()
   assert_eq!(windows_view("C:\\folder\\", "a"), "C:\\folder\\a");
 }
 
-/// A service of machines standing in under the name `.1`: one hub node, reached as the hub stand-in is.
+/// A service of machines standing in under the name given, none for an unfilled slot: one hub node, reached as
+/// the hub stand-in is.
 struct OneHubNode(HubReach, Option<&'static str>);
 
 impl Machines for OneHubNode {
