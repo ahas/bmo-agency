@@ -73,7 +73,5 @@ An answer with `isError: true` is a refusal; its text says why.
   it.
 - A job that asks for a key or a sign-in is answered with the saved secret's name and path, which it hands to what
   reads it.
-- A command on a node gets a secret through `bmo/node_exec`'s own argument for saved secrets, by its name, never
-  with the value in the command or its environment.
 - Only a sign-in step the owner must take in person, a code on his phone or a new device to approve, is put to
   him, and only that step.

@@ -431,7 +431,7 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
     "`cut -s -d= -f1`",
     "Hand the consumer the file's path",
     "never write it into the repository, a commit, a note, a report",
-    "`bmo/node_exec`'s own argument for saved secrets",
+    "is handed it by name, through that tool's own argument",
     "nor typing or signing in for what a saved secret covers.**",
     "a secret no saved one fits, named by the file and keys its consumer reads and what for",
     "a password or an account of theirs that no saved secret",
@@ -441,7 +441,7 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
 
   // The supervisor's secret request answers a saved secret by its name before it writes any request link,
   // and its manual says nobody signs in by hand for what a saved one covers.
-  for said in ["saved", "node_exec", "rotate"] {
+  for said in ["saved", "rotate"] {
     assert!(manual.contains(said), "{said}: {manual}");
   }
 }

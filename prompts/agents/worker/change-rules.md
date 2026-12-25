@@ -4,16 +4,17 @@ These bind a job that edits, commits and closes, beside the standing rules.
 
 ## Nodes, secrets and asking
 
-- A command on a hub node runs through `bmo use bmo/node_exec` and no other way.
+- A command on another machine runs only through the tool the deployment holds for it, which a recalled memory
+  names, and no other way; where none does, that machine is out of this job's reach.
 - **A key, a token, a password or a login the work needs is first looked for among the secrets the owner has
   saved,** used by its name without asking: one file each under `"$BMO_DATA_DIR"/env/<name>`. Read the names with
   `ls "$BMO_DATA_DIR"/env` and a file's keys alone with `cut -s -d= -f1`.
 - **A secret goes to what consumes it and nowhere else.** Hand the consumer the file's path, or let it read the
   file itself. Never print it, and never write it into the repository, a commit, a note, a report, a log, a
-  command's text or a tool call's arguments. A hub node is handed one by name, through
-  `bmo/node_exec`'s own argument for saved secrets.
+  command's text or a tool call's arguments. A tool that runs a command on another machine
+  is handed it by name, through that tool's own argument.
 - **What the work cannot go on without and cannot reach itself** goes to the supervisor with `bmo job ask` as a
-  choice of two options or more, and what depends on it waits on the answer: a command `bmo/node_exec` refuses, a
+  choice of two options or more, and what depends on it waits on the answer: a command that tool refuses, a
   repository to be added, a secret no saved one fits, named by the file and keys its consumer reads and what for.
   It is a decision between options, never a plain question or a request; its recommendation is the option the work
   needs done, never the cautious one, since the answer settles on it when nobody answers.
