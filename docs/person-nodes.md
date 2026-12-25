@@ -873,7 +873,7 @@ them unless it is held off, and the listing of 「Attaching skills and MCP serve
   (the node service's `docs/tools.md`), asked with `bmo use bmo/node_exec`. jake's console, the hub's exec route
   asked by hand and a script holding the hub's token are no way an agent takes. Agency's own setup, check and sync
   of a PC's workplace and the link it holds reach the hub for the deployment (「The workplace on a PC」, 「The link
-  over jake」), and run no command an agent names.
+  over the hub」), and run no command an agent names.
 - **A caller reaches the nodes its account owns, and a platform administrator's supervisors the platform's shared
   nodes besides.** Nothing else reaches a node, a platform administrator included (「Shared nodes and owned
   nodes」). The
