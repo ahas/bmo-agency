@@ -1,8 +1,8 @@
 ---
 name: "bmo-code-korean-out"
-bundle: worker
-version: "1.2.0"
-description: "Taking the Korean out of a bundle of code files as the Korean-in-the-code ledger asks: a fixed sentence a person reads into the bot's language pack, text only an agent reads and comments into English, test input into neutral English or a check by key, data left alone. Use when an item hands you a bundle of files or a directory to clear of Korean, or before writing any Korean into a code file."
+bundle: coder
+version: "1.2.1"
+description: "Taking the Korean out of a bundle of code files as the Korean-in-the-code ledger asks. Use when an item hands you files or a directory to clear of Korean, or before writing any Korean into a code file."
 ---
 
 # Moving Korean out of code
@@ -17,7 +17,7 @@ before taking another, so merges stay small.
 List the bundle's lines with `bmo check korean <path prefix>`, each classed as a comment, test input, a console's word, a literal elsewhere, or a language no parser here reads.
 Then sort each literal by who reads it:
 
-1. **A person reads it** — a line in a room, an answer or a refusal the owner or the supervisor sees, a note
+1. **A person reads it** — a line in a room, an answer or a refusal the owner or the chat agent sees, a note
    in a run's log, a commit message the bot writes, a label on the console handed out of the bot. It
    goes to the bot's language pack.
 2. **Only an agent reads it** — a prompt, a tool's answer to a job, a usage line a job reads. It is
@@ -86,8 +86,8 @@ test expectations and the document that quotes it.
 ## Example commits
 
 - A: the running report, the TODO readings and verbs, the word chain, a work order's edits and
-  checkout hold, a job's question, the resident send's notes, the control routes' refusals and the
-  Telegram message kinds moved into the pack — the commit titled 「#1479 사람이 읽는 문장을 언어팩으로」.
+  checkout hold, a job's question, the resident turn's notes, the control routes' refusals and the
+  chat message kinds moved into the pack — the commit titled 「#1479 사람이 읽는 문장을 언어팩으로」.
 - B: `chat/chat/kinds.test.ts` checking by key with neutral input, in the same commit.
 - C: the commit titled 「#1479 예시(주석): 주석의 오너를 the owner로」.
 - D: the commit titled 「#1479 예시(읽지 못하는 언어): KakaoChatServer.cs의 주석과 메시지를 영어로」.

@@ -1,8 +1,8 @@
 ---
 name: "bmo-video-shotcraft"
-bundle: worker
+bundle: producer
 version: "1.1.0"
-description: "How a job makes a video with the video-shotcraft studio (Remotion): where the studio stands, how it is set up on a machine, how a render takes the card, what is checked before the file goes out, and the licence lines the studio's own files draw. Use before the first step of any item that produces a video or edits one."
+description: "How a job makes a video with the video-shotcraft studio (Remotion): setup, the GPU render, what is checked before the file goes out, and the licence lines. Use before the first step of any item that produces or edits a video."
 ---
 
 # Making a video with the studio
@@ -29,20 +29,18 @@ description: "How a job makes a video with the video-shotcraft studio (Remotion)
   of any length runs from the project's folder through the repository's `tools/render-on-card.py`:
   `python3 <repository>/tools/render-on-card.py <entry> <composition> <out.mp4>`, with `--frames <first>-<last>` for a
   proof, `--props <file>`, `--muted`, `--crf <n>`, `--audio-bitrate <rate>`, and any further Remotion flag after `--`.
-- That command takes a ticket from this machine's card arbiter under the occupant `render`, with no key, and waits for
-  its turn however long that takes: the model services give way, and a claimant that takes the card stops the render,
-  which goes on from its last finished piece once the card is back. It renders with Chrome on the card, gives the ticket
-  back whatever ends it, and renders on CPU only where the machine has no card. A card that is taken is waited for, never
-  rendered around. Never run `remotion render` yourself: the studio's template and a project's config may set ANGLE, which
-  stands on the card with no ticket beside the model services.
-- Its exit code says how it ended: `0` the file is written, `1` a step failed, `3` the node has no place for the occupant,
+- That command waits for its turn at this machine's card, however long that takes, and gives the turn back whatever ends
+  it: the model services give way, and a claimant that takes the card stops the render, which goes on from its last
+  finished piece once the card is back. It renders with Chrome on the card, and on CPU only where the machine has no card.
+  A card that is taken is waited for, never rendered around. Never run `remotion render` yourself: the studio's template
+  and a project's config may set ANGLE, which stands on the card with no turn beside the model services.
+- Its exit code says how it ended: `0` the file is written, `1` a step failed, `3` the node has no place for the render,
   which is reported and never worked around, 128 plus the signal for a stop. The repository's `docs/rendering.md` is the
   whole of it.
-- After the whole render, run the studio's frame checks and its parity script, and look at the frames the
-  checks flag with the platform's eye. A video that fails a check is not finished.
-- A finished video is filed in the theater with `bmo/theater_file` at the quality the item asks, with no size
-  limit of its own, and the room gets the theater's link. Only where an item asks for the file itself in a room is
-  an MP4 under 50 MiB sent, since the rooms' chat services refuse more.
+- After the whole render, run the studio's frame checks and its parity script, and look yourself at the frames the
+  checks flag. A video that fails a check is not finished.
+- A finished video is handed over at the quality the item asks, by the way a memory called up for this step names; where
+  none is called up, send the room an MP4 under 50 MiB.
 
 ## What the studio's own files say of licences
 

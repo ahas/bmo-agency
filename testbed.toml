@@ -62,16 +62,16 @@ base_libraries = [
   "bmo-pocket-client",
 ]
 
-# What the outside-name check sets aside: names of this repository's own that read like one, and the instruction
-# texts, which move to their services later.
+# What the outside-name check sets aside: names of this repository's own, or plain words, that read like one.
 [check.plugged]
 allow = [
   { text = "~/.local/share/bmo-node", why = "this repository's own root folder on a working machine" },
   { text = "telegram-bot-token", why = "the name of a secret shape, as github-token is one" },
   { text = "m20261207_000001_arbiter_model", why = "an applied database change, which a new name would apply again" },
   { text = "m20261208_000001_arbiter_model_gone", why = "an applied database change, which a new name would apply again" },
+  { text = "bmo/voice_claim", why = "the receiver's own tool, which the live talk section names" },
+  { text = "file explorer", why = "the plain words for a file manager" },
 ]
-except = ["prompts"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]

@@ -13,8 +13,6 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   - `plain-writing.md` — every agent whose words a person reads: the chat session and the news page
     writer, and every stored-document writer below; a job worker is pointed at it
     by its trailer;
-  - `telegram-markup.md` — read by no model: the statement of what the send path's converter turns
-    markdown into, kept beside the rulebooks it points to for the marks and the fold;
   - `document-writing.md` — every agent that writes a stored document: the chat session, which files and
     rewrites an artifact and carries this rulebook among the writing rules of its role; the brain, which
     composes its writers' whole prompts, reads it with `plain-writing.md` and `self-preservation.md`

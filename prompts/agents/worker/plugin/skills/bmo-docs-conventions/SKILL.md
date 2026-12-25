@@ -1,8 +1,8 @@
 ---
 name: "bmo-docs-conventions"
-bundle: worker
-version: "1.7.0"
-description: "Where and how to record new information in a repository (working rules and whose they are, design, follow-up tasks, technical facts, progress), the language and shape of a document, and what a document or a code comment must never carry. Use when leaving a note, documenting a design, writing a comment, storing something you learned, cleaning up documentation, or whenever a document is about to carry a change record, a source location, or a pasted snippet."
+bundle: coder
+version: "1.8.0"
+description: "Where and how to record new information in a repository, the language and shape of a document, and what a document or code comment must never carry. Use when leaving a note, documenting a design, or cleaning up documentation."
 ---
 
 # Documentation Conventions — What Goes Where
@@ -18,7 +18,7 @@ agent memory stays minimal** — memory is local, not shared across teammates or
 | A working rule of the repository that binds only the work on one part of its tree | A rule file scoped to those paths (`.claude/rules/` with `paths:`), each named with its paths from the root guidance file, so a tool reading the root file alone still finds it |
 | How a worker works in any checkout (when it may speak, the shell it runs in, how it closes a change, what it may not alter) | The worker's own common trailer and the worker's own skills, never a repository's guidance file (「A worker's rule and a repository's」 below) |
 | Design and planning (SSOT for large work in progress) | Design document under `docs/` |
-| A design, a comparison or an explanation put in front of the owner to read or decide on | the deployment's 아카이브, filed the way the `bmo-asking` skill says — never a page hosted outside it: no claude.ai artifact, no Claude Docs document, no gist, no paste |
+| A design, a comparison or an explanation put in front of the owner to read or decide on | the deployment's document store, filed the way the `bmo-asking` skill says — never a page hosted outside it: no claude.ai artifact, no Claude Docs document, no gist, no paste |
 | Operational procedures (deployment, restart, bootstrap) | Runbook under `docs/` |
 | Follow-up tasks, bugs, issues | TODO under `docs/` or the issue tracker |
 | Parameters, quality criteria, development pitfalls | Technical note under `docs/` |
@@ -52,6 +52,12 @@ agent memory stays minimal** — memory is local, not shared across teammates or
   once complete; progress logs never accumulate as memory files.
 - Asked to "remember" something, first find its place in the table above: usually a repository
   document, memory last.
+
+## What an agent is given, it is handed
+
+- **No document is written for an agent to find and read by its own choice.** What an agent must know reaches it
+  through its prompt, a memory injected into its turn, or its brain, where it is handed to it when it applies; a
+  document it might or might not open is no way to tell it anything.
 
 ## Language and shape
 
