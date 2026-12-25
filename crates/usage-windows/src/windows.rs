@@ -68,8 +68,8 @@ const FIGURE_HOLDS: i64 = 240;
 const SAME_FIGURE: f64 = 0.015;
 
 impl KeptWindow {
-  // Whether `read`, seen at `seen_at`, is of the window kept here and it has not come back since, so its
-  // figure does not go under this one's.
+  // Whether `read`, seen at `seen_at`, is of the window kept here and it has not come back since, so this
+  // one's figure may still hold over it.
   fn holds_over(&self, read: &Window, seen_at: i64) -> bool {
     let same = matches!(
       (self.window.resets_at, read.resets_at),
