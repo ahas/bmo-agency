@@ -4,7 +4,7 @@
 
 use sea_orm::{DatabaseConnection, Value};
 
-use crate::support::scratch::Scratch;
+use crate::scratch::Scratch;
 
 /// A row of a table, written with the columns named, in their order.
 async fn insert(db: &DatabaseConnection, table: &str, columns: Vec<(&str, Value)>) {
@@ -235,4 +235,47 @@ pub async fn room_settings(db: &DatabaseConnection, agent: &str, chat_id: i64, w
   columns.extend(with.iter().cloned());
   columns.push(("changed_at", 0i64.into()));
   insert(db, "room_session_settings", columns).await;
+}
+
+/// The holders a test's launches name, each a supervisor filed under `OWNER` as every holder is someone's and serving
+/// the platform, so its work keeps this machine as the deployment's own supervisor's does (docs/supervisors.md,
+/// 「Serving the platform」), and the store's own seats of no owner filed under `OWNER` too, so those launches take
+/// them as seats of their account; laid once however often it is asked, beside a supervisor a test laid itself.
+pub async fn holders(db: &DatabaseConnection, names: &[&str]) {
+  for name in names {
+    store::run(
+      db,
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "provider", "model", "owner_account",
+           "serves_platform", "created_at", "updated_at")
+         VALUES ($1, 'agent', 'window', 'claude-code', 'claude-opus-5', $2, 1, 0, 0)
+         ON CONFLICT ("name") DO NOTHING"#,
+      vec![(*name).into(), OWNER.into()],
+    )
+    .await
+    .unwrap();
+  }
+
+  store::run(
+    db,
+    r#"UPDATE "role_agents" SET "owner_account" = $1
+       WHERE "owner_account" IS NULL AND "owner_unit" IS NULL AND "declared" = 0"#,
+    vec![OWNER.into()],
+  )
+  .await
+  .unwrap();
+}
+
+/// The holder the tests' launches name most, `harness` (`holders`).
+pub async fn harness(db: &DatabaseConnection) {
+  holders(db, &["harness"]).await;
+}
+
+/// Where a checkout stands by its name, as its record reads now: a support checkout made under the data root's
+/// workbench, or beside its base where its record names no folder (docs/worker-slots.md, 「Names and places」).
+pub async fn checkout_at(db: &DatabaseConnection, name: &str) -> String {
+  match agency_server::worker_session::records::checkout_path(db, name).await {
+    Ok(Some(path)) => path,
+    Ok(None) => panic!("{name} has no record"),
+    Err(_) => panic!("{name}'s record cannot be read"),
+  }
 }

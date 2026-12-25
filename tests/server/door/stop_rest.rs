@@ -27,6 +27,7 @@ use agency_server::lines::place::{FAILURE_KIND, Place};
 use agency_server::places::Ground;
 use agency_server::run_log::{AgentKind, RunLog, Target};
 use agency_server::supervisor_run::run::Watched;
+use agency_testing::door::{answer, append, handed, own_session, send_end};
 use agent_host::identity::ProcessIdentity;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
@@ -75,38 +76,6 @@ impl Drop for Program {
 
     let _ = self.child.wait();
   }
-}
-
-// A session id of this test's own: the door finds a send's program by the session its command line carries on
-// the whole machine.
-fn own_session(name: &str) -> String {
-  format!("{name}-{}-{}", std::process::id(), agency_server::now_ms())
-}
-
-fn append(path: &Path, lines: &[Value]) {
-  std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-
-  let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
-
-  for line in lines {
-    writeln!(file, "{line}").unwrap();
-  }
-}
-
-fn handed(words: &str) -> Value {
-  json!({ "type": "user", "message": { "role": "user", "content": words } })
-}
-
-fn answer(words: &str) -> Value {
-  json!({ "type": "assistant", "message": {
-    "id": "m-1", "model": "claude-sonnet-5", "role": "assistant",
-    "content": [{ "type": "text", "text": words }],
-    "usage": { "input_tokens": 10, "output_tokens": 2 },
-  }})
-}
-
-fn send_end() -> Value {
-  json!({ "type": "system", "subtype": "turn_duration" })
 }
 
 // The check's own notice, and the queue's lines about it: enqueued, carried in as the program's next words,

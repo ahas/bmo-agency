@@ -35,8 +35,8 @@ them.
   pipeline in step」).
 - **No other service's code.** Among other repositories only the base libraries `bmo-app-transport`,
   `bmo-chat`, `bmo-chat-client`, `bmo-secret-shapes`, `bmo-chain`, `bmo-text`, `bmo-app-service`,
-  `bmo-app-attach`, `bmo-app-call`, `bmo-app-keepalive`, `bmo-app-mcp`, `bmo-app-record`, `bmo-app-store` and
-  `bmo-ui` may be depended on or imported, and the Rust side may also build on the published clients and libraries of the upstreams it reaches (`docs/api.md`, 「Calls
+  `bmo-app-attach`, `bmo-app-call`, `bmo-app-keepalive`, `bmo-app-mcp`, `bmo-app-record`, `bmo-app-store`,
+  `bmo-app-testing` (by `crates/testing` and the tests) and `bmo-ui` may be depended on or imported, and the Rust side may also build on the published clients and libraries of the upstreams it reaches (`docs/api.md`, 「Calls
   agency makes」);
   the testbed's `dependencies` check and `tests/packages/dependencies.test.ts` fail on any other. Another service is
   reached through its API; a call upward is an event agency publishes or a hook the consumer registers,
@@ -48,12 +48,13 @@ them.
 - **Tests live in `tests/`.** The root package holds them in one test target, the harness
   `tests/main.rs` (bmo-chat's `docs/conventions.md`, 「Rust builds」): a crate's tests are a module of it, a
   directory under `tests/` named after the crate with underscores, the checks that span the repository are
-  modules of a file each at the top of `tests/`, and what they share is the `support` module. One file's
+  modules of a file each at the top of `tests/`, and what they share is the `support` module, which hands on
+  the modules of `crates/testing`. One file's
   tests run as `bmo-testbed cargo test -p agency-checks --test main <module>::`. The TypeScript tests stand under
   `tests/packages/`. No test module sits in a source file.
 - **No test runs Cargo.** A workspace binary a test starts is the root package's copy of it, a `[[bin]]`
   compiled from the crate's own entry point under the `test-binaries` feature, which Cargo builds before
-  the tests run; `tests/support/binary.rs` hands it over under its own name. A binary a test newly starts is
+  the tests run; `crates/testing` hands it over under its own name. A binary a test newly starts is
   added there and in the root manifest.
 - **A test takes down every process it starts, with its descendants, and waits on none without a bound:** a
   process that should end by itself and does not fails the test rather than holding the test binary.
@@ -102,7 +103,9 @@ them.
 - `crates/`: the Rust crates. `agent-session`, `herdr`, `agent-host`, `pane-head`, `harness-machine`,
   `harness-providers`, `node-link`, `llm-gateway`, `policy`, `store`, `tool-call`, `credential` (the credential a unit is
   called with, `docs/account-isolation.md`, 「A unit's key」), `usage-windows` (the
-  accounts' usage windows and the cache-lifetime judgement, `docs/usage-windows.md`) and `server`.
+  accounts' usage windows and the cache-lifetime judgement, `docs/usage-windows.md`), `server` and `testing`
+  (`agency-testing`: what the tests of agency and of the job pipeline share, taken only as a development
+  dependency).
 - `tools/`: the tools agency provides to the tool host, `worker_ask`, `secret_request`, `app_put`, `skill_put`, `relay`,
   `deepseek_top_up`, `agents` and `person-nodes`, each a folder with its `tool.toml` and the crate of its
   executable (`docs/tools.md`).

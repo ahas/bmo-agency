@@ -1,4 +1,4 @@
-//! The scratch store's own harness (tests/support/scratch.rs): every binary stands apart on the test server by a
+//! The scratch store's own harness (crates/testing/src/scratch.rs): every binary stands apart on the test server by a
 //! claim it holds there, its databases carry that claim in their names, and the sweep before a binary's first
 //! database drops what a binary that is gone left by whether its claim is still held, never by a process id read
 //! against this machine's process table.

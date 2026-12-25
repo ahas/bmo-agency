@@ -48,6 +48,7 @@ quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal
 # count to a file; the close holds the whole branch to it, and settling lowers it and never raises it.
 language_ledger = "language-ledger.json"
 base_libraries = [
+  "bmo-app-testing",
   "bmo-app-transport",
   "bmo-chat",
   "bmo-chat-client",

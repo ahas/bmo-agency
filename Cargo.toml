@@ -18,6 +18,7 @@ members = [
   "crates/policy",
   "crates/store",
   "crates/store-read",
+  "crates/testing",
   "crates/tool-call",
   "crates/usage-windows",
   "crates/server",
@@ -56,6 +57,7 @@ bmo-app-keepalive = { path = "../../base/app-sdk/crates/keepalive" }
 bmo-app-mcp = { path = "../../base/app-sdk/crates/mcp" }
 bmo-app-record = { path = "../../base/app-sdk/crates/record" }
 bmo-app-store = { path = "../../base/app-sdk/crates/store" }
+bmo-app-testing = { path = "../../base/app-sdk/crates/testing", features = ["postgres"] }
 bmo-text = { path = "../../base/text" }
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
 bmo-app-service = { path = "../../base/app-sdk/crates/service" }
@@ -143,6 +145,7 @@ reads = [
   "crates/server/**",
   "crates/store/**",
   "crates/store-read/**",
+  "crates/testing/**",
   "crates/tool-call/**",
 ]
 
@@ -253,6 +256,8 @@ tokio = { workspace = true, optional = true }
 tool-call = { path = "crates/tool-call", optional = true }
 
 [dev-dependencies]
+agency-testing = { path = "crates/testing" }
+bmo-app-testing.workspace = true
 bmo-app-record.workspace = true
 bmo-text.workspace = true
 # The road the test stands of the gateway answer on too, and the road the client's road test checks.

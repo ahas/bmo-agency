@@ -31,6 +31,8 @@ pub enum Answering {
 pub struct Translator {
   pub readings: BTreeMap<String, String>,
   pub answering: Answering,
+  /// Each reference reading's supervisor, in the order asked.
+  pub references: Mutex<Vec<String>>,
   /// Each call's language and originals, in the order asked.
   pub asked: Mutex<Vec<(String, Vec<String>)>>,
 }
@@ -52,6 +54,11 @@ impl Translator {
     Self { answering, ..self }
   }
 
+  /// The supervisors its reference readings were asked for, in the order asked.
+  pub fn read_for(&self) -> Vec<String> {
+    self.references.lock().unwrap().clone()
+  }
+
   /// The calls asked so far.
   pub fn calls(&self) -> Vec<(String, Vec<String>)> {
     self.asked.lock().unwrap().clone()
@@ -61,9 +68,11 @@ impl Translator {
 impl Gate for Translator {
   fn reference<'a>(
     &'a self,
-    _supervisor: &'a str,
+    supervisor: &'a str,
     _lines: Vec<String>,
   ) -> Asking<'a, Vec<bmo_gate_client::Entry>> {
+    self.references.lock().unwrap().push(supervisor.to_owned());
+
     Box::pin(async { Ok(Vec::new()) })
   }
 

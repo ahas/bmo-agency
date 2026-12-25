@@ -8,15 +8,13 @@
 //! to be given back. The other half is left to the scratch stores, which the number of tests running at
 //! once bounds, and to another run on the same test server.
 
-#![allow(dead_code)]
-
 use std::str::FromStr;
 use std::sync::{Condvar, LazyLock, Mutex};
 
 use sqlx::Connection as _;
 use sqlx::postgres::{PgConnectOptions, PgConnection};
 
-use crate::support::scratch::address_of;
+use crate::scratch::address_of;
 
 // What one server takes beyond its pool: the commands and tools it starts that open a connection of their
 // own while it stands.

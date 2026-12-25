@@ -25,7 +25,7 @@ use tool_call::{Asked, Handed, PROTOCOL, Session};
 
 use crate::support::attached::filled;
 use crate::support::bearers::{Callee, KEY, carrying, data_root_with_key};
-use crate::support::common::alone::alone;
+use bmo_app_testing::alone;
 
 pub(super) const NUMBER: &str = "4000123412341234";
 pub(super) const CVC: &str = "987";

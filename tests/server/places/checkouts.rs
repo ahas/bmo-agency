@@ -5,7 +5,7 @@
 
 use agency_server::places::checkouts::{Installers, bring_submodules, bring_up, ensure_support_checkout};
 
-use crate::support::common::alone::alone;
+use bmo_app_testing::alone;
 use crate::support::git::{at, git};
 use crate::support::grounds::ground_on;
 use crate::support::rows::repository;

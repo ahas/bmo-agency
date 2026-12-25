@@ -3,92 +3,23 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use axum::extract::Path;
-use axum::http::{HeaderMap, StatusCode};
 use bmo_agency_client::{AgencyClient, ToolCallAsk};
 use serde_json::{Map, Value, json};
 
 use agency_server::control::{Front, router};
+use agency_testing::tool_host::{Kept, stand};
 
 use crate::support::access::TOKEN;
 use crate::support::grounds::seeded_with;
 use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 
-#[derive(Default)]
-struct Kept {
-  issued: Vec<Value>,
-  called: Vec<(String, Value)>,
-  revoked: Vec<String>,
-}
-
-// A tool host that issues the token `run-token` for each record and answers a call of `fails/broken` as refused and
-// any other as a text result, keeping what it was asked.
+// The stand-in tool host, answering a call of `fails/broken` as refused and any other as a text result.
 fn tool_host(socket: &std::path::Path) -> Arc<Mutex<Kept>> {
-  let kept = Arc::new(Mutex::new(Kept::default()));
-  let listener = tokio::net::UnixListener::bind(socket).unwrap();
-  let (issuing, calling, revoking) = (kept.clone(), kept.clone(), kept.clone());
-  let app = axum::Router::new()
-    .route(
-      "/tool-sessions",
-      axum::routing::post(move |axum::Json(mut record): axum::Json<Value>| {
-        let issuing = issuing.clone();
-
-        async move {
-          issuing.lock().unwrap().issued.push(record.clone());
-          record["token"] = json!("run-token");
-          record["createdAt"] = json!(1);
-          record["expiresAt"] = Value::Null;
-
-          (StatusCode::CREATED, axum::Json(record))
-        }
-      }),
-    )
-    .route(
-      "/tool-calls",
-      axum::routing::post(move |headers: HeaderMap, axum::Json(ask): axum::Json<Value>| {
-        let calling = calling.clone();
-
-        async move {
-          let bearer =
-            headers.get("authorization").and_then(|value| value.to_str().ok()).unwrap_or_default();
-
-          calling.lock().unwrap().called.push((bearer.to_owned(), ask.clone()));
-
-          if ask["namespace"] == "fails" {
-            return (
-              StatusCode::FORBIDDEN,
-              axum::Json(json!({ "error": "this session may not call it", "code": "forbidden" })),
-            );
-          }
-
-          (
-            StatusCode::OK,
-            axum::Json(json!({
-              "namespace": ask["namespace"],
-              "name": ask["name"],
-              "result": { "content": [{ "type": "text", "text": "done" }], "isError": false },
-              "spentMs": 3,
-            })),
-          )
-        }
-      }),
-    )
-    .route(
-      "/tool-sessions/{token}",
-      axum::routing::delete(move |Path(token): Path<String>| {
-        let revoking = revoking.clone();
-
-        async move {
-          revoking.lock().unwrap().revoked.push(token);
-
-          StatusCode::NO_CONTENT
-        }
-      }),
-    );
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  kept
+  stand(socket, |ask| match ask["namespace"] == "fails" {
+    true => Err(json!({ "error": "this session may not call it", "code": "forbidden" })),
+    false => Ok(json!({ "content": [{ "type": "text", "text": "done" }], "isError": false })),
+  })
 }
 
 async fn client_over(
@@ -145,14 +76,8 @@ async fn a_tool_is_called_under_a_worker_session_issued_for_the_run_and_taken_ba
   assert_eq!(record["variables"]["BMO_RUN_NAME"], json!("job-77"));
   assert_eq!(record["variables"]["BMO_RUN_AGENT"], json!("pipeline-worker"));
   assert_eq!(record["variables"]["BMO_RUN_ROLE"], json!("coder"));
-  assert_eq!(
-    kept.called,
-    vec![(
-      "Bearer run-token".to_owned(),
-      json!({ "namespace": "files", "name": "broken", "input": { "path": "a.txt" } })
-    )],
-    "the call is made under the issued token and no other"
-  );
+  assert_eq!(kept.called, vec![json!({ "namespace": "files", "name": "broken", "input": { "path": "a.txt" } })]);
+  assert_eq!(kept.bearers, ["Bearer run-token"], "the call is made under the issued token and no other");
   assert_eq!(kept.revoked, vec!["run-token".to_owned()]);
 }
 

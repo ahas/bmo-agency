@@ -5,6 +5,7 @@
 //! failing, and the calls whose answer is lost after they landed; and the label values put to it, each key's taken.
 
 use std::collections::{BTreeMap, BTreeSet};
+use tool_call::account_service::{AccountService, Mode};
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
@@ -19,6 +20,9 @@ use tokio::net::TcpListener;
 pub struct Heard {
   pub method: Method,
   pub path: String,
+  pub query: String,
+  /// The bearer token the call carried, where it carried one.
+  pub bearer: Option<String>,
   pub body: Value,
 }
 
@@ -446,7 +450,13 @@ fn respond(
   held.calls.push(Heard {
     method: method.clone(),
     path: uri.path().to_owned(),
+    query: uri.query().unwrap_or_default().to_owned(),
     body: body.clone(),
+    bearer: headers
+      .get("authorization")
+      .and_then(|value| value.to_str().ok())
+      .and_then(|value| value.strip_prefix("Bearer "))
+      .map(str::to_owned),
   });
 
   let path = uri.path().to_owned();
@@ -522,9 +532,15 @@ fn respond(
 
       for moved in body["closes"].as_array().cloned().unwrap_or_default() {
         let repository = moved["repository"].clone();
-        let holds = entries
-          .iter()
-          .position(|entry| entry.get("repository").cloned().unwrap_or(Value::Null) == repository);
+        // The job service reads an entry's and a move's repository as one repository under either of its two
+        // names, with a leading `bmo-` or without it; two that name none are the record's one unnamed entry.
+        let holds = entries.iter().position(|entry| {
+          match (entry.get("repository").and_then(Value::as_str), repository.as_str()) {
+            (Some(held), Some(asked)) => bare(held) == bare(asked),
+            (None, None) => true,
+            _ => false,
+          }
+        });
 
         match moved["phase"].as_str() {
           None => {
@@ -657,6 +673,16 @@ fn respond(
         .unwrap_or_default();
       let entries = held.reviews.get(&item).cloned().unwrap_or_default();
 
+      // The job service keeps each entry under the job whose review wrote it and reads a job's record by that ref
+      // alone, so the stand-in answers a read carrying a `ref` with only that job's entries: a test that reads one
+      // job's record cannot pass on another job's entries.
+      let entries = match query.get("ref") {
+        Some(reference) => entries
+          .into_iter()
+          .filter(|entry| entry["ref"].as_str() == Some(reference.as_str()))
+          .collect(),
+        None => entries,
+      };
       axum::Json(json!({ "items": entries, "more": false })).into_response()
     }
     ("GET", path) if path.starts_with("/items/") && path.ends_with("/notes") => {
@@ -735,6 +761,14 @@ fn respond(
         axum::Json(json!({ "id": id })).into_response()
       } else {
         (StatusCode::GONE, axum::Json(json!({ "code": "gone" }))).into_response()
+      }
+    }
+    ("DELETE", path) if path.starts_with("/leases/") => {
+      let id: i64 = path.trim_start_matches("/leases/").parse().unwrap_or_default();
+
+      match held.leases.remove(&id) {
+        true => StatusCode::NO_CONTENT.into_response(),
+        false => StatusCode::NOT_FOUND.into_response(),
       }
     }
     ("POST", "/leases") => match held.next_lease {
@@ -827,4 +861,19 @@ pub fn item(id: i64, state: &str, extra: Value) -> Value {
   }
 
   item
+}
+
+/// The account service as the stand-in serves it.
+pub fn accounts(vars: &BTreeMap<String, String>) -> AccountService {
+  AccountService {
+    address: vars["BMO_RECEIVER_URL"].clone(),
+    token: "web-token".to_owned(),
+    key: None,
+    mode: Mode::Console,
+  }
+}
+
+// A repository's name without the leading `bmo-` it may be written with.
+fn bare(repository: &str) -> &str {
+  repository.strip_prefix("bmo-").unwrap_or(repository)
 }

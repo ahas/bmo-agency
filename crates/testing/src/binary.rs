@@ -7,19 +7,17 @@
 //! it was started under, needs both under their own names in one directory, so the first ask of a test
 //! binary links every one into a directory of its own beside them, under the name the crate gives it.
 
-#![allow(dead_code)]
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use crate::BINARIES;
-
-// The directory the binaries stand in under their own names. It is not named `bin`, since a binary standing
-// in a `bin` directory takes the directory above it for the tree it was deployed in.
-const PLACED: &str = concat!(env!("CARGO_PKG_NAME"), "-binaries");
-
-static PLACED_DIR: OnceLock<PathBuf> = OnceLock::new();
+/// The binaries one harness's package builds for its tests: the package's name, and each binary's own name with
+/// the path Cargo built its copy at.
+pub struct Binaries {
+  package: &'static str,
+  list: &'static [(&'static str, &'static str)],
+  placed: OnceLock<PathBuf>,
+}
 
 // One binary linked under `name` into `dir`, replacing whatever an earlier test binary linked there: a new
 // link beside it renamed over it, so a test binary of another run reading the old one meanwhile still finds
@@ -59,30 +57,44 @@ fn sweep(dir: &Path) {
   }
 }
 
-// The directory every workspace binary stands in under its own name.
-fn placed_dir() -> &'static Path {
-  PLACED_DIR.get_or_init(|| {
-    let (_, first) = BINARIES[0];
-    let dir = Path::new(first).parent().expect("a built binary stands in a directory").join(PLACED);
-
-    fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("{} could not be made: {error}", dir.display()));
-
-    sweep(&dir);
-
-    for (name, built) in BINARIES {
-      place(&dir, name, Path::new(built));
+impl Binaries {
+  pub const fn new(package: &'static str, list: &'static [(&'static str, &'static str)]) -> Self {
+    Self {
+      package,
+      list,
+      placed: OnceLock::new(),
     }
+  }
 
-    dir
-  })
-}
+  // The directory every binary stands in under its own name. It is not named `bin`, since a binary standing in a
+  // `bin` directory takes the directory above it for the tree it was deployed in.
+  fn placed_dir(&self) -> &Path {
+    self.placed.get_or_init(|| {
+      let (_, first) = self.list[0];
+      let dir = Path::new(first)
+        .parent()
+        .expect("a built binary stands in a directory")
+        .join(format!("{}-binaries", self.package));
 
-/// The path of the workspace binary named `binary`, which Cargo built before the tests began.
-pub fn path(binary: &str) -> PathBuf {
-  assert!(
-    BINARIES.iter().any(|(name, _)| *name == binary),
-    "{binary} is no binary this harness's package builds for its tests"
-  );
+      fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("{} could not be made: {error}", dir.display()));
 
-  placed_dir().join(binary)
+      sweep(&dir);
+
+      for (name, built) in self.list {
+        place(&dir, name, Path::new(built));
+      }
+
+      dir
+    })
+  }
+
+  /// The path of the binary named `binary`, which Cargo built before the tests began.
+  pub fn path(&self, binary: &str) -> PathBuf {
+    assert!(
+      self.list.iter().any(|(name, _)| *name == binary),
+      "{binary} is no binary this harness's package builds for its tests"
+    );
+
+    self.placed_dir().join(binary)
+  }
 }

@@ -3,9 +3,10 @@
 
 #![allow(dead_code)]
 
-pub mod alone;
-pub mod herdr;
 pub mod queue;
+
+pub use agency_testing::herdr;
+pub use agency_testing::service::service;
 
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
@@ -67,15 +68,4 @@ done
   );
 
   folder.to_path_buf()
-}
-
-/// Agency's service on the scratch store, its configuration read from the variables named alone.
-pub fn service(scratch: &Scratch, set: &[(&str, String)]) -> agency_server::Service {
-  let variables: std::collections::HashMap<String, String> =
-    set.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect();
-
-  agency_server::Service::new(
-    scratch.db().clone(),
-    agency_server::config::Config::read(|name| variables.get(name).cloned()).unwrap(),
-  )
 }

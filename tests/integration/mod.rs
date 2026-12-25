@@ -2,7 +2,7 @@
 //! through their functions and their clap subcommands, the places against a herdr of the test's own, the
 //! standing workers, the stops, the logins and the co-worker pool's hook, each over a store of its own. The
 //! modules share the process; a test that sets what stands for the whole of it runs alone in a process of
-//! its own (`common::alone`).
+//! its own (`bmo_app_testing::alone`).
 
 mod agent_status_verb;
 mod agents_verb;

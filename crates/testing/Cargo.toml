@@ -1,0 +1,30 @@
+[package]
+name = "agency-testing"
+description = "What the tests of agency and of the job pipeline share; a development dependency only."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Test support, tested by the harnesses that take it.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+agency-server = { path = "../server" }
+harness-providers = { path = "../harness-providers" }
+store = { path = "../store" }
+tool-call = { path = "../tool-call" }
+usage-windows = { path = "../usage-windows" }
+axum.workspace = true
+bmo-app-testing.workspace = true
+bmo-gate-client.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+libc.workspace = true
+reqwest.workspace = true
+sea-orm.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

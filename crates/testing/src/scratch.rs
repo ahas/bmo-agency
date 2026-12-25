@@ -10,16 +10,13 @@
 //! process id cannot say that: two binaries in two process namespaces, or on two machines, against one server
 //! can carry the same id, and one's sweep reads the other's id against a process table that is not the
 //! other's.
-//!
-//! The modules that need a store each use what they need of it, so what none of them uses is no fault.
 
-#![allow(dead_code)]
-
-use std::str::FromStr;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+pub use bmo_app_testing::postgres::{address_of, server, test_address};
+use bmo_app_testing::postgres::{FRESH, create, drop_database, lives};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, Value};
-use sqlx::postgres::{PgConnectOptions, PgConnection};
+use sqlx::postgres::PgConnection;
 use sqlx::{Connection as _, Executor};
 
 /// What a template's name begins with, followed by the binary's claim and a count.
@@ -38,61 +35,11 @@ const CLAIM_ATTEMPTS: usize = 16;
 const CREATE_ATTEMPTS: usize = 8;
 /// The server's SQLSTATE for a database whose name already stands.
 const DUPLICATE_DATABASE: &str = "42P04";
-/// How many times a drop ends the database's sessions and tries again before it gives up.
-const DROP_ATTEMPTS: usize = 3;
 
 static COPIES: AtomicU32 = AtomicU32::new(0);
 static CLAIM: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 static SWEPT: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 static MADE: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
-
-/// The suite's PostgreSQL server: the one the run names, and the testbed's own test server where it names none.
-/// Panics where neither is there.
-pub fn test_address() -> String {
-  if let Ok(named) = std::env::var("BMO_TEST_POSTGRES")
-    && !named.is_empty()
-  {
-    return named;
-  }
-
-  let directory = std::env::home_dir()
-    .expect("a home directory")
-    .join(".local/state/bmo-test-postgres/socket");
-  let socket = directory.join(".s.PGSQL.5432");
-
-  assert!(
-    socket.exists(),
-    "no test PostgreSQL server: {} is missing. Running the tests through bmo-testbed stands the server up, \
-     or BMO_TEST_POSTGRES names another one.",
-    socket.display()
-  );
-
-  format!("postgres:///bmo_test?host={}", directory.display())
-}
-
-/// The test server's address with another database in place of its own.
-pub fn address_of(database: &str) -> String {
-  let address = test_address();
-  let named = PgConnectOptions::from_str(&address)
-    .unwrap()
-    .get_database()
-    .unwrap_or("bmo_test")
-    .to_owned();
-  let (base, query) = address
-    .split_once('?')
-    .map_or((address.as_str(), None), |(base, query)| (base, Some(query)));
-  let base = base.strip_suffix(&named).unwrap_or(base);
-
-  match query {
-    Some(query) => format!("{base}{database}?{query}"),
-    None => format!("{base}{database}"),
-  }
-}
-
-/// A connection to the test server's own `postgres` database, where databases are made and dropped.
-pub async fn server() -> Result<PgConnection, sqlx::Error> {
-  PgConnection::connect_with(&PgConnectOptions::from_str(&address_of("postgres"))?).await
-}
 
 /// The databases a dead process of this harness left behind dropped, once per binary and before it makes
 /// any of its own.
@@ -211,7 +158,7 @@ pub async fn sweep() {
       continue;
     }
 
-    if let Err(error) = drop_database(&mut admin, &name).await {
+    if let Err(error) = closed_and_dropped(&mut admin, &name).await {
       eprintln!("the scratch sweep leaves {name}: {error}");
     }
   }
@@ -260,19 +207,11 @@ async fn claim_held(admin: &mut PgConnection, key: u32) -> Result<bool, sqlx::Er
   .await
 }
 
-/// Whether process `id`, other than this one, is running on this machine. Where the process table cannot
-/// be read every process counts as alive, so nothing is dropped on a guess.
-fn lives(id: u32) -> bool {
-  let table = std::path::Path::new("/proc");
-
-  id != std::process::id() && (!table.join("self").exists() || table.join(id.to_string()).exists())
-}
-
 // The template this binary's copies are made from, migrated the first time a test asks.
 async fn template() -> String {
   MADE
     .get_or_init(|| async {
-      let name = created(TEMPLATE, "template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'").await;
+      let name = created(TEMPLATE, FRESH).await;
       let db = connect(&name).await;
 
       store::migration::up(&db).await.unwrap();
@@ -303,10 +242,7 @@ async fn created(prefix: &str, template: &str) -> String {
   for _ in 0..CREATE_ATTEMPTS {
     let database = name_of(prefix, claim, COPIES.fetch_add(1, Ordering::SeqCst));
 
-    match admin
-      .execute(format!("CREATE DATABASE \"{database}\" TEMPLATE {template}").as_str())
-      .await
-    {
+    match create(&mut admin, &database, template).await {
       Ok(_) => {
         admin.close().await.unwrap();
         return database;
@@ -337,38 +273,18 @@ async fn copy() -> String {
 /// A new database holding nothing, not even the store's migrations; its name.
 async fn empty_database() -> String {
   ready().await;
-  created(COPY, "template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'").await
+  created(COPY, FRESH).await
 }
 
-/// Drops `database`. It first takes no new connection, since what a test started may still be running on its
-/// runtime's other threads, a pool among it opening a session again as each is ended. This role's own sessions
-/// on it are then ended, since a drop that forces every session off needs the right to end other roles'
-/// processes, an autovacuum worker's among them, which the suite's role need not hold; the plain drop then stops
-/// an autovacuum worker itself and waits a few seconds for the ended sessions to leave. A session that stays past
-/// that is ended again on the next attempt.
-async fn drop_database(admin: &mut PgConnection, database: &str) -> Result<(), sqlx::Error> {
-  let mut attempt = 1;
-
-  // A database already gone refuses the change, and the drop below reads it as dropped.
+// Drops `database`. It first takes no new connection, since what a test started may still be running on its
+// runtime's other threads, a pool among it opening a session again as each is ended.
+async fn closed_and_dropped(admin: &mut PgConnection, database: &str) -> Result<(), sqlx::Error> {
+  // A database already gone refuses the change, and the drop reads it as dropped.
   let _ = admin
     .execute(format!("ALTER DATABASE \"{database}\" WITH ALLOW_CONNECTIONS false").as_str())
     .await;
 
-  loop {
-    sqlx::query(
-      "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
-       WHERE datname = $1 AND pid <> pg_backend_pid() AND usename = current_user",
-    )
-    .bind(database)
-    .execute(&mut *admin)
-    .await?;
-
-    match admin.execute(format!("DROP DATABASE IF EXISTS \"{database}\"").as_str()).await {
-      Ok(_) => return Ok(()),
-      Err(error) if attempt == DROP_ATTEMPTS => return Err(error),
-      Err(_) => attempt += 1,
-    }
-  }
+  drop_database(admin, database).await
 }
 
 /// A copy dropped, its connections ended with it; what kept it standing where it could not be. It goes on a
@@ -380,7 +296,7 @@ fn drop_copy(database: String) -> Result<(), String> {
 
     runtime.block_on(async move {
       let mut admin = server().await.map_err(|error| format!("{database}: {error}"))?;
-      let dropped = drop_database(&mut admin, &database)
+      let dropped = closed_and_dropped(&mut admin, &database)
         .await
         .map_err(|error| format!("{database}: {error}"));
       let _ = admin.close().await;
@@ -403,7 +319,7 @@ pub struct Scratch {
 fn at_root() {
   static STOOD: std::sync::Once = std::sync::Once::new();
 
-  STOOD.call_once(|| std::env::set_current_dir(crate::ROOT).expect("the repository's root"));
+  STOOD.call_once(|| std::env::set_current_dir(crate::root()).expect("the repository's root"));
 }
 
 impl Scratch {
