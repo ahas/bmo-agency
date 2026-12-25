@@ -551,7 +551,11 @@ async fn logins(
 }
 
 // Refused unless agency's key holds `editor` on `<machines' service>/node:<name>`, and where that cannot be asked.
-pub(crate) async fn judge_reach(data_root: &Path, nodes: &dyn Machines, node: &str) -> Result<(), VerbError> {
+pub(crate) async fn judge_reach(
+  data_root: &Path,
+  nodes: &dyn Machines,
+  node: &str,
+) -> Result<(), VerbError> {
   let mode = Mode::read(data_root);
 
   if mode != Mode::Console {
