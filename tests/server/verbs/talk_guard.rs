@@ -10,8 +10,10 @@ use serde_json::{Value, json};
 
 const PART: &str = "[chat:-100][voice][user:7][message:-1][live][time:01-01 10:00:00]: what came in?";
 const UNFINISHED: &str = "[chat:-100][voice][user:7][message:-2][live][more][time:01-01 10:00:00]: what";
-const RESTED: &str = "[system][time:01-01 10:00]: [live-talk] He has stopped and stayed quiet since message -2.";
-const NOTE: &str = "[live-talk][time:01-01 10:00]: [live-talk] The working session renewed its note on the room.";
+const RESTED: &str =
+  "[system][time:01-01 10:00]: [live-talk] He has stopped and stayed quiet since message -2.";
+const NOTE: &str =
+  "[live-talk][time:01-01 10:00]: [live-talk] The working session renewed its note on the room.";
 
 struct Talk {
   _dir: tempfile::TempDir,
