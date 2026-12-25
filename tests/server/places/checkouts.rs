@@ -5,11 +5,11 @@
 
 use agency_server::places::checkouts::{Installers, bring_submodules, bring_up, ensure_support_checkout};
 
-use bmo_app_testing::alone;
 use crate::support::git::{at, git};
 use crate::support::grounds::ground_on;
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
+use bmo_app_testing::alone;
 
 use std::path::Path;
 

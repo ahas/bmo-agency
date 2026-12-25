@@ -13,8 +13,8 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-pub use bmo_app_testing::postgres::{address_of, server, test_address};
 use bmo_app_testing::postgres::{FRESH, create, drop_database, lives};
+pub use bmo_app_testing::postgres::{address_of, server, test_address};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, Value};
 use sqlx::postgres::PgConnection;
 use sqlx::{Connection as _, Executor};

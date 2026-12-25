@@ -38,7 +38,8 @@ pub fn root() -> &'static Path {
 macro_rules! harness_binaries {
   ($list:expr) => {
     pub mod binary {
-      static BINARIES: $crate::binary::Binaries = $crate::binary::Binaries::new(env!("CARGO_PKG_NAME"), $list);
+      static BINARIES: $crate::binary::Binaries =
+        $crate::binary::Binaries::new(env!("CARGO_PKG_NAME"), $list);
 
       pub fn binaries() -> &'static $crate::binary::Binaries {
         &BINARIES
@@ -54,8 +55,8 @@ macro_rules! harness_binaries {
       use std::path::Path;
 
       use super::binary::binaries;
-      pub use $crate::standing::*;
       use $crate::connections::Seat;
+      pub use $crate::standing::*;
 
       pub fn stand_server(home: &Path, data: &Path, store: &str, token: &str) -> Standing {
         $crate::standing::stand_server(binaries(), home, data, store, token)

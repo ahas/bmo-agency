@@ -5,8 +5,8 @@
 //! failing, and the calls whose answer is lost after they landed; and the label values put to it, each key's taken.
 
 use std::collections::{BTreeMap, BTreeSet};
-use tool_call::account_service::{AccountService, Mode};
 use std::sync::{Arc, Mutex};
+use tool_call::account_service::{AccountService, Mode};
 
 use axum::body::Bytes;
 use axum::extract::State;

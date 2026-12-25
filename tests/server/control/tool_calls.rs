@@ -76,8 +76,15 @@ async fn a_tool_is_called_under_a_worker_session_issued_for_the_run_and_taken_ba
   assert_eq!(record["variables"]["BMO_RUN_NAME"], json!("job-77"));
   assert_eq!(record["variables"]["BMO_RUN_AGENT"], json!("pipeline-worker"));
   assert_eq!(record["variables"]["BMO_RUN_ROLE"], json!("coder"));
-  assert_eq!(kept.called, vec![json!({ "namespace": "files", "name": "broken", "input": { "path": "a.txt" } })]);
-  assert_eq!(kept.bearers, ["Bearer run-token"], "the call is made under the issued token and no other");
+  assert_eq!(
+    kept.called,
+    vec![json!({ "namespace": "files", "name": "broken", "input": { "path": "a.txt" } })]
+  );
+  assert_eq!(
+    kept.bearers,
+    ["Bearer run-token"],
+    "the call is made under the issued token and no other"
+  );
   assert_eq!(kept.revoked, vec!["run-token".to_owned()]);
 }
 

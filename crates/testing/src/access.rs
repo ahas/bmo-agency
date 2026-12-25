@@ -136,7 +136,12 @@ pub async fn send(
 }
 
 // A call of the front as the deployment's own holder of its token.
-pub async fn call_as_holder(port: u16, method: reqwest::Method, path: &str, body: Option<Value>) -> (u16, Value) {
+pub async fn call_as_holder(
+  port: u16,
+  method: reqwest::Method,
+  path: &str,
+  body: Option<Value>,
+) -> (u16, Value) {
   let mut request = reqwest::Client::new()
     .request(method, format!("http://127.0.0.1:{port}{path}"))
     .bearer_auth(TOKEN);

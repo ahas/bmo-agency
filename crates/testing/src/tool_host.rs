@@ -47,8 +47,11 @@ pub fn stand(
         let (calling, answer) = (calling.clone(), answer.clone());
 
         async move {
-          let bearer =
-            headers.get("authorization").and_then(|value| value.to_str().ok()).unwrap_or_default().to_owned();
+          let bearer = headers
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
 
           {
             let mut kept = calling.lock().unwrap();

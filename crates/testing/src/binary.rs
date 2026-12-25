@@ -76,7 +76,8 @@ impl Binaries {
         .expect("a built binary stands in a directory")
         .join(format!("{}-binaries", self.package));
 
-      fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("{} could not be made: {error}", dir.display()));
+      fs::create_dir_all(&dir)
+        .unwrap_or_else(|error| panic!("{} could not be made: {error}", dir.display()));
 
       sweep(&dir);
 
