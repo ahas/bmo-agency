@@ -4,9 +4,9 @@
 use agency_server::door::record::{AccountWindow, Reply, ReplyWindow};
 use agency_server::events::Bus;
 use agency_server::usage_windows::{LoginRenewals, READING_MOVED, keep_reply, keeping};
-use cache_siren::{Keeping, Slot};
 use harness_providers::Machine;
 use serde_json::json;
+use usage_windows::{Keeping, Slot};
 
 use crate::support::scratch::Scratch;
 
