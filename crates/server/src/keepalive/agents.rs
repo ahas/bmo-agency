@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 use std::sync::{LazyLock, Mutex};
 
+use bmo_app_keepalive::{Clocks, Record};
 use harness_providers::PlaceCache;
-use keepalive_schedule::{Clocks, Record};
 use policy::pool_warm::POOL_WARM;
 
 use crate::apart_sessions::{self, Kept};

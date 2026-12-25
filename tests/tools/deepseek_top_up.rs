@@ -439,6 +439,7 @@ async fn a_call_handed_no_arguments_or_a_card_is_refused_before_anything_is_read
     asked: Asked::Call {
       entry: deepseek_top_up_tool::entry(),
       arguments,
+      first_asked_at: None,
     },
     session: Session {
       variables: [("BMO_DATA_DIR".to_owned(), root.path().display().to_string())].into(),
@@ -912,6 +913,7 @@ async fn a_call_where_no_control_token_is_named_is_refused_naming_it_before_anyt
     asked: Asked::Call {
       entry: deepseek_top_up_tool::entry(),
       arguments: json!({ "amount": 10 }),
+      first_asked_at: None,
     },
     session: Session {
       variables: [("BMO_DATA_DIR".to_owned(), root.path().display().to_string())].into(),

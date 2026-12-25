@@ -1,8 +1,8 @@
 //! Where a run's time went: a call timed to its answer and summed by its tool, and a co-worker named by
 //! its kind and its errand.
 
-use agency_server::run_log::json::Json;
 use agency_server::run_log::spans::{SpanTally, coworker_name};
+use bmo_app_record::Json;
 
 #[test]
 fn a_call_is_timed_to_its_answer_and_summed_by_its_tool() {

@@ -1,10 +1,10 @@
 //! Agency's side of the tool host's call protocol: what a request reads as, the send read from its record,
-//! what a call is answered with, and the tree the tools read `prompts/` from.
+//! and the tree the tools read `prompts/` from.
 
 use std::collections::BTreeMap;
 
 use serde_json::json;
-use tool_call::{Answer, Asked, Run, Session, prompts_tree, prompts_tree_in, read_handed};
+use tool_call::{Asked, Handed, Run, Session, prompts_tree, prompts_tree_in, read_handed};
 
 fn request(asked: serde_json::Value) -> String {
   let mut said = json!({
@@ -26,7 +26,7 @@ fn request(asked: serde_json::Value) -> String {
 
 #[test]
 fn a_request_reads_as_the_host_writes_it_and_a_field_no_tool_reads_is_passed_over() {
-  let call = read_handed(
+  let call: Handed = read_handed(
     request(json!({ "kind": "call", "entry": "bmo/worker_ask", "arguments": { "name": "a" } })).as_bytes(),
   )
   .unwrap();
@@ -35,7 +35,8 @@ fn a_request_reads_as_the_host_writes_it_and_a_field_no_tool_reads_is_passed_ove
     call.asked,
     Asked::Call {
       entry: "bmo/worker_ask".into(),
-      arguments: json!({ "name": "a" })
+      arguments: json!({ "name": "a" }),
+      first_asked_at: None,
     }
   );
   assert_eq!(call.session.line(), "chat");
@@ -43,7 +44,7 @@ fn a_request_reads_as_the_host_writes_it_and_a_field_no_tool_reads_is_passed_ove
   assert_eq!(call.session.data_root(), Ok(std::path::PathBuf::from("/d")));
   assert!(call.session.capabilities.contains("room.tools"));
 
-  let read =
+  let read: Handed =
     read_handed(request(json!({ "kind": "resources_read", "uri": "bmo://procedure/x" })).as_bytes())
       .unwrap();
 
@@ -54,39 +55,19 @@ fn a_request_reads_as_the_host_writes_it_and_a_field_no_tool_reads_is_passed_ove
     }
   );
   assert_eq!(
-    read_handed(request(json!({ "kind": "resources_list" })).as_bytes()).unwrap().asked,
+    read_handed::<Session>(request(json!({ "kind": "resources_list" })).as_bytes())
+      .unwrap()
+      .asked,
     Asked::ResourcesList
   );
   assert_eq!(
-    read_handed(request(json!({ "kind": "claim", "entry": "web/x", "address": "https://x" })).as_bytes())
-      .unwrap()
-      .asked,
+    read_handed::<Session>(
+      request(json!({ "kind": "claim", "entry": "web/x", "address": "https://x" })).as_bytes()
+    )
+    .unwrap()
+    .asked,
     Asked::Other
   );
-}
-
-#[test]
-fn a_request_in_another_protocol_or_that_is_no_request_is_refused() {
-  let other = request(json!({ "kind": "resources_list" })).replace("\"protocol\":1", "\"protocol\":2");
-
-  assert_eq!(
-    read_handed(other.as_bytes()).unwrap_err(),
-    "the request speaks protocol 2, and this tool speaks 1"
-  );
-  assert!(read_handed("[]".as_bytes()).unwrap_err().starts_with("the request does not read"));
-}
-
-#[test]
-fn an_answer_is_written_as_the_protocol_writes_a_tool_result() {
-  assert_eq!(
-    serde_json::to_value(Answer::text("read")).unwrap(),
-    json!({ "content": [{ "type": "text", "text": "read" }], "isError": false })
-  );
-
-  let refused = Answer::failure("no such thing");
-
-  assert!(refused.is_error);
-  assert_eq!(refused.plain(), "ERROR: no such thing");
 }
 
 #[test]

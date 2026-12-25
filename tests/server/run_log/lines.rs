@@ -1,8 +1,8 @@
 //! What one line of a Claude Code program's record leaves in the run log: its words, its calls, a
 //! compaction, a call reached through the toolbook, and a result with its state and evidence.
 
-use agency_server::run_log::json::Json;
 use agency_server::run_log::lines::record_lines;
+use bmo_app_record::Json;
 
 fn event(text: &str) -> Json {
   Json::parse(text).unwrap()

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bmo_gate_client::Reading;
+use bmo_text::english::foreign;
 use futures_util::future::join_all;
 use policy::job_prompt::JOB_PROMPT;
 
@@ -116,29 +117,4 @@ fn marked(text: &str) -> String {
 // A title with the words saying it could not be translated after it.
 fn marked_title(title: &str) -> String {
   format!("{title} {}", JOB_PROMPT.translation.untranslated_title)
-}
-
-/// Whether a text holds a letter outside the Latin script, and so is the gate's to read: a text with none is left
-/// as written by the gate in every part, so it is never sent.
-pub fn foreign(text: &str) -> bool {
-  text.chars().any(|letter| letter.is_alphabetic() && !latin(letter))
-}
-
-// Whether a letter is one of the Latin script's: the basic letters, the Latin-1 and extended blocks, the phonetic
-// and modifier letters written beside them, and the Latin ligatures.
-fn latin(letter: char) -> bool {
-  matches!(
-    letter,
-    'a'..='z'
-      | 'A'..='Z'
-      | '\u{AA}'
-      | '\u{B5}'
-      | '\u{BA}'
-      | '\u{C0}'..='\u{2FF}'
-      | '\u{1D00}'..='\u{1DBF}'
-      | '\u{1E00}'..='\u{1EFF}'
-      | '\u{2C60}'..='\u{2C7F}'
-      | '\u{A720}'..='\u{A7FF}'
-      | '\u{FB00}'..='\u{FB06}'
-  )
 }

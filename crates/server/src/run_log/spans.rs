@@ -7,9 +7,9 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::json::Json;
 use super::lines::{called_tool, opens_branch};
 use crate::now_ms;
+use bmo_app_record::Json;
 
 /// One span of where a job's time or spending went, as the run log and the runner's clock state it: its
 /// kind and name, the seconds and times it took, and the tokens it spent where it is a model's.

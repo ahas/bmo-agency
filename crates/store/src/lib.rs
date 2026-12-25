@@ -11,7 +11,9 @@ pub mod registry;
 pub mod reset_point;
 pub mod seed;
 pub mod settings;
-pub mod statements;
 
-pub use connection::{connect, connect_lazy, number, open_read, pool, retrying, server_went_away};
-pub use statements::{Fault, all, one, plan_outlived, replanned, run, shape_moved, statement};
+pub use bmo_app_store::{connect, connect_lazy, pool};
+pub use bmo_app_store::{plan_outlived, replanned, shape_moved, statement};
+pub use connection::{number, open_read, retrying, server_went_away};
+
+bmo_app_store::fault!("the store's database");

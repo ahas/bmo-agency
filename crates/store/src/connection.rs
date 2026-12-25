@@ -1,42 +1,11 @@
-//! The connections a process opens on the store: a pool for the service and its libraries, and one
-//! read-only connection for a tool or a host handed the store's address.
+//! The read-only connection a tool or a host handed the store's address opens, and the waiting out of a
+//! server that went away.
 
 use std::future::Future;
-use std::str::FromStr;
 use std::time::Duration;
 
-use sea_orm::{DatabaseConnection, SqlxPostgresConnector};
 use sqlx::any::{AnyRow, install_default_drivers};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use sqlx::{AnyConnection, ConnectOptions, Connection, Row};
-
-use crate::statements::opened_before_move;
-
-/// A pool of at most `max` connections on the store, which never hands out a connection opened before
-/// the store's shape last moved under this process.
-pub fn pool(max: u32) -> PgPoolOptions {
-  PgPoolOptions::new()
-    .max_connections(max)
-    .before_acquire(|_, meta| Box::pin(async move { Ok(!opened_before_move(meta.age)) }))
-}
-
-fn options(address: &str) -> Result<PgConnectOptions, sqlx::Error> {
-  Ok(PgConnectOptions::from_str(address)?.disable_statement_logging())
-}
-
-/// The store at a PostgreSQL address, through a pool `pool` built.
-pub async fn connect(address: &str, pool: PgPoolOptions) -> Result<DatabaseConnection, sqlx::Error> {
-  let pool = pool.connect_with(options(address)?).await?;
-
-  Ok(SqlxPostgresConnector::from_sqlx_postgres_pool(pool))
-}
-
-/// The same, connecting nothing until the first statement asks.
-pub fn connect_lazy(address: &str, pool: PgPoolOptions) -> Result<DatabaseConnection, sqlx::Error> {
-  Ok(SqlxPostgresConnector::from_sqlx_postgres_pool(
-    pool.connect_lazy_with(options(address)?),
-  ))
-}
+use sqlx::{AnyConnection, Connection, Row};
 
 // The server's own codes for going down, not being up yet, or having no connection left to give.
 const GONE_STATES: [&str; 4] = ["57P01", "57P02", "57P03", "53300"];

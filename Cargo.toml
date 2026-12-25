@@ -19,7 +19,6 @@ members = [
   "crates/store",
   "crates/tool-call",
   "crates/usage-windows",
-  "crates/keepalive-schedule",
   "crates/server",
   "tools/agents",
   "tools/app_put",
@@ -47,11 +46,16 @@ getrandom = "0.4.3"
 hex = "0.4.3"
 hmac = "0.12.1"
 bmo-brain-client = { path = "../brain/crates/client" }
-keepalive-schedule = { path = "crates/keepalive-schedule" }
 bmo-chat = { path = "../../base/chat/provider" }
 bmo-secret-shapes = { path = "../../base/chat/secret-shapes" }
 bmo-chain = { path = "../../base/chat/chain" }
 # The road between units of one machine: the socket beside a port.
+bmo-app-call = { path = "../../base/app-sdk/crates/call" }
+bmo-app-keepalive = { path = "../../base/app-sdk/crates/keepalive" }
+bmo-app-mcp = { path = "../../base/app-sdk/crates/mcp" }
+bmo-app-record = { path = "../../base/app-sdk/crates/record" }
+bmo-app-store = { path = "../../base/app-sdk/crates/store" }
+bmo-text = { path = "../../base/text" }
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
 bmo-app-service = { path = "../../base/app-sdk/crates/service" }
 bmo-app-attach = { path = "../../base/app-sdk/crates/attach" }
@@ -126,7 +130,6 @@ reads = [
   "crates/agent-host/**",
   "crates/agent-session/**",
   "crates/usage-windows/**",
-  "crates/keepalive-schedule/**",
   "crates/client/**",
   "crates/harness-machine/**",
   "crates/harness-providers/**",
@@ -248,6 +251,8 @@ tokio = { workspace = true, optional = true }
 tool-call = { path = "crates/tool-call", optional = true }
 
 [dev-dependencies]
+bmo-app-record.workspace = true
+bmo-text.workspace = true
 # The road the test stands of the gateway answer on too, and the road the client's road test checks.
 bmo-app-transport = { workspace = true, features = ["serve"] }
 agency-checks = { path = ".", features = ["test-binaries"] }

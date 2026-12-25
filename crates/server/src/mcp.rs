@@ -3,7 +3,6 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 
 use bmo_agency_client::{
   AGENT_ROAD_ADD, AGENT_ROAD_MOVE, AGENT_ROAD_REMOVE, AGENT_ROAD_SET, AddRoad, AddSupervisorAccount,
@@ -15,16 +14,11 @@ use bmo_agency_client::{
   SUPERVISOR_ACCOUNT_REMOVE, SUPERVISOR_ACCOUNT_SET, SetRoad, SetSupervisorAccount, StopJob,
   SupervisorAccount, SupervisorAccountChange, SupervisorAccountRemoved, SupervisorAccounts,
 };
-use rmcp::model::{
-  CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeResult,
-  JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities, Tool,
-};
-use rmcp::service::RequestContext;
-use rmcp::{ErrorData, RoleServer, ServerHandler};
-use schemars::generate::{SchemaGenerator, SchemaSettings};
+use bmo_app_mcp::{About, McpTool, Server};
+use schemars::generate::{Contract, SchemaGenerator};
 use schemars::{JsonSchema, Schema};
 use serde::de::DeserializeOwned;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 /// What the server tells a harness of itself when it starts.
 const INSTRUCTIONS: &str = "Files items and runs them on the agency's workers. An item is filed with file_item, \
@@ -478,94 +472,40 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
   tools
 }
 
-/// The server over the agency the client reaches.
-pub struct AgencyServer {
-  client: AgencyClient,
-  tools: Vec<AgencyTool>,
-}
+impl McpTool for AgencyTool {
+  type Client = AgencyClient;
 
-impl AgencyServer {
-  /// The server over the agency `client` reaches, filing items as `agent` where it names one.
-  pub fn new(client: AgencyClient, agent: Option<&str>) -> Self {
-    Self {
-      client,
-      tools: tools(agent),
-    }
+  fn name(&self) -> &'static str {
+    self.name
   }
 
-  /// The tools as MCP lists them, each input and output a schema of its own with its definitions inside.
-  pub fn listed(&self) -> Vec<Tool> {
-    self.tools.iter().map(listed).collect()
+  fn description(&self) -> &'static str {
+    self.description
+  }
+
+  fn input(&self, generator: &mut SchemaGenerator) -> Schema {
+    (self.input)(generator)
+  }
+
+  fn output(&self, generator: &mut SchemaGenerator) -> Schema {
+    (self.output)(generator)
+  }
+
+  async fn call(&self, client: &AgencyClient, arguments: Value) -> Result<Value, Value> {
+    (self.call)(client.clone(), arguments).await.map_err(|failure| failure.content())
   }
 }
 
-fn listed(tool: &AgencyTool) -> Tool {
-  let mut listed = Tool::new(tool.name, tool.description, generated(|generator| tool.input(generator)));
-  listed.output_schema = Some(Arc::new(generated(|generator| tool.output(generator))));
-  listed
-}
-
-/// The schema `make` writes in a generator of its own, so the definitions beside it are the ones it refers to.
-fn generated(make: impl FnOnce(&mut SchemaGenerator) -> Schema) -> JsonObject {
-  let mut generator = SchemaSettings::draft2020_12()
-    .for_serialize()
-    .with(|settings| settings.meta_schema = None)
-    .into_generator();
-  let schema = make(&mut generator);
-  let definitions = generator.take_definitions(true);
-  standing_alone(schema, &definitions)
-}
-
-/// A schema made to stand on its own: an object at its root, with every definition it refers to beside it.
-fn standing_alone(schema: Schema, definitions: &Map<String, Value>) -> JsonObject {
-  let mut object = match schema.to_value() {
-    Value::Object(object) if object.contains_key("$ref") => {
-      let mut wrapped = Map::new();
-      wrapped.insert("allOf".into(), Value::Array(vec![Value::Object(object)]));
-      wrapped.insert("type".into(), "object".into());
-      wrapped
-    }
-    Value::Object(object) => object,
-    _ => unreachable!("every tool's input and output is an object"),
+/// The server over the agency `client` reaches, filing items as `agent` where it names one.
+pub fn server(client: AgencyClient, agent: Option<&str>) -> Server<AgencyTool> {
+  let about = About {
+    name: "bmo-agency",
+    version: crate::VERSION,
+    instructions: INSTRUCTIONS,
+    input: || Contract::Serialize,
+    output: || Contract::Serialize,
+    missing: |name| format!("There is no tool {name}."),
   };
-  if !definitions.is_empty() {
-    object.insert("$defs".into(), Value::Object(definitions.clone()));
-  }
-  object
-}
 
-impl ServerHandler for AgencyServer {
-  fn get_info(&self) -> InitializeResult {
-    let mut info = InitializeResult::new(ServerCapabilities::builder().enable_tools().build());
-    let mut server = Implementation::default();
-    server.name = "bmo-agency".to_owned();
-    server.version = crate::VERSION.to_owned();
-    info.server_info = server;
-    info.instructions = Some(INSTRUCTIONS.to_owned());
-    info
-  }
-
-  async fn list_tools(
-    &self,
-    _: Option<PaginatedRequestParams>,
-    _: RequestContext<RoleServer>,
-  ) -> Result<ListToolsResult, ErrorData> {
-    Ok(ListToolsResult::with_all_items(self.listed()))
-  }
-
-  async fn call_tool(
-    &self,
-    request: CallToolRequestParams,
-    _: RequestContext<RoleServer>,
-  ) -> Result<CallToolResponse, ErrorData> {
-    let Some(tool) = self.tools.iter().find(|tool| tool.name == request.name) else {
-      return Err(ErrorData::invalid_params(format!("There is no tool {}.", request.name), None));
-    };
-    let arguments = Value::Object(request.arguments.unwrap_or_default());
-    let result = match tool.call(self.client.clone(), arguments).await {
-      Ok(answer) => CallToolResult::structured(answer),
-      Err(failure) => CallToolResult::error(vec![ContentBlock::text(failure.content().to_string())]),
-    };
-    Ok(CallToolResponse::Complete(result))
-  }
+  Server::new(about, client, tools(agent))
 }

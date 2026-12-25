@@ -1,8 +1,8 @@
 //! What a Codex run leaves in the run log: the rollout's items as lines.
 
 use agency_server::run_log::codex::*;
-use agency_server::run_log::json::Json;
 use agency_server::run_log::lines::Line;
+use bmo_app_record::Json;
 
 fn json(text: &str) -> Json {
   Json::parse(text).unwrap()

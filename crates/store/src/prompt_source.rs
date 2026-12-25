@@ -10,7 +10,7 @@
 use sea_orm::ConnectionTrait;
 use sha2::{Digest, Sha256};
 
-use crate::statements::{Fault, all, run};
+use crate::{Fault, all, run};
 
 /// One prompt the release can fill a row with, addressed by its kind and its key.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]

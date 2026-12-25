@@ -13,6 +13,7 @@ test = false
 doctest = false
 
 [dependencies]
+bmo-app-store.workspace = true
 dotenvy.workspace = true
 hex.workspace = true
 sea-orm.workspace = true

@@ -8,8 +8,8 @@
 
 use std::collections::VecDeque;
 
-use super::json::Json;
 use super::lines::Line;
+use bmo_app_record::Json;
 
 // The name the terminal client writes where an update names no tool, as a call's settling does.
 const UNNAMED: &str = "tool";

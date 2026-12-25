@@ -18,6 +18,10 @@ path = "src/bin/bmo-agency.rs"
 test = false
 
 [dependencies]
+bmo-app-keepalive.workspace = true
+bmo-app-mcp.workspace = true
+bmo-app-record.workspace = true
+bmo-text.workspace = true
 bmo-app-transport = { workspace = true, features = ["serve"] }
 agent-host = { path = "../agent-host" }
 agent-session = { path = "../agent-session" }
@@ -28,7 +32,6 @@ hex.workspace = true
 hmac.workspace = true
 bmo-agency-client.workspace = true
 bmo-brain-client.workspace = true
-keepalive-schedule.workspace = true
 bmo-chat.workspace = true
 bmo-secret-shapes.workspace = true
 bmo-chain.workspace = true

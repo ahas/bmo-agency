@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait, Value};
 
-use crate::statements::{Fault, run};
+use crate::{Fault, run};
 
 /// The agents a role is seeded with, as many as its declaration's count, each on the road it names
 /// (docs/role-agents.md, 「The roles the policy seeds」), for a role that holds none yet.

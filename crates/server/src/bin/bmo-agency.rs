@@ -12,7 +12,6 @@ use std::process::ExitCode;
 
 use agency_server::door::record_secrets;
 use agency_server::lines::place::SHELL_KIND;
-use agency_server::mcp::AgencyServer;
 use agency_server::run_groups;
 use agency_server::verbs::agents;
 use agency_server::verbs::agents::AgentsArgs;
@@ -927,7 +926,7 @@ async fn mcp(url: Option<String>, token: Option<String>, agent: Option<String>) 
       return ExitCode::FAILURE;
     }
   };
-  let server = AgencyServer::new(client, agent.as_deref());
+  let server = agency_server::mcp::server(client, agent.as_deref());
   match server.serve(stdio()).await {
     Ok(service) => {
       let _ = service.waiting().await;

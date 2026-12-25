@@ -18,10 +18,10 @@ use agency_server::verbs::agent_status::{
   Asked, CLOSED_INPUT, Ground, Refuses, add_context, agent_status, notice_mark_output, shell_guard,
   typed_hook_output, typed_submission,
 };
-use agency_server::wording::{WORDING_DOCUMENT, parse_glossary};
 use axum::Router;
 use axum::extract::Request;
 use axum::http::StatusCode;
+use bmo_text::wording::{WORDING_DOCUMENT, parse_glossary};
 use http_body_util::BodyExt;
 use policy::door_words::DOOR_WORDS;
 use serde_json::{Value, json};

@@ -375,6 +375,7 @@ pub async fn answer(handed: Handed) -> Result<Value, String> {
     Asked::Call {
       entry: asked,
       arguments,
+      ..
     } if asked == entry() => match TopUpInput::read(arguments) {
       Ok(input) => top_up(&handed.session, &input).await.unwrap_or_else(Answer::failure),
       Err(_) => Answer::failure("the call names amount, a number, and nothing else"),

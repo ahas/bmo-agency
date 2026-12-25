@@ -286,7 +286,6 @@ mod worker_english;
 
 mod run_log {
   mod codex;
-  mod json;
   mod lines;
   mod pane_calls;
   mod secrets;
@@ -318,7 +317,6 @@ mod watches {
   mod pull_requests;
   mod recall;
 }
-mod wording;
 
 mod worker_session {
   mod fold;

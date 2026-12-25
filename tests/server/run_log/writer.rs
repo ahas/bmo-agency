@@ -225,7 +225,7 @@ async fn two_writers_of_one_job_filing_at_once_lose_no_line() {
 async fn every_line_keeps_the_request_it_answers_and_a_jobs_line_keeps_the_rest_too() {
   let scratch = Scratch::new().await;
   let metadata = || {
-    agency_server::run_log::json::Json::parse(
+    bmo_app_record::Json::parse(
       r#"{"toolUseResult":{"bashEditDiff":{"files":[]}},"request":{"id":"msg_1","usage":{"output_tokens":42}}}"#,
     )
   };

@@ -5,8 +5,8 @@
 //! call; an older record that names none is matched first in, first out under the send's id and the call's
 //! place in it.
 
-use agency_server::run_log::json::Json;
 use agency_server::run_log::pane_calls::PaneCalls;
+use bmo_app_record::Json;
 use serde_json::json;
 
 fn progress(at: i64, fields: serde_json::Value) -> Json {

@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use bmo_text::wording::{banned_terms_in, banned_terms_line, read_glossary};
 use policy::shell_waits::SHELL_WAITS;
 use serde_json::{Value, json};
 
@@ -45,7 +46,6 @@ use crate::door::resident::program_login;
 use crate::door::talk_times::{self, HookTime};
 use crate::door::written_call::text_tool_call;
 use crate::lines::place::{FAILURE_KIND, RECALL_KIND, SHELL_KIND, TOOL_KIND};
-use crate::wording::{banned_terms_in, banned_terms_line, read_glossary};
 
 const KINDS: [&str; 9] = [
   "status",

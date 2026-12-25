@@ -10,8 +10,8 @@ use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 
-use super::json::Json;
 use super::lines::Line;
+use bmo_app_record::Json;
 
 /// What stands where a credential stood.
 pub const MASKED_VALUE: &str = "«masked value»";

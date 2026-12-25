@@ -13,13 +13,13 @@ use serde_json::Value;
 use crate::door::background_end::end_tasks;
 use crate::door::place_run::{Launch, read_run};
 use crate::lines::place::Place;
-use crate::run_log::json::Json;
 use crate::run_log::lines::{Line, record_lines};
 use crate::run_log::secrets::{MASKED_VALUE, mask_line};
 use crate::run_log::{MAX_TOOL_CHARS, preview, request_only};
 use crate::watches::background_work::{
   Came, Found, Task, ending_word, find_task, member, running_tasks, subagent_record,
 };
+use bmo_app_record::Json;
 
 /// Why a stop of one task was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]

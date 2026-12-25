@@ -152,7 +152,6 @@ pub mod watches {
   pub mod pull_requests;
   pub mod recall;
 }
-pub mod wording;
 pub mod worker_english;
 pub mod worker_session;
 

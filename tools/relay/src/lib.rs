@@ -192,6 +192,7 @@ pub async fn answer(handed: Handed) -> Result<Value, String> {
     Asked::Call {
       entry: asked,
       arguments,
+      ..
     } if asked == entry() => {
       let input: RelayInput =
         serde_json::from_value(arguments).map_err(|why| format!("the call does not read: {why}"))?;
@@ -201,6 +202,7 @@ pub async fn answer(handed: Handed) -> Result<Value, String> {
     Asked::Call {
       entry: asked,
       arguments,
+      ..
     } if asked == chat_entry() => {
       let input: RelayInput =
         serde_json::from_value(arguments).map_err(|why| format!("the call does not read: {why}"))?;

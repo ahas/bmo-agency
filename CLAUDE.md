@@ -34,9 +34,9 @@ them.
   `job_facts`. A change of what the pipeline builds on is checked there too (`docs/api.md`, 「Sessions」, 「Keeping the
   pipeline in step」).
 - **No other service's code.** Among other repositories only the base libraries `bmo-app-transport`,
-  `bmo-chat`, `bmo-chat-client`, `bmo-secret-shapes`, `bmo-chain`, `bmo-app-service` and `bmo-ui` may be
-  depended on or imported, and the Rust side may
-  also build on the published clients and libraries of the upstreams it reaches (`docs/api.md`, 「Calls
+  `bmo-chat`, `bmo-chat-client`, `bmo-secret-shapes`, `bmo-chain`, `bmo-text`, `bmo-app-service`,
+  `bmo-app-attach`, `bmo-app-call`, `bmo-app-keepalive`, `bmo-app-mcp`, `bmo-app-record`, `bmo-app-store` and
+  `bmo-ui` may be depended on or imported, and the Rust side may also build on the published clients and libraries of the upstreams it reaches (`docs/api.md`, 「Calls
   agency makes」);
   the testbed's `dependencies` check and `tests/packages/dependencies.test.ts` fail on any other. Another service is
   reached through its API; a call upward is an event agency publishes or a hook the consumer registers,

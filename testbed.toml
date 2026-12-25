@@ -59,6 +59,12 @@ base_libraries = [
   "bmo-brain-client",
   "bmo-job-client",
   "bmo-app-attach",
+  "bmo-app-call",
+  "bmo-app-keepalive",
+  "bmo-app-mcp",
+  "bmo-app-record",
+  "bmo-app-store",
+  "bmo-text",
   "bmo-pocket-client",
 ]
 

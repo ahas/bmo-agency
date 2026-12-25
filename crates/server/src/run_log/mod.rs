@@ -4,7 +4,6 @@
 //! whole, are numbered in the job's own order, and leave out every credential they would carry.
 
 pub mod codex;
-pub mod json;
 pub mod lines;
 pub mod pane_calls;
 pub mod prune;
@@ -15,13 +14,13 @@ pub mod spans;
 use std::path::Path;
 
 use axum::http::StatusCode;
+use bmo_app_record::Json;
 use policy::deployment::DEPLOYMENT;
 use sea_orm::{DatabaseConnection, TransactionTrait};
 use sha2::Digest;
 use store::{one, run};
 
 use self::codex::rollout_lines;
-use self::json::Json;
 use self::lines::{Line, record_lines};
 use self::pane_calls::PaneCalls;
 use self::secrets::mask_line;

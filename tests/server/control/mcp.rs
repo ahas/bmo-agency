@@ -480,7 +480,7 @@ async fn the_agent_road_tools_answer_in_the_shape_their_output_schema_declares()
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let client =
     bmo_agency_client::AgencyClient::new(&format!("http://127.0.0.1:{}", server.port), token).unwrap();
-  let listed = agency_server::mcp::AgencyServer::new(client.clone(), None).listed();
+  let listed = agency_server::mcp::server(client.clone(), None).listed();
   let tools = agency_server::mcp::tools(None);
   let call = async |name: &str, arguments: Value| {
     let tool = tools.iter().find(|tool| tool.name == name).expect("the tool is listed");

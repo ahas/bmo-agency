@@ -43,7 +43,7 @@ pub struct Asked<'a> {
 /// The usable part of a published lifetime, in milliseconds: the list's margin taken off
 /// (`policy/pool-warm.toml`), and none where nothing is left of it.
 pub fn usable(published_ms: i64) -> Option<i64> {
-  keepalive_schedule::usable(published_ms, policy::pool_warm::POOL_WARM.margin_minutes * 60_000)
+  bmo_app_keepalive::usable(published_ms, policy::pool_warm::POOL_WARM.margin_minutes * 60_000)
 }
 
 /// How many places a pool keeps standing once free, for the prompt caches they hold. A stage as wide as its

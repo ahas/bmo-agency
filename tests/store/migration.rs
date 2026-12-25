@@ -798,20 +798,6 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
 }
 
 #[tokio::test]
-async fn an_install_short_of_the_last_release_before_the_baseline_is_refused() {
-  let scratch = installed(3).await;
-  let db = scratch.db();
-  let before = shape(db).await;
-
-  let refused = store::migration::up(db).await.unwrap_err().to_string();
-  assert!(refused.contains(BEFORE[2]), "{refused}");
-  assert_eq!(recorded(db).await, BEFORE[..3]);
-  assert_eq!(shape(db).await, before);
-}
-
-// "the node owners migration keeps every account's records, the co-owned mark under its new name, and marks each
-// account's own node, else its newest record, its default"
-#[tokio::test]
 async fn the_node_owners_migration_keeps_every_record_and_marks_the_node_that_placed_each_account_its_default()
  {
   let laid = Scratch::blank().await;

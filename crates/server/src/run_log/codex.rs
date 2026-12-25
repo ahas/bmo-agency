@@ -2,30 +2,12 @@
 //! stream, so its send is read out of the thread's session record (its rollout), whose response items are the
 //! messages, reasoning, calls and outputs.
 
-use super::json::Json;
-use super::lines::{Line, called_tool, flatten, upstream_truncated};
+use bmo_app_record::{Json, flatten, rollout_input, rollout_item};
+
+use super::lines::{Line, called_tool, upstream_truncated};
 
 fn text_field<'a>(value: &'a Json, name: &str) -> Option<&'a str> {
   value.get(name).and_then(Json::as_str)
-}
-
-/// What one line of a thread's rollout is, where it is one of the send's own response items (docs/agent-control.md,
-/// 「What a resident send reads」): the item; none for the rest of the rollout.
-pub fn rollout_item(record: &Json) -> Option<&Json> {
-  (text_field(record, "type") == Some("response_item"))
-    .then(|| record.get("payload"))
-    .flatten()
-    .filter(|item| item.is_object())
-}
-
-/// What a tool call of the rollout was handed: a function's arguments as the object they are written as, a custom
-/// tool's input as the text it is.
-pub fn rollout_input(item: &Json) -> Json {
-  match (text_field(item, "arguments"), text_field(item, "input")) {
-    (Some(arguments), _) => Json::parse(arguments).unwrap_or_else(|| Json::String(arguments.to_owned())),
-    (None, Some(input)) => Json::String(input.to_owned()),
-    (None, None) => Json::Object(vec![]),
-  }
 }
 
 /// The lines one line of a thread's rollout leaves: what the program said and thought, each tool it called, and

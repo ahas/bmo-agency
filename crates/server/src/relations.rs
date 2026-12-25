@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
 use sea_orm::ConnectionTrait;
-use store::statements::{all, run};
+use store::{all, run};
 pub use tool_call::relations::{Kind, PLATFORM, Relation, Relations, Subject, Tuple, Unanswered};
 
 use crate::places::Ground;

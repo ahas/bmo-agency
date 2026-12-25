@@ -10,8 +10,8 @@ use std::path::Path;
 use credential::Credential;
 use serde_json::Value;
 
-use crate::answer::Answer;
 use crate::session::Session;
+use bmo_app_call::Answer;
 
 const DEFAULT_PORT: u16 = 3220;
 const PORT: &str = "AGENCY_CONTROL_PORT";
