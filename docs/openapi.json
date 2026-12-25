@@ -30891,7 +30891,7 @@
             "items": {
               "type": "string"
             },
-            "description": "the name of every skill a plugin of the release carries",
+            "description": "the name of every skill a plugin of the release carries or a service offers",
             "default": []
           },
           "lines": {

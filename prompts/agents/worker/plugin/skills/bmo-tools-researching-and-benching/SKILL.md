@@ -1,7 +1,7 @@
 ---
 name: "bmo-tools-researching-and-benching"
 bundle: worker
-version: "1.3.0"
+version: "1.3.1"
 description: "How a job researches, benches or tunes something the lab runs: the maker's material first, every option tried, one final document in the document store. Use before the first step of any item that measures, compares, tunes or researches."
 ---
 
@@ -24,8 +24,8 @@ flowchart TD
   maker before anyone writing about it: the official documentation, the repository's README, docs
   and code, the release notes and changelog, the model card, the configuration files, the paper in
   full, and the issues and pull requests for what the documentation leaves out. What others write
-  comes after and is told apart as theirs. The deep dive's rules bind how it is read and told: the
-  `bmo-research-deep-dives` skill, and the `bmo-research-routine` skill for the report it makes.
+  comes after and is told apart as theirs. Where a called-up memory says how the material is read or how
+  the report is shaped, it is followed.
 - **2. What our lab can do with it.** The lab's machines and cards are read from the brain's chunk on
   the compute nodes, `knowledge/compute-nodes-gpu.md`, never from memory. GPU work goes on the GPU node
   pool: a card is taken on a turn, by the way the deployment sets, never by stopping another's service by hand.

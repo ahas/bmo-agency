@@ -445,6 +445,15 @@ pub async fn listing(
     });
   }
 
+  for (name, skill) in agent_plugin::offered(&trees) {
+    skills.add(PlatformItem {
+      description: described(&skill.folder),
+      maker: Some(skill.service),
+      users: using(&users, |user| user.release_skills.contains(&name)),
+      ..item("skill", &name, "agency")
+    });
+  }
+
   for extension in &extensions {
     for name in extension.contributes.get("skills").into_iter().flatten() {
       skills.add(PlatformItem {

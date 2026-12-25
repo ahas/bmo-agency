@@ -630,7 +630,8 @@ performs.
   and what a screen shows the role by (`docs/agent-roles.md`, 「A role's label」); `label`, the English word a
   log keeps; `prompt`, its text or null; `description`, its text or null; `bundles`, each `name`, `code` (the
   name with each dot a hyphen, so `room.chat` is `room-chat`) and `label`; `skills`, the names of the skills
-  its runs carry, or null where it sets none and its runs carry the whole plugin the release places for it;
+  its runs carry, or null where it sets none and its runs carry the whole plugin the release places for it and
+  the skills services offer to its bundle;
   `line`; `agents`, its agents in the
   order a run looks for a free one, each as 「role agents」 below answers it; `maxConcurrent`, how many of
   them are switched on; `followsAsker`, whether its agents follow the supervisor that asks a run of them, each
@@ -663,7 +664,7 @@ performs.
   every agent with no `askerRoads`.
 - **`GET /roles` answers `roles`, `bundles`, `skills` and `lines`:** every role in the order a screen lists
   them, every bundle the policy declares with its `name`, `code` and `label`, the name of every skill a
-  plugin of the release carries, which a role or an agent may name, and every line agency carries a role may
+  plugin of the release carries or a service offers, which a role or an agent may name, and every line agency carries a role may
   name.
 - **`POST /roles` takes `name`, `label`, `bundles` and `line`,** and may add `prompt`, `description`, `skills`,
   `providerPrompts`, `promptFollowsRelease`, `providerPromptsFollowRelease`, `followsAsker`, false where it
@@ -673,7 +674,7 @@ performs.
   English sentence and nothing written, for a name out of the roles policy's pattern or past its length or
   already held; an empty label or one past the policy's length; a bundle the policy does not declare; a line
   agency does not carry; a prompt or description that is not text; `skills` that is not a list of names or
-  names a skill no plugin of the release carries; `providerPrompts` that is not an object naming providers of
+  names a skill no plugin of the release carries and no service offers; `providerPrompts` that is not an object naming providers of
   this build, each with text or null; `followsAsker` that is not true or false;
   and `order`, `quotaShare`, `maxConcurrent`, `active`, `sessions` or `foldRatio`, none of which
   a role holds: each is its agent's (「role agents」 below). A role is the platform's preset: a member's `POST`,
@@ -3028,7 +3029,8 @@ where the shell stands in an agent's program, else the owner.
   servers of one account's own stand beside them where `ownerAccount` names it, or else for the signed-in person
   on a call narrowed to no unit and not to the platform.
 - **An app** is a built-in extension: `plugin` is its marketplace id and `holds` the skills and MCP servers it
-  names. **A skill** stands once however many places carry it.
+  names. **A skill** stands once however many places carry it; the `maker` of one a service offers
+  (`docs/launch-lines.md`, 「What plugs into a line」) is that service.
 - **A holder uses a tool** where its record would be shown it: the line's namespaces, its capabilities or one of
   the entry's bundle forms, and the app neither held off nor off for its account. An agent stands as a user only
   where its role does not. A role an account owns is no user.

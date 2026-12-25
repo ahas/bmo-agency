@@ -179,7 +179,7 @@ id = "place-coder-skills"
 command = "sh deploy/place-skills coder"
 
 # The scout's and the verifier's plugins: the worker bundle's manifest with only the skills their work uses
-# in its skills folder, so their listings hold no skill of research, investment or restaurants.
+# in its skills folder, so their listings hold none of the rest.
 [[build.step]]
 id = "place-reading-role-skills"
 command = "sh deploy/place-skills reading"

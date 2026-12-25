@@ -9077,7 +9077,7 @@ export interface components {
             roles: components["schemas"]["Role"][];
             bundles: components["schemas"]["RoleBundle"][];
             /**
-             * @description the name of every skill a plugin of the release carries
+             * @description the name of every skill a plugin of the release carries or a service offers
              * @default []
              */
             skills: string[];

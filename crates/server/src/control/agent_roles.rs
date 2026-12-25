@@ -313,7 +313,7 @@ fn optional_text(value: &Value, refusal: &str) -> Result<Option<String>, Refused
 }
 
 impl Fields {
-  // The fields a body names, judged; `carried` names every skill a plugin of the release carries.
+  // The fields a body names, judged; `carried` names every skill an agent may name.
   pub(super) fn of(body: &Value, carried: &BTreeSet<String>) -> Result<Self, Refused> {
     let words = &CONTROL_WORDS.agent_roles;
     let mut fields = Self::default();
@@ -367,7 +367,7 @@ impl Fields {
 
             if !carried.contains(name) {
               return Err(unprocessable(format!(
-                "skills: {name} is no skill a plugin of this release carries."
+                "skills: {name} is no skill this release carries or a service offers."
               )));
             }
 

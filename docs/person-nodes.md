@@ -851,7 +851,8 @@ What the system hands an agent of its own, beside what is attached, is its built
 them unless it is held off, and the listing of 「Attaching skills and MCP servers」 shows them with whether it uses each.
 
 - **A role agent's built-in skills are its role's:** the role's own list where it names one, else every skill of the
-  plugin its runs are handed, on a line whose carries take the role's skills. Holding one off writes the agent's own
+  plugin its runs are handed and every skill offered to that plugin's bundle, on a line whose carries take the
+  role's skills. Holding one off writes the agent's own
   skill list (`docs/role-agents.md`), left empty again where it comes back to the role's.
 - **A supervisor's built-in skills are agency's own,** on a line that carries them. One held off is named in
   `supervisors.skills_off` and left out of its plugin; where that list cannot be read, every one is handed and the log

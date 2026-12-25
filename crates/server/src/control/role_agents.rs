@@ -308,7 +308,7 @@ pub(crate) fn settings_laid(ground: &Ground, agent: &mut RoleAgent, body: &Value
 
     if let Some(unknown) = agent.skills.iter().flatten().find(|named| !carried.contains(*named)) {
       return Err(unprocessable(format!(
-        "skills: {unknown} is no skill a plugin of this release carries."
+        "skills: {unknown} is no skill this release carries or a service offers."
       )));
     }
   }

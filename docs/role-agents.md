@@ -223,13 +223,14 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   record carries, in the place of the role's (`docs/agent-roles.md`, 「Where the role is read」); the line's
   own capabilities stand whatever the agent names.
 - **Its skills,** on the worker line: the agent's `skills` where it names them, else its role's `skills`
-  where the role names them, else the whole plugin the release places for the role. A list is handed as a
+  where the role names them, else the whole plugin the release places for the role with the skills services
+  offer to its bundle (`docs/launch-lines.md`, 「What plugs into a line」). A list is handed as a
   plugin of its own, a folder under the agents root — `role-agents/<agent>/plugin` for an agent's list and
   `role-skills/<role>/plugin` for a role's — holding the manifest of the role's plugin and the named skills
   alone, each from the role's plugin where that carries it, else from the first other plugin of the release
-  that does. The folder is written whole whenever what it should hold differs from what it holds — the list
-  changed, or a release moved a skill's text — and stands at the same path run after run. A named skill no
-  plugin of the release carries any longer is left out and said in the log. A list that names none hands
+  that does, else from the service offering it. The folder is written whole whenever what it should hold differs from what it holds — the list
+  changed, or a release or a service moved a skill's text — and stands at the same path run after run. A named skill no
+  plugin of the release carries and no service offers any longer is left out and said in the log. A list that names none hands
   the run a plugin with no skill.
 - **Its attached skills and MCP servers,** for an agent of an account (`docs/person-nodes.md`, 「Attaching skills
   and MCP servers」): each skill of the account's attached to the agent is added to the skills above, copied from the
@@ -511,7 +512,7 @@ A seat whose `peakRest` is on takes no new work on a road whose provider is at i
 - **`POST /role-agents`** adds an agent to a role: `role` required, every other field optional. It refuses a
   role the store does not hold, a name out of the pattern or already taken, a provider agency does not
   carry, a model its provider does not hold, a provider without a model or a model without a provider, a
-  bundle the policy does not declare, a skill no plugin of the release carries, an advisor its provider
+  bundle the policy does not declare, a skill no plugin of the release carries and no service offers, an advisor its provider
   does not take or its model is not paired with (`docs/provider-order.md`, 「The advisor」), and a subagent model
   its provider does not take (`docs/provider-order.md`, 「The subagent model」).
   An add that names no agent is given a name once its owner is known, numbered among that owner's own agents of

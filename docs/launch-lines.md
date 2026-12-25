@@ -298,9 +298,14 @@
   commit here rather than an edit to the machine. The deploy unit's `deploy.md` says what the whole of it adds up to and what to do when it moves.
   Every one of those files — the settings and their hooks, the plugin and the rules — is read out of the release the job was launched on rather than through the deploy
   tree's link: the job carries that release in `BMO_DEPLOY_DIR` (`docs/agent-control.md`, 「The
-  job's release」), so a deployment during the job changes none of them under it.
+  job's release」), so a deployment during the job changes none of them under it. A plugin that joins skills
+  is the exception: where a service offers skills to the role's bundle (「What plugs into a line」) or a list
+  names them, it stands under the agents root and is written again at the next run after a skill changed, so a
+  job under way may read the changed text. The rules name each offered folder as its service's deployment shows
+  it.
   The skills and plugins the CLI carries of itself reach no run of the line (「The CLI's own skills and
-  plugins are switched off on every line」 below), so a job is listed its role's bundle and nothing else.
+  plugins are switched off on every line」 below), so a job is listed its role's bundle, the skills offered to
+  it and nothing else.
   A run on the line is the interactive CLI in a pane of its own, opened when its slot is let in and
   closed with the run (`docs/agents.md`, 「A run in a pane of its own」): the program is started with no
   prompt, on `--resume` of the session its role keeps at that path on that provider and model where one
@@ -575,6 +580,11 @@ from two places, and a tool host that does not answer leaves what it last answer
   capability stand beside it on this machine too). The chat line's configuration names each server, in the order of
   the file names; a program standing on a node is handed none. A file is read from this machine alone, since it
   names a program that is run here.
+- **A skill file,** `env/harness-skills/<service>.toml` in the data root, written by the service's deployment and
+  removed with it: `folder`, the absolute path through the service's deploy link of a folder holding a folder
+  for each skill, and `bundles`, the agent folders under the release's `prompts/agents/` whose plugin takes
+  them. A list of an agent's or a role's may name any offered skill; one the release carries too is the
+  release's.
 
 ## What a line carries
 

@@ -1,7 +1,7 @@
 ---
 name: "bmo-asking"
 bundle: worker
-version: "2.5.0"
+version: "2.5.1"
 description: "How a job asks: a real choice between genuinely open options goes to its supervisor with bmo job ask, and a document for the owner is filed in the deployment's document store. Use before asking anything or handing the owner any document."
 ---
 
@@ -98,8 +98,8 @@ description: "How a job asks: a real choice between genuinely open options goes 
   page, in your scratch folder and file it with the command a memory called up for this step gives; where none
   is called up, put the document's content in your report.
   - A long reading he studies — how something is built, a deep investigation — also takes a narration where a
-    called-up memory says how a document is given one: a script for the ear by the research skills' rule for
-    a narration, the `bmo-research-kinds` skill's 「The narration」. Where none is called up, it goes without one.
+    called-up memory says how a document is given one, and how its script for the ear is written. Where none is
+    called up, it goes without one.
   - The address filing it gives goes into your question, or opens your report as the
     `bmo-closing-a-job` skill sets.
 - **A page hosted elsewhere is out of his reach** once this session is gone, kept on somebody

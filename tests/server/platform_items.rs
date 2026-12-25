@@ -80,7 +80,8 @@ fn tool_host(socket: &std::path::Path) {
 
 struct Stood {
   _scratch: Scratch,
-  _home: tempfile::TempDir,
+  home: tempfile::TempDir,
+  data: std::path::PathBuf,
   port: u16,
 }
 
@@ -157,6 +158,7 @@ async fn stood(with_host: bool, with_kinds: bool) -> Stood {
       .unwrap();
   }
 
+  let data = ground.roots.data.clone();
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
   let app = router(Arc::new(Front::new("secret".to_owned(), Arc::new(ground)).unwrap()));
@@ -165,7 +167,8 @@ async fn stood(with_host: bool, with_kinds: bool) -> Stood {
 
   Stood {
     _scratch: scratch,
-    _home: home,
+    home,
+    data,
     port,
   }
 }
@@ -221,6 +224,30 @@ fn item<'a>(answer: &'a Value, name: &str) -> &'a Value {
   let found = answer["items"].as_array().unwrap().iter().find(|item| item["name"] == name);
 
   found.unwrap_or_else(|| panic!("{name} is not listed: {answer}"))
+}
+
+// The name the built-in extension declares too, so one entry stands for both under the service offering it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_skill_a_service_offers_stands_once_under_that_service() {
+  let stood = stood(true, true).await;
+  let offered = stood.home.path().join("service-skills");
+  let file = stood.data.join("env/harness-skills/service.toml");
+
+  std::fs::create_dir_all(offered.join("bmo-drive")).unwrap();
+  std::fs::write(offered.join("bmo-drive/SKILL.md"), "---\nname: bmo-drive\ndescription: Dives.\n---\n")
+    .unwrap();
+  std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+  std::fs::write(&file, format!("folder = {offered:?}\nbundles = [\"worker\"]\n")).unwrap();
+
+  let (status, answer) = listed(&stood).await;
+
+  assert_eq!(status, 200, "{answer}");
+
+  let named = answer["items"].as_array().unwrap().iter().filter(|item| item["name"] == "bmo-drive");
+
+  assert_eq!(named.count(), 1, "{answer}");
+  assert_eq!(item(&answer, "bmo-drive")["maker"], "service");
+  assert!(users(&answer, "bmo-drive").contains(&"role:worker".to_owned()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

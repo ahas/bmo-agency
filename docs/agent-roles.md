@@ -187,12 +187,13 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   change rules name them.
 - **Its plugin holds the worker bundle's skills as well,** the ones every job needs whatever its work —
   closing a job, asking the owner, reaching beyond the checkout — placed beside its own, so a coder's job
-  ends the way any job does. The producer's plugin holds all of them; the coder's holds five, `bmo-asking`,
+  ends the way any job does. The producer's plugin holds all of them, and a run of the producer also the
+  skills services offer to its bundle (`docs/launch-lines.md`, 「What plugs into a line」); the coder's holds five, `bmo-asking`,
   `bmo-beyond-the-checkout`, `bmo-closing-a-job`, `bmo-docs-plain-writing` and
   `bmo-tools-researching-and-benching`. The scout's plugin holds those five and the verifier's four,
   `bmo-closing-a-job`, `bmo-code-clean`, `bmo-code-test-writing` and `bmo-docs-plain-writing`, placed from the
-  worker bundle's manifest, so their listings carry no skill of research, investment or restaurants; the rest
-  stay readable as files under the worker plugin.
+  worker bundle's manifest, so their listings carry none of the rest; those stay readable as files under the
+  worker plugin and under the folders services offer, which the rules name.
 - **Its bundles are the worker's:** `queue.read`, `web.read` and `brain.lessons`.
 - **Its agents are seeded on no road,** so a run of it a supervisor asks goes out on that supervisor's own
   provider, model and effort until the owner sets an agent a road of its own.

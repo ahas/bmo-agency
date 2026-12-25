@@ -56,14 +56,16 @@ pub fn carried(trees: &Trees) -> BTreeSet<String> {
   carried_folders(trees).into_keys().chain(offered(trees).into_keys()).collect()
 }
 
-struct Offered {
-  folder: PathBuf,
+/// One skill a service offers, and the bundles whose plugin takes it.
+pub struct Offered {
+  pub service: String,
+  pub folder: PathBuf,
   bundles: Vec<String>,
 }
 
-// Every skill the services offer by name, the first offer of a name standing; one the release carries is the
-// release's, so it is none of these.
-fn offered(trees: &Trees) -> BTreeMap<String, Offered> {
+/// Every skill the services offer by name, the first offer of a name standing; one the release carries is the
+/// release's, so it is none of these.
+pub fn offered(trees: &Trees) -> BTreeMap<String, Offered> {
   let released = carried_folders(trees);
   let mut found = BTreeMap::new();
 
@@ -75,6 +77,7 @@ fn offered(trees: &Trees) -> BTreeMap<String, Offered> {
 
       if !released.contains_key(&name) {
         found.entry(name).or_insert_with(|| Offered {
+          service: offer.name.clone(),
           folder: entry.path(),
           bundles: offer.bundles.clone(),
         });

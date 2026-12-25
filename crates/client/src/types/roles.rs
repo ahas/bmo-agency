@@ -170,7 +170,7 @@ pub struct Role {
 pub struct RoleList {
   pub roles: Vec<Role>,
   pub bundles: Vec<RoleBundle>,
-  /// the name of every skill a plugin of the release carries
+  /// the name of every skill a plugin of the release carries or a service offers
   #[serde(default)]
   pub skills: Vec<String>,
   pub lines: Vec<String>,
