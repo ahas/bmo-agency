@@ -569,7 +569,7 @@
 ## What plugs into a line
 
 `policy/run-lines.toml` names what a line takes without any other service. The rest is read, at most a minute old,
-from two places, and a tool host that does not answer leaves what it last answered:
+from three places, and a tool host that does not answer leaves what it last answered:
 
 - **A placed tool's part,** the tool host's `GET /lines/{line}`: namespaces, shown entries, the entries that open a
   branch, capabilities, and the same under a supervisor capability, `held`. The part named `administrator` gives the
