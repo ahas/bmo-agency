@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::behind::session_of;
 use super::tool_brief::{session_name, tool_named};
 use crate::command_reading::shell::{program_of, split, unquoted};
-use crate::door::record::{absorbed_words, read_at};
+use crate::door::record::{read_at, taken_words};
 use crate::supervisor_run::own_rooms::live_place_room;
 
 // A line's head, every bracket run up to its words.
@@ -73,8 +73,8 @@ fn passed(place: &Path, payload: &Value) {
   }
 }
 
-// The words a working program took since the record was last read, which no submit hook tells of.
-fn take_absorbed(place: &Path, payload: &Value) {
+// The words the program took since the record was last read: a working one takes them with no submit hook.
+fn take_new(place: &Path, payload: &Value) {
   let Some(mut record) = record(payload) else { return };
   let Ok(length) = record.metadata().map(|data| data.len()) else { return };
   let file = read_file(place, payload);
@@ -88,7 +88,7 @@ fn take_absorbed(place: &Path, payload: &Value) {
   let asked = bytes[..whole]
     .split(|byte| *byte == b'\n')
     .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
-    .any(|line| absorbed_words(&line).is_some_and(asks));
+    .any(|line| taken_words(&line).is_some_and(|words| asks(&words)));
 
   written(&file, &(from + whole as u64).to_string());
 
@@ -145,7 +145,7 @@ fn answer_in(command: &str) -> Option<String> {
 /// What a call is refused with before it runs, or nothing. A call that answers aloud settles what is owed; the
 /// first other call over owed words is refused, and that once for them.
 pub fn before_call(place: &Path, payload: &Value) -> Option<String> {
-  take_absorbed(place, payload);
+  take_new(place, payload);
 
   let speaks = called(payload).is_some_and(|tool| DOOR_WORDS.talk_guard.speaks.contains(&tool));
   // Removing is the claim: of two calls at once only one finds it.

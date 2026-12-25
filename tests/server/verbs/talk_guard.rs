@@ -63,8 +63,11 @@ impl Talk {
 
   // Words a working program took, which no submit hook tells of.
   fn takes(&self, words: &str) {
-    let line = json!({ "type": "attachment", "attachment":
-      { "type": "queued_command", "commandMode": "prompt", "prompt": words } });
+    self.records(json!({ "type": "attachment", "attachment":
+      { "type": "queued_command", "commandMode": "prompt", "prompt": words } }));
+  }
+
+  fn records(&self, line: Value) {
     let mut record = std::fs::OpenOptions::new().append(true).open(&self.record).unwrap();
 
     writeln!(record, "{line}").unwrap();
@@ -146,4 +149,22 @@ async fn words_taken_mid_send_and_a_talk_s_ask_are_answered_first_too() {
     assert!(talk.refused(lookup()).await, "{words}");
     assert!(!talk.refused(lookup()).await, "{words}");
   }
+}
+
+#[tokio::test]
+async fn words_recorded_as_a_user_line_are_refused_over_once() {
+  let talk = Talk::new();
+  let user = json!({ "type": "user", "message": { "role": "user", "content": PART } });
+
+  talk.hears(UNFINISHED).await;
+  talk.records(user.clone());
+
+  assert!(talk.refused(lookup()).await);
+  assert!(!talk.refused(lookup()).await);
+
+  talk.hears(PART).await;
+  talk.records(user);
+
+  assert!(talk.refused(lookup()).await);
+  assert!(!talk.refused(lookup()).await);
 }

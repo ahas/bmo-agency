@@ -326,7 +326,10 @@ async fn a_live_talk_s_words_are_each_timed_until_the_program_takes_them() {
     hook(talk_times::BEFORE, "bmo/speak");
     append(&record, &absorbed("answer it now").map(stamped));
     lines(3).await;
-    append(&record, &[answer("All taken in."), send_end()]);
+    talk_times::note(&place, &HookTime::new(talk_times::BEHIND, agency_server::now_ms()));
+    append(&record, &[answer("All taken in.")]);
+    lines(4).await;
+    append(&record, &[send_end()]);
     herdr.agent_status(&pane, "idle");
   });
 
@@ -349,7 +352,7 @@ async fn a_live_talk_s_words_are_each_timed_until_the_program_takes_them() {
       .as_array()
       .unwrap()
       .iter()
-      .map(|hook| format!("{} {}", hook["hook"].as_str().unwrap(), hook["tool"].as_str().unwrap()))
+      .map(|hook| format!("{} {}", hook["hook"].as_str().unwrap(), hook["tool"].as_str().unwrap_or("-")))
       .collect()
   };
 
@@ -359,7 +362,57 @@ async fn a_live_talk_s_words_are_each_timed_until_the_program_takes_them() {
       (json!([42]), vec!["before Bash".to_owned(), "call Bash".to_owned()]),
       (json!([43]), vec![]),
       (json!([43]), vec!["before bmo/speak".to_owned()]),
+      (json!([43]), vec!["behind -".to_owned()]),
     ]
+  );
+}
+
+// A prompt carrying a room message gets its line as the record shows it taken, and the submit hook the program
+// runs after that follows under the same message.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_talk_s_prompt_is_timed_with_the_submit_hook_told_after_it() {
+  let mut stage = standing_stage_at("live--100_agent", "prompted-50").await;
+  stage.send.env.insert("BMO_RUN_MESSAGES".to_owned(), "41".to_owned());
+
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let place = Place::of(&stage.ground.roots.data, "live--100_agent").path;
+  let timing = Timing::default();
+  let told = timing.0.clone();
+  let writing = tokio::spawn(async move {
+    let told = &told;
+
+    comes_to("the send's prompt goes in", || !herdr.prompts().is_empty()).await;
+    herdr.agent_status(&pane, "working");
+    append(&record, &[stamped(handed("the work"))]);
+    comes_to("the prompt's line is told", || !told.lock().unwrap().is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    talk_times::note(&place, &HookTime::new(talk_times::SUBMIT, agency_server::now_ms()));
+    comes_to("the hook's line is told", || told.lock().unwrap().len() >= 2).await;
+    append(&record, &[answer("Done."), send_end()]);
+    herdr.agent_status(&pane, "idle");
+  });
+
+  let mut watch = timing.clone();
+  tokio::time::timeout(
+    Duration::from_secs(30),
+    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+  )
+  .await
+  .expect("the send ends within its bound")
+  .expect("the send is put in and ended");
+
+  writing.await.unwrap();
+
+  let lines = timing.0.lock().unwrap().clone();
+
+  assert_eq!(
+    lines
+      .iter()
+      .map(|line| (line["messages"].clone(), line["hooks"][0]["hook"].clone()))
+      .collect::<Vec<_>>(),
+    [(json!([41]), json!(null)), (json!([41]), json!("submit"))]
   );
 }
 

@@ -1039,23 +1039,27 @@ impl<W: Watch> Door<'_, W> {
     }
 
     let said = paste(self.herdr, pane, text).await?;
+    let pace = Duration::from_millis(RESIDENT_RUN.talk_enter_ms);
     let by = tokio::time::Instant::now() + self.send.timings.submit;
 
+    tokio::time::sleep(pace).await;
+
+    // The first `enter` goes whatever the record holds: a notice queued meanwhile reads as words written down.
     loop {
-      tokio::time::sleep(Duration::from_millis(RESIDENT_RUN.talk_enter_ms)).await;
+      // An `enter` at a question would answer it.
+      if typing_refusal(self.herdr, pane).await.is_none()
+        && let Err(fault) = send_keys(self.herdr, pane, &["enter"]).await
+      {
+        println!("{}: the enter for a pasted word did not go: {fault}", self.send.name);
+      }
+
+      tokio::time::sleep(pace).await;
 
       if word_written_down(self.lines(), at)
         || self.round_state(from) == RoundState::Interrupted
         || tokio::time::Instant::now() >= by
       {
         return Ok(said);
-      }
-
-      // An `enter` at a question would answer it.
-      if typing_refusal(self.herdr, pane).await.is_none()
-        && let Err(fault) = send_keys(self.herdr, pane, &["enter"]).await
-      {
-        println!("{}: the enter for a pasted word did not go: {fault}", self.send.name);
       }
     }
   }
