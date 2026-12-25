@@ -3,7 +3,6 @@
 //! readers, the settings more than one reader takes, a supervisor's reset point, the migrations that make its
 //! tables and the seeds a fresh store is given.
 
-pub mod connection;
 pub mod migration;
 pub mod place;
 pub mod prompt_source;
@@ -14,6 +13,6 @@ pub mod settings;
 
 pub use bmo_app_store::{connect, connect_lazy, pool};
 pub use bmo_app_store::{plan_outlived, replanned, shape_moved, statement};
-pub use connection::{number, open_read, retrying, server_went_away};
+pub use store_read::{number, open_read, retrying, server_went_away};
 
 bmo_app_store::fault!("the store's database");

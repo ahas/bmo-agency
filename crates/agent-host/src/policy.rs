@@ -2,7 +2,7 @@
 //! its provider and the cancellation markers, read as the launcher reads them.
 
 use sqlx::Row;
-use store::{open_read, retrying};
+use store_read::{open_read, retrying};
 
 use crate::envelope::Policy;
 

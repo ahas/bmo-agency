@@ -160,7 +160,7 @@ pub struct SetupOutcome {
 /// The crates a node builds its own binaries from, each by its folder in the repository, which it keeps in
 /// the workspace `crates/node-link/node-build.toml` makes (docs/work-nodes.md, 「The workplace on a node」).
 pub const NODE_CRATES: [&str; 4] =
-  ["crates/agent-host", "crates/store", "crates/pane-head", "crates/node-link"];
+  ["crates/agent-host", "crates/store-read", "crates/pane-head", "crates/node-link"];
 
 /// What the deploy tree's copy on a node leaves out: what is built or installed there, and what no job on
 /// a node reads.

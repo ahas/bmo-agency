@@ -1,5 +1,5 @@
 //! The read-only connection a tool or a host handed the store's address opens, and the waiting out of a
-//! server that went away.
+//! server that went away (docs/store.md). The agent host, which a work node builds for itself, reads through it.
 
 use std::future::Future;
 use std::time::Duration;

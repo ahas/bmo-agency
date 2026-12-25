@@ -1,0 +1,19 @@
+[package]
+name = "store-read"
+description = "The read-only connection to agency's store, which a work node builds too."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The crate's tests stand in the root package's harness, so the library's own test target holds none: left
+# on, every test build compiles the whole library a second time for an empty binary.
+[lib]
+test = false
+doctest = false
+
+# A work node builds this crate from agency's folders alone, so it takes nothing of another repository.
+[dependencies]
+# The TLS the store's pool is built with, which this connection reads the same address over.
+sqlx = { workspace = true, features = ["tls-rustls-ring"] }
+tokio.workspace = true

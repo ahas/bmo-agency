@@ -2,7 +2,9 @@
 
 Agency keeps its rows in one PostgreSQL database, the store. The `store` crate opens it, binds and runs
 statements on it, reads the model registry out of it, makes its tables and gives a fresh store its
-seeds. The other crates and the server reach the store only through it.
+seeds. The server reaches the store only through it. The read-only connection is the `store-read` crate's,
+which `store` hands on and the agent host takes alone, since a work node builds it from agency's crates and
+none of another repository's.
 
 ## Its tables
 

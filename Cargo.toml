@@ -17,6 +17,7 @@ members = [
   "crates/llm-gateway",
   "crates/policy",
   "crates/store",
+  "crates/store-read",
   "crates/tool-call",
   "crates/usage-windows",
   "crates/server",
@@ -141,6 +142,7 @@ reads = [
   "crates/programs/**",
   "crates/server/**",
   "crates/store/**",
+  "crates/store-read/**",
   "crates/tool-call/**",
 ]
 

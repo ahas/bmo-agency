@@ -1,5 +1,5 @@
 # The workspace a work node builds its own binaries in (docs/work-nodes.md, 「The workplace on a node」):
-# agent-host, pane-head and node-link, with the store beneath agent-host. A node's setup copies these
+# agent-host, pane-head and node-link, with the store's read-only connection beneath agent-host. A node's setup copies these
 # crates, each to the path it holds in the repository, and this file, as Cargo.toml, into a directory of
 # their own beside its copy of the code, with the repository's Cargo.lock, so a node builds these crates
 # alone and nothing of the server's. The package fields, each dependency and each member are the root
@@ -9,7 +9,7 @@
 resolver = "3"
 members = [
   "crates/agent-host",
-  "crates/store",
+  "crates/store-read",
   "crates/pane-head",
   "crates/node-link",
 ]
@@ -34,8 +34,6 @@ indexmap = { version = "2.14.2", features = ["serde"] }
 libc = "0.2.177"
 reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }
 rmcp = { version = "3.5.0", default-features = false, features = ["server", "transport-io"] }
-sea-orm = { version = "1.1.17", default-features = false, features = ["macros", "runtime-tokio-rustls", "sqlx-postgres"] }
-sea-orm-migration = { version = "1.1.17", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres"] }
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = { version = "1.0.138", features = ["preserve_order"] }
 sha2 = "0.10.9"

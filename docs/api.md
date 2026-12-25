@@ -1176,7 +1176,7 @@ bmo-pipeline's `docs/api.md`, 「Work checks」.
 migrate. Every migration, the jobs' tables' among them, runs in agency's server as it starts and in no other
 process, so a change of a schema is deployed to agency before the pipeline. The pipeline's testbed declaration names
 agency upstream, which runs its suite only as agency's version major moves (bmo-testbed's `docs/suite.md`, 「The
-dependents of a major change」), and the nightly round runs it once a day. A change of `crates/store`,
+dependents of a major change」), and the nightly round runs it once a day. A change of `crates/store`, `crates/store-read`,
 `crates/client`, or the hook points and routes the pipeline reaches (`job_listener`, `job_facts`, `/kept-runs`,
 which the handoff of a job's kept shells is read from) therefore borrows
 bmo-pipeline in the same job, whose checkout then builds against the job's agency tree (`docs/worker-slots.md`,
