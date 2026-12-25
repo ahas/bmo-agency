@@ -422,10 +422,16 @@ fn a_file_s_place_on_a_windows_agent_is_the_folder_s_windows_view_and_its_name()
   assert_eq!(windows_view("C:\\folder\\", "a"), "C:\\folder\\a");
 }
 
-/// The node service standing in: one hub node, reached as the hub stand-in is.
-struct OneHubNode(HubReach);
+/// A service of machines standing in under the name `.1`: one hub node, reached as the hub stand-in is.
+struct OneHubNode(HubReach, Option<&'static str>);
 
 impl Machines for OneHubNode {
+  fn service(&self) -> Asking<'_, Option<String>> {
+    let name = self.1.map(str::to_owned);
+
+    Box::pin(async move { Ok(name) })
+  }
+
   fn link_up<'a>(&'a self, _node: &'a str) -> Asking<'a, bool> {
     Box::pin(async { Ok(true) })
   }
@@ -455,7 +461,7 @@ impl Machines for OneHubNode {
 
 // The workplace's check of the node `desk`, as far as its refusal.
 async fn checked(scratch: &Scratch, data: &Path, stood: &Stood) -> String {
-  let nodes = OneHubNode(stood.reach.clone());
+  let nodes = OneHubNode(stood.reach.clone(), Some("fleet"));
   let verb = Some(WorkNodeVerb::Check {
     node: "desk".into(),
   });
@@ -474,14 +480,15 @@ async fn a_hub_door_is_refused_where_agency_holds_no_editor_on_the_node_and_the_
   let account = Stub::new().await;
 
   account.name_to(data.path());
-  account.allow("agency", "editor", "node/node:other");
+  account.allow("agency", "editor", "fleet/node:other");
+  account.allow("agency", "editor", "node/node:*");
 
   assert_eq!(
     checked(&scratch, data.path(), &stood).await,
-    "desk: agency holds no editor on node/node:desk"
+    "desk: agency holds no editor on fleet/node:desk"
   );
 
-  account.allow("agency", "editor", "node/node:*");
+  account.allow("agency", "editor", "fleet/node:*");
   account.answering(false);
 
   let unanswered = checked(&scratch, data.path(), &stood).await;
@@ -494,6 +501,29 @@ async fn a_hub_door_is_refused_where_agency_holds_no_editor_on_the_node_and_the_
 }
 
 #[tokio::test]
+async fn a_hub_door_is_refused_where_no_service_keeps_the_machines() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let stood = stand_hub().await;
+  let account = Stub::new().await;
+
+  account.name_to(data.path());
+  account.allow("agency", "editor", "fleet/node:*");
+
+  let nodes = OneHubNode(stood.reach.clone(), None);
+  let verb = Some(WorkNodeVerb::Check {
+    node: "desk".into(),
+  });
+  let refused = work_node_on(scratch.db(), &nodes, data.path(), verb)
+    .await
+    .expect_err("no service keeps the machines")
+    .to_string();
+
+  assert!(refused.contains("no service keeps the machines"), "{refused}");
+  assert!(stood.presented.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn a_hub_door_opens_where_agency_holds_editor_on_the_node() {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
@@ -501,7 +531,7 @@ async fn a_hub_door_opens_where_agency_holds_editor_on_the_node() {
   let account = Stub::new().await;
 
   account.name_to(data.path());
-  account.allow("agency", "editor", "node/node:*");
+  account.allow("agency", "editor", "fleet/node:*");
 
   // Past the door the check ends at the workplace no one set up.
   assert_eq!(checked(&scratch, data.path(), &stood).await, "desk has no workplace; set it up first");

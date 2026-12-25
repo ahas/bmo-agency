@@ -607,7 +607,7 @@ pub async fn spec(
   let isolation = crate::account_isolation::Isolation::of_node(node);
 
   if isolation.is_none()
-    && let Err(refused) = crate::verbs::work_node::judge_reach(&roots.data, node).await
+    && let Err(refused) = crate::verbs::work_node::judge_reach(&roots.data, nodes, node).await
   {
     return Ok(Err(refused.to_string()));
   }

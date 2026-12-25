@@ -981,8 +981,8 @@ them unless it is held off, and the listing of 「Attaching skills and MCP serve
 the administrator's own call, with the steps an SSH node's take (`docs/work-nodes.md`, 「The workplace on a node」),
 through the hub the node service names for the node: its control address, its settings file, and the agent's name,
 every request carrying a credential scoped to that agent (「Who reaches a node」). A node the node service keeps, over
-SSH or through its hub, is reached only where agency's key holds `editor` on `node/node:<name>`, which the node
-service's relations declare; a key that does not, and an account service that does not answer, refuse the step before
+SSH or through its hub, is reached only where agency's key holds `editor` on `<service>/node:<name>`, `<service>` being
+what fills `agency/machines` and declares that right; a key that does not, and an account service that does not answer, refuse the step before
 the node or its hub is asked; the link watch writes no link spec for such a node. Such a workplace needs a Linux
 shell, WSL on a Windows PC, with a user manager running while nobody is logged in, bubblewrap for the person's
 personal tools, and jake's agent offering the link's two ports to stream to (`policy/person-nodes.toml`).

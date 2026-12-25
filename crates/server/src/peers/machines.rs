@@ -237,6 +237,10 @@ pub type Pressures = BoxStream<'static, Result<Machine, PeerFault>>;
 
 /// What agency asks the service of machines.
 pub trait Machines: Send + Sync {
+  /// The name of the service that keeps the machines, the namespace its nodes' rights stand in; none by default.
+  fn service(&self) -> Asking<'_, Option<String>> {
+    Box::pin(async { Ok(None) })
+  }
   /// Whether a node's link is connected and was heard from lately.
   fn link_up<'a>(&'a self, node: &'a str) -> Asking<'a, bool>;
   /// Every node the service keeps, in the node list's order.
@@ -508,6 +512,14 @@ impl SlotMachines {
 }
 
 impl Machines for SlotMachines {
+  fn service(&self) -> Asking<'_, Option<String>> {
+    Box::pin(async move {
+      let filling = self.slots.first(SLOT).await.map_err(unreachable)?;
+
+      Ok(filling.map(|attached| attached.service))
+    })
+  }
+
   fn remove_node<'a>(&'a self, node: &'a str) -> Asking<'a, bool> {
     Box::pin(async move {
       let Some(filler) = self.filler().await? else {

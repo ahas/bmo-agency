@@ -550,8 +550,8 @@ async fn logins(
   )
 }
 
-// Refused unless agency's key holds `editor` on `node/node:<name>`, and where that cannot be asked.
-pub(crate) async fn judge_reach(data_root: &Path, node: &str) -> Result<(), VerbError> {
+// Refused unless agency's key holds `editor` on `<machines' service>/node:<name>`, and where that cannot be asked.
+pub(crate) async fn judge_reach(data_root: &Path, nodes: &dyn Machines, node: &str) -> Result<(), VerbError> {
   let mode = Mode::read(data_root);
 
   if mode != Mode::Console {
@@ -559,10 +559,15 @@ pub(crate) async fn judge_reach(data_root: &Path, node: &str) -> Result<(), Verb
   }
 
   let service = AccountService::read(data_root, mode, |name| std::env::var(name).ok());
-  let object = format!("node/node:{node}");
   let unchecked = |why: &str| {
     VerbError::Refused(format!("{node}: whether agency may reach it could not be checked: {why}"))
   };
+  let keeper = nodes
+    .service()
+    .await
+    .map_err(|why| unchecked(&why.to_string()))?
+    .ok_or_else(|| unchecked("no service keeps the machines"))?;
+  let object = format!("{keeper}/node:{node}");
   let Some(key) = service.key.as_deref() else {
     return Err(unchecked("agency holds no key"));
   };
@@ -596,7 +601,7 @@ async fn service_door(
     .find(|row| row.node == node)
     .ok_or_else(unlisted)?;
 
-  judge_reach(data_root, &row.node).await?;
+  judge_reach(data_root, nodes, &row.node).await?;
 
   let door = match row.kind {
     NodeKind::Ssh => Door::Ssh(SharedLogin::new(

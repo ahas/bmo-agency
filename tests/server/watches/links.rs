@@ -86,6 +86,10 @@ struct LogsInToOne;
 const LOGIN: [&str; 4] = ["ssh", "-o", "BatchMode=yes", "tester@n1.example"];
 
 impl Machines for LogsInToOne {
+  fn service(&self) -> Asking<'_, Option<String>> {
+    Box::pin(async { Ok(Some("node".into())) })
+  }
+
   fn link_up<'a>(&'a self, _node: &'a str) -> Asking<'a, bool> {
     Box::pin(async { Ok(false) })
   }
