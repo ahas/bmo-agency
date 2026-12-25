@@ -141,6 +141,12 @@ pub fn stand_server_seated(
   command
     .env("AGENCY_CONTROL_PORT", "0")
     .env("AGENCY_QUOTA_PORT", "0")
+    // The roads the run of the suite asks the jobs' sessions and seats to take.
+    .envs(
+      ["AGENCY_JOB_SESSIONS", "AGENCY_JOB_SLOTS"]
+        .into_iter()
+        .filter_map(|name| std::env::var(name).ok().map(|road| (name, road))),
+    )
     .envs(variables.iter().copied());
 
   let mut standing = started(command, seat);
@@ -188,12 +194,6 @@ fn program(binaries: &Binaries, name: &str, home: &Path, data: &Path, store: &st
     .arg("--data-root")
     .arg(data)
     .current_dir(home)
-    // The roads the run of the suite asks the jobs' sessions and seats to take.
-    .envs(
-      ["AGENCY_JOB_SESSIONS", "AGENCY_JOB_SLOTS"]
-        .into_iter()
-        .filter_map(|name| std::env::var(name).ok().map(|road| (name, road))),
-    )
     .env("HOME", home)
     .env("XDG_CONFIG_HOME", home.join(".config"))
     .env("LANG", "C.UTF-8")
