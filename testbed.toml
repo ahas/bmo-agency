@@ -43,7 +43,7 @@ check_script = "check:types"
 dir = "tools"
 
 [check]
-quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "language"]
+quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "language", "plugged"]
 # The lines of this repository that hold a letter which is not English stand in the ledger, one
 # count to a file; the close holds the whole branch to it, and settling lowers it and never raises it.
 language_ledger = "language-ledger.json"
@@ -61,6 +61,17 @@ base_libraries = [
   "bmo-app-attach",
   "bmo-pocket-client",
 ]
+
+# What the outside-name check sets aside: names of this repository's own that read like one, and the instruction
+# texts, which move to their services later.
+[check.plugged]
+allow = [
+  { text = "~/.local/share/bmo-node", why = "this repository's own root folder on a working machine" },
+  { text = "telegram-bot-token", why = "the name of a secret shape, as github-token is one" },
+  { text = "m20261207_000001_arbiter_model", why = "an applied database change, which a new name would apply again" },
+  { text = "m20261208_000001_arbiter_model_gone", why = "an applied database change, which a new name would apply again" },
+]
+except = ["prompts"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]
