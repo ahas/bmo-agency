@@ -61,6 +61,11 @@ pub struct KeptWindow {
 // How much later than the kept reset a reading may name its own and still mean the same window: shorter
 // than any window runs, and longer than two sources' accounts of one reset differ.
 const SAME_WINDOW: i64 = 3600;
+// How long a kept figure holds over a lower one of its window after it was last read, in seconds: under the
+// account reader's cadence, so a real drop shows at its next pass.
+const FIGURE_HOLDS: i64 = 240;
+// How far under the kept figure a reading may be and still state it again: two sources round one use apart.
+const SAME_FIGURE: f64 = 0.015;
 
 impl KeptWindow {
   // Whether `read`, seen at `seen_at`, is of the window kept here and it has not come back since, so its
@@ -72,6 +77,28 @@ impl KeptWindow {
     );
 
     same && !self.window.is_full()
+  }
+}
+
+// A kept window with when its figure was last read, which only the next reading of its slot asks.
+struct Held {
+  kept: KeptWindow,
+  figure_at: i64,
+}
+
+impl Held {
+  // The figure to keep for `read`, seen at `seen_at`, over this one of its window, and when that figure was
+  // last read.
+  fn against(&self, read: f64, seen_at: i64) -> (f64, i64) {
+    let kept = self.kept.window.utilization;
+
+    if kept - read < SAME_FIGURE {
+      (read.max(kept), self.figure_at.max(seen_at))
+    } else if seen_at - self.figure_at < FIGURE_HOLDS {
+      (kept, self.figure_at)
+    } else {
+      (read, seen_at)
+    }
   }
 }
 
@@ -145,8 +172,8 @@ impl Keeping {
   }
 
   /// Every window the slot holds replaced by `windows`, seen at `seen_at` in epoch seconds, in one
-  /// transaction, none lowering the figure of a window that has not come back (docs/usage-windows.md,
-  /// 「A window and its slot」).
+  /// transaction, a window that has not come back keeping its higher figure until that one has gone unread
+  /// for a while (docs/usage-windows.md, 「A window and its slot」).
   pub async fn replace(&self, slot: Slot<'_>, windows: &[Window], seen_at: i64) -> Result<(), Fault> {
     let transaction = self.db.begin().await?;
 
@@ -158,7 +185,7 @@ impl Keeping {
     )
     .await?;
 
-    let held = slot_windows(&transaction, slot).await?;
+    let held = held_windows(&transaction, slot).await?;
     // What was seen at or before the unread mark may be another login's, so it holds nothing over this one.
     let unread_at = moment(&transaction, &unread_key(slot.account)).await?;
 
@@ -170,24 +197,26 @@ impl Keeping {
     .await?;
 
     for window in windows {
-      let utilization = held
+      let (utilization, figure_at) = held
         .iter()
-        .find(|kept| kept.window.name == window.name)
-        .filter(|kept| unread_at.is_none_or(|unread| kept.seen_at > unread))
-        .filter(|kept| kept.holds_over(window, seen_at))
-        .map_or(window.utilization, |kept| window.utilization.max(kept.window.utilization));
+        .find(|held| held.kept.window.name == window.name)
+        .filter(|held| unread_at.is_none_or(|unread| held.kept.seen_at > unread))
+        .filter(|held| held.kept.holds_over(window, seen_at))
+        .map_or((window.utilization, seen_at), |held| held.against(window.utilization, seen_at));
 
       run(
         &transaction,
         r#"INSERT INTO "usage_windows"
-             ("mode", "account", "name", "utilization", "resets_at", "seen_at", "duration_minutes", "limit_name")
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             ("mode", "account", "name", "utilization", "resets_at", "seen_at", "duration_minutes", "limit_name",
+              "figure_at")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            ON CONFLICT ("mode", "account", "name") DO UPDATE SET
              "utilization" = excluded."utilization",
              "resets_at" = excluded."resets_at",
              "seen_at" = excluded."seen_at",
              "duration_minutes" = excluded."duration_minutes",
-             "limit_name" = excluded."limit_name""#,
+             "limit_name" = excluded."limit_name",
+             "figure_at" = excluded."figure_at""#,
         vec![
           slot.mode.into(),
           slot.account.into(),
@@ -197,6 +226,7 @@ impl Keeping {
           seen_at.into(),
           window.duration_minutes.into(),
           window.limit_name.clone().into(),
+          figure_at.into(),
         ],
       )
       .await?;
@@ -379,6 +409,30 @@ async fn slot_windows<C: ConnectionTrait>(db: &C, slot: Slot<'_>) -> Result<Vec<
   .await?;
 
   rows.iter().map(kept).collect()
+}
+
+// The slot's kept windows as the next reading compares itself against them.
+async fn held_windows<C: ConnectionTrait>(db: &C, slot: Slot<'_>) -> Result<Vec<Held>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "name", "utilization", "resets_at", "seen_at", "duration_minutes", "limit_name",
+              COALESCE("figure_at", "seen_at") AS "figure_at"
+       FROM "usage_windows" WHERE "mode" = $1 AND "account" = $2"#,
+    vec![slot.mode.into(), slot.account.into()],
+  )
+  .await?;
+
+  rows
+    .iter()
+    .map(|row| {
+      Ok(Held {
+        kept: kept(row)?,
+        figure_at: row
+          .try_get("", "figure_at")
+          .map_err(|why| Fault::new(format!("a kept usage window: {why}")))?,
+      })
+    })
+    .collect()
 }
 
 // A moment a setting holds in epoch seconds, where one stands.

@@ -25,7 +25,7 @@ use store::migration::{
   SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL, SUPERVISOR_MEMORY_SHARES, SUPERVISOR_NAME_TAG,
   SUPERVISOR_OUTPUT_LANGUAGE, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT,
   SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD,
-  TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
+  TURN_GONE, UNIT_REACH, USAGE_SOURCES, WINDOW_FIGURE_AT, WORK_CHECKS,
 };
 
 use crate::support::scratch::Scratch;
@@ -101,6 +101,7 @@ const JOB_REVIEW_NODES_SQL: &str = include_str!("../../crates/store/src/migratio
 const PIPELINES_SQL: &str = include_str!("../../crates/store/src/migration/pipelines.sql");
 const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_project_use.sql");
 const AGENT_PLACE_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_place_use.sql");
+const WINDOW_FIGURE_AT_SQL: &str = include_str!("../../crates/store/src/migration/window_figure_at.sql");
 const AGENT_FOLLOWS_SOURCE_SQL: &str =
   include_str!("../../crates/store/src/migration/agent_follows_source.sql");
 const TURN_GONE_SQL: &str = include_str!("../../crates/store/src/migration/turn_gone.sql");
@@ -484,6 +485,7 @@ fn every_run() -> Vec<String> {
       ROOM_BOUND_SUPERVISORS.to_owned(),
       LIVE_TALK_SETTINGS_ROOMS.to_owned(),
       AGENT_PLACE_USE.to_owned(),
+      WINDOW_FIGURE_AT.to_owned(),
     ])
     .collect()
 }
@@ -760,6 +762,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(ROOM_BOUND_SUPERVISORS_SQL).await.unwrap();
   laid.db().execute_unprepared(LIVE_TALK_SETTINGS_ROOMS_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_PLACE_USE_SQL).await.unwrap();
+  laid.db().execute_unprepared(WINDOW_FIGURE_AT_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

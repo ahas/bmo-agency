@@ -102,6 +102,7 @@ mod m20280128_000001_new_commit_check;
 mod m20280128_000002_room_bound_supervisors;
 mod m20280129_000001_live_talk_settings_rooms;
 mod m20280129_000002_agent_place_use;
+mod m20280130_000001_window_figure_at;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -275,6 +276,8 @@ pub const AGENT_COPIED_FROM: &str = m20271229_000001_agent_copied_from::NAME;
 pub const AGENT_PROJECT_USE: &str = m20280104_000001_agent_project_use::NAME;
 /// The migration that names that switch after the place.
 pub const AGENT_PLACE_USE: &str = m20280129_000002_agent_place_use::NAME;
+/// The migration that keeps, on a usage window, when its figure was last read again.
+pub const WINDOW_FIGURE_AT: &str = m20280130_000001_window_figure_at::NAME;
 
 /// The migration that takes the store's removed tables, columns and names away.
 pub const TURN_GONE: &str = m20280105_000001_turn_gone::NAME;
@@ -656,6 +659,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280128_000002_room_bound_supervisors::Migration),
       Box::new(m20280129_000001_live_talk_settings_rooms::Migration),
       Box::new(m20280129_000002_agent_place_use::Migration),
+      Box::new(m20280130_000001_window_figure_at::Migration),
     ]
   }
 

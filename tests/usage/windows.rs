@@ -1,7 +1,7 @@
-//! The keeping: a reading replaces its slot's whole set and no other slot's, never lowering a window that has
-//! not come back, a slot is read back with the freshness its provider's reader declares, and a window stands
-//! while its reading is young and later than the account's unread mark, which keeps the moment it was first
-//! set until a reading lifts it.
+//! The keeping: a reading replaces its slot's whole set and no other slot's, a window that has not come
+//! back keeping its higher figure until that one has gone unread for a while, a slot is read back with the
+//! freshness its provider's reader declares, and a window stands while its reading is young and later than
+//! the account's unread mark, which keeps the moment it was first set until a reading lifts it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -108,6 +108,38 @@ async fn an_older_figure_of_the_same_window_never_lowers_the_one_kept() {
     "two sources naming a reset seconds apart name one window"
   );
   assert_eq!(kept_after(&keeping, resetting(0.06, reset), NOW).await, resetting(0.06, reset));
+}
+
+#[tokio::test]
+async fn a_lower_figure_is_taken_once_the_kept_one_has_gone_unread_for_four_minutes() {
+  let scratch = Scratch::new().await;
+  let keeping = keeping(&scratch);
+  let reset = NOW + 3600;
+  let used = |utilization| resetting(utilization, reset);
+
+  keeping.replace(MAIN, &[used(0.9)], NOW).await.unwrap();
+
+  assert_eq!(kept_after(&keeping, used(0.1), NOW + 240).await, used(0.1));
+
+  keeping.replace(MAIN, &[], NOW).await.unwrap();
+  keeping.replace(MAIN, &[used(0.9)], NOW).await.unwrap();
+
+  assert_eq!(kept_after(&keeping, used(0.1), NOW + 239).await, used(0.9));
+  assert_eq!(
+    kept_after(&keeping, used(0.1), NOW + 241).await,
+    used(0.1),
+    "a lower reading held off does not renew the kept figure"
+  );
+
+  keeping.replace(MAIN, &[], NOW).await.unwrap();
+  keeping.replace(MAIN, &[used(0.5)], NOW).await.unwrap();
+  keeping.replace(MAIN, &[used(0.49)], NOW + 200).await.unwrap();
+
+  assert_eq!(
+    kept_after(&keeping, used(0.3), NOW + 400).await,
+    used(0.5),
+    "a reading a point under the kept figure reads it again"
+  );
 }
 
 #[tokio::test]

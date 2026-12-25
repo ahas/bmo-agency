@@ -99,7 +99,8 @@ seeds. The other crates and the server reach the store only through it.
   - the accounts' usage windows: `usage_windows`, one row a window of a slot — its `mode`, its
     `account` (empty on a provider that holds no logins of agency's) and its `name` together naming it,
     the fraction used, when it resets in epoch seconds or none, when it was seen, its length in minutes
-    or none and its limit's name or none (`docs/usage-windows.md`); and `usage_balances`, one row a
+    or none, its limit's name or none and when its fraction was last read (`figure_at`, none on a row from
+    before it was kept, which counts as when it was seen) (`docs/usage-windows.md`); and `usage_balances`, one row a
     slot's balance — its `mode` and `account` naming it, its `amount`, its `currency`, when it was
     seen, and the request allowance read with it, used, ceiling, left and what it covers, each none where its
     provider states none (`docs/usage-windows.md`, 「Balances」);
