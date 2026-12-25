@@ -11,9 +11,7 @@ pub mod requests;
 pub mod resident;
 pub mod shell;
 pub mod tool_server;
-pub use agency_testing::{
-  access, attached, bearers, connections, gates, git, grounds, peers, relations, rows, scratch,
-};
+pub use agency_testing::{access, attached, bearers, gates, git, grounds, peers, relations, rows, scratch};
 pub use agency_testing::{supply, wording};
 
 agency_testing::harness_binaries!(crate::BINARIES);

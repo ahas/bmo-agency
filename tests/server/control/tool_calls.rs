@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use bmo_agency_client::{AgencyClient, ToolCallAsk};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, json};
 
 use agency_server::control::{Front, router};
 use agency_testing::tool_host::{Kept, stand};

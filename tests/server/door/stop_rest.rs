@@ -3,7 +3,6 @@
 //! put in, so a resting program is not woken for a send of its own.
 
 use std::collections::BTreeMap;
-use std::io::Write as _;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};

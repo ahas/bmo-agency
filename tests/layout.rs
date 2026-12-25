@@ -1,11 +1,7 @@
-//! The repository's layout rules: no directory is named after its parent, and the root holds no build
-//! tool's manifest beside Cargo's.
+//! The repository's layout rule the testbed's `layout` check does not make: the root holds no build tool's
+//! manifest beside Cargo's.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-
-/// Directories that are built, fetched or kept by tools rather than written.
-const NOT_WRITTEN: &[&str] = &[".git", "target", "node_modules", ".claude"];
+use std::path::PathBuf;
 
 /// Manifests and lockfiles of build tools other than Cargo.
 const OTHER_MANIFESTS: &[&str] = &[
