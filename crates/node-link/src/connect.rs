@@ -244,16 +244,16 @@ fn local_sides(spec: &Spec, local: &Local) -> Vec<tokio::task::JoinHandle<()>> {
 
 // A connection to a port on a person's PC: the hub's connect program, its words ahead of the agent and the port,
 // presenting a credential that reaches that agent alone.
-fn jake_command(jake: &crate::spec::Jake, port: u16) -> Result<Command, String> {
-  let credential = crate::hub::agent_credential(&jake.hub_env, &jake.agent)?;
+fn hub_command(hub: &crate::spec::Hub, port: u16) -> Result<Command, String> {
+  let credential = crate::hub::agent_credential(&hub.hub_env, &hub.variables.key, &hub.agent)?;
   let (program, words) =
-    jake.connect.split_first().map_or(("", &[][..]), |(one, rest)| (one.as_str(), rest));
+    hub.connect.split_first().map_or(("", &[][..]), |(one, rest)| (one.as_str(), rest));
   let mut command = Command::new(program);
 
   command
     .args(words)
-    .args([jake.agent.as_str(), &port.to_string()])
-    .env(crate::hub::CREDENTIAL_VARIABLE, credential)
+    .args([hub.agent.as_str(), &port.to_string()])
+    .env(&hub.variables.credential, credential)
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())
@@ -263,13 +263,14 @@ fn jake_command(jake: &crate::spec::Jake, port: u16) -> Result<Command, String> 
 
 // What a link to a person's PC holds beside its mirror, for as long as the connection stands: the herdr socket
 // here joined to the far end's herdr port, and the hub let go of every listen it keeps for the agent
-// (docs/person-nodes.md, 「The link over jake」).
-fn jake_sides(spec: &Spec, jake: &crate::spec::Jake) -> Vec<tokio::task::JoinHandle<()>> {
+// (docs/person-nodes.md, 「The link over the hub」).
+fn hub_sides(spec: &Spec, hub: &crate::spec::Hub) -> Vec<tokio::task::JoinHandle<()>> {
   let mut sides = Vec::new();
-  let (agent, hub_env, node) = (jake.agent.clone(), jake.hub_env.clone(), spec.node.clone());
+  let (agent, hub_env, node) = (hub.agent.clone(), hub.hub_env.clone(), spec.node.clone());
+  let variables = hub.variables.clone();
 
   sides.push(tokio::spawn(async move {
-    match crate::hub::drop_listens(&hub_env, &agent).await {
+    match crate::hub::drop_listens(&hub_env, &variables, &agent).await {
       Ok(dropped) => {
         for port in dropped {
           eprintln!("{node}: the hub let go of its listen on port {port}");
@@ -282,11 +283,11 @@ fn jake_sides(spec: &Spec, jake: &crate::spec::Jake) -> Vec<tokio::task::JoinHan
 
   match UnixListener::bind(&spec.herdr.local) {
     Ok(listener) => {
-      let jake = jake.clone();
+      let hub = hub.clone();
       sides.push(tokio::spawn(async move {
         while let Ok((client, _)) = listener.accept().await {
-          let jake = jake.clone();
-          tokio::spawn(async move { carry_over_jake(client, &jake, jake.herdr_port).await });
+          let hub = hub.clone();
+          tokio::spawn(async move { carry_over_hub(client, &hub, hub.herdr_port).await });
         }
       }));
     }
@@ -296,11 +297,11 @@ fn jake_sides(spec: &Spec, jake: &crate::spec::Jake) -> Vec<tokio::task::JoinHan
   sides
 }
 
-/// A connection the far end on a person's PC holds dialed home (docs/person-nodes.md, 「The link over jake」): what
+/// A connection the far end on a person's PC holds dialed home (docs/person-nodes.md, 「The link over the hub」): what
 /// it reaches here joined first, a port the link carries or the bridge's socket and nothing else, then a new stream
 /// opened to the far end's mirror port, its greeting read, the connection named on it, and the two joined.
 pub async fn dial_home(
-  jake: &crate::spec::Jake,
+  hub: &crate::spec::Hub,
   id: u64,
   to: Home,
   ports: &[u16],
@@ -319,7 +320,7 @@ pub async fn dial_home(
         .map_err(|why| format!("{}: {why}", bridge.display()))?,
     ),
   };
-  let mut command = jake_command(jake, jake.mirror_port)?;
+  let mut command = hub_command(hub, hub.mirror_port)?;
   let mut child = command.stderr(Stdio::null()).spawn().map_err(|why| {
     let program = command.as_std().get_program().to_string_lossy().into_owned();
 
@@ -371,8 +372,8 @@ pub async fn carry_run(spec_path: &Path, client: tokio::net::UnixStream) {
   let carried = match (&spec, &asked_for) {
     (Err(why), _) => Err(why.clone()),
     (_, None) => Err("the call names no owner".to_owned()),
-    (Ok(spec), Some(owner)) => match (&spec.jake, &spec.runner_owner) {
-      (Some(jake), Some(runs_for)) if runs_for == owner => Ok((jake.clone(), owner.clone())),
+    (Ok(spec), Some(owner)) => match (&spec.hub, &spec.runner_owner) {
+      (Some(hub), Some(runs_for)) if runs_for == owner => Ok((hub.clone(), owner.clone())),
       (Some(_), Some(_)) => Err(format!("{} runs no personal tool of the account {owner}", spec.node)),
       (Some(_), None) => Err(format!(
         "{} runs no personal tools: it is shared by several accounts, or owned by none",
@@ -381,7 +382,7 @@ pub async fn carry_run(spec_path: &Path, client: tokio::net::UnixStream) {
       (None, _) => Err(format!("{} is no person's PC, and runs no personal tools", spec.node)),
     },
   };
-  let (jake, owner) = match carried {
+  let (hub, owner) = match carried {
     Ok(carried) => carried,
     Err(why) => {
       let _ = writing.write_all(refuse(why).as_bytes()).await;
@@ -395,7 +396,7 @@ pub async fn carry_run(spec_path: &Path, client: tokio::net::UnixStream) {
   // A test of the account's local AI: the PC asked to reach the address, the caller told whether it did, and the
   // two joined (docs/person-nodes.md, 「A local AI on a PC」).
   if let Some(to) = reach_to {
-    let (mut child, mut input, mut output) = match open_reach(&jake, &to).await {
+    let (mut child, mut input, mut output) = match open_reach(&hub, &to).await {
       Ok(opened) => opened,
       Err(why) => {
         let _ = writing.write_all(refuse(why).as_bytes()).await;
@@ -420,7 +421,7 @@ pub async fn carry_run(spec_path: &Path, client: tokio::net::UnixStream) {
     return;
   }
 
-  let mut command = match jake_command(&jake, jake.mirror_port) {
+  let mut command = match hub_command(&hub, hub.mirror_port) {
     Ok(command) => command,
     Err(why) => {
       let _ = writing
@@ -481,7 +482,7 @@ const REACHED_WAIT: Duration = Duration::from_secs(20);
 /// (docs/person-nodes.md, 「A local AI on a PC」), once the far end said it reached it: the hub's connect program
 /// standing for the stream, what goes to the address and what comes back from it. Where it is not reached, why.
 async fn open_reach(
-  jake: &crate::spec::Jake,
+  hub: &crate::spec::Hub,
   to: &str,
 ) -> Result<
   (
@@ -492,7 +493,7 @@ async fn open_reach(
   String,
 > {
   let mut command =
-    jake_command(jake, jake.mirror_port).map_err(|why| format!("the PC could not be reached: {why}"))?;
+    hub_command(hub, hub.mirror_port).map_err(|why| format!("the PC could not be reached: {why}"))?;
   let mut child = command.stderr(Stdio::null()).spawn().map_err(|why| {
     let program = command.as_std().get_program().to_string_lossy().into_owned();
 
@@ -551,7 +552,7 @@ async fn reaches(spec_path: PathBuf) {
 
   loop {
     let wanted: BTreeSet<u16> = match Spec::read(&spec_path) {
-      Ok(spec) if spec.jake.is_some() => spec.reach.iter().map(|one| one.port).collect(),
+      Ok(spec) if spec.hub.is_some() => spec.reach.iter().map(|one| one.port).collect(),
       _ => BTreeSet::new(),
     };
 
@@ -592,13 +593,13 @@ async fn accept_reach(listener: tokio::net::TcpListener, port: u16, spec_path: P
 
     tokio::spawn(async move {
       let Ok(spec) = Spec::read(&spec_path) else { return };
-      let (Some(jake), Some(to)) = (
-        spec.jake.as_ref(),
+      let (Some(hub), Some(to)) = (
+        spec.hub.as_ref(),
         spec.reach.iter().find(|one| one.port == port).map(|one| one.to.clone()),
       ) else {
         return;
       };
-      let (mut child, mut input, mut output) = match open_reach(jake, &to).await {
+      let (mut child, mut input, mut output) = match open_reach(hub, &to).await {
         Ok(opened) => opened,
         Err(why) => return eprintln!("{}: a local AI at {to} was not reached: {why}", spec.node),
       };
@@ -618,17 +619,17 @@ async fn accept_reach(listener: tokio::net::TcpListener, port: u16, spec_path: P
 }
 
 // One connection here carried to a port on the PC through the hub's connect program.
-async fn carry_over_jake(client: tokio::net::UnixStream, jake: &crate::spec::Jake, port: u16) {
-  let mut command = match jake_command(jake, port) {
+async fn carry_over_hub(client: tokio::net::UnixStream, hub: &crate::spec::Hub, port: u16) {
+  let mut command = match hub_command(hub, port) {
     Ok(command) => command,
-    Err(why) => return eprintln!("{}: port {port} could not be reached: {why}", jake.agent),
+    Err(why) => return eprintln!("{}: port {port} could not be reached: {why}", hub.agent),
   };
   let mut child = match command.stderr(Stdio::null()).spawn() {
     Ok(child) => child,
     Err(error) => {
       let program = command.as_std().get_program().to_string_lossy().into_owned();
 
-      return eprintln!("{}: port {port} could not be reached: {program}: {error}", jake.agent);
+      return eprintln!("{}: port {port} could not be reached: {program}: {error}", hub.agent);
     }
   };
   let (Some(mut input), Some(mut output)) = (child.stdin.take(), child.stdout.take()) else {
@@ -646,7 +647,7 @@ async fn carry_over_jake(client: tokio::net::UnixStream, jake: &crate::spec::Jak
 /// Whether two specs make the same connection, so a change between them needs no new one.
 fn same_transport(one: &Spec, other: &Spec) -> bool {
   one.ssh == other.ssh
-    && one.jake == other.jake
+    && one.hub == other.hub
     && one.local == other.local
     && one.herdr.local == other.herdr.local
     && one.herdr.remote == other.herdr.remote
@@ -897,7 +898,7 @@ pub fn watch(spec: &Spec, state: &mut State) -> Frame {
 // The ports here a program on a person's PC reaches, named to its far end to carry home; nothing for a node
 // reached otherwise, whose connection forwards them itself.
 fn carry(spec: &Spec, send: &mpsc::UnboundedSender<Frame>) {
-  if spec.jake.is_some() {
+  if spec.hub.is_some() {
     let _ = send.send(Frame::Carry {
       ports: spec.ports.clone(),
     });
@@ -907,9 +908,9 @@ fn carry(spec: &Spec, send: &mpsc::UnboundedSender<Frame>) {
 /// One connection, from its start to its end; answers why it ended.
 async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &mut State) -> String {
   let remote_bridge = format!("{}/data/run/bridge-{}-{}.sock", spec.root, std::process::id(), now_ms());
-  let (command, sides) = match (&spec.jake, &spec.local) {
-    (Some(jake), _) => match jake_command(jake, jake.mirror_port) {
-      Ok(command) => (command, jake_sides(spec, jake)),
+  let (command, sides) = match (&spec.hub, &spec.local) {
+    (Some(hub), _) => match hub_command(hub, hub.mirror_port) {
+      Ok(command) => (command, hub_sides(spec, hub)),
       Err(why) => return format!("the connection could not start: {why}"),
     },
     (None, Some(local)) => (local_command(spec, local), local_sides(spec, local)),
@@ -1004,12 +1005,12 @@ async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &
           pushing = Pushing::new();
         }
 
-        if let (Frame::Dial { id, to }, Some(jake)) = (&frame, &spec.jake) {
-          let (id, to, jake, ports, bridge) = (*id, *to, jake.clone(), spec.ports.clone(), spec.bridge.clone());
+        if let (Frame::Dial { id, to }, Some(hub)) = (&frame, &spec.hub) {
+          let (id, to, hub, ports, bridge) = (*id, *to, hub.clone(), spec.ports.clone(), spec.bridge.clone());
           let node = spec.node.clone();
 
           tokio::spawn(async move {
-            if let Err(why) = dial_home(&jake, id, to, &ports, &bridge).await {
+            if let Err(why) = dial_home(&hub, id, to, &ports, &bridge).await {
               eprintln!("{node}: a connection on the node was not dialed home: {why}");
             }
           });
@@ -1160,12 +1161,12 @@ pub async fn connect(spec_path: PathBuf) -> Result<(), String> {
   tokio::spawn(control(control_listener, current.clone(), spec.state.clone()));
 
   // On a person's PC, each local AI of its account's listened for here and carried to the PC.
-  if spec.jake.is_some() {
+  if spec.hub.is_some() {
     tokio::spawn(reaches(spec_path.clone()));
   }
 
   // On a person's PC, each call of a personal tool asked here carried to the PC's runner over a stream of its own.
-  if let (Some(_), Some(socket)) = (&spec.jake, &spec.runner) {
+  if let (Some(_), Some(socket)) = (&spec.hub, &spec.runner) {
     let listener = bind(socket).map_err(|error| format!("{}: {error}", socket.display()))?;
     let spec_path = spec_path.clone();
 

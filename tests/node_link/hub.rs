@@ -1,10 +1,11 @@
-//! A link to a person's PC (docs/person-nodes.md, 「The link over jake」): the hub let go of the listens it keeps for
+//! A link to a person's PC (docs/person-nodes.md, 「The link over the hub」): the hub let go of the listens it keeps for
 //! the agent, and the folders and the bridge the far end serves.
 
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::extract::{Query, State};
+use node_link::spec::HubVariables;
 use serde_json::{Value, json};
 
 type Calls = Arc<Mutex<Vec<String>>>;
@@ -57,13 +58,19 @@ async fn every_listen_the_hub_keeps_for_the_agent_is_let_go_of() {
   let settings = tempfile::NamedTempFile::new().unwrap();
 
   tokio::spawn(async move { axum::serve(hub, app).await });
-  std::fs::write(
-    settings.path(),
-    format!("JAKE_CONTROL_PORT={port}\nJAKE_CONTROL_TOKEN=t\nJAKE_CONTROL_KEY=k\n"),
-  )
-  .unwrap();
+  std::fs::write(settings.path(), format!("STAND_IN_PORT={port}\nSTAND_IN_TOKEN=t\nSTAND_IN_KEY=k\n"))
+    .unwrap();
 
-  assert_eq!(node_link::hub::drop_listens(settings.path(), "pc").await.unwrap(), [13123, 18030]);
+  let variables = HubVariables {
+    key: "STAND_IN_KEY".into(),
+    port: "STAND_IN_PORT".into(),
+    ..HubVariables::default()
+  };
+
+  assert_eq!(
+    node_link::hub::drop_listens(settings.path(), &variables, "pc").await.unwrap(),
+    [13123, 18030]
+  );
   assert_eq!(*calls.lock().unwrap(), ["GET as pc", "DELETE 13123 as pc", "DELETE 18030 as pc"]);
 }
 

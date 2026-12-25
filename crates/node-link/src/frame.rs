@@ -35,7 +35,7 @@ pub enum Frame {
   /// The far end, up: the node's home, its own process and the search path its login carries.
   Hello { home: String, pid: u32, path: String },
   /// The near end's first words on a mirror session: the node its link is for, whose newest session alone the far end
-  /// keeps, beside the sessions of other nodes (docs/person-nodes.md, 「The link over jake」).
+  /// keeps, beside the sessions of other nodes (docs/person-nodes.md, 「The link over the hub」).
   Near { node: String },
   /// What the far end is to watch, replacing whatever it watched before, and how much of each growing file the
   /// near end already holds, which the far end goes on from rather than sending it again. A near end that says
@@ -109,7 +109,7 @@ pub enum Frame {
   /// The far end's answer to anything it could not do, said once.
   Trouble { said: String },
   /// The ports here a program on a person's PC reaches, which the far end listens on at its loopback and dials
-  /// home, replacing whatever this session asked for before (docs/person-nodes.md, 「The link over jake」).
+  /// home, replacing whatever this session asked for before (docs/person-nodes.md, 「The link over the hub」).
   Carry { ports: Vec<u16> },
   /// The far end's answer to what it was asked to carry: each port it could not listen on, with why.
   Carried { refused: Vec<Refused> },

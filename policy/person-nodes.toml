@@ -1,5 +1,5 @@
 # The far end of the link on a person's PC (docs/person-nodes.md, 「The workplace on a PC」): the ports it
-# stands on at the PC's loopback, which the PC's jake agent offers as stream ports.
+# stands on at the PC's loopback, which the PC's hub agent offers as stream ports.
 
 # The port the link's mirror is spoken on.
 mirror_port = 47201

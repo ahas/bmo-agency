@@ -259,14 +259,13 @@ fn a_link_to_a_persons_pc_mirrors_and_carries_home_over_the_hubs_connect_program
 
   // The hub's connect program standing in: its agent and port, joined to that port here, and only for a
   // control credential scoped to that agent alone.
-  let connect = dir.path().join("jake-hub");
+  let connect = dir.path().join("hub-connect");
   let hub_env = dir.path().join("hub.env");
 
-  fs::write(&hub_env, "JAKE_CONTROL_PORT=1\nJAKE_CONTROL_TOKEN=t\nJAKE_CONTROL_KEY=k\n")
-    .expect("hub settings");
+  fs::write(&hub_env, "STAND_IN_PORT=1\nSTAND_IN_TOKEN=t\nSTAND_IN_KEY=k\n").expect("hub settings");
   fs::write(
     &connect,
-    "#!/bin/bash\n[ \"$1\" = connect ] || exit 2\n[ \"${JAKE_CONTROL_CREDENTIAL%%.*}\" = \"$2\" ] || exit 3\nexec 3<>/dev/tcp/127.0.0.2/$3\ncat <&3 &\ncat >&3\n",
+    "#!/bin/bash\n[ \"$1\" = connect ] || exit 2\n[ \"${STAND_IN_CREDENTIAL%%.*}\" = \"$2\" ] || exit 3\nexec 3<>/dev/tcp/127.0.0.2/$3\ncat <&3 &\ncat >&3\n",
   )
   .expect("connect");
   fs::set_permissions(&connect, fs::Permissions::from_mode(0o755)).expect("runnable");
@@ -293,12 +292,18 @@ fn a_link_to_a_persons_pc_mirrors_and_carries_home_over_the_hubs_connect_program
       "state": state,
       "follow": [here],
       "withheld": [],
-      "jake": {
+      "hub": {
         "agent": "u7",
         "connect": [connect, "connect"],
         "hub_env": hub_env,
         "mirror_port": mirror_port,
-        "herdr_port": 1
+        "herdr_port": 1,
+        "variables": {
+          "key": "STAND_IN_KEY",
+          "credential": "STAND_IN_CREDENTIAL",
+          "port": "STAND_IN_PORT",
+          "streamPorts": "STAND_IN_STREAM_PORTS"
+        }
       }
     })
     .to_string(),
@@ -644,7 +649,7 @@ fn the_bridge_s_verbs_hold_from_the_next_call_and_across_the_link_killed_mid_cal
 // A hub's connect program standing in that takes the link's frames and says nothing back, its output held open so
 // the link reads silence rather than an end, counting its starts.
 fn silent_connect(dir: &Path) -> std::path::PathBuf {
-  let connect = dir.join("jake-hub");
+  let connect = dir.join("hub-connect");
 
   fs::write(&connect, "#!/bin/sh\necho start >>\"$CONNECT_STARTS\"\nexec cat 3>&1 >/dev/null\n")
     .expect("connect");
@@ -652,13 +657,12 @@ fn silent_connect(dir: &Path) -> std::path::PathBuf {
   connect
 }
 
-fn jake_spec(dir: &Path, connect: &Path) -> std::path::PathBuf {
+fn hub_spec(dir: &Path, connect: &Path) -> std::path::PathBuf {
   let spec = dir.join("link.json");
   let hub_env = dir.join("hub.env");
 
   // A control port nothing listens on, so the listens the link asks for reach no hub of this machine's.
-  fs::write(&hub_env, "JAKE_CONTROL_PORT=1\nJAKE_CONTROL_TOKEN=t\nJAKE_CONTROL_KEY=k\n")
-    .expect("hub settings");
+  fs::write(&hub_env, "STAND_IN_PORT=1\nSTAND_IN_TOKEN=t\nSTAND_IN_KEY=k\n").expect("hub settings");
   fs::write(
     &spec,
     json!({
@@ -672,12 +676,18 @@ fn jake_spec(dir: &Path, connect: &Path) -> std::path::PathBuf {
       "control": dir.join("c.sock"),
       "proc": dir.join("proc"),
       "state": dir.join("state.json"),
-      "jake": {
+      "hub": {
         "agent": "u7",
         "connect": [connect, "connect"],
         "hub_env": hub_env,
         "mirror_port": 1,
-        "herdr_port": 1
+        "herdr_port": 1,
+        "variables": {
+          "key": "STAND_IN_KEY",
+          "credential": "STAND_IN_CREDENTIAL",
+          "port": "STAND_IN_PORT",
+          "streamPorts": "STAND_IN_STREAM_PORTS"
+        }
       }
     })
     .to_string(),
@@ -691,7 +701,7 @@ fn a_connection_the_node_is_not_heard_on_is_dropped_and_dialed_again() {
   let binary = crate::support::binary::path("node-link");
   let dir = tempfile::tempdir().expect("dir");
   let starts = dir.path().join("starts");
-  let spec = jake_spec(dir.path(), &silent_connect(dir.path()));
+  let spec = hub_spec(dir.path(), &silent_connect(dir.path()));
   let _link = Link(
     Command::new(&binary)
       .arg("connect")
@@ -724,8 +734,8 @@ fn a_connection_the_node_is_not_heard_on_is_dropped_and_dialed_again() {
 fn a_connect_program_that_does_not_stand_is_named_by_its_path() {
   let binary = crate::support::binary::path("node-link");
   let dir = tempfile::tempdir().expect("dir");
-  let missing = dir.path().join("gone/jake-hub");
-  let spec = jake_spec(dir.path(), &missing);
+  let missing = dir.path().join("gone/hub-connect");
+  let spec = hub_spec(dir.path(), &missing);
   let _link = Link(
     Command::new(&binary)
       .arg("connect")
@@ -751,11 +761,11 @@ fn a_connect_program_that_does_not_stand_is_named_by_its_path() {
 // that is not attached while the file `AGENT_AWAY` names stands, else joined to the port named on the PC's loopback
 // and ended once the far end closes it, as the hub's own ends.
 fn returning_connect(dir: &Path) -> std::path::PathBuf {
-  let connect = dir.join("jake-hub");
+  let connect = dir.join("hub-connect");
 
   fs::write(
     &connect,
-    "#!/bin/bash\nif [ -e \"$AGENT_AWAY\" ]; then\n  echo 'jake-hub connect: the hub \
+    "#!/bin/bash\nif [ -e \"$AGENT_AWAY\" ]; then\n  echo 'hub-connect connect: the hub \
      refused the stream (HTTP 409): no agent attached' >&2\n  exit 1\nfi\nexec 3<>/dev/tcp/127.0.0.2/$3\nexec 4<&0\ncat \
      <&4 >&3 &\ncat <&3\nkill $!\n",
   )
@@ -779,8 +789,7 @@ fn pc_link_spec(
   let spec = own.join("link.json");
 
   fs::create_dir_all(own.join("here")).expect("the link's folder");
-  fs::write(&hub_env, "JAKE_CONTROL_PORT=1\nJAKE_CONTROL_TOKEN=t\nJAKE_CONTROL_KEY=k\n")
-    .expect("hub settings");
+  fs::write(&hub_env, "STAND_IN_PORT=1\nSTAND_IN_TOKEN=t\nSTAND_IN_KEY=k\n").expect("hub settings");
   fs::write(
     &spec,
     json!({
@@ -796,12 +805,18 @@ fn pc_link_spec(
       "state": own.join("state.json"),
       "rewrite": [[own.join("here"), there.join("data").join(node)]],
       "push": [{ "local": own.join("here"), "files": ["program.json"] }],
-      "jake": {
+      "hub": {
         "agent": node,
         "connect": [connect, "connect"],
         "hub_env": hub_env,
         "mirror_port": mirror_port,
-        "herdr_port": 1
+        "herdr_port": 1,
+        "variables": {
+          "key": "STAND_IN_KEY",
+          "credential": "STAND_IN_CREDENTIAL",
+          "port": "STAND_IN_PORT",
+          "streamPorts": "STAND_IN_STREAM_PORTS"
+        }
       }
     })
     .to_string(),
@@ -892,7 +907,7 @@ fn a_link_whose_agent_was_refused_comes_back_and_stays_beside_another_link_to_th
 
   assert!(
     log.contains(
-      "u7: link not made: the session ended: jake-hub connect: the hub refused the stream (HTTP 409)"
+      "u7: link not made: the session ended: hub-connect connect: the hub refused the stream (HTTP 409)"
     ),
     "{log}"
   );

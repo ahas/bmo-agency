@@ -194,7 +194,7 @@ pub struct NodeCheckoutAsk {
 pub struct WorkNode {
   pub name: String,
   pub label: String,
-  /// `ssh`, or `jake` for a node reached through a hub
+  /// `ssh`, or `hub` for a node reached through a hub
   pub kind: String,
   /// the services the node service reserves it for, or null
   pub role: Option<String>,

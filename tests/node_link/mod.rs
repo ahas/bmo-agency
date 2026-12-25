@@ -5,7 +5,7 @@
 mod bridge;
 mod connect;
 mod frame;
-mod jake;
+mod hub;
 mod keeping;
 mod link;
 mod mcp;

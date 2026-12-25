@@ -142,7 +142,7 @@ side of a remote agent, the rotation, and what a dropped node does.
   the repositories move — and stops for a workplace no longer ready. Agency's server keeps the links; a
   process standing on a copy of the data root keeps none. The node's SSH login is asked of the node
   service, which keeps the nodes (`docs/api.md`, 「The node service」), a person's PC, which has none, is
-  reached through the hub the service names for it (`docs/person-nodes.md`, 「The link over jake」), and an
+  reached through the hub the service names for it (`docs/person-nodes.md`, 「The link over the hub」), and an
   account's isolation node, on this machine, by the far end started in its sandbox (`docs/account-isolation.md`,
   「The link」).
 - **Its spec is the server's:** a link record of the node's under the data root, written whole
@@ -238,7 +238,7 @@ side of a remote agent, the rotation, and what a dropped node does.
   its port on the node's loopback joined to the gateway's port here, the same number at both ends, so the
   address the launch names reads the same on the node. Each transport carries it its own way: an SSH
   forward, a port a PC's far end listens on and dials home as it dials the tool host's
-  (`docs/person-nodes.md`, 「The link over jake」), and on an isolation node the network rule leaving the
+  (`docs/person-nodes.md`, 「The link over the hub」), and on an isolation node the network rule leaving the
   gateway's port on this machine's loopback open beside the tool host's (`docs/account-isolation.md`). A
   gateway whose address is not on this machine's loopback is reached from the node as it stands, and the
   link carries nothing for it.
@@ -400,7 +400,7 @@ side of a remote agent, the rotation, and what a dropped node does.
   three places it waits before its words go in.
 - **A program on a node whose far end could not listen on a port it reaches home through is not waited on
   either.** Such a program can never reach the tool host, the gateway or the bridge, so while the link's state
-  names a port its far end could not listen on (`docs/person-nodes.md`, 「The link over jake」), the send's
+  names a port its far end could not listen on (`docs/person-nodes.md`, 「The link over the hub」), the send's
   `waiting` names it at once, `node-program` with the node and the port, and once that has held for half a minute
   the program is ended and the send ends `unsubmitted` with the same reason, as it ends past the bound above. The
   half minute is the resident send's policy.
@@ -422,7 +422,7 @@ side of a remote agent, the rotation, and what a dropped node does.
   whose state changed, moves the block back to the bottom and closes the workspace of a node that is
   gone, and publishes `nodes-moved` where the list's shape moved since the reading before.
 - The workspace's pane runs the deploy tree's node-pane command, which shows the node as the node
-  service lists it and keeps it current: its state, and its kind, `ssh` or `jake` for a node reached
+  service lists it and keeps it current: its state, and its kind, `ssh` or `hub` for a node reached
   through a hub. The pane starts in the data root, as every pane agency stands does (`docs/agent-control.md`,
   「Where a pane stands」). The pane is handed the node service's address and token as the server holds them, beside
   the variables every pane is given, since it reads the list itself. A deployment retires the verb: once the

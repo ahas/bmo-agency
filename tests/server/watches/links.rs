@@ -6,11 +6,13 @@ use std::sync::Mutex;
 
 use agency_server::peers::Asking;
 use agency_server::peers::machines::{HubReach, Machines, NodeRow};
+use agency_server::verbs::work_node_hub::NO_VARIABLES;
 use agency_server::watches::links::{
   LinkUnits, Roots, Skipped, deployed_commit, link_unit, loopback_port, mark_place_node, node_path,
   place_node, program_records, project_dir, settle,
 };
 use harness_providers::claude_code::ClaudeCode;
+use node_link::spec::HubVariables;
 use node_link::spec::{Spec, rewrite};
 
 use crate::support::relations::Stub;
@@ -104,12 +106,22 @@ impl Machines for LogsInToOne {
 
   fn hub_reach<'a>(&'a self, node: &'a str) -> Asking<'a, Option<HubReach>> {
     Box::pin(async move {
-      Ok(["u7", "u8"].contains(&node).then(|| HubReach {
+      Ok(["u7", "u8", "u9"].contains(&node).then(|| HubReach {
         address: "http://127.0.0.1:8791".into(),
         token_file: "~/hub.env".into(),
         agent: format!("{node}-agent"),
+        variables: (node != "u9").then(stand_in_variables),
       }))
     })
+  }
+}
+
+fn stand_in_variables() -> HubVariables {
+  HubVariables {
+    key: "STAND_IN_KEY".into(),
+    credential: "STAND_IN_CREDENTIAL".into(),
+    port: "STAND_IN_PORT".into(),
+    stream_ports: "STAND_IN_STREAM_PORTS".into(),
   }
 }
 
@@ -162,7 +174,7 @@ async fn a_workplace_not_ready_is_checked_again_once_its_while_has_passed_and_st
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    machine_hub: Some("/opt/jake/jake-hub".into()),
+    machine_hub: Some("/opt/hub/hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };
@@ -219,7 +231,7 @@ async fn a_persons_pc_is_neither_stood_up_nor_checked_and_another_hub_node_is_ch
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    machine_hub: Some("/opt/jake/jake-hub".into()),
+    machine_hub: Some("/opt/hub/hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };
@@ -285,7 +297,7 @@ async fn no_link_is_made_to_a_node_agency_holds_no_editor_on() {
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    machine_hub: Some("/opt/jake/jake-hub".into()),
+    machine_hub: Some("/opt/hub/hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };
@@ -338,12 +350,12 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    machine_hub: Some("/opt/jake/jake-hub".into()),
+    machine_hub: Some("/opt/hub/hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };
 
-  for node in ["n1", "n2", "u7", "u8"] {
+  for node in ["n1", "n2", "u7", "u8", "u9"] {
     scratch
       .run(
         r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "created_at", "updated_at")
@@ -374,6 +386,9 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
     r#"{ "herdrSession": "node-session", "herdrSocket": "/home/tester/.config/herdr/herdr.sock" }"#,
   )
   .unwrap();
+  // The spec a link of an earlier release still reads.
+  let earlier = trees.path().join("data/nodes/n1/link.json");
+  std::fs::write(&earlier, "{}\n").unwrap();
 
   for (node, setup) in [
     ("u7", r#"{ "herdrSession": "bmo", "herdrSocket": "/home/tester/h.sock" }"#),
@@ -391,22 +406,31 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
   assert_eq!(settled.started, ["n1", "u7", "u8"]);
   assert_eq!(
     settled.skipped,
-    [Skipped {
-      node: "n2".into(),
-      why: "n2 has no SSH route and no hub".into(),
-    }]
+    [
+      Skipped {
+        node: "n2".into(),
+        why: "n2 has no SSH route and no hub".into(),
+      },
+      Skipped {
+        node: "u9".into(),
+        why: format!("u9: {NO_VARIABLES}"),
+      }
+    ]
   );
   assert_eq!(units.started.lock().unwrap()[0], (link_unit("n1"), roots.spec_path("n1")));
+  assert!(roots.spec_path("n1").ends_with("nodes/n1/link-spec.json"));
+  assert_eq!(std::fs::read_to_string(&earlier).unwrap(), "{}\n");
 
   // A person's PC: no login, its hub's connect program and settings, and the far end's ports.
   let pc = Spec::read(&roots.spec_path("u7")).unwrap();
-  let jake = pc.jake.unwrap();
+  let hub = pc.hub.unwrap();
 
   assert!(pc.ssh.is_empty());
-  assert_eq!(jake.agent, "u7-agent");
-  assert_eq!(jake.connect, ["/opt/jake/jake-hub", "connect"]);
-  assert_eq!(jake.hub_env, trees.path().join("hub.env"));
-  assert_eq!((jake.mirror_port, jake.herdr_port), (47201, 47202));
+  assert_eq!(hub.agent, "u7-agent");
+  assert_eq!(hub.connect, ["/opt/hub/hub", "connect"]);
+  assert_eq!(hub.hub_env, trees.path().join("hub.env"));
+  assert_eq!((hub.mirror_port, hub.herdr_port), (47201, 47202));
+  assert_eq!(hub.variables, stand_in_variables());
   // The tool host and the model gateway here are both reached from the PC's loopback, and a program on a gateway
   // road takes its road's variables and its account's own call key there, never the gateway's own key and never
   // a login's token; an API key goes only as a person's own `api-key` account hands it to their own run
@@ -578,7 +602,7 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   let spec = Spec::read(&roots.spec_path("account-8")).unwrap();
   let local = spec.local.clone().expect("the local transport");
 
-  assert!(spec.ssh.is_empty() && spec.jake.is_none());
+  assert!(spec.ssh.is_empty() && spec.hub.is_none());
   assert!(spec.ports.is_empty(), "the node reaches the tool host over the loopback it shares");
   assert_eq!(spec.bridge, home.join("link/bridge.sock"));
   assert_eq!(local.herdr, home.join("link/herdr.sock"));
@@ -651,7 +675,7 @@ async fn each_account_sharing_a_node_keeps_its_supervisors_folders_under_a_root_
     mcp_port: 3290,
     gateway_port: Some(18030),
     gateway_key: trees.path().join("data/env/llm-gateway.key"),
-    machine_hub: Some("/opt/jake/jake-hub".into()),
+    machine_hub: Some("/opt/hub/hub".into()),
     config_dir: trees.path().join(".claude"),
     path: "/usr/bin:/bin".into(),
   };

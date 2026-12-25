@@ -103,7 +103,7 @@ fn a_place_no_node_s_watch_list_names_is_let_go_and_another_node_s_are_kept() {
   assert_eq!(named, ["u60".to_owned()].into());
 
   // The first node to speak keeps its place; every other place with a program is let go, its process ended.
-  let mut let_go = mirror.keep_places("jake-wsl", named, places);
+  let mut let_go = mirror.keep_places("pc-wsl", named, places);
 
   let_go.sort();
   assert_eq!(let_go, vec!["u12".to_owned(), "u7".to_owned()]);

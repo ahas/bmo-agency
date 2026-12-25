@@ -86,7 +86,7 @@ pub async fn record_of<C: ConnectionTrait>(
 }
 
 /// The node an account's runs stand on: its isolation node on this machine, whatever nodes its records name, since a
-/// person's PC is a resource its programs reach through jake and holds no session; every account is placed so
+/// person's PC is a resource its programs reach through the hub and holds no session; every account is placed so
 /// alike (docs/account-isolation.md, 「The scope」).
 pub async fn node_of<C: ConnectionTrait>(_db: &C, account: &str) -> Result<Option<String>, Refusal> {
   Ok(placed_for(Some(account)))

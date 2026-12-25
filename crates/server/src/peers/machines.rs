@@ -9,6 +9,7 @@ use std::time::Duration;
 use bmo_app_attach::{Account, Slots};
 use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
+use node_link::spec::HubVariables;
 use reqwest::{Method, RequestBuilder, StatusCode, Url};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -115,6 +116,8 @@ pub struct HubReach {
   pub address: String,
   pub token_file: String,
   pub agent: String,
+  /// The names of the hub's variables; none where the service names none.
+  pub variables: Option<HubVariables>,
 }
 
 /// How a machine is reached: the service's own, or a node of either connection type.
@@ -339,6 +342,34 @@ struct Target {
   hub_token_file: Option<String>,
   #[serde(default)]
   agent_name: Option<String>,
+  #[serde(default)]
+  hub_variables: Option<NamedVariables>,
+}
+
+/// A hub's variables as the service answers them, read name by name so an answer short of one refuses its own node
+/// alone.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NamedVariables {
+  #[serde(default)]
+  key: Option<String>,
+  #[serde(default)]
+  credential: Option<String>,
+  #[serde(default)]
+  port: Option<String>,
+  #[serde(default)]
+  stream_ports: Option<String>,
+}
+
+impl NamedVariables {
+  fn whole(self) -> Option<HubVariables> {
+    Some(HubVariables {
+      key: self.key?,
+      credential: self.credential?,
+      port: self.port?,
+      stream_ports: self.stream_ports?,
+    })
+  }
 }
 
 #[derive(Deserialize)]
@@ -594,6 +625,7 @@ impl Machines for SlotMachines {
         address,
         token_file,
         agent,
+        variables: target.hub_variables.and_then(NamedVariables::whole),
       }))
     })
   }

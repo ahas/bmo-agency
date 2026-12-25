@@ -76,7 +76,7 @@ failed = "The installer failed."
 # What a node's workspace in herdr shows (docs/work-nodes.md, 「In herdr」): the node as the node service
 # lists it, how it is reached, and what Enter does there.
 [node_pane]
-# How the node is reached, {kind}, as the node service writes it: ssh, or jake for a node behind a hub.
+# How the node is reached, {kind}, as the node service writes it: ssh, or hub for a node behind a hub.
 kind = "connection   {kind}"
 # The state word {state}, with what the service says of it, {detail}, in brackets where it says something.
 state = "state        {state}{detail}"

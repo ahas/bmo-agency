@@ -14,6 +14,7 @@ use base64::engine::general_purpose::STANDARD;
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use node_link::hub;
+use node_link::spec::HubVariables;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sse_stream::SseStream;
@@ -22,6 +23,9 @@ use super::work_node_setup::{
   COPY_LEFT_OUT, FarEnd, NO_CODE, SetupHands, SetupShell, ShellRun, shell_word,
 };
 use crate::peers::machines::HubReach;
+
+/// Why a hub node is not reached while the service of machines names no variables of its hub's.
+pub const NO_VARIABLES: &str = "the service of machines names no variables of the hub's settings";
 
 /// What a Windows PC's Linux shell is asked of its networking: WSL's networking mode, then the range of ports Linux
 /// takes for its own connections, which mirrored networking keeps from every Windows program.
@@ -85,6 +89,8 @@ pub struct HubDoor {
   /// The control credential that reaches this agent alone.
   credential: String,
   agent: String,
+  /// The hub's variable that lists the ports its agent streams to.
+  stream_ports: String,
   shell: Option<&'static str>,
   capabilities: Vec<String>,
   /// What names this run's steps apart from any other run's, and the count of steps so far.
@@ -107,10 +113,16 @@ fn failed(why: impl std::fmt::Display) -> ShellRun {
 
 impl HubDoor {
   /// The door to the agent the reach names, with what the agent offers as the hub last heard it; refused where
-  /// the hub cannot be asked or the agent is not attached.
+  /// the service names no variables of the hub's, the hub cannot be asked or the agent is not attached.
   pub async fn open(reach: &HubReach, home: &Path) -> Result<Self, String> {
+    let Some(HubVariables {
+      key, stream_ports, ..
+    }) = &reach.variables
+    else {
+      return Err(NO_VARIABLES.to_owned());
+    };
     let settings = expand_home(&reach.token_file, home);
-    let credential = hub::agent_credential(&settings, &reach.agent)?;
+    let credential = hub::agent_credential(&settings, key, &reach.agent)?;
     let address = reach.address.trim_end_matches('/').to_owned();
     let client = reqwest::Client::new();
     let status: Value = client
@@ -150,6 +162,7 @@ impl HubDoor {
       address,
       credential,
       agent: reach.agent.clone(),
+      stream_ports: stream_ports.clone(),
       shell,
       capabilities,
       run: format!("{}-{started}", std::process::id()),
@@ -165,13 +178,14 @@ impl HubDoor {
     let mut wanting = Vec::new();
 
     if self.shell.is_none() {
-      wanting.push(format!("jake: the agent {agent} offers no Linux shell"));
+      wanting.push(format!("hub: the agent {agent} offers no Linux shell"));
     }
 
     for (port, what) in [(far_end.mirror_port, "the mirror"), (far_end.herdr_port, "herdr")] {
       if !offers(format!("stream:{port}")) {
         wanting.push(format!(
-          "jake: the agent {agent} does not offer port {port} for {what} to stream to; its JAKE_STREAM_PORTS must list it"
+          "hub: the agent {agent} does not offer port {port} for {what} to stream to; its {} must list it",
+          self.stream_ports
         ));
       }
     }

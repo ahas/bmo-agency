@@ -306,14 +306,14 @@ fn a_call_is_carried_to_the_pc_s_runner_and_ends_with_its_caller() {
   let there = dir.path().join("there");
   let tools = there.join("data").join(node_link::runner::PERSONAL_TOOLS);
   let fake_bwrap = dir.path().join("fake-bwrap");
-  let connect = dir.path().join("jake-hub");
+  let connect = dir.path().join("hub-connect");
   let hub_env = dir.path().join("hub.env");
   let pid_file = dir.path().join("tool.pid");
   let mirror_port = free_port();
 
   runnable(&fake_bwrap, FAKE_BWRAP);
   runnable(&connect, FAKE_CONNECT);
-  fs::write(&hub_env, "JAKE_CONTROL_PORT=1\nJAKE_CONTROL_TOKEN=t\nJAKE_CONTROL_KEY=k\n").unwrap();
+  fs::write(&hub_env, "STAND_IN_PORT=1\nSTAND_IN_TOKEN=t\nSTAND_IN_KEY=k\n").unwrap();
   placed_version(
     &tools,
     "a1",
@@ -355,12 +355,18 @@ fn a_call_is_carried_to_the_pc_s_runner_and_ends_with_its_caller() {
       "control": dir.path().join("c.sock"),
       "proc": dir.path().join("proc"),
       "state": dir.path().join("state.json"),
-      "jake": {
+      "hub": {
         "agent": "u7",
         "connect": [connect, "connect"],
         "hub_env": hub_env,
         "mirror_port": mirror_port,
-        "herdr_port": 1
+        "herdr_port": 1,
+        "variables": {
+          "key": "STAND_IN_KEY",
+          "credential": "STAND_IN_CREDENTIAL",
+          "port": "STAND_IN_PORT",
+          "streamPorts": "STAND_IN_STREAM_PORTS"
+        }
       },
       "runner": runner_socket,
       "runner_owner": "a1"
@@ -714,14 +720,14 @@ fn a_local_ai_on_the_pc_is_reached_from_here_through_the_link() {
   let binary = crate::support::binary::path("node-link");
   let dir = tempfile::tempdir().unwrap();
   let there = dir.path().join("there");
-  let connect = dir.path().join("jake-hub");
+  let connect = dir.path().join("hub-connect");
   let hub_env = dir.path().join("hub.env");
   let mirror_port = free_port();
   let served = local_ai_on_the_pc();
   let here = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
 
   runnable(&connect, FAKE_CONNECT);
-  fs::write(&hub_env, "JAKE_CONTROL_PORT=1\nJAKE_CONTROL_TOKEN=t\nJAKE_CONTROL_KEY=k\n").unwrap();
+  fs::write(&hub_env, "STAND_IN_PORT=1\nSTAND_IN_TOKEN=t\nSTAND_IN_KEY=k\n").unwrap();
   fs::create_dir_all(there.join("data").join("run")).unwrap();
 
   let _far = Started(
@@ -751,12 +757,18 @@ fn a_local_ai_on_the_pc_is_reached_from_here_through_the_link() {
       "control": dir.path().join("c.sock"),
       "proc": dir.path().join("proc"),
       "state": dir.path().join("state.json"),
-      "jake": {
+      "hub": {
         "agent": "u7",
         "connect": [connect, "connect"],
         "hub_env": hub_env,
         "mirror_port": mirror_port,
-        "herdr_port": 1
+        "herdr_port": 1,
+        "variables": {
+          "key": "STAND_IN_KEY",
+          "credential": "STAND_IN_CREDENTIAL",
+          "port": "STAND_IN_PORT",
+          "streamPorts": "STAND_IN_STREAM_PORTS"
+        }
       },
       "runner": runner_socket,
       "runner_owner": "a1",

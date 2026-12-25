@@ -28,8 +28,8 @@ pub struct Config {
 /// The variable naming the brain repository.
 pub const BRAIN_ROOT: &str = "AGENCY_BRAIN_ROOT";
 
-/// The variable naming the jake hub's executable, whose connect mode carries a link to a person's PC
-/// (docs/person-nodes.md, 「The link over jake」).
+/// The variable naming the hub's executable, whose connect mode carries a link to a person's PC
+/// (docs/person-nodes.md, 「The link over the hub」).
 pub const MACHINE_HUB: &str = "AGENCY_MACHINE_HUB";
 
 /// The variable naming the file the persona's placeholder values are kept in.

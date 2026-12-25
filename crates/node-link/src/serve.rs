@@ -204,7 +204,7 @@ pub async fn serve(options: Serve) -> std::io::Result<()> {
     .map(|address| Carrier::new(address.rsplit_once(':').map_or(address, |(host, _)| host)));
   let bridging = match &carrier {
     Some(carrier) => {
-      let socket = options.root.join("data").join("run").join("bridge-jake.sock");
+      let socket = options.root.join("data").join("run").join("bridge-hub.sock");
       if let Some(dir) = socket.parent() {
         fs::create_dir_all(dir)?;
       }
@@ -461,7 +461,7 @@ pub async fn run_tool(
   let _ = child.wait().await;
 }
 
-/// The mirror sessions of one far end (docs/person-nodes.md, 「The link over jake」), by the node each names: one at a
+/// The mirror sessions of one far end (docs/person-nodes.md, 「The link over the hub」), by the node each names: one at a
 /// time of a node, its newest near end's, beside those of other nodes. A near end that went away may leave its stream
 /// standing here with nothing to close it, so the session behind it is ended by its node's next connection rather
 /// than waited for. Which of a node's connections is the newest is the order they came in, not the order their first

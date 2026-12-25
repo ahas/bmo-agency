@@ -222,7 +222,7 @@ A supervisor's core tools at home are programs its own program starts beside it 
 secrets: the job service's plugin and agency's own server, holding the job service's and agency's tokens, the
 artifact service's plugin, holding its token, and the explorer service's plugin, reading this machine's data root
 (`docs/launch-lines.md`, 「What a line's program is allowed, by road」). None of those is ever sent to a node
-(「The link over jake」), so on a node they would start with nothing to reach and nothing to present. A supervisor
+(「The link over the hub」), so on a node they would start with nothing to reach and nothing to present. A supervisor
 whose program stands on a node is handed the same work as the tool host's entries instead, served at home and
 reached the way the node already reaches the tool host: over the link, behind the session's own token.
 
@@ -291,7 +291,7 @@ PC; the tool host at home keeps a copy of each one's description alone and relay
   - each connection there is one call: its first line names the account, and the near end refuses it where the spec
     does not name that account as the one the PC runs personal tools for;
   - otherwise it opens a new byte stream to the far end's mirror port, as it dials a connection home (「The link over
-    jake」), names the passage on it with a `run` frame for that account, and joins the two;
+    the hub」), names the passage on it with a `run` frame for that account, and joins the two;
   - the far end starts a runner of its own binary for that account in a process group of its own and joins the
     stream to it;
   - the caller's connection closing ends the stream, the stream ending ends the runner's whole group, and the runner
@@ -932,8 +932,8 @@ them unless it is held off, and the listing of 「Attaching skills and MCP serve
   shells reach a node through the tool alone.
 - **Agency reaches a hub for one node with a credential scoped to that node's agent alone,** never with the hub's
   control token: `<agent>.<mac>`, the mac the lowercase hex of HMAC-SHA256 over the agent's name keyed by the
-  hub's control key, `JAKE_CONTROL_KEY` in the hub's settings file (jake's `docs/architecture.md`, 「Configuration
-  and secrets」). The workplace's setup, check and sync present it on every request to the hub, and the link to
+  hub's control key, which the hub's settings file keeps under the variable the node service names (the hub's
+  `docs/architecture.md`, 「Configuration and secrets」). The workplace's setup, check and sync present it on every request to the hub, and the link to
   the hub's connect program for every byte stream, so the hub refuses a request naming any
   other agent with 403 `agent-out-of-reach` and its status shows that one agent alone. A slip that names the
   wrong node then reaches no other person's machine.
@@ -1032,17 +1032,17 @@ personal tools, and jake's agent offering the link's two ports to stream to (`po
 - **What the hub's agent does not offer is said** with the rest of what is missing: a mirror or herdr port not among
   its stream ports, or no Linux shell.
 - **A port the far end could not listen on is said** with the rest of what is missing, by its number, what it is
-  for and why, as the link's state last holds it (「The link over jake」), so the check fails on it.
+  for and why, as the link's state last holds it (「The link over the hub」), so the check fails on it.
 - **WSL's networking is read and said on a Windows PC:** its networking mode, and in mirrored mode the range of
   ports its Linux side takes for its own connections, which Windows keeps from every program of its own. Any of the
   far end's ports inside that range is said with it, since a Linux connection's own port may hold it when the far
   end starts again.
 
-## The link over jake
+## The link over the hub
 
-The link of a person's node carries what the SSH link carries (`docs/work-nodes.md`, 「The link」), over jake:
+The link of a person's node carries what the SSH link carries (`docs/work-nodes.md`, 「The link」), over the hub:
 
-| What | Direction | How jake carries it |
+| What | Direction | How the hub carries it |
 |---|---|---|
 | the mirror | both ways | a byte stream to the far end's mirror port on the PC |
 | the node's herdr session socket | here → PC | a byte stream to the far end's herdr port, which the far end joins to the socket |
@@ -1054,7 +1054,7 @@ The link of a person's node carries what the SSH link carries (`docs/work-nodes.
 
 - **The far end stands on the PC as a service of the person's own,** started by the workplace's setup and kept
   running there: the link's serve program, listening at the PC's loopback alone, inside the Linux shell beside the
-  programs. A machine reached through the hub keeps nothing open to the world, since jake's agent dials out.
+  programs. A machine reached through the hub keeps nothing open to the world, since the hub's agent dials out.
 - **The near end makes no SSH connection:** it reaches the far end's ports through the hub's byte streams alone.
   What the mirror says is the SSH link's, frame for frame, with the frames of the road home below added.
 - **Everything a program on the PC reaches at home goes by the same road:** a byte stream the near end opens to the
@@ -1088,10 +1088,11 @@ The link of a person's node carries what the SSH link carries (`docs/work-nodes.
 - **A port the far end could not listen on is the link's state,** with why, written with the rest of the state, and
   said once in the link's log, which is agency's, each time what it could not listen on changes; a send of a program
   on the node says it waits on that port, and ends on it (`docs/work-nodes.md`, 「When a node drops」).
-- **The spec writer writes a jake spec for a node with no SSH login and a hub reach:** the agent the node service
+- **The spec writer writes a hub spec for a node with no SSH login and a hub reach:** the agent the node service
   names, the hub's connect program run as the hub's executable the deployment names in `AGENCY_MACHINE_HUB` with its
-  `connect` mode, the hub's settings file, and the far end's two ports from agency's policy. A node whose hub program
-  is not named has no spec, and the pass says why.
+  `connect` mode, the hub's settings file, the names of the hub's variables, and the far end's two ports from agency's
+  policy. A node whose hub program is not named, or whose variables the node service does not name, has no spec, and
+  the pass says why. The spec stands in the node's `link-spec.json`.
 - **A connection the PC has not been heard on is dropped and dialed again** (`docs/work-nodes.md`, 「The link」),
   since the hub's connect program can stand open with nothing coming through it after the PC's agent was replaced.
 - **The far end speaks the mirror with each node's newest near end alone:** a near end names its node first on every
@@ -1116,9 +1117,9 @@ The link of a person's node carries what the SSH link carries (`docs/work-nodes.
 
 | Part | Stands | Left |
 |---|---|---|
-| the link over jake | a link spec may name a person's PC (`jake`): the near end speaks the mirror over the hub's connect program, joins the herdr socket, and dials home each connection the far end takes for the tool host, the model gateway or the bridge, over a stream of its own to the mirror port, a connection unheard for its bound dropped and dialed again; the far end listens at the PC's loopback for the mirror, the herdr socket and the ports the near end names, and says which it could not listen on | — |
+| the link over the hub | a link spec may name a person's PC (`hub`): the near end speaks the mirror over the hub's connect program, joins the herdr socket, and dials home each connection the far end takes for the tool host, the model gateway or the bridge, over a stream of its own to the mirror port, a connection unheard for its bound dropped and dialed again; the far end listens at the PC's loopback for the mirror, the herdr socket and the ports the near end names, and says which it could not listen on | — |
 | the workplace on a PC | setup, check and sync reach a PC through its hub, each command a transient unit of the person's own watched until it ends: the deploy tree's commit uploaded and laid out there, the workplace's own runtime, the node binaries built there, the data root and the herdr session, and the far end standing as the user service `bmo-node-link` on the mirror and herdr ports; a second workplace on a PC whose far end a ready workplace holds, told by the Linux shell's machine id, refused and said; what the agent does not offer, a port the far end could not listen on and WSL's networking on a Windows PC are said; a look the PC did not answer said as such rather than as a tool missing; the PC an account's record names set up by the links pass once its hub holds it and it has no workplace, and set up again past the policy's while while it is not ready, so its link stands once a setup finds it ready | — |
-| an account's runs on its PC | agency's record of an account's node, set by the binding service or the verb; the spec writer writes a jake spec for a PC; an account's supervisors' sessions and its role agents' runs placed on its node alone, waiting while the node's link is not heard, the wait typed `node-link`, ended by a stop and bounded by the policy, and neither counted by the quiet nor lost silently across a restart | — |
+| an account's runs on its PC | agency's record of an account's node, set by the binding service or the verb; the spec writer writes a hub spec for a PC; an account's supervisors' sessions and its role agents' runs placed on its node alone, waiting while the node's link is not heard, the wait typed `node-link`, ended by a stop and bounded by the policy, and neither counted by the quiet nor lost silently across a restart | — |
 | a supervisor's tools on a node | a supervisor whose account's runs stand on a node handed the tool host's `agency`, `web` and `artifact` namespaces in place of the job, agency, explorer and artifact servers, its record holding the capabilities their entries ask, each limited as the servers are; agency's `jobs` tool filing, stopping and reviewing for the record's holder | — |
 | who reaches a node | the administrator's grant and the capabilities that operate the platform written into every record agency issues for a supervisor of an account the relations answer `admin` on the platform and into no other; the records the node tool reads a node's owners and a caller's account from, and one read of them with the grant, whether the node is shared and the reach, the grant reaching the shared nodes and an owned node only where the holder's account owns it; the units holding a node, given and delegated down by the platform and the units' heads, and designations onto a unit's node of its own people alone, on its heads' call; an account's default node; no session handed the hub's settings file's path or anything read from it, an account's sessions standing on its PC or its isolation node, and the home bridge of an account's node running the policy's verbs alone, the administrator's isolation node's as every other's; agency's setup, check, sync and link reaching a hub with a credential scoped to the node's agent, made from the hub's control key, and refused 403 `agent-out-of-reach` on any other agent | — |
 | several accounts on one node | a record's `coOwned`, a second account's record on a node refused `node-taken` unless both are co-owned; each account of a co-owned record given `<node root>/accounts/<account>`, its supervisors' folders standing there through the link spec, and its root answered by the access read, and the node service's tool starting a co-owner's command inside it; a record not co-owned keeping its folders | a program of one account kept from every other account's root, places and records on the node, which needs a process namespace, the herdr and agent host sockets out of its reach, places and CLI records of each account's own and bubblewrap set up and checked on the PC, all at once (「Several accounts on one node」) |

@@ -285,7 +285,7 @@ async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_ow
 
   let data = home.join(".local/share/bmo/data");
   let homes = PathBuf::from(&policy::account_isolation::ACCOUNT_ISOLATION.home_base);
-  let hub_settings = home.join(".local/share/jake/hub.env");
+  let hub_settings = home.join(".local/share/hub/hub.env");
   let written = owners.path().join("written");
   let refused = [
     ("a read of the owner's file", format!("cat {}", shown(&secret))),

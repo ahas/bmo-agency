@@ -78,10 +78,10 @@ pub struct Spec {
   /// it is a person's node; none where it may ask for any, as a node of the deployment's own may.
   #[serde(default)]
   pub bridge_verbs: Option<Vec<String>>,
-  /// A person's PC, reached through the jake hub alone in place of SSH (docs/person-nodes.md); none for an SSH
+  /// A person's PC, reached through its hub alone in place of SSH (docs/person-nodes.md); none for an SSH
   /// node.
   #[serde(default)]
-  pub jake: Option<Jake>,
+  pub hub: Option<Hub>,
   /// A node on this machine running as a user of its own, reached with neither SSH nor a hub
   /// (docs/account-isolation.md); none for any other node.
   #[serde(default)]
@@ -118,16 +118,29 @@ pub struct Local {
   pub herdr: PathBuf,
 }
 
-/// How the link reaches a person's PC through the jake hub: the agent, the words the hub's connect program runs
+/// How the link reaches a person's PC through its hub: the agent, the words the hub's connect program runs
 /// with ahead of the agent and a port, the hub's settings file its control key stands in, and the far end's
-/// loopback ports on the PC for the mirror, over which the road home is dialed too, and for the herdr socket.
+/// loopback ports on the PC for the mirror, over which the road home is dialed too, and for the herdr socket; and
+/// the variables the hub's side goes by.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Jake {
+pub struct Hub {
   pub agent: String,
   pub connect: Vec<String>,
   pub hub_env: PathBuf,
   pub mirror_port: u16,
   pub herdr_port: u16,
+  pub variables: HubVariables,
+}
+
+/// The names of a hub's variables, as the service of machines answers them: those of its control key, control port
+/// and stream ports in the hub's settings file, and the one its connect program reads a scoped credential from.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HubVariables {
+  pub key: String,
+  pub credential: String,
+  pub port: String,
+  pub stream_ports: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

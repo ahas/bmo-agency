@@ -34318,7 +34318,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`ssh`, or `jake` for a node reached through a hub"
+            "description": "`ssh`, or `hub` for a node reached through a hub"
           },
           "role": {
             "type": [

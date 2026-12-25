@@ -10271,7 +10271,7 @@ export interface components {
         WorkNode: {
             name: string;
             label: string;
-            /** @description `ssh`, or `jake` for a node reached through a hub */
+            /** @description `ssh`, or `hub` for a node reached through a hub */
             kind: string;
             /** @description the services the node service reserves it for, or null */
             role: string | null;

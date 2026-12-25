@@ -15,6 +15,7 @@ use agency_server::config::Config;
 use agency_server::herdr_backend::HerdrSessions;
 use agency_server::places::{Ground as Placing, Places};
 use agency_server::seeds::deployment;
+use agency_server::watches::links::spec_file;
 use agency_server::word_files::laid;
 use agent_session::{Scope, Send, SendContext, Sessions, Start};
 use node_link::spec::{Local, Spec};
@@ -47,7 +48,7 @@ impl Ground {
       }),
       ..Spec::default()
     };
-    let record = data.join("nodes").join(node).join("link.json");
+    let record = spec_file(&data, node);
 
     std::fs::create_dir_all(record.parent().unwrap()).unwrap();
     std::fs::write(&record, serde_json::to_string(&spec).unwrap()).unwrap();

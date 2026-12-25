@@ -1,4 +1,4 @@
-//! The far end's side of the road home on a person's PC (docs/person-nodes.md, 「The link over jake」): the ports
+//! The far end's side of the road home on a person's PC (docs/person-nodes.md, 「The link over the hub」): the ports
 //! the near end names, listened on at the PC's loopback beside the programs, and the node's bridge socket; each
 //! connection taken there held while the near end is asked over the mirror to dial it home, and joined to the
 //! stream the near end opens for it.

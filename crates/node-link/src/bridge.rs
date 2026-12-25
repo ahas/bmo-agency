@@ -277,7 +277,7 @@ fn asked_env() -> BTreeMap<String, String> {
     .collect()
 }
 
-/// One run asked of the home bridge from the node (docs/person-nodes.md, 「The link over jake」), as the CLI's
+/// One run asked of the home bridge from the node (docs/person-nodes.md, 「The link over the hub」), as the CLI's
 /// own asker asks it: the request line naming the script, its arguments, the run's variables and the folder it
 /// was asked from; standing input carried as frames and its end said; the answer's output and errors written
 /// into the writers given as they come; and the exit code the answer ends with, 2 where the bridge cannot be

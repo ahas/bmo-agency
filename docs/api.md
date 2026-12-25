@@ -4421,8 +4421,10 @@ asked」). It reaches the service filling the
   - `GET /nodes/{name}` answers one node, 404 for none. `DELETE /nodes/{name}` takes it off the list, 404 for
     none.
   - `GET /nodes/{name}/target` answers `{host, port, user, keyPath, shell, sshArgs, hubAddress, hubTokenFile,
-    agentName}`: an ssh node's login, `sshArgs` the `ssh` arguments of a batch login ahead of the command, empty
-    for a hub node, whose hub's control address, control token file and agent name stand instead.
+    agentName, hubVariables}`: an ssh node's login, `sshArgs` the `ssh` arguments of a batch login ahead of the command, empty
+    for a hub node, whose hub's control address, control token file and agent name stand instead, and `hubVariables`
+    `{key, credential, port, streamPorts}`: the names of the hub's control key, scoped credential, control port and
+    stream ports variables. A hub node answered without all four is not reached.
   - `GET /machines/local` answers `{name, label, kind, standing}` for the filler's own machine, `standing`
     `{reading, alerts, browsers, scopes, largest}` or null: `reading` `{at, load1, threads, memTotalGb,
     memAvailableGb, swapTotalGb, swapFreeGb, diskFreeGb, memory, cpu}`, each pressure `{some, full}` of
@@ -4451,7 +4453,7 @@ asked」). It reaches the service filling the
   settings file, and the agent; for a PC's workplace and link agency asks that hub itself — `GET
   /status`, `POST /exec`, `POST /upload` and `POST /listen` — and runs the hub's
   executable `AGENCY_MACHINE_HUB` names in its `connect` mode for each byte stream, each with a control credential
-  scoped to that agent alone, made from the hub's `JAKE_CONTROL_KEY` and never the control token
+  scoped to that agent alone, made from the hub's control key and never the control token
   (`docs/person-nodes.md`, 「Who reaches a node」).
 - **The account a brain is filed under.** The brain keeps one brain per agent, keyed by an account key
   and the agent's key, and never makes one by itself. A brain agency makes is of the kind `agent`, and an
