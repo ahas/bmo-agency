@@ -274,15 +274,23 @@ fn an_answer_with_an_empty_block_hands_nothing() {
 }
 
 // A brain that answers the rules at once and every other ask, and a tool's description, only once released; it
-// gives up of itself where a test leaves it waiting.
+// gives up of itself where a test leaves it waiting. An ask for people is answered with the test's, and the
+// rules' ask fails once where the test says the brain is down.
 const FAKE_BMO: &str = r#"#!/bin/sh
 held() {
   tries=0
   while [ ! -e "$FAKE/release" ] && [ "$tries" -lt 400 ]; do sleep 0.05; tries=$((tries + 1)); done
 }
+answer() {
+  people=null
+  case "$2" in *'"people":true'*) [ -e "$FAKE/people.json" ] && people=$(cat "$FAKE/people.json") ;; esac
+  printf '{"block":"%s","people":%s}' "$1" "$people"
+}
 case "$2 $3 $4" in
-  "bmo/brain_recall --json "*'"step":false'*) printf '{"block":"- the rule"}' ;;
-  "bmo/brain_recall "*) held; printf '{"block":"- the memory"}' ;;
+  "bmo/brain_recall --json "*'"step":false'*)
+    if [ -e "$FAKE/down" ]; then rm "$FAKE/down"; exit 1; fi
+    answer '- the rule' "$4" ;;
+  "bmo/brain_recall "*) held; answer '- the memory' "$4" ;;
   *" --describe ") held; printf 'the manual' ;;
   *) exit 1 ;;
 esac
@@ -310,9 +318,15 @@ impl Talk {
 
   // What one hook hands the program; a hook waiting on a held read runs past the bound.
   async fn hook(&self, kind: &str, payload: &Value) -> String {
+    self.hook_as(&["--live-talk"], kind, payload).await
+  }
+
+  async fn hook_as(&self, seat: &[&str], kind: &str, payload: &Value) -> String {
     let root = self.root.path();
     let mut hook = tokio::process::Command::new(crate::support::binary::path("bmo-agency"))
-      .args(["agent-status", kind, "--live-talk", "--place"])
+      .args(["agent-status", kind])
+      .args(seat)
+      .arg("--place")
       .arg(&self.place)
       .env_clear()
       .env("PATH", format!("{}:/usr/bin:/bin", root.join("bin").display()))
@@ -345,6 +359,16 @@ impl Talk {
       .map(|line| serde_json::from_str::<HookTime>(line).unwrap())
       .filter(|time| time.hook == talk_times::SUBMIT)
       .collect()
+  }
+
+  // Two people go by Bo, one of them with a form of address.
+  fn knows_people(&self) {
+    let people = json!([
+      { "key": "1", "names": ["Alder", "Bo"], "lines": [{ "id": 1, "text": "Call Alder chief." }] },
+      { "key": "2", "names": ["Bo"], "lines": [] },
+    ]);
+
+    std::fs::write(self.root.path().join("people.json"), people.to_string()).unwrap();
   }
 
   fn release(&self) {
@@ -433,4 +457,91 @@ async fn a_live_talk_s_tool_call_waits_for_no_brief_and_the_next_hook_hands_it()
 
   assert!(handed.contains("the manual") && handed.contains("PreToolUse"), "{handed}");
   assert_eq!(handed.matches("the manual").count(), 1, "{handed}");
+}
+
+#[tokio::test]
+async fn a_live_talk_opens_with_its_people_and_a_later_name_is_matched_with_no_wait() {
+  let talk = Talk::new();
+
+  talk.knows_people();
+
+  let record = talk.root.path().join("session.jsonl");
+
+  append(&record, "");
+
+  let opening = talk.hook("submit", &recorded(spoken(1, "hello"), &record)).await;
+
+  assert!(opening.contains("Call Alder chief."), "{opening}");
+
+  // The brain is held from here on.
+  let next = talk.hook("submit", &recorded(spoken(2, "greet Bo"), &record)).await;
+
+  assert!(next.contains("Do not choose") && !next.contains("- the"), "{next}");
+  assert!(talk.submit_times().last().unwrap().recall_ms.is_none());
+
+  // Words a working program takes in are matched at its next tool hook.
+  std::fs::remove_file(talk.root.path().join("people.json")).unwrap();
+
+  let other = "[chat:-200][voice][user:7][message:3][live][time:12-21 14:17:00]: greet Bo";
+
+  append(&record, &enqueued(other));
+
+  let read = recorded(call("Read", json!({ "file_path": "/trees/own/a/b.rs" })), &record);
+  let elsewhere = talk.hook("recall", &read).await;
+
+  assert!(!elsewhere.contains("goes by"), "a list read for another room: {elsewhere}");
+}
+
+#[tokio::test]
+async fn a_name_in_queued_words_is_matched_at_the_next_tool_hook() {
+  let talk = Talk::new();
+  let record = talk.root.path().join("session.jsonl");
+
+  talk.knows_people();
+  append(&record, "");
+  talk.hook("submit", &recorded(spoken(1, "hello"), &record)).await;
+  append(
+    &record,
+    &enqueued("[chat:-100][voice][user:7][message:2][live][time:12-21 14:17:00]: greet Bo"),
+  );
+
+  let read = recorded(call("Read", json!({ "file_path": "/trees/own/a/b.rs" })), &record);
+  let handed = talk.hook("recall", &read).await;
+
+  assert!(handed.contains("Do not choose") && handed.contains("PostToolUse"), "{handed}");
+}
+
+#[tokio::test]
+async fn people_whose_first_ask_was_cut_come_at_the_next_hook() {
+  let talk = Talk::new();
+
+  talk.knows_people();
+  std::fs::write(talk.root.path().join("down"), "").unwrap();
+
+  let opening = talk.hook("submit", &spoken(1, "hello")).await;
+
+  assert!(!opening.contains("Alder"), "{opening}");
+
+  talk.read_behind(1).await;
+
+  let next = talk.hook("recall", &call("Read", json!({ "file_path": "/trees/own/a/b.rs" }))).await;
+
+  assert!(next.contains("Call Alder chief."), "{next}");
+}
+
+#[tokio::test]
+async fn a_session_outside_the_talk_s_place_asks_for_people_by_a_live_line_alone() {
+  let talk = Talk::new();
+
+  talk.knows_people();
+  talk.release();
+
+  let typed = talk.hook_as(&[], "submit", &spoken(1, "hello")).await;
+
+  assert!(!typed.contains("Alder"), "{typed}");
+
+  let line = "[chat:-100][voice][user:7][message:2][live][time:12-21 14:17:00]: hello";
+  let live = talk.hook_as(&[], "submit", &prompt(line)).await;
+
+  assert!(live.contains("Call Alder chief."), "{live}");
 }

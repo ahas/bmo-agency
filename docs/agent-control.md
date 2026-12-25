@@ -5121,6 +5121,12 @@ Launch adapters require an installed archive before opening included work. Refus
   recall hooks write the current session's key into the place's `session-variables.json`, which the program's record
   names as its variables file, so the brain's tools are handed it at each call. A subagent's hooks change nothing.
   A job's record names `BMO_RUN_NAME`, which the brain's tools take before this key.
+- **A live talk's people come with it.** A prompt in a live talk's place, and a line whose head holds `[live]`
+  (submitted, or queued into a working send), asks with `people` true. The list is kept in the place,
+  `step-recall/<session>.people.json`, with the room it was read for. A session is handed, once per session key,
+  the lines of those who have one, up to 4,000 characters, then rows that changed, and the lines of anyone a
+  chat line names (the brain client's `naming`); a name several go by is handed as a question to ask. Matching
+  reads the kept list alone and waits for nothing.
 - **A chat line is a message.** Its words are asked without the line's head, with `moment` `message`; every other
   step is asked with `moment` `step`.
 - **A prompt's situation** is its words, the items it names (`Item #N`), the repositories it names (a checkout

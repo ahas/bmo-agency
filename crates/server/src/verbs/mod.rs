@@ -17,6 +17,7 @@ pub mod job_done;
 pub mod job_guard;
 pub mod live_claude;
 pub mod models;
+pub mod named_people;
 pub mod node_pane;
 pub mod overtime;
 pub mod person_node;

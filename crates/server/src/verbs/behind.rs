@@ -144,7 +144,10 @@ pub async fn run(place: &Path, input: &str, env: &BTreeMap<String, String>) {
 
       talk_times::note(place, &HookTime::new(talk_times::BEHIND, began));
 
-      if let Ok(Some(text)) = read {
+      // The people are kept whether or not a memory came with them.
+      if let Ok(read) = read
+        && let Some(text) = step_recall::taken(place, &job.session, read)
+      {
         leave(
           place,
           &job.session,

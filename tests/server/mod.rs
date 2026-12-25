@@ -297,6 +297,7 @@ mod run_log {
 mod verbs {
   mod claude_batch;
   mod crud;
+  mod named_people;
   mod node_pane;
   mod node_service;
   mod quiet;
