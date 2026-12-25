@@ -3,7 +3,8 @@
 # of first-lessons.json beside this script written into that agent's brain through the brain's own routes, only
 # where the brain holds no memory at all. `done` answers 0 where nothing is left to write: no brain deployed, or
 # a brain that holds a memory of any status; `run` writes the lessons into an empty brain and leaves any other
-# alone. The brain, its token and the agent's key are read from agency's settings, and the agent's brain is found
+# alone. Each lesson's situation is written as a node of its own even where an earlier one reads alike, so no
+# lesson is refused halfway. The brain, its token and the agent's key are read from agency's settings, and the agent's brain is found
 # by its key among the brains of the kind agent, as agency finds it. The brain is asked under agency's own key,
 # and under the token where it refuses the key.
 set -eu
@@ -51,7 +52,7 @@ if [ "$held" -gt 0 ]; then
   echo "the brain already holds memories: no lessons are written"
   exit 0
 fi
-jq -c '.lessons[] | {type: "rule", text, situations: [.situations[] | {text: .}], source: "own", labels: {source: "seed"},
+jq -c '.lessons[] | {type: "rule", text, situations: [.situations[] | {text: ., new: true}], source: "own", labels: {source: "seed"},
   actorName: "install"}' \
   "$lessons" | while read -r lesson; do
   printf '%s' "$lesson" |

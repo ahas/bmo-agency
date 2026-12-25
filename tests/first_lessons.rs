@@ -164,7 +164,7 @@ async fn an_empty_brain_of_the_first_chat_agent_is_given_every_lesson() {
   assert_eq!(written.len(), lessons.len(), "{printed}");
   for (memory, lesson) in written.iter().zip(&lessons) {
     assert_eq!(memory["text"], lesson["text"]);
-    assert_eq!(memory["situations"], json!([{ "text": lesson["situations"][0] }]));
+    assert_eq!(memory["situations"], json!([{ "text": lesson["situations"][0], "new": true }]));
     assert_eq!(memory["type"], "rule");
     assert_eq!(memory["labels"], json!({ "source": "seed" }));
     assert_eq!(memory["actorName"], "install");
