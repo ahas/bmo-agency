@@ -90,7 +90,11 @@ pub fn offered(trees: &Trees) -> BTreeMap<String, Offered> {
 
 /// The bundle `base`, a plugin of the release, is: the name of the folder it stands in.
 pub fn bundle_of(base: &Path) -> &str {
-  base.parent().and_then(Path::file_name).and_then(|name| name.to_str()).unwrap_or_default()
+  base
+    .parent()
+    .and_then(Path::file_name)
+    .and_then(|name| name.to_str())
+    .unwrap_or_default()
 }
 
 /// The skills a run handed `base`, a role's plugin, holds where no list names them: the plugin's own and those
@@ -102,9 +106,7 @@ pub fn bundle_skills(trees: &Trees, base: &Path) -> Vec<String> {
   names.extend(
     offered(trees)
       .into_iter()
-      .filter(|(_, skill)| {
-        skill.bundles.iter().any(|one| one == bundle)
-      })
+      .filter(|(_, skill)| skill.bundles.iter().any(|one| one == bundle))
       .map(|(name, _)| name),
   );
   names.into_iter().collect()
