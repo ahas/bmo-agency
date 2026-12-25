@@ -3,6 +3,7 @@
 //! CLI that renews a login the Claude reader finds expired, each provider's balance as its member declares
 //! the reading, and a send's answer kept under the login that answered.
 
+use std::borrow::Cow;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -13,7 +14,7 @@ use std::time::Duration;
 use harness_providers::balance::{OffersBalance, key_in_file};
 use harness_providers::{Machine, Provider};
 use sea_orm::DatabaseConnection;
-use serde_json::Value;
+use serde_json::{Value, json};
 use usage_windows::balance::{Asking, Balance, BalanceAsk, BalanceReader, BalanceSource, Requests};
 use usage_windows::claude::{ClaudeAccounts, Login, Logins, Renewals};
 use usage_windows::codex::CodexReader;
@@ -21,6 +22,7 @@ use usage_windows::{Keeping, Reader, Slot, Window};
 
 use crate::control::claude_accounts::{self, Account, Credential, SEED_ACCOUNT, accounts};
 use crate::door::record::Reply;
+use crate::events::{Bus, Named};
 use crate::job_run::claude::failure::AccountFailure;
 use crate::job_run::claude::renewal;
 use crate::keepalive::logins;
@@ -28,6 +30,10 @@ use crate::now_ms;
 use crate::places::{Ground, locks};
 
 const CODEX: &str = "codex";
+
+/// The event that says a provider's usage windows may have moved: a send's reading kept, or a reader's pass
+/// (docs/api.md, 「Events」).
+pub const READING_MOVED: &str = "usage.changed";
 
 /// Every registered Claude account with usage windows, on or off, as the store holds it now: an endpoint
 /// account is paid by the request and is never asked of the reader.
@@ -270,8 +276,9 @@ pub fn keeping(db: &DatabaseConnection, machine: &Machine, renewals: &LoginRenew
 /// The windows a send's answer read, kept at `at` in epoch seconds under the login that answered: the
 /// empty account on a provider that holds no logins of agency's, and nothing written where the provider
 /// holds logins and the answer names none. An answer that read no windows leaves the slot as it was, and a
-/// keeping that cannot be written is said with its cause rather than failing the send.
-pub async fn keep_reply(keeping: &Keeping, reply: &Reply, at: i64) {
+/// keeping that cannot be written is said with its cause rather than failing the send. Windows kept are said
+/// once on `events`, naming the provider alone.
+pub async fn keep_reply(keeping: &Keeping, events: &Bus, reply: &Reply, at: i64) {
   if reply.windows.is_empty() {
     return;
   }
@@ -301,5 +308,14 @@ pub async fn keep_reply(keeping: &Keeping, reply: &Reply, at: i64) {
       reply.mode,
       if account.is_empty() { "no login" } else { account }
     );
+
+    return;
   }
+
+  events.publish_named(Named {
+    id: 0,
+    at: 0,
+    name: Cow::Borrowed(READING_MOVED),
+    body: json!({ "mode": reply.mode }),
+  });
 }

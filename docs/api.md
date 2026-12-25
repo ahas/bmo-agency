@@ -4058,6 +4058,12 @@ notice to a reader resuming too late (「events」 above), never published as an
   or `missing`; and `leftMs`, or null where nothing says. The console is its consumer:
   it notifies the platform administrators and
   lists the notice with the command off the account list.
+- **`usage.changed`** comes in two shapes:
+  - `mode`, a provider, says that its usage windows or balances may have moved, and carries no figure. It is
+    published once when the windows of a send's answer are kept, and after each pass of a usage reader
+    (`docs/usage-windows.md`, 「Where readings come from」).
+  - `agent`, `run` or null, `at` in epoch seconds and `rows` say what a run spent: one row for each model that
+    spent tokens, with the `account` it is filed against, empty where the provider holds no logins of agency's.
 - **`supervisor-reset.created`** carries a supervisor's reset (`docs/supervisors.md`, 「Starting it afresh」) in
   two shapes: each move of its reset point, `agent` and `point` in epoch milliseconds, so the rooms' owner lets
   go what waited for its sends; and the reset once agency's part is taken, `agent`, `ranges`, `alone` and
