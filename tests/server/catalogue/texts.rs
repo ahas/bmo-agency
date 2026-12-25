@@ -91,6 +91,7 @@ fn a_versions_memory_pack_becomes_lessons_keyed_under_the_item_and_only_whole_ti
   let pack = vec![
     serde_json::json!({ "key": "notes-first", "type": "tip", "text": "Read the notes first.", "recallCondition": "the week is asked about", "importance": 6 }),
     serde_json::json!({ "key": "verify", "type": "check", "text": "Check the date.", "recallCondition": "a date is written" }),
+    serde_json::json!({ "key": "long", "type": "tip", "text": "Keep it short.", "recallCondition": "é".repeat(301) }),
     serde_json::json!({ "key": "a-fact", "type": "fact", "text": "Not a lesson.", "recallCondition": "never" }),
     serde_json::json!({ "key": "no-condition", "type": "tip", "text": "Missing its situation." }),
   ];
@@ -104,7 +105,20 @@ fn a_versions_memory_pack_becomes_lessons_keyed_under_the_item_and_only_whole_ti
       .collect::<Vec<_>>(),
     [
       ("shared-3-17-week.notes-first", "tip", Some(6)),
-      ("shared-3-17-week.verify", "check", None)
+      ("shared-3-17-week.verify", "check", None),
+      ("shared-3-17-week.long", "tip", None)
+    ]
+  );
+  // A recall condition alone becomes the situation, unless it is longer than one may be.
+  assert_eq!(
+    lessons
+      .iter()
+      .map(|lesson| (lesson.situations.clone(), lesson.always))
+      .collect::<Vec<_>>(),
+    [
+      (Some(vec!["the week is asked about".to_owned()]), Some(true)),
+      (Some(vec!["a date is written".to_owned()]), Some(true)),
+      (None, Some(true))
     ]
   );
   assert!(

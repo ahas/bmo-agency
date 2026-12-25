@@ -138,6 +138,9 @@ async fn keep_now(ground: &Ground, account: &str) -> Result<(), String> {
   Ok(())
 }
 
+// The most characters the brain takes as a situation.
+const SITUATION_MOST: usize = 300;
+
 /// A version's memory pack as the lessons a holder declares (agency's `docs/person-nodes.md`, 「Shared apps」):
 /// each keyed under the item's key, written by the holder, and only a tip or a check that reads whole.
 pub fn pack_lessons(app_key: &str, holder: &str, memories: &[Value]) -> Vec<DeclaredMemory> {
@@ -157,12 +160,14 @@ pub fn pack_lessons(app_key: &str, holder: &str, memories: &[Value]) -> Vec<Decl
           .collect();
         (!said.is_empty()).then_some(said)
       };
-      let (situations, matters) = (words("situations"), words("matters"));
-      let always = lesson.get("always").and_then(Value::as_bool).filter(|always| *always);
-      // A version kept with a recall condition alone, which the brain reads as a situation before every turn.
-      let recall_condition = text("recallCondition").map(str::to_owned);
-      if situations.is_none() && matters.is_none() && always.is_none() && recall_condition.is_none() {
-        return None;
+      let (mut situations, matters) = (words("situations"), words("matters"));
+      let mut always = lesson.get("always").and_then(Value::as_bool).filter(|always| *always);
+      // A kept version may say when by a recall condition alone: that text is its situation, where the brain
+      // takes so many characters, and it stands before every turn.
+      if situations.is_none() && matters.is_none() && always.is_none() {
+        let condition = text("recallCondition")?;
+        situations = (condition.chars().count() <= SITUATION_MOST).then(|| vec![condition.to_owned()]);
+        always = Some(true);
       }
 
       Some(DeclaredMemory {
@@ -171,7 +176,6 @@ pub fn pack_lessons(app_key: &str, holder: &str, memories: &[Value]) -> Vec<Decl
         text: text("text")?.to_owned(),
         actor_name: Some(holder.to_owned()),
         importance: lesson.get("importance").and_then(Value::as_i64),
-        recall_condition,
         situations,
         matters,
         always,
