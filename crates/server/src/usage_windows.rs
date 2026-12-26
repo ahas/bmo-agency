@@ -6,22 +6,26 @@
 use std::borrow::Cow;
 use std::future::Future;
 use std::path::PathBuf;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::sync::{Arc, OnceLock, Weak};
 
 use std::time::Duration;
 
 use harness_providers::balance::{OffersBalance, key_in_file};
 use harness_providers::{Machine, Provider};
+use policy::resident_run::RESIDENT_RUN;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 use usage_windows::balance::{Asking, Balance, BalanceAsk, BalanceReader, BalanceSource, Requests};
 use usage_windows::claude::{ClaudeAccounts, Login, Logins, Renewals};
 use usage_windows::codex::CodexReader;
 use usage_windows::{Keeping, Reader, Slot, Window};
 
 use crate::control::claude_accounts::{self, Account, Credential, SEED_ACCOUNT, accounts};
-use crate::door::record::Reply;
+use crate::door::place_run::{ProgramLogin, StatusRecord, status_at, status_newest_since};
+use crate::door::record::{CLAUDE_CODE, Reply, ReplyWindow, status_figures};
+use crate::door::resident::account_of_login;
 use crate::events::{Bus, Named};
 use crate::job_run::claude::failure::AccountFailure;
 use crate::job_run::claude::renewal;
@@ -291,31 +295,164 @@ pub async fn keep_reply(keeping: &Keeping, events: &Bus, reply: &Reply, at: i64)
     _ => "",
   };
   let windows: Vec<Window> = reply.windows.iter().map(Window::from).collect();
+  let slot = Slot {
+    mode: &reply.mode,
+    account,
+  };
 
-  if let Err(fault) = keeping
-    .replace(
-      Slot {
-        mode: &reply.mode,
-        account,
-      },
-      &windows,
-      at,
-    )
-    .await
-  {
+  keep_windows(keeping, events, slot, &windows, at).await;
+}
+
+// Whether the slot's windows were kept, which is said on `events`; why not is said on the error stream.
+async fn keep_windows(
+  keeping: &Keeping,
+  events: &Bus,
+  slot: Slot<'_>,
+  windows: &[Window],
+  at: i64,
+) -> bool {
+  let Slot { mode, account } = slot;
+
+  if let Err(fault) = keeping.replace(slot, windows, at).await {
     eprintln!(
-      "{} windows of {}: not kept: {fault}",
-      reply.mode,
+      "{mode} windows of {}: not kept: {fault}",
       if account.is_empty() { "no login" } else { account }
     );
 
-    return;
+    return false;
   }
 
   events.publish_named(Named {
     id: 0,
     at: 0,
     name: Cow::Borrowed(READING_MOVED),
-    body: json!({ "mode": reply.mode }),
+    body: json!({ "mode": mode }),
   });
+
+  true
+}
+
+/// The registered account a program's login belongs to, where that account runs by its token for the work
+/// nodes now.
+pub async fn account_on_token(ground: &Ground, login: &ProgramLogin) -> Result<Option<Account>, String> {
+  let held = accounts(&ground.db).await.map_err(|refused| refused.error)?;
+  let data = &ground.roots.data;
+  let Some(id) = account_of_login(&held, login, data) else { return Ok(None) };
+
+  Ok(
+    held
+      .into_iter()
+      .find(|account| account.id == id)
+      .filter(|account| account.carrying_token(data, now_ms()).is_some()),
+  )
+}
+
+// What of a status reading a look counts: the program's running cost and the account's windows.
+type Counted = (Option<Value>, Option<Value>);
+
+fn counted_of(payload: &Value) -> Counted {
+  (payload.pointer("/cost/total_cost_usd").cloned(), payload.get("rate_limits").cloned())
+}
+
+/// The windows of an account that runs by its token, kept off the status readings of the place a send's
+/// program answers to, while it works and as it ends: the account reader cannot ask an ended login.
+pub struct TokenReadings {
+  place: PathBuf,
+  session: Option<String>,
+  since: i64,
+  counted: Option<Counted>,
+  looked: Instant,
+}
+
+impl TokenReadings {
+  /// The readings of the send begun at `since`, of the session named or of any: the newest reading made by
+  /// then counts as seen.
+  pub fn new(place: PathBuf, session: Option<String>, since: i64) -> Self {
+    let counted = status_at(&place, since).map(|record| counted_of(&record.payload));
+
+    Self {
+      place,
+      session,
+      since,
+      counted,
+      looked: Instant::now(),
+    }
+  }
+
+  /// The newest reading kept, where its cost or windows moved since the one counted last.
+  pub async fn look(&mut self, ground: &Ground) {
+    self.looked = Instant::now();
+
+    let Some(record) = status_newest_since(&self.place, self.since, self.session.as_deref()) else {
+      return;
+    };
+    let counted = counted_of(&record.payload);
+
+    if self.counted.as_ref() != Some(&counted) && keep_token_reading(ground, &record).await {
+      self.counted = Some(counted);
+    }
+  }
+
+  /// A look, where the policy's span has passed since the last.
+  pub async fn look_if_due(&mut self, ground: &Ground) {
+    if self.looked.elapsed() >= Self::every() {
+      self.look(ground).await;
+    }
+  }
+
+  /// `work` waited out, with a look each time the policy's span passes beside it.
+  pub async fn look_beside<T>(&mut self, ground: &Ground, work: impl Future<Output = T>) -> T {
+    let mut work = pin!(work);
+
+    loop {
+      tokio::select! {
+        done = &mut work => return done,
+        () = async {
+          tokio::time::sleep_until(self.looked + Self::every()).await;
+          self.look(ground).await;
+        } => {}
+      }
+    }
+  }
+
+  fn every() -> Duration {
+    Duration::from_millis(RESIDENT_RUN.token_reading_ms)
+  }
+}
+
+// Whether the reading is done with: its windows kept, or nothing of it to keep.
+async fn keep_token_reading(ground: &Ground, record: &StatusRecord) -> bool {
+  let windows: Vec<Window> = status_figures(None, Some(&record.payload))
+    .windows
+    .into_iter()
+    .map(|window| Window::from(&ReplyWindow::Status(window)))
+    .collect();
+  let Some(login) = record.login.as_ref().filter(|_| !windows.is_empty()) else {
+    return true;
+  };
+  let account = match account_on_token(ground, login).await {
+    Ok(Some(account)) => account,
+    Ok(None) => return true,
+    Err(why) => {
+      eprintln!("claude-code windows: the accounts were not read: {why}");
+
+      return false;
+    }
+  };
+  let slot = Slot {
+    mode: CLAUDE_CODE,
+    account: window_account(&account),
+  };
+  let at = record.at.div_euclid(1000);
+
+  // Several sends share an account, and a reading older than the one kept says nothing newer.
+  match ground.windows.read(slot).await {
+    Ok(held) if held.windows.iter().any(|kept| kept.seen_at > at) => true,
+    Ok(_) => keep_windows(&ground.windows, &ground.events, slot, &windows, at).await,
+    Err(fault) => {
+      eprintln!("claude-code windows of {}: not read: {fault}", slot.account);
+
+      false
+    }
+  }
 }

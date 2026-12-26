@@ -81,6 +81,9 @@ end_poll_ms = 20
 # with the transcript's tokens and no price. It cuts no send: the send is already over.
 status_after_ms = 10000
 
+# How often a send's status readings are looked at to keep the windows of an account that runs by its token.
+token_reading_ms = 60000
+
 # How long a send picked up off its place's hooks, whose run their stop closed, waits for its transcript to end
 # on the send's end (docs/sessions.md, 「A restart hands the session over」). The program writes its last answer
 # and the end line within moments of the stop; a transcript a node's link lost them from is read as it stands.

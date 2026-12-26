@@ -505,6 +505,18 @@ async fn picked_up_at_the_menu(failure_hook: bool) {
     )
     .await;
 
+  // One of the two runs on a login that ended, carried by the account's token for the work nodes.
+  let on_token = failure_hook;
+
+  if on_token {
+    scratch.run(r#"UPDATE "claude_accounts" SET "needs_login_at" = 1"#, vec![]).await;
+
+    let file = accounts(scratch.db()).await.unwrap()[0].node_token_file(&ground.roots.data).unwrap();
+
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, "node-token").unwrap();
+  }
+
   let place = Place::of(&ground.roots.data, "worker-1");
   let started_at = now_ms() - 1_000;
   let transcript = home.path().join("transcript.jsonl");
@@ -555,7 +567,8 @@ async fn picked_up_at_the_menu(failure_hook: bool) {
   .unwrap();
   append(
     &place.path.join("status.jsonl"),
-    &[json!({ "at": now_ms(), "payload": {}, "login": { "configDir": at(&login_home), "token": null } })],
+    &[json!({ "at": now_ms(), "login": { "configDir": at(&login_home), "token": null },
+              "payload": { "rate_limits": { "seven_day": { "used_percentage": 100 } } } })],
   );
   append(
     &place.path.join("hooks.jsonl"),
@@ -631,6 +644,21 @@ async fn picked_up_at_the_menu(failure_hook: bool) {
   assert!(
     reopens_at(Judging::of(&ground), &held, Some(model)).await.unwrap().is_some(),
     "the login is closed to the model"
+  );
+
+  let slot = usage_windows::Slot {
+    mode: "claude-code",
+    account: "met",
+  };
+  let kept = ground.windows.read(slot).await.unwrap().windows;
+
+  assert_eq!(
+    kept
+      .iter()
+      .map(|kept| (kept.window.name.as_str(), kept.window.utilization))
+      .collect::<Vec<_>>(),
+    if on_token { vec![("seven_day", 1.0)] } else { vec![] },
+    "a token account's windows are kept as the send is handed back"
   );
 }
 

@@ -1,13 +1,21 @@
 //! A send's usage windows kept and said: one `usage.changed` naming the provider once they stand in the store,
-//! and none for an answer that kept nothing (docs/usage-windows.md, 「Where readings come from」).
+//! and none for an answer that kept nothing (docs/usage-windows.md, 「Where readings come from」). An account
+//! that runs by its token is kept off its sends' status readings.
 
+use std::io::Write as _;
+use std::path::Path;
+
+use agency_server::control::claude_accounts::accounts;
 use agency_server::door::record::{AccountWindow, Reply, ReplyWindow};
 use agency_server::events::Bus;
-use agency_server::usage_windows::{LoginRenewals, READING_MOVED, keep_reply, keeping};
+use agency_server::now_ms;
+use agency_server::places::Ground;
+use agency_server::usage_windows::{LoginRenewals, READING_MOVED, TokenReadings, keep_reply, keeping};
 use harness_providers::Machine;
-use serde_json::json;
+use serde_json::{Value, json};
 use usage_windows::{Keeping, Slot};
 
+use crate::support::common;
 use crate::support::scratch::Scratch;
 
 const PROVIDER: &str = "claude-code";
@@ -82,4 +90,80 @@ async fn an_answer_that_kept_no_windows_says_nothing() {
 
   keep_reply(&windows, &events, &unwritten, SEEN_AT).await;
   assert_eq!(said.ready(), None, "the store refused the windows");
+}
+
+fn status(place: &Path, at: i64, login_home: &Path, used: u32) {
+  let record: Value = json!({ "at": at, "login": { "configDir": login_home, "token": null },
+    "payload": { "session_id": "s", "rate_limits": { "seven_day": { "used_percentage": used } } } });
+  let mut file = std::fs::OpenOptions::new()
+    .create(true)
+    .append(true)
+    .open(place.join("status.jsonl"))
+    .unwrap();
+
+  writeln!(file, "{record}").unwrap();
+}
+
+#[tokio::test]
+async fn a_token_account_s_new_reading_is_kept_and_said_once_and_no_other_s() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let place = tempfile::tempdir().unwrap();
+  let machine = Machine::with_env(
+    [("HOME".to_owned(), home.path().to_string_lossy().into_owned())],
+    home.path().join("data"),
+  );
+  let ground = Ground::new(&common::service(&scratch, &[]), &machine, None);
+  let carried = home.path().join("carried");
+  let signed_in = home.path().join("signed-in");
+
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "needs_login_at")
+         VALUES ('carried', 'carried', 1, 1, 'directory', $1, 0, 1),
+                ('signed-in', 'signed-in', 2, 1, 'directory', $2, 0, NULL)"#,
+      vec![carried.to_str().unwrap().into(), signed_in.to_str().unwrap().into()],
+    )
+    .await;
+
+  for account in accounts(scratch.db()).await.unwrap() {
+    let file = account.node_token_file(&ground.roots.data).unwrap();
+
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, "node-token").unwrap();
+  }
+
+  let mut said = ground.events.subscribe_wire(Some(vec![READING_MOVED.to_owned()]));
+  let slot = |account| Slot {
+    mode: PROVIDER,
+    account,
+  };
+  let began = now_ms();
+
+  status(place.path(), began - 1, &carried, 40);
+
+  let mut readings = TokenReadings::new(place.path().to_path_buf(), Some("s".into()), began);
+
+  status(place.path(), began, &carried, 40);
+  readings.look(&ground).await;
+  assert_eq!(said.ready(), None, "nothing moved since the send began");
+
+  status(place.path(), began + 2_000, &carried, 52);
+  readings.look(&ground).await;
+  readings.look(&ground).await;
+
+  let kept = ground.windows.read(slot("carried")).await.unwrap().windows;
+
+  assert_eq!(
+    kept.iter().map(|kept| (kept.window.utilization, kept.seen_at)).collect::<Vec<_>>(),
+    [(0.52, (began + 2_000) / 1000)]
+  );
+  assert!(said.ready().is_some());
+  assert_eq!(said.ready(), None, "one reading is said once");
+
+  status(place.path(), began + 3_000, &signed_in, 60);
+  readings.look(&ground).await;
+  assert!(ground.windows.read(slot("signed-in")).await.unwrap().windows.is_empty());
+  assert_eq!(said.ready(), None, "a login that answers is the account reader's to read");
 }

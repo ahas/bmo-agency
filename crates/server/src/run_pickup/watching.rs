@@ -86,6 +86,8 @@ async fn followed(
   loop {
     let now = now_ms();
 
+    following.readings.look_if_due(ground).await;
+
     if pane.is_none() {
       following.follow_hooks(ground, flight, place).await;
     }
@@ -529,6 +531,8 @@ pub(super) async fn end_followed(
   came: Came,
 ) {
   keep_left(ground, flight, place, own, following).await;
+  // Before the hand back, which rests an account at its limit by the windows kept.
+  following.readings.look(ground).await;
   hand_back(ground, place, flight, came, true).await;
 }
 

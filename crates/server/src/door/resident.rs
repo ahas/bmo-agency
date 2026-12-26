@@ -75,12 +75,14 @@ use super::tool_clock::{RestCall, RestClock};
 use super::word_timing::{self, WordTiming};
 use crate::control::claude_accounts;
 use crate::door::talk_times::TalkTimes;
+use crate::job_run::claude::failure::{Failure, of_errored};
 use crate::lines::place::{Place, resident_of};
 use crate::now_ms;
 use crate::places::Ground;
 use crate::places::home::{Home, METADATA_SOURCE, short_title};
 use crate::places::trust::{Trust, approve_key, config_file, trust_folder};
 use crate::supervisor_run::own_rooms::live_place_room;
+use crate::usage_windows::{TokenReadings, account_on_token};
 use crate::worker_session::fold::FOLD_WORD;
 
 /// What the typed lead says about the words pasted after it, where the caller says nothing else: a
@@ -480,6 +482,10 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     door.local_take = Some(LocalTake::of_policy());
   }
 
+  // Begun before the window opens, so a reading of this send is none counted already.
+  let mut readings = door
+    .hook_place()
+    .map(|place| TokenReadings::new(place.to_path_buf(), Some(send.session.clone()), now_ms()));
   let opened = match &send.seat {
     Seat::Standing(home) => stand(&mut door, home).await,
     Seat::Own(..) => open_own(&mut door).await,
@@ -520,7 +526,22 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
   let mut attempted = false;
   let mut ending = End::Exited;
   // Held on the heap: the wait is the deepest future of a send.
-  let watched = Box::pin(watch_run(&mut door, &pane, from, &mut attempted, &mut ending)).await;
+  let watching = Box::pin(watch_run(&mut door, &pane, from, &mut attempted, &mut ending));
+  let watched = match readings.as_mut() {
+    Some(readings) => readings.look_beside(ground, watching).await,
+    None => watching.await,
+  };
+
+  // The last look comes before the pane is closed and a place of the send's own is deleted.
+  if let Some(readings) = readings.as_mut() {
+    if let Ok(Ending::Errored { error, kind }) = &watched
+      && matches!(of_errored(error, kind.as_deref(), &send.name), Failure::Limit { .. })
+    {
+      await_limit_reading(&mut door, received_at, from).await;
+    }
+
+    readings.look(ground).await;
+  }
 
   // The asks opened on the send's calls close with it, and so does a wait it told.
   door.watch.call_ended(None).await;
@@ -602,6 +623,44 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
   }
 
   watched
+}
+
+// A send its account's limit ended on a token waited out for the reading the program makes after its end: the
+// full window it names is what rests the account where the error names no reset.
+async fn await_limit_reading<W: Watch>(door: &mut Door<'_, W>, since: i64, from: usize) {
+  let ground = door.ground;
+  let send = door.send;
+  let Some(place) = door.hook_place().map(Path::to_path_buf) else { return };
+  let login = program_login(&ClaudeCode::machine_config_dir(&ground.machine()), &send.env);
+
+  match account_on_token(ground, &login).await {
+    Ok(Some(_)) => {}
+    Ok(None) => return,
+    Err(why) => {
+      eprintln!("{}: its limit's reading is not waited for: {why}", send.name);
+
+      return;
+    }
+  }
+
+  let hooked = read_hooks(&place, since).iter().rev().find(|hook| hook.ends_send()).map(|hook| hook.at);
+  let ended_at = hooked.or_else(|| last_activity(door.lines(), from).at).unwrap_or_else(now_ms);
+  let asked: &Door<'_, W> = door;
+
+  status_after_send(
+    &place,
+    since,
+    ended_at,
+    Some(&send.session),
+    send.timings.poll,
+    ground.status_after(),
+    || match &asked.standing {
+      Some((standing, _)) => standing.program_alive().is_some(),
+      None => matches!(own_peer(asked.program.as_ref()), Peer::Alive(_)),
+    },
+    || asked.cancelled(),
+  )
+  .await;
 }
 
 // Where a standing program is stood for the send: a person's send working in it waited out first, before

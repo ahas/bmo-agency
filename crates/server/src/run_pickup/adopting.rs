@@ -96,6 +96,7 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
         let mut following = Following::of(ground, &flight, &place, pane.as_ref()).await;
 
         following.feed(ground, &flight, &place, pane.as_ref()).await;
+        following.readings.look(ground).await;
         hand_back(ground, &place, &flight, Came::Failed(GONE.to_owned()), true).await;
         close_pane(ground, own.as_ref()).await;
       }

@@ -239,6 +239,18 @@ fn records_since<T: for<'de> Deserialize<'de> + Stamped>(path: &Path, since: i64
   records
 }
 
+/// The newest status reading of the place stamped at or before `at`.
+pub fn status_at(place: &Path, at: i64) -> Option<StatusRecord> {
+  records_back(&status_file(place)).find(|record: &StatusRecord| record.at <= at)
+}
+
+/// The newest status reading of the session named, or of any, stamped at or after `since`.
+pub fn status_newest_since(place: &Path, since: i64, session: Option<&str>) -> Option<StatusRecord> {
+  records_back(&status_file(place))
+    .take_while(|record: &StatusRecord| record.at >= since.saturating_sub(CROSSED_MS))
+    .find(|record| record.at >= since && record.of_session(session))
+}
+
 /// The login of the program that made a status reading, as its own environment named it: the
 /// configuration home it reads its login from, and a fingerprint of the token it was handed instead; and,
 /// for a program on a node whose reading came over that node's home bridge, the node, whose login alone the
