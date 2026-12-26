@@ -214,12 +214,33 @@ async fn an_endpoint_accounts_mark_goes_with_its_key_written_after_it_or_with_th
 #[tokio::test]
 async fn an_endpoint_account_is_never_asked_of_the_window_reader() {
   let logins = Logins::new().await;
-  let asked: Vec<String> = window_logins(accounts(logins.scratch.db()).await.unwrap())
+  assert_eq!(asked(&logins).await, ["main"]);
+}
+
+// The accounts the window reader would ask, the logins' folder serving as the data root.
+async fn asked(logins: &Logins) -> Vec<String> {
+  window_logins(accounts(logins.scratch.db()).await.unwrap(), logins.dir.path(), now_ms())
     .into_iter()
     .map(|login| login.account)
-    .collect();
+    .collect()
+}
 
-  assert_eq!(asked, ["main"]);
+#[tokio::test]
+async fn an_ended_login_is_asked_of_the_window_reader_only_where_no_token_backs_it() {
+  let logins = Logins::new().await;
+
+  logins
+    .scratch
+    .run(r#"UPDATE "claude_accounts" SET "needs_login_at" = 1 WHERE "id" = 'main'"#, vec![])
+    .await;
+  assert_eq!(asked(&logins).await, ["main"]);
+
+  let main = accounts(logins.scratch.db()).await.unwrap().remove(0);
+  let token = main.node_token_file(logins.dir.path()).unwrap();
+
+  std::fs::create_dir_all(token.parent().unwrap()).unwrap();
+  std::fs::write(token, "node-token").unwrap();
+  assert!(asked(&logins).await.is_empty());
 }
 
 // A send that takes only the logins a warm ping or a run on a work node may go out on, keeping what it

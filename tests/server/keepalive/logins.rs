@@ -4,8 +4,9 @@
 use agency_server::control::claude_accounts::{Account, Credential};
 use agency_server::keepalive::logins::{
   AccountLoginNotice, NodeToken, mark_node_token_gone, moment_text, node_token_lead, node_token_standing,
-  tell_node_token,
+  tell, tell_node_token,
 };
+use agency_server::now_ms;
 use policy::providers::claude_code::CLAUDE_CODE;
 
 use crate::support::grounds::ground_on;
@@ -107,6 +108,53 @@ async fn a_token_for_the_nodes_stands_missing_ending_gone_or_as_nothing_to_tell(
   let gone = standing(written).await.unwrap();
 
   assert_eq!((gone.stands, gone.end), (NodeToken::Gone, Some(end)));
+}
+
+// A login ended or ending asks nobody to sign in while a token for the work nodes stands behind it, and is told as
+// ever where none does or the one held is marked gone.
+#[tokio::test]
+async fn a_login_a_token_backs_is_not_told_as_ending_or_ended() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground_on(db.clone(), home.path());
+  let data = &ground.roots.data;
+  let now = now_ms();
+  let account = Account {
+    credential: Credential::Directory {
+      home: home.path().to_path_buf(),
+    },
+    ..account()
+  };
+  let ends = |end: i64| {
+    let held = format!(r#"{{"claudeAiOauth":{{"expiresAt":{end}}}}}"#);
+
+    std::fs::write(home.path().join(".credentials.json"), held).unwrap();
+  };
+  let token = account.node_token_file(data).unwrap();
+  let mut told = ground.events.subscribe::<AccountLoginNotice>();
+
+  std::fs::create_dir_all(token.parent().unwrap()).unwrap();
+
+  for (end, stands) in [(now - 1_000, "gone"), (now + 3_600_000, "ending")] {
+    ends(end);
+    std::fs::write(&token, "token").unwrap();
+    tell(db, &ground.events, &account, data, now).await.unwrap();
+    assert_eq!(told.ready().map(|event| event.stands), None, "{stands}, a token behind it");
+
+    let marked = Account {
+      node_token_gone: Some(account.node_token_stamp(data)),
+      ..account.clone()
+    };
+
+    tell(db, &ground.events, &marked, data, now).await.unwrap();
+    assert_eq!(told.ready().map(|event| event.stands), Some(stands), "its token marked gone");
+
+    std::fs::remove_file(&token).unwrap();
+    ends(end + 1);
+    tell(db, &ground.events, &account, data, now).await.unwrap();
+    assert_eq!(told.ready().map(|event| event.stands), Some(stands), "no token");
+  }
 }
 
 // A program that stood past its bound marks its login waiting for its person only where its screen asks for a login

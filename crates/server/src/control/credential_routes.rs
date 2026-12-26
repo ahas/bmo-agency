@@ -2,6 +2,8 @@
 //! in one read (docs/supply.md, 「A road naming a credential」): the Claude accounts and the gateway roads' keys, each
 //! with its owner and its state, and, for a person, whether their supply order holds its source.
 
+use std::path::Path;
+
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use policy::fill_marks;
@@ -84,10 +86,10 @@ fn item(base: Value, owner: Owner, order: Option<&Order>, person: Option<i64>) -
   item
 }
 
-fn account_view(account: &Account) -> Value {
+fn account_view(account: &Account, data_root: &Path) -> Value {
   let state = if !account.enabled {
     "off"
-  } else if account.needs_login_at.is_some() {
+  } else if account.needs_login_at.is_some() && !account.backed_by_token(data_root) {
     "needs-login"
   } else {
     "open"
@@ -180,7 +182,7 @@ impl Route for CredentialList {
       let owner = Owner::of_account(&account);
 
       if holder.may_name(owner) {
-        items.push(item(account_view(&account), owner, order.as_ref(), person));
+        items.push(item(account_view(&account, &ground.roots.data), owner, order.as_ref(), person));
       }
     }
 

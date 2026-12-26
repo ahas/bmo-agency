@@ -39,7 +39,13 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `usage-windows` crat
   login a run was launched on, the login of the program that wrote the status record. A reading whose
   login cannot be named on a provider that holds logins is not written at all. A send that read no
   windows leaves the slot as it was.
-- **A reading kept from a send's answer is said at once,** as `usage.changed` with its provider
+- **A send on an account that runs by its token for the work nodes is read while it goes**
+  (`docs/cache-fallback.md`, 「A directory account carries on by its token」): the status readings of the
+  place its program answers to are looked at every minute and once as the send ends, a send agency took up
+  after a restart before it is handed back, and one its limit ended waits for the reading that follows its
+  end. A reading is kept under the account where its cost or windows moved and nothing newer is kept, with
+  the moment the program made it.
+- **A reading kept from a send is said at once,** as `usage.changed` with its provider
   (`docs/api.md`, 「Events」), so a consumer that shows the windows reads them again without waiting for a
   clock. Nothing is said where nothing was kept.
 - **A program on a node names its own login over the home bridge.** Its status line runs here through the
@@ -56,7 +62,8 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `usage-windows` crat
 ## The Claude account reader
 
 - **Every registered directory and token account is asked on each pass,** on or off, with its own
-  login, and an endpoint account never is: a GET of the
+  login, save an ended login a token for the work nodes backs, marked or past its end, which only a person
+  signing in again brings back; an endpoint account never is. Each is asked by a GET of the
   provider's account-usage endpoint (`https://api.anthropic.com/oauth/usage`) carrying that account's
   access token as a bearer token. A request waits for its answer: it ends when the endpoint answers,
   refuses the connection or breaks it, and the connection's keep-alive probes tell an endpoint that has
@@ -117,8 +124,8 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `usage-windows` crat
   - **A directory account carrying on by its token for the work nodes is read from its sends.** The usage
     endpoint refuses that token for its scope, so the reader asks with the login alone: inside the span
     before its end, while the login still stands, the reader goes on reading and renewing it, and once the
-    login has ended or is marked the reader cannot ask for it. The windows each send's answer carries are
-    then its readings (`docs/cache-fallback.md`, 「A directory account carries on by its token」).
+    login has ended or is marked the account is not asked. Its sends' status readings are then its
+    readings (「Where readings come from」).
   - **One renewal of an account at a time, at a pace.** None is asked while one runs, none before a pass
     after it has ended, and, while the account still cannot be read, none sooner than five minutes after
     the last was asked. The pass does not wait for the run, so every other account is read on time. The
@@ -222,7 +229,9 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `usage-windows` crat
   expired or refused, 「The Claude account reader」) or its mark of waiting for a person
   (`docs/cache-fallback.md`, 「A login that is about to end」): neither login answers the reader, so what
   was read before is no current window of the account. A window seen after both stands, and the next
-  reading after the login answers again brings the account's own windows back. The account judgement
+  reading after the login answers again brings the account's own windows back. An account carrying on by
+  its token hides nothing: its login is not expected to answer, so its last windows are reported, each with
+  the moment it was seen. The account judgement
   still reads every kept window as 「What reads the windows」 says, so an account can rest until a reset
   the list no longer shows; its `restUntil` says until when.
 - **A login changed under an account takes its windows with it.** Pointing an account at another home,

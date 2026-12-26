@@ -124,7 +124,7 @@ async fn items(ground: &Ground, unit: i64) -> Result<Vec<Value>, Refused> {
       "secret": secret_of(account.credential.key_file()),
       "name": account.name,
       "enabled": account.enabled,
-      "refusedAt": account.needs_login_at,
+      "refusedAt": account.needs_login_at.filter(|_| !account.backed_by_token(&ground.roots.data)),
     }));
   }
 

@@ -132,7 +132,7 @@ impl Route for AccountHeld {
     };
 
     for account in held.into_iter().filter(|one| shown(one)) {
-      let (session, week) = account_headlines(judging.windows, &account).await?;
+      let (session, week) = account_headlines(judging.windows, &account, judging.data_root).await?;
       let balance = account_balance(judging.windows, &account).await?;
       let held = match wanted {
         Some(user) => account.owner_account == Some(user) && account.enabled,

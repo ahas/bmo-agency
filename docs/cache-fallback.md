@@ -320,7 +320,10 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **The account list tells each login as the account judgement holds it:** `none` where this machine holds
   no login for the account (「The account judgement」), so a CLI that was never signed in is never shown as
   signed in; `gone` where it waits for a person or is past its end; `ending` inside the notice window; and
-  `standing` otherwise. A login held nowhere here has no end to tell of, so no ending notice is said for it.
+  `standing` otherwise. A directory account whose token for the work nodes this machine holds, not marked
+  gone, is `standing` whatever its login's end, so nobody is asked to sign it in: a person is needed once
+  the token is gone too, and the token's own end is warned about ahead (「A directory account carries on by
+  its token」). A login held nowhere here has no end to tell of, so no ending notice is said for it.
 - **A renewal is timed against the CLI's own margin.** The CLI renews a token only as a run goes out
   inside the last minutes before the moment its file states, and passes it by before them, so a login
   counts as near its end only inside that margin, which the provider's usage declaration names.
@@ -408,6 +411,9 @@ When a demotion first catches — when a healthy session first drops — two thi
   login that answers, mark and all; its windows and rests close it as they close any other account. A refusal
   on its login here writes no rest for it, and the run that met the refusal goes out again on the same
   account, on the token, rather than on the next account.
+- **Nobody is asked to sign it in.** While a token stands behind it, ended, ending or not, the account list
+  tells its login as `standing`, no notice is published for that login, and a run's choice of credentials
+  names it `open` (「A login that is about to end」).
 - **A token that fails here is the token's failure.** A run here handed the token that fails on its login — a
   job's send, a supervisor's send into its program — has found that token gone, as a run on a node does: the token is marked gone, for here and the nodes alike, the
   owner is told once with the command that makes it again, and the run is carried on as a node token's
@@ -419,9 +425,10 @@ When a demotion first catches — when a healthy session first drops — two thi
   login does without it meanwhile:
   - **the usage read** (`docs/usage-windows.md`, 「The Claude account reader」): the provider's usage endpoint
     refuses the token for its scope, and the login here is not renewed for the reader once it has ended or is
-    marked, so the reader cannot ask for the account's windows. They come instead from each send's answer:
-    the status line of a program on the token carries the account's `rate_limits` as one on the login does,
-    and they are kept under the account as any send's are;
+    marked, so the account is not asked. Its windows come instead from its sends: the status line of a
+    program on the token carries the account's `rate_limits` as one on the login does, and they are kept
+    under the account while the send goes and as it ends (`docs/usage-windows.md`, 「Where readings come
+    from」);
   - **the renewal step** before a run (above): a run on the token renews nothing, so it neither takes the
     account's renewal lock nor waits for it;
   - **remote control and the browser-driving surface** of the CLI refuse the token. No line here asks for

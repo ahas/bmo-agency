@@ -81,7 +81,7 @@ pub async fn watch(judging: Judging<'_>, events: &Bus, roots: &Roots, now: i64) 
 
     let held = named(db, &held.id).await?.unwrap_or(held);
 
-    tell(db, events, &held, now).await?;
+    tell(db, events, &held, &roots.data, now).await?;
 
     // A token account's own file is its login here too, whose year the watch above already reads.
     if held.credential.node_token_apart()
@@ -212,9 +212,10 @@ pub async fn tell(
   db: &sea_orm::DatabaseConnection,
   events: &Bus,
   account: &Account,
+  data_root: &Path,
   now: i64,
 ) -> Result<(), Refusal> {
-  let standing = login_standing(account, now);
+  let standing = login_standing(account, data_root, now);
 
   // A login never held here has no end to tell of; the account list and the road's sentence say it.
   if matches!(standing, "standing" | "none") || account.credential_file().is_none() {

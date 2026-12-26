@@ -23,18 +23,21 @@ use super::claude_accounts::{
 use super::harness::{missing, named};
 use super::{Call, Refused, Route, answer, bad};
 use crate::access::Acting;
+use crate::now_ms;
 
 /// One slot's two headline windows, the session's and the week's, as the provider picks them out of every
 /// window agency keeps under the slot; null where the slot holds no such window. A slot with no login is
 /// read under the empty account. A login's slot answers only the windows its answering login was read
-/// with: none seen at or before the account's unread mark, nor at or before `marked`, the moment the login
-/// was marked as waiting for a person (docs/usage-windows.md, 「What reads the windows」). A keeping that
-/// cannot be read is a fault, answered with its cause rather than read as a slot with no windows.
+/// with: none seen at or before the account's unread mark, nor at or before the moment `login` was marked
+/// as waiting for a person, neither of which hides anything of an account carrying on by its token
+/// (docs/usage-windows.md, 「What reads the windows」). A keeping that cannot be read is a fault, answered
+/// with its cause rather than read as a slot with no windows.
 pub(super) async fn headline_windows(
   windows: &Keeping,
   name: &str,
   account: Option<&str>,
-  marked: Option<i64>,
+  login: Option<&Account>,
+  data_root: &Path,
 ) -> Result<(Value, Value), Refused> {
   let provider = named(name)?;
   let reading = windows
@@ -47,7 +50,11 @@ pub(super) async fn headline_windows(
       eprintln!("{name} windows of {}: not read: {fault}", account.unwrap_or("no login"));
       Refused::from(fault)
     })?;
-  let after = account.and(reading.unread_at).max(marked);
+  let carried = login.is_some_and(|login| login.carrying_token(data_root, now_ms()).is_some());
+  let after = login
+    .filter(|_| !carried)
+    .and_then(|login| login.needs_login_at)
+    .max(account.filter(|_| !carried).and(reading.unread_at));
   let read: Vec<_> = reading
     .windows
     .into_iter()
@@ -89,6 +96,7 @@ pub(super) async fn headline_windows(
 pub(super) async fn account_headlines(
   windows: &Keeping,
   account: &Account,
+  data_root: &Path,
 ) -> Result<(Value, Value), Refused> {
   if account.credential.window_credential().is_none() {
     return Ok((Value::Null, Value::Null));
@@ -96,7 +104,7 @@ pub(super) async fn account_headlines(
 
   let id = if account.id.is_empty() { SEED_ACCOUNT } else { account.id.as_str() };
 
-  headline_windows(windows, usage_windows::claude::MODE, Some(id), account.needs_login_at).await
+  headline_windows(windows, usage_windows::claude::MODE, Some(id), Some(account), data_root).await
 }
 
 // A balance as the routes answer it: what is left, its currency, when it was seen and the request allowance
@@ -159,8 +167,8 @@ pub(super) async fn active_agent_usage(judging: Judging<'_>) -> Result<Value, Re
     None
   };
   let id = account.as_ref().map(|one| one.id.clone());
-  let marked = account.as_ref().and_then(|one| one.needs_login_at);
-  let (session, week) = headline_windows(judging.windows, &name, id.as_deref(), marked).await?;
+  let (session, week) =
+    headline_windows(judging.windows, &name, id.as_deref(), account.as_ref(), judging.data_root).await?;
   let balance = match &account {
     Some(account) => account_balance(judging.windows, account).await?,
     None => balance_view(

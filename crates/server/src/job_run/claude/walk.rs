@@ -388,7 +388,7 @@ async fn pass_over(
       .find(|one| one.id == account.id);
 
     if let Some(held) = &held {
-      logins::tell(db, &walking.ground.events, held, now)
+      logins::tell(db, &walking.ground.events, held, &walking.ground.roots.data, now)
         .await
         .map_err(|why| Failure::error(why.detail))?;
     }

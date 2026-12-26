@@ -2013,8 +2013,9 @@ choice for each engine (`docs/model-catalogue.md`). Its entries are not models, 
 nor changes them.
 
 The fallback's view answers `accounts`, every Claude account with its kind, path, workspace where an `api-key`
-account names one, switch, login standing, `onToken` — whether its runs here go out on its token for the work nodes
-now (`docs/cache-fallback.md`, 「A directory account carries on by its token」) —, `loginCommand`, the command that
+account names one, switch, login standing (`standing` wherever a token for the work nodes backs a directory
+account's login, `docs/cache-fallback.md`, 「A login that is about to end」), `onToken` — whether its runs here go out
+on its token for the work nodes now (`docs/cache-fallback.md`, 「A directory account carries on by its token」) —, `loginCommand`, the command that
 signs its login in again, null where this machine holds no login, `nodeToken`, its token for the work nodes where it
 is `gone`, `missing` or `ending`, as `stands` with `endsAt` in epoch seconds or null, else null, `nodeTokenCommand`,
 the command that makes that token, null for an account that has none, `nodeTokenEndsAt`, when the token kept apart
@@ -2284,7 +2285,7 @@ for a head of the unit and the owner: a person is taken as a head where the dele
 unit's link of `supply.organisation`, anyone else refused 403 `forbidden`, and a check the account service did
 not answer 503 `access-unchecked`. `GET /organisation-supply/{unit}` answers `unit`, `open`, whether
 organisation supply stands open for the unit on the chain, and `items`, each `id` (`key-<n>` for a gateway key,
-`account-<id>` for a Claude account), `road`, `secret`, `name` for an account, `enabled` and `refusedAt`. `POST`
+`account-<id>` for a Claude account), `road`, `secret`, `name` for an account, `enabled` and `refusedAt` (null for an account whose login a token backs). `POST`
 takes `road` and `secret`, one plain file name in the unit's `units/<unit>/` space: a gateway road adds a key
 last of the unit's keys of that road, `claude-code` an `api-key` Claude account of the unit's with a
 configuration home of its own under the data root; it answers 201 with the item, and is refused 409
@@ -2308,7 +2309,8 @@ refused 422. It answers `holder`
 (`none` for the deployment's own rows, `person` or `unit`), `account`, `unit`, `units`, the units whose credentials it may name, `order`, the
 sources a person's supply order holds now, and `items`: every Claude account and gateway key it may name, each
 `reference` a road names it by, `provider`, `kind`, `name`, `place`, `state` (`open`, `off`, `refused`
-or `needs-login`), `owner` — `person` with `ownerAccount`, `unit` with `ownerUnit`, or `none` for one no one owns,
+or `needs-login`, which an account whose login a token for the work nodes backs is not), `owner` — `person` with
+`ownerAccount`, `unit` with `ownerUnit`, or `none` for one no one owns,
 which the deployment's own rows alone name — and `closed`, the sentence a person's run on it is
 closed with where their order does not hold its source, null otherwise. No secret is answered.
 

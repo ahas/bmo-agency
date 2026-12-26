@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::{Pin, pin};
 use std::sync::{Arc, OnceLock, Weak};
 
@@ -41,21 +41,35 @@ pub const READING_MOVED: &str = "usage.changed";
 
 /// Every registered Claude account with usage windows, on or off, as the store holds it now: an endpoint
 /// account is paid by the request and is never asked of the reader.
-struct StoreLogins(DatabaseConnection);
+struct StoreLogins {
+  db: DatabaseConnection,
+  data_root: PathBuf,
+}
 
 impl Logins for StoreLogins {
   fn logins(&self) -> Pin<Box<dyn Future<Output = Result<Vec<Login>, String>> + Send + '_>> {
-    Box::pin(async move { Ok(window_logins(accounts(&self.0).await.map_err(|refused| refused.error)?)) })
+    Box::pin(async move {
+      let held = accounts(&self.db).await.map_err(|refused| refused.error)?;
+
+      Ok(window_logins(held, &self.data_root, now_ms()))
+    })
   }
 }
 
 /// The logins the Claude account reader asks of, one each account that has usage windows and whose
 /// credential stands on this machine: a person's login signed in on their node is read off its sends'
-/// answers alone (docs/supply.md, 「Signing a person's login in」).
-pub fn window_logins(held: Vec<Account>) -> Vec<Login> {
+/// answers alone (docs/supply.md, 「Signing a person's login in」). Nor is an ended login a token backs,
+/// marked or past its end at `now`, which the endpoint would only refuse.
+pub fn window_logins(held: Vec<Account>, data_root: &Path, now: i64) -> Vec<Login> {
+  let ended = |account: &Account| {
+    account.needs_login_at.is_some()
+      || claude_accounts::login_end(account).is_some_and(|end| end <= now as f64)
+  };
+
   held
     .into_iter()
     .filter(|account| !account.on_own_node())
+    .filter(|account| !(account.backed_by_token(data_root) && ended(account)))
     .filter_map(|account| {
       Some(Login {
         credential: account.credential.window_credential()?,
@@ -140,7 +154,7 @@ pub async fn renew_login(ground: &Ground, id: &str) -> Result<(), String> {
           .into_iter()
           .find(|one| one.id == account.id)
         {
-          logins::tell(&ground.db, &ground.events, &held, now).await?;
+          logins::tell(&ground.db, &ground.events, &held, &ground.roots.data, now).await?;
         }
 
         Ok::<(), crate::Refusal>(())
@@ -249,7 +263,11 @@ impl BalanceSource for ProviderBalances {
 /// expired, Codex's where Codex is installed, and the balance of every provider that offers one.
 fn readers(db: &DatabaseConnection, machine: &Machine, renewals: &LoginRenewals) -> Vec<Arc<dyn Reader>> {
   let mut readers: Vec<Arc<dyn Reader>> = vec![Arc::new(
-    ClaudeAccounts::of_provider(Arc::new(StoreLogins(db.clone()))).renewing(Arc::new(renewals.clone())),
+    ClaudeAccounts::of_provider(Arc::new(StoreLogins {
+      db: db.clone(),
+      data_root: machine.data_root().to_path_buf(),
+    }))
+    .renewing(Arc::new(renewals.clone())),
   )];
 
   for provider in harness_providers::providers() {

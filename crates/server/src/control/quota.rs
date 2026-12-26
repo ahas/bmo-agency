@@ -63,8 +63,9 @@ pub async fn quota_source(judging: Judging<'_>) -> Result<Value, Refused> {
         continue;
       }
 
+      let (id, login) = (Some(account.id.as_str()), Some(&account));
       let (session, week) =
-        headline_windows(judging.windows, &provider, Some(&account.id), account.needs_login_at).await?;
+        headline_windows(judging.windows, &provider, id, login, judging.data_root).await?;
 
       slots.push(slot(&provider, &json!(account.id), &account.name, &session, &week, false));
     }
