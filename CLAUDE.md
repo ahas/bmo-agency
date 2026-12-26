@@ -92,7 +92,7 @@ them.
   A value that differs by installation is read from settings; an example is neutral.
   The testbed's `personal-data` check fails on a mail address, a home path, a telephone number, a token and a
   private network address in any tracked file, naming the file, the line and the kind but never the value.
-- **No directory named after its parent.** `tests/layout.rs` fails on one.
+- **No directory named after its parent.** The testbed's `layout` check fails on one.
 - **Only Cargo manifests at the root,** beside `testbed.toml`, the testbed's declaration. The root
   `Cargo.toml` is the workspace and the root package, which is never published and exists to hold
   `tests/`. The TypeScript packages are a Bun workspace of their own under `packages/`. `tests/layout.rs` fails

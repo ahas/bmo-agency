@@ -54,6 +54,8 @@ struct Arrangement {
   // The words pasted into a pane and not submitted yet, and how many `enter`s it does not take.
   pasted: Vec<(String, String)>,
   swallows: u32,
+  // Whether words sent as a paste are kept as typed, as sent, rather than held for an `enter`.
+  types_pastes: bool,
   // A pane whose program ends right after the next picture is read, its pane going with it.
   ends_after_snapshot: Option<String>,
   // The panes whose program writes each word put into it down in its transcript, as a queued word.
@@ -252,7 +254,9 @@ impl Arrangement {
 
         let typed = text("text");
 
-        match typed.strip_prefix("\x1b[200~").and_then(|rest| rest.strip_suffix("\x1b[201~")) {
+        let paste = typed.strip_prefix("\x1b[200~").and_then(|rest| rest.strip_suffix("\x1b[201~"));
+
+        match paste.filter(|_| !self.types_pastes) {
           Some(words) => self.pasted.push((pane, words.to_owned())),
           None => self.typed.push((pane, typed)),
         }
@@ -487,6 +491,11 @@ impl HerdrModel {
   /// Words put into a pane are refused from here on, as a pane waiting on a person refuses them.
   pub fn refuses_prompts(&self) {
     self.held.lock().unwrap().refuses_prompts = true;
+  }
+
+  /// Words sent as a paste are kept with the typed ones from here on, and no `enter` puts them in.
+  pub fn types_pastes(&self) {
+    self.held.lock().unwrap().types_pastes = true;
   }
 
   /// The next `enter`s at pasted words are not taken.
