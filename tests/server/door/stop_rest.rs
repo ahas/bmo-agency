@@ -10,10 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use agency_server::control::claude_accounts::accounts;
 use agency_server::door::aside;
 use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
-use agency_server::door::place_run::{handed_file, pushed_messages, pushing_file, read_run, record_call};
+use agency_server::door::place_run::{
+  ProgramLogin, handed_file, pushed_messages, pushing_file, read_run, record_call,
+};
 use agency_server::door::record::Notices;
 use agency_server::door::resident::{
   AsideOutcome, Ending, ResidentRun, Seat, Timings, Watch, missing_paths,
@@ -1525,7 +1528,8 @@ fn failure_hook() -> Value {
 // A job's send in a pane of its own ends on the failure its hooks place reported, whatever its record
 // still lacks and however herdr still reads the pane: the StopFailure stands in the apart place's
 // hooks.jsonl, not a standing place's, and the door reads it from there — without it the working pane
-// would be waited on for ever.
+// would be waited on for ever. On an account that runs by its token, the reading the program makes after that
+// end is waited for, and its full window kept.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_job_send_in_its_own_pane_fails_on_the_hook_of_its_hooks_place() {
   let notes = Arc::new(Mutex::new(Vec::new()));
@@ -1535,6 +1539,29 @@ async fn a_job_send_in_its_own_pane_fails_on_the_hook_of_its_hooks_place() {
   stage.send.seat =
     Seat::Own(herdr::Herdr::there(stage.herdr.socket.clone()), Some(hooks.path().to_path_buf()));
 
+  let config = stage.send.env["CLAUDE_CONFIG_DIR"].clone();
+  let db = stage.ground.db.clone();
+
+  store::run(&db, r#"DELETE FROM "claude_accounts""#, vec![]).await.unwrap();
+  store::run(
+    &db,
+    r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "needs_login_at")
+       VALUES ('carried', 'carried', 1, 1, 'directory', $1, 0, 1)"#,
+    vec![config.clone().into()],
+  )
+  .await
+  .unwrap();
+
+  let token = accounts(&db).await.unwrap()[0].node_token_file(&stage.ground.roots.data).unwrap();
+
+  std::fs::create_dir_all(token.parent().unwrap()).unwrap();
+  std::fs::write(token, "node-token").unwrap();
+
+  let login = ProgramLogin {
+    config_dir: config,
+    token: None,
+    node: None,
+  };
   let herdr = stage.herdr.clone();
   let record = stage.record.clone();
   let command = stage.send.command.clone();
@@ -1557,11 +1584,26 @@ async fn a_job_send_in_its_own_pane_fails_on_the_hook_of_its_hooks_place() {
       None,
     )
     .unwrap();
+
+    // The program makes its status-line call a while after the send's end.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let reading =
+      json!({ "session_id": session, "rate_limits": { "seven_day": { "used_percentage": 100 } } });
+
+    record_call(&hooks_path, "status", &reading, agency_server::now_ms(), false, Some(&login)).unwrap();
   });
 
   let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+  let slot = usage_windows::Slot {
+    mode: "claude-code",
+    account: "carried",
+  };
+  let kept = stage.ground.windows.read(slot).await.unwrap().windows;
 
   writing.await.unwrap();
+
+  assert_eq!(kept.iter().map(|kept| kept.window.utilization).collect::<Vec<_>>(), [1.0]);
 
   let Ending::Errored { error, kind } = ended else {
     panic!("the send ends on the failure its own place reported, not {ended:?}");

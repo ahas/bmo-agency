@@ -94,7 +94,7 @@ impl Following {
       place: None,
       place_fed: 0,
       said: Said::Nothing,
-      readings: TokenReadings::new(place.path.clone(), None, flight.started_at),
+      readings: TokenReadings::taken_up(place.path.clone(), flight.started_at),
     };
 
     following.arm(ground, flight, place, pane).await;

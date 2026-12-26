@@ -365,6 +365,18 @@ pub struct TokenReadings {
 }
 
 impl TokenReadings {
+  /// The readings of a send taken up after a restart, begun at `since`: none counts as seen, since it may
+  /// have ended while nothing looked, and no look for one reads back over the whole send.
+  pub fn taken_up(place: PathBuf, since: i64) -> Self {
+    Self {
+      place,
+      session: None,
+      since,
+      counted: None,
+      looked: Instant::now(),
+    }
+  }
+
   /// The readings of the send begun at `since`, of the session named or of any: the newest reading made by
   /// then counts as seen.
   pub fn new(place: PathBuf, session: Option<String>, since: i64) -> Self {
