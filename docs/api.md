@@ -2285,7 +2285,8 @@ for a head of the unit and the owner: a person is taken as a head where the dele
 unit's link of `supply.organisation`, anyone else refused 403 `forbidden`, and a check the account service did
 not answer 503 `access-unchecked`. `GET /organisation-supply/{unit}` answers `unit`, `open`, whether
 organisation supply stands open for the unit on the chain, and `items`, each `id` (`key-<n>` for a gateway key,
-`account-<id>` for a Claude account), `road`, `secret`, `name` for an account, `enabled` and `refusedAt` (null for an account whose login a token backs). `POST`
+`account-<id>` for a Claude account), `road`, `secret`, `name` for an account, `enabled` and `refusedAt` (null for an account
+whose login a token backs). `POST`
 takes `road` and `secret`, one plain file name in the unit's `units/<unit>/` space: a gateway road adds a key
 last of the unit's keys of that road, `claude-code` an `api-key` Claude account of the unit's with a
 configuration home of its own under the data root; it answers 201 with the item, and is refused 409
