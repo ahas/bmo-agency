@@ -249,7 +249,8 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **An account that refuses a run rests alone, and the run goes on on the next road of its list.** A run that
   comes back with its account's own refusal — the CLI asking for `/login`, or the API answering 403, the firewall
   in front of it among them — closes that account the way a full window does:
-  - it is marked as waiting for a person and the owner is told once (「A login that is about to end」);
+  - it is marked as waiting for a person and the owner is told once where no token backs it (「A login that is
+    about to end」);
   - where its credential would lift that mark at once — a directory or token account whose file states a
     moment still ahead — the account also rests for the span the Claude Code provider's policy names
     (`policy/providers/claude-code.toml`, `[login]`), written under it alone by the one writer of rests, so
@@ -342,8 +343,8 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **A renewal that fails on the login ends the runs waiting on it.** The holder records the refusal
   beside the account's lock, against the moment the credential it could not renew states, before it lets
   the lock go. So it, every run that waited on it, and every run after them while that credential stands
-  end as that login's failure without another renewal: the login is marked, the owner told once, and each
-  run goes on on the next road of its list. A credential written since, by a person signing in again,
+  end as that login's failure without another renewal: the login is marked, the owner told once where no token
+  backs it, and each run goes on on the next road of its list. A credential written since, by a person signing in again,
   states another moment, and the record no longer holds. A renewal that meets a full window rests the
   login as a send would. A renewal that fails any other way is said, and the run goes out regardless, its
   own CLI renewing as it goes out.
@@ -351,8 +352,9 @@ When a demotion first catches — when a healthy session first drops — two thi
   none of the above happens for it; it is warned about before that year is out like any other account. A
   run that goes out on a directory account's token for the work nodes (below) renews nothing either.
 - **A renewal run that the login refuses marks it.** The run the usage reader asks for, refused on its
-  login, marks the account as waiting for a person and tells the owner once, as a send's refusal does, so a
-  sign-in that ended before its stated moment is found by the reader's next ask and not only by a send;
+  login, marks the account as waiting for a person and tells the owner once where no token backs it, as a
+  send's refusal does, so a sign-in that ended before its stated moment is found by the reader's next ask and not
+  only by a send;
   a login already marked or past its end is not run on for a renewal at all.
 - **An endpoint account has no login to end.** Its key states no ending and is renewed by nobody, so it
   takes no renewal lock, is never warned about, and is marked as waiting for a person only when the
@@ -376,11 +378,11 @@ When a demotion first catches — when a healthy session first drops — two thi
   after the mark, by a person signing in again, so a file that still states a moment ahead neither sends the
   next run back to the login that refused it nor tells the owner again.
 - **The owner is told before it ends, once — and never about a login that renews itself with no end
-  stated.** Agency publishes `account.changed` (`docs/api.md`, 「Events」), carrying the account, which
+  stated, nor about one a token for the work nodes backs.** Agency publishes `account.changed` (`docs/api.md`, 「Events」), carrying the account, which
   login it is, how it stands and how long is left.
   The console is its consumer: it notifies the platform administrators and lists the notice with the
   account's own login command, read off the account list and shown verbatim, because a command reworded is
-  a command that does not run, and with the day its node token ends where the account is on that token.
+  a command that does not run.
 - **Once is per ending, not per login.** The warning is recorded under the moment it is about as it is
   published, so a later pass over the same ending publishes nothing; a login signed in again is a new
   moment and is warned about again. Delivering it is the consumer's.

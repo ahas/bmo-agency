@@ -120,7 +120,7 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `usage-windows` crat
     refused stays marked until its file holds a token the endpoint takes. A login waiting for a person
     or past its end (`docs/cache-fallback.md`, 「A login that is about to end」) is not run on either: only
     signing in again brings it back. A renewal run its login refuses marks the account as waiting for a
-    person and tells the owner once, as a send's refusal does.
+    person and tells the owner once where no token for the work nodes backs it, as a send's refusal does.
   - **A directory account carrying on by its token for the work nodes is read from its sends.** The usage
     endpoint refuses that token for its scope, so the reader asks with the login alone: inside the span
     before its end, while the login still stands, the reader goes on reading and renewing it, and once the

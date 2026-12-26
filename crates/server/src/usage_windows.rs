@@ -114,7 +114,8 @@ impl Renewals for LoginRenewals {
 /// (`renewal::run`), under the account's renewal lock, waited for where a run near its login's end holds it
 /// for the same renewal. A token or endpoint account, a login waiting for a person and a login past its end
 /// are never run on. A run its login refuses marks the account as waiting for a person and tells the owner
-/// once, as a send's refusal does (docs/cache-fallback.md, 「A login that is about to end」).
+/// once where no token backs it, as a send's refusal does (docs/cache-fallback.md, 「A login that is about to
+/// end」).
 pub async fn renew_login(ground: &Ground, id: &str) -> Result<(), String> {
   let account = accounts(&ground.db)
     .await
