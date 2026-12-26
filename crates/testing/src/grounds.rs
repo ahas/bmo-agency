@@ -217,8 +217,6 @@ pub async fn seeded_with(
   let ground = ground_with(db.clone(), home, more);
 
   store::seed::settle(db, &deployment(&ground.machine())).await.unwrap();
-  // The checks run when work is said to be done are the deployment's to give; a test lays down its own.
-  store::run(db, r#"DELETE FROM "work_checks""#, vec![]).await.unwrap();
   own_seeded_login(db).await;
   // Every seat the seeding laid down is put on duty. The store gives a fresh seat rest, which is a person's
   // switch and not a fact about the seat, and a test of a seat's room or of what it is offered means a seat that
@@ -229,6 +227,11 @@ pub async fn seeded_with(
   deepseek_road(home);
 
   ground
+}
+
+/// Takes away the seeded checks run when work is said to be done, for a harness whose tests lay down their own.
+pub async fn clear_work_checks(db: &DatabaseConnection) {
+  store::run(db, r#"DELETE FROM "work_checks""#, vec![]).await.unwrap();
 }
 
 /// DeepSeek's balance as its reader last kept it.
