@@ -3,7 +3,7 @@
 //! it moved and stood still again; a line alike the last few, digits aside, is no progress; nothing is told while
 //! the supervisor already holds the wait. Every moment is the test's own.
 
-use agency_server::door::stall::{Progress, StallChange, StallClock, Stalled, Waits, alike};
+use agency_server::door::stall::{Progress, StallChange, StallClock, Stalled, Standstill, Waits, alike};
 use serde_json::{Value, json};
 
 const SPAN: i64 = 900_000;
@@ -11,6 +11,8 @@ const SPAN: i64 = 900_000;
 fn clock() -> StallClock {
   StallClock {
     after_ms: SPAN,
+    end_at_rest_ms: SPAN,
+    end_working_ms: 4 * SPAN,
     idle_cpu_percent: 5,
     recent: 4,
     lines: 5,
@@ -445,4 +447,58 @@ fn a_call_a_long_job_makes_now_and_then_is_not_a_loop() {
   }
 
   assert!(told.is_empty(), "told {told:?}");
+}
+
+#[test]
+fn a_send_with_new_lines_a_subagent_s_record_growing_or_processor_time_is_never_ended_however_long_it_runs()
+{
+  let clock = clock();
+  let kinds: [fn(&mut Progress, u64, i64); 3] = [
+    |progress, pass, now| {
+      let line = answered(&format!("step {}", "x".repeat(pass as usize)), now);
+
+      progress.records(&[line], 0, now);
+    },
+    |progress, pass, now| progress.output("agent-a.jsonl", 500 * pass, || None, now),
+    |progress, _, now| progress.burned(9_000, 10_000, now),
+  ];
+
+  for moves in kinds {
+    let (mut progress, mut standstill) = (Progress::new(clock.clone()), Standstill::default());
+
+    progress.records(&[], 0, 0);
+    progress.output("agent-a.jsonl", 1, || None, 0);
+
+    for pass in 1..=48 {
+      let now = pass as i64 * SPAN / 2;
+
+      moves(&mut progress, pass, now);
+      assert_eq!(standstill.ended(&clock, progress.moved_at(), now, true), None, "pass {pass}");
+    }
+  }
+}
+
+#[test]
+fn a_still_send_is_ended_sooner_at_rest_than_at_work_and_one_just_come_to_rest_is_given_its_span() {
+  let clock = clock();
+  let ends = |standstill: &mut Standstill, now: i64, working: bool| {
+    standstill.ended(&clock, Some(0), now, working).is_some()
+  };
+
+  // A long answer writes no line until it is whole, and the program comes to rest on it.
+  let mut standstill = Standstill::default();
+
+  assert!(!ends(&mut standstill, 3 * SPAN, true));
+  assert!(!ends(&mut standstill, 3 * SPAN + 1, false), "it has only just come to rest");
+  assert!(ends(&mut standstill, 4 * SPAN + 1, false));
+
+  // Looks changing between rest and work never carry it past the span at work.
+  let mut standstill = Standstill::default();
+
+  for pass in 0..8 {
+    assert!(!ends(&mut standstill, pass * SPAN / 2, pass % 2 == 0), "pass {pass}");
+  }
+
+  assert!(ends(&mut standstill, 4 * SPAN, false));
+  assert_eq!(standstill.ended(&clock, None, 100 * SPAN, false), None, "nothing of it has been read");
 }

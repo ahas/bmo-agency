@@ -70,6 +70,11 @@ async fn followed(
   // The same clock, kept for the commands this round may come to rest on once the send's own calls are all
   // answered (docs/agent-control.md, 「A command the round rests on is held to the same clock」).
   let mut resting = clocked.then(|| RestClock::taken_up(clock, crate::door::stall::StallClock::policy()));
+  let stall_clock = crate::door::stall::StallClock::policy();
+  let mut standstill = ends_stalled(flight).then(Standstill::default);
+  // Since when the calls a send had in hand as it was taken up are counted: a quiet command shows it works only
+  // once its processes have been sampled, so none of them is judged by a record line written before that.
+  let mut in_hand_since: Option<i64> = None;
   // The rest rule a send read off its place's hooks is ended by where their stop left its run open.
   let mut rest = RoundRest::default();
   // Whether the last look found the program resting on work of its own, which the resting clock then judges.
@@ -108,14 +113,12 @@ async fn followed(
       Standing::Lost => {
         following.feed(ground, flight, place, pane).await;
 
-        return end_followed(ground, place, own, flight, &mut following, Came::Failed(LOST.to_owned()))
-          .await;
+        return end_followed(ground, place, own, flight, &mut following, Came::Lost(LOST.to_owned())).await;
       }
       Standing::Gone => {
         following.feed(ground, flight, place, pane).await;
 
-        return end_followed(ground, place, own, flight, &mut following, Came::Failed(GONE.to_owned()))
-          .await;
+        return end_followed(ground, place, own, flight, &mut following, Came::Lost(GONE.to_owned())).await;
       }
       Standing::Going => {}
     }
@@ -355,13 +358,53 @@ async fn followed(
 
     // A send past its bound that has not answered is cut, as the door cuts a live one: a job's with its item
     // released, its stop mark written first, so the end of the send reads it and the job ends stopped.
-    if let Some(why) = over_bound(ground, flight, answered, now).await {
+    if standstill.is_none()
+      && let Some(why) = over_bound(ground, flight, answered, now).await
+    {
       // The send's program is cut short as the door cuts one past its bound, so it does not go on
       // working a job whose item and queue have been released.
       surface_interrupt(ground, herdr, &flight.run, own).await;
       following.feed(ground, flight, place, pane).await;
 
       return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
+    }
+
+    if let Some(standstill) = standstill.as_mut()
+      && !matches!(looked, Some(crate::door::looks::Look::Silent(_)))
+    {
+      let lines = following.send_lines();
+
+      // A call on a node, or of a program not found, is read off its record alone.
+      if program.is_none()
+        && let Some(watch) = tools.as_mut()
+      {
+        watch.read(lines, 0, None, now);
+      }
+
+      let since = *in_hand_since.get_or_insert_with(|| {
+        let in_hand = !tool_uses(lines, 0).is_empty() || !shells_left(lines).is_empty();
+
+        if in_hand { now } else { 0 }
+      });
+      let working =
+        waits_on.is_some() || looked.as_ref().is_none_or(|now| !now.at_rest() && !now.is("blocked"));
+      let moved_at = tools
+        .as_ref()
+        .and_then(ToolWatch::moved_at)
+        .max(resting.as_ref().and_then(RestClock::moved_at))
+        .map(|moved_at| moved_at.max(since));
+
+      if let Some(why) = standstill.ended(&stall_clock, moved_at, now, working) {
+        println!("{}: {why}", flight.run);
+        following.log.write(&ground.db, Line::note(&why)).await;
+        surface_interrupt(ground, herdr, &flight.run, own).await;
+        following.feed(ground, flight, place, pane).await;
+
+        let came =
+          finished_answer(place, pane, flight, &mut following).unwrap_or_else(|| Came::Stalled(why));
+
+        return end_followed(ground, place, own, flight, &mut following, came).await;
+      }
     }
 
     // Whether a word went in on this look, after which what was read of the round is from before it.
@@ -419,7 +462,12 @@ async fn followed(
 
       println!("{why}");
 
-      return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
+      let came = (flight.job.is_none())
+        .then(|| finished_answer(place, pane, flight, &mut following))
+        .flatten()
+        .unwrap_or_else(|| Came::Failed(why));
+
+      return end_followed(ground, place, own, flight, &mut following, came).await;
     }
 
     // What a word just put in was read before is stale.
@@ -519,11 +567,40 @@ async fn followed(
     if unseen >= RESIDENT_RUN.gone_looks {
       following.feed(ground, flight, place, pane).await;
 
-      return end_followed(ground, place, own, flight, &mut following, Came::Failed(GONE.to_owned())).await;
+      return end_followed(ground, place, own, flight, &mut following, Came::Lost(GONE.to_owned())).await;
     }
 
     between_looks(listening.as_ref(), every).await;
   }
+}
+
+// The answer a send's record holds finished, which a cut hands back in place of its failure: a send wrote its end
+// after it, and nothing of its round still goes or is still to come.
+fn finished_answer(
+  place: &Place,
+  pane: Option<&OwnPane>,
+  flight: &InFlight,
+  following: &mut Following,
+) -> Option<Came> {
+  following.look();
+
+  let lines = following.send_lines();
+  let notices = if pane.is_some() { Notices::Joined } else { notices_of(place) };
+  let finished = answer_written(lines, 0)
+    && send_closed_since(lines, 0)
+    && !send_coming(lines, notices)
+    && !(notices == Notices::Joined && background_going(lines));
+
+  if !finished {
+    return None;
+  }
+
+  let came = match pane {
+    Some(pane) => Some(came_of(lines, &pane.session, None, notices)),
+    None => following.came_in_place(place, flight),
+  };
+
+  came.filter(|came| matches!(came, Came::Answered(_)))
 }
 
 // A followed send's end handed back, its running shells kept first.

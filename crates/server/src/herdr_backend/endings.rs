@@ -111,9 +111,11 @@ pub fn ending_of(end: &SendEnd) -> &'static str {
 pub fn failure_of(no: NoAnswer) -> (String, Option<EngineError>) {
   match no {
     NoAnswer::Errored { error, kind } => (error, Some(EngineError { kind })),
-    NoAnswer::Cut(why) | NoAnswer::Stopped(why) | NoAnswer::Failed(why) | NoAnswer::Unsubmitted(why) => {
-      (why, None)
-    }
+    NoAnswer::Cut(why)
+    | NoAnswer::Stopped(why)
+    | NoAnswer::Failed(why)
+    | NoAnswer::Unsubmitted(why)
+    | NoAnswer::Stalled(why) => (why, None),
     NoAnswer::Overtaken => ("the supervisor's reset overtook the send".to_owned(), None),
   }
 }

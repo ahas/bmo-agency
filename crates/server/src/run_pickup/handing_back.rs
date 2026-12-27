@@ -191,7 +191,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
         kind: "end",
         text: match &came {
           Came::Answered(_) => SUPERVISOR_RUNNER.log.answered.clone(),
-          Came::Failed(why) => why.clone(),
+          Came::Failed(why) | Came::Lost(why) | Came::Stalled(why) => why.clone(),
           Came::Errored { error, .. } => error.clone(),
           Came::Stopped => "the send was stopped from outside".to_owned(),
         },
@@ -216,6 +216,14 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
       spent_of(&reply.spend),
     ),
     Came::Failed(why) => (SendEnd::failed(&flight.run, why.clone(), None), None),
+    Came::Lost(why) => (lost_end(&flight.run, why), None),
+    Came::Stalled(why) => (
+      SendEnd {
+        ending: Some("stalled".to_owned()),
+        ..SendEnd::failed(&flight.run, why.clone(), None)
+      },
+      None,
+    ),
     Came::Errored { error, kind } => (
       SendEnd {
         failure: Some(crate::job_run::claude::send::failure_of(&{
@@ -244,7 +252,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
     if let Some(chat_id) = flight.chat_id.filter(|_| !source.is_empty()) {
       let reply = match &came {
         Came::Answered(reply) => Some(reply.as_ref()),
-        Came::Failed(_) | Came::Errored { .. } | Came::Stopped => None,
+        Came::Failed(_) | Came::Lost(_) | Came::Stalled(_) | Came::Errored { .. } | Came::Stopped => None,
       };
 
       ground.events.publish(road_walked(chat_id, flight, &source, reply));
@@ -468,5 +476,13 @@ async fn spend_told(ground: &Ground, flight: &InFlight, reply: &Reply) {
     UsageSpent::of(&flight.agent, Some(&flight.run), now_ms() / 1000, &reply.spend, |_| account.clone())
   {
     ground.events.publish(spent);
+  }
+}
+
+// The failed end of a send nothing is left of to wait on.
+pub(super) fn lost_end(run: &str, why: &str) -> SendEnd {
+  SendEnd {
+    ending: Some("program-lost".to_owned()),
+    ..SendEnd::failed(run, why.to_owned(), None)
   }
 }

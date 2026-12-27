@@ -110,6 +110,8 @@ pub enum NoAnswer {
     kind: Option<String>,
   },
   Unsubmitted(String),
+  /// It made no progress for its span and was ended, with why.
+  Stalled(String),
   Overtaken,
 }
 
@@ -139,6 +141,8 @@ pub struct Watched<'a> {
   pub shown: Option<OutputWatch<'a>>,
   /// Whether the send is the chat line's, whose clock words are the one lines its page reads.
   pub chat: bool,
+  /// Whether the send is a role session's that no job holds, which is ended where it stands still.
+  pub stalls: bool,
 }
 
 impl<'a> Watched<'a> {
@@ -207,6 +211,10 @@ impl Watch for Watched<'_> {
     }
 
     self.cut.is_some()
+  }
+
+  fn ends_stalled(&self) -> bool {
+    self.stalls
   }
 
   fn tool_clock(&self) -> Option<crate::door::tool_clock::ToolClock> {
@@ -628,6 +636,9 @@ pub async fn run_send(
   let title = fill_marks(&SUPERVISOR_RUNNER.log.title, &[("agent", agent)]);
   let own = own_unit(ground.env());
   let root = Some(execution_root(own.as_deref().unwrap_or_default()));
+  let stalls = log.job().is_none()
+    && line != crate::lines::chat::LINE
+    && crate::apart_places::is_apart_place(&ground.roots.data, agent);
   let mut watched = Watched {
     ground,
     log,
@@ -641,6 +652,7 @@ pub async fn run_send(
     cut: None,
     shown,
     chat: line == crate::lines::chat::LINE,
+    stalls,
   };
   let resident = harness_providers::provider(provider)
     .and_then(|declared| declared.declared().resident.as_ref())
@@ -695,6 +707,7 @@ pub async fn run_send(
       Ending::Answered { reply, .. } => Ok(*reply),
       Ending::Errored { error, kind } => Err(NoAnswer::Errored { error, kind }),
       Ending::Unsubmitted { why, .. } => Err(NoAnswer::Unsubmitted(why)),
+      Ending::Stalled { why, .. } => Err(NoAnswer::Stalled(why)),
       other => Err(failure(failed(&other))),
     })
   } else {
@@ -725,6 +738,7 @@ pub async fn run_send(
         SurfaceEnding::Reply(reply) => Ok(*reply),
         SurfaceEnding::Errored { error, kind } => Err(NoAnswer::Errored { error, kind }),
         SurfaceEnding::Unsubmitted(why) => Err(NoAnswer::Unsubmitted(why)),
+        SurfaceEnding::Stalled(why) => Err(NoAnswer::Stalled(why)),
         SurfaceEnding::Error(why) | SurfaceEnding::Stopped(why) => Err(failure(why)),
       })
   };

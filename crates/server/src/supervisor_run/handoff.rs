@@ -361,6 +361,7 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
       | NoAnswer::Stopped(reason)
       | NoAnswer::Failed(reason)
       | NoAnswer::Unsubmitted(reason)
+      | NoAnswer::Stalled(reason)
       | NoAnswer::Errored { error: reason, .. },
     ) => {
       log.write(&db, end(reason.clone(), "failed")).await;

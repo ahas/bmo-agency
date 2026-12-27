@@ -123,6 +123,13 @@ pub struct RoundClock {
 pub struct StallClock {
   /// How long a job's send may make no progress before it is told.
   pub after_seconds: u64,
+  /// How long a role session's send of no job may make no progress while its program rests or stands on a
+  /// question before it is ended.
+  pub end_at_rest_seconds: u64,
+  /// The same while its program works or waits on its own background work.
+  pub end_working_seconds: u64,
+  /// Why such a send ended: `{minutes}`.
+  pub end_why: String,
   /// How many of the send's own last lines, and of a call's last output lines, a new one is compared with.
   pub recent: usize,
   /// How many last lines of what a call waits on the notice carries.

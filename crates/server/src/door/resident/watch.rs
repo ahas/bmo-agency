@@ -123,6 +123,12 @@ pub trait Watch {
     false
   }
 
+  /// Whether a send that makes no progress for its stall clock's span is ended as stalled: a role session's
+  /// send no job holds, and no other.
+  fn ends_stalled(&self) -> bool {
+    false
+  }
+
   /// The clock the send's tool calls are held to, where its caller keeps one: a job's send and a role
   /// session's send do, and no other send does.
   fn tool_clock(&self) -> Option<crate::door::tool_clock::ToolClock> {

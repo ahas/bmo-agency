@@ -6,8 +6,10 @@ use std::time::Duration;
 
 use agency_server::door::endpoint::*;
 use agency_server::door::execution::Identity;
+use agency_server::door::liveness::{door_ending, keeping_endings};
 use agency_server::door::record::Reply;
 use agency_server::door::resident::{Ending, ResidentRun, Seat, Timings, Watch, put};
+use agency_server::door::stall::{StallChange, StallClock};
 use agency_server::door::stand::Interrupt;
 use agency_server::door::surface::{Clocks, Run, SurfaceEnding, SurfaceSend, send};
 use agency_server::door::tool_clock::ToolClock;
@@ -45,6 +47,36 @@ impl Watch for Clocked {
 
   fn tool_clock(&self) -> Option<ToolClock> {
     Some(ToolClock::from(&TOOL_CLOCK.call))
+  }
+}
+
+// A send's watch on a stall clock short enough to pass in the test: ended on standing still where `ends`, as a
+// role session's is, and only told otherwise, as a job's is.
+struct Still {
+  ends: bool,
+  told: Arc<Notify>,
+}
+
+impl Watch for Still {
+  fn ends_stalled(&self) -> bool {
+    self.ends
+  }
+
+  fn tool_clock(&self) -> Option<ToolClock> {
+    Some(ToolClock::from(&TOOL_CLOCK.call))
+  }
+
+  fn stall_clock(&self) -> StallClock {
+    StallClock {
+      after_ms: 1_000,
+      end_at_rest_ms: 1_000,
+      end_working_ms: 1_000,
+      ..StallClock::policy()
+    }
+  }
+
+  async fn stalled(&mut self, _change: &StallChange) {
+    self.told.notify_one();
   }
 }
 
@@ -171,7 +203,10 @@ impl Stage {
 
           herdr.agent_status(pane, "working");
 
-          if let Some(noted) = compacts.as_ref().filter(|_| taken == 0) {
+          if answer.is_null() {
+            // The words are taken and nothing is ever written after them.
+            append(&record, &[said]);
+          } else if let Some(noted) = compacts.as_ref().filter(|_| taken == 0) {
             append(&record, &[said, json!({ "type": "system", "subtype": "compact_boundary" })]);
             // The call clock's first read only learns the calls it finds, so these come once the door has read.
             tokio::time::timeout(Duration::from_secs(60), noted.notified())
@@ -200,6 +235,10 @@ impl Stage {
 
   // One send through the gateway's surface, on a command opening or resuming the session named.
   async fn send(&self, name: &str, flag: &str, session: &str) -> SurfaceEnding {
+    self.watched(name, flag, session, &mut Quiet).await
+  }
+
+  async fn watched<W: Watch>(&self, name: &str, flag: &str, session: &str, watch: &mut W) -> SurfaceEnding {
     let cwd = self.home.path().join("work").to_string_lossy().into_owned();
     let env = BTreeMap::from([
       ("CLAUDE_CONFIG_DIR".to_owned(), self.config().to_string_lossy().into_owned()),
@@ -233,7 +272,7 @@ impl Stage {
       },
     };
 
-    tokio::time::timeout(Duration::from_secs(120), send(&self.ground, "registered", &asked, &mut Quiet))
+    tokio::time::timeout(Duration::from_secs(120), send(&self.ground, "registered", &asked, watch))
       .await
       .expect("the send ends within its bound")
       .expect("the send is put in and ended")
@@ -414,4 +453,46 @@ fn a_road_reply_is_the_roads_with_no_money_and_no_login() {
     road.spend.iter().map(|one| (one.mode.as_str(), one.cost)).collect::<Vec<_>>(),
     vec![("registered", 0.0)]
   );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_s_send_that_stands_still_ends_stalled_and_a_job_s_is_only_told() {
+  let stage = stage().await;
+  let playing = stage.played(Value::Null);
+  let session = format!("road-still-{}", std::process::id());
+  let mut role = Still {
+    ends: true,
+    told: Arc::default(),
+  };
+
+  let (ended, kept) = keeping_endings(async {
+    let ended = stage.watched("worker-word:still", "--session-id", &session, &mut role).await;
+
+    (ended, door_ending())
+  })
+  .await;
+
+  assert!(matches!(ended, SurfaceEnding::Stalled(_)), "{ended:?}");
+  assert_eq!(kept, Some("stalled"));
+  assert!(stage.herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")));
+
+  let told = Arc::new(Notify::new());
+  let mut job = Still {
+    ends: false,
+    told: told.clone(),
+  };
+  let job_session = format!("road-held-{}", std::process::id());
+  let going = stage.watched("worker-word:held", "--resume", &job_session, &mut job);
+  let mut going = std::pin::pin!(going);
+
+  tokio::select! {
+    ended = &mut going => panic!("the job's send goes on: {ended:?}"),
+    () = told.notified() => {}
+  }
+
+  // Twice the span a role's send is ended at, and it still goes.
+  assert!(tokio::time::timeout(Duration::from_secs(2), &mut going).await.is_err());
+
+  playing.abort();
+  let _ = playing.await;
 }

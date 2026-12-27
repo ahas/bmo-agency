@@ -61,10 +61,10 @@ use crate::door::resident::{
   AsideOutcome, Put, RestStep, RoundLook, RoundRest, account_of_login, between_looks, kill_line,
   kill_looks, rest_end_line, send_now_keys, takes_words_mid_send,
 };
-use crate::door::stall::CallRun;
+use crate::door::stall::{CallRun, Standstill};
 use crate::door::stand::end_program;
 use crate::door::tool_clock::{
-  CallVerdict, ClockNote, InProcessCut, RestCall, RestClock, ToolClock, Watch as ToolWatch,
+  CallVerdict, ClockNote, InProcessCut, RestCall, RestClock, ToolClock, Watch as ToolWatch, tool_uses,
 };
 use crate::door::word_timing::{self, WordTiming};
 use crate::herdr_backend::{RoadWalked, SessionChanged, close_session_run, spent_of};

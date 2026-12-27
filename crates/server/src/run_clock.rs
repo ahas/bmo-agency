@@ -548,6 +548,14 @@ impl<W: Watch + Send> Watch for Asked<'_, W> {
     self.inner.stopping()
   }
 
+  fn ends_stalled(&self) -> bool {
+    self.inner.ends_stalled()
+  }
+
+  fn stall_clock(&self) -> crate::door::stall::StallClock {
+    self.inner.stall_clock()
+  }
+
   fn cuts_on_stop(&self) -> bool {
     self.inner.cuts_on_stop()
   }

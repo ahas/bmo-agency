@@ -94,6 +94,7 @@ pub enum SurfaceEnding {
     kind: Option<String>,
   },
   Unsubmitted(String),
+  Stalled(String),
   Stopped(String),
 }
 

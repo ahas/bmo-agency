@@ -68,6 +68,7 @@ use super::record::{
   send_closed_since, send_coming, send_ended_since, send_error, sends_owed, shells_left, status_figures,
   taken_in, word_written_down, words_handed_over,
 };
+use super::stall::Standstill;
 use super::stand::{
   Interrupt, end_program, interrupt_program, person_send_done, stand_resident, stood_again,
 };

@@ -1837,9 +1837,29 @@ it names a job.
   is stopped or moved, with the surface's interrupt, and handed back stopped without waiting on what its
   program writes down, its place and pane ended then; a picked-up send of no job still waits on the record.
   A role session's send and a supervisor's send picked up are held to the call clock and the stop the same
-  way, with no ask and no bound, as their live sends are. The words put into a room's send picked up — a cut
+  way, with no ask, as their live sends are (the bound of an adopted send is `docs/sessions.md`, 「A restart
+  hands the session over」). The words put into a room's send picked up — a cut
   call's, an alike call's, a resting command's cut or failing — are the chat's one lines (「The order for putting in one send and waiting for it to end」, a chat's words
   are lines), a job's and a role's keep their sentences.
+
+### A send no job holds that stands still is ended
+
+A role session's send that no job holds has nobody to tell, so one that makes no progress is ended. A job's
+send is only told, and a chat's and a conversation's are left alone.
+
+- **Progress is what a job's stall reads** (above): a new record line not alike the last few, a subagent's
+  record or an output grown, processor time over the idle share.
+- **Two spans** (`policy/tool-clock.toml`, `[stall]`): a shorter one while the program rests or stands on a
+  question, counted from the later of its last progress and its coming to rest, and a longer one from the
+  last progress while it works or waits on its own background work, since one long answer writes no line
+  until it is whole. No send that moves is ended, however long it runs.
+- **The end** is the program interrupted and the send ended `stalled`; it goes down no other road. An answer
+  the record holds finished, with nothing of the round still going or coming, is handed back instead.
+- **A send picked up across a restart** is judged the same. Calls it had in hand as it was taken up are
+  counted from then, so their processes are sampled before they are judged. One whose program went away, or
+  that no record names, ends `program-lost`. A stop's bound that cuts it hands back a finished answer too.
+- **Where it holds.** The sends through a program's pane that the door and the pickup watch; a send on a
+  provider read off its own inbox or rollout has no such clock.
 
 ### A command the round rests on is held to the same clock
 

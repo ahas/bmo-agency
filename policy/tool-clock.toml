@@ -159,6 +159,15 @@ failing_words = "Your background command {command} has run {minutes} minutes and
 # read as docs/agent-control.md, 「A run's tool calls are held to a clock」, says.
 after_seconds = 900
 
+# A role session's send no job holds is ended as stalled once it has made no progress for this long: the first
+# while its program rests or stands on a question, the second while it works or waits on background work of its
+# own, since one long answer writes no line until it is whole. No send that moves is ended, however long it runs.
+end_at_rest_seconds = 900
+end_working_seconds = 3600
+
+# Why such a send ended: `{minutes}` without progress.
+end_why = "ended as stalled: it made no progress for {minutes} minutes"
+
 # How many of the send's own last lines, and of each call's last output lines, a new line is compared with:
 # a line alike one of them, every run of digits taken as one, is no progress.
 recent = 16

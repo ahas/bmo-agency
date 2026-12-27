@@ -238,7 +238,7 @@ impl HerdrSessions {
       }
       Err(no) => {
         // Only a fold whose end could not be read may have reached the session.
-        if matches!(no, NoAnswer::Failed(_) | NoAnswer::Cut(_)) {
+        if matches!(no, NoAnswer::Failed(_) | NoAnswer::Cut(_) | NoAnswer::Stalled(_)) {
           told(ground);
         }
 

@@ -115,6 +115,7 @@ pub async fn send<W: Watch>(
     Ending::Stopped { .. } => SurfaceEnding::Stopped(format!("{}: the send was stopped", asked.name)),
     Ending::Errored { error, kind } => SurfaceEnding::Errored { error, kind },
     Ending::Unsubmitted { why, .. } => SurfaceEnding::Unsubmitted(why),
+    Ending::Stalled { why, .. } => SurfaceEnding::Stalled(why),
     other => SurfaceEnding::Error(format!(
       "Claude Code's send ended {} with no answer",
       serde_json::to_value(&other)

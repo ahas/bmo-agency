@@ -1215,6 +1215,10 @@ impl Watch for WorkWatch<'_> {
     work_clocks(self.job).bound
   }
 
+  fn ends_stalled(&self) -> bool {
+    self.job.is_none() && crate::herdr_backend::is_apart(self.session)
+  }
+
   fn job(&self) -> Option<i64> {
     self.job.map(|job| job.job)
   }

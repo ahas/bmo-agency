@@ -481,6 +481,43 @@ impl Watch {
     }
   }
 
+  /// The last moment the send moved, none before its record was first read.
+  pub fn moved_at(&self) -> Option<i64> {
+    self.progress.moved_at()
+  }
+
+  /// The send's progress read for a wait that cuts no call of it: its record, and the processes and outputs of
+  /// each call it has made and not seen answered.
+  pub fn read(&mut self, records: &[Value], from: usize, program: Option<i32>, now: i64) {
+    self.progress.records(records, from, now);
+
+    let Some(program) = program else { return };
+
+    if now - self.last_look < self.clock.look_ms {
+      return;
+    }
+
+    self.last_look = now;
+
+    let procs = scan();
+
+    for used in tool_uses(records, from) {
+      let call = self.calls.entry(used.id.clone()).or_insert_with(|| Call {
+        name: used.name.clone(),
+        started_at: used.started_at.unwrap_or(now),
+        output_changed_at: used.started_at.unwrap_or(now),
+        last_progress_at: now,
+        ..Call::default()
+      });
+      let owned = owned_by(&procs, program, call.started_at, &used.name, &used.input);
+
+      if !owned.is_empty() {
+        read_activity(call, &owned, now, self.clock.silent.window_ms);
+        made_progress(&mut self.progress, call, now);
+      }
+    }
+  }
+
   /// What became of the send's progress since this was last asked: a stall, or a move after one.
   pub fn take_stall(&mut self) -> Option<StallChange> {
     self.progress.take()

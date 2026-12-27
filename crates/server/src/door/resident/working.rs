@@ -130,6 +130,45 @@ async fn stopped_over<W: Watch>(
   if overran { Ending::Overran { screen } } else { Ending::Stopped { screen } }
 }
 
+// A send that stood still for its span, interrupted and ended as stalled.
+async fn stalled_over<W: Watch>(
+  door: &mut Door<'_, W>,
+  pane: &str,
+  why: String,
+  ending: &mut End,
+) -> Ending {
+  let said = format!("{}: {why}", door.send.name);
+
+  println!("{said}");
+  door.watch.note(&said).await;
+  door.interrupt(pane, &door.send.interrupt).await;
+  *ending = End::Cancelled;
+
+  let shown = door.screen(pane).await;
+  let screen = door.kept_screen(&said, shown).await;
+
+  if door.notices == Notices::Apart {
+    door.end_background().await;
+  }
+
+  Ending::Stalled { screen, why }
+}
+
+// The record and the processes of its open calls read for the stall clock, in a wait that holds no call to the
+// call clock.
+fn read_progress<W: Watch>(
+  door: &mut Door<'_, W>,
+  tools: &mut Option<crate::door::tool_clock::Watch>,
+  from: usize,
+) {
+  let program = door.program.as_ref().map(|program| program.pid);
+
+  if let Some(watching) = tools.as_mut() {
+    watching.subagent_records(door.tail.path(), now_ms());
+    watching.read(door.lines(), from, program, now_ms());
+  }
+}
+
 pub(super) async fn watch_run<W: Watch>(
   door: &mut Door<'_, W>,
   pane: &str,
@@ -148,6 +187,8 @@ pub(super) async fn watch_run<W: Watch>(
   let stop_bound_ms = tool_policy.as_ref().map(|clock| clock.stop_bound_ms);
   let in_process_grace_ms = tool_policy.as_ref().map_or(i64::MAX, |clock| clock.in_process_grace_ms);
   let stall_clock = door.watch.stall_clock();
+  // Followed through every wait of a send its caller ends for standing still.
+  let mut standstill = door.watch.ends_stalled().then(Standstill::default);
   // The alike-call run the job's last send left, so a loop counted over one send is not begun again.
   let carried = door.watch.carried_calls().await;
   // The same numbers, kept for the commands the round may come to rest on after this send's own calls are all
@@ -937,6 +978,15 @@ pub(super) async fn watch_run<W: Watch>(
 
     door.questions.look(door.herdr, pane, &now, door.watch).await;
 
+    if !closed && let Some(standstill) = standstill.as_mut() {
+      let working = now.is("working") || background_going(door.lines().get(from..).unwrap_or_default());
+      let moved_at = tools.as_ref().and_then(crate::door::tool_clock::Watch::moved_at);
+
+      if let Some(why) = standstill.ended(&stall_clock, moved_at, now_ms(), working) {
+        return Ok(stalled_over(door, pane, why, ending).await);
+      }
+    }
+
     if let Some(typed) = queued {
       let records = door.lines();
       let waiting = sends_owed(records.get(typed..).unwrap_or_default(), Notices::Apart).queued > 0;
@@ -1094,6 +1144,24 @@ pub(super) async fn watch_run<W: Watch>(
       {
         lost_after_rest = Some((lost, now.word().to_owned()));
         break;
+      }
+
+      if !matches!(now, Look::Silent(_))
+        && let Some(standstill) = standstill.as_mut()
+      {
+        read_progress(door, &mut tools, from);
+
+        let working = now.is("working") || background_going(door.lines().get(from..).unwrap_or_default());
+        let moved_at = tools.as_ref().and_then(crate::door::tool_clock::Watch::moved_at);
+
+        if let Some(why) = standstill.ended(&stall_clock, moved_at, now_ms(), working) {
+          // An answer already written is never thrown away with its missing closing line.
+          if answered_since(door.lines(), answer_from) {
+            break;
+          }
+
+          return Ok(stalled_over(door, pane, why, ending).await);
+        }
       }
 
       // A program a word cut into can read at rest for a look before it works on.
@@ -1293,6 +1361,26 @@ pub(super) async fn watch_run<W: Watch>(
         // handed over now, since no later rest may come to look.
         resting.retire(&shells, now_ms());
         rest_finished(door, pane, &send.name, from, resting).await;
+      }
+
+      if !matches!(now, Look::Silent(_))
+        && let Some(standstill) = standstill.as_mut()
+      {
+        read_progress(door, &mut tools, from);
+
+        let moved_at = tools
+          .as_ref()
+          .and_then(crate::door::tool_clock::Watch::moved_at)
+          .max(resting.as_ref().and_then(RestClock::moved_at));
+
+        if let Some(why) = standstill.ended(&stall_clock, moved_at, now_ms(), now.is("working") || going) {
+          // A round with nothing of it still going has its answer; one still owing work has only an interim.
+          if at_end && !going && !coming {
+            break;
+          }
+
+          return Ok(stalled_over(door, pane, why, ending).await);
+        }
       }
 
       // A subagent or workflow the round launched writes into a record of its own while it goes, and a shell it

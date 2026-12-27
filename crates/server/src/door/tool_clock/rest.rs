@@ -112,6 +112,11 @@ impl RestClock {
     self.watch.progress.records(records, from, now);
   }
 
+  /// The last moment the round moved, none before its record was first read.
+  pub fn moved_at(&self) -> Option<i64> {
+    self.watch.moved_at()
+  }
+
   /// The subagents' own records beside the round's record read, at most once a look: a subagent the round
   /// launched writes into a record of its own while it goes, and the round's own record says nothing of it, so
   /// one grown is the round's progress and a round waiting on one is not standing still.

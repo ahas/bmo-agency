@@ -42,6 +42,7 @@ async fn the_lines_a_send_leaves_are_labelled_with_its_own_provider() {
     cut: None,
     shown: None,
     chat: false,
+    stalls: false,
   };
   let rollout = json!({ "type": "response_item", "payload": { "type": "message", "role": "assistant", "content": [{ "type": "output_text", "text": "done" }] } });
   let written = watched.feed(&[rollout.to_string()]).await;
@@ -87,6 +88,7 @@ async fn the_text_a_send_writes_is_read_from_its_session_while_it_runs() {
       session: &session,
     }),
     chat: false,
+    stalls: false,
   };
   let first = json!({ "type": "response_item", "payload": { "type": "message", "role": "assistant", "content": [{ "type": "output_text", "text": "first" }] } });
   let second =
@@ -129,6 +131,7 @@ async fn a_pane_program_s_progress_and_answer_are_filed_as_their_lines() {
     cut: None,
     shown: None,
     chat: false,
+    stalls: false,
   };
   let progress = json!({ "kind": "progress", "id": "send-1", "at": 1, "phase": "tool", "tool": "bash", "state": "in_progress" });
   let settled = json!({ "kind": "progress", "id": "send-1", "at": 4, "phase": "tool", "tool": "tool", "state": "completed" });
@@ -180,6 +183,7 @@ async fn a_run_past_its_sends_bound_is_told_to_stop() {
     cut: None,
     shown: None,
     chat: false,
+    stalls: false,
   };
 
   assert!(!watched.stopping(), "a run held to no bound goes on");

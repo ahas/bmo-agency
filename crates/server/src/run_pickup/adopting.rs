@@ -102,13 +102,13 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
 
         following.feed(ground, &flight, &place, pane.as_ref()).await;
         following.readings.look(ground).await;
-        hand_back(ground, &place, &flight, Came::Failed(GONE.to_owned()), true).await;
+        hand_back(ground, &place, &flight, Came::Lost(GONE.to_owned()), true).await;
         close_pane(ground, herdr, own.as_ref()).await;
       }
       Standing::Lost => {
         let why = lost_why(node_waited(&ground.db, &flight.run).await.as_deref());
 
-        hand_back(ground, &place, &flight, Came::Failed(why), false).await;
+        hand_back(ground, &place, &flight, Came::Lost(why), false).await;
         close_pane(ground, herdr, own.as_ref()).await;
       }
       Standing::Going => {
@@ -145,7 +145,7 @@ async fn unwaited(ground: &Ground, flight: &InFlight) {
   ground.outputs.ended(&SessionId(flight.session.clone()), &flight.run);
 
   if let (None, Some(key)) = (flight.job, &flight.key) {
-    let end = SendEnd::failed(&flight.run, UNREAD.to_owned(), None);
+    let end = lost_end(&flight.run, UNREAD);
 
     ground.send_keys.ended(&ground.db, &flight.session, key, &end).await;
   }
@@ -356,6 +356,12 @@ async fn close_pane(ground: &Ground, herdr: Option<&Herdr>, pane: Option<&OwnPan
   {
     println!("{line}");
   }
+}
+
+/// Whether a picked-up send is ended for standing still, as its live send was: a role session's send no job
+/// holds (docs/agent-control.md, 「A send no job holds that stands still is ended」).
+pub fn ends_stalled(flight: &InFlight) -> bool {
+  flight.job.is_none() && crate::herdr_backend::is_apart(&SessionId(flight.session.clone()))
 }
 
 /// Whether a picked-up send's tool calls are held to the call clock, as its live send's were: a job's send,

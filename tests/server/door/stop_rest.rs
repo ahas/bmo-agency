@@ -503,6 +503,7 @@ async fn a_live_talk_s_time_is_kept_in_the_run_log() {
     cut: None,
     shown: None,
     chat: true,
+    stalls: false,
   };
   let line = json!({ "messages": [41], "enteredAt": 2 }).to_string();
 

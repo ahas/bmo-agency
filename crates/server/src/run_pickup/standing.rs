@@ -7,6 +7,10 @@ use super::*;
 pub enum Came {
   Answered(Box<Reply>),
   Failed(String),
+  /// A send whose program went away, or that no record names, so nothing of it is left to wait on.
+  Lost(String),
+  /// A send of no job ended for making no progress for its span.
+  Stalled(String),
   /// A send its program's own failed request ended, with the error's words and the kind the program named.
   Errored {
     error: String,

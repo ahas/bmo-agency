@@ -240,6 +240,8 @@ impl Watch for Resting {
   fn stall_clock(&self) -> StallClock {
     StallClock {
       after_ms: i64::MAX / 4,
+      end_at_rest_ms: i64::MAX / 4,
+      end_working_ms: i64::MAX / 4,
       idle_cpu_percent: 30,
       recent: 16,
       lines: 5,

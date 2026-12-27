@@ -172,11 +172,12 @@ statements below about either are kept for a rollback to the road a deployment l
     row names. A session that cannot be continued opens a new one on the job's prompt and the handoff
     its record composes, as a review's send does. A program that dies while the server attached to it waits is a death of
     a live send and ends the send failed;
-  - **an attached send no job holds is held to the bound of an adopted send** (`policy/resident-run.toml`):
-    its caller went away with the process before, so nobody would ever cut it, and one that has not answered
-    within the bound from its start is interrupted with its surface's own keys and ended failed with the
-    bound's reason, its pane closed where it has one of its own. A job's send is held to the job's own
-    bound below;
+  - **an attached send no job holds is never left waiting for ever**, since its caller went away with the
+    process before. A role session's is ended once it stands still (`docs/agent-control.md`, 「A send no job
+    holds that stands still is ended」), however long ago it started. A supervisor's and a conversation's are
+    held to the bound of an adopted send (`policy/resident-run.toml`): one that has not answered within it
+    from its start is interrupted with its surface's own keys and ended failed with the bound's reason, its
+    pane closed where it has one of its own. A job's send is held to the job's own bound below;
   - a picked-up send is logged as it goes: what its program's record gained is filed into its run log as a
     live send's is, so a screen following the log follows the picked-up send rather than standing at the
     last line the process before wrote; a line marks where the log takes the send up, and where no record

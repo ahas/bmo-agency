@@ -903,6 +903,16 @@ async fn words_pushed_into_a_picked_up_chat_session_reach_its_send() {
   }
 }
 
+// The role session the sends on a node are held under, and the place that session's id names.
+const ROLE_SESSION: &str = "worker-1@run:1";
+
+fn node_place(ground: &Ground) -> Place {
+  Place::of(
+    &ground.roots.data,
+    &agency_server::apart_places::place_name(&SessionId(ROLE_SESSION.to_owned())),
+  )
+}
+
 // A send of no job whose place stands on a node, its program in a pane of the node's herdr while this machine's
 // herdr has a pane under the same number.
 struct OnNode {
@@ -918,6 +928,11 @@ struct OnNode {
 }
 
 async fn on_a_node(run: &str, records: &[Value], node_status: &str) -> OnNode {
+  on_a_node_begun(run, records, node_status, 60_000).await
+}
+
+// The same, the send begun `ago` before now and held under a role session's id.
+async fn on_a_node_begun(run: &str, records: &[Value], node_status: &str, ago: i64) -> OnNode {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let config = home.path().join("config");
@@ -947,9 +962,9 @@ async fn on_a_node(run: &str, records: &[Value], node_status: &str) -> OnNode {
   let service = common::service(&scratch, &[]);
   let ground =
     Arc::new(Ground::new(&service, &machine, Some(herdr::Herdr::there(own_herdr.socket.clone()))));
-  let place = Place::of(&ground.roots.data, "worker-1");
+  let place = node_place(&ground);
   // Before the records' stamps, which are taken ahead of the store's making.
-  let started_at = now_ms() - 60_000;
+  let started_at = now_ms() - ago;
   let transcript = home.path().join("transcript.jsonl");
   let program = Program::stand();
   let identity = program.identity();
@@ -977,7 +992,7 @@ async fn on_a_node(run: &str, records: &[Value], node_status: &str) -> OnNode {
   record_call(&place.path, "submit", &hook, now_ms(), false, None).unwrap();
 
   let send = InFlight {
-    session: "worker-session".to_owned(),
+    session: ROLE_SESSION.to_owned(),
     run: run.to_owned(),
     key: Some("turn-1".to_owned()),
     agent: "worker-1".to_owned(),
@@ -1048,6 +1063,92 @@ async fn a_picked_up_send_on_a_node_whose_end_was_never_heard_is_handed_back_wit
   assert!(on.own_herdr.prompts().is_empty() && on.own_herdr.keys().is_empty());
 }
 
+// The end a repeat of the send is answered with, once the pickup hands it back.
+async fn handed_back(on: &OnNode) -> agent_session::SendEnd {
+  let ended = tokio::time::timeout(Duration::from_secs(20), async {
+    match on.ground.send_keys.claim(&on.ground.db, &on.send.session, "turn-1").await {
+      Claim::Standing(waiting) | Claim::New(waiting) => match waiting.settled().await {
+        Some(Settled::Ended(end)) => end,
+        other => panic!("the send ended: {other:?}"),
+      },
+      Claim::Kept(end) => end,
+    }
+  })
+  .await
+  .expect("the send's end is handed back");
+
+  ended.end.clone()
+}
+
+const HOUR: i64 = 60 * 60 * 1_000;
+
+fn escaped(herdr: &HerdrModel) -> bool {
+  herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape"))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_role_send_that_stood_still_past_its_span_ends_stalled() {
+  let at = now_ms() - 2 * HOUR;
+  let records = [
+    handed("the work", at),
+    json!({ "type": "assistant", "timestamp": stamp(at),
+      "message": { "id": "a", "model": "claude-sonnet-5", "content": [{ "type": "text", "text": "looking" }] } }),
+  ];
+  let on = on_a_node_begun("role:3", &records, "working", 6 * HOUR).await;
+
+  // The row the send's door opened, which names the pane its program is interrupted in.
+  store::run(
+    &on.ground.db,
+    r#"INSERT INTO "agent_executions" ("id", "body") VALUES ('execution-3', $1)"#,
+    vec![
+      json!({ "id": "execution-3", "paneId": on.pane, "inboxSend": { "name": on.send.run } })
+        .to_string()
+        .into(),
+    ],
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(at_start(&on.ground).await.unwrap(), 1);
+
+  let end = handed_back(&on).await;
+
+  assert_eq!((end.ending.as_deref(), end.answer), (Some("stalled"), None));
+  assert!(escaped(&on.node_herdr));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_role_send_that_stands_still_after_a_finished_answer_is_handed_back_with_it() {
+  let at = now_ms() - 2 * HOUR;
+  let records = [
+    handed("the work", at),
+    json!({ "type": "assistant", "timestamp": stamp(at),
+      "message": { "id": "a", "model": "claude-sonnet-5", "content": [{ "type": "text", "text": "found it" }] } }),
+    json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(at) }),
+  ];
+  // Read as working, so no rest rule of the round ends it.
+  let on = on_a_node_begun("role:4", &records, "working", 6 * HOUR).await;
+
+  assert_eq!(at_start(&on.ground).await.unwrap(), 1);
+
+  let end = handed_back(&on).await;
+
+  assert_eq!(end.answer.as_deref(), Some("found it"), "{end:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_role_send_that_moves_goes_on_past_the_bound_of_an_adopted_send() {
+  let records = [handed("the work", now_ms())];
+  let on = on_a_node_begun("role:5", &records, "working", 6 * HOUR).await;
+
+  assert_eq!(at_start(&on.ground).await.unwrap(), 1);
+
+  comes_to("the send is looked at", || on.node_herdr.asked("agent.list") >= 5).await;
+
+  assert!(kept(&on.ground.db, &on.send.run).await, "the send goes on");
+  assert!(!escaped(&on.node_herdr));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_of_a_picked_up_send_on_a_node_reaches_the_node_s_pane_alone() {
   let on = on_a_node("role:2", &[handed("the work", now_ms())], "working").await;
@@ -1075,7 +1176,7 @@ async fn a_stop_of_a_picked_up_send_on_a_node_reaches_the_node_s_pane_alone() {
     cwd: None,
   };
   let (ground, send) = (on.ground.clone(), on.send.clone());
-  let place = Place::of(&on.ground.roots.data, "worker-1");
+  let place = node_place(&on.ground);
   let following = tokio::spawn(async move {
     waited(&ground, &place, None, Some(&own), &send, send.clock()).await;
   });

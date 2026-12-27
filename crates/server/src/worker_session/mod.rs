@@ -320,7 +320,7 @@ pub struct Composed {
 pub fn evidence(ending: &Ending) -> &str {
   match ending {
     Ending::Errored { error, .. } => error,
-    Ending::ProgramLost { why, .. } | Ending::SilentPeer { why, .. } => why,
+    Ending::ProgramLost { why, .. } | Ending::SilentPeer { why, .. } | Ending::Stalled { why, .. } => why,
     Ending::Blocked { screen }
     | Ending::Untrusted { screen, .. }
     | Ending::Vanished { screen, .. }

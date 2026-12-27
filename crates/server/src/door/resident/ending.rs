@@ -41,6 +41,13 @@ pub enum Ending {
     #[serde(skip)]
     why: String,
   },
+  /// It made no progress for the span its caller ends a send at, and was interrupted.
+  Stalled {
+    screen: String,
+    // Read where the send ends, never written out, like the error's kind above.
+    #[serde(skip)]
+    why: String,
+  },
   /// Ended from outside: a cancellation stood over this run's name or its root.
   Stopped { screen: String },
   /// The program's process the send was put into is gone, or its place stands another in its stead, and its
@@ -74,6 +81,7 @@ impl Ending {
       Self::Silent { .. } => "silent",
       Self::Errored { .. } => "errored",
       Self::Unsubmitted { .. } => "unsubmitted",
+      Self::Stalled { .. } => "stalled",
       Self::Stopped { .. } => "stopped",
       Self::ProgramLost { .. } => "program-lost",
       Self::SilentPeer { .. } => "silent-peer",
@@ -84,9 +92,10 @@ impl Ending {
   /// words never became a send, or its word.
   pub fn detail(&self) -> String {
     match self {
-      Self::ProgramLost { why, .. } | Self::SilentPeer { why, .. } | Self::Unsubmitted { why, .. } => {
-        why.clone()
-      }
+      Self::ProgramLost { why, .. }
+      | Self::SilentPeer { why, .. }
+      | Self::Unsubmitted { why, .. }
+      | Self::Stalled { why, .. } => why.clone(),
       Self::Errored { error, .. } => error.clone(),
       other => other.word().to_owned(),
     }

@@ -672,6 +672,7 @@ pub fn said(ended: &Result<Ending, String>) -> Result<&str, &str> {
     Ok(Ending::Answered { reply, .. }) => Ok(&reply.text),
     Ok(Ending::Errored { error, .. }) => Err(error),
     Ok(Ending::Unsubmitted { why, .. })
+    | Ok(Ending::Stalled { why, .. })
     | Ok(Ending::ProgramLost { why, .. })
     | Ok(Ending::SilentPeer { why, .. }) => Err(why),
     Ok(other) => Err(other.word()),
@@ -705,6 +706,7 @@ pub fn answered(ending: Ending, key: &str) -> Result<Reply, Failure> {
     Ending::Blocked { .. } => Err(Failure::Person),
     Ending::Untrusted { folder, config, .. } => Err(Failure::Untrusted { folder, config }),
     Ending::Overran { .. } => Err(died(format!("{key}: the run was cut on its caller's verdict"))),
+    Ending::Stalled { why, .. } => Err(died(format!("{key}: {why}"))),
     Ending::Silent { .. } => {
       Err(died(format!("{key}: the run came back to rest with no answer in its record")))
     }

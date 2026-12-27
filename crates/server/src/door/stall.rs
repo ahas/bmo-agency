@@ -27,6 +27,10 @@ const RECENT_PAIRS: usize = 60;
 pub struct StallClock {
   /// How long the send may make no progress before it is told.
   pub after_ms: i64,
+  /// How long a send that is ended for standing still may make no progress while its program rests.
+  pub end_at_rest_ms: i64,
+  /// The same while its program works or waits on its own background work.
+  pub end_working_ms: i64,
   /// The share of one processor, in percent, above which a tree's processor time is progress.
   pub idle_cpu_percent: u64,
   /// How many last lines of a source a new one is compared with.
@@ -42,13 +46,54 @@ impl StallClock {
   pub fn policy() -> Self {
     let stall = &TOOL_CLOCK.stall;
 
+    let ms = |seconds: u64| i64::try_from(seconds).unwrap_or(i64::MAX / 1_000).saturating_mul(1_000);
+
     Self {
-      after_ms: i64::try_from(stall.after_seconds).unwrap_or(i64::MAX / 1_000).saturating_mul(1_000),
+      after_ms: ms(stall.after_seconds),
+      end_at_rest_ms: ms(stall.end_at_rest_seconds),
+      end_working_ms: ms(stall.end_working_seconds),
       idle_cpu_percent: TOOL_CLOCK.call.silent.idle_cpu_percent,
       recent: stall.recent,
       lines: stall.lines,
       chars: stall.chars,
     }
+  }
+}
+
+/// How long a send that is ended for standing still has stood, followed look by look.
+#[derive(Clone, Debug, Default)]
+pub struct Standstill {
+  // Since when its program has rested or stood on a question with no work of its own going.
+  rested_since: Option<i64>,
+}
+
+impl Standstill {
+  /// Why a send that last moved at `moved_at` is ended as stalled at this look, `working` where its program
+  /// works or waits on background work of its own; none while it has time left, or where nothing of it has been
+  /// read. The span at rest counts from the later of its last move and its coming to rest, and the span at
+  /// work from its last move however its looks changed between.
+  pub fn ended(
+    &mut self,
+    clock: &StallClock,
+    moved_at: Option<i64>,
+    now: i64,
+    working: bool,
+  ) -> Option<String> {
+    if working {
+      self.rested_since = None;
+    }
+
+    let rested_since = (!working).then(|| *self.rested_since.get_or_insert(now));
+    let moved_at = moved_at?;
+    let over_working = now.saturating_sub(moved_at) >= clock.end_working_ms;
+    let over_at_rest =
+      rested_since.is_some_and(|since| now.saturating_sub(since.max(moved_at)) >= clock.end_at_rest_ms);
+
+    (over_working || over_at_rest).then(|| {
+      let minutes = (now.saturating_sub(moved_at) / 60_000).to_string();
+
+      policy::fill_marks(&TOOL_CLOCK.stall.end_why, &[("minutes", &minutes)])
+    })
   }
 }
 
