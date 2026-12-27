@@ -1621,7 +1621,8 @@ It reads what only agency's server process holds, for a caller outside it.
 
 - **`POST /asides`** takes `run` and `words`, offers the words to the door of the run's working send and
   answers once a look of that send says what became of them: `said` is `delivered`, `waiting` where the send
-  stands on a person's answer, or `refused`. A run with no door listening is answered 409 `not-listening`.
+  stands on a person's answer, or `refused`. A run with no door
+  listening and no send holding words for one is answered 409 `not-listening`.
 
 ### supply choices
 

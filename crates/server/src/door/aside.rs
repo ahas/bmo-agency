@@ -1,9 +1,10 @@
 //! Words offered to a run's working send from outside it (docs/agent-control.md, 「Words that arrive while a
 //! send is working」): a session's push offers them under the run its send carries, the door takes them at its
 //! next look at the working program while it listens for them, and the push is answered with what became of
-//! them. The words a run took are kept for any later run of the same send until its session lets the run go.
-//! The offers stand for as long as the process does, under the run's name. Each word typed into the program
-//! is noted with where its record stood, so what the program has queued and not read is told by place.
+//! them. A send that holds offers while it is prepared has them stand for the door to come. The words a run took
+//! are kept for any later run of the same send until its session lets the run go. The offers stand for as long
+//! as the process does, under the run's name. Each word typed into the program is noted with where its record
+//! stood, so what the program has queued and not read is told by place.
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -44,6 +45,7 @@ pub struct Typing(u64);
 #[derive(Default)]
 struct Run {
   listening: bool,
+  holding: bool,
   offered: VecDeque<Offered>,
   took: Vec<String>,
   typed: Vec<Typed>,
@@ -56,10 +58,59 @@ struct Asides {
   words_typed: u64,
 }
 
+impl Run {
+  fn refuse_offered(&mut self) {
+    for offered in self.offered.drain(..) {
+      let _ = offered.answer.send(AsideOutcome::Refused);
+    }
+  }
+}
+
+impl Asides {
+  fn drop_idle(&mut self, name: &str) {
+    if self
+      .runs
+      .get(name)
+      .is_some_and(|run| !run.listening && !run.holding && run.took.is_empty())
+    {
+      self.runs.remove(name);
+    }
+  }
+}
+
 static ASIDES: LazyLock<Mutex<Asides>> = LazyLock::new(Mutex::default);
 
 fn asides() -> MutexGuard<'static, Asides> {
   ASIDES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// A run's send holding offers while it is prepared, before its door listens; what still stands as it lets go
+/// with no door listening is answered refused.
+pub struct Holding {
+  run: String,
+}
+
+/// The send of a run starting to hold offers for its door.
+pub fn hold(run: &str) -> Holding {
+  asides().runs.entry(run.to_owned()).or_default().holding = true;
+
+  Holding {
+    run: run.to_owned(),
+  }
+}
+
+impl Drop for Holding {
+  fn drop(&mut self) {
+    let mut asides = asides();
+    let Some(run) = asides.runs.get_mut(&self.run) else { return };
+
+    run.holding = false;
+
+    if !run.listening {
+      run.refuse_offered();
+      asides.drop_idle(&self.run);
+    }
+  }
 }
 
 /// A run's door listening for offers while its send works; every offer it did not take is answered refused
@@ -171,26 +222,21 @@ impl Drop for Listening {
     let Some(run) = asides.runs.get_mut(&self.run) else { return };
 
     run.listening = false;
-
-    for offered in run.offered.drain(..) {
-      let _ = offered.answer.send(AsideOutcome::Refused);
-    }
-
-    if run.took.is_empty() {
-      asides.runs.remove(&self.run);
-    }
+    run.refuse_offered();
+    asides.drop_idle(&self.run);
   }
 }
 
-/// An offer standing for a run's door, until a look takes it or the send ends.
+/// An offer standing for a run's door, until a look takes it, the door stops or the send lets go of it.
 pub struct Offer {
   pub answer: oneshot::Receiver<AsideOutcome>,
 }
 
-/// Words offered to the run, where its door listens; none where it does not, so they did not go in.
+/// Words offered to the run, where its door listens or its send holds them; none where neither does, so they
+/// did not go in.
 pub fn offer(run: &str, words: &str, answers: Vec<i64>, now: bool) -> Option<Offer> {
   let mut asides = asides();
-  let held = asides.runs.get_mut(run).filter(|held| held.listening)?;
+  let held = asides.runs.get_mut(run).filter(|held| held.listening || held.holding)?;
   let (answer, answered) = oneshot::channel();
 
   held.offered.push_back(Offered {
@@ -256,7 +302,7 @@ pub fn carried(run: &str, prompt: &str) -> String {
 pub fn forget(run: &str) {
   let mut asides = asides();
 
-  if asides.runs.get(run).is_some_and(|run| !run.listening) {
+  if asides.runs.get(run).is_some_and(|run| !run.listening && !run.holding) {
     asides.runs.remove(run);
   }
 }

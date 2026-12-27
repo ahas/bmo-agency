@@ -69,7 +69,7 @@ use crate::events::Event;
 use crate::handoff::{Asking, Cause};
 use crate::job_run::claude::send::{RUN_AGENT, Shows, TASK_LOCKED, WorkAsked, carry, continues};
 use crate::lines::Trees;
-use crate::lines::chat::{ChatLaunch, RoomContext, compose_prepared, compose_send, gate_run};
+use crate::lines::chat::{ChatLaunch, ChatRun, RoomContext, chat_run, compose_prepared, gate_run};
 use crate::lines::pieces::{ComposedSend, SupervisorSend, compose, lost_session, registration_named};
 use crate::places::gate_places;
 use crate::places::{AgentRow, Ground, Places};

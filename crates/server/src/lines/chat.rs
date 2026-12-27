@@ -654,14 +654,21 @@ pub async fn composed_system(
   cwd: Option<&str>,
   base_persona: Option<&str>,
 ) -> Result<ComposedSystem, Refusal> {
-  let discipline = match ground.peers.brain.discipline().await {
+  // The four reads of other services, none resting on another, go out together.
+  let (discipline, tool_discipline, reference, receiver_owner) = tokio::join!(
+    ground.peers.brain.discipline(),
+    super::token::discipline(ground),
+    ground.peers.gate.reference(agent, vec![]),
+    crate::outbox::Receiver::owner_for_prompt(ground.env()),
+  );
+  let discipline = match discipline {
     Ok(text) => Some(text),
     Err(why) => {
       eprintln!("agency: the brain's discipline could not be read; the chat launches without it: {why}");
       None
     }
   };
-  let tool_discipline = match super::token::discipline(ground).await {
+  let tool_discipline = match tool_discipline {
     Ok(text) => Some(text),
     Err(why) => {
       eprintln!(
@@ -709,8 +716,7 @@ pub async fn composed_system(
     .await
     .map_err(|why| fault(why.detail))?;
   let limits = Limits::of(ground, agent).await?;
-  let owner = crate::outbox::Receiver::owner_for_prompt(ground.env()).await;
-  let reference = match ground.peers.gate.reference(agent, vec![]).await {
+  let reference = match reference {
     Ok(entries) => entries,
     Err(why) => {
       eprintln!("agency: the gate's reading was not handed; the chat launches without it: {why}");
@@ -725,7 +731,7 @@ pub async fn composed_system(
     discipline,
     tool_discipline,
     documents,
-    owner,
+    owner: receiver_owner,
     reference,
     servers: harness_servers(ground, agent, agent, &limits, &[])
       .entries()
@@ -937,29 +943,6 @@ impl ChatRun {
   }
 }
 
-/// One send of the chat line's agent across rooms, composed for the resident program standing in its place
-/// (docs/api.md, 「Sessions」): the chat's run around the caller's room block, road and base persona, on
-/// the login the walk offers the agent now, on the session the launch resumes or a new one. A session it
-/// resumes that its program keeps no record of is refused as lost, which the send reads as a session gone.
-/// The messages the send answers and the moment it took its words go among its own variables, and the name
-/// of the run its log stands under last; that log is told why the brain's persona was not used where it was
-/// not.
-pub async fn compose_send(
-  ground: &Ground,
-  machine: &Machine,
-  launch: &ChatLaunch<'_>,
-  prompt: &str,
-  log: &mut RunLog,
-  answers: &[i64],
-  began: i64,
-) -> Result<ComposedSend, Refusal> {
-  let run = chat_run(ground, machine, launch, prompt, false).await?;
-
-  run.note_persona(ground, log).await;
-
-  compose_prepared(ground, machine, &run, prompt, log.run(), answers, began).await
-}
-
 /// The folder a chat run's Claude Code program stands in (docs/sessions.md, 「A restart hands the session
 /// over」): the caller's where it named one; for the chat's own launches, which name none, the agent's own home
 /// under the data root, made where it is not there yet. Claude Code names a session's records after the
@@ -982,7 +965,8 @@ pub fn claude_folder(ground: &Ground, run: &ChatRun) -> Result<String, Refusal> 
 }
 
 /// A run already composed, its send on Claude Code's chat line: the login the walk offers its agent, the
-/// place its program stands in, the send's variables and its run's name.
+/// place its program stands in, the send's variables and its run's name. A session it resumes that its
+/// program keeps no record of is refused as lost, which the send reads as a session gone.
 pub async fn compose_prepared(
   ground: &Ground,
   machine: &Machine,

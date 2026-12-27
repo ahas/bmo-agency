@@ -1206,11 +1206,32 @@ impl HerdrSessions {
     shown: OutputWatch<'_>,
   ) -> Result<Reply, NoAnswer> {
     let ground = self.ground();
-    let composed = compose_send(ground, &ground.machine(), launch, prompt, log, answers, began)
+    let run = chat_run(ground, &ground.machine(), launch, prompt, false)
       .await
       .map_err(|refused| NoAnswer::Failed(refused.detail))?;
 
-    log.launched(&ground.db, Some(&composed.system_path), prompt, &[]).await;
+    self.run_composed(log, agent, &run, answers, began, shown).await
+  }
+
+  // One chat-line send of a run already composed.
+  pub(super) async fn run_composed(
+    &self,
+    log: &mut RunLog,
+    agent: &str,
+    run: &ChatRun,
+    answers: &[i64],
+    began: i64,
+    shown: OutputWatch<'_>,
+  ) -> Result<Reply, NoAnswer> {
+    let ground = self.ground();
+
+    run.note_persona(ground, log).await;
+
+    let composed = compose_prepared(ground, &ground.machine(), run, &run.prompt, log.run(), answers, began)
+      .await
+      .map_err(|refused| NoAnswer::Failed(refused.detail))?;
+
+    log.launched(&ground.db, Some(&composed.system_path), &run.prompt, &[]).await;
 
     run_send(
       ground,
@@ -1218,7 +1239,7 @@ impl HerdrSessions {
       crate::lines::chat::LINE,
       CHAT_PROVIDER,
       &composed,
-      launch.resume.as_deref(),
+      run.resume.as_deref(),
       log,
       false,
       None,

@@ -45,6 +45,40 @@ async fn an_offer_no_look_took_stands_until_the_door_stops_and_is_refused_then()
   assert!(aside::offer("aside-untaken", "third", vec![], false).is_none());
 }
 
+#[tokio::test]
+async fn an_offer_made_while_the_send_is_prepared_waits_for_its_door() {
+  let holding = aside::hold("aside-prepared");
+  let early = aside::offer("aside-prepared", "early", vec![], false).unwrap();
+
+  assert!(!aside::listens("aside-prepared"));
+
+  let listening = aside::listen("aside-prepared");
+  let taken = listening.take().unwrap();
+
+  assert_eq!(taken.words, "early");
+  listening.said(taken, AsideOutcome::Delivered);
+  assert_eq!(early.answer.await.unwrap(), AsideOutcome::Delivered);
+
+  drop(listening);
+
+  let between = aside::offer("aside-prepared", "between doors", vec![], false).unwrap();
+  let again = aside::listen("aside-prepared");
+
+  assert_eq!(again.take().map(|offered| offered.words).as_deref(), Some("between doors"));
+  drop((again, between, holding));
+}
+
+#[tokio::test]
+async fn an_offer_no_door_came_for_is_refused_as_the_send_lets_go() {
+  let holding = aside::hold("aside-no-door");
+  let offer = aside::offer("aside-no-door", "words", vec![], false).unwrap();
+
+  drop(holding);
+
+  assert_eq!(offer.answer.await.unwrap(), AsideOutcome::Refused);
+  assert!(aside::offer("aside-no-door", "later", vec![], false).is_none());
+}
+
 #[test]
 fn a_word_is_unread_while_its_own_queue_line_stands() {
   let home = tempfile::tempdir().unwrap();

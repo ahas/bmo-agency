@@ -1036,12 +1036,16 @@ The owner's words:
   and when, and hands the paragraph to the session's push (`docs/api.md`, 「sessions」). Agency offers
   it to the run the session's send is carrying; the door takes it at its next look at the program, working or
   resting, only where the send's provider declares that it takes words mid-send, and answers what became of it.
+  - **A live talk's session takes offers while its send is prepared,** before any door listens, where every road
+    the send may take reads words mid-send. They stand for the door's first look, which comes after the send's
+    prompt has gone in, and those still standing as the send lets go with no door listening are answered refused.
   - **A look that cannot put an offer in answers it as it reads the program:** waiting where the send stands
     on a person's answer, refused where it does not. What is not taken stays where it belongs — a room's batch
     back in its buffer, a job's word kept on the job — and is offered again to the next look that can take it,
     so whoever said it is answered at once and never waits on the send's end for the answer.
   - An offer no look answered — one the run's watch stopped listening over, or a send that ended — is answered
     refused then, since its words belong to the next send.
+  - An offer to a run that neither listens nor holds offers is answered refused at once.
 - **A word can be asked to be read at once.** A push naming `now` cuts short the wait between the door's
   looks, as any offer does, and once the record holds the word queued the door types the keys the provider
   declares (`send_now`) into the program, which reads it then: text being written is dropped and written
