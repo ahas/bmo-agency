@@ -11,6 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
 use policy::base_prompts::BASE_PROMPTS;
+use policy::chat_line::{CHAT_LINE, TalkDuty};
 use policy::prompt_layers::PROMPT_LAYERS;
 use policy::supervisors::SUPERVISORS;
 use regex::{Captures, Regex};
@@ -42,6 +43,9 @@ pub struct Composition {
   /// the page without the paragraph that tells them.
   #[serde(default)]
   pub owner: Option<Vec<i64>>,
+  /// The part its session takes in a live talk, whose rules follow the page.
+  #[serde(default)]
+  pub talk: TalkDuty,
 }
 
 /// What stands between a supervisor's harness and its role, and whether its persona closes the prompt
@@ -351,12 +355,20 @@ pub fn piece(
       Ok(render(&frame, &values))
     }
     "page" => {
-      let page = roots.agent_file("chat", &policy::chat_line::CHAT_LINE.system.page)?;
+      let system = &CHAT_LINE.system;
+      let mut parts = vec![roots.agent_file("chat", &system.page)?];
 
-      Ok(match &settings.owner {
-        Some(owner) => format!("{page}\n\n{}", policy::chat_line::CHAT_LINE.system.owner_paragraph(owner)),
-        None => page,
-      })
+      parts.extend(settings.owner.as_deref().map(|owner| system.owner_paragraph(owner)));
+
+      let talk = system
+        .talk_files(settings.talk)
+        .iter()
+        .map(|file| roots.agent_file("chat", file))
+        .collect::<io::Result<Vec<_>>>()?;
+
+      parts.push(talk.join("\n"));
+
+      Ok(parts.join("\n\n"))
     }
     "agent-words" => roots.rulebook("agent-words"),
     "persona" => roots.persona(supervisor.prompts, settings.persona.as_deref()),

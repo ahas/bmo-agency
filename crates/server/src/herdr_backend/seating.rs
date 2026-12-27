@@ -448,7 +448,7 @@ pub(super) async fn system_of(
   harness_machine::supervisor_prompt::system(
     &roots,
     supervisor,
-    &settings.composition(owner, persona),
+    &settings.composition(&pinned.place, owner, persona),
     base.as_ref(),
     crate::lines::pieces::takes_harness(provider.name()),
     &layers,

@@ -44,7 +44,13 @@ const CHAT_DOCUMENTS: [&str; 9] = [
   "platform/preservation.md",
   "rules/own-node.md",
 ];
-const CHAT_SYSTEM_DOCUMENTS: [&str; 1] = ["agents/chat/system.md"];
+const CHAT_SYSTEM_DOCUMENTS: [&str; 5] = [
+  "agents/chat/system.md",
+  "agents/chat/live-talk.md",
+  "agents/chat/live-talk-apart.md",
+  "agents/chat/live-talk-working.md",
+  "agents/chat/live-talk-beside.md",
+];
 
 /// A path made whole without the file system: `.` dropped and `..` taking its parent away, as Node
 /// resolves.

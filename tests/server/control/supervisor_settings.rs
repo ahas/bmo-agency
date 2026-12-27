@@ -1,5 +1,6 @@
 use agency_server::control::supervisor_settings::*;
 use bmo_agency_client::LiveRoad;
+use policy::chat_line::TalkDuty;
 use policy::supervisors::GENERATION;
 use serde_json::json;
 
@@ -84,6 +85,15 @@ async fn who_answers_a_live_talk_reads_as_a_separate_session_until_saved_and_sta
 
   assert_eq!(held().await, ("separate".to_owned(), None, true));
 
+  // The part each session takes in the talk, which picks the rules it is given.
+  let duties = async || {
+    let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
+
+    ["supervisor-a", "own-5_supervisor-a", "live-5_supervisor-a"].map(|place| held.talk_duty(place))
+  };
+
+  assert_eq!(duties().await, [TalkDuty::Beside, TalkDuty::Beside, TalkDuty::Apart]);
+
   let change = json!({
     "liveAnswer": "working",
     "liveRoad": { "provider": "provider-a", "model": "model-a" },
@@ -98,6 +108,7 @@ async fn who_answers_a_live_talk_reads_as_a_separate_session_until_saved_and_sta
   };
 
   assert_eq!(held().await, ("working".to_owned(), Some(road), false));
+  assert_eq!(duties().await, [TalkDuty::Working, TalkDuty::Working, TalkDuty::Apart]);
 
   save(json!({ "liveAnswer": null, "liveRoad": null, "liveExchange": null }))
     .await

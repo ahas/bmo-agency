@@ -27,6 +27,7 @@ use agency_server::supervisor_run::sessions;
 use agency_server::supervisor_run::sessions::prompt_moved;
 use agent_session::{RoomBlock, Send, SendContext, SessionId, Sessions};
 use harness_providers::Machine;
+use policy::chat_line::TalkDuty;
 
 fn hash(text: &str) -> String {
   format!("{:x}", Sha256::digest(text.as_bytes()))
@@ -41,6 +42,9 @@ fn trees(dir: &std::path::Path) -> Trees {
   };
 
   write("prompts/agents/chat/system.md", "the supervisor's page");
+  for name in ["live-talk", "live-talk-apart", "live-talk-working", "live-talk-beside"] {
+    write(&format!("prompts/agents/chat/{name}.md"), &format!("the {name} rules"));
+  }
   write("prompts/agents/pieces/frame.md", "the frame\n\n{{tools}}");
   write("prompts/agents/pieces/tools.md", "tools for the send");
   write("prompts/rules/absolute-rules.md", "the absolute rules");
@@ -69,7 +73,10 @@ fn trees(dir: &std::path::Path) -> Trees {
 fn the_next_send_is_composed_from_the_document_that_moved() {
   let dir = tempfile::tempdir().unwrap();
   let trees = trees(dir.path());
-  let compose = || chat_system(&trees, &ChatDocuments::default(), None, None, None, None, None).unwrap();
+  let compose = || {
+    chat_system(&trees, &ChatDocuments::default(), None, [None, None], None, None, TalkDuty::Beside)
+      .unwrap()
+  };
   let before = compose();
 
   assert!(before.contains("the supervisor's page"), "{before}");

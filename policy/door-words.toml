@@ -143,4 +143,4 @@ part = "[live]"
 unfinished = "[more]"
 asks = ["[live-talk] He has stopped", "[live-talk] Your line "]
 speaks = ["bmo/speak"]
-refused = "Not yet: what was said to you in the live talk has had no answer. First say one short sentence with speak that meets it, then make this call again. If it was not said to you, say nothing."
+refused = "Not yet: what was said to you in the live talk has had no answer. First say one short sentence with speak that meets it and promises nothing, then make this call again. If it was not said to you, say nothing."

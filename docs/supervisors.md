@@ -393,8 +393,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **Who answers is the supervisor's setting:** a session of the talk's own, or the supervisor's own session,
   the one that takes its typed lines. Either is a full session of the supervisor, and no turn waits on an answer.
 - **The words go to the answering session as they are said** (`docs/agent-control.md`, 「Words that arrive while
-  a send is working」), and the chat's page (`prompts/agents/chat/system.md`, 「Live talk」) says how each session
-  answers them.
+  a send is working」), and the live talk's rules say how each session answers them: every session reads
+  `prompts/agents/chat/live-talk.md`, then `live-talk-apart.md` as the talk's own session,
+  `live-talk-working.md` as a working session that answers the talk, or `live-talk-beside.md` as one beside
+  the talk's session. A saved `liveAnswer` changes a working session's prompt, which its next send takes up.
 
 ### The live talk's own session
 
@@ -900,7 +902,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
     (`policy/supervisors.toml`, `pieces_platform`), for a supervisor of no account or serving the platform alone.
   - **The pieces role** is the same for every supervisor of that shape: the rulebook against destroying
     the system, the absolute rules, the frame with its name and its tools, the chat's one page (`prompts/agents/chat/system.md`, with the owner's
-    paragraph after it where the receiver names him), and the rulebook on another agent's words, in that order (`policy/supervisors.toml`, `pieces_role`; `prompts/agents/pieces/`).
+    paragraph after it where the receiver names him, and then the live talk's rules), and the rulebook on another agent's words, in that order (`policy/supervisors.toml`, `pieces_role`; `prompts/agents/pieces/`).
   - **Its name** is filled into the frame: the label it stands as in the rooms, its registration name where
     it holds no label, and the call names a person calls it by, its label where it holds none (「Its call
     names」 above). The frame tells it that this is its own name, to answer and speak of itself by, and that

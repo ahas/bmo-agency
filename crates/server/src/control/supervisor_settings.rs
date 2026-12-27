@@ -9,6 +9,7 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::LiveRoad;
 use harness_machine::supervisor_prompt::{self, Base, Composition, Roots, Supervisor};
+use policy::chat_line::TalkDuty;
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use policy::roles::ROLES;
@@ -29,6 +30,7 @@ use crate::hooks::Hooks;
 use crate::lines::plugged::Lines;
 use crate::now_ms;
 use crate::places::RoomTitle;
+use crate::supervisor_run::own_rooms::is_live_place;
 use crate::text::{grouped, length};
 use store::{all, one, run};
 
@@ -259,12 +261,29 @@ impl Settings {
     &self.generation
   }
 
-  /// What composing the prompt reads of the settings, with the owner's user numbers as the caller read
-  /// them.
-  pub fn composition(&self, owner: Option<Vec<i64>>, chosen_persona: Option<String>) -> Composition {
+  /// The part the session standing at `place` takes in the live talk.
+  pub fn talk_duty(&self, place: &str) -> TalkDuty {
+    if is_live_place(place) {
+      TalkDuty::Apart
+    } else if self.answers_live() == WORKING {
+      TalkDuty::Working
+    } else {
+      TalkDuty::Beside
+    }
+  }
+
+  /// What composing the prompt of the session at `place` reads of the settings, with the owner's user numbers
+  /// as the caller read them.
+  pub fn composition(
+    &self,
+    place: &str,
+    owner: Option<Vec<i64>>,
+    chosen_persona: Option<String>,
+  ) -> Composition {
     Composition {
       persona: chosen_persona.or_else(|| self.persona.clone()),
       owner,
+      talk: self.talk_duty(place),
     }
   }
 }
@@ -432,7 +451,7 @@ async fn system<C: ConnectionTrait>(
     supervisor_prompt::system(
       roots,
       supervisor,
-      &settings.composition(deployment_owner, persona),
+      &settings.composition(supervisor.name, deployment_owner, persona),
       base.as_ref(),
       harnessed,
       &layers,

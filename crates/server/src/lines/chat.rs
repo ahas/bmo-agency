@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use agent_session::GateAsk;
 use harness_providers::Machine;
-use policy::chat_line::CHAT_LINE;
+use policy::chat_line::{CHAT_LINE, TalkDuty};
 use policy::providers::claude_code::CLAUDE_CODE;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -39,6 +39,7 @@ use super::worker::{
 use super::{Trees, fault, publish_text, read_required};
 use crate::Refusal;
 use crate::control::claude_accounts::Account;
+use crate::control::supervisor_settings::Settings;
 use crate::places::trust::config_file;
 use crate::places::{Ground, file_variable, token_or_file};
 use crate::run_log::RunLog;
@@ -225,16 +226,17 @@ pub async fn documents(db: &impl sea_orm::ConnectionTrait) -> ChatDocuments {
 /// page, the absolute rules bare, the tools paragraph for the program the session runs on where one is
 /// composed, and the rulebooks it reads, each named, the brain's discipline where the brain answered one, and
 /// the tool host's paragraph on finding and using tools where the host answered one. The owner's paragraph, where
-/// the receiver named him, follows the page (docs/agent-documents.md, 「The chat's page」). A document the owner
+/// the receiver named him, follows the page, and the live talk's rules for the session's duty follow that
+/// (docs/agent-documents.md, 「The chat's page」). A document the owner
 /// keeps a text of stands as that text, and its file stands where none is kept.
 pub fn chat_system(
   trees: &Trees,
   documents: &ChatDocuments,
   base_persona: Option<&str>,
-  discipline: Option<&str>,
-  tool_discipline: Option<&str>,
+  disciplines: [Option<&str>; 2],
   tools: Option<&str>,
   owner: Option<&[i64]>,
+  talk: TalkDuty,
 ) -> Result<String, Refusal> {
   let system = &CHAT_LINE.system;
   let chat = trees.agent_dir("chat");
@@ -250,6 +252,13 @@ pub fn chat_system(
     parts.push(system.owner_paragraph(owner));
   }
 
+  let talk_rules = system
+    .talk_files(talk)
+    .iter()
+    .map(|file| read_required(&chat.join(file)))
+    .collect::<Result<Vec<_>, _>>()?;
+
+  parts.push(talk_rules.join("\n"));
   parts.push(document(
     "absolute-rules",
     trees.code.join("prompts").join("rules").join(&system.absolute_rules),
@@ -262,7 +271,7 @@ pub fn chat_system(
   for name in &system.rulebooks {
     parts.push(rulebook(trees, name)?);
   }
-  for discipline in [discipline, tool_discipline] {
+  for discipline in disciplines {
     if let Some(discipline) = discipline.map(str::trim).filter(|text| !text.is_empty()) {
       parts.push(discipline.to_owned());
     }
@@ -327,6 +336,8 @@ pub struct SystemParts {
   pub documents: ChatDocuments,
   /// The owner's user numbers as the receiver named them, none where it could not be asked.
   pub owner: Option<Vec<i64>>,
+  /// The part the session takes in a live talk.
+  pub talk: TalkDuty,
   /// The entries the gate's reading attaches for the supervisor, none where the gate is undeployed or silent.
   pub reference: Vec<bmo_gate_client::Entry>,
 }
@@ -362,10 +373,10 @@ impl SystemParts {
       trees,
       &self.documents,
       None,
-      self.discipline.as_deref(),
-      self.tool_discipline.as_deref(),
+      [self.discipline.as_deref(), self.tool_discipline.as_deref()],
       Some(&tools),
       self.owner.as_deref(),
+      self.talk,
     )?;
     let mut parts: Vec<String> = persona_part(persona).into_iter().collect();
 
@@ -708,6 +719,7 @@ pub async fn composed_system(
     Some(role) => super::role_prompt(&ground.db, role, cwd).await,
     None => None,
   };
+  let talk = Settings::of(&ground.db, agent).await.map_err(|why| fault(why.error))?.talk_duty(place);
   let documents = documents(&ground.db).await;
   let layers = crate::prompt_layers::of(&ground.db, &crate::apps::service(ground), owner, serves_platform)
     .await
@@ -726,6 +738,7 @@ pub async fn composed_system(
   let parts = SystemParts {
     layers,
     agent: agent.to_owned(),
+    talk,
     above,
     persona: persona.text.clone(),
     discipline,
