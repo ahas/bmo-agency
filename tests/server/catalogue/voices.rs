@@ -210,7 +210,7 @@ async fn a_voice_goes_as_its_copy_is_dropped_or_recalled_and_a_failed_install_le
 
   let (teammate, installed, name) = narrator.install().await;
 
-  assert_eq!(narrator.speech.of(TEAMMATE), [name.clone()]);
+  assert_eq!(narrator.speech.of(TEAMMATE), std::slice::from_ref(&name));
   catalogue::uninstall(ground, &teammate, &installed.id).await.unwrap();
   assert_eq!(narrator.speech.of(TEAMMATE), Vec::<String>::new());
 
@@ -240,7 +240,7 @@ async fn a_speech_service_that_does_not_answer_holds_nothing_up_and_is_settled_l
 
   narrator.speech.set_down(false);
   catalogue::keep(ground, &TEAMMATE.to_string()).await.unwrap();
-  assert_eq!(narrator.speech.of(TEAMMATE), [name.clone()]);
+  assert_eq!(narrator.speech.of(TEAMMATE), std::slice::from_ref(&name));
 
   narrator.speech.set_down(true);
   catalogue::uninstall(ground, &teammate, &installed.id).await.unwrap();
