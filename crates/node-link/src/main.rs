@@ -101,6 +101,7 @@ async fn main() -> ExitCode {
         std::path::Path::new(&socket),
         &script,
         &args,
+        node_link::bridge::REACH_WAIT,
         tokio::io::stdin(),
         tokio::io::stdout(),
         tokio::io::stderr(),

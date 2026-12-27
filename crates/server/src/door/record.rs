@@ -786,6 +786,20 @@ pub fn answer_since(records: &[Value], from: usize) -> String {
   last_answer(records.get(from..).unwrap_or_default()).1
 }
 
+/// Every text the send that begins at `from` has written, joined as the output of a run going now is.
+pub fn written_since(records: &[Value], from: usize) -> String {
+  records
+    .get(from..)
+    .unwrap_or_default()
+    .iter()
+    .filter(|record| kind(record) == Some("assistant") && !is_true(record, "isSidechain"))
+    .flat_map(blocks_of)
+    .filter(|block| text_of(block, "type") == Some("text"))
+    .filter_map(|block| text_of(block, "text"))
+    .collect::<Vec<_>>()
+    .join("\n\n")
+}
+
 // The last response of the send's own, not a side chain's, and its words: the text of every line that
 // response was split into.
 fn last_answer(send: &[Value]) -> (Option<&Value>, String) {
@@ -854,14 +868,16 @@ pub fn send_closed_since(records: &[Value], from: usize) -> bool {
 }
 
 /// Whether the last line of the conversation in these records — a prompt, an answer, words queued or a
-/// send's end — is a send's end: nothing was handed to the program or written by it after its last send
+/// send's end, never the summary a compaction writes — is a send's end: nothing was handed to the program or written by it after its last send
 /// closed.
 pub fn ends_on_send_end(records: &[Value]) -> bool {
   records
     .iter()
     .rev()
     .find(|record| {
-      is_send_end(record) || matches!(kind(record), Some("user" | "assistant" | "queue-operation"))
+      is_send_end(record)
+        || (matches!(kind(record), Some("user" | "assistant" | "queue-operation"))
+          && !is_true(record, "isCompactSummary"))
     })
     .is_some_and(is_send_end)
 }

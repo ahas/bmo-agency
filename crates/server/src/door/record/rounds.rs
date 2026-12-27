@@ -492,7 +492,7 @@ pub fn at_round_end(records: &[Value], notices: Notices) -> bool {
 pub fn rests_apart(records: &[Value]) -> bool {
   let last = records.iter().rev().find(|record| {
     is_send_end(record)
-      || matches!(kind(record), Some("user" | "assistant"))
+      || (matches!(kind(record), Some("user" | "assistant")) && !is_true(record, "isCompactSummary"))
       || (kind(record) == Some("queue-operation") && !holds_notice(record))
   });
 

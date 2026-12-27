@@ -215,6 +215,23 @@ fn words(text: &str) -> Value {
   json!({ "type": "user", "message": { "content": text } })
 }
 
+// An idle program compacts after its send is over, writing its summary as a user line that is nobody's words.
+#[test]
+fn a_compaction_after_a_send_s_end_leaves_it_ended_and_one_inside_a_send_leaves_it_going() {
+  let summary = [
+    json!({ "type": "system", "subtype": "compact_boundary" }),
+    json!({ "type": "user", "isCompactSummary": true, "message": { "content": "a summary" } }),
+    json!({ "type": "attachment" }),
+  ];
+  let ended = [&[words("say hi"), response("r", "hi"), end()][..], &summary].concat();
+  let going = [&[words("say hi"), step("r")][..], &summary].concat();
+
+  assert!(ends_on_send_end(&ended));
+  assert!(rests_apart(&ended));
+  assert!(!ends_on_send_end(&going));
+  assert!(!rests_apart(&going));
+}
+
 // The 429 a full window answers with, as Claude Code writes it into the record before standing at its own
 // choice of what to do next: the send is over by the record, whatever the pane shows.
 #[test]

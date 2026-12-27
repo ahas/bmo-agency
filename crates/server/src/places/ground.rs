@@ -20,6 +20,7 @@ use super::home::{HEAD_MARK, HEAD_STOPPED, Home, Launch};
 use crate::config::Config;
 use crate::events::Bus;
 use crate::hooks::Hooks;
+use crate::lines::place::Place;
 use crate::peers::Peers;
 use crate::readiness::Readiness;
 use crate::usage_windows::LoginRenewals;
@@ -632,8 +633,7 @@ impl Ground {
     };
     let Some(node) = node.map(str::to_owned) else { return Ok(Some(home)) };
 
-    home.herdr = Herdr::there(self.roots.data.join("nodes").join(&node).join("herdr.sock"))
-      .within(node_herdr_ceiling());
+    home.herdr = self.node_herdr(&node);
 
     let workplace = one(
       &self.db,
@@ -672,6 +672,21 @@ impl Ground {
     };
 
     Ok(Some(home))
+  }
+
+  fn node_herdr(&self, node: &str) -> Herdr {
+    Herdr::there(self.roots.data.join("nodes").join(node).join("herdr.sock")).within(node_herdr_ceiling())
+  }
+
+  /// The herdr a place's panes stand in: its node's for a place on a node, else this machine's; none where this
+  /// machine names no herdr.
+  pub fn herdr_at(&self, place: &Place) -> Option<Herdr> {
+    let own = self.herdr.as_ref()?;
+
+    Some(match place.node() {
+      Some(node) => self.node_herdr(&node),
+      None => own.clone(),
+    })
   }
 
   /// Whether what stands on a node can stand now: anything of this machine's, and on a node, once the node's

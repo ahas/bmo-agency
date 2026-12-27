@@ -41,6 +41,8 @@ async fn followed(
   mut asks: Option<&mut CallAsks>,
 ) {
   let every = Duration::from_millis(RESIDENT_RUN.inbox_poll_ms);
+  let herdr = ground.herdr_at(place);
+  let herdr = herdr.as_ref();
   let mut unseen = 0u32;
   let mut cut = false;
   let mut stop_seen_at: Option<i64> = None;
@@ -148,7 +150,7 @@ async fn followed(
         following.log.write(&ground.db, Line::note(&said)).await;
 
         if takes_words_mid_send(provider) {
-          if let (Some(herdr), Some(target)) = (&ground.herdr, target.as_deref()) {
+          if let (Some(herdr), Some(target)) = (herdr, target.as_deref()) {
             let _ = prompt_with_lead(
               herdr,
               target,
@@ -158,7 +160,7 @@ async fn followed(
             .await;
           }
         } else {
-          surface_interrupt(ground, &flight.run, own).await;
+          surface_interrupt(ground, herdr, &flight.run, own).await;
         }
 
         if in_process_cut.is_none() {
@@ -182,7 +184,7 @@ async fn followed(
         keep_notes(ground, &answered.lines, &mut following.log).await;
 
         if let (Some(words), true, Some(herdr), Some(target)) =
-          (answered.words, takes_words_mid_send(provider), &ground.herdr, target.as_deref())
+          (answered.words, takes_words_mid_send(provider), herdr, target.as_deref())
         {
           let _ =
             prompt_with_lead(herdr, target, Put::Notice.lead(flight.on_chat()), &flight.wrapped(&words))
@@ -219,7 +221,7 @@ async fn followed(
         }
 
         if let (true, Some(herdr), Some(target)) =
-          (takes_words_mid_send(provider), &ground.herdr, target.as_deref())
+          (takes_words_mid_send(provider), herdr, target.as_deref())
         {
           let words = fill_marks(
             if flight.on_chat() {
@@ -240,7 +242,8 @@ async fn followed(
       // it failed again over checkouts nobody changed.
       while let Some(done) = watch.take_finished() {
         if let Some(looping) = job_listener::tell(ground, flight.job, Moment::RunFinished(done)).await {
-          told_looping(ground, flight, &mut following.log, provider, target.as_deref(), &looping).await;
+          told_looping(ground, herdr, flight, &mut following.log, provider, target.as_deref(), &looping)
+            .await;
         }
       }
     }
@@ -258,7 +261,7 @@ async fn followed(
       println!("{}: {}", flight.run, why);
       following.log.write(&ground.db, Line::note(&why)).await;
       let _ = settings::forget(&ground.db, &crate::job_run::claude::send::job_clock_key(job)).await;
-      surface_interrupt(ground, &flight.run, own).await;
+      surface_interrupt(ground, herdr, &flight.run, own).await;
       following.feed(ground, flight, place, pane).await;
 
       return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
@@ -281,13 +284,13 @@ async fn followed(
 
       println!("{}: {}", flight.run, why);
       following.log.write(&ground.db, Line::note(&why)).await;
-      surface_interrupt(ground, &flight.run, own).await;
+      surface_interrupt(ground, herdr, &flight.run, own).await;
       following.feed(ground, flight, place, pane).await;
 
       return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
     }
 
-    let looked = program_look(ground, place, own).await;
+    let looked = program_look(herdr, place, own).await;
     // The round off the place's hooks is read once a look, where anything of this look reads it: the words
     // offered to the send, and on a pane not its own the commands it rests on and its rest rule.
     let round = (listening.is_some() || pane.is_none())
@@ -335,7 +338,7 @@ async fn followed(
     {
       if now.is("blocked") {
         following.log.write(&ground.db, Line::note(&DOOR_WORDS.notes.error_menu)).await;
-        surface_interrupt(ground, &flight.run, own).await;
+        surface_interrupt(ground, herdr, &flight.run, own).await;
       }
 
       following.feed(ground, flight, place, pane).await;
@@ -355,7 +358,7 @@ async fn followed(
     if let Some(why) = over_bound(ground, flight, answered, now).await {
       // The send's program is cut short as the door cuts one past its bound, so it does not go on
       // working a job whose item and queue have been released.
-      surface_interrupt(ground, &flight.run, own).await;
+      surface_interrupt(ground, herdr, &flight.run, own).await;
       following.feed(ground, flight, place, pane).await;
 
       return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
@@ -367,7 +370,7 @@ async fn followed(
         let round = round.as_ref();
 
         took_words(
-          ground,
+          herdr,
           provider,
           flight.on_chat(),
           place,
@@ -396,19 +399,19 @@ async fn followed(
       // without waiting on the program's record: its place and pane end with the hand-back, taking the
       // program with them. A kept send of no job is interrupted as its own kind is and waited on.
       if flight.job.is_some() {
-        surface_interrupt(ground, &flight.run, own).await;
+        surface_interrupt(ground, herdr, &flight.run, own).await;
         following.feed(ground, flight, place, pane).await;
 
         return end_followed(ground, place, own, flight, &mut following, Came::Stopped).await;
       } else {
-        interrupt(ground, &flight.run, own).await;
+        interrupt(ground, herdr, &flight.run, own).await;
       }
     } else if let (Some(seen), Some(bound)) = (stop_seen_at, stop_bound_ms)
       && now - seen >= bound
     {
       // Past the stop's bound the surface's own interrupt ends the send, and its end is handed back as a
       // stop. A job's stop mark was already written before the cancellation.
-      surface_interrupt(ground, &flight.run, own).await;
+      surface_interrupt(ground, herdr, &flight.run, own).await;
       following.feed(ground, flight, place, pane).await;
 
       let why =
@@ -454,6 +457,7 @@ async fn followed(
           &shells,
           resting,
           &mut RestTold {
+            herdr,
             asks: asks.as_deref_mut(),
             log: &mut following.log,
             target: target.as_deref(),
@@ -466,7 +470,8 @@ async fn followed(
         // A command that ended while the program woke, or with nothing of the round going, is handed over now,
         // since no later rest may come to look.
         resting.retire(&shells, now);
-        rest_finished(ground, flight, resting, &mut following.log, target.as_deref(), provider).await;
+        let log = &mut following.log;
+        rest_finished(ground, herdr, flight, resting, log, target.as_deref(), provider).await;
       }
     }
 
@@ -599,11 +604,11 @@ fn answered_on_hooks(place: &Place, flight: &InFlight, round: Option<&HookedRoun
 // What the program a picked-up send stands on is doing, as herdr reads its pane once a look; none where no
 // herdr or pane answers. Its words and its rest rule both read this one look.
 async fn program_look(
-  ground: &Ground,
+  herdr: Option<&Herdr>,
   place: &Place,
   pane: Option<&OwnPane>,
 ) -> Option<crate::door::looks::Look> {
-  let (Some(herdr), Some(target)) = (&ground.herdr, target_of(place, pane)) else {
+  let (Some(herdr), Some(target)) = (herdr, target_of(place, pane)) else {
     return None;
   };
 
@@ -629,7 +634,7 @@ fn target_of(place: &Place, pane: Option<&OwnPane>) -> Option<String> {
 // the send's line.
 #[allow(clippy::too_many_arguments)]
 async fn took_words(
-  ground: &Ground,
+  herdr: Option<&Herdr>,
   provider: &str,
   on_chat: bool,
   place: &Place,
@@ -639,7 +644,7 @@ async fn took_words(
   round: Option<&HookedRound>,
   following: &mut Following,
 ) -> bool {
-  let (Some(herdr), Some(target), Some(looked)) = (&ground.herdr, target_of(place, pane), looked) else {
+  let (Some(herdr), Some(target), Some(looked)) = (herdr, target_of(place, pane), looked) else {
     return false;
   };
   if !crate::door::resident::takes_word(looked.is("working"), looked.at_rest()) {
@@ -829,6 +834,7 @@ pub async fn cut_tools(
 // log the clock's lines go to, and where words are put when a cut ends a
 // command.
 struct RestTold<'a> {
+  herdr: Option<&'a Herdr>,
   asks: Option<&'a mut CallAsks>,
   log: &'a mut RunLog,
   target: Option<&'a str>,
@@ -868,7 +874,7 @@ async fn rest_tools(
       told.log.write(&ground.db, Line::note(&line)).await;
 
       if takes_words_mid_send(told.provider)
-        && let (Some(herdr), Some(target)) = (&ground.herdr, told.target)
+        && let (Some(herdr), Some(target)) = (told.herdr, told.target)
       {
         let _ =
           prompt_with_lead(herdr, target, Put::Notice.lead(flight.on_chat()), &flight.wrapped(&words))
@@ -887,7 +893,7 @@ async fn rest_tools(
     job_listener::tell(ground, flight.job, Moment::Stall(change)).await;
   }
 
-  rest_finished(ground, flight, resting, told.log, told.target, told.provider).await;
+  rest_finished(ground, told.herdr, flight, resting, told.log, told.target, told.provider).await;
 
   while let Some(one) = resting.take_failing() {
     let counts = one.log.counts.unwrap_or_default();
@@ -916,7 +922,7 @@ async fn rest_tools(
     told.log.write(&ground.db, Line::note(&line)).await;
 
     if takes_words_mid_send(told.provider)
-      && let (Some(herdr), Some(target)) = (&ground.herdr, told.target)
+      && let (Some(herdr), Some(target)) = (told.herdr, told.target)
     {
       let _ =
         prompt_with_lead(herdr, target, Put::Notice.lead(flight.on_chat()), &flight.wrapped(&words)).await;
@@ -928,6 +934,7 @@ async fn rest_tools(
 // failed again over checkouts nobody changed.
 async fn rest_finished(
   ground: &Ground,
+  herdr: Option<&Herdr>,
   flight: &InFlight,
   resting: &mut RestClock,
   log: &mut RunLog,
@@ -936,7 +943,7 @@ async fn rest_finished(
 ) {
   while let Some(done) = resting.take_finished() {
     if let Some(looping) = job_listener::tell(ground, flight.job, Moment::RunFinished(done)).await {
-      told_looping(ground, flight, log, provider, target, &looping).await;
+      told_looping(ground, herdr, flight, log, provider, target, &looping).await;
     }
   }
 }
@@ -945,6 +952,7 @@ async fn rest_finished(
 // the same facts where its provider takes words mid-send.
 async fn told_looping(
   ground: &Ground,
+  herdr: Option<&Herdr>,
   flight: &InFlight,
   log: &mut RunLog,
   provider: &str,
@@ -957,7 +965,7 @@ async fn told_looping(
   log.write(&ground.db, Line::note(&line)).await;
 
   if takes_words_mid_send(provider)
-    && let (Some(herdr), Some(target)) = (&ground.herdr, target)
+    && let (Some(herdr), Some(target)) = (herdr, target)
   {
     let _ =
       prompt_with_lead(herdr, target, Put::Notice.lead(flight.on_chat()), &flight.wrapped(&looping.words))

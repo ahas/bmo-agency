@@ -13,12 +13,14 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
+use std::time::Duration;
 
 use serde::Deserialize;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::process::Command;
 use tokio::sync::mpsc;
+use tokio::time::{Instant, sleep};
 
 /// A piece of the asker's input; a frame on any other channel, the end frame among them, ends it.
 pub const IN: u8 = 1;
@@ -277,25 +279,61 @@ fn asked_env() -> BTreeMap<String, String> {
     .collect()
 }
 
+/// How long a call waits for a bridge that takes no connection, as while the server restarts.
+pub const REACH_WAIT: Duration = Duration::from_secs(120);
+
+const REACH_PAUSE: Duration = Duration::from_millis(200);
+
+// A connection to the bridge, tried again for `wait` while its socket is missing or refuses: nothing has been
+// sent yet, so trying again runs nothing twice.
+async fn reach(socket: &Path, wait: Duration) -> std::io::Result<UnixStream> {
+  use std::io::ErrorKind::{ConnectionRefused, NotFound};
+
+  let until = Instant::now() + wait;
+
+  loop {
+    match UnixStream::connect(socket).await {
+      Err(error) if matches!(error.kind(), NotFound | ConnectionRefused) && Instant::now() < until => {
+        sleep(REACH_PAUSE).await;
+      }
+      reached => return reached,
+    }
+  }
+}
+
+// The exit of a call the bridge never carried to its end. A program reads a hook's 2 as a refusal, which only
+// the hooks that guard a tool may give for a bridge that is away: a stop answered so would never end.
+fn unreached_code(args: &[String]) -> i32 {
+  match (args.first().map(String::as_str), args.get(1).map(String::as_str)) {
+    (Some("agent-status"), Some("shell" | "tool")) => 2,
+    (Some("agent-status"), _) => 1,
+    _ => 2,
+  }
+}
+
 /// One run asked of the home bridge from the node (docs/person-nodes.md, 「The link over the hub」), as the CLI's
 /// own asker asks it: the request line naming the script, its arguments, the run's variables and the folder it
 /// was asked from; standing input carried as frames and its end said; the answer's output and errors written
-/// into the writers given as they come; and the exit code the answer ends with, 2 where the bridge cannot be
-/// reached or drops the run. The connection stays open both ways until the answer ends, since a half-closed
+/// into the writers given as they come; and the exit code the answer ends with. A bridge that takes no connection is
+/// waited for up to `wait`, but by no `agent-status status`; a call it never takes or drops ends with 2, an
+/// `agent-status` one other than `shell` and `tool` with 1. The connection stays open both ways until the answer ends, since a half-closed
 /// asker reads no answer.
 pub async fn ask(
   socket: &Path,
   script: &str,
   args: &[String],
+  wait: Duration,
   input: impl AsyncRead + Unpin + Send + 'static,
   mut stdout: impl AsyncWrite + Unpin,
   mut stderr: impl AsyncWrite + Unpin,
 ) -> i32 {
-  let stream = match UnixStream::connect(socket).await {
+  let unreached = unreached_code(args);
+  let status_line = args.starts_with(&["agent-status".to_owned(), "status".to_owned()]);
+  let stream = match reach(socket, if status_line { Duration::ZERO } else { wait }).await {
     Ok(stream) => stream,
     Err(error) => {
       eprintln!("node-link home: the home bridge at {} is out of reach: {error}", socket.display());
-      return 2;
+      return unreached;
     }
   };
   let (mut reading, mut writing) = stream.into_split();
@@ -304,7 +342,7 @@ pub async fn ask(
 
   if writing.write_all(format!("{request}\n").as_bytes()).await.is_err() {
     eprintln!("node-link home: the home bridge dropped the request");
-    return 2;
+    return unreached;
   }
 
   let feeding = tokio::spawn(async move {
@@ -330,7 +368,7 @@ pub async fn ask(
 
     if reading.read_exact(&mut head).await.is_err() {
       eprintln!("node-link home: the home bridge dropped the run before it ended");
-      break 2;
+      break unreached;
     }
 
     let length = u32::from_be_bytes([head[1], head[2], head[3], head[4]]) as usize;
@@ -338,7 +376,7 @@ pub async fn ask(
 
     if reading.read_exact(&mut body).await.is_err() {
       eprintln!("node-link home: the home bridge dropped the run before it ended");
-      break 2;
+      break unreached;
     }
 
     match head[0] {

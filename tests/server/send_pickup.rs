@@ -23,6 +23,7 @@ use agency_server::queue::settings;
 use agency_server::run_groups::{KeptShell, kept_records};
 use agency_server::run_pickup::{InFlight, OwnPane, at_start, keep, kept, waited};
 use agency_server::seeds::deployment;
+use agency_server::send_keys::{Claim, Settled};
 use agent_host::identity::ProcessIdentity;
 use agent_session::{Aside, FaultKind, SessionId, Sessions};
 use harness_providers::Machine;
@@ -900,6 +901,191 @@ async fn words_pushed_into_a_picked_up_chat_session_reach_its_send() {
 
     assert_eq!(refused.kind, FaultKind::RunEnded, "{status}: {refused}");
   }
+}
+
+// A send of no job whose place stands on a node, its program in a pane of the node's herdr while this machine's
+// herdr has a pane under the same number.
+struct OnNode {
+  ground: Arc<Ground>,
+  send: InFlight,
+  transcript: std::path::PathBuf,
+  pane: String,
+  own_herdr: HerdrModel,
+  node_herdr: HerdrModel,
+  _program: Program,
+  _scratch: Scratch,
+  _home: tempfile::TempDir,
+}
+
+async fn on_a_node(run: &str, records: &[Value], node_status: &str) -> OnNode {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let config = home.path().join("config");
+  let data = home.path().join("data");
+  std::fs::create_dir_all(config.join("herdr")).unwrap();
+  std::fs::create_dir_all(data.join("nodes").join("pc")).unwrap();
+
+  let own_herdr = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+  let node_herdr = HerdrModel::stand(data.join("nodes").join("pc").join("herdr.sock"));
+  let (_workspace, pane) = node_herdr.workspace("the role", json!(null), None);
+  let (_workspace, own_pane) = own_herdr.workspace("another agent", json!(null), None);
+
+  assert_eq!(pane, own_pane, "both herdrs number their panes alike");
+  node_herdr.agent_status(&pane, node_status);
+  own_herdr.agent_status(&own_pane, "working");
+
+  let at = |path: &Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ("XDG_CONFIG_HOME".to_owned(), at(&config)),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ],
+    data,
+  );
+  let service = common::service(&scratch, &[]);
+  let ground =
+    Arc::new(Ground::new(&service, &machine, Some(herdr::Herdr::there(own_herdr.socket.clone()))));
+  let place = Place::of(&ground.roots.data, "worker-1");
+  // Before the records' stamps, which are taken ahead of the store's making.
+  let started_at = now_ms() - 60_000;
+  let transcript = home.path().join("transcript.jsonl");
+  let program = Program::stand();
+  let identity = program.identity();
+
+  append(&transcript, records);
+  std::fs::create_dir_all(&place.path).unwrap();
+  agency_server::watches::links::mark_place_node(&place.path, Some("pc")).unwrap();
+  std::fs::write(
+    place.path.join("running.json"),
+    json!({ "identity": "old", "pid": identity.pid, "birth": identity.birth, "loop": identity,
+            "starts": 1, "startedAt": started_at, "paneId": pane, "recent": [] })
+    .to_string(),
+  )
+  .unwrap();
+  std::fs::write(
+    place.path.join("run.json"),
+    json!({ "name": run, "title": "the work", "person": false, "startedAt": started_at, "endedAt": null })
+      .to_string(),
+  )
+  .unwrap();
+  append(&place.path.join("status.jsonl"), &[json!({ "at": now_ms(), "payload": {} })]);
+
+  let hook = json!({ "session_id": "worker-session", "transcript_path": at(&transcript) });
+
+  record_call(&place.path, "submit", &hook, now_ms(), false, None).unwrap();
+
+  let send = InFlight {
+    session: "worker-session".to_owned(),
+    run: run.to_owned(),
+    key: Some("turn-1".to_owned()),
+    agent: "worker-1".to_owned(),
+    chat_id: None,
+    ledger: None,
+    job: None,
+    seat: None,
+    started_at,
+  };
+
+  keep(scratch.db(), &send).await;
+
+  OnNode {
+    ground,
+    send,
+    transcript,
+    pane,
+    own_herdr,
+    node_herdr,
+    _program: program,
+    _scratch: scratch,
+    _home: home,
+  }
+}
+
+fn said(id: &str, text: &str) -> Value {
+  json!({ "type": "assistant", "timestamp": stamp(now_ms()),
+    "message": { "id": id, "model": "claude-sonnet-5", "content": [{ "type": "text", "text": text }] } })
+}
+
+// The send's stop hook never arrived, so its place's run stands open over a record that ended, and an idle
+// compaction followed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_send_on_a_node_whose_end_was_never_heard_is_handed_back_with_all_it_wrote() {
+  let system =
+    |subtype: &str| json!({ "type": "system", "subtype": subtype, "timestamp": stamp(now_ms()) });
+  let records = [
+    handed("the work", now_ms()),
+    said("a", "the long answer"),
+    json!({ "type": "user", "isMeta": true, "timestamp": stamp(now_ms()),
+      "message": { "role": "user", "content": "the hook's words" } }),
+    said("b", "one line after it"),
+    system("turn_duration"),
+    system("compact_boundary"),
+    json!({ "type": "user", "isCompactSummary": true, "timestamp": stamp(now_ms()),
+      "message": { "role": "user", "content": "a summary" } }),
+    json!({ "type": "attachment", "timestamp": stamp(now_ms()) }),
+  ];
+  let on = on_a_node("role:1", &records, "done").await;
+  let session = SessionId(on.send.session.clone());
+
+  assert_eq!(at_start(&on.ground).await.unwrap(), 1);
+
+  let ended = tokio::time::timeout(Duration::from_secs(20), async {
+    match on.ground.send_keys.claim(&on.ground.db, &session.0, "turn-1").await {
+      Claim::Standing(waiting) | Claim::New(waiting) => match waiting.settled().await {
+        Some(Settled::Ended(end)) => end,
+        other => panic!("the send ended: {other:?}"),
+      },
+      Claim::Kept(end) => end,
+    }
+  })
+  .await
+  .expect("the send's end is handed back");
+
+  assert_eq!(ended.end.answer.as_deref(), Some("one line after it"), "{:?}", ended.end);
+  assert_eq!(on.ground.outputs.read(&session).unwrap().text, "the long answer\n\none line after it");
+  assert!(on.own_herdr.prompts().is_empty() && on.own_herdr.keys().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_of_a_picked_up_send_on_a_node_reaches_the_node_s_pane_alone() {
+  let on = on_a_node("role:2", &[handed("the work", now_ms())], "working").await;
+
+  settings::set(
+    &on.ground.db,
+    &format!("{EXECUTION_CANCEL_PREFIX}{}", on.send.run),
+    &now_ms().to_string(),
+  )
+  .await
+  .unwrap();
+
+  let own = OwnPane {
+    execution: "execution-1".to_owned(),
+    pane: Some(on.pane.clone()),
+    transcript: on.transcript.clone(),
+    session: on.send.session.clone(),
+    program: None,
+    started_at: on.send.started_at,
+    provider: "claude-code".to_owned(),
+    model: "claude-sonnet-5".to_owned(),
+    effort: None,
+    role: None,
+    line: None,
+    cwd: None,
+  };
+  let (ground, send) = (on.ground.clone(), on.send.clone());
+  let place = Place::of(&on.ground.roots.data, "worker-1");
+  let following = tokio::spawn(async move {
+    waited(&ground, &place, None, Some(&own), &send, send.clock()).await;
+  });
+
+  comes_to("the stop reaches the node's pane", || !on.node_herdr.prompts().is_empty()).await;
+  following.abort();
+  let _ = following.await;
+
+  assert!(on.own_herdr.prompts().is_empty(), "{:?}", on.own_herdr.prompts());
+  assert!(on.own_herdr.keys().is_empty(), "{:?}", on.own_herdr.keys());
 }
 
 // A wait on a condition, bounded.

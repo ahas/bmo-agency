@@ -14,6 +14,8 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
   for flight in sends {
     let name = place_name_of(&ground.roots.data, &flight);
     let place = Place::of(&ground.roots.data, &name);
+    let herdr = ground.herdr_at(&place);
+    let herdr = herdr.as_ref();
 
     // The send answers the output read under the run it went in with, and a repeat of its send attaches to
     // it by its caller's key, from before its end is read until that end is handed back.
@@ -59,12 +61,14 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
 
         following.feed(ground, &flight, &place, pane.as_ref()).await;
         end_followed(ground, &place, own.as_ref(), &flight, &mut following, came).await;
-        close_pane(ground, own.as_ref()).await;
+        close_pane(ground, herdr, own.as_ref()).await;
       }
       // No program took a job's send, so the job is launched again from the words it keeps; the pane of its
       // own that stands on nothing is closed with its rows.
       Standing::Lost if flight.job.is_some() => {
-        let_go(ground, &flight, own.as_ref(), None, "no program took it; its job is launched again").await
+        let why = "no program took it; its job is launched again";
+
+        let_go(ground, herdr, &flight, own.as_ref(), None, why).await
       }
       // A job's send whose program did not outlive the restart goes out again in a new program on the session
       // that program was working in, its job launched again after the pickup.
@@ -85,6 +89,7 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
 
         let_go(
           ground,
+          herdr,
           &flight,
           own.as_ref(),
           worked.map(|worked| worked.session),
@@ -98,13 +103,13 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
         following.feed(ground, &flight, &place, pane.as_ref()).await;
         following.readings.look(ground).await;
         hand_back(ground, &place, &flight, Came::Failed(GONE.to_owned()), true).await;
-        close_pane(ground, own.as_ref()).await;
+        close_pane(ground, herdr, own.as_ref()).await;
       }
       Standing::Lost => {
         let why = lost_why(node_waited(&ground.db, &flight.run).await.as_deref());
 
         hand_back(ground, &place, &flight, Came::Failed(why), false).await;
-        close_pane(ground, own.as_ref()).await;
+        close_pane(ground, herdr, own.as_ref()).await;
       }
       Standing::Going => {
         // The adopted send stands as seen: the lease bound to its run is given back by its end, or by its
@@ -151,6 +156,7 @@ async fn unwaited(ground: &Ground, flight: &InFlight) {
 // closed, and the send no longer kept, so the launches that follow the pickup take its job up.
 async fn let_go(
   ground: &Ground,
+  herdr: Option<&Herdr>,
   flight: &InFlight,
   own: Option<&OwnPane>,
   continues: Option<String>,
@@ -179,7 +185,7 @@ async fn let_go(
   }
 
   close_rows(ground, &flight.run, false).await;
-  close_pane(ground, own).await;
+  close_pane(ground, herdr, own).await;
   forget(&ground.db, &flight.run, why).await
 }
 
@@ -320,13 +326,16 @@ async fn attach(
   own: Option<OwnPane>,
   flight: InFlight,
 ) {
+  // Resolved while the place still says which machine it stands on.
+  let herdr = ground.herdr_at(&place);
+
   {
     let _held = hold(agent_lock_path(&ground.roots.data, name)).await;
 
     waited(ground, &place, pane.as_ref(), own.as_ref(), &flight, flight.clock()).await;
   }
 
-  close_pane(ground, own.as_ref()).await;
+  close_pane(ground, herdr.as_ref(), own.as_ref()).await;
 
   if crate::apart_places::is_apart_place(&ground.roots.data, name) {
     crate::apart_places::end(ground, name).await;
@@ -336,8 +345,8 @@ async fn attach(
 }
 
 // A pane of the send's own closed once its end is handed back.
-async fn close_pane(ground: &Ground, pane: Option<&OwnPane>) {
-  if let (Some(herdr), Some(pane)) = (&ground.herdr, pane.and_then(|pane| pane.pane.as_deref())) {
+async fn close_pane(ground: &Ground, herdr: Option<&Herdr>, pane: Option<&OwnPane>) {
+  if let (Some(herdr), Some(pane)) = (herdr, pane.and_then(|pane| pane.pane.as_deref())) {
     let _ = herdr.call("pane.close", json!({ "pane_id": pane }), None).await;
   }
 

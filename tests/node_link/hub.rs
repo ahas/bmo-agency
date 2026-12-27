@@ -2,6 +2,7 @@
 //! the agent, and the folders and the bridge the far end serves.
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::{Query, State};
@@ -117,7 +118,9 @@ async fn a_run_on_the_node_asks_the_home_bridge_and_ends_as_the_run_at_home_ende
 
   let (mut out, mut err) = (Vec::new(), Vec::new());
   let args = ["agent-status", "status", "--place", "/n/data/agent-places/w"].map(str::to_owned);
-  let code = node_link::bridge::ask(&socket, "bin/bmo", &args, &b"payload"[..], &mut out, &mut err).await;
+  let code =
+    node_link::bridge::ask(&socket, "bin/bmo", &args, Duration::ZERO, &b"payload"[..], &mut out, &mut err)
+      .await;
 
   assert_eq!(code, 5);
   assert_eq!(
@@ -125,6 +128,65 @@ async fn a_run_on_the_node_asks_the_home_bridge_and_ends_as_the_run_at_home_ende
     "agent-status status --place /h/data/agent-places/w\npayload"
   );
   assert_eq!(String::from_utf8_lossy(&err), "said\n");
+}
+
+async fn hook(socket: &std::path::Path, kind: &str, wait: Duration) -> i32 {
+  let args = ["agent-status", kind].map(str::to_owned);
+  let (mut out, mut err) = (Vec::new(), Vec::new());
+  let asked = node_link::bridge::ask(socket, "bin/bmo", &args, wait, &b""[..], &mut out, &mut err);
+
+  tokio::time::timeout(Duration::from_secs(10), asked).await.expect("the call ends")
+}
+
+// A call made while the server is restarting finds no socket yet and is carried once it stands.
+#[tokio::test]
+async fn a_call_waits_for_a_bridge_that_is_not_there_yet() {
+  use std::os::unix::fs::PermissionsExt;
+
+  let dir = tempfile::tempdir().unwrap();
+  let deploy = dir.path().join("deploy");
+  let verbs = deploy.join("bin/bmo");
+
+  std::fs::create_dir_all(verbs.parent().unwrap()).unwrap();
+  std::fs::write(&verbs, "#!/bin/sh\nexit 0\n").unwrap();
+  std::fs::set_permissions(&verbs, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+  let socket = dir.path().join("bridge.sock");
+  let bound = socket.clone();
+  let serving = tokio::spawn(async move {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let listener = tokio::net::UnixListener::bind(&bound).unwrap();
+    let (stream, _) = listener.accept().await.unwrap();
+
+    node_link::bridge::answer(stream, deploy, "pc".into(), None, str::to_owned)
+      .await
+      .unwrap();
+  });
+
+  assert_eq!(hook(&socket, "stop", Duration::from_secs(8)).await, 0);
+  serving.await.unwrap();
+}
+
+// A stop hook's 2 tells the program not to end, so a bridge that is away answers it with 1; only the hooks
+// guarding a tool keep refusing.
+#[tokio::test]
+async fn a_call_the_bridge_never_carries_refuses_only_a_tool() {
+  let dir = tempfile::tempdir().unwrap();
+  let socket = dir.path().join("bridge.sock");
+  let short = Duration::from_millis(300);
+
+  assert_eq!(hook(&socket, "stop", short).await, 1);
+  assert_eq!(hook(&socket, "shell", short).await, 2);
+  assert_eq!(hook(&socket, "tool", short).await, 2);
+  // The status line is asked over and over, so it waits for nothing.
+  assert_eq!(hook(&socket, "status", Duration::from_secs(600)).await, 1);
+
+  let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+  let dropping = tokio::spawn(async move { drop(listener.accept().await.unwrap()) });
+
+  assert_eq!(hook(&socket, "stop", short).await, 1);
+  dropping.await.unwrap();
 }
 
 // On an account's isolation node every folder the far end makes on the way is opened to this machine's user through

@@ -373,7 +373,10 @@ side of a remote agent, the rotation, and what a dropped node does.
 - **A send waits for the link** however long the node's herdr does not answer, as a send here waits
   for a silent herdr; the mirror catches the transcript up when the link is back, and the send reads on
   from where it stood. It ends on the link's answer — its own end, its pane gone — or on a stop.
-- **What the program says through the home bridge while the link is down is lost.** Its hooks and its status
+- **A call through the home bridge waits two minutes for a bridge that takes no connection,** as while agency
+  restarts, the status line's aside, which waits for none. What the program says while the link stays down longer,
+  and a call the link drops under way, is lost: a lost hook ends 1, so the program goes on, but for the hooks that
+  guard a tool, which end 2 and refuse it. Its hooks and its status
   line are calls the bridge runs here, not files the mirror carries, and nothing sends a lost call again. So the send's end is read from its transcript, which the mirror catches up, never from a hook alone, and the status
   line's reading after the send is waited for within its bound only (`docs/agent-control.md`, 「What a resident send reads」): a send whose program ended it while its node's link was being made again ends answered, with
   no price.

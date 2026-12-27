@@ -344,7 +344,7 @@ impl Following {
 
       // What the send has written so far answers the output read under its own run.
       if let Some(tail) = &self.tail {
-        shown(ground, flight, answer_since(tail.lines(), self.begins));
+        shown(ground, flight, written_since(tail.lines(), self.begins));
       }
 
       return;

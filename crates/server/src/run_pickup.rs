@@ -28,6 +28,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use agent_session::{Apart, EngineError, Failure, Outcome, SendEnd, SessionId};
+use herdr::Herdr;
 use policy::door_words::DOOR_WORDS;
 use policy::fill_marks;
 use policy::resident_run::RESIDENT_RUN;
@@ -51,10 +52,10 @@ use crate::door::place_run::{
   read_status, transcript_since,
 };
 use crate::door::record::{
-  CLAUDE_CODE, Notices, Owed, Reply, RoundState, ShellLeft, Tail, UsageSpent, answer_since, answer_written,
+  CLAUDE_CODE, Notices, Owed, Reply, RoundState, ShellLeft, Tail, UsageSpent, answer_written,
   answered_since, at_round_end, background_going, duration_ends, prompted_since, read_round, read_send,
   rests_on_error, send_closed_since, send_coming, send_error, sends_owed, shells_left, stamped_since,
-  word_written_down,
+  word_written_down, written_since,
 };
 use crate::door::resident::{
   AsideOutcome, Put, RestStep, RoundLook, RoundRest, account_of_login, between_looks, kill_line,

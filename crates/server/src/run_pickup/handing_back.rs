@@ -9,8 +9,13 @@ pub(super) fn minutes_ms(minutes: u64) -> i64 {
 
 // A picked-up send ended by the surface's own interrupt: the keys its provider cuts a send with, typed into
 // the pane its execution row names.
-pub(super) async fn surface_interrupt(ground: &Ground, run: &str, pane: Option<&OwnPane>) {
-  let Some(herdr) = &ground.herdr else { return };
+pub(super) async fn surface_interrupt(
+  ground: &Ground,
+  herdr: Option<&Herdr>,
+  run: &str,
+  pane: Option<&OwnPane>,
+) {
+  let Some(herdr) = herdr else { return };
   let Some(keys) = harness_providers::provider("claude-code")
     .and_then(|provider| provider.declared().resident.as_ref())
     .map(|resident| resident.interrupt.clone())
@@ -32,8 +37,8 @@ pub(super) async fn surface_interrupt(ground: &Ground, run: &str, pane: Option<&
 
 // A kept send cut short: its surface's interrupt typed into the pane of each open row it put in, at once;
 // a role's send in a pane of its own is told the stop words, as the door tells a run that is no chat round.
-pub(super) async fn interrupt(ground: &Ground, run: &str, pane: Option<&OwnPane>) {
-  let Some(herdr) = &ground.herdr else { return };
+pub(super) async fn interrupt(ground: &Ground, herdr: Option<&Herdr>, run: &str, pane: Option<&OwnPane>) {
+  let Some(herdr) = herdr else { return };
 
   if let Some(pane) = pane.and_then(|pane| pane.pane.as_deref()) {
     let words = &policy::run_stop::RUN_STOP.instruction;
