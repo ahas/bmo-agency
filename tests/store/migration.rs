@@ -102,6 +102,8 @@ const PIPELINES_SQL: &str = include_str!("../../crates/store/src/migration/pipel
 const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_project_use.sql");
 const AGENT_PLACE_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_place_use.sql");
 const WINDOW_FIGURE_AT_SQL: &str = include_str!("../../crates/store/src/migration/window_figure_at.sql");
+const SUPERVISOR_CHOICES_SQL: &str =
+  include_str!("../../crates/store/src/migration/supervisor_choices.sql");
 const AGENT_FOLLOWS_SOURCE_SQL: &str =
   include_str!("../../crates/store/src/migration/agent_follows_source.sql");
 const TURN_GONE_SQL: &str = include_str!("../../crates/store/src/migration/turn_gone.sql");
@@ -764,6 +766,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(LIVE_TALK_SETTINGS_ROOMS_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_PLACE_USE_SQL).await.unwrap();
   laid.db().execute_unprepared(WINDOW_FIGURE_AT_SQL).await.unwrap();
+  laid.db().execute_unprepared(SUPERVISOR_CHOICES_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
