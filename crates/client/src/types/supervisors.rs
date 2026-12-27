@@ -890,6 +890,8 @@ pub enum ChoiceSpeech {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonaChoices {
+  /// the persona its settings hold; null where it wears its prompt folder's or its brain's
+  pub original: Option<String>,
   /// the item chosen; null for its own persona
   pub chosen: Option<String>,
   pub installed: Vec<PersonaChoice>,

@@ -131,7 +131,8 @@ Beside its one road, its cache warming per provider and its compaction threshold
   supervisor it runs for (`docs/agent-roles.md`, 「The voyager and the seeker roles」).
 - **The persona comes from the brain.** At a chat launch the supervisor's brain renders the layer named
   `persona`, and its placeholders are filled from the deployment's values (`docs/api.md`, 「Calls agency
-  makes」); the lore and knowledge reach a send only as the gates pick them.
+  makes」), unless a persona is chosen for it (`docs/supervisors.md`, 「A chosen persona and voice」); the lore and
+  knowledge reach a send only as the gates pick them.
 - **A brain that cannot be reached leaves the supervisor registered** and the failure logged; with no
   brain address configured, no supervisor has a brain.
 

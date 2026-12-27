@@ -144,7 +144,8 @@ flowchart TD
   folder; the runner that starts a send makes it. The frame names its path only where the layers attach the
   platform's rules, and the prompt layers' words for it otherwise.
 - **The persona:** its settings' text, the `persona.md` of its prompt folder, or none where it holds
-  neither, as a supervisor added on the console starts with no folder.
+  neither, as a supervisor added on the console starts with no folder. A persona chosen for it stands there instead
+  (`docs/supervisors.md`, 「A chosen persona and voice」).
 
 ## Stand-ins
 

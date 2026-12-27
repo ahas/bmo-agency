@@ -157,8 +157,9 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
 
 ## The installed pieces
 
-- **A plugin installed from the store can leave instructions with a person,** one of each persona or system prompt
-  it holds. A piece stands in this store while their copy of the plugin stands, and is composed after the person's own words in their instruction layer, in the
+- **A plugin installed from the store can leave instructions with a person,** one of each system prompt it holds (a
+  persona is worn by a supervisor it is chosen for instead, `docs/supervisors.md`, 「A chosen persona and voice」).
+  A piece stands in this store while their copy of the plugin stands, and is composed after the person's own words in their instruction layer, in the
   order of the items' keys. A head's turning such an item on for a unit installs it for the members under that link,
   so their pieces stand in each of their own layers.
 - **Nothing of a person's own writing is changed by it.** The text they set for themselves is composed as it stands,

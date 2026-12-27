@@ -14,6 +14,7 @@ use store::{Fault, one, run};
 
 use crate::catalogue::{self, PERSONA, VOICE, installed_voice_name};
 use crate::control::Refused;
+use crate::control::supervisor_settings::Settings;
 use crate::peers::voices::HeldVoice;
 use crate::places::Ground;
 use crate::supervisors::Supervisor;
@@ -204,7 +205,7 @@ async fn write<C: ConnectionTrait>(
         &format!(
           r#"INSERT INTO "supervisor_choices" ("supervisor", "kind", "account", "item", "voice_name")
              SELECT $1, "kind", "account", "item", $5 FROM "catalogue_pieces"
-             WHERE "account" = $3 AND "kind" = $2 AND "item" = $4 {OVER}"#
+             WHERE "account" = $3 AND "kind" = $2 AND "item" = $4 FOR SHARE {OVER}"#
         ),
         vec![supervisor.into(), kind.into(), account.into(), item.clone().into(), voice_name.into()],
       )
@@ -322,6 +323,7 @@ pub async fn choices(ground: &Ground, supervisor: &Supervisor) -> Result<Supervi
   Ok(SupervisorChoices {
     speech,
     persona: PersonaChoices {
+      original: Settings::of(&ground.db, name).await?.persona,
       chosen: chosen(&ground.db, name, owner, PERSONA).await?.map(|chosen| chosen.item),
       installed: personas,
     },

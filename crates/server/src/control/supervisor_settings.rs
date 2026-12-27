@@ -118,7 +118,7 @@ pub struct Settings {
   pub message_language: Option<String>,
   pub voice_language: Option<String>,
   pub briefing_language: Option<String>,
-  pub(super) persona: Option<String>,
+  pub(crate) persona: Option<String>,
   generation: Map<String, Value>,
   // The names of every setting a save or the seed has ever written on the row.
   saved: Vec<String>,

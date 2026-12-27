@@ -29267,6 +29267,13 @@
       "PersonaChoices": {
         "type": "object",
         "properties": {
+          "original": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the persona its settings hold; null where it wears its prompt folder's or its brain's"
+          },
           "chosen": {
             "type": [
               "string",
@@ -29282,6 +29289,7 @@
           }
         },
         "required": [
+          "original",
           "chosen",
           "installed"
         ]

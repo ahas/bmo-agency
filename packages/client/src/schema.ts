@@ -8545,6 +8545,8 @@ export interface components {
          */
         ChoiceSpeech: "answering" | "unfilled" | "unanswered";
         PersonaChoices: {
+            /** @description the persona its settings hold; null where it wears its prompt folder's or its brain's */
+            original: string | null;
             /** @description the item chosen; null for its own persona */
             chosen: string | null;
             installed: components["schemas"]["PersonaChoice"][];

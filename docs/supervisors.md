@@ -322,7 +322,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **A choice holds only while its account owns the supervisor** and, for an installed item, while the item's piece
   stands. Removing the item removes the choice, so a later install chooses nothing; removing the supervisor removes
   its choices.
-- **`GET /supervisors/{supervisorName}/choices`** answers both kinds: what is chosen, the owner's installed items
+- **`GET /supervisors/{supervisorName}/choices`** answers both kinds: its own (`original`; a null persona is its prompt folder's or its brain's), what is chosen, the owner's installed items
   with their titles, the voices they added, and for each voice its name at the speech service, its state and why it
   failed. `speech` says whether that service answered, is unfilled or did not answer. The read settles the owner's
   installed voices at the service behind its answer.

@@ -251,7 +251,8 @@ pub(super) async fn forget_pieces(ground: &Ground, account: &str, key: &str, kep
   let forgotten = async {
     let written = ground.db.begin().await?;
 
-    for table in ["supervisor_choices", "catalogue_pieces"] {
+    // Pieces first: a choice being written holds its piece's row, so it is either refused or taken away here.
+    for table in ["catalogue_pieces", "supervisor_choices"] {
       run(&written, &format!(r#"DELETE FROM "{table}" WHERE {gone}"#), values.clone()).await?;
     }
 

@@ -132,7 +132,7 @@ async fn installing_changes_nothing_and_a_choice_changes_that_supervisor_alone()
     offered,
     json!({
       "speech": "answering",
-      "persona": { "chosen": null, "installed": [{ "item": persona, "title": { "en": "Guide" } }] },
+      "persona": { "original": null, "chosen": null, "installed": [{ "item": persona, "title": { "en": "Guide" } }] },
       "voice": {
         "original": "own-voice",
         "chosen": null,
