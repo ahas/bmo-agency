@@ -334,8 +334,15 @@ fn voice_paths(files: &BTreeMap<String, String>) -> BTreeSet<String> {
     .collect()
 }
 
+// The `voice.toml` of each voice item: the bundle's own, or one in a folder of `voices/`. A file of that name
+// anywhere else is some other item's and is left alone.
 fn voice_files(files: &BTreeMap<String, String>) -> impl Iterator<Item = (&String, &String)> {
-  files.iter().filter(|(path, _)| path.rsplit('/').next() == Some(catalogue::VOICE_FILE))
+  files.iter().filter(|(path, _)| {
+    matches!(
+      path.split('/').collect::<Vec<_>>().as_slice(),
+      [catalogue::VOICE_FILE] | ["voices", _, catalogue::VOICE_FILE]
+    )
+  })
 }
 
 // A file past the size an item's may hold stands only where a voice names it: its receiver fetches it from the

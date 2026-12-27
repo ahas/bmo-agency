@@ -217,6 +217,10 @@ async fn a_repository_of_several_skills_installs_as_one_plugin_and_its_hook_is_l
     .chain([("hooks/hooks.json".to_owned(), r#"{ "hooks": { "SessionStart": [] } }"#.to_owned())])
     .collect();
 
+  let mut files = files;
+
+  // A skill's own file that happens to share a voice's name.
+  files.insert("skills/plan-work/voice.toml".to_owned(), "tone = \"plain\"\n".to_owned());
   repository(&base, "team", "powers", &files);
 
   let stood = stood_with(BTreeMap::from([(
@@ -240,6 +244,10 @@ async fn a_repository_of_several_skills_installs_as_one_plugin_and_its_hook_is_l
 
   let at_home = ground.roots.data.join(format!("agency/skills/{TEAMMATE}"));
 
+  assert_eq!(
+    std::fs::read_to_string(at_home.join("plan-work/voice.toml")).unwrap(),
+    "tone = \"plain\"\n"
+  );
   assert!(!at_home.join("hooks").exists());
   assert!(!at_home.join("plan-work/hooks").exists() && !at_home.join("test-first/hooks").exists());
 }

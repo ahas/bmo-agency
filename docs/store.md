@@ -244,8 +244,8 @@ none of another repository's.
     `waiting`, `refused` or `withdrawn`), the answer it got, the sentence of why, when it was last told, and for a
     kept answer the moment the item last changed, from which its lapse is read;
   - what the store of extensions holds beside the tool host's catalogue: `catalogue_pieces`, one row an instruction
-    piece an installed content item left with an account — the item's key, whether it is that item's persona or its
-    system prompt, the text, the version it came with and when it was stood (`docs/person-nodes.md`, 「Shared
+    piece an installed content item left with an account — the item's key, whether it is that item's persona, its
+    system prompt or its voice, the text, the version it came with and when it was stood (`docs/person-nodes.md`, 「Shared
     apps」); `catalogue_owners`, one row a shared plugin — its relation object and the account that owns it
     (`docs/account-isolation.md`, 「Relations」); `catalogue_github`, one row an item a company's store installed from a GitHub repository — its
     catalogue id, where it came from, the ref and commit it is pinned to, who installed it, when the repository was
