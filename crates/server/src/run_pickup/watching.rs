@@ -125,7 +125,9 @@ async fn followed(
 
     following.feed(ground, flight, place, pane).await;
 
-    if !rests && let (Some(watch), Some(tail)) = (tools.as_mut(), following.tail.as_ref()) {
+    if (!rests || standstill.is_some())
+      && let (Some(watch), Some(tail)) = (tools.as_mut(), following.tail.as_ref())
+    {
       watch.subagent_records(tail.path(), now);
     }
 
@@ -321,7 +323,8 @@ async fn followed(
     let unread = waits_on.is_some() && matches!(looked, Some(crate::door::looks::Look::Silent(_)));
 
     if !unread && let Some(watch) = tools.as_mut() {
-      if rests {
+      // A send ended for standing still keeps its own last move through its rest, which the deadline is read off.
+      if rests && standstill.is_none() {
         watch.hand_to_rest(now);
       }
 
@@ -369,9 +372,7 @@ async fn followed(
       return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
     }
 
-    if let Some(standstill) = standstill.as_mut()
-      && !matches!(looked, Some(crate::door::looks::Look::Silent(_)))
-    {
+    if let Some(standstill) = standstill.as_mut() {
       let lines = following.send_lines();
 
       // A call on a node, or of a program not found, is read off its record alone.
@@ -382,7 +383,7 @@ async fn followed(
       }
 
       let since = *in_hand_since.get_or_insert_with(|| {
-        let in_hand = !tool_uses(lines, 0).is_empty() || !shells_left(lines).is_empty();
+        let in_hand = !tool_uses(lines, 0).is_empty() || background_going(lines);
 
         if in_hand { now } else { 0 }
       });

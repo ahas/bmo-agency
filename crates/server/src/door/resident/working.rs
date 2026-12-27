@@ -154,6 +154,40 @@ async fn stalled_over<W: Watch>(
   Ending::Stalled { screen, why }
 }
 
+// Whether a send stands still past its span at this look, `working` where its program works, waits on its own
+// background work, or could not be looked at.
+fn stands_still(
+  standstill: &mut Option<Standstill>,
+  clock: &crate::door::stall::StallClock,
+  tools: Option<&crate::door::tool_clock::Watch>,
+  resting: Option<&RestClock>,
+  records: &[Value],
+  now: &Look,
+) -> Option<String> {
+  let working = matches!(now, Look::Silent(_)) || now.is("working") || background_going(records);
+  let moved_at = tools
+    .and_then(crate::door::tool_clock::Watch::moved_at)
+    .max(resting.and_then(RestClock::moved_at));
+
+  standstill.as_mut()?.ended(clock, moved_at, now_ms(), working)
+}
+
+// Whether a send whose closing line never came has its answer all the same: no call of it is open, nothing of
+// it still goes, and its model's last line is words alone.
+fn answer_in_hand(records: &[Value], from: usize) -> bool {
+  let lines = records.get(from..).unwrap_or_default();
+  let last = lines
+    .iter()
+    .rev()
+    .find(|line| line["type"] == "assistant" && line["isSidechain"] != true);
+  let words = last.and_then(|line| line["message"]["content"].as_array()).is_some_and(|blocks| {
+    blocks.iter().any(|block| block["type"] == "text")
+      && blocks.iter().all(|block| block["type"] != "tool_use")
+  });
+
+  words && crate::door::tool_clock::tool_uses(records, from).is_empty() && !background_going(lines)
+}
+
 // The record and the processes of its open calls read for the stall clock, in a wait that holds no call to the
 // call clock.
 fn read_progress<W: Watch>(
@@ -906,6 +940,22 @@ pub(super) async fn watch_run<W: Watch>(
         silent_since = Some(now_ms());
       }
 
+      // A herdr that stays silent keeps no send that stands still for ever.
+      if standstill.is_some() {
+        read_progress(door, &mut tools, from);
+
+        let records = door.lines().get(from..).unwrap_or_default();
+
+        if let Some(why) = stands_still(&mut standstill, &stall_clock, tools.as_ref(), None, records, &now)
+        {
+          if closed {
+            break;
+          }
+
+          return Ok(stalled_over(door, pane, why, ending).await);
+        }
+      }
+
       tokio::time::sleep(every).await;
       continue;
     }
@@ -978,11 +1028,20 @@ pub(super) async fn watch_run<W: Watch>(
 
     door.questions.look(door.herdr, pane, &now, door.watch).await;
 
-    if !closed && let Some(standstill) = standstill.as_mut() {
-      let working = now.is("working") || background_going(door.lines().get(from..).unwrap_or_default());
-      let moved_at = tools.as_ref().and_then(crate::door::tool_clock::Watch::moved_at);
+    if standstill.is_some() {
+      // A program no process is named for is read off its record alone.
+      if door.program.is_none() {
+        read_progress(door, &mut tools, from);
+      }
 
-      if let Some(why) = standstill.ended(&stall_clock, moved_at, now_ms(), working) {
+      let records = door.lines().get(from..).unwrap_or_default();
+
+      if let Some(why) = stands_still(&mut standstill, &stall_clock, tools.as_ref(), None, records, &now) {
+        // A send whose record closed keeps its answer, whatever herdr reads its pane as.
+        if closed {
+          break;
+        }
+
         return Ok(stalled_over(door, pane, why, ending).await);
       }
     }
@@ -1146,17 +1205,15 @@ pub(super) async fn watch_run<W: Watch>(
         break;
       }
 
-      if !matches!(now, Look::Silent(_))
-        && let Some(standstill) = standstill.as_mut()
-      {
+      if standstill.is_some() {
         read_progress(door, &mut tools, from);
 
-        let working = now.is("working") || background_going(door.lines().get(from..).unwrap_or_default());
-        let moved_at = tools.as_ref().and_then(crate::door::tool_clock::Watch::moved_at);
+        let records = door.lines().get(from..).unwrap_or_default();
 
-        if let Some(why) = standstill.ended(&stall_clock, moved_at, now_ms(), working) {
+        if let Some(why) = stands_still(&mut standstill, &stall_clock, tools.as_ref(), None, records, &now)
+        {
           // An answer already written is never thrown away with its missing closing line.
-          if answered_since(door.lines(), answer_from) {
+          if answer_in_hand(door.lines(), answer_from) {
             break;
           }
 
@@ -1363,17 +1420,14 @@ pub(super) async fn watch_run<W: Watch>(
         rest_finished(door, pane, &send.name, from, resting).await;
       }
 
-      if !matches!(now, Look::Silent(_))
-        && let Some(standstill) = standstill.as_mut()
-      {
+      if standstill.is_some() {
         read_progress(door, &mut tools, from);
 
-        let moved_at = tools
-          .as_ref()
-          .and_then(crate::door::tool_clock::Watch::moved_at)
-          .max(resting.as_ref().and_then(RestClock::moved_at));
+        let records = door.lines().get(from..).unwrap_or_default();
 
-        if let Some(why) = standstill.ended(&stall_clock, moved_at, now_ms(), now.is("working") || going) {
+        if let Some(why) =
+          stands_still(&mut standstill, &stall_clock, tools.as_ref(), resting.as_ref(), records, &now)
+        {
           // A round with nothing of it still going has its answer; one still owing work has only an interim.
           if at_end && !going && !coming {
             break;

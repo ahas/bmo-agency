@@ -1149,6 +1149,28 @@ async fn a_picked_up_role_send_that_moves_goes_on_past_the_bound_of_an_adopted_s
   assert!(!escaped(&on.node_herdr));
 }
 
+// The record says nothing while a subagent works, and its own record is read only from the pickup on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_role_send_with_a_subagent_still_going_is_not_ended_on_its_old_record() {
+  let at = now_ms() - 2 * HOUR;
+  let records = [
+    handed("the work", at),
+    json!({ "type": "assistant", "timestamp": stamp(at), "message": { "id": "a", "content": [
+      { "type": "tool_use", "id": "toolu_a", "name": "Agent", "input": {} }] } }),
+    json!({ "type": "user", "timestamp": stamp(at), "message": { "content": [
+      { "type": "tool_result", "tool_use_id": "toolu_a",
+        "content": "Async agent launched successfully.\nagentId: a1" }] } }),
+  ];
+  let on = on_a_node_begun("role:6", &records, "working", 6 * HOUR).await;
+
+  assert_eq!(at_start(&on.ground).await.unwrap(), 1);
+
+  comes_to("the send is looked at", || on.node_herdr.asked("agent.list") >= 5).await;
+
+  assert!(kept(&on.ground.db, &on.send.run).await, "the send goes on");
+  assert!(!escaped(&on.node_herdr));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_of_a_picked_up_send_on_a_node_reaches_the_node_s_pane_alone() {
   let on = on_a_node("role:2", &[handed("the work", now_ms())], "working").await;

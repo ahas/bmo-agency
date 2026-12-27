@@ -1852,7 +1852,8 @@ send is only told, and a chat's and a conversation's are left alone.
 - **Two spans** (`policy/tool-clock.toml`, `[stall]`): a shorter one while the program rests or stands on a
   question, counted from the later of its last progress and its coming to rest, and a longer one from the
   last progress while it works or waits on its own background work, since one long answer writes no line
-  until it is whole. No send that moves is ended, however long it runs.
+  until it is whole. A program herdr gives no answer for is judged by the longer one. No send that moves is
+  ended, however long it runs.
 - **The end** is the program interrupted and the send ended `stalled`; it goes down no other road. An answer
   the record holds finished, with nothing of the round still going or coming, is handed back instead.
 - **A send picked up across a restart** is judged the same. Calls it had in hand as it was taken up are
