@@ -401,8 +401,7 @@ async fn followed(
         surface_interrupt(ground, herdr, &flight.run, own).await;
         following.feed(ground, flight, place, pane).await;
 
-        let came =
-          finished_answer(place, pane, flight, &mut following).unwrap_or_else(|| Came::Stalled(why));
+        let came = finished_answer(place, pane, flight, &mut following).unwrap_or(Came::Stalled(why));
 
         return end_followed(ground, place, own, flight, &mut following, came).await;
       }
@@ -466,7 +465,7 @@ async fn followed(
       let came = (flight.job.is_none())
         .then(|| finished_answer(place, pane, flight, &mut following))
         .flatten()
-        .unwrap_or_else(|| Came::Failed(why));
+        .unwrap_or(Came::Failed(why));
 
       return end_followed(ground, place, own, flight, &mut following, came).await;
     }
