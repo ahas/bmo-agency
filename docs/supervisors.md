@@ -396,7 +396,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   a send is working」), and the live talk's rules say how each session answers them: every session reads
   `prompts/agents/chat/live-talk.md`, then `live-talk-apart.md` as the talk's own session,
   `live-talk-working.md` as a working session that answers the talk, or `live-talk-beside.md` as one beside
-  the talk's session. A saved `liveAnswer` changes a working session's prompt, which its next send takes up.
+  the talk's session. A saved `liveAnswer` changes a working session's prompt: its next send finds the prompt
+  moved and owes the session's replacement (「A session in each room」).
 
 ### The live talk's own session
 

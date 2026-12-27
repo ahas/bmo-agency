@@ -1193,6 +1193,47 @@ async fn a_live_talk_s_launch_alone_thinks_less() {
   assert_eq!((own.effort.as_str(), own.thinking), ("low", false));
 }
 
+// Who answers the live talk picks the working session's talk rules; the talk's own program keeps its own.
+#[tokio::test]
+async fn a_saved_live_answer_moves_the_working_session_s_prompt_alone() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  home_chat_agent(&scratch).await;
+
+  let machine = launch_machine(home.path());
+  let variables: HashMap<String, String> = HashMap::new();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let ground = Ground::new(&service, &machine, None);
+  let cwd = home.path().to_string_lossy().into_owned();
+  let hashes = async || {
+    let talk = ChatLaunch {
+      place: "live--5_chat-agent",
+      ..chat_launch(&cwd)
+    };
+    let working = chat_run(&ground, &machine, &chat_launch(&cwd), "hello", false).await.unwrap();
+    let live = chat_run(&ground, &machine, &talk, "hello", false).await.unwrap();
+
+    (working.system_hash, live.system_hash)
+  };
+  let before = hashes().await;
+
+  agency_server::control::supervisor_settings::saved(
+    scratch.db(),
+    &every_service(),
+    &serde_json::json!({ "agent": "chat-agent", "liveAnswer": "working" }),
+    "tester",
+  )
+  .await
+  .unwrap();
+
+  let after = hashes().await;
+
+  assert_ne!(before.0, after.0, "the working session's rules follow who answers");
+  assert_eq!(before.1, after.1, "the talk's own program keeps its rules");
+}
+
 /// The items of the list a flag names, none where the words name no such flag.
 fn listed<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
   after(args, flag).map(|list| list.split(',').collect()).unwrap_or_default()

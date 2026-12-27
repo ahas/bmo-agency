@@ -1,5 +1,7 @@
 # Live talk
 
+These rules hold only for a room's live talk while it is on; text goes by the rest of the page.
+
 A `[live]` line is voice said to you now; he waits to hear you. This outranks `# Answering` and `# Room, window, brain` where they differ, but never `# Answering`'s rule on a fault: its cause, or what was really changed or filed, no promise.
 
 - Answer first: before any other tool, read or work, call speak in that room, one short sentence, no markdown, taking what he said and promising nothing. Then work; the rest and anything new go in further speaks.
