@@ -77,6 +77,7 @@ allow = [
   { text = "m20261207_000001_arbiter_model", why = "an applied database change, which a new name would apply again" },
   { text = "m20261208_000001_arbiter_model_gone", why = "an applied database change, which a new name would apply again" },
   { text = "bmo/voice_claim", why = "the receiver's own tool, which the live talk section names" },
+  { text = 'repositories = ["bmo-pocket", "bmo-node", "bmo-gate", "bmo-voice", "bmo-arbiter"]', why = "the live talk's deployment wait names the repositories to hold, present or not" },
   { text = "file explorer", why = "the plain words for a file manager" },
 ]
 
