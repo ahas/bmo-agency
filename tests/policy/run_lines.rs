@@ -73,10 +73,11 @@ fn only_the_worker_runner_and_chat_lines_show_their_most_called_entries_by_name(
 }
 
 #[test]
-fn a_live_talk_s_place_alone_lists_speak_and_talk_report_by_name() {
-  assert_eq!(RUN_LINES.live_shown("chat"), ["bmo/speak", "bmo/talk_report"]);
+fn a_live_talk_s_place_alone_lists_its_talk_tools_by_name() {
+  assert_eq!(RUN_LINES.live_shown("chat"), ["bmo/speak", "bmo/talk_report", "bmo/held_line"]);
   assert!(!RUN_LINES.shows("chat", "bmo/speak"));
   assert!(!RUN_LINES.shows("chat", "bmo/talk_report"));
+  assert!(!RUN_LINES.shows("chat", "bmo/held_line"));
 
   for line in RUN_LINES.names() {
     assert!(line == "chat" || RUN_LINES.live_shown(line).is_empty(), "{line}");

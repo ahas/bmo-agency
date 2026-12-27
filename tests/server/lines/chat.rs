@@ -1172,6 +1172,7 @@ async fn a_live_talk_s_launch_alone_thinks_less() {
 
     assert_eq!(system.contains("mcp__bmo__speak"), named);
     assert_eq!(system.contains("mcp__bmo__talk_report"), named);
+    assert_eq!(system.contains("mcp__bmo__held_line"), named);
   }
 
   // The same on the supervisor's own road, which names no model to the launch.

@@ -924,7 +924,7 @@ async fn a_live_talk_s_program_alone_is_listed_speak_by_name() {
     let record = issued.lock().unwrap().pop().expect("a record was issued");
     let shown = record["shown"].as_array().unwrap();
 
-    for entry in ["bmo/speak", "bmo/talk_report"] {
+    for entry in ["bmo/speak", "bmo/talk_report", "bmo/held_line"] {
       assert_eq!(shown.contains(&json!(entry)), listed, "{entry} in {place}: {record}");
     }
   }
