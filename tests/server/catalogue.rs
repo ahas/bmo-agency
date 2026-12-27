@@ -38,7 +38,7 @@ use crate::support::scratch::Scratch;
 // A stand-in of `bmo-pocket`: the owner verbs as the personal apps' tests keep them, `--app` kept on the pointer, and
 // the catalogue verbs agency speaks, each record and bundle kept as the tool host's catalogue keeps them.
 const POCKET: &str = r#"#!/usr/bin/env python3
-import hashlib, json, os, shutil, sys, time, tomllib, urllib.parse
+import fcntl, hashlib, json, os, shutil, sys, time, tomllib, urllib.parse
 args = sys.argv[1:]
 root = args[args.index("--data-root") + 1]
 # A record is written whole under a name of its own and moved into place, so a reader running beside it never
@@ -166,6 +166,10 @@ if args[2] == "catalogue":
     company = opt("--company")
     kept = os.path.join(root, "tool-host", "catalogue", company) if company else None
     os.makedirs(os.path.join(kept, "apps"), exist_ok=True)
+    # One verb at a time: a review written in the background would put back the record as it read it, over a
+    # version shared meanwhile.
+    held = open(os.path.join(kept, ".lock"), "w")
+    fcntl.flock(held, fcntl.LOCK_EX)
     def load(id_):
         file = os.path.join(kept, "apps", id_ + ".json")
         if not os.path.exists(file):
