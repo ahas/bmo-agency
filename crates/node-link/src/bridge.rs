@@ -314,10 +314,10 @@ fn unreached_code(args: &[String]) -> i32 {
 /// One run asked of the home bridge from the node (docs/person-nodes.md, 「The link over the hub」), as the CLI's
 /// own asker asks it: the request line naming the script, its arguments, the run's variables and the folder it
 /// was asked from; standing input carried as frames and its end said; the answer's output and errors written
-/// into the writers given as they come; and the exit code the answer ends with. A bridge that takes no connection is
-/// waited for up to `wait`, but by no `agent-status status`; a call it never takes or drops ends with 2, an
-/// `agent-status` one other than `shell` and `tool` with 1. The connection stays open both ways until the answer ends, since a half-closed
-/// asker reads no answer.
+/// into the writers given as they come; and the exit code the answer ends with. A bridge that takes no
+/// connection is waited for up to `wait`, but by no `agent-status status`; a call it never takes or drops ends
+/// with 2, an `agent-status` one other than `shell` and `tool` with 1. The connection stays open both ways until
+/// the answer ends, since a half-closed asker reads no answer.
 pub async fn ask(
   socket: &Path,
   script: &str,
