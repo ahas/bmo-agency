@@ -203,7 +203,11 @@ impl Stage {
 
           herdr.agent_status(pane, "working");
 
-          if answer.is_null() {
+          if let Some(open) = answer.get("open") {
+            // Answered and at rest, with no line that closes the send.
+            append(&record, &[said, open.clone()]);
+            herdr.agent_status(pane, "idle");
+          } else if answer.is_null() {
             // The words are taken and nothing is ever written after them.
             append(&record, &[said]);
           } else if let Some(noted) = compacts.as_ref().filter(|_| taken == 0) {
@@ -492,6 +496,27 @@ async fn a_role_s_send_that_stands_still_ends_stalled_and_a_job_s_is_only_told()
 
   // Twice the span a role's send is ended at, and it still goes.
   assert!(tokio::time::timeout(Duration::from_secs(2), &mut going).await.is_err());
+
+  playing.abort();
+  let _ = playing.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_s_send_answered_with_no_closing_line_keeps_its_answer() {
+  let stage = stage().await;
+  let playing = stage.played(json!({ "open": answered("found it") }));
+  let session = format!("road-open-{}", std::process::id());
+  let mut role = Still {
+    ends: true,
+    told: Arc::default(),
+  };
+
+  let ended = stage.watched("worker-word:open", "--session-id", &session, &mut role).await;
+  let SurfaceEnding::Reply(reply) = ended else {
+    panic!("the answer is handed back: {ended:?}");
+  };
+
+  assert_eq!(reply.text, "found it");
 
   playing.abort();
   let _ = playing.await;

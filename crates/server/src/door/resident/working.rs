@@ -930,7 +930,7 @@ pub(super) async fn watch_run<W: Watch>(
     }
 
     // herdr said nothing either way: the record is read on and herdr asked again, however long the
-    // silence lasts; it ends nothing.
+    // silence lasts; by itself it ends nothing.
     if let Look::Silent(cause) = &now {
       if silent_since.is_none() {
         door
@@ -1429,7 +1429,7 @@ pub(super) async fn watch_run<W: Watch>(
           stands_still(&mut standstill, &stall_clock, tools.as_ref(), resting.as_ref(), records, &now)
         {
           // A round with nothing of it still going has its answer; one still owing work has only an interim.
-          if at_end && !going && !coming {
+          if (at_end && !going && !coming) || answer_in_hand(door.lines(), answer_from) {
             break;
           }
 

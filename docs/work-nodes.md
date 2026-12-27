@@ -372,7 +372,9 @@ side of a remote agent, the rotation, and what a dropped node does.
 - **The program keeps working:** it stands in the node's herdr session, which no connection holds.
 - **A send waits for the link** however long the node's herdr does not answer, as a send here waits
   for a silent herdr; the mirror catches the transcript up when the link is back, and the send reads on
-  from where it stood. It ends on the link's answer — its own end, its pane gone — or on a stop.
+  from where it stood. It ends on the link's answer — its own end, its pane gone — or on a stop; a role
+  session's send that shows no progress meanwhile is ended as stalled (`docs/agent-control.md`, 「A send no job
+  holds that stands still is ended」).
 - **A call through the home bridge waits two minutes for a bridge that takes no connection,** as while agency
   restarts, the status line's aside, which waits for none. What the program says while the link stays down longer,
   and a call the link drops under way, is lost: a lost hook ends 1, so the program goes on, but for the hooks that
