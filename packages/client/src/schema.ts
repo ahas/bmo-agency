@@ -21686,9 +21686,9 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["VoiceNotReady"];
+            409: components["responses"]["NoRunner"];
             422: components["responses"]["AppRefused"];
-            502: components["responses"]["UpstreamFailed"];
+            502: components["responses"]["RunnerUnreached"];
         };
     };
     previewCatalogueGithub: {

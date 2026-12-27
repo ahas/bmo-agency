@@ -15245,15 +15245,6 @@
               "type": "string",
               "description": "the skill's name"
             }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "description": "the voice's name"
-            }
           }
         ]
       },
@@ -15766,12 +15757,6 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "409": {
-            "$ref": "#/components/responses/VoiceNotReady"
-          },
-          "502": {
-            "$ref": "#/components/responses/UpstreamFailed"
-          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -15781,15 +15766,18 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/NoRunner"
+          },
+          "502": {
+            "$ref": "#/components/responses/RunnerUnreached"
+          },
           "422": {
             "$ref": "#/components/responses/AppRefused"
           }
         },
         "x-codes": [
           "unauthorized",
-          "voice-not-ready",
-          "no-speech",
-          "upstream-failed",
           "bad-request",
           "forbidden",
           "not-found",
@@ -15799,7 +15787,10 @@
           "access-unchecked",
           "scope-withheld",
           "other-company",
-          "personal-apps-withheld"
+          "personal-apps-withheld",
+          "voice-not-ready",
+          "no-speech",
+          "upstream-failed"
         ],
         "parameters": [
           {

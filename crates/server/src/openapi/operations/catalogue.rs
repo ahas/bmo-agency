@@ -144,7 +144,7 @@ pub(in crate::openapi) const CATALOGUE: &[Operation] = &[
     id: "getPersonalSkill",
     tag: "personal-skills",
     summary: "One skill's files.",
-    params: &[OWNER_ACCOUNT_IN_PATH, SKILL_NAME_IN_PATH, VOICE_NAME_IN_PATH],
+    params: &[OWNER_ACCOUNT_IN_PATH, SKILL_NAME_IN_PATH],
     body: None,
     answers: &[(200, Some("PersonalSkillFiles"), false)],
     codes: &["bad-request", "forbidden", "not-found"],
@@ -272,9 +272,6 @@ pub(in crate::openapi) const CATALOGUE: &[Operation] = &[
     body: Some("CatalogueShare"),
     answers: &[(200, Some("CatalogueApp"), false)],
     codes: &[
-      "voice-not-ready",
-      "no-speech",
-      "upstream-failed",
       "bad-request",
       "forbidden",
       "not-found",
@@ -285,6 +282,9 @@ pub(in crate::openapi) const CATALOGUE: &[Operation] = &[
       "scope-withheld",
       "other-company",
       "personal-apps-withheld",
+      "voice-not-ready",
+      "no-speech",
+      "upstream-failed",
     ],
   },
   Operation {
