@@ -9,7 +9,7 @@ use std::time::Duration;
 use bmo_app_attach::{Account, Slots};
 use reqwest::{Method, RequestBuilder, StatusCode, Url};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::{Asking, PeerFault};
 
@@ -69,10 +69,22 @@ pub struct KeptState {
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct AskedVoice {
+  /// The plugin's item an installed voice came with; the name a person gave one of their own.
+  pub item: Option<String>,
   /// One string, or one per language.
-  #[serde(default)]
   pub title: Value,
+  pub speaks: String,
+  pub source: String,
+  pub license: String,
+  pub license_url: Option<String>,
+  pub repository: String,
+  pub commit: String,
+  /// How it is read after its clip, in the service's own keys.
+  pub reading: Map<String, Value>,
+  /// Its files, each with its digest and length once in place.
+  pub files: Vec<Value>,
 }
 
 impl HeldVoice {

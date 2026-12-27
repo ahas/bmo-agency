@@ -3397,6 +3397,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/personal-voices/{ownerAccount}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The voices the account added. */
+        get: operations["listPersonalVoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personal-voices/{ownerAccount}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Add or change a voice from the files of a public GitHub repository. */
+        put: operations["putPersonalVoice"];
+        post?: never;
+        /** Remove a voice the account added and every choice of it. */
+        delete: operations["removePersonalVoice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personal-personas/{ownerAccount}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The personas the account's supervisors wear of their own. */
+        get: operations["listPersonalPersonas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/personal-skills/{ownerAccount}": {
         parameters: {
             query?: never;
@@ -10519,6 +10571,59 @@ export interface components {
             /** Format: uint64 */
             expiresAt: number;
         };
+        /** @description An account's own voices, as the speech service keeps them. */
+        PersonalVoices: {
+            speech: components["schemas"]["ChoiceSpeech"];
+            voices: components["schemas"]["PersonalVoice"][];
+        };
+        PersonalVoice: {
+            name: string;
+            /** @description its name at the speech service */
+            voiceName: string;
+            /** @description one string, or one per language */
+            title: unknown;
+            speaks: string;
+            source: string;
+            license: string;
+            licenseUrl: string | null;
+            repository: string;
+            commit: string;
+            /** @description what its clip says */
+            referenceWords: string;
+            /** @description `fetching`, `ready` or `failed` */
+            state: string;
+            failure: string | null;
+        };
+        /** @description A voice of one's own added by the addresses of its files in a public GitHub repository. */
+        PersonalVoiceSave: {
+            /** @description `https://github.com/<owner>/<name>/blob/<ref>/<path>.wav` */
+            address: string;
+            /**
+             * @description the same repository and commit, ending `.safetensors`
+             * @default null
+             */
+            adapter: string | null;
+            title: string;
+            speaks: string;
+            referenceWords: string;
+            source: string;
+            license: string;
+            /** @default null */
+            licenseUrl: string | null;
+        };
+        PersonalVoiceRemoved: {
+            removed: boolean;
+        };
+        /** @description The personas an account's supervisors wear of their own. */
+        PersonalPersonas: {
+            personas: components["schemas"]["PersonalPersona"][];
+        };
+        PersonalPersona: {
+            supervisor: string;
+            label: string | null;
+            /** @description the words as written, placeholders and all */
+            text: string;
+        };
         /** @description PersonalSkillList: an account's skills at home. */
         PersonalSkillList: {
             skills: components["schemas"]["PersonalSkill"][];
@@ -11228,12 +11333,18 @@ export interface components {
             language: string | null;
         };
         /**
-         * @description CataloguePartRef: one of the reader's own items a share names, `app` and `mcp` of their PC's 'my apps' and
-         *     `skill` of their skills at home.
+         * @description CataloguePartRef: one of the reader's own items a share names, `app` and `mcp` of their PC's 'my apps',
+         *     `skill` of their skills at home and `voice` of their own voices; a `persona` carries its words here.
          */
         CataloguePartRef: {
             kind: string;
             name: string;
+            /** @description A persona's words, as they are shared. */
+            text?: string | null;
+            /** @description A persona's or a voice's title, in the share's language. */
+            title?: string | null;
+            /** @description A persona's or a voice's one-line description; its title where left out. */
+            description?: string | null;
         };
         /**
          * @description CatalogueListingEdit: what a publisher sets of a plugin's listing, texts in one language: a key left out stays as
@@ -21175,6 +21286,119 @@ export interface operations {
             422: components["responses"]["ScreenSessionUnissued"];
         };
     };
+    listPersonalVoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalVoices"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putPersonalVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalVoiceSave"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalVoice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["NoSpeech"];
+            422: components["responses"]["AccessUnchecked"];
+            502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    removePersonalVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalVoiceRemoved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NoSpeech"];
+            502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    listPersonalPersonas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalPersonas"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            502: components["responses"]["UpstreamFailed"];
+        };
+    };
     listPersonalSkills: {
         parameters: {
             query?: never;
@@ -21462,9 +21686,9 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["NoRunner"];
+            409: components["responses"]["VoiceNotReady"];
             422: components["responses"]["AppRefused"];
-            502: components["responses"]["RunnerUnreached"];
+            502: components["responses"]["UpstreamFailed"];
         };
     };
     previewCatalogueGithub: {

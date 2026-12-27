@@ -16,6 +16,7 @@ async fn share_skills(
       .map(|skill| CataloguePartRef {
         kind: "skill".to_owned(),
         name: (*skill).to_owned(),
+        ..CataloguePartRef::default()
       })
       .collect(),
     ..CatalogueShare::default()
@@ -467,4 +468,116 @@ async fn a_plugin_of_the_makers_items_gains_and_loses_them_under_one_record() {
     share_skills(ground, &maker, "twice", &["sort-mail", "sort-mail"]).await,
     Err(Fault::BadRequest(_))
   ));
+}
+
+// A share of a plugin holding the parts given.
+async fn share_parts(
+  ground: &Arc<Ground>,
+  reader: &Reader,
+  name: &str,
+  parts: Vec<CataloguePartRef>,
+) -> Result<CatalogueApp, Fault> {
+  let asked = CatalogueShare {
+    name: name.to_owned(),
+    parts,
+    targets: vec![json!({ "team": true })],
+    ..CatalogueShare::default()
+  };
+
+  catalogue::share(ground, reader, &asked).await
+}
+
+fn persona_part(name: &str, text: &str) -> CataloguePartRef {
+  CataloguePartRef {
+    kind: "persona".to_owned(),
+    name: name.to_owned(),
+    text: Some(text.to_owned()),
+    title: Some("A calm guide".to_owned()),
+    ..CataloguePartRef::default()
+  }
+}
+
+fn voice_part(name: &str) -> CataloguePartRef {
+  CataloguePartRef {
+    kind: "voice".to_owned(),
+    name: name.to_owned(),
+    ..CataloguePartRef::default()
+  }
+}
+
+#[tokio::test]
+async fn a_persona_and_a_voice_of_one_s_own_are_shared_alone_or_together() {
+  let narrator = super::voices::narrator().await;
+  let ground = &narrator.stood.ground;
+  let teammate = reader(&narrator.stood, TEAMMATE).await;
+  let name = catalogue::own_voice_name(&teammate.account(), "mine");
+  let commit = "c".repeat(40);
+
+  narrator.speech.voices.lock().unwrap().insert(
+    (teammate.account(), name),
+    json!({
+      "item": "mine", "title": "My voice", "speaks": "ko", "source": "Recorded at home.",
+      "license": "CC BY 4.0", "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "repository": "https://github.com/team/mine", "commit": commit,
+      "reading": { "referenceWords": "A short sentence.", "topP": 0.7 },
+      "files": [{ "name": "reference.wav", "path": "me/reference.wav", "sha256": "d".repeat(64), "bytes": 2048 }],
+    }),
+  );
+
+  let persona = persona_part("guide", "You are a calm guide.");
+
+  for (plugin, parts, kinds) in [
+    ("guide", vec![persona.clone()], vec![("persona", "guide")]),
+    ("mine", vec![voice_part("mine")], vec![("voice", "mine")]),
+    ("pair", vec![persona, voice_part("mine")], vec![("persona", "guide"), ("voice", "mine")]),
+  ] {
+    let shared = share_parts(ground, &teammate, plugin, parts)
+      .await
+      .unwrap_or_else(|why| panic!("{plugin}: {}", agency_server::control::Refused::from(why).error));
+
+    assert_eq!(held_parts(&shared), kinds, "{plugin}");
+  }
+
+  // The shared voice installs as the same files at the same commit, written under the installed voice's name.
+  let head = reader(&narrator.stood, HEAD).await;
+  let id = format!("{}-pair", teammate.account());
+
+  catalogue::install(ground, &head, &id).await.unwrap();
+
+  let installed = narrator.speech.of(HEAD);
+  let asked = narrator.speech.voices.lock().unwrap()[&(head.account(), installed[0].clone())].clone();
+
+  assert!(installed[0].starts_with("i-"), "{installed:?}");
+  assert_eq!(
+    (&asked["repository"], &asked["commit"], &asked["reading"], &asked["files"][0]["sha256"]),
+    (
+      &json!("https://github.com/team/mine"),
+      &json!(commit),
+      &json!({ "referenceWords": "A short sentence.", "topP": 0.7 }),
+      &json!("d".repeat(64)),
+    )
+  );
+}
+
+#[tokio::test]
+async fn words_with_a_placeholder_an_installed_voice_and_one_not_ready_are_not_shared() {
+  let narrator = super::voices::narrator().await;
+  let ground = &narrator.stood.ground;
+  let (teammate, _, _) = narrator.install().await;
+  let refused = async |part: CataloguePartRef| {
+    let name = part.name.clone();
+    let why = share_parts(ground, &teammate, &name, vec![part]).await.err().expect("refused");
+
+    agency_server::control::Refused::from(why)
+  };
+
+  let unfilled = refused(persona_part("guide", "Call {{owner.name}} by name.")).await;
+
+  assert!(unfilled.error.contains("{{owner.name}}"), "{}", unfilled.error);
+  assert_eq!(refused(voice_part("narrator")).await.status, 404);
+
+  narrator
+    .speech
+    .stands(TEAMMATE, &catalogue::own_voice_name(&teammate.account(), "mine"), "fetching");
+  assert_eq!(refused(voice_part("mine")).await.code.as_deref(), Some("voice-not-ready"));
 }

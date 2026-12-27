@@ -229,6 +229,16 @@ pub async fn change(
   voice: Option<Option<&str>>,
 ) -> Result<(), Refused> {
   let account = supervisor.owner_account.map(|owner| owner.to_string());
+  // Held from the reading of an added voice to its writing, so a removal of the voice leaves no choice of it.
+  let turn = voice
+    .flatten()
+    .filter(|item| item.starts_with(OWN_VOICE))
+    .and(account.as_deref())
+    .map(crate::personal_voices::hold);
+  let _turn = match &turn {
+    Some(turn) => Some(turn.lock().await),
+    None => None,
+  };
   let mut writes = Vec::new();
 
   for (kind, item) in [(PERSONA, persona), (VOICE, voice)] {

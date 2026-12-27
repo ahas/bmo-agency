@@ -939,3 +939,72 @@ pub struct SupervisorChoicesChange {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub voice: Option<Option<String>>,
 }
+
+/// An account's own voices, as the speech service keeps them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalVoices {
+  pub speech: ChoiceSpeech,
+  pub voices: Vec<PersonalVoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalVoice {
+  pub name: String,
+  /// its name at the speech service
+  pub voice_name: String,
+  /// one string, or one per language
+  pub title: Value,
+  pub speaks: String,
+  pub source: String,
+  pub license: String,
+  pub license_url: Option<String>,
+  pub repository: String,
+  pub commit: String,
+  /// what its clip says
+  pub reference_words: String,
+  /// `fetching`, `ready` or `failed`
+  pub state: String,
+  pub failure: Option<String>,
+}
+
+/// A voice of one's own added by the addresses of its files in a public GitHub repository.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonalVoiceSave {
+  /// `https://github.com/<owner>/<name>/blob/<ref>/<path>.wav`
+  pub address: String,
+  /// the same repository and commit, ending `.safetensors`
+  #[serde(default)]
+  pub adapter: Option<String>,
+  pub title: String,
+  pub speaks: String,
+  pub reference_words: String,
+  pub source: String,
+  pub license: String,
+  #[serde(default)]
+  pub license_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalVoiceRemoved {
+  pub removed: bool,
+}
+
+/// The personas an account's supervisors wear of their own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalPersonas {
+  pub personas: Vec<PersonalPersona>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalPersona {
+  pub supervisor: String,
+  pub label: Option<String>,
+  /// the words as written, placeholders and all
+  pub text: String,
+}

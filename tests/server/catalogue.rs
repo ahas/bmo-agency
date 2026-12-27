@@ -7,7 +7,7 @@ mod builtins;
 mod mcp_servers;
 mod plugins;
 mod registry;
-mod repositories;
+pub(crate) mod repositories;
 mod skills;
 mod texts;
 pub(crate) mod voices;

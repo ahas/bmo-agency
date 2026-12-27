@@ -56,7 +56,7 @@ fn prompt_bundle() -> BTreeMap<String, String> {
 
 // A repository of the mirror: the files committed on `main`, and a bare clone of them standing where the store looks
 // for `<owner>/<name>.git`. The commit it stands on is what a caller pins to.
-pub(super) fn repository(base: &Path, owner: &str, name: &str, files: &BTreeMap<String, String>) -> String {
+pub(crate) fn repository(base: &Path, owner: &str, name: &str, files: &BTreeMap<String, String>) -> String {
   use crate::support::git::{at, git};
 
   let work = base.join(format!("work-{name}"));

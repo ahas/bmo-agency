@@ -479,7 +479,7 @@ A person shares a plugin of items they made with people of their own company: it
 catalogue at home (the tool host's `docs/catalogue.md`), and each receiver holds a copy of their own. Nothing of it
 reaches another company.
 
-- **An item is one of six kinds,** which the catalogue reads off its source as it is shared (the tool host's
+- **An item is one of seven kinds,** which the catalogue reads off its source as it is shared (the tool host's
   `docs/catalogue.md`, 「Kinds」), and every rule of this section holds for each unless it says otherwise:
   - **an app**, a personal app (「Personal apps」): each receiver's PC builds and runs a copy of its own, whose data
     stays on that PC;
@@ -493,6 +493,8 @@ reaches another company.
   - **a system prompt**: an instruction an agent is given, which nothing builds or runs. An installed one is held for
     the account as a piece of their prompt and composed into their instruction layer while the copy stands
     (`docs/prompt-layers.md`, 「The installed pieces」);
+  - **a voice**: what an agent speaks in, its `voice.toml` naming the files the speech service fetches from their
+    maker's repository (「Own voices and personas」); no file of it is in the catalogue;
   - **a memory pack**: the lessons alone, an item of `memory.toml` with nothing beside it. Installing it places
     nothing anywhere; its lessons stand in the brains of whoever holds a copy, as any item's pack does.
 - **Nothing of a content item is placed on a PC or in a folder:** it asks for no network and no secret, needs no
@@ -602,6 +604,24 @@ reaches another company.
   the account, since no session of it starts again.
 - **A promotion** — a request to make the app a platform app — is asked by its owner, its maker or a head of the
   maker's unit, and listed for the administrator.
+
+### Own voices and personas
+
+- **A voice of one's own is added by address.** `reference.wav`, and an adapter beside it where there is one, are
+  named by their `github.com` `/blob/<ref>/<path>` addresses in one public repository, the ref pinned to its commit,
+  with a title, the language spoken, what the clip says, where the sound comes from and its license
+  (`docs/api.md`, 「personal-voices」). No file passes through agency: the speech service fetches them.
+- **The speech service keeps it,** under the person's account, by the name `o-` and a digest of the account and the
+  voice's name; agency stores none of it, and the name a person gave stands in the `item` of what was asked.
+  Removing it removes every choice of it.
+- **A persona is shared as words handed in,** which the console takes from a supervisor's own
+  (`GET /personal-personas/{ownerAccount}`: a window-shaped one's brain layer, a pieces-shaped one's settings or
+  prompt folder, never an installed persona chosen over it). Words still holding a `{{…}}` placeholder are refused
+  by name, since the receiver has no value for it.
+- **A voice is shared as its `voice.toml`** written from what the speech service keeps of a `ready` voice of the
+  person's own: repository, commit, each file's path, digest and length, and the reading. An installed voice is not
+  the person's to share.
+- **A persona or voice given no description is described by its title,** a persona with neither by its name.
 
 ### Installing from a repository
 

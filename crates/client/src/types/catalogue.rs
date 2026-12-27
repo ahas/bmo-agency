@@ -494,13 +494,22 @@ pub struct CatalogueSource {
   pub files: BTreeMap<String, String>,
 }
 
-/// CataloguePartRef: one of the reader's own items a share names, `app` and `mcp` of their PC's 'my apps' and
-/// `skill` of their skills at home.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// CataloguePartRef: one of the reader's own items a share names, `app` and `mcp` of their PC's 'my apps',
+/// `skill` of their skills at home and `voice` of their own voices; a `persona` carries its words here.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CataloguePartRef {
   pub kind: String,
   pub name: String,
+  /// A persona's words, as they are shared.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub text: Option<String>,
+  /// A persona's or a voice's title, in the share's language.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub title: Option<String>,
+  /// A persona's or a voice's one-line description; its title where left out.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub description: Option<String>,
 }
 
 /// CatalogueShare: a plugin of the reader's own items shared under its name, with whom: each target `{"team": true}`,

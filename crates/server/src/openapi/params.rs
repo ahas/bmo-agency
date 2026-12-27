@@ -226,6 +226,14 @@ pub(super) const SKILL_NAME_IN_PATH: Param = Param {
   description: "the skill's name",
 };
 
+pub(super) const VOICE_NAME_IN_PATH: Param = Param {
+  name: "name",
+  place: "path",
+  required: true,
+  kind: "string",
+  description: "the voice's name",
+};
+
 pub(super) const OPEN_IN_QUERY: Param = Param {
   name: "open",
   place: "query",

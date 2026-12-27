@@ -77,13 +77,18 @@ pub fn values_of(path: Option<&Path>) -> Result<toml::Table, String> {
     .map_err(|why| format!("the values file {} is not TOML ({})", path.display(), why.message()))
 }
 
-/// `text` with every placeholder filled from `values`, or why one stays unfilled.
-pub fn filled(text: &str, values: &Result<toml::Table, String>) -> Result<String, String> {
-  let keys: BTreeSet<&str> = PLACEHOLDER
+/// The keys of the placeholders standing in `text`.
+pub fn placeholders(text: &str) -> BTreeSet<&str> {
+  PLACEHOLDER
     .captures_iter(text)
     .filter_map(|found| found.get(1))
     .map(|key| key.as_str())
-    .collect();
+    .collect()
+}
+
+/// `text` with every placeholder filled from `values`, or why one stays unfilled.
+pub fn filled(text: &str, values: &Result<toml::Table, String>) -> Result<String, String> {
+  let keys = placeholders(text);
 
   if keys.is_empty() {
     return Ok(text.to_owned());

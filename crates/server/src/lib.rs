@@ -98,6 +98,7 @@ pub mod outbox;
 pub mod peers;
 pub mod person_nodes;
 pub mod personal_apps;
+pub mod personal_voices;
 pub mod places;
 pub mod platform_items;
 pub mod platform_reads;

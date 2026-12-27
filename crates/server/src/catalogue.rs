@@ -90,6 +90,10 @@ pub enum Fault {
   NameTaken(String),
   Skill(crate::skills::Fault),
   Locked(String),
+  /// Nothing fills the speech slot, so no voice can be read to be shared.
+  NoSpeech,
+  VoiceNotReady(String),
+  SpeechFailed(String),
   Forbidden(String),
   BadRequest(String),
   /// An outside registry refused the call for now, said with its `Retry-After`.
@@ -158,6 +162,15 @@ impl From<Fault> for Refused {
       Fault::NameTaken(why) => Refused::new(StatusCode::CONFLICT, why).with_code("name-taken"),
       Fault::Skill(fault) => fault.into(),
       Fault::Locked(why) => Refused::new(StatusCode::CONFLICT, why).with_code("locked"),
+      Fault::NoSpeech => {
+        Refused::new(StatusCode::CONFLICT, "Nothing here speaks, so no voice can be shared.")
+          .with_code("no-speech")
+      }
+      Fault::VoiceNotReady(name) => {
+        Refused::new(StatusCode::CONFLICT, format!("The voice {name} is not ready to be shared."))
+          .with_code("voice-not-ready")
+      }
+      Fault::SpeechFailed(why) => Refused::new(StatusCode::BAD_GATEWAY, why).with_code("upstream-failed"),
       Fault::Forbidden(why) => Refused::new(StatusCode::FORBIDDEN, why).with_code("forbidden"),
       Fault::BadRequest(why) => Refused::new(StatusCode::BAD_REQUEST, why),
       Fault::RateLimited(why) => Refused::new(StatusCode::TOO_MANY_REQUESTS, why).with_code("rate-limited"),

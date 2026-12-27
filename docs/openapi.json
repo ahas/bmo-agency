@@ -245,6 +245,9 @@
       "name": "personal-apps"
     },
     {
+      "name": "personal-voices"
+    },
+    {
       "name": "personal-skills"
     },
     {
@@ -14902,6 +14905,245 @@
         ]
       }
     },
+    "/personal-voices/{ownerAccount}": {
+      "get": {
+        "operationId": "listPersonalVoices",
+        "tags": [
+          "personal-voices"
+        ],
+        "summary": "The voices the account added.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalVoices"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          }
+        ]
+      }
+    },
+    "/personal-voices/{ownerAccount}/{name}": {
+      "put": {
+        "operationId": "putPersonalVoice",
+        "tags": [
+          "personal-voices"
+        ],
+        "summary": "Add or change a voice from the files of a public GitHub repository.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalVoice"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoSpeech"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "no-speech",
+          "upstream-failed",
+          "personal-apps-withheld",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the voice's name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalVoiceSave"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removePersonalVoice",
+        "tags": [
+          "personal-voices"
+        ],
+        "summary": "Remove a voice the account added and every choice of it.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalVoiceRemoved"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoSpeech"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "no-speech",
+          "upstream-failed"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the voice's name"
+            }
+          }
+        ]
+      }
+    },
+    "/personal-personas/{ownerAccount}": {
+      "get": {
+        "operationId": "listPersonalPersonas",
+        "tags": [
+          "personal-voices"
+        ],
+        "summary": "The personas the account's supervisors wear of their own.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPersonas"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "upstream-failed"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          }
+        ]
+      }
+    },
     "/personal-skills/{ownerAccount}": {
       "get": {
         "operationId": "listPersonalSkills",
@@ -15002,6 +15244,15 @@
             "schema": {
               "type": "string",
               "description": "the skill's name"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the voice's name"
             }
           }
         ]
@@ -15515,6 +15766,12 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "409": {
+            "$ref": "#/components/responses/VoiceNotReady"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -15524,18 +15781,15 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/NoRunner"
-          },
-          "502": {
-            "$ref": "#/components/responses/RunnerUnreached"
-          },
           "422": {
             "$ref": "#/components/responses/AppRefused"
           }
         },
         "x-codes": [
           "unauthorized",
+          "voice-not-ready",
+          "no-speech",
+          "upstream-failed",
           "bad-request",
           "forbidden",
           "not-found",
@@ -35054,6 +35308,189 @@
         ],
         "description": "ScreenSession: a short-lived tool session a console reads and calls a person's personal screens under: the token\nthe tool host issued, and when it lapses, in epoch milliseconds."
       },
+      "PersonalVoices": {
+        "type": "object",
+        "properties": {
+          "speech": {
+            "$ref": "#/components/schemas/ChoiceSpeech"
+          },
+          "voices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonalVoice"
+            }
+          }
+        },
+        "required": [
+          "speech",
+          "voices"
+        ],
+        "description": "An account's own voices, as the speech service keeps them."
+      },
+      "PersonalVoice": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "voiceName": {
+            "type": "string",
+            "description": "its name at the speech service"
+          },
+          "title": {
+            "description": "one string, or one per language"
+          },
+          "speaks": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "licenseUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repository": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "referenceWords": {
+            "type": "string",
+            "description": "what its clip says"
+          },
+          "state": {
+            "type": "string",
+            "description": "`fetching`, `ready` or `failed`"
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "voiceName",
+          "title",
+          "speaks",
+          "source",
+          "license",
+          "licenseUrl",
+          "repository",
+          "commit",
+          "referenceWords",
+          "state",
+          "failure"
+        ]
+      },
+      "PersonalVoiceSave": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "`https://github.com/<owner>/<name>/blob/<ref>/<path>.wav`"
+          },
+          "adapter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the same repository and commit, ending `.safetensors`",
+            "default": null
+          },
+          "title": {
+            "type": "string"
+          },
+          "speaks": {
+            "type": "string"
+          },
+          "referenceWords": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "licenseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "address",
+          "adapter",
+          "title",
+          "speaks",
+          "referenceWords",
+          "source",
+          "license",
+          "licenseUrl"
+        ],
+        "description": "A voice of one's own added by the addresses of its files in a public GitHub repository."
+      },
+      "PersonalVoiceRemoved": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed"
+        ]
+      },
+      "PersonalPersonas": {
+        "type": "object",
+        "properties": {
+          "personas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonalPersona"
+            }
+          }
+        },
+        "required": [
+          "personas"
+        ],
+        "description": "The personas an account's supervisors wear of their own."
+      },
+      "PersonalPersona": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "the words as written, placeholders and all"
+          }
+        },
+        "required": [
+          "supervisor",
+          "label",
+          "text"
+        ]
+      },
       "PersonalSkillList": {
         "type": "object",
         "properties": {
@@ -36848,13 +37285,34 @@
           },
           "name": {
             "type": "string"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A persona's words, as they are shared."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A persona's or a voice's title, in the share's language."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A persona's or a voice's one-line description; its title where left out."
           }
         },
         "required": [
           "kind",
           "name"
         ],
-        "description": "CataloguePartRef: one of the reader's own items a share names, `app` and `mcp` of their PC's 'my apps' and\n`skill` of their skills at home."
+        "description": "CataloguePartRef: one of the reader's own items a share names, `app` and `mcp` of their PC's 'my apps',\n`skill` of their skills at home and `voice` of their own voices; a `persona` carries its words here."
       },
       "CatalogueListingEdit": {
         "type": "object",

@@ -295,9 +295,18 @@ const INSTALLED_VOICE: &str = "i-";
 
 /// The name an installed voice goes by at the speech service: `i-` and 16 hex digits of the account and the item.
 pub fn installed_voice_name(account: &str, item: &str) -> String {
-  let digest = Sha256::digest(format!("{account}/{item}"));
+  voice_name(INSTALLED_VOICE, account, item)
+}
 
-  format!("{INSTALLED_VOICE}{}", hex::encode(&digest[..8]))
+/// The name a voice a person added goes by there: `o-` and 16 hex digits of the account and its name.
+pub fn own_voice_name(account: &str, name: &str) -> String {
+  voice_name(crate::supervisor_choices::OWN_VOICE, account, name)
+}
+
+fn voice_name(prefix: &str, account: &str, held: &str) -> String {
+  let digest = Sha256::digest(format!("{account}/{held}"));
+
+  format!("{prefix}{}", hex::encode(&digest[..8]))
 }
 
 // A voice piece, the `voice.toml` its item carries, which the tool host has held to its rules.

@@ -2908,7 +2908,7 @@ where the shell stands in an agent's program, else the owner.
 |---|---|---|
 | GET | `/catalogue/{ownerAccount}` | The apps of the account's company's catalogue the account sees, what each lets it do, its notices and its share ceiling; `company` names the company for the administrator. |
 | GET | `/catalogue/{ownerAccount}/apps/{appId}/source` | The newest version's source, checked against its hash, for a reader who sees the app; `version` names another. |
-| POST | `/catalogue/{ownerAccount}/apps` | Share a plugin of the account's items: `name`, `parts` (each `kind` and `name`), `targets`, `language` and `listing`; with no `parts`, the one item of `name` and `kind`. |
+| POST | `/catalogue/{ownerAccount}/apps` | Share a plugin of the account's items: `name`, `parts` (each `kind` and `name`), `targets`, `language` and `listing`; with no `parts`, the one item of `name` and `kind`. A `persona` part carries `text` and may carry `title` and `description`; a `voice` part names a voice of the account's own and may carry the two. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/install` | Install the app's newest version for the account. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/update` | Move the account's copy onto the newest version, confirming what it asks for. |
 | DELETE | `/catalogue/{ownerAccount}/apps/{appId}/install` | Drop the account's copy. |
@@ -3001,7 +3001,24 @@ where the shell stands in an agent's program, else the owner.
   adopting a copy a lock above keeps on, or turning an app on where a lock above holds it, is 409 `locked`; a unit
   the account does not head is 403 `forbidden`; text or a translation asked by anyone the route does not name is 403
   `forbidden`, and a locale outside the four is 400; installing a skill over one of the account's own of the same
-  name is 409 `name-taken`; and the personal apps' own refusals (「personal-apps」) stand as they are.
+  name is 409 `name-taken`; a share of a voice still being fetched or failed is 409 `voice-not-ready`, of a voice where nothing speaks 409 `no-speech`;
+  and the personal apps' own refusals (「personal-apps」) stand as they are.
+
+### personal-voices
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/personal-voices/{ownerAccount}` | The voices the account added, each with its name at the speech service, what was said of it and its state; `speech` says whether that service answered, is unfilled or did not answer. |
+| PUT | `/personal-voices/{ownerAccount}/{name}` | Add or change one: `address`, `adapter` where there is one, `title`, `speaks`, `referenceWords`, `source`, `license` and `licenseUrl`. |
+| DELETE | `/personal-voices/{ownerAccount}/{name}` | Remove one and every choice of it. |
+| GET | `/personal-personas/{ownerAccount}` | The personas the account's supervisors wear of their own, each with its supervisor. |
+
+- **What each does is `docs/person-nodes.md`, 「Own voices and personas」;** who acts is as for 「personal-apps」.
+- **A save** pins each address's ref to its commit and hands the speech service the files to fetch; the same body
+  again changes nothing there. It asks `personal-apps.make`, as a skill's save does.
+- **Refusals:** 400 an address that is not a `github.com` file of its kind, an adapter in another repository or
+  commit, or what the speech service refuses, in its words; 409 `no-speech` where nothing speaks; 502
+  `upstream-failed` where the speech service does not answer; 404 removing a voice the account does not hold.
 
 ### personal-skills
 

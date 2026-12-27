@@ -44,6 +44,7 @@ mod command_reading {
   mod writes;
 }
 
+mod personal_voices;
 mod setting_handovers;
 mod skills;
 mod sleep;

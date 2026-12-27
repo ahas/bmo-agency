@@ -5,11 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bmo_agency_client::{CatalogueApp, CataloguePartRef, CatalogueShare};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{
-  APP, Asked, DEFAULT_LANGUAGE, DEFAULT_TARGETS, Fault, Kept, LOCALES, MCP, Reader, SKILL, STAGING, entry,
-  kept_json, listed, needs, offer_to_company, owners, share_reviewed, spawn_keep, spawn_review,
+  APP, Asked, DEFAULT_LANGUAGE, DEFAULT_TARGETS, Fault, Kept, LOCALES, MCP, PERSONA, Reader, SKILL,
+  STAGING, VOICE, VOICE_FILE, entry, kept_json, listed, needs, offer_to_company, own_voice_name, owners,
+  share_reviewed, spawn_keep, spawn_review,
 };
 use crate::personal_apps::{self, Fault as AppFault};
 use crate::places::Ground;
@@ -54,15 +56,121 @@ struct Item {
 
 impl Item {
   // The folder of a bundle it is filed in: an app or an MCP server by the file it holds, whichever it was asked as.
-  fn folder(&self) -> (&'static str, &'static str, &'static str) {
-    if self.kind == SKILL {
-      ("skills", "skills", "SKILL.md")
-    } else if self.files.contains_key(MCP_FILE) {
-      ("mcp", "mcp_servers", MCP_FILE)
-    } else {
-      ("apps", "apps", APP_FILE)
-    }
+  fn folder(&self) -> Result<(&'static str, &'static str, &'static str), Fault> {
+    Ok(match self.kind.as_str() {
+      SKILL => ("skills", "skills", "SKILL.md"),
+      PERSONA => ("personas", "personas", PERSONA_FILE),
+      VOICE => ("voices", "voices", VOICE_FILE),
+      APP | MCP if self.files.contains_key(MCP_FILE) => ("mcp", "mcp_servers", MCP_FILE),
+      APP | MCP => ("apps", "apps", APP_FILE),
+      other => return Err(Fault::BadRequest(format!("{other} has no folder in a plugin"))),
+    })
   }
+}
+
+const PERSONA_FILE: &str = "persona.md";
+
+// A persona's front matter, as the tool host reads a markdown item's.
+#[derive(Serialize)]
+struct PersonaFront<'a> {
+  name: &'a str,
+  description: &'a str,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  title: Option<&'a str>,
+}
+
+fn said(text: &Option<String>) -> Option<&str> {
+  text.as_deref().map(str::trim).filter(|text| !text.is_empty())
+}
+
+// A persona as its bundle holds it: its words under a front matter naming it, described by its title, else its
+// name, where no description is given. Words still holding a placeholder would reach another person unfilled.
+fn persona_file(part: &CataloguePartRef) -> Result<String, Fault> {
+  let name = part.name.as_str();
+  let text = said(&part.text)
+    .ok_or_else(|| Fault::BadRequest(format!("the persona {name} is shared with its words, in text")))?;
+  let unfilled = crate::lines::persona::placeholders(text);
+
+  if !unfilled.is_empty() {
+    let named: Vec<String> = unfilled.iter().map(|key| format!("{{{{{key}}}}}")).collect();
+
+    return Err(Fault::BadRequest(format!(
+      "the persona {name} still holds {}: write the words that stand there",
+      named.join(", ")
+    )));
+  }
+
+  let title = said(&part.title);
+  let front = PersonaFront {
+    name,
+    description: said(&part.description).or(title).unwrap_or(name),
+    title,
+  };
+  let front = serde_norway::to_string(&front)
+    .map_err(|why| Fault::BadRequest(format!("the persona {name} was not written: {why}")))?;
+
+  Ok(format!("---\n{front}---\n{text}\n"))
+}
+
+// A voice of the person's own as the `voice.toml` its item carries: where its files stand and what they are, as the
+// speech service holds them, and none of their bytes.
+async fn voice_file(ground: &Ground, account: &str, part: &CataloguePartRef) -> Result<String, Fault> {
+  let name = part.name.as_str();
+  let held = ground
+    .peers
+    .voices
+    .list(account)
+    .await
+    .map_err(|why| Fault::SpeechFailed(why.to_string()))?
+    .ok_or(Fault::NoSpeech)?;
+  let voice_name = own_voice_name(account, name);
+  let voice = held
+    .iter()
+    .find(|voice| voice.name == voice_name)
+    .ok_or_else(|| Fault::NotFound(format!("the account {account} has no voice {name} of its own")))?;
+  let asked = match voice.kept.as_ref() {
+    Some(kept) if voice.ready() => &kept.asked,
+    _ => return Err(Fault::VoiceNotReady(name.to_owned())),
+  };
+  let title = said(&part.title).map(Value::from).unwrap_or_else(|| asked.title.clone());
+  let description = said(&part.description).map(Value::from).unwrap_or_else(|| title.clone());
+  let mut table = json!({
+    "name": name,
+    "title": title,
+    "description": description,
+    "speaks": asked.speaks,
+    "source": asked.source,
+    "license": asked.license,
+  });
+
+  if let Some(url) = &asked.license_url {
+    table["license_url"] = json!(url);
+  }
+
+  // The service answers its reading in its wire's keys; a `voice.toml` writes them as TOML does.
+  let reading: serde_json::Map<String, Value> = asked
+    .reading
+    .iter()
+    .map(|(key, value)| {
+      let key = match key.as_str() {
+        "referenceWords" => "reference_words",
+        "topP" => "top_p",
+        "gainDb" => "gain_db",
+        key => key,
+      };
+
+      (key.to_owned(), value.clone())
+    })
+    .collect();
+  let file = json!({
+    "voice": table,
+    "reading": reading,
+    "file": asked.files,
+    "origin": { "repository": asked.repository, "commit": asked.commit },
+  });
+
+  toml::to_string(&file)
+    .map_err(|why| Fault::BadRequest(format!("the voice {name} was not written: {why}")))
 }
 
 // The items the ask names, each checked: one item of the plugin's own name where it names none.
@@ -73,6 +181,7 @@ fn asked_parts(asked: &CatalogueShare, name: &str) -> Result<Vec<CataloguePartRe
     vec![CataloguePartRef {
       kind: kind.to_owned(),
       name: name.to_owned(),
+      ..CataloguePartRef::default()
     }]
   } else {
     asked.parts.clone()
@@ -84,13 +193,22 @@ fn asked_parts(asked: &CatalogueShare, name: &str) -> Result<Vec<CataloguePartRe
 
     match kind {
       APP | MCP if personal_apps::app_name(name) => {}
-      SKILL if crate::skills::skill_name(name) => {}
-      APP | MCP | SKILL => return Err(Fault::BadRequest(format!("{name:?} is no {kind}'s name"))),
-      other => return Err(Fault::BadRequest(format!("{other} is no kind: app, skill or mcp"))),
+      SKILL | VOICE if crate::skills::skill_name(name) => {}
+      PERSONA if crate::skills::skill_name(name) => {
+        persona_file(part)?;
+      }
+      APP | MCP | SKILL | PERSONA | VOICE => {
+        return Err(Fault::BadRequest(format!("{name:?} is no {kind}'s name")));
+      }
+      other => {
+        return Err(Fault::BadRequest(format!("{other} is no kind: app, skill, mcp, persona or voice")));
+      }
     }
 
     // Apps and MCP servers stand in one folder of the person's PC, so they share their names.
-    if !seen.insert((kind == SKILL, name)) {
+    let group = if kind == MCP { APP } else { kind };
+
+    if !seen.insert((group, name)) {
       return Err(Fault::BadRequest(format!("{name:?} is named twice")));
     }
   }
@@ -100,6 +218,11 @@ fn asked_parts(asked: &CatalogueShare, name: &str) -> Result<Vec<CataloguePartRe
 
 // Refuses an item that is a copy installed from a plugin: what somebody else shared is not the person's to share.
 fn own(apps: &[Kept], account: &str, part: &CataloguePartRef) -> Result<(), Fault> {
+  // A persona is shared as the words handed in and a voice as one of the person's own, neither a copy's.
+  if ![APP, MCP, SKILL].contains(&part.kind.as_str()) {
+    return Ok(());
+  }
+
   let skill = part.kind == SKILL;
   let held = apps.iter().find(|app| {
     app
@@ -124,10 +247,11 @@ fn own(apps: &[Kept], account: &str, part: &CataloguePartRef) -> Result<(), Faul
 }
 
 async fn read(ground: &Ground, account: &str, part: &CataloguePartRef) -> Result<Item, Fault> {
-  let files = if part.kind == SKILL {
-    crate::skills::own_source(&ground.roots.data, account, &part.name)?.1
-  } else {
-    pc_source(ground, account, &part.name).await?
+  let files = match part.kind.as_str() {
+    SKILL => crate::skills::own_source(&ground.roots.data, account, &part.name)?.1,
+    PERSONA => BTreeMap::from([(PERSONA_FILE.to_owned(), persona_file(part)?)]),
+    VOICE => BTreeMap::from([(VOICE_FILE.to_owned(), voice_file(ground, account, part).await?)]),
+    _ => pc_source(ground, account, &part.name).await?,
   };
 
   Ok(Item {
@@ -185,7 +309,7 @@ fn filed(name: &str, items: Vec<Item>, kept: Option<&Kept>) -> Result<BTreeMap<S
   let mut publisher = None;
 
   for mut item in items {
-    let (folder, point, file) = item.folder();
+    let (folder, point, file) = item.folder()?;
     let inside = format!("{folder}/{}", item.name);
 
     if let Some(pack) = item.files.remove(MEMORY_FILE) {

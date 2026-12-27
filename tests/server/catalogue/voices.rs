@@ -9,12 +9,12 @@ use axum::routing::{get, put};
 // The speech service standing in: each account's voices by name, and whether it answers.
 #[derive(Clone, Default)]
 pub(crate) struct Speech {
-  voices: Arc<Mutex<BTreeMap<(String, String), Value>>>,
+  pub(crate) voices: Arc<Mutex<BTreeMap<(String, String), Value>>>,
   down: Arc<Mutex<bool>>,
 }
 
 impl Speech {
-  fn of(&self, account: i64) -> Vec<String> {
+  pub(crate) fn of(&self, account: i64) -> Vec<String> {
     let account = account.to_string();
 
     self
@@ -76,8 +76,15 @@ impl Speech {
           |State(speech): State<Speech>,
            UrlPath(name): UrlPath<String>,
            headers: HeaderMap,
-           axum::Json(body): axum::Json<Value>| async move {
+           axum::Json(mut body): axum::Json<Value>| async move {
             let account = speech.owner(&headers)?;
+
+            for file in body["files"].as_array_mut().into_iter().flatten() {
+              if file.get("sha256").is_none() {
+                file["sha256"] = json!("b".repeat(64));
+                file["bytes"] = json!(1024);
+              }
+            }
 
             speech.voices.lock().unwrap().insert((account, name), body);
             Ok::<_, StatusCode>(StatusCode::OK)
@@ -109,7 +116,7 @@ impl Speech {
 pub(crate) struct Narrator {
   pub(crate) stood: Stood,
   pub(crate) speech: Speech,
-  mirror: tempfile::TempDir,
+  pub(crate) mirror: tempfile::TempDir,
   commit: String,
   _attached: tempfile::TempDir,
 }

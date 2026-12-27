@@ -38,7 +38,7 @@ const DEFAULT_REF: &str = "HEAD";
 const BASE: &str = "BMO_CATALOGUE_GITHUB_BASE";
 
 // The mirror this deployment reads, where it names one.
-fn mirror(ground: &Ground) -> Option<String> {
+pub(crate) fn mirror(ground: &Ground) -> Option<String> {
   ground.vars().get(BASE).cloned()
 }
 
@@ -89,7 +89,7 @@ pub(crate) fn word(one: &str) -> bool {
 
 // A ref: a tag, a branch or a commit. git allows almost any printable name; the store keeps to what reads as one
 // path of a ref, so no address can carry an option or a credential.
-fn git_ref_ok(one: &str) -> bool {
+pub(crate) fn git_ref_ok(one: &str) -> bool {
   !one.is_empty()
     && one.len() <= WORD_MOST
     && !one.starts_with(['-', '.', '/'])
@@ -734,13 +734,17 @@ pub async fn origin_of(ground: &Ground, company: i64, id: &str) -> Option<Catalo
 }
 
 // What the repository's ref stands on now, without its files.
-async fn looked(repository: &str, git_ref: &str, base: Option<&str>) -> Result<String, Fault> {
+pub(crate) async fn looked(repository: &str, git_ref: &str, base: Option<&str>) -> Result<String, Fault> {
   let source = parse(repository).map_err(Fault::BadRequest)?;
   let address = source.address(base);
   let wanted = if git_ref == DEFAULT_REF { "HEAD" } else { git_ref };
-  let said = git(None, &["ls-remote", &address, wanted]).await?;
+  // An annotated tag is answered beside the commit it stands on, which is the one files are read at.
+  let peeled = format!("{wanted}^{{}}");
+  let said = git(None, &["ls-remote", &address, wanted, &peeled]).await?;
+  let line = said.lines().find(|line| line.ends_with("^{}")).or_else(|| said.lines().next());
 
-  said
+  line
+    .unwrap_or_default()
     .split_whitespace()
     .next()
     .filter(|commit| is_commit(commit))
