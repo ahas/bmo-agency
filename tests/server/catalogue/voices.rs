@@ -8,7 +8,7 @@ use axum::routing::{get, put};
 
 // The speech service standing in: each account's voices by name, and whether it answers.
 #[derive(Clone, Default)]
-struct Speech {
+pub(crate) struct Speech {
   voices: Arc<Mutex<BTreeMap<(String, String), Value>>>,
   down: Arc<Mutex<bool>>,
 }
@@ -27,11 +27,19 @@ impl Speech {
       .collect()
   }
 
-  fn keep(&self, account: i64, name: &str) {
+  pub(crate) fn keep(&self, account: i64, name: &str) {
     self.voices.lock().unwrap().insert((account.to_string(), name.to_owned()), json!({}));
   }
 
-  fn set_down(&self, down: bool) {
+  pub(crate) fn stands(&self, account: i64, name: &str, state: &str) {
+    self
+      .voices
+      .lock()
+      .unwrap()
+      .insert((account.to_string(), name.to_owned()), json!({ "state": state }));
+  }
+
+  pub(crate) fn set_down(&self, down: bool) {
     *self.down.lock().unwrap() = down;
   }
 
@@ -52,9 +60,11 @@ impl Speech {
           let account = speech.owner(&headers)?;
           let voices = speech.voices.lock().unwrap();
           let items: Vec<Value> = voices
-            .keys()
-            .filter(|(of, _)| *of == account)
-            .map(|(_, name)| json!({ "name": name }))
+            .iter()
+            .filter(|((of, _), _)| *of == account)
+            .map(|((_, name), asked)| {
+              json!({ "name": name, "kept": { "state": asked["state"].as_str().unwrap_or("ready"), "asked": asked } })
+            })
             .collect();
 
           Ok::<_, StatusCode>(axum::Json(json!({ "items": items, "more": false })))
@@ -96,19 +106,27 @@ impl Speech {
 }
 
 // A store whose repository `team/narrator` holds a voice and a skill, with the speech service standing in.
-struct Narrator {
-  stood: Stood,
-  speech: Speech,
+pub(crate) struct Narrator {
+  pub(crate) stood: Stood,
+  pub(crate) speech: Speech,
   mirror: tempfile::TempDir,
   commit: String,
   _attached: tempfile::TempDir,
 }
 
-async fn narrator() -> Narrator {
+pub(crate) async fn narrator() -> Narrator {
   let mirror = tempfile::tempdir().unwrap();
   let base = mirror.path().to_path_buf();
-  let files: BTreeMap<String, String> =
-    voice_item("narrator").into_iter().chain(skill_item("plan-work")).collect();
+  let persona = (
+    "personas/guide/persona.md".to_owned(),
+    "---\nname: guide\ndescription: Leads the way.\ntitle: Guide\n---\nYou are a patient guide.\n"
+      .to_owned(),
+  );
+  let files: BTreeMap<String, String> = voice_item("narrator")
+    .into_iter()
+    .chain(skill_item("plan-work"))
+    .chain([persona])
+    .collect();
   let commit = repository(&base, "team", "narrator", &files);
   let filtered = filtering(&base, "team", "narrator");
   let mut stood = stood_with(BTreeMap::from([("BMO_CATALOGUE_GITHUB_BASE".to_owned(), filtered)])).await;
@@ -127,7 +145,7 @@ async fn narrator() -> Narrator {
 }
 
 impl Narrator {
-  async fn install(&self) -> (Reader, CatalogueApp, String) {
+  pub(crate) async fn install(&self) -> (Reader, CatalogueApp, String) {
     let teammate = reader(&self.stood, TEAMMATE).await;
     let installed = catalogue_github::install(&self.stood.ground, &teammate, "team/narrator", None)
       .await

@@ -69,7 +69,7 @@ impl Part {
   }
 
   // The item its piece is kept under.
-  fn piece(&self, app_key: &str) -> String {
+  pub(super) fn piece(&self, app_key: &str) -> String {
     if self.path.is_empty() {
       app_key.to_owned()
     } else {

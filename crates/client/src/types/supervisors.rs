@@ -331,7 +331,11 @@ pub struct Supervisor {
   #[serde(default)]
   pub research_road: ResearchRoad,
   pub gates: Value,
+  /// the voice it speaks in: the one chosen for it, else its own
   pub voice: Option<String>,
+  /// its own voice, which a choice leaves as written
+  #[serde(default)]
+  pub own_voice: Option<String>,
   /// whether its live talk is on
   #[serde(default)]
   pub live_on: bool,
@@ -863,4 +867,73 @@ pub struct RoomSupervisorChange {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoomSupervisorRest {
   pub resting: bool,
+}
+
+/// What a supervisor's personas and voices to choose from are, and what is chosen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SupervisorChoices {
+  pub speech: ChoiceSpeech,
+  pub persona: PersonaChoices,
+  pub voice: VoiceChoices,
+}
+
+/// Whether the speech service answered with its owner's voices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ChoiceSpeech {
+  Answering,
+  Unfilled,
+  Unanswered,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonaChoices {
+  /// the item chosen; null for its own persona
+  pub chosen: Option<String>,
+  pub installed: Vec<PersonaChoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonaChoice {
+  pub item: String,
+  /// one string, or one per language
+  pub title: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceChoices {
+  /// the name of its own voice; null for the speech service's default
+  pub original: Option<String>,
+  /// the item chosen; null for its own voice
+  pub chosen: Option<String>,
+  pub installed: Vec<VoiceChoice>,
+  /// the voices its owner added themselves
+  pub own: Vec<VoiceChoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceChoice {
+  pub item: String,
+  /// its name at the speech service
+  pub voice_name: String,
+  /// one string, or one per language
+  pub title: Value,
+  /// `fetching`, `ready` or `failed`; null where the speech service was not read
+  pub state: Option<String>,
+  pub failure: Option<String>,
+}
+
+/// A change of what is chosen: a kind left out stays, and null returns it to the supervisor's own.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SupervisorChoicesChange {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub persona: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub voice: Option<Option<String>>,
 }

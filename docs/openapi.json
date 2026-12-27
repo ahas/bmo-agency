@@ -9603,6 +9603,111 @@
         ]
       }
     },
+    "/supervisors/{supervisorName}/choices": {
+      "get": {
+        "operationId": "getSupervisorChoices",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "The personas and voices to choose from for a supervisor, and what is chosen.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupervisorChoices"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "setSupervisorChoices",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Choose a supervisor's persona or voice, or return it to its own.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupervisorChoices"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/VoiceNotReady"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "voice-not-ready",
+          "no-speech",
+          "upstream-failed"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupervisorChoicesChange"
+              }
+            }
+          }
+        }
+      }
+    },
     "/supervisors/{supervisorName}/road": {
       "get": {
         "operationId": "getSupervisorRoad",
@@ -28604,7 +28709,16 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "the voice it speaks in: the one chosen for it, else its own"
+          },
+          "ownVoice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "its own voice, which a choice leaves as written",
+            "default": null
           },
           "liveOn": {
             "type": "boolean",
@@ -28741,6 +28855,7 @@
           "researchRoad",
           "gates",
           "voice",
+          "ownVoice",
           "liveOn",
           "liveAnswer",
           "liveRoad",
@@ -29119,6 +29234,163 @@
           "resetPoint"
         ],
         "description": "SupervisorResetPoint: a supervisor's reset point alone."
+      },
+      "SupervisorChoices": {
+        "type": "object",
+        "properties": {
+          "speech": {
+            "$ref": "#/components/schemas/ChoiceSpeech"
+          },
+          "persona": {
+            "$ref": "#/components/schemas/PersonaChoices"
+          },
+          "voice": {
+            "$ref": "#/components/schemas/VoiceChoices"
+          }
+        },
+        "required": [
+          "speech",
+          "persona",
+          "voice"
+        ],
+        "description": "What a supervisor's personas and voices to choose from are, and what is chosen."
+      },
+      "ChoiceSpeech": {
+        "type": "string",
+        "enum": [
+          "answering",
+          "unfilled",
+          "unanswered"
+        ],
+        "description": "Whether the speech service answered with its owner's voices."
+      },
+      "PersonaChoices": {
+        "type": "object",
+        "properties": {
+          "chosen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the item chosen; null for its own persona"
+          },
+          "installed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonaChoice"
+            }
+          }
+        },
+        "required": [
+          "chosen",
+          "installed"
+        ]
+      },
+      "PersonaChoice": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "title": {
+            "description": "one string, or one per language"
+          }
+        },
+        "required": [
+          "item",
+          "title"
+        ]
+      },
+      "VoiceChoices": {
+        "type": "object",
+        "properties": {
+          "original": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the name of its own voice; null for the speech service's default"
+          },
+          "chosen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the item chosen; null for its own voice"
+          },
+          "installed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VoiceChoice"
+            }
+          },
+          "own": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VoiceChoice"
+            },
+            "description": "the voices its owner added themselves"
+          }
+        },
+        "required": [
+          "original",
+          "chosen",
+          "installed",
+          "own"
+        ]
+      },
+      "VoiceChoice": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "voiceName": {
+            "type": "string",
+            "description": "its name at the speech service"
+          },
+          "title": {
+            "description": "one string, or one per language"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`fetching`, `ready` or `failed`; null where the speech service was not read"
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "item",
+          "voiceName",
+          "title",
+          "state",
+          "failure"
+        ]
+      },
+      "SupervisorChoicesChange": {
+        "type": "object",
+        "properties": {
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "A change of what is chosen: a kind left out stays, and null returns it to the supervisor's own."
       },
       "SupervisorRoad": {
         "type": "object",
@@ -39344,6 +39616,16 @@
           }
         }
       },
+      "NoSpeech": {
+        "description": "no-speech",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "NoTools": {
         "description": "no-tools",
         "content": {
@@ -40116,6 +40398,16 @@
       },
       "UpstreamFailed": {
         "description": "upstream-failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "VoiceNotReady": {
+        "description": "voice-not-ready",
         "content": {
           "application/json": {
             "schema": {

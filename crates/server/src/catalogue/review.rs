@@ -137,7 +137,7 @@ pub fn review_input(kind: &str, asks: &Asks, lessons: usize, files: &Value) -> S
     SKILL => ("The item is a skill: instructions an agent's program reads.", "skill"),
     MCP => ("The item is an MCP server: a server an agent's program reaches as tools.", "server"),
     PERSONA => (
-      "The item is a persona: an agent's character, stood in the brain of whoever installs it and taken away with their copy.",
+      "The item is a persona: an agent's character, worn by an agent of whoever installs it once they choose it, and taken away with their copy.",
       "persona",
     ),
     SYSTEM_PROMPT => (

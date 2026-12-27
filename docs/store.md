@@ -247,7 +247,9 @@ none of another repository's.
     piece an installed content item left with an account — the item's key, whether it is that item's persona, its
     system prompt or its voice, the text, the version it came with and when it was stood (`docs/person-nodes.md`, 「Shared
     apps」); `catalogue_owners`, one row a shared plugin — its relation object and the account that owns it
-    (`docs/account-isolation.md`, 「Relations」); `catalogue_github`, one row an item a company's store installed from a GitHub repository — its
+    (`docs/account-isolation.md`, 「Relations」); `supervisor_choices`, one row a persona or a voice chosen for a
+    supervisor — the account that chose it, the item and for a voice its name at the speech service
+    (`docs/supervisors.md`, 「A chosen persona and voice」); `catalogue_github`, one row an item a company's store installed from a GitHub repository — its
     catalogue id, where it came from, the ref and commit it is pinned to, who installed it, when the repository was
     last looked at, what stands there now and whether that makes an update wait (`docs/person-nodes.md`,
     「Installing from a repository」); and `catalogue_registry`, one row an item a company's store installed from an

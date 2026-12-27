@@ -254,9 +254,9 @@ impl Settings {
 
   /// What composing the prompt reads of the settings, with the owner's user numbers as the caller read
   /// them.
-  pub fn composition(&self, owner: Option<Vec<i64>>) -> Composition {
+  pub fn composition(&self, owner: Option<Vec<i64>>, chosen_persona: Option<String>) -> Composition {
     Composition {
-      persona: self.persona.clone(),
+      persona: chosen_persona.or_else(|| self.persona.clone()),
       owner,
     }
   }
@@ -419,11 +419,13 @@ async fn system<C: ConnectionTrait>(
     return Ok(String::new());
   };
 
+  let persona = crate::supervisor_choices::persona(db, supervisor.name, owner).await?;
+
   Ok(
     supervisor_prompt::system(
       roots,
       supervisor,
-      &settings.composition(deployment_owner),
+      &settings.composition(deployment_owner, persona),
       base.as_ref(),
       harnessed,
       &layers,

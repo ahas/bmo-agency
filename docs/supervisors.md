@@ -309,6 +309,28 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   room session the supervisor holds, each carried out by its handover (「Clearing it」 below), so no
   conversation goes on under settings it was not begun with and none goes without its note.
 
+## A chosen persona and voice
+
+- **Installing changes nothing.** A persona or a voice installed for a supervisor's owner, and a voice the owner
+  added themselves, acts on a supervisor only once it is chosen for it, and on that supervisor alone.
+- **Its own stay as written.** The persona its settings hold and the voice its row names are never overwritten: a
+  choice is read over them, and a save of either writes only its own.
+- **A chosen persona is worn as written** in place of its own on both prompt shapes, its placeholders unfilled; a
+  chain that leaves the persona out leaves the chosen one out too (`docs/prompt-layers.md`, 「The persona's
+  choice」).
+- **A chosen voice is the one it speaks in:** a read answers it as `voice`, and its own as `ownVoice`.
+- **A choice holds only while its account owns the supervisor** and, for an installed item, while the item's piece
+  stands. Removing the item removes the choice, so a later install chooses nothing; removing the supervisor removes
+  its choices.
+- **`GET /supervisors/{supervisorName}/choices`** answers both kinds: what is chosen, the owner's installed items
+  with their titles, the voices they added, and for each voice its name at the speech service, its state and why it
+  failed. `speech` says whether that service answered, is unfilled or did not answer. The read settles the owner's
+  installed voices at the service behind its answer.
+- **`PUT` on the same path** takes `persona`, `voice` or both, each an item or null for its own, and is judged as
+  any change of the supervisor. Both are judged before either is written. An item its owner does not hold is
+  `not-found`, a voice not yet ready `voice-not-ready`, a voice where nothing speaks `no-speech`, and a speech
+  service that does not answer `upstream-failed`; returning to its own needs no speech service.
+
 ## The bundles a supervisor holds
 
 - **Every supervisor's session record holds the chat line's capabilities and the supervisor bundles,** the

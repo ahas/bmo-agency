@@ -487,9 +487,9 @@ reaches another company.
     sharing, installing, moving, dropping or adopting one;
   - **an MCP server** (「MCP servers」): a personal app of its own shape, shared, received, placed and put as an
     app is;
-  - **a persona**: a piece of an agent's character, which nothing builds or runs. An installed one is stood in the
-    brains of the account's agents as one row of their persona, under the same holder as its memory pack, and taken
-    away when the copy goes;
+  - **a persona**: a piece of an agent's character, which nothing builds or runs. An installed one is held for
+    the account as a piece, worn by a supervisor of theirs only once it is chosen for it (`docs/supervisors.md`,
+    「A chosen persona and voice」), and taken away when the copy goes;
   - **a system prompt**: an instruction an agent is given, which nothing builds or runs. An installed one is held for
     the account as a piece of their prompt and composed into their instruction layer while the copy stands
     (`docs/prompt-layers.md`, 「The installed pieces」);

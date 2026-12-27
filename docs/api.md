@@ -325,7 +325,9 @@ performs.
 |---|---|---|
 | GET | `/supervisors` | Every supervisor the caller reaches, each with the account that owns it; a supervisor of one room only with `bound=all`. |
 | POST | `/supervisors` | Register a supervisor; it is given its brain. |
-| GET | `/supervisors/{supervisorName}` | One supervisor the caller reaches: its row, order, warming, threshold, gates, sampling, voice, and what it stands on now. |
+| GET | `/supervisors/{supervisorName}` | One supervisor the caller reaches: its row, order, warming, threshold, gates, sampling, voice and its own voice, and what it stands on now. |
+| GET | `/supervisors/{supervisorName}/choices` | The personas and voices to choose from for it, and what is chosen (`docs/supervisors.md`, 「A chosen persona and voice」). |
+| PUT | `/supervisors/{supervisorName}/choices` | Choose its persona or voice, or return it to its own. |
 | GET | `/supervisors/{supervisorName}/rooms` | The rooms a supervisor's sends went into, each with its last run there. |
 | GET | `/supervisors/{supervisorName}/reset-point` | A supervisor's reset point alone. |
 | GET | `/supervisors/{supervisorName}/road` | A supervisor's roads, the one its next send goes out on, and whether it can take a send now. |
@@ -1229,7 +1231,8 @@ their files the same way, as `files` beside `words`.
 
 A send on the chat line ends its system prompt with the base persona: the base layer of the agent's own
 brain, read at the send's launch (「Calls agency makes」). The send context's `basePersona` is the fallback,
-standing in that place only where the brain gives none (`docs/sessions.md`, 「Document reload」).
+standing in that place only where the brain gives none (`docs/sessions.md`, 「Document reload」). A persona chosen
+for the supervisor stands there instead of either (`docs/supervisors.md`, 「A chosen persona and voice」).
 
 A room's session is readable by its id from its start, before its first send has opened a generation:
 the read answers its supervisor's road and its place, at generation 0,

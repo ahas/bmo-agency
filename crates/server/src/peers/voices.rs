@@ -23,8 +23,8 @@ const WAIT: Duration = Duration::from_secs(20);
 
 /// An account's voices at the speech service. Each call answers that the slot is unfilled rather than failing.
 pub trait Voices: Send + Sync {
-  /// The names of the account's voices, none where the slot is unfilled.
-  fn names<'a>(&'a self, account: &'a str) -> Asking<'a, Option<Vec<String>>>;
+  /// The account's voices, none where the slot is unfilled.
+  fn list<'a>(&'a self, account: &'a str) -> Asking<'a, Option<Vec<HeldVoice>>>;
 
   /// The voice of that name written as asked; the same body again changes nothing.
   fn put<'a>(&'a self, account: &'a str, name: &'a str, voice: &'a Value) -> Asking<'a, ()>;
@@ -37,7 +37,7 @@ pub trait Voices: Send + Sync {
 pub struct NoVoices;
 
 impl Voices for NoVoices {
-  fn names<'a>(&'a self, _: &'a str) -> Asking<'a, Option<Vec<String>>> {
+  fn list<'a>(&'a self, _: &'a str) -> Asking<'a, Option<Vec<HeldVoice>>> {
     Box::pin(async { Ok(None) })
   }
 
@@ -50,15 +50,42 @@ impl Voices for NoVoices {
   }
 }
 
-#[derive(Deserialize)]
-struct Page {
-  items: Vec<Named>,
-  more: bool,
+/// One voice the service keeps of an account.
+#[derive(Clone, Debug, Deserialize)]
+pub struct HeldVoice {
+  pub name: String,
+  #[serde(default)]
+  pub kept: Option<KeptState>,
+}
+
+/// How an account's voice stands there: `fetching`, `ready` or `failed`, why it failed, and what was asked of it.
+#[derive(Clone, Debug, Deserialize)]
+pub struct KeptState {
+  pub state: String,
+  #[serde(default)]
+  pub failure: Option<String>,
+  #[serde(default)]
+  pub asked: AskedVoice,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct AskedVoice {
+  /// One string, or one per language.
+  #[serde(default)]
+  pub title: Value,
+}
+
+impl HeldVoice {
+  /// Whether the voice can be spoken in.
+  pub fn ready(&self) -> bool {
+    self.kept.as_ref().is_some_and(|kept| kept.state == "ready")
+  }
 }
 
 #[derive(Deserialize)]
-struct Named {
-  name: String,
+struct Page {
+  items: Vec<HeldVoice>,
+  more: bool,
 }
 
 /// The service filling the slot, asked under agency's key.
@@ -101,17 +128,17 @@ impl SlotVoices {
 }
 
 impl Voices for SlotVoices {
-  fn names<'a>(&'a self, account: &'a str) -> Asking<'a, Option<Vec<String>>> {
+  fn list<'a>(&'a self, account: &'a str) -> Asking<'a, Option<Vec<HeldVoice>>> {
     Box::pin(async move {
-      let mut names: Vec<String> = Vec::new();
+      let mut voices: Vec<HeldVoice> = Vec::new();
 
       loop {
         let Some(mut request) = self.request(Method::GET, None, account).await? else {
           return Ok(None);
         };
 
-        if let Some(after) = names.last() {
-          request = request.query(&[("after", after)]);
+        if let Some(last) = voices.last() {
+          request = request.query(&[("after", &last.name)]);
         }
 
         let answer = request.send().await.map_err(unreachable)?;
@@ -123,10 +150,10 @@ impl Voices for SlotVoices {
         let page: Page = answer.json().await.map_err(malformed)?;
         let more = page.more && !page.items.is_empty();
 
-        names.extend(page.items.into_iter().map(|voice| voice.name));
+        voices.extend(page.items);
 
         if !more {
-          return Ok(Some(names));
+          return Ok(Some(voices));
         }
       }
     })

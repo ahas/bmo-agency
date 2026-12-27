@@ -440,11 +440,15 @@ pub(super) async fn system_of(
     .map_err(|why| why.detail)?;
 
   let owner = crate::outbox::Receiver::owner_for_prompt(ground.env()).await;
+  let persona =
+    crate::supervisor_choices::persona(&ground.db, &pinned.speaker.name, pinned.supervisor.owner_account)
+      .await
+      .map_err(|why| why.to_string())?;
 
   harness_machine::supervisor_prompt::system(
     &roots,
     supervisor,
-    &settings.composition(owner),
+    &settings.composition(owner, persona),
     base.as_ref(),
     crate::lines::pieces::takes_harness(provider.name()),
     &layers,

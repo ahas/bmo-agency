@@ -670,19 +670,6 @@ pub async fn composed_system(
       None
     }
   };
-  let persona = super::persona::base_persona(
-    ground.peers.brain.as_ref(),
-    agent,
-    ground.config.persona_values.as_deref(),
-    base_persona,
-  )
-  .await;
-  let role = crate::conversational::role_of(&ground.db, agent).await.ok().flatten();
-  let above = match role.as_deref() {
-    Some(role) => super::role_prompt(&ground.db, role, cwd).await,
-    None => None,
-  };
-  let documents = documents(&ground.db).await;
   // The account the supervisor serves, none for one of no account and for an agent that is no supervisor, and
   // whether it serves the platform.
   let row = crate::supervisors::named(&ground.db, agent)
@@ -690,6 +677,31 @@ pub async fn composed_system(
     .map_err(|why| fault(format!("{agent}: its supervisor row was not read: {why}")))?;
   let owner = row.as_ref().and_then(|row| row.owner_account);
   let serves_platform = row.is_some_and(|row| row.serves_platform);
+  // A persona chosen for the supervisor is worn as written, over the one it would otherwise launch with.
+  let persona = match crate::supervisor_choices::persona(&ground.db, agent, owner)
+    .await
+    .map_err(|why| fault(format!("{agent}: its chosen persona was not read: {why}")))?
+  {
+    Some(text) => super::persona::BasePersona {
+      text: Some(text),
+      unused: None,
+    },
+    None => {
+      super::persona::base_persona(
+        ground.peers.brain.as_ref(),
+        agent,
+        ground.config.persona_values.as_deref(),
+        base_persona,
+      )
+      .await
+    }
+  };
+  let role = crate::conversational::role_of(&ground.db, agent).await.ok().flatten();
+  let above = match role.as_deref() {
+    Some(role) => super::role_prompt(&ground.db, role, cwd).await,
+    None => None,
+  };
+  let documents = documents(&ground.db).await;
   let layers = crate::prompt_layers::of(&ground.db, &crate::apps::service(ground), owner, serves_platform)
     .await
     .map_err(fault)?;

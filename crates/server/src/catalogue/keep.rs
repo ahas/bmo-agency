@@ -2,11 +2,12 @@
 
 use bmo_brain_client::DeclaredMemory;
 use policy::organisation::ORGANISATION;
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 use store::{all, run};
 
@@ -235,21 +236,29 @@ pub(super) async fn stand_piece(
   Ok(())
 }
 
-// The pieces of a plugin taken away for the account, those named `kept` aside: its one piece stands under the app's
-// key, and each of several under a path below it.
+// The pieces of a plugin taken away for the account, those named `kept` aside, and what was chosen of them: its
+// one piece stands under the app's key, and each of several under a path below it.
 pub(super) async fn forget_pieces(ground: &Ground, account: &str, key: &str, kept: &[String]) {
   let under = format!("{key}/");
-  let mut words = r#"DELETE FROM "catalogue_pieces" WHERE "account" = $1
-                     AND ("item" = $2 OR starts_with("item", $3))"#
-    .to_owned();
-  let mut values = vec![account.into(), key.into(), under.into()];
+  let mut gone = r#""account" = $1 AND ("item" = $2 OR starts_with("item", $3))"#.to_owned();
+  let mut values: Vec<sea_orm::Value> = vec![account.into(), key.into(), under.into()];
 
   for item in kept {
     values.push(item.as_str().into());
-    words.push_str(&format!(r#" AND "item" <> ${}"#, values.len()));
+    gone.push_str(&format!(r#" AND "item" <> ${}"#, values.len()));
   }
 
-  if let Err(why) = run(&ground.db, &words, values).await {
+  let forgotten = async {
+    let written = ground.db.begin().await?;
+
+    for table in ["supervisor_choices", "catalogue_pieces"] {
+      run(&written, &format!(r#"DELETE FROM "{table}" WHERE {gone}"#), values.clone()).await?;
+    }
+
+    Ok::<_, store::Fault>(written.commit().await?)
+  };
+
+  if let Err(why) = forgotten.await {
     eprintln!("catalogue: the pieces of {key} for {account} were not taken away: {why}");
   }
 }
@@ -267,24 +276,6 @@ pub async fn prompt_pieces<C: ConnectionTrait>(db: &C, account: &str) -> Vec<Str
   .iter()
   .filter_map(|row| row.try_get::<String>("", "text").ok())
   .filter(|text| !text.trim().is_empty())
-  .collect()
-}
-
-// The persona pieces of a plugin that stand for an account, each with the item it stands under.
-async fn persona_pieces<C: ConnectionTrait>(db: &C, account: &str, key: &str) -> Vec<(String, String)> {
-  all(
-    db,
-    r#"SELECT "item", "text" FROM "catalogue_pieces" WHERE "account" = $1 AND "kind" = $2
-       AND ("item" = $3 OR starts_with("item", $4)) ORDER BY "item""#,
-    vec![account.into(), PERSONA.into(), key.into(), format!("{key}/").into()],
-  )
-  .await
-  .unwrap_or_default()
-  .iter()
-  .filter_map(|row| {
-    Some((row.try_get::<String>("", "item").ok()?, row.try_get::<String>("", "text").ok()?))
-  })
-  .filter(|(_, text)| !text.trim().is_empty())
   .collect()
 }
 
@@ -425,7 +416,7 @@ pub async fn settle_voices(ground: &Ground, account: &str) {
     };
   }
 
-  let standing = match ground.peers.voices.names(account).await {
+  let standing = match ground.peers.voices.list(account).await {
     Ok(Some(standing)) => standing,
     Ok(None) => return,
     Err(why) => return said(&why),
@@ -442,10 +433,9 @@ pub async fn settle_voices(ground: &Ground, account: &str) {
     }
   }
 
-  for name in standing
-    .iter()
-    .filter(|name| name.starts_with(INSTALLED_VOICE) && !wanted.contains_key(*name))
-  {
+  let gone = |name: &&str| name.starts_with(INSTALLED_VOICE) && !wanted.contains_key(*name);
+
+  for name in standing.iter().map(|voice| voice.name.as_str()).filter(gone) {
     if let Err(why) = ground.peers.voices.delete(account, name).await {
       said(&why);
     }
@@ -464,6 +454,7 @@ fn lessons_holder(app: &Kept, account: &str) -> String {
 /// another holder's, and only tips and checks stand, as the catalogue checked them.
 async fn settle_lessons(ground: &Ground, account: &str, apps: &[Kept]) {
   for app in apps {
+    // A persona once stood in the brain, so a plugin carrying one has its holder settled still.
     let content = app
       .versions
       .iter()
@@ -474,28 +465,12 @@ async fn settle_lessons(ground: &Ground, account: &str, apps: &[Kept]) {
     }
 
     let holder = lessons_holder(app, account);
-    let mut lessons = app
+    let lessons = app
       .installs
       .get(account)
       .and_then(|copy| app.version(&copy.version))
       .map(|version| pack_lessons(&app.key, &holder, &version.memories))
       .unwrap_or_default();
-
-    // Each installed persona stands as one row of the brain's persona, which the holder takes away with the copy.
-    for (item, text) in persona_pieces(&ground.db, account, &app.key).await {
-      let key = match item.strip_prefix(&format!("{}/{PERSONA}/", app.key)) {
-        Some(name) => format!("{}.persona.{name}", app.key),
-        None => format!("{}.persona", app.key),
-      };
-
-      lessons.push(DeclaredMemory {
-        key,
-        kind: "persona".to_owned(),
-        text,
-        actor_name: Some(holder.clone()),
-        ..Default::default()
-      });
-    }
 
     let done = if lessons.is_empty() {
       ground.peers.brain.let_go_holder(&holder).await
@@ -511,6 +486,7 @@ async fn settle_lessons(ground: &Ground, account: &str, apps: &[Kept]) {
 
 // Which nodes' links were heard at the last pass, so a node heard again is kept once.
 static HEARD: LazyLock<std::sync::Mutex<BTreeSet<String>>> = LazyLock::new(Default::default);
+static PERSONAS_KEPT: AtomicBool = AtomicBool::new(false);
 
 /// One pass of the copies' keeping: each account whose PC's link is heard now and was not at the last pass has its
 /// copies kept, in the background.
@@ -530,6 +506,78 @@ pub async fn pass(ground: &Arc<Ground>) -> Result<(), String> {
   }
 
   *HEARD.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = heard_now;
+
+  // A persona stood in a brain by an earlier release goes at that account's next keeping, which an account with no
+  // PC has none of unasked, so each start keeps every persona's holder once.
+  if !PERSONAS_KEPT.load(Ordering::Relaxed) {
+    let holders = all(
+      &ground.db,
+      r#"SELECT DISTINCT "account" FROM "catalogue_pieces" WHERE "kind" = $1"#,
+      vec![PERSONA.into()],
+    )
+    .await
+    .map_err(|why| why.to_string())?;
+
+    for row in holders {
+      let account: String = row.try_get("", "account").map_err(|why| why.to_string())?;
+
+      if !fresh.contains(&account) {
+        fresh.push(account);
+      }
+    }
+
+    PERSONAS_KEPT.store(true, Ordering::Relaxed);
+  }
   spawn_keep(ground, fresh);
   Ok(())
+}
+
+/// One persona or voice installed for an account.
+pub(crate) struct Installed {
+  pub kind: String,
+  pub item: String,
+  /// Its titles by locale, as the catalogue records them.
+  pub titles: BTreeMap<String, String>,
+}
+
+/// The personas and voices standing for the account, each with the titles the catalogue gives it.
+pub(crate) async fn installed_choices(ground: &Ground, account: &str) -> Result<Vec<Installed>, Fault> {
+  let person: i64 = account
+    .parse()
+    .map_err(|_| Fault::BadRequest(format!("{account} is no person's account")))?;
+  let standing: BTreeSet<String> = all(
+    &ground.db,
+    r#"SELECT "item" FROM "catalogue_pieces" WHERE "account" = $1 AND "kind" IN ($2, $3)"#,
+    vec![account.into(), PERSONA.into(), VOICE.into()],
+  )
+  .await
+  .and_then(|rows| rows.iter().map(|row| Ok(row.try_get::<String>("", "item")?)).collect())
+  .map_err(|why| Fault::App(AppFault::Refused(format!("the pieces were not read: {why}"))))?;
+
+  if standing.is_empty() {
+    return Ok(Vec::new());
+  }
+
+  let (apps, _) = listed(ground, place_of(ground, person).await?.company, None).await?;
+  let mut installed = Vec::new();
+
+  for app in &apps {
+    let Some(version) = app.installs.get(account).and_then(|copy| app.version(&copy.version)) else {
+      continue;
+    };
+
+    for part in app.parts(version) {
+      let item = part.piece(&app.key);
+
+      if standing.contains(&item) {
+        installed.push(Installed {
+          kind: part.kind,
+          item,
+          titles: part.titles,
+        });
+      }
+    }
+  }
+
+  Ok(installed)
 }

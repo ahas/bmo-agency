@@ -2292,6 +2292,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supervisors/{supervisorName}/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The personas and voices to choose from for a supervisor, and what is chosen. */
+        get: operations["getSupervisorChoices"];
+        /** Choose a supervisor's persona or voice, or return it to its own. */
+        put: operations["setSupervisorChoices"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supervisors/{supervisorName}/road": {
         parameters: {
             query?: never;
@@ -8300,7 +8318,13 @@ export interface components {
              */
             researchRoad: components["schemas"]["ResearchRoad"];
             gates: unknown;
+            /** @description the voice it speaks in: the one chosen for it, else its own */
             voice: string | null;
+            /**
+             * @description its own voice, which a choice leaves as written
+             * @default null
+             */
+            ownVoice: string | null;
             /**
              * @description whether its live talk is on
              * @default false
@@ -8508,6 +8532,51 @@ export interface components {
              * @description epoch milliseconds, or null where it was never reset
              */
             resetPoint: number | null;
+        };
+        /** @description What a supervisor's personas and voices to choose from are, and what is chosen. */
+        SupervisorChoices: {
+            speech: components["schemas"]["ChoiceSpeech"];
+            persona: components["schemas"]["PersonaChoices"];
+            voice: components["schemas"]["VoiceChoices"];
+        };
+        /**
+         * @description Whether the speech service answered with its owner's voices.
+         * @enum {string}
+         */
+        ChoiceSpeech: "answering" | "unfilled" | "unanswered";
+        PersonaChoices: {
+            /** @description the item chosen; null for its own persona */
+            chosen: string | null;
+            installed: components["schemas"]["PersonaChoice"][];
+        };
+        PersonaChoice: {
+            item: string;
+            /** @description one string, or one per language */
+            title: unknown;
+        };
+        VoiceChoices: {
+            /** @description the name of its own voice; null for the speech service's default */
+            original: string | null;
+            /** @description the item chosen; null for its own voice */
+            chosen: string | null;
+            installed: components["schemas"]["VoiceChoice"][];
+            /** @description the voices its owner added themselves */
+            own: components["schemas"]["VoiceChoice"][];
+        };
+        VoiceChoice: {
+            item: string;
+            /** @description its name at the speech service */
+            voiceName: string;
+            /** @description one string, or one per language */
+            title: unknown;
+            /** @description `fetching`, `ready` or `failed`; null where the speech service was not read */
+            state: string | null;
+            failure: string | null;
+        };
+        /** @description A change of what is chosen: a kind left out stays, and null returns it to the supervisor's own. */
+        SupervisorChoicesChange: {
+            persona?: string | null;
+            voice?: string | null;
         };
         /** @description SupervisorRoad: a supervisor's one road, and whether a send would go out on it now. */
         SupervisorRoad: {
@@ -12603,6 +12672,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description no-speech */
+        NoSpeech: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description no-tools */
         NoTools: {
             headers: {
@@ -13298,6 +13376,15 @@ export interface components {
         };
         /** @description upstream-failed */
         UpstreamFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description voice-not-ready */
+        VoiceNotReady: {
             headers: {
                 [name: string]: unknown;
             };
@@ -18407,6 +18494,61 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getSupervisorChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupervisorChoices"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setSupervisorChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupervisorChoicesChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupervisorChoices"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VoiceNotReady"];
+            502: components["responses"]["UpstreamFailed"];
         };
     };
     getSupervisorRoad: {

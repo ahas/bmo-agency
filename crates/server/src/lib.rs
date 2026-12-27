@@ -129,6 +129,7 @@ pub mod skills;
 pub mod sleep;
 pub mod stand_in;
 pub mod streaming;
+pub mod supervisor_choices;
 pub mod supervisor_homes;
 pub mod supervisor_limits;
 pub mod supervisors;

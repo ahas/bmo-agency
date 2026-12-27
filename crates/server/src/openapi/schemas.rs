@@ -380,6 +380,8 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "RoomSupervisorCreate" => g.subschema_for::<RoomSupervisorCreate>(),
     "RoomSupervisorCreated" => g.subschema_for::<RoomSupervisorCreated>(),
     "RoomSupervisorRest" => g.subschema_for::<RoomSupervisorRest>(),
+    "SupervisorChoices" => g.subschema_for::<SupervisorChoices>(),
+    "SupervisorChoicesChange" => g.subschema_for::<SupervisorChoicesChange>(),
     "SupervisorAccount" => g.subschema_for::<SupervisorAccount>(),
     "SupervisorAccounts" => g.subschema_for::<SupervisorAccounts>(),
     "SupervisorAccountChange" => g.subschema_for::<SupervisorAccountChange>(),

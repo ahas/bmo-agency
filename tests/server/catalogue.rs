@@ -10,7 +10,7 @@ mod registry;
 mod repositories;
 mod skills;
 mod texts;
-mod voices;
+pub(crate) mod voices;
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
@@ -327,8 +327,8 @@ elif verb == "take":
 
 const ADMINISTRATOR: &str = "1";
 const MAKER: i64 = 17;
-const TEAMMATE: i64 = 21;
-const NEIGHBOUR: i64 = 31;
+pub(crate) const TEAMMATE: i64 = 21;
+pub(crate) const NEIGHBOUR: i64 = 31;
 const HEAD: i64 = 9;
 
 // The account service standing in: people's paths, the head of unit 40, and the chain's links as they are written.
@@ -509,10 +509,10 @@ fn account_service(chain: Chain) -> axum::Router {
     .with_state(chain)
 }
 
-struct Stood {
-  _scratch: Scratch,
+pub(crate) struct Stood {
+  pub(crate) _scratch: Scratch,
   home: tempfile::TempDir,
-  ground: Arc<Ground>,
+  pub(crate) ground: Arc<Ground>,
   chain: Chain,
   relations: Stub,
 }
@@ -584,7 +584,7 @@ async fn stood() -> Stood {
 
 // The same, with settings beyond the tool host and the account service — a mirror of GitHub the store clones from,
 // which lets a test read a repository it made itself and no network.
-async fn stood_with(more: BTreeMap<String, String>) -> Stood {
+pub(crate) async fn stood_with(more: BTreeMap<String, String>) -> Stood {
   let chain = Chain::default();
   let scratch = Scratch::new().await;
   // The relations answer the platform administrator beside the chain's routes, behind the chain's token.
@@ -644,7 +644,7 @@ fn held_parts(app: &CatalogueApp) -> Vec<(&str, &str)> {
   app.parts.iter().map(|part| (part.kind.as_str(), part.name.as_str())).collect()
 }
 
-async fn reader(stood: &Stood, person: i64) -> Reader {
+pub(crate) async fn reader(stood: &Stood, person: i64) -> Reader {
   catalogue::reader(&stood.ground, &person.to_string(), None).await.unwrap()
 }
 

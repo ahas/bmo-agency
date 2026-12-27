@@ -277,6 +277,8 @@ fn status_of(code: &str) -> u16 {
     | "provider-name-taken"
     | "name-taken"
     | "room-bound"
+    | "voice-not-ready"
+    | "no-speech"
     | "label-taken"
     | "too-many-roles"
     | "role-needed"

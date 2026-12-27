@@ -103,6 +103,7 @@ mod m20280128_000002_room_bound_supervisors;
 mod m20280129_000001_live_talk_settings_rooms;
 mod m20280129_000002_agent_place_use;
 mod m20280130_000001_window_figure_at;
+mod m20280131_000001_supervisor_choices;
 
 use bmo_app_store::adopt;
 use sea_orm::DatabaseConnection;
@@ -279,6 +280,8 @@ pub const AGENT_PROJECT_USE: &str = m20280104_000001_agent_project_use::NAME;
 pub const AGENT_PLACE_USE: &str = m20280129_000002_agent_place_use::NAME;
 /// The migration that keeps, on a usage window, when its figure was last read again.
 pub const WINDOW_FIGURE_AT: &str = m20280130_000001_window_figure_at::NAME;
+/// The migration that holds the persona and the voice chosen for a supervisor.
+pub const SUPERVISOR_CHOICES: &str = m20280131_000001_supervisor_choices::NAME;
 
 /// The migration that takes the store's removed tables, columns and names away.
 pub const TURN_GONE: &str = m20280105_000001_turn_gone::NAME;
@@ -348,7 +351,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 90] = [
+pub const OWN_TABLES: [&str; 91] = [
   "supervisors",
   "room_session_settings",
   "live_talk_settings_rooms",
@@ -407,6 +410,7 @@ pub const OWN_TABLES: [&str; 90] = [
   "supervisor_accounts",
   "supervisor_sleep",
   "supervisor_memory_shares",
+  "supervisor_choices",
   "settings",
   "assignments",
   "jobs",
@@ -661,6 +665,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280129_000001_live_talk_settings_rooms::Migration),
       Box::new(m20280129_000002_agent_place_use::Migration),
       Box::new(m20280130_000001_window_figure_at::Migration),
+      Box::new(m20280131_000001_supervisor_choices::Migration),
     ]
   }
 

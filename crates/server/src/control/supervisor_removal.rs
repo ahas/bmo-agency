@@ -59,6 +59,12 @@ pub(super) async fn remove(written: &DatabaseTransaction, agent: &str) -> Result
     vec![agent.into()],
   )
   .await?;
+  run(
+    written,
+    r#"DELETE FROM "supervisor_choices" WHERE "supervisor" = $1"#,
+    vec![agent.into()],
+  )
+  .await?;
   run(written, r#"DELETE FROM "supervisors" WHERE "name" = $1"#, vec![agent.into()]).await?;
 
   Ok(attachments)
