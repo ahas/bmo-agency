@@ -156,6 +156,7 @@ fn service_over(db: DatabaseConnection, data_root: &Path) -> Result<Service, Str
 
   service.peers.machines = crate::peers::machines::of_machine(data_root);
   service.peers.cards = harness_machine::card_master::Cards::of_machine(data_root);
+  service.peers.voices = crate::peers::voices::of_machine(data_root);
 
   // A hook's consumer on this machine is asked under agency's key, its registered token behind it.
   service.hooks.under_key(data_root);

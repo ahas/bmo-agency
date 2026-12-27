@@ -56,7 +56,7 @@ fn prompt_bundle() -> BTreeMap<String, String> {
 
 // A repository of the mirror: the files committed on `main`, and a bare clone of them standing where the store looks
 // for `<owner>/<name>.git`. The commit it stands on is what a caller pins to.
-fn repository(base: &Path, owner: &str, name: &str, files: &BTreeMap<String, String>) -> String {
+pub(super) fn repository(base: &Path, owner: &str, name: &str, files: &BTreeMap<String, String>) -> String {
   use crate::support::git::{at, git};
 
   let work = base.join(format!("work-{name}"));
@@ -242,4 +242,97 @@ async fn a_repository_of_several_skills_installs_as_one_plugin_and_its_hook_is_l
 
   assert!(!at_home.join("hooks").exists());
   assert!(!at_home.join("plan-work/hooks").exists() && !at_home.join("test-first/hooks").exists());
+}
+
+// A voice of the repository: its `voice.toml` under `voices/<name>/`, and its clip beside it, past the size a file of
+// an item may hold.
+pub(super) fn voice_item(name: &str) -> Vec<(String, String)> {
+  let folder = format!("voices/{name}");
+
+  vec![
+    (
+      format!("{folder}/voice.toml"),
+      format!(
+        r#"[voice]
+name = "{name}"
+title = "A narrator"
+description = "Reads calmly."
+speaks = "ko"
+source = "Recorded by the team."
+license = "CC BY 4.0"
+license_url = "https://creativecommons.org/licenses/by/4.0/"
+
+[reading]
+reference_words = "A short sentence."
+top_p = 0.7
+
+[[file]]
+name = "reference.wav"
+path = "{folder}/reference.wav"
+sha256 = "{}"
+bytes = 614400
+"#,
+        "a".repeat(64)
+      ),
+    ),
+    (format!("{folder}/reference.wav"), "x".repeat(600 * 1024)),
+  ]
+}
+
+// A mirror read over `file://`, as GitHub is read: the clone leaves the large files at the repository.
+pub(super) fn filtering(base: &Path, owner: &str, name: &str) -> String {
+  use crate::support::git::{at, git};
+
+  let bare = base.join(owner).join(format!("{name}.git"));
+
+  git(&["-C", &at(&bare), "config", "uploadpack.allowFilter", "true"]);
+  format!("file://{}", base.display())
+}
+
+#[tokio::test]
+async fn a_repository_holding_a_voice_is_read_without_its_large_files_and_told_its_origin() {
+  let mirror = tempfile::tempdir().unwrap();
+  let base = mirror.path().to_path_buf();
+  let files: BTreeMap<String, String> = voice_item("narrator").into_iter().collect();
+  let commit = repository(&base, "team", "narrator", &files);
+  let filtered = filtering(&base, "team", "narrator");
+
+  // Over `file://` the large file stays behind; over a path it comes with the clone. Both read the same.
+  for mirror in [filtered, base.to_string_lossy().into_owned()] {
+    let stood = stood_with(BTreeMap::from([("BMO_CATALOGUE_GITHUB_BASE".to_owned(), mirror)])).await;
+    let ground = &stood.ground;
+
+    for asked in ["team/narrator".to_owned(), format!("team/narrator@{commit}")] {
+      let preview = catalogue_github::preview(ground, &asked).await.unwrap();
+      let voice = preview.parts[0].voice.clone().expect("what is shown of the voice");
+
+      assert_eq!((preview.kind.as_str(), preview.file_count), ("voice", 1), "{asked}");
+      assert_eq!(voice.repository.as_deref(), Some("https://github.com/team/narrator"), "{asked}");
+      assert_eq!(voice.license, "CC BY 4.0");
+    }
+  }
+}
+
+#[tokio::test]
+async fn a_large_file_no_voice_names_refuses_the_repository() {
+  let mirror = tempfile::tempdir().unwrap();
+  let base = mirror.path().to_path_buf();
+  let files: BTreeMap<String, String> = voice_item("narrator")
+    .into_iter()
+    .chain([("notes.bin".to_owned(), "y".repeat(600 * 1024))])
+    .collect();
+
+  repository(&base, "team", "narrator", &files);
+
+  let filtered = filtering(&base, "team", "narrator");
+
+  for mirror in [filtered, base.to_string_lossy().into_owned()] {
+    let stood = stood_with(BTreeMap::from([("BMO_CATALOGUE_GITHUB_BASE".to_owned(), mirror)])).await;
+    let refused = catalogue_github::preview(&stood.ground, "team/narrator").await;
+
+    assert!(
+      matches!(&refused, Err(Fault::BadRequest(why)) if why.contains("notes.bin")),
+      "{refused:?}"
+    );
+  }
 }

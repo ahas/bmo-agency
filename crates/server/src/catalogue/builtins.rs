@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 use super::{
-  APP, Asked, Fault, MCP, MEMORY_PACK, PERSONA, Reader, SKILL, SYSTEM_PROMPT, headed_links, link_of,
+  APP, Asked, Fault, MCP, MEMORY_PACK, PERSONA, Reader, SKILL, SYSTEM_PROMPT, VOICE, headed_links, link_of,
   write_link,
 };
 use crate::personal_apps;
@@ -109,7 +109,7 @@ impl Built {
 }
 
 // The point a kind is listed under, and what a service names there.
-const BUILT_POINTS: [(&str, &str); 7] = [
+const BUILT_POINTS: [(&str, &str); 8] = [
   ("apps", APP),
   ("tools", APP),
   ("skills", SKILL),
@@ -117,6 +117,7 @@ const BUILT_POINTS: [(&str, &str); 7] = [
   ("personas", PERSONA),
   ("system_prompts", SYSTEM_PROMPT),
   ("memory_packs", MEMORY_PACK),
+  ("voices", VOICE),
 ];
 
 // The platform's own services as the store lists them: what the tool host holds of each built-in, with the switch

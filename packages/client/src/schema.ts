@@ -10824,8 +10824,8 @@ export interface components {
         };
         /**
          * @description CataloguePart: one item a plugin's version holds: its kind (`app`, `skill`, `mcp`, `persona`, `system-prompt` or
-         *     `memory-pack`), its folder in the bundle (empty where it is the whole bundle), its texts by locale, what it asks
-         *     for, the tools it serves and the events a skill runs commands on.
+         *     `memory-pack` or `voice`), its folder in the bundle (empty where it is the whole bundle), its texts by locale,
+         *     what it asks for, the tools it serves, the events a skill runs commands on and, for a voice, what is shown of it.
          */
         CataloguePart: {
             kind: string;
@@ -10850,6 +10850,8 @@ export interface components {
              * @default null
              */
             server: components["schemas"]["CatalogueServer"] | null;
+            /** @description What is shown of a voice. */
+            voice?: components["schemas"]["CataloguePartVoice"] | null;
         };
         /** @description CataloguePartTool: one tool an item serves. */
         CataloguePartTool: {
@@ -10858,6 +10860,25 @@ export interface components {
             title: string | null;
             /** @default  */
             description: string;
+        };
+        /**
+         * @description CataloguePartVoice: what a voice is shown by before it is installed: the language it speaks, where it comes from,
+         *     the terms it is used under, the files fetched for it and the repository they are fetched from.
+         */
+        CataloguePartVoice: {
+            speaks: string;
+            source: string;
+            license: string;
+            licenseUrl?: string | null;
+            /** @default [] */
+            files: components["schemas"]["CataloguePartVoiceFile"][];
+            repository?: string | null;
+        };
+        /** @description CataloguePartVoiceFile: one file a voice is fetched as. */
+        CataloguePartVoiceFile: {
+            name: string;
+            /** Format: uint64 */
+            bytes: number;
         };
         /**
          * @description CatalogueLeftOut: something a bundle holds that there is no place for, so it is neither installed nor run:

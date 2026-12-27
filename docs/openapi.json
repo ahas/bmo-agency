@@ -22,6 +22,7 @@
     "brain",
     "agency/machines",
     "agency/cards",
+    "receiver/speech",
     "pocket",
     "testbed",
     "gate",
@@ -35804,6 +35805,17 @@
             ],
             "description": "How an MCP server is reached, told for the newest version's alone.",
             "default": null
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CataloguePartVoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is shown of a voice."
           }
         },
         "required": [
@@ -35817,7 +35829,7 @@
           "hooks",
           "server"
         ],
-        "description": "CataloguePart: one item a plugin's version holds: its kind (`app`, `skill`, `mcp`, `persona`, `system-prompt` or\n`memory-pack`), its folder in the bundle (empty where it is the whole bundle), its texts by locale, what it asks\nfor, the tools it serves and the events a skill runs commands on."
+        "description": "CataloguePart: one item a plugin's version holds: its kind (`app`, `skill`, `mcp`, `persona`, `system-prompt` or\n`memory-pack` or `voice`), its folder in the bundle (empty where it is the whole bundle), its texts by locale,\nwhat it asks for, the tools it serves, the events a skill runs commands on and, for a voice, what is shown of it."
       },
       "CataloguePartTool": {
         "type": "object",
@@ -35843,6 +35855,64 @@
           "description"
         ],
         "description": "CataloguePartTool: one tool an item serves."
+      },
+      "CataloguePartVoice": {
+        "type": "object",
+        "properties": {
+          "speaks": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "licenseUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePartVoiceFile"
+            },
+            "default": []
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "speaks",
+          "source",
+          "license",
+          "files"
+        ],
+        "description": "CataloguePartVoice: what a voice is shown by before it is installed: the language it speaks, where it comes from,\nthe terms it is used under, the files fetched for it and the repository they are fetched from."
+      },
+      "CataloguePartVoiceFile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name",
+          "bytes"
+        ],
+        "description": "CataloguePartVoiceFile: one file a voice is fetched as."
       },
       "CatalogueLeftOut": {
         "type": "object",

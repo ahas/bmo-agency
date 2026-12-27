@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::{
   Asked, CONTENT, Fault, Kept, MEMORY_PACK, Part, Place, Reader, entry, forget_pieces, kept_json, listed,
-  one, parts, seen_app, settle_one, source_files,
+  one, parts, seen_app, settle_one, settle_voices, source_files,
 };
 use crate::control::Refused;
 use crate::places::Ground;
@@ -89,8 +89,12 @@ pub(super) async fn install_version(
   }
   .await;
 
-  if moved.is_err() && !app.installs.contains_key(account) {
-    take_back(ground, account, app, &before).await;
+  if moved.is_err() {
+    if !app.installs.contains_key(account) {
+      take_back(ground, account, app, &before).await;
+    }
+
+    settle_voices(ground, account).await;
   }
 
   moved

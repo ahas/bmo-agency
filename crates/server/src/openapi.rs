@@ -209,7 +209,16 @@ pub const EVENTS: [&str; 37] = [
 ];
 
 /// The upstreams this service reaches, through what each repository publishes.
-const CALLS: [&str; 7] = ["brain", "agency/machines", "agency/cards", "pocket", "testbed", "gate", "chat"];
+const CALLS: [&str; 8] = [
+  "brain",
+  "agency/machines",
+  "agency/cards",
+  "receiver/speech",
+  "pocket",
+  "testbed",
+  "gate",
+  "chat",
+];
 
 const DESCRIPTION: &str = "The agency's agents, their sessions, sends and runs, the executions on the agent host, \
   the co-worker pool and places, providers, models, tiers and roads, accounts and rest, supervisors and workers, \

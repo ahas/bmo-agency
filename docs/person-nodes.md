@@ -610,7 +610,9 @@ reaches another company.
   `<owner>/<name>@<ref>`. Only `github.com` is read; an address carrying a user, a port, a query or another host is
   refused. The repository is cloned shallowly at the ref it names — its default branch where none is named, a commit
   fetched directly where the ref is one — and its files are read as the item's source: text files only, no `.git`,
-  within the bounds one bundle holds. A repository holding several items, ours or another tool's, is one plugin,
+  within the bounds one bundle holds. A file past the size one may hold is not downloaded and refuses the repository,
+  unless a `voice.toml` names it: a voice's files are fetched by the speech service of whoever installs it, so a
+  `voice.toml` naming no origin is given the repository and commit it was read at. A repository holding several items, ours or another tool's, is one plugin,
   named by the repository where it names none itself; what it holds that has no place here, hooks among it, is shown
   and neither installed nor run.
 - **What it is is shown before anything is kept:** the tool host reads the bundle as a share would, and the store
@@ -696,6 +698,10 @@ reaches another company.
   in none, so a supervisor registered with a brain newly made keeps its owner's copies again, and the lessons stand
   in it, the account's first among them. A unit an app is turned on for holds it through each member's copy, so no unit's brain is
   written.
+- **An account's installed voices stand at the speech service while it holds them.** Each voice item installed
+  leaves its `voice.toml` as a piece, and the speech service is held to those pieces: each is written as the voice
+  `i-` and a digest of the account and the item, and an installed voice no piece stands for is removed. An install,
+  an update, a drop, a failed install and every keeping settle it.
 - **What a reader is told:** the apps shared with them since they last looked, and the copies waiting for their
   confirmation, which the console lists as notices; and for a head, the versions waiting for their approval.
 

@@ -130,8 +130,8 @@ pub struct CatalogueVersion {
 }
 
 /// CataloguePart: one item a plugin's version holds: its kind (`app`, `skill`, `mcp`, `persona`, `system-prompt` or
-/// `memory-pack`), its folder in the bundle (empty where it is the whole bundle), its texts by locale, what it asks
-/// for, the tools it serves and the events a skill runs commands on.
+/// `memory-pack` or `voice`), its folder in the bundle (empty where it is the whole bundle), its texts by locale,
+/// what it asks for, the tools it serves, the events a skill runs commands on and, for a voice, what is shown of it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CataloguePart {
@@ -151,6 +151,33 @@ pub struct CataloguePart {
   /// How an MCP server is reached, told for the newest version's alone.
   #[serde(default)]
   pub server: Option<CatalogueServer>,
+  /// What is shown of a voice.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub voice: Option<CataloguePartVoice>,
+}
+
+/// CataloguePartVoice: what a voice is shown by before it is installed: the language it speaks, where it comes from,
+/// the terms it is used under, the files fetched for it and the repository they are fetched from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePartVoice {
+  pub speaks: String,
+  pub source: String,
+  pub license: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub license_url: Option<String>,
+  #[serde(default)]
+  pub files: Vec<CataloguePartVoiceFile>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub repository: Option<String>,
+}
+
+/// CataloguePartVoiceFile: one file a voice is fetched as.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePartVoiceFile {
+  pub name: String,
+  pub bytes: u64,
 }
 
 /// CataloguePartTool: one tool an item serves.

@@ -54,10 +54,14 @@ pub const MCP: &str = "mcp";
 pub const PERSONA: &str = "persona";
 pub const SYSTEM_PROMPT: &str = "system-prompt";
 pub const MEMORY_PACK: &str = "memory-pack";
+pub const VOICE: &str = "voice";
 
-/// The kinds whose whole is a text an agent is given: nothing of theirs is placed on a PC or written into a folder,
-/// and what stands of them stands in a brain or in a prompt while the copy stands.
-pub const CONTENT: [&str; 3] = [PERSONA, SYSTEM_PROMPT, MEMORY_PACK];
+/// The file a voice item is read off.
+pub(crate) const VOICE_FILE: &str = "voice.toml";
+
+/// The kinds whose whole is a text: nothing of theirs is placed on a PC or written into a folder, and what stands of
+/// them stands in a brain, in a prompt or in the voice service while the copy stands.
+pub const CONTENT: [&str; 4] = [PERSONA, SYSTEM_PROMPT, MEMORY_PACK, VOICE];
 
 /// The locales an item's text is written in, each with the language's name a translation is asked in.
 pub const LOCALES: [(&str, &str); 4] =

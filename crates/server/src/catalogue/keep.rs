@@ -3,14 +3,16 @@
 use bmo_brain_client::DeclaredMemory;
 use policy::organisation::ORGANISATION;
 use sea_orm::ConnectionTrait;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, LazyLock};
 use store::{all, run};
 
 use super::{
-  Asked, Fault, Kept, KeptVersion, PERSONA, Part, SYSTEM_PROMPT, drop_copy, install_version, listed, one,
-  place_of,
+  Asked, Fault, Kept, KeptVersion, PERSONA, Part, SYSTEM_PROMPT, VOICE, drop_copy, install_version, listed,
+  one, place_of,
 };
 use crate::control::Refused;
 use crate::personal_apps::Fault as AppFault;
@@ -134,6 +136,7 @@ async fn keep_now(ground: &Ground, account: &str) -> Result<(), String> {
   // The copies as they now stand decide whose brains hold each item's memory pack.
   let (apps, _) = listed(ground, place.company, None).await.map_err(said)?;
   settle_lessons(ground, account, &apps).await;
+  settle_voices(ground, account).await;
 
   Ok(())
 }
@@ -285,10 +288,167 @@ async fn persona_pieces<C: ConnectionTrait>(db: &C, account: &str, key: &str) ->
   .collect()
 }
 
-// One item's memory pack settled for an account as its copy now stands, after a change the person asked for.
+// One item's memory pack and the account's installed voices settled as its copy now stands, after a change the
+// person asked for.
 pub(super) async fn settle_one(ground: &Ground, account: &str, company: i64, id: &str) {
   if let Ok(app) = one(ground, company, id).await {
     settle_lessons(ground, account, std::slice::from_ref(&app)).await;
+  }
+
+  settle_voices(ground, account).await;
+}
+
+// What an installed voice's name at the speech service opens with.
+const INSTALLED_VOICE: &str = "i-";
+
+/// The name an installed voice goes by at the speech service: `i-` and 16 hex digits of the account and the item.
+pub fn installed_voice_name(account: &str, item: &str) -> String {
+  let digest = Sha256::digest(format!("{account}/{item}"));
+
+  format!("{INSTALLED_VOICE}{}", hex::encode(&digest[..8]))
+}
+
+// A voice piece, the `voice.toml` its item carries, which the tool host has held to its rules.
+#[derive(Deserialize)]
+struct VoicePiece {
+  voice: VoiceTable,
+  reading: Reading,
+  file: Vec<VoiceFile>,
+  origin: Origin,
+}
+
+#[derive(Deserialize)]
+struct VoiceTable {
+  title: Value,
+  speaks: String,
+  source: String,
+  license: String,
+  license_url: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+struct Reading {
+  reference_words: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  temperature: Option<f64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  top_p: Option<f64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  breaths: Option<bool>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  gain_db: Option<f64>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  names: Vec<ReadingName>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct ReadingName {
+  written: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  latin: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  other: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  address: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct VoiceFile {
+  name: String,
+  path: String,
+  sha256: String,
+  bytes: u64,
+}
+
+#[derive(Deserialize)]
+struct Origin {
+  repository: String,
+  commit: String,
+}
+
+/// What the speech service is asked of a voice piece: its `PUT /voices/{voiceName}` body.
+fn asked_voice(item: &str, piece: &str) -> Result<Value, toml::de::Error> {
+  let VoicePiece {
+    voice,
+    reading,
+    file,
+    origin,
+  } = toml::from_str(piece)?;
+  let mut asked = json!({
+    "item": item,
+    "title": voice.title,
+    "speaks": voice.speaks,
+    "source": voice.source,
+    "license": voice.license,
+    "repository": origin.repository,
+    "commit": origin.commit,
+    "reading": reading,
+    "files": file,
+  });
+
+  if let Some(url) = voice.license_url {
+    asked["licenseUrl"] = url.into();
+  }
+
+  Ok(asked)
+}
+
+/// The account's installed voices at the speech service held to the voice pieces that stand for it: each piece
+/// written, and every installed voice no piece stands for removed. A service that does not answer is logged and
+/// asked again at the next settling.
+pub async fn settle_voices(ground: &Ground, account: &str) {
+  // One settling of an account at a time, so none writes a voice from pieces another has seen taken away. No
+  // tool's name holds a colon, so this hold is no tool's.
+  let held = personal_apps::hold(account, "settle:voices");
+  let _held = held.lock().await;
+  let said = |why: &dyn std::fmt::Display| {
+    eprintln!("catalogue: the voices of {account} were not settled: {why}");
+  };
+  // A read that fails ends here: taken for no pieces, it would remove every installed voice.
+  let rows = match all(
+    &ground.db,
+    r#"SELECT "item", "text" FROM "catalogue_pieces" WHERE "account" = $1 AND "kind" = $2 ORDER BY "item""#,
+    vec![account.into(), VOICE.into()],
+  )
+  .await
+  {
+    Ok(rows) => rows,
+    Err(why) => return said(&why),
+  };
+  let mut wanted = BTreeMap::new();
+
+  for row in rows {
+    match (row.try_get::<String>("", "item"), row.try_get::<String>("", "text")) {
+      (Ok(item), Ok(piece)) => wanted.insert(installed_voice_name(account, &item), (item, piece)),
+      (Err(why), _) | (_, Err(why)) => return said(&why),
+    };
+  }
+
+  let standing = match ground.peers.voices.names(account).await {
+    Ok(Some(standing)) => standing,
+    Ok(None) => return,
+    Err(why) => return said(&why),
+  };
+
+  for (name, (item, piece)) in &wanted {
+    match asked_voice(item, piece) {
+      Ok(asked) => {
+        if let Err(why) = ground.peers.voices.put(account, name, &asked).await {
+          said(&why);
+        }
+      }
+      Err(why) => said(&format_args!("the voice.toml of {item} does not read: {why}")),
+    }
+  }
+
+  for name in standing
+    .iter()
+    .filter(|name| name.starts_with(INSTALLED_VOICE) && !wanted.contains_key(*name))
+  {
+    if let Err(why) = ground.peers.voices.delete(account, name).await {
+      said(&why);
+    }
   }
 }
 

@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::{
-  Asks, Fault, MCP, MEMORY_PACK, PERSONA, SKILL, STAGING, SYSTEM_PROMPT, kept_json, one, review_inputs,
+  Asks, Fault, MCP, MEMORY_PACK, PERSONA, SKILL, STAGING, SYSTEM_PROMPT, VOICE, kept_json, one,
+  review_inputs,
 };
 use crate::control::Refused;
 use crate::personal_apps::Fault as AppFault;
@@ -142,6 +143,10 @@ pub fn review_input(kind: &str, asks: &Asks, lessons: usize, files: &Value) -> S
     SYSTEM_PROMPT => (
       "The item is a system prompt: words added to the installer's own instruction layer while their copy stands.",
       "prompt",
+    ),
+    VOICE => (
+      "The item is a voice: how it is read, and where the recording it is made from is fetched from, spoken for whoever installs it and removed with their copy.",
+      "voice",
     ),
     MEMORY_PACK => (
       "The item is a memory pack: lessons stood in the brains of whoever installs it, and let go with their copy.",

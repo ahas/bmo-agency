@@ -4,11 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bmo_agency_client::{CataloguePart, CataloguePartTool};
+use bmo_agency_client::{CataloguePart, CataloguePartTool, CataloguePartVoice};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Asks, CONTENT, Fault, Kept, KeptVersion, MCP, PERSONA, SKILL, SYSTEM_PROMPT};
+use super::{
+  Asks, CONTENT, Fault, Kept, KeptVersion, MCP, PERSONA, SKILL, SYSTEM_PROMPT, VOICE, VOICE_FILE,
+};
 use crate::personal_apps::{self, Fault as AppFault};
 use crate::places::Ground;
 
@@ -29,6 +31,8 @@ pub struct Part {
   pub permissions: Asks,
   pub tools: Vec<CataloguePartTool>,
   pub hooks: Vec<String>,
+  /// What is shown of a voice before it is installed.
+  pub voice: Option<CataloguePartVoice>,
 }
 
 impl Part {
@@ -43,6 +47,7 @@ impl Part {
       tools: self.tools.clone(),
       hooks: self.hooks.clone(),
       server: None,
+      voice: self.voice.clone(),
     }
   }
 
@@ -254,6 +259,8 @@ pub(super) async fn place(
     let file = match part.kind.as_str() {
       PERSONA => PERSONA_FILE,
       SYSTEM_PROMPT => PROMPT_FILE,
+      // The voice service is settled from the piece (「settle_voices」).
+      VOICE => VOICE_FILE,
       // A memory pack places nothing: its lessons are settled from the version the catalogue keeps.
       _ => return Ok(()),
     };
@@ -339,7 +346,7 @@ pub(super) async fn drop(ground: &Ground, account: &str, part: &Part) -> Result<
 pub(super) fn pieces(app: &Kept, parts: &[Part]) -> Vec<String> {
   parts
     .iter()
-    .filter(|part| part.kind == PERSONA || part.kind == SYSTEM_PROMPT)
+    .filter(|part| [PERSONA, SYSTEM_PROMPT, VOICE].contains(&part.kind.as_str()))
     .map(|part| part.piece(&app.key))
     .collect()
 }

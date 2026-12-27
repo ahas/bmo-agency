@@ -1,10 +1,12 @@
-//! The services agency calls (docs/api.md, 「Calls agency makes」): the machines, the brain and the gate, each
+//! The services agency calls (docs/api.md, 「Calls agency makes」): the machines, the brain, the gate and the
+//! speech service, each
 //! by a default that calls nothing where the deployment names none.
 
 pub mod brain;
 pub mod gate;
 pub mod machines;
 pub mod named;
+pub mod voices;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -16,6 +18,7 @@ use url::Url;
 use self::brain::Brain;
 use self::gate::Gate;
 use self::machines::{Machines, NoMachines};
+use self::voices::{NoVoices, Voices};
 use crate::config::PeerAddresses;
 
 /// A call's answer as a client hands it back.
@@ -201,6 +204,8 @@ pub struct Peers {
   pub cards: Cards,
   pub brain: Arc<dyn Brain>,
   pub gate: Arc<dyn Gate>,
+  /// Filled by `voices::of_machine` where the process has a data root.
+  pub voices: Arc<dyn Voices>,
 }
 
 impl Peers {
@@ -211,6 +216,7 @@ impl Peers {
       cards: Cards::None,
       brain: brain::client(addresses.brain.clone()),
       gate: gate::client(addresses.gate.clone()),
+      voices: Arc::new(NoVoices),
     }
   }
 }

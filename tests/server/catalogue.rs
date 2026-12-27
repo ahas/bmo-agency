@@ -10,6 +10,7 @@ mod registry;
 mod repositories;
 mod skills;
 mod texts;
+mod voices;
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
@@ -49,7 +50,7 @@ def write_json(path, value):
 def opt(name, default=None):
     return args[args.index(name) + 1] if name in args else default
 def kinds(files):
-    roots = [root for root in ("tool.toml", "SKILL.md", "mcp.toml", "persona.md", "prompt.md") if root in files]
+    roots = [root for root in ("tool.toml", "SKILL.md", "mcp.toml", "persona.md", "prompt.md", "voice.toml") if root in files]
     if not roots and "memory.toml" in files:
         roots = ["memory.toml"]
     return roots
@@ -77,6 +78,9 @@ def read_of(files):
             permissions.setdefault("network", []).append(urllib.parse.urlparse(server["url"]).netloc)
             if server.get("secret"):
                 permissions.setdefault("secrets", []).append(server["secret"])
+    elif root == "voice.toml":
+        voice = tomllib.loads(files["voice.toml"])["voice"]
+        kind, name, title, description = "voice", voice["name"], voice["title"], voice["description"]
     elif root == "memory.toml":
         said = (extension or {}).get("name", "")
         kind, name, title, description = "memory-pack", said, (extension or {}).get("display_name") or said, (extension or {}).get("description") or ""
@@ -84,14 +88,20 @@ def read_of(files):
         kind, name, title, description = document(files, root)
     return kind, name, title, description, permissions, extension
 # A manifest bundle files each item in a folder; each is read as the root of its own.
-FOLDERS = ("apps", "skills", "mcp", "personas", "prompts")
+FOLDERS = ("apps", "skills", "mcp", "personas", "prompts", "voices")
 def folders_of(files):
     return sorted({"/".join(path.split("/")[:2]) for path in files if path.split("/")[0] in FOLDERS and path.count("/") >= 2})
 def part_of(files, path, language):
     kind, name, title, description, permissions, _ = read_of(files)
     front = files["SKILL.md"].split("---")[1] if "SKILL.md" in files else ""
     hooks = [line.split(":", 1)[1].strip() for line in front.splitlines() if line.startswith("hooks:")]
-    return {"kind": kind, "name": name, "path": path, "titles": {language: title}, "descriptions": {language: description},
+    shown = {}
+    if kind == "voice":
+        held = tomllib.loads(files["voice.toml"])
+        shown = {"voice": dict({key: held["voice"][key] for key in ("speaks", "source", "license")},
+                               files=[{"name": one["name"], "bytes": one["bytes"]} for one in held["file"]],
+                               repository=held.get("origin", {}).get("repository"))}
+    return {**shown, "kind": kind, "name": name, "path": path, "titles": {language: title}, "descriptions": {language: description},
             "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])},
             "tools": [], "hooks": hooks}
 def plugin_of(files, language):
@@ -227,6 +237,8 @@ if args[2] == "catalogue":
         files = json.load(open(os.path.join(kept, "sources", record["id"], version + ".json")))["files"]
         print(json.dumps({"version": version, "sourceHash": shared["sourceHash"], "files": files}))
     elif verb == "install":
+        if os.path.exists(os.path.join(root, "refuse-install")):
+            sys.stderr.write("bmo-pocket: the install is refused here\n"); sys.exit(1)
         record = load(positional[0])
         record["installs"][opt("--account")] = {"version": opt("--version"), "how": opt("--how"), "at": 1}
         save(record)
