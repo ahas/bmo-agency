@@ -377,7 +377,8 @@ fn filed(name: &str, items: Vec<Item>, kept: Option<&Kept>) -> Result<BTreeMap<S
 }
 
 /// A plugin of the maker's items shared with the targets named: judged against their ceiling, each item read with its
-/// source — an app's or an MCP server's from their PC, a skill's from their skills at home — kept in the catalogue
+/// source — an app's or an MCP server's from their PC, a skill's from their skills at home, a persona's words from the
+/// ask and a voice's from what the speech service keeps of it — kept in the catalogue
 /// under the maker's language, `en` where none is named, and reviewed after. One item of the plugin's own name is the
 /// bundle itself; anything else is filed in folders under a manifest.
 pub async fn share(

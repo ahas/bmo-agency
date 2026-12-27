@@ -498,8 +498,8 @@ reaches another company.
   - **a memory pack**: the lessons alone, an item of `memory.toml` with nothing beside it. Installing it places
     nothing anywhere; its lessons stand in the brains of whoever holds a copy, as any item's pack does.
 - **Nothing of a content item is placed on a PC or in a folder:** it asks for no network and no secret, needs no
-  runner, and is kept whatever their PC is. What stands of it stands in a brain or in a prompt, and only while the
-  copy stands.
+  runner, and is kept whatever their PC is. What stands of it stands in a brain, in a prompt or, for a voice, at
+  the speech service, and only while the copy stands.
 - **An item's text is in the maker's language, and in others where somebody wrote them** (the tool host's
   `docs/catalogue.md`, 「Text in several languages」): a share names the maker's language as the share request
   names it, else `en`, and nothing translates at share and nothing fills an item shared before. The maker, the

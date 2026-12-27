@@ -240,13 +240,13 @@ pub async fn remove(ground: &Ground, account: &str, name: &str) -> Result<(), Re
     );
   }
 
-  ground.peers.voices.delete(account, &voice_name).await.map_err(refused)?;
+  // The choices go first: a removal that fails after them is asked again, while a voice gone first would leave a
+  // choice no later removal reaches.
   run(
     &ground.db,
     r#"DELETE FROM "supervisor_choices" WHERE "account" = $1 AND "kind" = $2 AND "item" = $3"#,
-    vec![account.into(), VOICE.into(), voice_name.into()],
+    vec![account.into(), VOICE.into(), voice_name.as_str().into()],
   )
   .await?;
-
-  Ok(())
+  ground.peers.voices.delete(account, &voice_name).await.map_err(refused)
 }

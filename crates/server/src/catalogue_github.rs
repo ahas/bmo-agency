@@ -738,15 +738,25 @@ pub(crate) async fn looked(repository: &str, git_ref: &str, base: Option<&str>) 
   let source = parse(repository).map_err(Fault::BadRequest)?;
   let address = source.address(base);
   let wanted = if git_ref == DEFAULT_REF { "HEAD" } else { git_ref };
-  // An annotated tag is answered beside the commit it stands on, which is the one files are read at.
+  // git matches a pattern against the end of a ref's name, so the ref asked is picked out by its whole name: a
+  // branch, else a tag, an annotated one by the commit it stands on, which is what files are read at.
   let peeled = format!("{wanted}^{{}}");
   let said = git(None, &["ls-remote", &address, wanted, &peeled]).await?;
-  let line = said.lines().find(|line| line.ends_with("^{}")).or_else(|| said.lines().next());
+  let names = match wanted {
+    "HEAD" => vec!["HEAD".to_owned()],
+    wanted => vec![
+      format!("refs/heads/{wanted}"),
+      format!("refs/tags/{peeled}"),
+      format!("refs/tags/{wanted}"),
+      wanted.to_owned(),
+    ],
+  };
+  let answered: Vec<(&str, &str)> = said.lines().filter_map(|line| line.split_once('\t')).collect();
 
-  line
-    .unwrap_or_default()
-    .split_whitespace()
-    .next()
+  names
+    .iter()
+    .find_map(|name| answered.iter().find(|(_, held)| held == name))
+    .map(|(commit, _)| *commit)
     .filter(|commit| is_commit(commit))
     .map(str::to_owned)
     .ok_or_else(|| Fault::BadRequest(format!("{repository} answers no commit of {git_ref}")))

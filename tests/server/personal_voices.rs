@@ -157,3 +157,33 @@ async fn the_personas_listed_are_the_account_s_supervisors_own_and_never_an_inst
     json!({ "personas": [{ "supervisor": "alpha", "label": null, "text": "The persona of alpha." }] })
   );
 }
+
+#[tokio::test]
+async fn a_ref_is_pinned_by_its_whole_name() {
+  use crate::support::git::{at, git};
+
+  let own = own().await;
+  let mirror = own.narrator.mirror.path();
+  let (work, bare) = (mirror.join("work-mine"), mirror.join("team/mine.git"));
+  let next = |branch: &str| {
+    git(&["-C", &at(&work), "checkout", "-q", "-b", branch, "main"]);
+    git(&["-C", &at(&work), "commit", "-q", "--allow-empty", "-m", branch]);
+    git(&["-C", &at(&work), "push", "-q", &at(&bare), branch]);
+    git(&["-C", &at(&work), "rev-parse", "HEAD"])
+  };
+
+  next("feature/main");
+
+  let tagged = next("release");
+
+  git(&["-C", &at(&work), "tag", "-a", "-m", "one", "v1"]);
+  git(&["-C", &at(&work), "tag", "-a", "-m", "old", "old/main"]);
+  git(&["-C", &at(&work), "push", "-q", &at(&bare), "v1", "old/main"]);
+
+  for (git_ref, commit) in [("main", &own.commit), ("v1", &tagged)] {
+    let address = format!("https://github.com/team/mine/blob/{git_ref}/me/reference.wav");
+    let (status, added) = own.write(Method::PUT, TEAMMATE, &voice_path("mine"), asked(&address)).await;
+
+    assert_eq!((status, &added["commit"]), (200, &json!(commit)), "{git_ref}: {added}");
+  }
+}
