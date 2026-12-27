@@ -21,11 +21,12 @@ use store::migration::{
   REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REST_WINDOWS, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
   ROLE_DECLARER, ROOM_BOUND_SUPERVISORS, ROOM_SESSION_SETTINGS, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE,
   SEAT_UNITS, SESSION_ANSWERED_AT, SUBAGENT_MODEL, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS,
-  SUPERVISOR_CHOICES, SUPERVISOR_LIVE_ANSWER, SUPERVISOR_LIVE_ON, SUPERVISOR_LIVE_SESSION,
-  SUPERVISOR_LIVE_SPEECH, SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL, SUPERVISOR_MEMORY_SHARES,
-  SUPERVISOR_NAME_TAG, SUPERVISOR_OUTPUT_LANGUAGE, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE,
-  SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_GONE,
-  TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES, WINDOW_FIGURE_AT, WORK_CHECKS,
+  SUPERVISOR_CHOICES, SUPERVISOR_LIVE_ANSWER, SUPERVISOR_LIVE_ON, SUPERVISOR_LIVE_REVIEW,
+  SUPERVISOR_LIVE_SESSION, SUPERVISOR_LIVE_SPEECH, SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL,
+  SUPERVISOR_MEMORY_SHARES, SUPERVISOR_NAME_TAG, SUPERVISOR_OUTPUT_LANGUAGE, SUPERVISOR_RESEARCH_ROAD,
+  SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
+  TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES, WINDOW_FIGURE_AT,
+  WORK_CHECKS,
 };
 
 use crate::support::scratch::Scratch;
@@ -102,6 +103,8 @@ const PIPELINES_SQL: &str = include_str!("../../crates/store/src/migration/pipel
 const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_project_use.sql");
 const AGENT_PLACE_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_place_use.sql");
 const WINDOW_FIGURE_AT_SQL: &str = include_str!("../../crates/store/src/migration/window_figure_at.sql");
+const SUPERVISOR_LIVE_REVIEW_SQL: &str =
+  include_str!("../../crates/store/src/migration/supervisor_live_review.sql");
 const SUPERVISOR_CHOICES_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_choices.sql");
 const AGENT_FOLLOWS_SOURCE_SQL: &str =
@@ -262,7 +265,7 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
   );
   let settings = columns("supervisor_settings").await;
   assert_eq!(
-    settings[settings.len() - 15..],
+    settings[settings.len() - 16..],
     [
       "saved_settings",
       "brain_on",
@@ -278,7 +281,8 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
       "briefing_language",
       "live_answer",
       "live_road",
-      "live_exchange"
+      "live_exchange",
+      "live_review"
     ]
   );
   let room_sessions = columns("room_sessions").await;
@@ -489,6 +493,7 @@ fn every_run() -> Vec<String> {
       AGENT_PLACE_USE.to_owned(),
       WINDOW_FIGURE_AT.to_owned(),
       SUPERVISOR_CHOICES.to_owned(),
+      SUPERVISOR_LIVE_REVIEW.to_owned(),
     ])
     .collect()
 }
@@ -767,6 +772,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(AGENT_PLACE_USE_SQL).await.unwrap();
   laid.db().execute_unprepared(WINDOW_FIGURE_AT_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_CHOICES_SQL).await.unwrap();
+  laid.db().execute_unprepared(SUPERVISOR_LIVE_REVIEW_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

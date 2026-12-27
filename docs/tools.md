@@ -408,6 +408,15 @@ here.
   environment or the server's env file under the data root, and it reaches no other unit. A call waits for the
   receiving BMO's send to end, however long it takes: no timeout of the tool's own cuts it.
 
+## The live talk waits
+
+- **`tools/live_waits`** declares `bmo/live_waits` to a session holding `room.tools`: a supervisor changes how long
+  its own live talk waits (`docs/supervisors.md`, 「Its settings」).
+- **The supervisor is the calling send's agent,** so no argument names one and a call standing in no agent's send
+  is refused.
+- **It takes `silenceMs`, `patienceMs` or both** and sends only those to the supervisor's settings route, whose
+  refusal of a value is the call's. It answers both waits as they then stand.
+
 ## The DeepSeek top-up
 
 - **`tools/deepseek_top_up`** declares `bmo/deepseek_top_up` to a session holding `room.tools`: the supervisor

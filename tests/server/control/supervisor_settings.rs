@@ -36,6 +36,37 @@ async fn the_live_talk_starts_off_and_a_save_switches_it_alone() {
 }
 
 #[tokio::test]
+async fn the_live_talk_review_starts_off_and_stays_as_saved_through_another_save() {
+  let scratch = Scratch::new().await;
+
+  supervisor(scratch.db(), "supervisor-a", &[]).await;
+
+  let held = async || Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_review;
+  let save = async |mut change: serde_json::Value| {
+    change["agent"] = json!("supervisor-a");
+    saved(scratch.db(), &every_service(), &change, "tester").await
+  };
+
+  assert!(!held().await);
+  assert!(
+    !save(json!({ "liveReview": true })).await.unwrap(),
+    "no session starts afresh over the review"
+  );
+  save(json!({ "liveOn": true })).await.unwrap();
+  assert!(held().await);
+
+  save(json!({ "liveReview": false })).await.unwrap();
+  assert!(!held().await);
+
+  for refused in [json!(1), json!(null)] {
+    assert_eq!(
+      save(json!({ "liveReview": refused })).await.unwrap_err(),
+      "The live talk review switch is on or off."
+    );
+  }
+}
+
+#[tokio::test]
 async fn who_answers_a_live_talk_reads_as_a_separate_session_until_saved_and_starts_no_session() {
   let scratch = Scratch::new().await;
 

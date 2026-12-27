@@ -40,6 +40,7 @@ dependencies = [
  "indexmap",
  "jsonschema",
  "libc",
+ "live-waits-tool",
  "llm-gateway",
  "node-link",
  "person-nodes-tool",
@@ -2403,6 +2404,17 @@ name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
+
+[[package]]
+name = "live-waits-tool"
+version = "0.0.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tool-call",
+]
 
 [[package]]
 name = "llm-gateway"

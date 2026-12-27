@@ -38,6 +38,7 @@ fn every_folder_under_tools_is_a_tool_named_after_it_whose_executable_is_its_cra
       "agents",
       "app_put",
       "deepseek_top_up",
+      "live_waits",
       "person-nodes",
       "relay",
       "secret_request",
@@ -88,6 +89,19 @@ fn the_worker_ask_entry_is_declared_as_its_tool_answers_it() {
 
   assert_eq!(schema["required"], serde_json::json!(["words"]));
   assert!(schema["properties"].get("timeBoundSeconds").is_none(), "the ask takes no time bound");
+}
+
+#[test]
+fn the_live_waits_entry_is_declared_as_its_tool_answers_it() {
+  let folder = tools().join("live_waits");
+  let manifest = read(&folder.join("tool.toml"));
+  let entry = &manifest["entry"].as_array().unwrap()[0];
+
+  assert_eq!(text(entry, &["namespace"]), live_waits_tool::NAMESPACE);
+  assert_eq!(text(entry, &["name"]), live_waits_tool::NAME);
+  assert_eq!(text(entry, &["title"]), live_waits_tool::TITLE);
+  assert_eq!(text(entry, &["description"]), live_waits_tool::DESCRIPTION);
+  assert_eq!(words(&entry["capabilities"]), live_waits_tool::CAPABILITIES);
 }
 
 #[test]

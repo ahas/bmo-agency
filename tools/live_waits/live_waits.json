@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "silenceMs": { "type": "integer", "description": "The silence after a line judged finished, in milliseconds." },
+    "patienceMs": { "type": "integer", "description": "The silence after a line judged unfinished, in milliseconds; never shorter than silenceMs." }
+  }
+}

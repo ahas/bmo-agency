@@ -28990,6 +28990,11 @@
             "type": "boolean",
             "description": "whether its two sessions pass words during a live talk, the default filled in"
           },
+          "liveReview": {
+            "type": "boolean",
+            "description": "whether it reviews a live talk once the talk has ended",
+            "default": false
+          },
           "liveHearing": {
             "type": [
               "integer",
@@ -29105,6 +29110,7 @@
           "liveAnswer",
           "liveRoad",
           "liveExchange",
+          "liveReview",
           "liveHearing",
           "liveVoice",
           "liveSilenceMs",
@@ -30070,7 +30076,7 @@
           },
           "modelUse": true,
           "settings": {
-            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveAnswer`, `liveRoad`, `liveExchange`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
+            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveAnswer`, `liveRoad`, `liveExchange`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`liveReview`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
           },
           "generationSettings": {
             "type": "array",
@@ -30202,6 +30208,13 @@
           },
           "livePatienceMs": {
             "description": "The same after a line judged unfinished."
+          },
+          "liveReview": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it reviews a live talk once the talk has ended."
           },
           "messageLanguage": {
             "description": "The language its messages are held to, or null for no one language."

@@ -37,7 +37,7 @@ const SEPARATE: &str = "separate";
 const WORKING: &str = "working";
 
 /// The settings fields a save may change, by the names a save marks as saved.
-const FIELDS: [&str; 16] = [
+const FIELDS: [&str; 17] = [
   "referenceOn",
   "brainOn",
   "loopRecallOn",
@@ -51,6 +51,7 @@ const FIELDS: [&str; 16] = [
   "liveVoice",
   "liveSilenceMs",
   "livePatienceMs",
+  "liveReview",
   "messageLanguage",
   "voiceLanguage",
   "briefingLanguage",
@@ -61,7 +62,7 @@ const FIELDS: [&str; 16] = [
 const STARTING_FIELDS: [&str; 4] = ["referenceOn", "brainOn", "loopRecallOn", "toolsAllowed"];
 
 /// Every field a save's body may name: the supervisor, who saves, its settings, its pin and its thinking.
-const BODY_FIELDS: [&str; 21] = [
+const BODY_FIELDS: [&str; 22] = [
   "agent",
   "by",
   "referenceOn",
@@ -77,6 +78,7 @@ const BODY_FIELDS: [&str; 21] = [
   "liveVoice",
   "liveSilenceMs",
   "livePatienceMs",
+  "liveReview",
   "messageLanguage",
   "voiceLanguage",
   "briefingLanguage",
@@ -113,6 +115,8 @@ pub struct Settings {
   // The waits as the row holds them; `silence_ms` and `patience_ms` fill in the defaults.
   live_silence_ms: Option<i64>,
   live_patience_ms: Option<i64>,
+  /// Whether it reviews a live talk once the talk has ended.
+  pub live_review: bool,
   /// The languages its messages, voice messages and briefings are held to, none for no one language
   /// (docs/supervisors.md, 「Its settings」).
   pub message_language: Option<String>,
@@ -150,6 +154,7 @@ impl Settings {
         live_voice: None,
         live_silence_ms: None,
         live_patience_ms: None,
+        live_review: false,
         message_language: None,
         voice_language: None,
         briefing_language: None,
@@ -184,6 +189,7 @@ impl Settings {
       live_voice: row.try_get("", "live_voice")?,
       live_silence_ms: row.try_get("", "live_silence_ms")?,
       live_patience_ms: row.try_get("", "live_patience_ms")?,
+      live_review: row.try_get::<Option<i64>>("", "live_review")?.is_some_and(|on| on != 0),
       message_language: text("message_language")?,
       voice_language: text("voice_language")?,
       briefing_language: text("briefing_language")?,
@@ -213,6 +219,7 @@ impl Settings {
       "liveVoice": self.live_voice,
       "liveSilenceMs": self.live_silence_ms,
       "livePatienceMs": self.live_patience_ms,
+      "liveReview": self.live_review,
       "messageLanguage": self.message_language,
       "voiceLanguage": self.voice_language,
       "briefingLanguage": self.briefing_language,
@@ -782,6 +789,14 @@ async fn checked<C: ConnectionTrait>(
     }
   }
 
+  if let Some(review) = body.get("liveReview") {
+    if !review.is_boolean() {
+      return refused("liveReview", CONTROL_WORDS.supervisors.live_review.as_str());
+    }
+
+    change.set("liveReview", review.clone());
+  }
+
   for (field, offered) in &SUPERVISORS.output_languages {
     if let Some(language) = body.get(field) {
       if !language.is_null()
@@ -1013,8 +1028,8 @@ async fn write(
       "INSERT INTO supervisor_settings (agent, reference_on, brain_on, tools_allowed, pieces, own_pieces, persona,
        generation, saved_settings, updated_at, updated_by, loop_recall_on, live_on,
        live_hearing, live_voice, live_silence_ms, live_patience_ms, message_language, voice_language,
-       briefing_language, live_answer, live_road, live_exchange)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+       briefing_language, live_answer, live_road, live_exchange, live_review)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
        ON CONFLICT (agent) DO UPDATE SET reference_on = excluded.reference_on, brain_on = excluded.brain_on,
        loop_recall_on = excluded.loop_recall_on, live_on = excluded.live_on,
        live_hearing = excluded.live_hearing, live_voice = excluded.live_voice,
@@ -1022,6 +1037,7 @@ async fn write(
        message_language = excluded.message_language, voice_language = excluded.voice_language,
        briefing_language = excluded.briefing_language, live_answer = excluded.live_answer,
        live_road = excluded.live_road, live_exchange = excluded.live_exchange,
+       live_review = excluded.live_review,
        tools_allowed = excluded.tools_allowed, pieces = excluded.pieces,
        own_pieces = excluded.own_pieces, persona = excluded.persona, generation = excluded.generation,
        saved_settings = excluded.saved_settings, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
@@ -1057,6 +1073,7 @@ async fn write(
         }
         .into(),
         next("liveExchange").as_bool().map(i64::from).into(),
+        i64::from(next("liveReview") == Value::Bool(true)).into(),
       ],
     )
     .await?;

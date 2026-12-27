@@ -105,6 +105,7 @@ binaries = [
   "agents-tool",
   "person-nodes-tool",
   "relay-tool",
+  "live-waits-tool",
   "deepseek-top-up-tool",
 ]
 
@@ -310,6 +311,17 @@ rm -rf tools/relay/.placed
 mkdir -p tools/relay/.placed
 cp bin/relay-tool tools/relay/tool.toml tools/relay/relay.json tools/relay/chat.json tools/relay/manual.md tools/relay/.placed/
 bmo-pocket put tools/relay/.placed --placed --service agency --allow room.tools
+'''
+
+[[deploy.step]]
+id = "place-live-waits"
+phase = "before-flip"
+command = '''
+set -eu
+rm -rf tools/live_waits/.placed
+mkdir -p tools/live_waits/.placed
+cp bin/live-waits-tool tools/live_waits/tool.toml tools/live_waits/live_waits.json tools/live_waits/manual.md tools/live_waits/.placed/
+bmo-pocket put tools/live_waits/.placed --placed --service agency --allow room.tools
 '''
 
 [[deploy.step]]
