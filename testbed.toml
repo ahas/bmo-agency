@@ -126,6 +126,11 @@ units = ["deploy/*.service"]
 # job, whose lease pass takes its item again (docs/sessions.md, 「A restart hands the session over」).
 quiet = "sh deploy/quiet"
 
+# What a round of agency's calls while it answers: a hold that covers agency covers these too.
+[[deploy.lean]]
+hold = "live-talk"
+repositories = ["bmo-pocket", "bmo-node", "bmo-gate", "bmo-voice", "bmo-arbiter"]
+
 # The platform mode every unit reads once as it starts (bmo-web's docs/accounts.md, 「The platform mode」), written
 # before the flip as the value the install input `platform.mode` declares by default, `console`, where the data root
 # holds no word for it, so no unit starts on a value nobody wrote. A word standing there, kept by the install's
