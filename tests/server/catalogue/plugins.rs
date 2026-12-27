@@ -566,7 +566,7 @@ async fn words_with_a_placeholder_an_installed_voice_and_one_not_ready_are_not_s
   let (teammate, _, _) = narrator.install().await;
   let refused = async |part: CataloguePartRef| {
     let name = part.name.clone();
-    let why = share_parts(ground, &teammate, &name, vec![part]).await.err().expect("refused");
+    let why = share_parts(ground, &teammate, &name, vec![part]).await.expect_err("refused");
 
     agency_server::control::Refused::from(why)
   };
