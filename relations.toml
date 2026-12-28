@@ -257,6 +257,18 @@ object = "agency/route:runs"
 why = "The receiver writes what a run's reply came to."
 
 [[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:translation-runs"
+why = "The receiver has a text nobody scripted worded for the ear."
+
+[[relation]]
+subject = "service:receiver"
+relation = "act_for"
+object = "agency/user:*"
+why = "That wording is for the account that owns the agent whose line is read."
+
+[[relation]]
 subject = "service:web"
 relation = "viewer"
 object = "agency/secret-space:platform"

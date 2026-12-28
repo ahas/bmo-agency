@@ -231,7 +231,7 @@ async fn the_work_units_keys_pass_the_doors_the_declaration_gives_them_and_no_ot
   let data = home.path().join("data");
   let stub = Stub::on(scratch.db(), &data).await;
   let (get, post, put) = (Method::GET, Method::POST, Method::PUT);
-  let doors: [(&str, &[(&Method, &str)]); 7] = [
+  let doors: [(&str, &[(&Method, &str)]); 8] = [
     (
       "project",
       &[
@@ -268,6 +268,7 @@ async fn the_work_units_keys_pass_the_doors_the_declaration_gives_them_and_no_ot
     ("voice", &[(&post, "/slot-requests"), (&post, "/sessions")]),
     ("mail", &[(&get, "/person-nodes")]),
     ("theater", &[(&get, "/person-ground")]),
+    ("receiver", &[(&post, "/translation-runs")]),
   ];
 
   declare(&service(&stub, Mode::Console), &data).await;
@@ -288,6 +289,13 @@ async fn the_work_units_keys_pass_the_doors_the_declaration_gives_them_and_no_ot
 
     assert!(shut.is_err(), "{unit} holds no change of a node record");
   }
+
+  let wording = Door::of(&post, "/translation-runs");
+
+  assert!(
+    judge(&ground, "receiver-key", &wording, Some(7)).await.is_ok(),
+    "the receiver names a line's owner"
+  );
 
   let supervisors = Door::of(&get, "/supervisors");
 
