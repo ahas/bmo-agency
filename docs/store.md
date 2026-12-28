@@ -240,9 +240,10 @@ none of another repository's.
     it is (`system` or `orderer`), since when the same reason holds and when the minute pass last read it —, written
     whole by each pass; and `queue_asks`, one row an ask a seat put to its supervisor over one item — the seat, the
     item's place, the job service's question it was answered on, its state (`open` while the supervisor holds
-    it, `pending` while a `start` answer waits for the machine's room or a free checkout to pass, then `launched`,
+    it, `pending` while its `start` answer is kept, then `launched`,
     `waiting`, `refused` or `withdrawn`), the answer it got, the sentence of why, when it was last told, and for a
-    kept answer the moment the item last changed, from which its lapse is read;
+    kept answer the moment the item last changed, moved on by each try that did not start, from which its lapse is
+    read;
   - what the store of extensions holds beside the tool host's catalogue: `catalogue_pieces`, one row an instruction
     piece an installed content item left with an account — the item's key, whether it is that item's persona, its
     system prompt or its voice, the text, the version it came with and when it was stood (`docs/person-nodes.md`, 「Shared
