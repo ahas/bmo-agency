@@ -21,7 +21,7 @@ use crate::now_ms;
 use crate::places::Ground;
 use crate::places::home::Home;
 use crate::supervisor_run::own_rooms::live_place_room;
-use crate::verbs::step_recall;
+use crate::verbs::{DATA_ROOT, step_recall};
 
 // How far back the starts of a place are remembered, and how many within it make a program one in a
 // loop.
@@ -237,6 +237,9 @@ where
     }
 
     env.extend(run_variables(run_env));
+    env
+      .entry(DATA_ROOT.to_owned())
+      .or_insert_with(|| ground.roots.data.to_string_lossy().into_owned());
 
     for name in ["PATH", "HOME"] {
       if let Some(value) = ground.env().get(name) {

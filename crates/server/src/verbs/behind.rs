@@ -105,7 +105,7 @@ pub fn spawn(binary: &Path, place: &Path, env: &BTreeMap<String, String>, sessio
     eprintln!("agent-status: the read was not started: {why}");
 
     if rules {
-      ruling_ended(place, session, false);
+      ruling_ended(place, session, env, false);
     }
   }
 }
@@ -127,13 +127,21 @@ pub(super) fn ruling_started(place: &Path, session: &str) {
   }
 }
 
-// Rules that were not read are asked again by the next prompt, which waits for them itself.
-fn ruling_ended(place: &Path, session: &str, answered: bool) {
+// Rules that were not read are asked again by the next prompt, which waits for them itself. A read answered past
+// the bound its prompts wait is left as a cut; one that failed was left so as it failed.
+fn ruling_ended(place: &Path, session: &str, env: &BTreeMap<String, String>, answered: bool) {
+  let mark = ruling_file(place, session);
+
   if !answered {
     step_recall::forget_told(place, session, false);
+  } else if std::fs::metadata(&mark)
+    .and_then(|mark| mark.modified())
+    .is_ok_and(|since| since.elapsed().unwrap_or_default() >= step_recall::rules_bound(env))
+  {
+    step_recall::left_cut(env, "late", 0);
   }
 
-  let _ = std::fs::remove_file(ruling_file(place, session));
+  let _ = std::fs::remove_file(mark);
 }
 
 /// Leaves a piece in the place for the next hook of the session, or of the subagent `session` names.
@@ -320,7 +328,7 @@ pub(super) async fn done(place: &Path, session: &str, read: Read, env: &BTreeMap
     Read::Rules(ask) => {
       let answered = recall(place, session, ask, env).await;
 
-      ruling_ended(place, session, answered);
+      ruling_ended(place, session, env, answered);
     }
     Read::Brief(payload) => {
       if tool_brief::read_and_leave(place, &payload, env).await {

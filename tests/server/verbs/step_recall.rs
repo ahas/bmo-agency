@@ -15,7 +15,7 @@ use agency_server::verbs::behind::{Left, leave};
 use agency_server::verbs::hook_text::{Brief, Rank, limit, units};
 use agency_server::verbs::named_people;
 use agency_server::verbs::session_key::renew;
-use agency_server::verbs::step_recall::{asked_after_call, asked_at_prompt, memories_in};
+use agency_server::verbs::step_recall::{ahead, asked_after_call, asked_at_prompt, memories_in};
 use bmo_gate_client::Entry;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt as _;
@@ -304,7 +304,11 @@ own() {
 case "$2 $3 $4" in
   "bmo/brain_recall --json "*'"step":false'*)
     [ -e "$FAKE/slow" ] && held
-    if [ -e "$FAKE/down" ]; then rm "$FAKE/down"; exit 1; fi
+    if [ -e "$FAKE/down" ]; then
+      rm "$FAKE/down"
+      [ -e "$FAKE/again" ] && rm "$FAKE/release"
+      exit 1
+    fi
     answer "$(own rule '- the rule')" "$4" ;;
   "bmo/brain_recall "*) held; answer "$(own memory '- the memory')" "$4" ;;
   "bmo/brain_list "*) printf '{"memories":[]}' ;;
@@ -318,6 +322,7 @@ esac
 struct Talk {
   root: tempfile::TempDir,
   place: PathBuf,
+  rules_bound_ms: Option<u64>,
 }
 
 impl Talk {
@@ -331,7 +336,11 @@ impl Talk {
     std::fs::write(&fake, FAKE_BMO).unwrap();
     std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
 
-    Self { root, place }
+    Self {
+      root,
+      place,
+      rules_bound_ms: None,
+    }
   }
 
   // What one hook hands the program; a hook waiting on a held read runs past the bound.
@@ -352,6 +361,7 @@ impl Talk {
       .env("BMO_DATA_DIR", root.join("data"))
       .env(TOKEN_VARIABLE, "a-token")
       .env("FAKE", root)
+      .envs(self.rules_bound_ms.map(|millis| ("BMO_RULES_BOUND_MS", millis.to_string())))
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
       .stderr(Stdio::null())
@@ -367,6 +377,44 @@ impl Talk {
       .unwrap();
 
     String::from_utf8(output.stdout).unwrap()
+  }
+
+  // The lines the cut and late reads left.
+  fn cuts(&self) -> Vec<String> {
+    std::fs::read_to_string(self.root.path().join("data/agency/recall-cuts"))
+      .unwrap_or_default()
+      .lines()
+      .map(str::to_owned)
+      .collect()
+  }
+
+  // What a door starting a new program asks of `payload` ahead of it.
+  async fn asks_ahead(&self, payload: &Value) {
+    let root = self.root.path();
+    let env = [
+      ("PATH", format!("{}:/usr/bin:/bin", root.join("bin").display())),
+      ("HOME", root.to_string_lossy().into_owned()),
+      (TOKEN_VARIABLE, "a-token".to_owned()),
+      ("FAKE", root.to_string_lossy().into_owned()),
+    ]
+    .map(|(name, value)| (name.to_owned(), value));
+
+    ahead(&self.place, payload, env.into()).await;
+  }
+
+  // Waits for no read of rules to be under way.
+  async fn rules_read(&self, session: &str) {
+    let mark = self.place.join(format!("step-recall/{session}.ruling"));
+
+    for _ in 0..600 {
+      if !mark.exists() {
+        return;
+      }
+
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    panic!("the rules of {session} are still being read");
   }
 
   // The times each submit hook left for the door.
@@ -484,6 +532,92 @@ async fn words_waiting_on_rules_that_could_not_be_read_behind_ask_for_them_thems
   let next = held_then_released(&talk).await;
 
   assert!(next.contains("- the rule"), "{next}");
+}
+
+#[tokio::test]
+async fn words_wait_one_bound_for_rules_that_fail_behind_and_are_asked_again() {
+  let mut talk = Talk::new();
+
+  talk.rules_bound_ms = Some(2_000);
+  talk.opening();
+  talk.says("slow", "");
+  talk.says("down", "");
+  talk.says("again", "");
+  talk.hook("submit", &opening()).await;
+
+  let words = spoken(1, "hello");
+  let mut next = std::pin::pin!(talk.hook("submit", &words));
+
+  assert!(tokio::time::timeout(Duration::from_millis(1_200), &mut next).await.is_err());
+  talk.release();
+  next.await;
+
+  let waited = talk.submit_times().last().unwrap().recall_ms.unwrap();
+
+  assert!(waited < 2_800, "{waited}");
+  assert!(talk.asks().iter().filter(|ask| ask["step"] == false).count() >= 2);
+}
+
+#[tokio::test]
+async fn words_go_in_past_the_bound_of_the_rules_and_the_late_read_is_left_as_one_cut() {
+  let mut talk = Talk::new();
+
+  talk.rules_bound_ms = Some(500);
+  talk.opening();
+  talk.says("slow", "");
+  talk.hook("submit", &opening()).await;
+
+  let next = talk.hook("submit", &spoken(1, "hello")).await;
+
+  assert!(!next.contains("- the rule"), "{next}");
+
+  talk.release();
+  talk.rules_read("session-a").await;
+
+  let cuts = talk.cuts();
+
+  assert!(matches!(cuts.as_slice(), [cut] if cut.ends_with(" late")), "{cuts:?}");
+}
+
+#[tokio::test]
+async fn a_send_tried_again_after_its_program_did_not_start_gets_the_rules_at_its_first_words() {
+  // The answer left in the place, under the same session.
+  let talk = Talk::new();
+
+  talk.opening();
+  talk.asks_ahead(&opening()).await;
+  talk.rules_read("session-a").await;
+  talk.asks_ahead(&opening()).await;
+
+  let first = talk.hook("submit", &opening()).await;
+
+  assert!(first.contains("- the rule"), "{first}");
+  assert_eq!(talk.asks().len(), 1);
+
+  // A read that failed is asked again, under the same session.
+  let talk = Talk::new();
+
+  talk.opening();
+  talk.says("down", "");
+  talk.asks_ahead(&opening()).await;
+  talk.rules_read("session-a").await;
+  talk.asks_ahead(&opening()).await;
+  talk.rules_read("session-a").await;
+
+  let first = talk.hook("submit", &opening()).await;
+
+  assert!(first.contains("- the rule"), "{first}");
+
+  // Another session was told nothing by the one before it.
+  let mut retried = opening();
+
+  retried["session_id"] = json!("session-b");
+  talk.asks_ahead(&retried).await;
+  talk.rules_read("session-b").await;
+
+  let first = talk.hook("submit", &retried).await;
+
+  assert!(first.contains("- the rule"), "{first}");
 }
 
 #[tokio::test]

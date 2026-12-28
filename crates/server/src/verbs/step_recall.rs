@@ -40,6 +40,9 @@ pub const HEAD: &str = "Memories this step calls up:";
 
 const READ_BOUND: Duration = Duration::from_secs(READ_SECONDS);
 
+// Names, in milliseconds, another bound for the rules a live talk's prompt waits on.
+const RULES_BOUND_VARIABLE: &str = "BMO_RULES_BOUND_MS";
+
 // How often a prompt looks whether the rules read behind are in.
 const RULING_LOOK: Duration = Duration::from_millis(20);
 
@@ -653,11 +656,12 @@ async fn wait_for(
   session: &str,
   ask: Value,
   env: &BTreeMap<String, String>,
+  bound: Duration,
   context: &mut HookText,
 ) -> Result<(), Cut> {
   let key = session_key::current(place, session);
   let hand_key = hand_key_of(&ask);
-  let Ok(read) = recalled(ask, env, READ_BOUND).await else {
+  let Ok(read) = recalled(ask, env, bound).await else {
     unanswered(place, session, hand_key.as_deref(), &key);
 
     return Err(Cut);
@@ -712,14 +716,21 @@ fn opens_talk(place: &Path, prompt: &str) -> bool {
       .is_some_and(|env| env.get("BMO_RUN_MESSAGES").is_none_or(String::is_empty))
 }
 
-// Waits out what is left of the bound of a rules' read begun behind; the milliseconds waited, none where no read
+/// How long a live talk's prompt waits on rules at most, and past which their read is late.
+pub(super) fn rules_bound(env: &BTreeMap<String, String>) -> Duration {
+  let named = env.get(RULES_BOUND_VARIABLE).and_then(|millis| millis.parse().ok());
+
+  named.map_or(READ_BOUND, Duration::from_millis)
+}
+
+// Waits out what is left of `bound` of a rules' read begun behind; the milliseconds waited, none where no read
 // was under way.
-async fn rules_behind(place: &Path, session: &str) -> Option<i64> {
+async fn rules_behind(place: &Path, session: &str, bound: Duration) -> Option<i64> {
   let mark = behind::ruling_file(place, session);
   let under_way = || {
     std::fs::metadata(&mark)
       .and_then(|mark| mark.modified())
-      .is_ok_and(|since| since.elapsed().unwrap_or_default() < READ_BOUND)
+      .is_ok_and(|since| since.elapsed().unwrap_or_default() < bound)
   };
 
   if !under_way() {
@@ -785,9 +796,10 @@ pub async fn at_prompt(
     let opening = behind.is_some() && prompt.is_some_and(|prompt| opens_talk(place, prompt));
     let origin = origin_at(payload).await;
     let git_ms = crate::now_ms() - began;
+    let rules_bound = rules_bound(env);
     // Waited out before the ask, so rules a failed read left unread are asked for by this prompt.
     let mut recall_ms = match behind {
-      Some(_) if !opening => rules_behind(place, session).await,
+      Some(_) if !opening => rules_behind(place, session, rules_bound).await,
       _ => None,
     };
 
@@ -800,7 +812,7 @@ pub async fn at_prompt(
         None => {
           bound(&mut ask, context.room(), place, session);
 
-          let _ = wait_for(place, session, ask, env, &mut context).await;
+          let _ = wait_for(place, session, ask, env, READ_BOUND, &mut context).await;
         }
         Some(binary) if opening && newly_ruled(place, payload) => {
           ask_rules_behind(&mut ask, place, session);
@@ -811,13 +823,16 @@ pub async fn at_prompt(
           ask["step"] = Value::Bool(false);
 
           let asked_at = crate::now_ms();
+          // One bound for the prompt: what the read behind took of it is not waited again.
+          let spent = Duration::from_millis(u64::try_from(recall_ms.unwrap_or(0)).unwrap_or(0));
+          let left = rules_bound.saturating_sub(spent);
           let mut waited = ask.clone();
 
           bound(&mut waited, context.room(), place, session);
           spare_for_people(&mut waited);
 
           // Left to be read behind, so a slow brain holds one prompt and not every one.
-          if wait_for(place, session, waited, env, &mut context).await.is_err() {
+          if wait_for(place, session, waited, env, left, &mut context).await.is_err() {
             bound(&mut ask, hook_text::limit(), place, session);
             behind::spawn(binary, place, env, session, Read::Recall(ask));
           }
@@ -911,7 +926,7 @@ pub async fn at_compaction(
     spare_for_people(&mut ask);
   }
 
-  if wait_for(place, session, ask, env, &mut context).await.is_ok() {
+  if wait_for(place, session, ask, env, READ_BOUND, &mut context).await.is_ok() {
     let mut after = kept(&file);
 
     after.words_key.clone_from(&key);
@@ -978,7 +993,7 @@ pub async fn after_call(
         None => {
           bound(&mut ask, context.room(), place, session);
 
-          let _ = wait_for(place, session, ask, env, &mut context).await;
+          let _ = wait_for(place, session, ask, env, READ_BOUND, &mut context).await;
         }
         Some(binary) => {
           bound(&mut ask, hook_text::limit(), place, session);
