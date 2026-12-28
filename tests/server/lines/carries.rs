@@ -217,6 +217,10 @@ async fn worker(ground: &Ground, trees: &Trees, role: &str, carries: &Carries) {
     assert!(line_denied("worker").split(',').any(|named| named == denied), "{role}: {denied}");
   }
   subagents_denied(&line_denied("worker"), carries);
+
+  for line in ["worker", "chat", "search"] {
+    assert!(line_denied(line).split(',').any(|named| named == "WaitForMcpServers"), "{line}");
+  }
 }
 
 // A translate line's run: its role's prompt, then the purpose's instructions where the work has one, as the

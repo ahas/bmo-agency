@@ -276,7 +276,8 @@ pub fn sends_owed(records: &[Value], notices: Notices) -> Owed {
 
   for record in records {
     if is_send_end(record) {
-      after_end = Some(opened);
+      // A send that had begun is over at this line, so it stands for none that follows.
+      after_end = Some(opened && !begun);
       opened = false;
       begun = false;
       notice_lines.clear();

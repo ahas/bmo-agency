@@ -1202,3 +1202,33 @@ fn the_words_still_queued_are_told_by_the_places_of_their_lines() {
   );
   assert_eq!(standing(&[queue("enqueue"), queue("enqueue"), queue("popAll")]), [0u64; 0]);
 }
+
+#[test]
+fn a_note_typed_at_rest_after_a_notice_s_send_keeps_the_round_going_through_a_stop_of_its_shell() {
+  let shell = |call: &str, task: &str| {
+    [
+      tool(call, "Bash", json!({ "command": "bun run test", "run_in_background": true })),
+      launched_as(call, &format!("Command running in background with ID: {task}. Output is being written.")),
+    ]
+  };
+  let notice = "<task-notification>\n<task-id>bfirst</task-id>\n<status>completed</status>\n</task-notification>";
+  let lines = [
+    &[words("ROUND")][..],
+    &shell("t1", "bfirst"),
+    &[end(), queued("enqueue", notice), words(notice), queued("remove", notice)],
+    &shell("t2", "bsecond"),
+    &[
+      end(),
+      words("a note"),
+      tool("s1", "TaskStop", json!({ "task_id": "bsecond" })),
+      answered("s1"),
+    ],
+  ]
+  .concat();
+
+  assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
+
+  let after = [lines, vec![response("a", "noted"), end()]].concat();
+
+  assert_eq!(read_round(&after, Notices::Joined).state, RoundState::Ended);
+}

@@ -1164,7 +1164,9 @@ The owner's words:
     took it off the queue stands a moment behind it.
   - The round owes the send it opened, one more for every taking off of the queue that opened a send, and one
     more for every send whose first words handed over came straight in as a prompt rather than off the queue: a
-    push that landed after the send had ended. Words that waited together are taken off together, before the
+    push that landed after the send had ended. A send a taking off opened and that began before an end line is
+    over at that line, so words coming straight in after it, as a note typed at rest after a notice's send, open a
+    send of their own. Words that waited together are taken off together, before the
     end line of the send they follow, and go into one send as several user lines (measured: two pushes
     taken off in one stretch, one end line after them), so a taking off owes a send and not every entry gone
     off with it. A taking off owes a send of its own once the send the one before it opened has begun, which
