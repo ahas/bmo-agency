@@ -23,7 +23,8 @@ use agency_server::road;
 use agency_server::road::Ask;
 use agency_server::seeds::deployment;
 use agency_server::translate::{
-  KEY, LINE, Purpose, gateway_request, input, noted_system, spent_of, system_prompt, too_large, translate,
+  KEY, LINE, Purpose, Refused, gateway_request, input, noted_system, spent_of, system_prompt, too_large,
+  translate,
 };
 use agency_testing::door::{answer, append, handed, send_end};
 use agency_testing::herdr::ModelPane;
@@ -815,6 +816,89 @@ async fn with_nothing_filling_the_cards_slot_a_registration_naming_a_card_servic
   let refused = agency_server::cards::window(&ground, &registration, None).await.unwrap_err();
 
   assert!(refused.detail.contains("agency/cards"), "{}", refused.detail);
+}
+
+// A translation holds no seat and names no agent, so an agent of no place or of a project's takes none of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_translation_takes_no_road_of_an_agent_kept_for_the_runs_that_name_it() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+  let models: Models = Arc::default();
+  let app = axum::Router::new()
+    .route("/v1/chat/completions", post(named_model))
+    .with_state(models.clone());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  crate::support::grounds::deepseek_road(home.path());
+
+  let members = data.join("llm-gateway").join("members.json");
+  let mut held: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&members).unwrap()).unwrap();
+  let mut other = held[0].clone();
+
+  other["name"] = "deepseek-other".into();
+  other["model"] = "deepseek-other".into();
+  held.push(other);
+  std::fs::write(&members, serde_json::to_string(&held).unwrap()).unwrap();
+
+  let service = Service::new(db.clone(), Config::read(|_| None).unwrap());
+  let at = |path: &std::path::Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/nowhere".to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ("BMO_LLM_GATEWAY_URL".to_owned(), base),
+    ],
+    data.clone(),
+  );
+  let ground = Ground::new(&service, &machine, None);
+
+  store::seed::settle(db, &deployment(&machine)).await.unwrap();
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "provider_order" =
+           '[{"provider":"deepseek","model":"deepseek-flash"}]'
+         WHERE "name" = 'translator'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::reseated(scratch.db()).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "place" = NULL WHERE "role" = 'translator' AND "model" = 'deepseek-flash'"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "place")
+         VALUES ('project-translator', 'translator', 'deepseek', 'deepseek-flash', 'a-project'),
+                ('global-translator', 'translator', 'deepseek', 'deepseek-other', 'todo')"#,
+      vec![],
+    )
+    .await;
+
+  let user = agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER);
+  let translated = translate(&ground, user, "document", "English", (None, &[]), "the text").await.unwrap();
+
+  assert_eq!(translated.model, "deepseek-other");
+  assert_eq!(*models.lock().unwrap(), ["deepseek-other"]);
+
+  scratch
+    .run(
+      r#"DELETE FROM "role_agents" WHERE "role" = 'translator' AND "model" = 'deepseek-other'"#,
+      vec![],
+    )
+    .await;
+
+  let refused = translate(&ground, user, "document", "English", (None, &[]), "the text").await;
+
+  assert!(matches!(refused, Err(Refused::Closed(_))), "{refused:?}");
+  assert_eq!(models.lock().unwrap().len(), 1);
 }
 
 // A process standing for a pane's program, in a group of its own so its own processes go with it.

@@ -347,8 +347,10 @@ pub async fn translate(
     .await
     .map_err(|why| Refused::NoAnswer(why.detail))?
     .ok_or_else(|| Refused::NoAnswer(crate::agent_roles::unknown(&ROLES.translate)))?;
+  // A translation names no agent, so it takes no road of one kept for the runs that name it.
+  let order = held.order_unnamed(crate::queue::GLOBAL_PLACE);
   let resolution =
-    road::resolve(ground, &Ask::of(road::Row::Role(&held.name), &held.line, &held.order).carrying(user))
+    road::resolve(ground, &Ask::of(road::Row::Role(&held.name), &held.line, &order).carrying(user))
       .await
       .map_err(Refused::NoAnswer)?;
   let Some(taken) = resolution.road().cloned() else {

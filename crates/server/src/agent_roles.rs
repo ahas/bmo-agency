@@ -258,7 +258,24 @@ impl AgentRole {
   /// The role's roads as a run for `taker` walks them: those of the seats it may be let in on, in the role's order,
   /// each as the seat it is taken from holds it (docs/role-agents.md, 「An agent's roads」).
   pub fn order_for(&self, taker: &Taker) -> Order {
-    let seats = self.seats_for(taker);
+    self.order_of(&self.seats_for(taker))
+  }
+
+  /// The role's roads as a run naming no agent in `place` walks them, whoever it is for: those of the agents
+  /// switched on and open to it.
+  pub fn order_unnamed(&self, place: &str) -> Order {
+    let open: Vec<RoleAgent> = self
+      .agents
+      .iter()
+      .filter(|agent| agent.enabled && agent.open_to_unnamed(place))
+      .cloned()
+      .collect();
+
+    self.order_of(&open)
+  }
+
+  // The role's order narrowed to the roads these seats hold.
+  fn order_of(&self, seats: &[RoleAgent]) -> Order {
     let entries = self
       .order
       .entries

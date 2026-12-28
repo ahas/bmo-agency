@@ -437,8 +437,8 @@ A seat whose `peakRest` is on takes no new work on a road whose provider is at i
   a start is no item's launch, so the global place — and a seat of another place, or of none, answers no run
   that names none. The seat holds nothing against another run: no lease stands on it
   (「When an agent is busy」 below).
-- **A translation holds no seat.** It is asked of no slot and waits in no line: it goes out on the first road of
-  its role's agents that can answer, with the effort and advisor of the agent that road was taken from — the
+- **A translation holds no seat.** It is asked of no slot and waits in no line: it goes out on the first road that
+  can answer of its role's agents that take a run naming none in the global place, with the effort and advisor of the agent that road was taken from — the
   first agent standing on it that carries no run, else the first that does (`docs/launch-lines.md`, 「Translate
   runner」). A second agent of the translator role on the same road as an earlier one is never the one a
   translation goes out as, so its effort and advisor reach no translation.
