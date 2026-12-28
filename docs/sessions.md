@@ -603,7 +603,7 @@ statements below about either are kept for a rollback to the road a deployment l
   「sessions」): the program's own session an earlier send answered on, which the caller read off that send's
   end and holds itself. Its sends resume it while its record stands under the login the send goes out on,
   whatever the agent's `sessions` setting. Where the start gives `continuesElse`, the words that carry what the
-  named session held, a send opens a new session on them instead where the record is gone or the cache cannot be
+  named session held, a send on Claude Code's own road opens a new session on them instead where the record is gone or the cache cannot be
   read: the model's last answer in the record is past the provider's cache lifetime, however lately the program
   itself wrote into it, or the tools part of the key moved. The run log and the server's log say why. A start
   giving none resumes the session while its record stands. Agency keeps no record of such a session: the
@@ -631,8 +631,8 @@ statements below about either are kept for a rollback to the road a deployment l
 - **A send a job's review asks for continues the job's own session** (`docs/job-review.md`, 「The sends the
   review asks for」), a part of the work directly after another part of the same repository and seat among them
   (`docs/job-review.md`, 「Parts」): the session the job's last send answered on, named by the job and resumed whatever its
-  agent's `sessions` setting, while its record stands, its cache can be read and the road and the prefix are the
-  ones it was opened on.
+  agent's `sessions` setting, while its record stands and the road and the prefix are the ones it was opened on,
+  and on Claude Code's own road while its cache can be read.
 - **What a job's change moved of the prefix is read by the files a session's prefix is built from:** the
   instructions and the tool declaration at a checkout's head, the platform's harness opening, the role's
   prompt and its provider prompts, the worker line's settings, standing rules, report trailer, plugin, the self-preservation rulebook and the platform's `environment.md` and `preservation.md`, and the repository's own rules and prefix
@@ -675,9 +675,10 @@ statements below about either are kept for a rollback to the road a deployment l
     or effort changed, the road the job's session stands on cannot answer it, or the prefix the session was
     opened on moved: the role's prompt, its bundles, its skills, its tools and MCP servers, its thinking or
     any other word of its command, read off the command key its last send went out under, which the send's
-    line puts back to the runner before anything goes in; a moved tools part is not asked about where the start
-    gives `continuesElse`, since the ask would write the whole cache again, nor is a session past its cache
-    lifetime: the send goes out on those words in a new session — or the session's record is gone, as it is under a
+    line puts back to the runner before anything goes in; on Claude Code's own road a session whose tools part
+    moved, or that is past its cache lifetime under an unmoved key, is not asked where the start gives
+    `continuesElse`, since the ask would write the whole cache again: the send goes out on those words in a new
+    session — or the session's record is gone, as it is under a
     login whose records home does not hold it: the session the job's last send answered on is asked one more send on its own road, at the effort it answered on, resumed by its id and never in its place a session of
     another run, with the handoff instruction (`policy/job-handoff.toml`), and the handoff is noted before
     the send goes on; the send of the review then opens a fresh session with the handoff ahead of what it

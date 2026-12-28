@@ -95,12 +95,13 @@ pub struct Apart {
   /// Whether a run naming no session opens a new one rather than resuming the session its agent kept: a job's
   /// first send, so one job's work never opens on another's (docs/sessions.md, 「A role's session」).
   pub fresh: bool,
-  /// The words the send goes out with instead where the session `resume` names cannot be resumed or its cache
-  /// cannot be read, so a new session opens on what that one held.
+  /// The words the send goes out with instead where the session `resume` names cannot be resumed or, on Claude
+  /// Code's own road, its cache cannot be read, so a new session opens on what that one held.
   pub resume_else: Option<String>,
   /// The command key the session `resume` names last went out under, where its caller kept it: a send whose own
   /// command stands under another key is put back to its caller before anything goes in, its prefix having moved
-  /// under the session, or goes out on `resume_else` where its tools moved (docs/sessions.md, 「The handoff a
+  /// under the session, or, on Claude Code's own road, goes out on
+  /// `resume_else` where its tools moved (docs/sessions.md, 「The handoff a
   /// job's session leaves」).
   pub resume_prefix: Option<String>,
   /// The parts of its road its caller resolved for it, where it resolved them: each send then goes out on these
