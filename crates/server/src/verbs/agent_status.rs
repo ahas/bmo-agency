@@ -524,10 +524,9 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     let talk = talk_guard::answers(place, &payload);
     // Settled before the brief, which takes what the session's reads left: a refused call would lose it.
     let refused = talk.then(|| talk_guard::before_call(place, &payload)).flatten();
-    let printed = match (&refused, &asked.behind) {
-      (Some(why), _) => Some(hook_refusal(why)),
-      (None, Some(binary)) => super::tool_brief::brief_behind(place, &payload, ground.env, binary).await,
-      (None, None) => super::tool_brief::brief(place, &payload).await,
+    let printed = match &refused {
+      Some(why) => Some(hook_refusal(why)),
+      None => super::tool_brief::brief(place, &payload, ground.env, asked.behind.as_deref()).await,
     };
 
     if talk {

@@ -8,11 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use agent_host::supervise::OWN_PROGRAM;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::process::Command;
 
-use super::behind::{self, Left, Read, Waiting, session_of};
+use super::behind::{self, Left, Read, Waiting};
 use super::brief_pieces;
 use super::handed;
 use super::hook_text::{self, Brief, HookText, Rank, units};
@@ -355,37 +356,50 @@ pub fn lessons_in(printed: &str) -> Vec<String> {
     .collect()
 }
 
-// How long a brief being read is taken to be still under way.
+// How long after a reading began it is taken to be under way, and one that fell short is not made again.
 const ASKING: Duration = Duration::from_secs(60);
 
-// The file standing while a session's brief of a tool is being read.
-fn asking_file(place: &Path, session: &str, tool: &str) -> PathBuf {
+// The file standing from when a recipient's brief of a tool is read until all of it was.
+fn asking_file(place: &Path, recipient: &str, tool: &str) -> PathBuf {
   place
     .join("tool-briefs")
-    .join(format!("{}.{}.asking", session_name(session), session_name(tool)))
+    .join(format!("{}.{}.asking", session_name(recipient), session_name(tool)))
 }
 
-// Claims the reading of a tool's brief: false where another process has it under way.
-fn claim(place: &Path, session: &str, tool: &str) -> bool {
-  let file = asking_file(place, session, tool);
-  let under_way = std::fs::metadata(&file)
-    .and_then(|held| held.modified())
-    .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ASKING));
+// How the claim on the reading of a tool's brief stands for a call.
+enum Claim {
+  // Nobody read it yet.
+  First,
+  UnderWay,
+  // An earlier reading did not get all of it.
+  Again,
+}
 
-  if under_way {
-    return false;
+fn claim(place: &Path, recipient: &str, tool: &str) -> Claim {
+  let file = asking_file(place, recipient, tool);
+  let age = std::fs::metadata(&file)
+    .and_then(|held| held.modified())
+    .map(|at| at.elapsed().unwrap_or_default());
+
+  if age.as_ref().is_ok_and(|age| *age < ASKING) {
+    return Claim::UnderWay;
   }
 
   let _ = std::fs::remove_file(&file);
+  let claimed = file.parent().is_some_and(|folder| std::fs::create_dir_all(folder).is_ok())
+    && std::fs::File::create_new(&file).is_ok();
 
-  file.parent().is_some_and(|folder| std::fs::create_dir_all(folder).is_ok())
-    && std::fs::File::create_new(&file).is_ok()
+  match (claimed, age) {
+    (false, _) => Claim::UnderWay,
+    (true, Err(_)) => Claim::First,
+    (true, Ok(_)) => Claim::Again,
+  }
 }
 
-/// The claim on a call's brief given up, once it was read or could not be.
-pub fn release(place: &Path, payload: &Value) {
+/// The claim on a call's brief given up, once all of it was read.
+pub(super) fn release(place: &Path, payload: &Value) {
   if let Some(tool) = tool_named(payload) {
-    let _ = std::fs::remove_file(asking_file(place, session_of(payload), &tool));
+    let _ = std::fs::remove_file(asking_file(place, &behind::recipient(payload), &tool));
   }
 }
 
@@ -623,13 +637,15 @@ pub fn leave_parts(place: &Path, payload: &Value, parts: Parts) {
   mark_briefed(place, &recipient, &stored);
 }
 
-/// Reads what of a call's brief its recipient was not handed yet and leaves it in the pile.
-pub async fn read_and_leave(place: &Path, payload: &Value) {
-  let Some(tool) = tool_named(payload) else { return };
-  let marks = briefed(place, &behind::recipient(payload));
+/// Reads what of a call's brief its recipient was not handed yet and leaves it in the pile; whether it now has
+/// all of it.
+pub(super) async fn read_and_leave(place: &Path, payload: &Value) -> bool {
+  let Some(tool) = tool_named(payload) else { return true };
+  let recipient = behind::recipient(payload);
+  let marks = briefed(place, &recipient);
 
   if briefed_whole(&marks, &tool) {
-    return;
+    return true;
   }
 
   let situation = situation_of(&tool, payload);
@@ -652,6 +668,8 @@ pub async fn read_and_leave(place: &Path, payload: &Value) {
       lessons,
     },
   );
+
+  briefed_whole(&briefed(place, &recipient), &tool)
 }
 
 fn answered(context: &str) -> String {
@@ -659,56 +677,49 @@ fn answered(context: &str) -> String {
     .to_string()
 }
 
-// The hook's answer holding what was taken from the place, left to be looked for in the record.
-fn handed_answer(place: &Path, payload: &Value, context: HookText) -> Option<String> {
-  let marks = context.marks().clone();
-  let text = context.text()?;
-
-  handed::note(place, payload, "", &text, &marks);
-
-  Some(answered(&text))
-}
-
-/// The brief in a live talk's place, which no call waits for: the call is handed what fits of what the
-/// session's reads left, and a tool not yet briefed is read behind it. A subagent's call waits as any other
-/// place's.
-pub async fn brief_behind(
+/// The brief a call is handed, as the hook's JSON answer: what of the tool's lessons, manual and server's skill
+/// its caller was not handed yet, as far as one hook holds it, and none where nothing waits for it. The first
+/// reading is waited for, except in a live talk's place, `behind` naming the binary its reads go on in; a
+/// subagent's call waits there too. What a reading did not get is read again behind, in any place.
+pub async fn brief(
   place: &Path,
   payload: &Value,
   env: &BTreeMap<String, String>,
-  binary: &Path,
+  behind: Option<&Path>,
 ) -> Option<String> {
-  if payload.get("agent_id").is_some() {
-    return brief(place, payload).await;
-  }
-
-  let mut context = HookText::default();
+  let waits = behind.is_none() || payload.get("agent_id").is_some();
 
   handed::check(place, env, payload, false);
-  behind::collect(place, payload, &mut context);
 
   if let Some(tool) = tool_named(payload) {
-    let session = session_of(payload);
+    let recipient = behind::recipient(payload);
 
-    if !briefed_whole(&briefed(place, session), &tool) && claim(place, session, &tool) {
-      behind::spawn(binary, place, env, session, Read::Brief(payload.clone()));
+    if !briefed_whole(&briefed(place, &recipient), &tool) {
+      match claim(place, &recipient, &tool) {
+        Claim::UnderWay => {}
+        Claim::First if waits => {
+          if read_and_leave(place, payload).await {
+            release(place, payload);
+          }
+        }
+        Claim::First | Claim::Again => {
+          let binary = behind.unwrap_or(Path::new(OWN_PROGRAM));
+
+          behind::spawn(binary, place, env, &recipient, Read::Brief(payload.clone()));
+        }
+      }
     }
   }
-
-  handed_answer(place, payload, context)
-}
-
-/// The brief a call is handed, as the hook's JSON answer: what of the tool's lessons, manual and server's skill
-/// its caller was not handed yet, as far as one hook holds it; none where the call names no MCP tool or nothing
-/// waits for it.
-pub async fn brief(place: &Path, payload: &Value) -> Option<String> {
-  tool_named(payload)?;
-  read_and_leave(place, payload).await;
 
   let mut context = HookText::default();
 
   behind::collect(place, payload, &mut context);
   behind::collect_later(place, payload, &mut context);
 
-  handed_answer(place, payload, context)
+  let marks = context.marks().clone();
+  let text = context.text()?;
+
+  handed::note(place, payload, "", &text, &marks);
+
+  Some(answered(&text))
 }

@@ -44,6 +44,7 @@ use agency_server::verbs::{
   Answer, VerbError, agent_status, borrow, claude_token, code_tree, crud, deploy_link, job_done, job_guard,
   live_claude, node_pane, repository,
 };
+use agent_host::supervise::OWN_PROGRAM;
 use bmo_agency_client::AgencyClient;
 use clap::{Parser, Subcommand};
 use harness_providers::Machine;
@@ -731,7 +732,7 @@ async fn run(verb: Verb) -> ExitCode {
         hold_text_tool_call,
         hold_wording,
         // This process's own binary, which stands even where a deployment has since replaced its file.
-        behind: live_talk.then(|| PathBuf::from("/proc/self/exe")),
+        behind: live_talk.then(|| PathBuf::from(OWN_PROGRAM)),
         compose_typed,
         chat_line,
         carry_background,

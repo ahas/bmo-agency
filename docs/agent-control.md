@@ -5119,16 +5119,24 @@ Launch adapters require an installed archive before opening included work. Refus
 
 ## The tool brief
 
-- **A tool's manual and its lessons come with its first call in a session.** The hook reads the call it is
+- **A tool's lessons and manual come with its first call in a session.** The hook reads the call it is
   handed: the tool's full name, a namespace's tool as `<namespace>/<tool>` and a call through the toolbook as the
-  tool it names. Where the session has not called that tool before, it asks the tool host for the tool's
-  description and manual, `bmo use <tool> --describe`, and the brain for up to three active lessons of the type
-  `tip` or `check` whose situation the tool's name and its arguments meet, `bmo/brain_list`, both under the run's own
-  session token, and hands them to the program as the call's added context. The lessons are the agent's own brain's
-  first and then the platform's shared ones the same reading answers under its `base`, three in all; an agent the
-  brain holds no brain for is refused the reading, and its calls are briefed without lessons. A manual is handed whole up to 24,000
-  characters, and only a longer one is cut there. It keeps the tools it briefed in the place, one file a session, so
-  each tool is briefed once a session.
+  tool it names. It reads, under the run's own session token, the tool host's description of the tool,
+  `bmo use <tool> --describe` and `--describe --raw`, whose `manual` is the manual and whose rest is the tool's own
+  words and arguments, and up to three active lessons of the type `tip` or `check` whose situation the tool's name
+  and its arguments meet, `bmo/brain_list`. The lessons are the agent's own brain's first and then the platform's
+  shared ones the same reading answers under its `base`, three in all. A subagent is briefed for itself, as
+  `<session>-<agent_id>`, whatever the session was handed.
+- **A brief is handed in pieces** of at most 3,000 UTF-16 units, head line included, which says what the text is,
+  which part of it and whether more follows (`verbs/brief_pieces.rs`). A text is cut at its level-1 and level-2
+  headings, a longer section at a block's end, a line's end or a character. Nothing of it is left out.
+- **What the call needs goes first:** the lessons, the tool's own words, the preamble of the manual and the
+  sections that name the tool, those naming it most first, then the same of the skill, then the rest; a text none
+  of whose sections names the tool goes in its own order. What one hook holds of that goes with the call, and the
+  rest waits behind the session's memories and people for the next hooks, in order.
+- **A manual or skill shared by several tools is handed once.** It is kept as a book, `book:<sha256 of the
+  manual>` or `book:skill:<server>`. A later tool of the same book adds its own words and lessons, and the
+  waiting sections of that book that name it come forward, ahead of what an earlier call still waits for.
 - **A service's skill comes with the first call of any of its tools,** once a session, beside the tool's own manual
   where the tool host describes one and in its place where it does not. The service is the repository the tool host
   says the tool is registered for, the `service` of its description (`bmo use <tool> --describe --raw`), its `bmo-`
@@ -5139,13 +5147,18 @@ Launch adapters require an installed archive before opening included work. Refus
   folders, whose fixtures may hold another service's skills, nor under what a build or a package manager fills: the one
   whose folder is named for the service, `bmo-<service>`, else the tree's only one. A tree holding several skills, none
   named for the service, holds other agents' skills (a research agent's own, a bench's) and briefs none. Its front
-  matter is left out, and it is handed whole up to the same bound. The session's list marks the service as
-  briefed, so the skill is not handed again with its other tools.
-- **A brief never stands in a call's way.** Where the token is missing, the tool host or the brain does not answer
-  within a few seconds, or neither gives anything, the hook hands nothing and the call goes on as it would. In a
-  live talk's place the call waits for none of it (「A live talk's hooks wait for no read」).
-- **What it hands is read, never written:** the manual is the tool's own and the lessons are the brain's; the hook
-  keeps no copy of either beyond the session's list of tools it briefed.
+  matter is left out, and it is handed whole.
+- **A part is marked only once it is stored in the place,** in `tool-briefs/<session>.txt`: `tool:<name>` for the
+  tool's own words with its books, `lessons:<name>`, and each book's name. A refusal saying there is nothing to
+  read (no such tool, no brain) counts as read. A read that timed out or failed is not marked.
+- **The first reading is waited for, a later one never is.** A call claims the reading in
+  `tool-briefs/<session>.<tool>.asking`, and the claim goes once all of the brief was read. While it stands, no
+  second read is started for a minute; a call after that reads what is missing in a process of its own, in any
+  place, and goes on at once. Where the tool host or the brain does not answer within a few seconds, the first
+  call goes on with what was read. In a live talk's place the call waits for none of it (「A live talk's hooks
+  wait for no read」).
+- **What it hands is read, never written:** the manual is the tool's own and the lessons are the brain's; the
+  place keeps their pieces only until they are handed.
 
 ## The step recall
 
@@ -5197,9 +5210,10 @@ Launch adapters require an installed archive before opening included work. Refus
 - **The program takes 10,000 characters of one hook's added context** and shows the model only the opening of a
   longer one, so agency keeps each under `hook_context_chars` of `policy/providers/claude-code.toml`, in UTF-16
   units (`verbs/hook_text.rs`).
-- **Pieces go in whole, in order:** the memories a hook waited for, what was left in the place, then the people.
-  What does not fit stays in `step-recall/<session>.answers/` for the session's next hook; people left out are not
-  taken as told. A piece longer than the limit, a long tool brief, goes alone.
+- **Pieces go in whole, in order:** the memories a hook waited for; what was left in the place, memories with the
+  head of a tool brief and then what a call needs of its manuals; the people; then the rest of the tool briefs,
+  up to the first that does not fit. What does not fit stays in `step-recall/<session>.answers/` for the
+  session's next hook; people left out are not taken as told. A piece longer than the limit goes alone.
 - **The brain is asked for the room left** (`max_chars`), each ask naming its answer (`hand_key`). Under 1,000
   units of room, and for a read behind, it is asked for a whole hook's worth. A live talk's waited ask for rules
   keeps room for the opening's people from every row but a named room's rules (`spare_chars`).
@@ -5208,16 +5222,16 @@ Launch adapters require an installed archive before opening included work. Refus
 
 ## What a hook handed is checked in the session record
 
-- **A hook that hands memories or people leaves the context's opening in the place,** its first 300 characters,
-  with the `hand_key`s of its memories, in `step-recall/<session>.handed/`.
+- **A hook that hands memories, people or pieces of a tool brief leaves the context's opening in the place,** its
+  first 300 characters, with the `hand_key`s of its memories and the pieces, in `step-recall/<session>.handed/`.
 - **The next hook looks for it among the record's `hook_additional_context` lines,** past an offset of its own.
   A context found whole arrived; one found in the program's `<persisted-output>` preview was cut
   (`cut-by-program`); one a later handed context was seen past never came (`unseen`). Calls run at once write
   their contexts in no fixed order, so `unseen` is decided at a prompt or a start alone.
 - **What did not arrive whole is taken back:** its `hand_key`s stand in `step-recall/<session>.unreached/` and go
   with every ask as `unreached` until an answer says `recorded`, and what the session was told by it (the rooms
-  ruled, the people) is forgotten. An ask cut by its bound or failed is named there as well, and its words are
-  asked again.
+  ruled, the people) is forgotten. Its pieces of tool briefs are left in the place again under the same rank. An
+  ask cut by its bound or failed is named there as well, and its words are asked again.
 - **The start after a compaction hands the rules itself.** It asks by the room, the people and the words the
   session last stood on and adds the answer behind the words to read again, under the limit; in a live talk's
   place as a room newly heard is, with the people.
@@ -5247,7 +5261,8 @@ Launch adapters require an installed archive before opening included work. Refus
   cut there is handed to the process behind and not waited on again. The supervisor's step recall switch silences
   step recalls, not this ask.
 - **A read behind is cut after half a minute** and counted as any recall cut.
-- **A subagent's tool call waits for its brief** as in any other place.
+- **A subagent's tool call waits for its brief** as in any other place, and its hooks after a call hand it what
+  its own brief still has waiting, asking the brain for nothing.
 
 ## A live talk answers before it looks anything up
 

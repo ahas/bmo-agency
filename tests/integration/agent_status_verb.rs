@@ -1314,3 +1314,197 @@ async fn a_job_s_stop_writes_no_background_record() {
   assert!(context.contains("not a new instruction"), "{context}");
   assert!(read_background(hook.path()).is_empty());
 }
+
+// A tool host and a brain for one tool of a long manual: the brain fails while `down` stands, and otherwise
+// answers once `release` does.
+const BRIEFING_BMO: &str = r#"#!/bin/sh
+case "$2 $3 $4" in
+  "bmo/brain_list --json "*)
+    echo asked >> "$FAKE/asked"
+    [ -e "$FAKE/down" ] && exit 1
+    tries=0
+    while [ ! -e "$FAKE/release" ] && [ "$tries" -lt 80 ]; do sleep 0.05; tries=$((tries + 1)); done
+    printf '{"memories":[{"text":"Seal every letter."}]}' ;;
+  "bmo/brain_recall "*) printf '{"block":""}' ;;
+  "mail/read --describe --raw") cat "$FAKE/raw.json" ;;
+  "mail/read --describe ") cat "$FAKE/described" ;;
+  *) exit 1 ;;
+esac
+"#;
+
+struct Briefed {
+  hook: Hook,
+  fake: tempfile::TempDir,
+  marks: Vec<String>,
+}
+
+impl Briefed {
+  fn new() -> Self {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let fake = tempfile::tempdir().unwrap();
+    let stand_in = fake.path().join("bmo");
+    let marks: Vec<String> = (0..2_500).map(|at| format!("mark{at:04};")).collect();
+    let manual = format!("# Mail\n\n- {}", marks.join("\n- "));
+
+    std::fs::write(&stand_in, BRIEFING_BMO).unwrap();
+    std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(fake.path().join("raw.json"), json!({ "manual": manual }).to_string()).unwrap();
+    std::fs::write(fake.path().join("described"), format!("mail/read\n\nReads.\n\nManual:\n{manual}\n"))
+      .unwrap();
+
+    Self {
+      hook: Hook::new(),
+      fake,
+      marks,
+    }
+  }
+
+  // The context one hook adds, run as the program runs it.
+  fn added(&self, kind: &str) -> String {
+    let (event, tool) = match kind {
+      "tool" => ("PreToolUse", "mcp__mail__read"),
+      _ => ("PostToolUse", "Read"),
+    };
+    let payload =
+      json!({ "session_id": "s", "hook_event_name": event, "tool_name": tool, "tool_input": {} });
+    let mut child = std::process::Command::new(crate::support::binary::path("bmo-agency"))
+      .args(["agent-status", kind, "--place"])
+      .arg(self.hook.path())
+      .env_clear()
+      .env("PATH", format!("{}:/usr/bin:/bin", self.fake.path().display()))
+      .env("HOME", self.fake.path())
+      .env("FAKE", self.fake.path())
+      .env("BMO_DATA_DIR", self.hook.data.path())
+      .env("BMO_MCP_TOKEN", "a-session-token")
+      .stdin(std::process::Stdio::piped())
+      .stdout(std::process::Stdio::piped())
+      .spawn()
+      .unwrap();
+
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), payload.to_string().as_bytes()).unwrap();
+
+    let printed = String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap();
+
+    if printed.trim().is_empty() {
+      return String::new();
+    }
+
+    let answer: Value = serde_json::from_str(printed.trim()).unwrap();
+
+    answer["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_owned()
+  }
+
+  // What the recall hooks hand until nothing waits.
+  fn rest(&self) -> Vec<String> {
+    let mut handed = Vec::new();
+
+    for _ in 0..20 {
+      let added = self.added("recall");
+
+      if added.is_empty() {
+        return handed;
+      }
+
+      handed.push(added);
+    }
+
+    panic!("the pieces never ran out: {handed:?}");
+  }
+
+  fn says(&self, file: &str) {
+    std::fs::write(self.fake.path().join(file), "").unwrap();
+  }
+
+  fn lesson_asks(&self) -> usize {
+    std::fs::read_to_string(self.fake.path().join("asked")).map_or(0, |asked| asked.lines().count())
+  }
+
+  fn claim(&self) -> Option<PathBuf> {
+    std::fs::read_dir(self.hook.path().join("tool-briefs"))
+      .unwrap()
+      .map(|entry| entry.unwrap().path())
+      .find(|file| file.extension().is_some_and(|extension| extension == "asking"))
+  }
+
+  fn each_mark_once(&self, handed: &[String]) {
+    let whole = handed.join("\n");
+
+    for mark in &self.marks {
+      assert_eq!(whole.matches(mark).count(), 1, "{mark}");
+    }
+  }
+}
+
+/// a long manual's first call is handed its lessons under the program's limit, and the hooks after it the rest,
+/// each part once
+#[test]
+fn a_long_manual_comes_in_hooks_under_the_limit_each_part_once() {
+  let briefed = Briefed::new();
+
+  briefed.says("release");
+
+  let first = briefed.added("tool");
+
+  assert!(first.contains("Seal every letter.") && first.contains("mark0000;"), "{first}");
+
+  let mut handed = vec![first];
+
+  handed.extend(briefed.rest());
+
+  assert!(handed.len() > 2);
+  assert!(handed.iter().all(|one| one.encode_utf16().count() <= limit()));
+  briefed.each_mark_once(&handed);
+  assert_eq!(handed.join("\n").matches("Seal every letter.").count(), 1);
+  assert_eq!(briefed.added("tool"), "");
+  assert_eq!(briefed.claim(), None);
+}
+
+/// a brain that does not answer holds back no manual; the next call asks nothing again, and a call a minute on
+/// reads the lessons behind without waiting for them
+#[test]
+fn lessons_that_could_not_be_read_are_read_again_behind_a_minute_on() {
+  let briefed = Briefed::new();
+
+  briefed.says("down");
+
+  let mut handed = vec![briefed.added("tool")];
+
+  assert!(handed[0].contains("mark0000;") && !handed[0].contains("Seal"), "{}", handed[0]);
+
+  handed.push(briefed.added("tool"));
+
+  assert_eq!(briefed.lesson_asks(), 1);
+
+  let claim = briefed.claim().expect("a reading that fell short keeps its claim");
+  let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(61);
+
+  std::fs::File::options()
+    .write(true)
+    .open(&claim)
+    .unwrap()
+    .set_modified(long_ago)
+    .unwrap();
+  std::fs::remove_file(briefed.fake.path().join("down")).unwrap();
+  // The brain is held here, so a call that waited for it would hand nothing of its answer later.
+  handed.push(briefed.added("tool"));
+
+  assert!(!handed.join("\n").contains("Seal"));
+
+  briefed.says("release");
+
+  for _ in 0..200 {
+    if briefed.claim().is_none() {
+      break;
+    }
+
+    std::thread::sleep(std::time::Duration::from_millis(50));
+  }
+
+  assert_eq!(briefed.claim(), None);
+  handed.extend(briefed.rest());
+
+  assert_eq!(briefed.lesson_asks(), 2);
+  assert_eq!(handed.join("\n").matches("Seal every letter.").count(), 1);
+  briefed.each_mark_once(&handed);
+}
