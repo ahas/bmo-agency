@@ -18,6 +18,9 @@ pub struct RunLine {
   /// answer is a tool call written as text, or while that answer uses a banned word.
   #[serde(default)]
   pub holds_stops: bool,
+  /// Whether its place's stop hook holds a turn that moved work and recorded nothing of it.
+  #[serde(default)]
+  pub holds_unrecorded_work: bool,
   /// Whether a bot's send of it ends at its stop while its program's own background work still runs, that
   /// work's finished notice carried to the room it was launched in rather than taken into a send.
   #[serde(default)]
@@ -258,6 +261,11 @@ impl RunLines {
   /// or a banned word.
   pub fn holds_stops(&self, name: &str) -> bool {
     self.line(name).is_some_and(|line| line.holds_stops)
+  }
+
+  /// Whether the line's place holds a turn that moved work and recorded nothing of it.
+  pub fn holds_unrecorded_work(&self, name: &str) -> bool {
+    self.line(name).is_some_and(|line| line.holds_unrecorded_work)
   }
 
   /// Whether a bot's send of the line ends at its stop while its program's background work runs, that work

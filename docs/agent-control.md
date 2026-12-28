@@ -554,14 +554,27 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 
       A job whose send still ends on such text ends failed rather than leaving it as its report
       (docs/api.md, 「A job ends by itself as its send ends」).
-    - The hold is bounded: three holds in a row with no send's end between them, whatever each was
-      held for, and the next stop
-      is let through as it stands, so a program that will not settle its work cannot be kept turning
-      for ever; what it left running is then the runner's to judge, as below. A person's send is
-      never held.
-    - **Which holds a line asks for is its own declaration's** (`policy/run-lines.toml`, the line's
-      `holds_stops`): the worker line asks for all three; the chat line asks for none of them, its answer
-      being held to the same words by the round (`answer-checks.md`, 「The banned words」).
+    - **A line can hold a turn that moved work and recorded nothing of it.** After every call, the hook of
+      every place writes into the place's `work-records.jsonl` what moved work and what recorded it, a time, a
+      kind and a tool's name alone, read off an MCP tool, a toolbook proxy or a shell's `bmo use`; which
+      calls are which is `policy/work-records.toml`'s. A call that is neither, a subagent's call and a call of
+      a person's typed turn write nothing. Where the place settings ask for the hold, a stop of a turn that
+      moved work and holds no record is answered with a block naming the tools and saying what to write. The
+      turn begins at the bot's run or its latest send's end, or at the background notice the program handed
+      itself with no run going. What the program says to a room has gone out by then. The turn ends by any of
+      three roads: a record is written; a line of its answer opens with `Nothing to record:` or
+      `Could not record:` with a reason behind it; or two record calls fail after the first such hold. After
+      ten such holds it is let go all the same, and agency writes one warning line to its journal (`api.md`,
+      「Events」, `turn.unrecorded`). A record file that cannot be read or written holds nothing. The program's
+      own cap on a hook's blocks in a row is switched off for such a line (`launch-lines.md`).
+    - The holds on background work, a tool call written as text and a banned word are bounded together: three
+      holds in a row with no send's end between them, whatever each was held for, and the next stop is let
+      through by them as it stands, so a program that will not settle its work cannot be kept turning for
+      ever; what it left running is then the runner's to judge, as below. A person's send is never held.
+    - **Which holds a line asks for is its own declaration's** (`policy/run-lines.toml`): with `holds_stops`
+      the worker line asks for those three; with `holds_unrecorded_work` the chat line asks for the hold on an
+      unrecorded turn alone, its answer being held to the banned words by the round (`answer-checks.md`,
+      「The banned words」).
     - **A line's holds go wherever its run's Claude Code program goes:** a standing place, a place on
       the gateway — a registration's or a member road's — and a pane of the run's own alike, so a job is
       held the same on every road. A run in a pane of its own has no standing place, so where its line
@@ -1332,7 +1345,8 @@ A line declares in `policy/run-lines.toml` whether its program's own background 
   draft (the receiver's `docs/drafting.md`).
 - **What is read as the answer written** is that stop. The `Stop` hook is handed `background_tasks`, every task
   of the session with its id, type, status and description (measured), and a stop naming tasks still running
-  ends the send as any stop does: no line that carries its background apart holds a stop on it.
+  ends the send as any stop does: no line that carries its background apart holds a stop on it. Such a stop
+  can still be held for a turn that moved work and recorded nothing (「What a resident send reads」).
 - **The draft process's later sends go into the same session while the work runs.** Before a send goes in,
   the door waits for the foreground to rest as above rather than for the pane's working to clear: a send the
   program opened on a notice is waited out, since its stop comes in moments, and a background task is never

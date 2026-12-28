@@ -124,6 +124,7 @@ pub fn holds() -> Holds {
     chat_line: true,
     shell_guard: true,
     carry_background: RUN_LINES.background_apart(LINE),
+    unrecorded_work: RUN_LINES.holds_unrecorded_work(LINE),
     ..Holds::default()
   }
 }

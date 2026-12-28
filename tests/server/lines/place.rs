@@ -71,6 +71,35 @@ fn a_program_whose_settings_came_to_set_another_env_is_another_program() {
   assert_ne!(digest("4"), digest("5"));
 }
 
+// A standing supervisor's program is started again as its line comes to hold an unrecorded turn, which only the
+// env its settings set tells the digest.
+#[test]
+fn a_line_that_comes_to_hold_an_unrecorded_turn_is_another_program() {
+  let dir = tempfile::tempdir().unwrap();
+  let command = ResidentCommand {
+    args: vec![
+      "claude".into(),
+      "--settings".into(),
+      dir.path().join("settings.json").to_string_lossy().into_owned(),
+    ],
+    cwd: dir.path().to_path_buf(),
+    env: BTreeMap::new(),
+    login_file: None,
+  };
+  let digest = |unrecorded_work: bool| {
+    let holds = Holds {
+      unrecorded_work,
+      ..agency_server::lines::pieces::holds()
+    };
+
+    write_place_settings(dir.path(), Map::new(), Path::new("/deploy"), holds).unwrap();
+    command_digest(&command)
+  };
+
+  assert!(agency_server::lines::pieces::holds().unrecorded_work);
+  assert_ne!(digest(false), digest(true));
+}
+
 #[test]
 fn a_program_whose_settings_came_to_deny_what_it_asked_about_is_another_program() {
   let dir = tempfile::tempdir().unwrap();
@@ -183,6 +212,7 @@ fn a_places_settings_keep_the_lines_own_hooks_and_add_the_status_line_and_the_fo
       tasks: true,
       text_tool_call: true,
       wording: false,
+      unrecorded_work: false,
       compose_typed: false,
       chat_line: false,
       shell_guard: false,
@@ -278,7 +308,10 @@ fn a_job_s_place_alone_limits_its_subagents() {
       "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3",
     })
   );
-  assert_eq!(env("chat"), json!({ "A": "1", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "40" }));
+  assert_eq!(
+    env("chat"),
+    json!({ "A": "1", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "40", "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": "0" })
+  );
 
   let holds = Holds {
     max_subagents: 2,
@@ -347,7 +380,7 @@ fn a_supervisor_s_place_guards_its_shell_and_carries_its_background_on_its_stop_
   assert_eq!(guard["hooks"][0]["command"], hook("shell", " '--refuse-claude'"));
   assert_eq!(
     settings["hooks"]["Stop"][0]["hooks"][0]["command"],
-    hook("stop", " '--carry-background'")
+    hook("stop", " '--hold-unrecorded' '--carry-background'")
   );
   assert_eq!(
     settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"],
@@ -425,7 +458,7 @@ fn a_pieces_supervisor_s_place_carries_its_background_and_composes_no_typed_line
 
   assert_eq!(
     settings["hooks"]["Stop"][0]["hooks"][0]["command"],
-    hook("stop", " '--carry-background'")
+    hook("stop", " '--hold-unrecorded' '--carry-background'")
   );
   assert_eq!(
     settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"],

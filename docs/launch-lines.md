@@ -170,7 +170,11 @@
   narrows it and no allow list is written, and every call of every tool it holds goes ahead unasked, every
   server of its configuration among them, in every run of every supervisor, whoever wrote the send's
   messages. The place's settings pass over the CLI's warning on the bypass mode, as every place's do, so
-  the program comes up with no person to answer it. A line that names fewer servers than these leaves the
+  the program comes up with no person to answer it. The chat line's stop hook holds a turn that moved work and
+  recorded nothing of it (`holds_unrecorded_work`, `docs/agent-control.md`, 「What a resident send reads」), so
+  its place's settings' `env` also takes the `unrecorded_hold_variables` of `policy/providers/claude-code.toml`:
+  `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` at `0`, without which the program ends a turn over the hook's eighth block
+  in a row (code.claude.com/docs/en/env-vars). A line that names fewer servers than these leaves the
   supervisor with no tool of its own: a configuration that drops the tool host drops sending and memory
   with it. What is the owner's alone — approving, launching or finishing work, deploying, reading another
   room — is held by the unit that owns the act and by what the session judges under its rules (「What a room's

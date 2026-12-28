@@ -31,6 +31,18 @@ fn the_worker_line_keeps_out_the_cli_s_own_question_tool() {
 }
 
 #[test]
+fn the_chat_line_alone_holds_a_turn_that_moved_work_unrecorded() {
+  let holding: Vec<&str> = RUN_LINES
+    .0
+    .keys()
+    .map(String::as_str)
+    .filter(|name| RUN_LINES.holds_unrecorded_work(name))
+    .collect();
+
+  assert_eq!(holding, ["chat"]);
+}
+
+#[test]
 fn only_the_worker_runner_and_chat_lines_show_their_most_called_entries_by_name() {
   assert!(!RUN_LINES.shows("worker", "worker/graph_impact"), "the graph service is retired");
   assert!(RUN_LINES.shows("worker", "worker/todo_show"));

@@ -53,6 +53,7 @@ const EVERY_CALL: &str = "*";
 const HOLD_TASKS: &str = "--hold-tasks";
 const HOLD_TEXT_TOOL_CALL: &str = "--hold-text-tool-call";
 const HOLD_WORDING: &str = "--hold-wording";
+const HOLD_UNRECORDED: &str = "--hold-unrecorded";
 const COMPOSE_TYPED: &str = "--compose-typed";
 // The word the start hook is started with where its line's words are lines of the chat page's own.
 const CHAT_LINE: &str = "--chat-line";
@@ -191,6 +192,8 @@ pub struct Holds {
   pub tasks: bool,
   pub text_tool_call: bool,
   pub wording: bool,
+  /// Whether the stop hook holds a turn that moved work and recorded nothing of it.
+  pub unrecorded_work: bool,
   pub compose_typed: bool,
   /// Whether the start hook words a compaction as the chat page's line.
   pub chat_line: bool,
@@ -218,6 +221,7 @@ impl Holds {
       tasks: stops,
       text_tool_call: stops,
       wording: stops,
+      unrecorded_work: RUN_LINES.holds_unrecorded_work(line),
       compose_typed: RUN_LINES.composes_typed_lines(line),
       chat_line: line == crate::lines::chat::LINE,
       shell_guard: false,
@@ -284,6 +288,10 @@ pub fn write_place_settings(
 
   if holds.wording {
     stop_flags.push(HOLD_WORDING);
+  }
+
+  if holds.unrecorded_work {
+    stop_flags.push(HOLD_UNRECORDED);
   }
 
   let live: &[&str] = if place
@@ -382,19 +390,26 @@ pub fn write_place_settings(
     settings.insert("permissions".to_owned(), Value::Object(permissions));
   }
 
-  // A job's limits stand over any value the given settings hold for them.
+  // A job's limits and a held turn's stand over any value the given settings hold for them.
+  let launch = &policy::providers::claude_code::CLAUDE_CODE.launch;
+  let mut variables = BTreeMap::new();
+
   if holds.job_guard {
+    variables.extend(launch.job_variables.clone());
+    variables.insert(
+      notice_settings::CONCURRENT_SUBAGENTS_VARIABLE.to_owned(),
+      holds.max_subagents.to_string(),
+    );
+  }
+
+  if holds.unrecorded_work {
+    variables.extend(launch.unrecorded_hold_variables.clone());
+  }
+
+  if !variables.is_empty() {
     let mut env = settings.get("env").and_then(Value::as_object).cloned().unwrap_or_default();
 
-    for (name, value) in &policy::providers::claude_code::CLAUDE_CODE.launch.job_variables {
-      env.insert(name.clone(), Value::String(value.clone()));
-    }
-
-    env.insert(
-      notice_settings::CONCURRENT_SUBAGENTS_VARIABLE.to_owned(),
-      Value::String(holds.max_subagents.to_string()),
-    );
-
+    env.extend(variables.into_iter().map(|(name, value)| (name, Value::String(value))));
     settings.insert("env".to_owned(), Value::Object(env));
   }
 
