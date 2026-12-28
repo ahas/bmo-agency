@@ -6,7 +6,9 @@ use std::io::Write as _;
 use std::path::Path;
 
 use agency_server::control::claude_accounts::accounts;
+use agency_server::door::place_run::record_call;
 use agency_server::door::record::{AccountWindow, Reply, ReplyWindow};
+use agency_server::door::resident::program_login;
 use agency_server::events::Bus;
 use agency_server::now_ms;
 use agency_server::places::Ground;
@@ -166,4 +168,49 @@ async fn a_token_account_s_new_reading_is_kept_and_said_once_and_no_other_s() {
   readings.look(&ground).await;
   assert!(ground.windows.read(slot("signed-in")).await.unwrap().windows.is_empty());
   assert_eq!(said.ready(), None, "a login that answers is the account reader's to read");
+}
+
+// A token account's sends are its only readings: one whose login carries its token is its own.
+#[tokio::test]
+async fn a_reading_carrying_a_token_account_s_token_is_kept_under_it_and_said_once() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let place = tempfile::tempdir().unwrap();
+  let machine = Machine::with_env(
+    [("HOME".to_owned(), home.path().to_string_lossy().into_owned())],
+    home.path().join("data"),
+  );
+  let ground = Ground::new(&common::service(&scratch, &[]), &machine, None);
+  let file = home.path().join("held.token");
+
+  std::fs::write(&file, "made-up-token\n").unwrap();
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
+         VALUES ('held', 'held', 1, 1, 'token', $1, 0)"#,
+      vec![file.to_str().unwrap().into()],
+    )
+    .await;
+
+  let env = [("CLAUDE_CODE_OAUTH_TOKEN".to_owned(), "made-up-token".to_owned())].into();
+  let login = program_login(&home.path().join("config"), &env);
+  let mut said = ground.events.subscribe_wire(Some(vec![READING_MOVED.to_owned()]));
+  let began = now_ms();
+  let mut readings = TokenReadings::new(place.path().to_path_buf(), Some("s".into()), began);
+  let reading = json!({ "session_id": "s", "rate_limits": { "seven_day": { "used_percentage": 30 } } });
+
+  record_call(place.path(), "status", &reading, began + 1_000, false, Some(&login)).unwrap();
+  readings.look(&ground).await;
+  readings.look(&ground).await;
+
+  let slot = Slot {
+    mode: PROVIDER,
+    account: "held",
+  };
+  let kept = ground.windows.read(slot).await.unwrap().windows;
+
+  assert_eq!(kept.iter().map(|kept| kept.window.utilization).collect::<Vec<_>>(), [0.3]);
+  assert!(said.ready().is_some());
+  assert_eq!(said.ready(), None, "one reading is said once");
 }

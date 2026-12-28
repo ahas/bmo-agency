@@ -39,8 +39,8 @@ const CODEX: &str = "codex";
 /// (docs/api.md, 「Events」).
 pub const READING_MOVED: &str = "usage.changed";
 
-/// Every registered Claude account with usage windows, on or off, as the store holds it now: an endpoint
-/// account is paid by the request and is never asked of the reader.
+/// Every registered Claude directory account, on or off, as the store holds it now: the accounts the reader
+/// asks of.
 struct StoreLogins {
   db: DatabaseConnection,
   data_root: PathBuf,
@@ -56,7 +56,7 @@ impl Logins for StoreLogins {
   }
 }
 
-/// The logins the Claude account reader asks of, one each account that has usage windows and whose
+/// The logins the Claude account reader asks of, one each directory account whose
 /// credential stands on this machine: a person's login signed in on their node is read off its sends'
 /// answers alone (docs/supply.md, 「Signing a person's login in」). Nor is an ended login a token backs,
 /// marked or past its end at `now`, which the endpoint would only refuse.
@@ -72,7 +72,7 @@ pub fn window_logins(held: Vec<Account>, data_root: &Path, now: i64) -> Vec<Logi
     .filter(|account| !(account.backed_by_token(data_root) && ended(account)))
     .filter_map(|account| {
       Some(Login {
-        credential: account.credential.window_credential()?,
+        credential_file: account.credential.window_credential()?,
         account: window_account(&account).to_owned(),
       })
     })
@@ -351,19 +351,16 @@ async fn keep_windows(
   true
 }
 
-/// The registered account a program's login belongs to, where that account runs by its token for the work
-/// nodes now.
+/// The registered account a program's login belongs to, where that account runs by a token now: a token
+/// account, or a directory account by its token for the work nodes.
 pub async fn account_on_token(ground: &Ground, login: &ProgramLogin) -> Result<Option<Account>, String> {
   let held = accounts(&ground.db).await.map_err(|refused| refused.error)?;
   let data = &ground.roots.data;
   let Some(id) = account_of_login(&held, login, data) else { return Ok(None) };
 
-  Ok(
-    held
-      .into_iter()
-      .find(|account| account.id == id)
-      .filter(|account| account.carrying_token(data, now_ms()).is_some()),
-  )
+  Ok(held.into_iter().find(|account| account.id == id).filter(|account| {
+    account.credential.token_file().is_some() || account.carrying_token(data, now_ms()).is_some()
+  }))
 }
 
 // What of a status reading a look counts: the program's running cost and the account's windows.
@@ -373,8 +370,8 @@ fn counted_of(payload: &Value) -> Counted {
   (payload.pointer("/cost/total_cost_usd").cloned(), payload.get("rate_limits").cloned())
 }
 
-/// The windows of an account that runs by its token, kept off the status readings of the place a send's
-/// program answers to, while it works and as it ends: the account reader cannot ask an ended login.
+/// The windows of an account that runs by a token, kept off the status readings of the place a send's
+/// program answers to, while it works and as it ends: the account reader cannot ask with that token.
 pub struct TokenReadings {
   place: PathBuf,
   session: Option<String>,

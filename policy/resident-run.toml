@@ -81,6 +81,10 @@ end_poll_ms = 20
 # with the transcript's tokens and no price. It cuts no send: the send is already over.
 status_after_ms = 10000
 
+# How long an answered send in a pane of its own, on an account that runs by a token, holds its answer for the
+# status reading after its end, which carries the account's windows. Short, since a caller waits on that answer.
+apart_reading_ms = 1500
+
 # How often a send's status readings are looked at to keep the windows of an account that runs by its token.
 token_reading_ms = 60000
 

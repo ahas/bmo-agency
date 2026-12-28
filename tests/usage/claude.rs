@@ -18,9 +18,7 @@ use axum::response::IntoResponse;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::{Notify, mpsc};
-use usage_windows::claude::{
-  ClaudeAccounts, Credential, Login, Logins, MODE, Renewals, credits_pay, windows_of,
-};
+use usage_windows::claude::{ClaudeAccounts, Login, Logins, MODE, Renewals, credits_pay, windows_of};
 use usage_windows::reader::Said;
 use usage_windows::{Keeping, Reader, Slot, Window};
 
@@ -90,13 +88,6 @@ async fn usage_endpoint() -> (String, Arc<Mutex<Vec<String>>>) {
   (format!("http://127.0.0.1:{port}/usage"), asked)
 }
 
-fn token_login(account: &str, file: std::path::PathBuf) -> Login {
-  Login {
-    account: account.into(),
-    credential: Credential::Token(file),
-  }
-}
-
 fn slot(account: &str) -> Slot<'_> {
   Slot {
     mode: MODE,
@@ -145,10 +136,10 @@ async fn an_account_refused_for_asking_too_often_is_left_unasked_until_the_momen
   let dir = tempfile::tempdir().unwrap();
   let token = dir.path().join("token");
 
-  std::fs::write(&token, format!("{BUSY}\n")).unwrap();
+  std::fs::write(&token, credential(BUSY, NOW_MS + 3_600_000)).unwrap();
 
   let (url, asked) = usage_endpoint().await;
-  let reader = Arc::new(ClaudeAccounts::new(url, Arc::new(Fixed(vec![token_login("busy", token)]))));
+  let reader = Arc::new(ClaudeAccounts::new(url, Arc::new(Fixed(vec![directory_login("busy", token)]))));
   let keeping = Keeping::new(scratch.db().clone(), vec![reader.clone()]);
 
   reader.pass(&keeping, NOW_MS).await;
@@ -190,10 +181,11 @@ async fn a_reading_keeps_the_moment_it_found_the_credits_paying_and_one_finding_
   let dir = tempfile::tempdir().unwrap();
   let token = dir.path().join("token");
 
-  std::fs::write(&token, PAYING).unwrap();
+  std::fs::write(&token, credential(PAYING, NOW_MS + 3_600_000)).unwrap();
 
   let (url, _) = usage_endpoint().await;
-  let reader = Arc::new(ClaudeAccounts::new(url, Arc::new(Fixed(vec![token_login("one", token.clone())]))));
+  let reader =
+    Arc::new(ClaudeAccounts::new(url, Arc::new(Fixed(vec![directory_login("one", token.clone())]))));
   let keeping = Keeping::new(scratch.db().clone(), vec![reader.clone()]);
 
   reader.pass(&keeping, NOW_MS).await;
@@ -203,7 +195,7 @@ async fn a_reading_keeps_the_moment_it_found_the_credits_paying_and_one_finding_
   assert_eq!(read.credits_seen_at, Some(NOW));
   assert!(read.credits_pay(NOW));
 
-  std::fs::write(&token, "sk-token-one").unwrap();
+  std::fs::write(&token, credential("sk-token-one", NOW_MS + 3_600_000)).unwrap();
   reader.pass(&keeping, NOW_MS + 60_000).await;
 
   assert_eq!(keeping.read(slot("one")).await.unwrap().credits_seen_at, None);
@@ -215,12 +207,15 @@ async fn each_account_is_read_with_its_own_login_and_one_that_cannot_be_asked_ke
   let dir = tempfile::tempdir().unwrap();
   let token = dir.path().join("token");
 
-  std::fs::write(&token, "  sk-token-one \n").unwrap();
+  std::fs::write(&token, credential("sk-token-one", NOW_MS + 3_600_000)).unwrap();
 
   let (url, asked) = usage_endpoint().await;
   let reader = Arc::new(ClaudeAccounts::new(
     url,
-    Arc::new(Fixed(vec![token_login("one", token), token_login("two", dir.path().join("gone"))])),
+    Arc::new(Fixed(vec![
+      directory_login("one", token),
+      directory_login("two", dir.path().join("gone")),
+    ])),
   ));
   let keeping = Keeping::new(scratch.db().clone(), vec![reader.clone()]);
   let mut kept = full("five_hour");
@@ -263,15 +258,15 @@ async fn a_full_reading_the_reader_cannot_renew_for_its_token_stops_standing_unt
     json!({ "claudeAiOauth": { "accessToken": "sk-expired", "expiresAt": NOW_MS - 1 } }).to_string(),
   )
   .unwrap();
-  std::fs::write(&refused, REFUSED).unwrap();
+  std::fs::write(&refused, credential(REFUSED, NOW_MS + 3_600_000)).unwrap();
 
   let (url, asked) = usage_endpoint().await;
   let logins = vec![
     Login {
       account: "main".into(),
-      credential: Credential::Directory(expired.clone()),
+      credential_file: expired.clone(),
     },
-    token_login("spare", refused.clone()),
+    directory_login("spare", refused.clone()),
   ];
   let reader = Arc::new(ClaudeAccounts::new(url, Arc::new(Fixed(logins))));
   let keeping = Keeping::new(scratch.db().clone(), vec![reader.clone()]);
@@ -333,11 +328,11 @@ async fn an_endpoint_that_breaks_the_connection_is_a_failure_and_the_account_kee
   let dir = tempfile::tempdir().unwrap();
   let token = dir.path().join("token");
 
-  std::fs::write(&token, "sk-token-one").unwrap();
+  std::fs::write(&token, credential("sk-token-one", NOW_MS + 3_600_000)).unwrap();
 
   let reader = Arc::new(ClaudeAccounts::new(
     breaking_endpoint().await,
-    Arc::new(Fixed(vec![token_login("one", token)])),
+    Arc::new(Fixed(vec![directory_login("one", token)])),
   ));
   let keeping = Keeping::new(scratch.db().clone(), vec![reader.clone()]);
   let kept = full("five_hour");
@@ -430,12 +425,11 @@ fn credential(token: &str, expires_at: i64) -> String {
 fn directory_login(account: &str, file: std::path::PathBuf) -> Login {
   Login {
     account: account.into(),
-    credential: Credential::Directory(file),
+    credential_file: file,
   }
 }
 
-// A directory account's login found expired, or refused, asks one run of the CLI on it, and a token account
-// none; no other run is asked while it runs, and once it has renewed the login the next pass reads the
+// A login found expired, or refused, asks one run of the CLI on it; no other run is asked while it runs, and once it has renewed the login the next pass reads the
 // account and lifts its mark (docs/usage-windows.md, 「The Claude account reader」).
 #[tokio::test]
 async fn a_login_found_expired_asks_one_run_of_the_cli_and_the_pass_after_it_reads_the_account() {
@@ -443,29 +437,18 @@ async fn a_login_found_expired_asks_one_run_of_the_cli_and_the_pass_after_it_rea
   let dir = tempfile::tempdir().unwrap();
   let expired = dir.path().join("main.json");
   let refused = dir.path().join("held.json");
-  let token = dir.path().join("token");
-
   std::fs::write(&expired, credential("sk-expired", NOW_MS - 1)).unwrap();
   std::fs::write(&refused, credential(REFUSED, NOW_MS + 3_600_000)).unwrap();
-  std::fs::write(&token, REFUSED).unwrap();
 
   let (url, asked) = usage_endpoint().await;
   let (cli, mut ended) = stand_in_cli(Some(expired.clone()));
-  let logins = vec![
-    directory_login("main", expired.clone()),
-    directory_login("held", refused),
-    token_login("spare", token),
-  ];
+  let logins = vec![directory_login("main", expired.clone()), directory_login("held", refused)];
   let reader = Arc::new(ClaudeAccounts::new(url, Arc::new(Fixed(logins))).renewing(cli.clone()));
   let keeping = Keeping::new(scratch.db().clone(), vec![reader.clone()]);
 
   reader.pass(&keeping, NOW_MS).await;
 
-  assert_eq!(
-    *cli.asked.lock().unwrap(),
-    ["main", "held"],
-    "a directory login expired or refused asks a run, a token account none"
-  );
+  assert_eq!(*cli.asked.lock().unwrap(), ["main", "held"], "a login expired or refused asks a run");
 
   reader.pass(&keeping, NOW_MS + 60_000).await;
   reader.pass(&keeping, NOW_MS + 600_000).await;

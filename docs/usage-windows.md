@@ -39,12 +39,15 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `usage-windows` crat
   login a run was launched on, the login of the program that wrote the status record. A reading whose
   login cannot be named on a provider that holds logins is not written at all. A send that read no
   windows leaves the slot as it was.
-- **A send on an account that runs by its token for the work nodes is read while it goes**
-  (`docs/cache-fallback.md`, 「A directory account carries on by its token」): the status readings of the
-  place its program answers to are looked at every minute and once as the send ends, a send agency took up
-  after a restart before it is handed back, and one its limit ended waits for the reading that follows its
-  end. A reading is kept under the account where its cost or windows moved and nothing newer is kept, with
-  the moment the program made it.
+- **A send on an account that runs by a token is read while it goes,** a token account or a directory
+  account by its token for the work nodes (`docs/cache-fallback.md`, 「A directory account carries on by its
+  token」): the status readings of the place its program answers to are looked at every minute and once as
+  the send ends, a send agency took up after a restart before it is handed back, and one its limit ended
+  waits for the reading that follows its end. An answered send in a pane of its own waits for that reading
+  too, for a second and a half at most, since its caller waits on the answer. A reading is kept under the
+  account where its cost or windows moved and nothing newer is kept, with the moment the program made it.
+- **A run in a pane of its own on a token has a status line for this.** Where its line holds no stops it has
+  no hooks, so its place is given the status line alone (`docs/agents.md`, 「A run in a pane of its own」).
 - **A reading kept from a send is said at once,** as `usage.changed` with its provider
   (`docs/api.md`, 「Events」), so a consumer that shows the windows reads them again without waiting for a
   clock. Nothing is said where nothing was kept.
@@ -66,16 +69,17 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `usage-windows` crat
 
 ## The Claude account reader
 
-- **Every registered directory and token account is asked on each pass,** on or off, with its own
+- **Every registered directory account is asked on each pass,** on or off, with its own
   login, save an ended login a token for the work nodes backs, marked or past its end, which only a person
-  signing in again brings back; an endpoint account never is. Each is asked by a GET of the
+  signing in again brings back; an endpoint account never is. Neither is a token account, whose long-lived
+  token the endpoint refuses for its scope: it is read from its sends (「Where readings come from」). Each is asked by a GET of the
   provider's account-usage endpoint (`https://api.anthropic.com/oauth/usage`) carrying that account's
   access token as a bearer token. A request waits for its answer: it ends when the endpoint answers,
   refuses the connection or breaks it, and the connection's keep-alive probes tell an endpoint that has
   gone from one still working. No clock cuts it, and the next pass begins once this one has ended.
-- **The token is read out of the account's own credential file and dropped:** a directory account's
-  file holds it as `claudeAiOauth.accessToken` beside its `expiresAt`, and a token found expired is not
-  sent; a token account's file is the token. The token goes into the one request header and is never
+- **The token is read out of the account's own credential file and dropped:** the file holds it as
+  `claudeAiOauth.accessToken` beside its `expiresAt`, and a token found expired is not
+  sent. The token goes into the one request header and is never
   kept, returned or logged. The reader never renews it and uses nothing else of the file: renewing a
   login is the CLI's, and the reader asks the CLI for it (「A login found expired」 below).
 - **The windows taken are `five_hour` and `seven_day`:** each `utilization` is a percentage and is
@@ -121,8 +125,7 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `usage-windows` crat
   login shares it, so a second refresher beside the CLI would leave those panes holding a credential it had
   replaced.
   - **Only a directory account is renewed so.** A token account's long-lived token holds nothing to
-    renew with and an endpoint account holds no login, so neither is ever run on for it; a token account
-    refused stays marked until its file holds a token the endpoint takes. A login waiting for a person
+    renew with and an endpoint account holds no login, so neither is ever run on for it. A login waiting for a person
     or past its end (`docs/cache-fallback.md`, 「A login that is about to end」) is not run on either: only
     signing in again brings it back. A renewal run its login refuses marks the account as waiting for a
     person and tells the owner once where no token for the work nodes backs it, as a send's refusal does.

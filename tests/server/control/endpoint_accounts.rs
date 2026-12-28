@@ -243,6 +243,30 @@ async fn an_ended_login_is_asked_of_the_window_reader_only_where_no_token_backs_
   assert!(asked(&logins).await.is_empty());
 }
 
+#[tokio::test]
+async fn a_token_account_is_not_among_those_the_window_reader_asks() {
+  let logins = Logins::new().await;
+  let file = logins.dir.path().join("held.token");
+
+  std::fs::write(&file, "sk-token\n").unwrap();
+
+  let token = CredentialGiven {
+    kind: Some(CredentialKind::Token),
+    path: Some(file.to_string_lossy().into_owned()),
+    ..CredentialGiven::default()
+  };
+  let owning = Owning {
+    owner_account: Some(crate::support::grounds::SEED_OWNER),
+    ..Owning::default()
+  };
+
+  add_owned(logins.scratch.db(), "held", &token, BasePromptGiven::Keep, &owning)
+    .await
+    .unwrap();
+
+  assert_eq!(asked(&logins).await, ["main"]);
+}
+
 // A send that takes only the logins a warm ping or a run on a work node may go out on, keeping what it
 // tried.
 struct Tried {

@@ -1651,6 +1651,11 @@ pub(super) async fn watch_run<W: Watch>(
     // record watched for that line; a run whose account never comes keeps what its own lines say, with no
     // price.
     door.keep_shells().await;
+
+    let bound = door.ground.status_after().min(Duration::from_millis(RESIDENT_RUN.apart_reading_ms));
+
+    super::await_token_reading(door, prompted_at, from, bound).await;
+
     let _ = door.herdr.call("pane.close", json!({ "pane_id": pane }), None).await;
 
     let Some(spend) = door.account_line(pane, records.len()).await else {

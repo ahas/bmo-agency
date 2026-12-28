@@ -133,6 +133,9 @@ flowchart TD
   piece of anyone's work — the usage reader's renewal send — holds no role, only its own line's name.
 - **What goes in** is a typed lead saying the paste after it is the run's task, then the run's words
   (`docs/agent-control.md`, 「The order for putting in one send and waiting for it to end」).
+- **A run that goes out on a token has a status line,** written into a place of the run's own, so its
+  account's windows are read (`docs/usage-windows.md`, 「Where readings come from」); a line that holds no
+  stops is given no hooks there.
 - **What comes back is read off the program's record:** the answer, the tokens and the money its account
   line settles as it ends, and the background work it left running. Every line the record gains is handed
   to the run as it is written — into its run log, and to a caller that reads the pages its run opened or

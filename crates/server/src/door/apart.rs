@@ -20,12 +20,14 @@ use super::execution::{Identity, execution_root, own_unit};
 use super::guard::launch_refusal;
 use super::place_run::{begin_run, run_variables};
 use super::record::{Reply, Tail, compacted_since, last_answered_ms};
-use super::resident::{Ending, Quiet, ResidentRun, Seat, Timings, Watch, put};
+use super::resident::{Ending, OwnPlace, Quiet, ResidentRun, Seat, Timings, Watch, put};
 use super::surface::interrupt_of;
 use crate::apart_sessions;
 use crate::job_run::claude::failure::{Failure, RunEnding, of_errored};
 use crate::lines::claude::{Command, line_environment};
-use crate::lines::place::{Holds, Place, read_settings, resumed_command, write_place_settings};
+use crate::lines::place::{
+  Holds, Place, read_settings, resumed_command, write_place_settings, write_status_settings,
+};
 use crate::lines::standing::status_root;
 use crate::lines::token;
 use crate::now_ms;
@@ -500,8 +502,10 @@ pub fn hooks_place(
 
 /// The place a run apart of `line` on `agent`'s `session` goes into, made ready as [`hooks_place`] makes it: its
 /// folder and record, and its settings written from `command`'s own; the place's name and the command naming them.
-/// A run put in again makes it ready afresh, since a send of the same session ending before it may have taken the
-/// place down as it came up (docs/sessions.md, 「A program gone before it stands is put in again」).
+/// A run of a line that holds nothing has a place with the status line alone where it goes out on a token, whose
+/// account's windows are read off it. A run put in again makes it ready afresh, since a send of the same session
+/// ending before it may have taken the place down as it came up (docs/sessions.md, 「A program gone before it
+/// stands is put in again」).
 pub fn place_ready(
   ground: &Ground,
   line: &str,
@@ -510,34 +514,53 @@ pub fn place_ready(
   command: &Command,
   max_subagents: u64,
 ) -> Result<Option<(String, Vec<String>)>, String> {
-  if !RUN_LINES.holds_stops(line) {
+  let holds_stops = RUN_LINES.holds_stops(line);
+  let on_token = command
+    .env
+    .get("CLAUDE_CODE_OAUTH_TOKEN")
+    .is_some_and(|token| token.as_ref().is_some_and(|t| !t.is_empty()));
+
+  if !holds_stops && !on_token {
     return Ok(None);
   }
 
   let mut args = command.args.clone();
-  let Some(at) = args
+  let named = args
     .iter()
     .position(|arg| arg == "--settings")
     .map(|at| at + 1)
-    .filter(|at| *at < args.len())
-  else {
+    .filter(|at| *at < args.len());
+
+  if holds_stops && named.is_none() {
     return Err(format!("{line}: the run's command names no settings to hold its stops by"));
-  };
+  }
+
   let session = agent_session::SessionId(format!("{agent}@{session}"));
   let name = crate::apart_places::place_name(&session);
 
   crate::apart_places::mark(ground, &name, &session, None)?;
 
-  let given = read_settings(&Path::new(&command.cwd).join(&args[at]));
+  let given = named
+    .map(|at| read_settings(&Path::new(&command.cwd).join(&args[at])))
+    .unwrap_or_default();
   let place = Place::of(&ground.roots.data, &name);
-  let holds = Holds {
-    max_subagents,
-    ..Holds::of_line(line)
-  };
-  let settings =
-    write_place_settings(&place.path, given, &status_root(ground), holds).map_err(|why| why.detail)?;
+  let tree = status_root(ground);
+  let written = if holds_stops {
+    let holds = Holds {
+      max_subagents,
+      ..Holds::of_line(line)
+    };
 
-  args[at] = settings.to_string_lossy().into_owned();
+    write_place_settings(&place.path, given, &tree, holds)
+  } else {
+    write_status_settings(&place.path, given, &tree)
+  };
+  let settings = written.map_err(|why| why.detail)?.to_string_lossy().into_owned();
+
+  match named {
+    Some(at) => args[at] = settings,
+    None => args.extend(["--settings".to_owned(), settings]),
+  }
 
   Ok(Some((name, args)))
 }
@@ -615,9 +638,12 @@ async fn run_on<W: Watch>(
   }
 
   let own = own_unit(ground.env());
-  // The place the program's hooks write into travels on the seat, so the door reads the failure a send
-  // ended on from it as it does from a standing program's place.
-  let seat = Seat::Own(herdr, hooks.as_ref().map(|(name, _)| Place::of(&ground.roots.data, name).path));
+  // The place travels on the seat, so the door reads what the program writes into it.
+  let own_place = hooks.as_ref().map(|(name, _)| OwnPlace {
+    path: Place::of(&ground.roots.data, name).path,
+    hooks: RUN_LINES.holds_stops(line),
+  });
+  let seat = Seat::Own(herdr, own_place);
   let send = ResidentRun {
     name,
     title: apart.title,

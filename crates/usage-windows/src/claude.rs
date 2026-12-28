@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -29,22 +29,15 @@ pub const MODE: &str = "claude-code";
 const TOKEN_EXPIRED: &str = "token expired";
 const TOKEN_REFUSED: &str = "HTTP 401";
 
-/// Where a login's token is read from: a directory account's credential file, which holds it beside its
-/// expiry, or a token account's file, which is the token.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Credential {
-  Directory(PathBuf),
-  Token(PathBuf),
-}
-
-/// One registered account: the id its windows are kept under and where its token is read from.
+/// One registered directory account: the id its windows are kept under and its credential file, which holds
+/// its token beside its expiry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Login {
   pub account: String,
-  pub credential: Credential,
+  pub credential_file: PathBuf,
 }
 
-/// The registered accounts, on or off, as the caller that keeps them answers on each pass.
+/// The registered directory accounts, on or off, as the caller that keeps them answers on each pass.
 pub trait Logins: Send + Sync {
   fn logins(&self) -> Pin<Box<dyn Future<Output = Result<Vec<Login>, String>> + Send + '_>>;
 }
@@ -110,16 +103,8 @@ pub fn credits_pay(answer: &Value) -> bool {
 }
 
 // The access token a login holds now, or why there is none to ask with.
-fn access_token(credential: &Credential, now_ms: i64) -> Result<String, &'static str> {
-  let (Credential::Directory(file) | Credential::Token(file)) = credential;
+fn access_token(file: &Path, now_ms: i64) -> Result<String, &'static str> {
   let text = std::fs::read_to_string(file).map_err(|_| "credential file unreadable")?;
-
-  if let Credential::Token(_) = credential {
-    let token = text.trim();
-
-    return if token.is_empty() { Err("no token") } else { Ok(token.to_owned()) };
-  }
-
   let held: Value = serde_json::from_str(&text).map_err(|_| "credential file unreadable")?;
   let login = held.get("claudeAiOauth");
   let token = login
@@ -170,7 +155,7 @@ impl ClaudeAccounts {
     locked(&self.paused)
   }
 
-  /// The same reader asking `renewals` for a run of the CLI on a directory account's login it finds
+  /// The same reader asking `renewals` for a run of the CLI on a login it finds
   /// expired or refused.
   pub fn renewing(mut self, renewals: Arc<dyn Renewals>) -> Self {
     self.renewals = Some(renewals);
@@ -291,8 +276,7 @@ impl ClaudeAccounts {
   }
 
   // One account read and its windows written; why not where they were not. A token that cannot be read
-  // with marks the account so its last reading stops standing, and asks a run of the CLI on a directory
-  // account's login; a reading taken lifts the mark, and lets go of a renewal that has ended.
+  // with marks the account so its last reading stops standing, and asks a run of the CLI on its login; a reading taken lifts the mark, and lets go of a renewal that has ended.
   async fn read(&self, keeping: &Keeping, login: &Login, now_ms: i64) -> Result<Vec<Window>, String> {
     let now = now_ms.div_euclid(1000);
     let account = login.account.as_str();
@@ -301,7 +285,7 @@ impl ClaudeAccounts {
       return Err(format!("paused after the endpoint refused the pace, until {until}"));
     }
 
-    let asked = match access_token(&login.credential, now_ms) {
+    let asked = match access_token(&login.credential_file, now_ms) {
       Ok(token) => self.ask(&token, account, now).await,
       Err(why) => Err(why.to_owned()),
     };
@@ -312,9 +296,7 @@ impl ClaudeAccounts {
         if failure == TOKEN_EXPIRED || failure == TOKEN_REFUSED {
           keeping.mark_unread(account, now).await.map_err(|fault| fault.detail)?;
 
-          if let Credential::Directory(_) = login.credential {
-            self.renew(account, now);
-          }
+          self.renew(account, now);
         }
 
         return Err(failure);

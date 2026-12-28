@@ -169,8 +169,19 @@ impl<W: Watch> Door<'_, W> {
   pub(super) fn hook_place(&self) -> Option<&Path> {
     match (&self.standing, &self.send.seat) {
       (Some((place, _)), _) => Some(place.path.as_path()),
-      (None, Seat::Own(_, place)) => place.as_deref(),
+      (None, Seat::Own(_, place)) => {
+        place.as_ref().filter(|place| place.hooks).map(|place| place.path.as_path())
+      }
       (None, Seat::Standing(_)) => None,
+    }
+  }
+
+  // The place whose status-line records carry the send's account windows: a hooks place, or one of the send's
+  // own that has a status line alone.
+  pub(super) fn reading_place(&self) -> Option<&Path> {
+    match (&self.standing, &self.send.seat) {
+      (None, Seat::Own(_, place)) => place.as_ref().map(|place| place.path.as_path()),
+      _ => self.hook_place(),
     }
   }
 

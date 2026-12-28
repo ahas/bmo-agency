@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agency_server::control::claude_accounts::accounts;
 use agency_server::door::aside;
@@ -19,7 +19,7 @@ use agency_server::door::place_run::{
 };
 use agency_server::door::record::Notices;
 use agency_server::door::resident::{
-  AsideOutcome, Ending, ResidentRun, Seat, Timings, Watch, missing_paths,
+  AsideOutcome, Ending, OwnPlace, ResidentRun, Seat, Timings, Watch, missing_paths, program_login,
 };
 use agency_server::door::stall::{StallChange, StallClock};
 use agency_server::door::stand::Interrupt;
@@ -33,6 +33,7 @@ use agency_testing::door::{answer, append, handed, own_session, send_end};
 use agent_host::identity::ProcessIdentity;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
+use policy::resident_run::RESIDENT_RUN;
 use policy::run_stop::RUN_STOP;
 use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
@@ -1000,7 +1001,13 @@ async fn a_job_send_answered_in_its_own_pane_over_a_running_shell_keeps_it_and_i
   let shelled = Shelled::stand(dir.path(), "bcheck1", &["--session-id", &stage.send.session]);
   let hooks = dir.path().join("place");
 
-  stage.send.seat = Seat::Own(herdr::Herdr::there(stage.herdr.socket.clone()), Some(hooks.clone()));
+  stage.send.seat = Seat::Own(
+    herdr::Herdr::there(stage.herdr.socket.clone()),
+    Some(OwnPlace {
+      path: hooks.clone(),
+      hooks: true,
+    }),
+  );
 
   let session = stage.send.session.clone();
   let total = move |hooks: &Path, total: f64| {
@@ -1537,8 +1544,13 @@ async fn a_job_send_in_its_own_pane_fails_on_the_hook_of_its_hooks_place() {
   let mut stage = stage("limit-45").await;
   let hooks = tempfile::tempdir().unwrap();
 
-  stage.send.seat =
-    Seat::Own(herdr::Herdr::there(stage.herdr.socket.clone()), Some(hooks.path().to_path_buf()));
+  stage.send.seat = Seat::Own(
+    herdr::Herdr::there(stage.herdr.socket.clone()),
+    Some(OwnPlace {
+      path: hooks.path().to_path_buf(),
+      hooks: true,
+    }),
+  );
 
   let config = stage.send.env["CLAUDE_CONFIG_DIR"].clone();
   let db = stage.ground.db.clone();
@@ -1614,6 +1626,92 @@ async fn a_job_send_in_its_own_pane_fails_on_the_hook_of_its_hooks_place() {
   assert_eq!(kind.as_deref(), Some("rate_limit"));
   assert!(error.contains("weekly limit"), "the program's own words stand: {error}");
   assert_eq!(stage.herdr.prompts().len(), 1, "only the send's own prompt went in");
+}
+
+// An answered send in a pane of its own on a token account, its program's one status reading made `after` the
+// send's end where one is given: how long the answer took from that end, and the windows kept.
+async fn answered_on_a_token(name: &str, after: Option<Duration>) -> (Duration, Vec<f64>) {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let mut stage = stage(name).await;
+  let place = tempfile::tempdir().unwrap();
+  let file = place.path().join("held.token");
+  let db = stage.ground.db.clone();
+
+  std::fs::write(&file, "made-up-token\n").unwrap();
+  store::run(&db, r#"DELETE FROM "claude_accounts""#, vec![]).await.unwrap();
+  store::run(
+    &db,
+    r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
+       VALUES ('held', 'held', 1, 1, 'token', $1, 0)"#,
+    vec![file.to_str().unwrap().into()],
+  )
+  .await
+  .unwrap();
+  stage.send.env.insert("CLAUDE_CODE_OAUTH_TOKEN".into(), "made-up-token".into());
+  stage.send.seat = Seat::Own(
+    herdr::Herdr::there(stage.herdr.socket.clone()),
+    Some(OwnPlace {
+      path: place.path().to_path_buf(),
+      hooks: false,
+    }),
+  );
+
+  let login = program_login(&place.path().join("config"), &stage.send.env);
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let command = stage.send.command.clone();
+  let session = stage.send.session.clone();
+  let path = place.path().to_path_buf();
+  let writing = tokio::spawn(async move {
+    let pane = prompt_taken(&herdr, &command).await;
+
+    herdr.agent_status(&pane, "working");
+    append(&record, &[handed("the work"), answer("Done."), send_end()].map(stamped));
+
+    let ended = Instant::now();
+
+    herdr.agent_status(&pane, "idle");
+
+    if let Some(after) = after {
+      tokio::time::sleep(after).await;
+
+      let reading =
+        json!({ "session_id": session, "rate_limits": { "seven_day": { "used_percentage": 30 } } });
+
+      record_call(&path, "status", &reading, agency_server::now_ms(), false, Some(&login)).unwrap();
+    }
+
+    ended
+  });
+
+  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+  let answered = Instant::now();
+  let took = answered - writing.await.unwrap();
+  let slot = usage_windows::Slot {
+    mode: "claude-code",
+    account: "held",
+  };
+  let kept = stage.ground.windows.read(slot).await.unwrap().windows;
+
+  assert!(matches!(ended, Ending::Answered { .. }), "{ended:?}");
+
+  (took, kept.iter().map(|kept| kept.window.utilization).collect())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answered_send_on_a_token_account_keeps_a_reading_made_after_its_answer() {
+  let (_, kept) = answered_on_a_token("token-47", Some(Duration::from_millis(500))).await;
+
+  assert_eq!(kept, [0.3]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_on_a_token_account_is_not_held_for_long_by_a_reading_that_never_comes() {
+  let (took, kept) = answered_on_a_token("token-48", None).await;
+
+  println!("the answer came {took:?} after the send's end");
+  assert!(took < Duration::from_millis(RESIDENT_RUN.status_after_ms / 2), "{took:?}");
+  assert!(kept.is_empty());
 }
 
 // The limit menu on a standing program: the send ends errored on the failure its place reported, past the

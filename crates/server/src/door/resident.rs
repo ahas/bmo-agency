@@ -147,10 +147,18 @@ impl Timings {
 #[derive(Clone, Debug)]
 pub enum Seat {
   Standing(Home),
-  /// The herdr the pane is opened on, and the place the program's hooks write into where its line holds
-  /// the send's end (docs/agent-control.md, 「What a resident send reads」): the door reads the failure a
-  /// send ended on from there, as it does from a standing program's place.
-  Own(Herdr, Option<PathBuf>),
+  /// The herdr the pane is opened on, and the place of the run's own its program's calls write into, where
+  /// it has one (docs/agent-control.md, 「What a resident send reads」).
+  Own(Herdr, Option<OwnPlace>),
+}
+
+/// The place of a send in a pane of its own.
+#[derive(Clone, Debug)]
+pub struct OwnPlace {
+  pub path: PathBuf,
+  /// Whether the program's hooks write there, where its line holds the send's end, beside its status line: the
+  /// door reads the failure a send ended on from such a place, as it does from a standing program's.
+  pub hooks: bool,
 }
 
 impl Seat {
@@ -425,7 +433,11 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
   }
 
   if let Seat::Own(_, Some(place)) = &send.seat {
-    read.extend([status_file(place), hooks_file(place)]);
+    read.push(status_file(&place.path));
+
+    if place.hooks {
+      read.push(hooks_file(&place.path));
+    }
   }
 
   let mut liveness = Liveness::new(row.id(), &send.name, &send.line, &send.session, read);
@@ -493,7 +505,7 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
 
   // Begun before the window opens, so a reading of this send is none counted already.
   let mut readings = door
-    .hook_place()
+    .reading_place()
     .map(|place| TokenReadings::new(place.to_path_buf(), Some(send.session.clone()), now_ms()));
   let opened = match &send.seat {
     Seat::Standing(home) => stand(&mut door, home).await,
@@ -546,7 +558,9 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     if let Ok(Ending::Errored { error, kind }) = &watched
       && matches!(of_errored(error, kind.as_deref(), &send.name), Failure::Limit { .. })
     {
-      await_limit_reading(&mut door, received_at, from).await;
+      let bound = ground.status_after();
+
+      await_token_reading(&mut door, received_at, from, bound).await;
     }
 
     readings.look(ground).await;
@@ -634,19 +648,19 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
   watched
 }
 
-// A send its account's limit ended on a token waited out for the reading the program makes after its end: the
-// full window it names is what rests the account where the error names no reset.
-async fn await_limit_reading<W: Watch>(door: &mut Door<'_, W>, since: i64, from: usize) {
+// A send on a token waited out, no longer than `bound`, for the reading the program makes after its end: the
+// account's windows stand in it alone, and the full one rests the account where a limit's error names no reset.
+async fn await_token_reading<W: Watch>(door: &mut Door<'_, W>, since: i64, from: usize, bound: Duration) {
   let ground = door.ground;
   let send = door.send;
-  let Some(place) = door.hook_place().map(Path::to_path_buf) else { return };
+  let Some(place) = door.reading_place().map(Path::to_path_buf) else { return };
   let login = program_login(&ClaudeCode::machine_config_dir(&ground.machine()), &send.env);
 
   match account_on_token(ground, &login).await {
     Ok(Some(_)) => {}
     Ok(None) => return,
     Err(why) => {
-      eprintln!("{}: its limit's reading is not waited for: {why}", send.name);
+      eprintln!("{}: the reading after its end is not waited for: {why}", send.name);
 
       return;
     }
@@ -662,7 +676,7 @@ async fn await_limit_reading<W: Watch>(door: &mut Door<'_, W>, since: i64, from:
     ended_at,
     Some(&send.session),
     send.timings.poll,
-    ground.status_after(),
+    bound,
     || match &asked.standing {
       Some((standing, _)) => standing.program_alive().is_some(),
       None => matches!(own_peer(asked.program.as_ref()), Peer::Alive(_)),

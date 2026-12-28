@@ -2014,3 +2014,35 @@ async fn a_seat_s_launch_of_an_item_naming_no_orderer_works_for_the_research_sup
 
   assert_eq!(record["variables"]["BMO_BRAIN_AGENT"], json!("agent-a"), "{record}");
 }
+
+// A run of a line that holds nothing is read off a status line of its own where it goes out on a token, since
+// its account's windows are read nowhere else; on a login it has no place.
+#[tokio::test]
+async fn a_run_on_a_token_of_a_line_that_holds_nothing_is_given_a_status_line_and_no_hooks() {
+  use agency_server::door::apart::place_ready;
+  use agency_server::lines::claude::Command;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+  let ground = ground(&scratch, &machine, None);
+  let session = "7c1d0b6e-2a53-4f0e-9c1a-5d8e4b2a6f10";
+  let mut command = Command {
+    args: vec!["claude".into()],
+    cwd: home.path().to_string_lossy().into_owned(),
+    env: BTreeMap::from([("CLAUDE_CODE_OAUTH_TOKEN".to_owned(), None)]),
+  };
+
+  assert_eq!(place_ready(&ground, "search", "search", session, &command, 3).unwrap(), None);
+
+  command.env.insert("CLAUDE_CODE_OAUTH_TOKEN".into(), Some("made-up-token".into()));
+
+  let (_, args) = place_ready(&ground, "search", "search", session, &command, 3)
+    .unwrap()
+    .expect("a place");
+  let written = std::fs::read_to_string(after(&args, "--settings").unwrap()).unwrap();
+  let settings: Value = serde_json::from_str(&written).unwrap();
+
+  assert!(settings["statusLine"]["command"].is_string(), "{settings}");
+  assert_eq!(settings.get("hooks"), None, "{settings}");
+}

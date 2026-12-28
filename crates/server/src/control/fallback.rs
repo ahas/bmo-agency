@@ -98,7 +98,7 @@ pub(super) async fn account_headlines(
   account: &Account,
   data_root: &Path,
 ) -> Result<(Value, Value), Refused> {
-  if account.credential.window_credential().is_none() {
+  if !account.credential.has_windows() {
     return Ok((Value::Null, Value::Null));
   }
 
@@ -132,7 +132,7 @@ fn unread(what: &str) -> impl FnOnce(store::Fault) -> Refused + '_ {
 /// 「Balances」); null for a directory or token account, which is paid by its subscription, and where none
 /// was read.
 pub(super) async fn account_balance(windows: &Keeping, account: &Account) -> Result<Value, Refused> {
-  if account.credential.window_credential().is_some() {
+  if account.credential.has_windows() {
     return Ok(Value::Null);
   }
 

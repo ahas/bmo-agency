@@ -38,6 +38,9 @@ pub struct ResidentRun {
   /// How long a send its record closed waits for the reading of its price after its end, before it ends with
   /// none.
   pub status_after_ms: u64,
+  /// How long an answered send in a pane of its own on a token holds its answer for the reading of its
+  /// account's windows.
+  pub apart_reading_ms: u64,
   pub token_reading_ms: u64,
   /// How long a send read off its place's hooks, whose run they closed, waits for its transcript to end on the
   /// send's end before it is read as the transcript stands.

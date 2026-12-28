@@ -14,7 +14,7 @@ use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use store::{all, run};
-use usage_windows::claude::{Credential as WindowCredential, MODE as CLAUDE_CODE_MODE};
+use usage_windows::claude::MODE as CLAUDE_CODE_MODE;
 use usage_windows::{Keeping, Slot};
 
 use super::{Refused, setting};
@@ -304,14 +304,19 @@ impl Credential {
     }
   }
 
-  /// The credential the Claude account reader asks the provider's usage of, none for an endpoint or
-  /// `api-key` account, which is paid by the request and has no windows (docs/usage-windows.md).
-  pub fn window_credential(&self) -> Option<WindowCredential> {
+  /// The credential file the Claude account reader asks the provider's usage with, a directory account's
+  /// alone: a token account's token is refused there, so it is read off its sends (docs/usage-windows.md).
+  pub fn window_credential(&self) -> Option<PathBuf> {
     match self {
-      Self::Directory { home } => Some(WindowCredential::Directory(home.join(CREDENTIAL_FILE))),
-      Self::Token { file } => Some(WindowCredential::Token(file.clone())),
-      Self::Endpoint { .. } | Self::ApiKey { .. } => None,
+      Self::Directory { home } => Some(home.join(CREDENTIAL_FILE)),
+      Self::Token { .. } | Self::Endpoint { .. } | Self::ApiKey { .. } => None,
     }
+  }
+
+  /// Whether the account has usage windows: an endpoint or `api-key` account is paid by the request and has
+  /// none.
+  pub fn has_windows(&self) -> bool {
+    matches!(self, Self::Directory { .. } | Self::Token { .. })
   }
 
   /// Whether its login may renew itself, which only a directory's OAuth pair does.

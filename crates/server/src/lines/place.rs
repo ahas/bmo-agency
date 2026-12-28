@@ -271,14 +271,7 @@ pub fn write_place_settings(
   holds: Holds,
 ) -> Result<PathBuf, Refusal> {
   let verbs = hook_verbs(place, tree);
-  let call = |kind: &str, flags: &[&str]| {
-    let mut words = verbs.clone();
-
-    words.extend([kind.to_owned(), "--place".to_owned(), place.to_string_lossy().into_owned()]);
-
-    words.extend(flags.iter().map(|flag| (*flag).to_owned()));
-    words.iter().map(|word| quoted(word)).collect::<Vec<_>>().join(" ")
-  };
+  let call = |kind: &str, flags: &[&str]| hook_call(&verbs, place, kind, flags);
   let mut stop_flags = vec![];
 
   if holds.tasks {
@@ -369,7 +362,7 @@ pub fn write_place_settings(
     own.push((event, json!({ "matcher": EVERY_CALL, "hooks": [recall] })));
   }
 
-  settings.insert("statusLine".to_owned(), json!({ "type": "command", "command": call("status", &[]) }));
+  settings.insert("statusLine".to_owned(), status_line(place, tree));
   merge_hooks(&mut settings, own);
   // The program runs with permissions bypassed, so its warning dialog would hold a fresh program at its
   // start until a person answered it; the setting tells it the answer.
@@ -416,8 +409,36 @@ pub fn write_place_settings(
     settings.insert("env".to_owned(), Value::Object(env));
   }
 
+  write_settings(place, &settings)
+}
+
+/// The settings of a program that is only read: the ones its command names with the status line over them,
+/// written into the place and named back.
+pub fn write_status_settings(
+  place: &Path,
+  mut settings: Map<String, Value>,
+  tree: &Path,
+) -> Result<PathBuf, Refusal> {
+  settings.insert("statusLine".to_owned(), status_line(place, tree));
+
+  write_settings(place, &settings)
+}
+
+fn status_line(place: &Path, tree: &Path) -> Value {
+  json!({ "type": "command", "command": hook_call(&hook_verbs(place, tree), place, "status", &[]) })
+}
+
+fn hook_call(verbs: &[String], place: &Path, kind: &str, flags: &[&str]) -> String {
+  let mut words = verbs.to_vec();
+
+  words.extend([kind.to_owned(), "--place".to_owned(), place.to_string_lossy().into_owned()]);
+  words.extend(flags.iter().map(|flag| (*flag).to_owned()));
+  words.iter().map(|word| quoted(word)).collect::<Vec<_>>().join(" ")
+}
+
+fn write_settings(place: &Path, settings: &Map<String, Value>) -> Result<PathBuf, Refusal> {
   let path = place.join("settings.json");
-  let text = serde_json::to_string_pretty(&settings).map_err(|why| fault(why.to_string()))?;
+  let text = serde_json::to_string_pretty(settings).map_err(|why| fault(why.to_string()))?;
 
   std::fs::create_dir_all(place).map_err(|why| fault(format!("{}: {why}", place.display())))?;
   std::fs::write(&path, format!("{text}\n")).map_err(|why| fault(format!("{}: {why}", path.display())))?;
