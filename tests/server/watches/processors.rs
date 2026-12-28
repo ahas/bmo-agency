@@ -90,6 +90,9 @@ fn sessions_top_slices_and_detached_work_are_bound_and_the_services_are_not() {
     unit("init.scope", "yes", "-.slice", ""),
     unit("bmo-node-link-u4.service", "yes", "app.slice", ""),
     unit("run-u3.service", "yes", "app.slice", "2-3 6-7"),
+    unit("app-com.google.Chrome-7.scope", "yes", "app.slice", ""),
+    unit("snap.firefox.firefox-7.scope", "yes", "app.slice", ""),
+    unit("tmux-spawn-7.scope", "yes", "app.slice", ""),
   ];
   let share = halves();
   let expected: Vec<(String, Processors)> =
