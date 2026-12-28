@@ -303,6 +303,8 @@ case "$2 $3 $4" in
     if [ -e "$FAKE/down" ]; then rm "$FAKE/down"; exit 1; fi
     answer "$(own rule '- the rule')" "$4" ;;
   "bmo/brain_recall "*) held; answer "$(own memory '- the memory')" "$4" ;;
+  "bmo/brain_list "*) printf '{"memories":[]}' ;;
+  *" --describe --raw") held; printf '{"manual":"%s"}' "$(own manual 'the manual')" ;;
   *" --describe ") held; own manual 'the manual' ;;
   *) exit 1 ;;
 esac

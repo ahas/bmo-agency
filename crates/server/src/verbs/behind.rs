@@ -14,11 +14,10 @@ use agent_host::disk::publish_bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::brief_pieces;
 use super::hook_text::{Brief, HookText, Rank};
 use super::session_key;
 use super::step_recall::{self, BEHIND_SECONDS};
-use super::tool_brief::{self, session_name, tool_named};
+use super::tool_brief::{self, session_name};
 use crate::door::talk_times::{self, HookTime};
 use crate::lines::place::STATUS_VERB;
 
@@ -57,7 +56,7 @@ pub fn session_of(payload: &Value) -> &str {
 }
 
 /// Whose pile a call takes from: the session's, or a subagent's own.
-fn recipient(payload: &Value) -> String {
+pub(super) fn recipient(payload: &Value) -> String {
   let session = session_of(payload);
 
   match payload.get("agent_id").and_then(Value::as_str) {
@@ -118,8 +117,8 @@ pub(super) fn say_unleft(left: io::Result<()>) {
 }
 
 // What waits in the pile a call takes from, in the order it was left; none of a file that does not read.
-fn waiting(place: &Path, payload: &Value) -> Vec<(PathBuf, Option<Left>)> {
-  let Ok(entries) = std::fs::read_dir(pile(place, &recipient(payload))) else {
+fn waiting(place: &Path, recipient: &str) -> Vec<(PathBuf, Option<Left>)> {
+  let Ok(entries) = std::fs::read_dir(pile(place, recipient)) else {
     return Vec::new();
   };
   let mut files: Vec<PathBuf> = entries
@@ -139,16 +138,63 @@ fn waiting(place: &Path, payload: &Value) -> Vec<(PathBuf, Option<Left>)> {
     .collect()
 }
 
-// Takes a waiting file out of the pile. Renaming is the claim: of two hooks at once only one finds the file.
-fn take(file: &Path) -> bool {
+// Claims a waiting file. Renaming is the claim: of two hooks at once only one finds the file.
+fn claim(file: &Path) -> Option<PathBuf> {
   let claimed = file.with_extension(format!("taken-{}", std::process::id()));
-  let taken = std::fs::rename(file, &claimed).is_ok();
 
-  if taken {
-    let _ = std::fs::remove_file(&claimed);
+  std::fs::rename(file, &claimed).is_ok().then_some(claimed)
+}
+
+// Takes a waiting file out of the pile.
+fn take(file: &Path) -> bool {
+  claim(file).map(std::fs::remove_file).is_some()
+}
+
+/// A piece of a tool brief waiting in a pile.
+pub(super) struct Waiting {
+  file: PathBuf,
+  pub text: String,
+  pub brief: Brief,
+}
+
+/// The pieces of tool briefs waiting for `recipient`, in the order left.
+pub(super) fn waiting_briefs(place: &Path, recipient: &str) -> Vec<Waiting> {
+  waiting(place, recipient)
+    .into_iter()
+    .filter_map(|(file, left)| {
+      let left = left?;
+
+      Some(Waiting {
+        file,
+        text: left.text,
+        brief: left.brief?,
+      })
+    })
+    .collect()
+}
+
+/// Gives a waiting piece another rank where no hook has taken it, keeping its turn in the pile.
+pub(super) fn rank(waiting: &Waiting, rank: Rank) -> io::Result<()> {
+  let Some(claimed) = claim(&waiting.file) else {
+    return Ok(());
+  };
+  let left = Left {
+    key: None,
+    hand_key: None,
+    text: waiting.text.clone(),
+    brief: Some(Brief {
+      rank,
+      ..waiting.brief.clone()
+    }),
+  };
+  let written = serde_json::to_vec(&left)
+    .map_err(io::Error::other)
+    .and_then(|bytes| publish_bytes(&waiting.file, &bytes));
+
+  match written {
+    Ok(()) => std::fs::remove_file(claimed),
+    Err(why) => std::fs::rename(claimed, &waiting.file).and(Err(why)),
   }
-
-  taken
 }
 
 /// Adds to `context` what was left for the caller and fits, each handed to one caller alone and the rest left:
@@ -159,7 +205,7 @@ pub fn collect(place: &Path, payload: &Value, context: &mut HookText) {
   let key = session_key::current(place, session_of(payload));
   let mut due = Vec::new();
 
-  for (file, left) in waiting(place, payload) {
+  for (file, left) in waiting(place, &recipient(payload)) {
     let held = left.filter(|left| match &left.key {
       Some(under) => *under == key,
       None => left.brief.is_some(),
@@ -192,7 +238,7 @@ pub fn collect(place: &Path, payload: &Value, context: &mut HookText) {
 /// Adds to `context` the rest of the tool briefs left for the caller, in order and up to the first that does not
 /// fit: what a hook takes once everything else it hands is in.
 pub fn collect_later(place: &Path, payload: &Value, context: &mut HookText) {
-  for (file, left) in waiting(place, payload) {
+  for (file, left) in waiting(place, &recipient(payload)) {
     let Some(Left {
       text,
       brief: Some(brief),
@@ -213,26 +259,6 @@ pub fn collect_later(place: &Path, payload: &Value, context: &mut HookText) {
     if take(&file) {
       let _ = context.push_brief(text, brief);
     }
-  }
-}
-
-// The words of a brief read behind, left in pieces a hook can hand.
-fn leave_brief(place: &Path, session: &str, tool: &str, text: &str) {
-  let entry = tool.rsplit('/').next().unwrap_or(tool);
-
-  for piece in brief_pieces::pieces(&format!("Brief of {tool}"), text, entry) {
-    let left = Left {
-      key: None,
-      hand_key: None,
-      text: piece.text(),
-      brief: Some(Brief {
-        book: format!("brief:{tool}"),
-        section: piece.section,
-        rank: Rank::Needed,
-      }),
-    };
-
-    say_unleft(leave(place, session, &left));
   }
 }
 
@@ -271,11 +297,7 @@ pub async fn run(place: &Path, input: &str, env: &BTreeMap<String, String>) {
       }
     }
     Read::Brief(payload) => {
-      if let Some(tool) = tool_named(&payload)
-        && let Some(text) = tool_brief::text(place, &payload).await
-      {
-        leave_brief(place, &job.session, &tool, &text);
-      }
+      tool_brief::read_and_leave(place, &payload).await;
 
       tool_brief::release(place, &payload);
     }

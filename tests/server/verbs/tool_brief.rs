@@ -1,9 +1,16 @@
 //! The tool brief (docs/agent-control.md, 「The tool brief」): the tool a call names, the words its situation is read
-//! by, the text a describe printed, the lessons a brain reading holds, and no brief where nothing could be read, the tool left to be briefed at its
-//! next call.
+//! by, the text a describe printed, the lessons a brain reading holds, what is left of it in the place, in what order and
+//! once, and nothing marked of a part that was not read.
 
-use agency_server::verbs::tool_brief::{brief, described_text, lessons_in, situation_of, tool_named};
-use serde_json::json;
+use std::path::Path;
+
+use agency_server::verbs::behind::{collect, collect_later};
+use agency_server::verbs::hook_text::{HookText, limit, units};
+use agency_server::verbs::tool_brief::{
+  Parts, Reading, ToolText, described_text, leave_parts, lessons_in, reading, situation_of, tool_named,
+};
+use serde_json::{Value, json};
+use tokio::process::Command;
 
 #[test]
 fn the_tool_a_call_names_is_its_namespace_and_name_and_through_the_toolbook_the_tool_it_names() {
@@ -76,14 +83,19 @@ fn a_describe_s_text_is_read_in_each_shape_it_prints() {
   assert_eq!(described_text("plain words"), "plain words");
 }
 
-#[tokio::test]
-async fn nothing_read_hands_nothing_and_leaves_the_tool_to_its_next_call() {
+#[test]
+fn nothing_read_hands_nothing_and_leaves_the_tool_to_its_next_call() {
   let place = tempfile::tempdir().unwrap();
-  // No `bmo` stands on this test's path that answers, so neither read gives anything.
-  let call = json!({ "tool_name": "mcp__bmo__send", "session_id": "session-a", "tool_input": {} });
+  let payload = call_of("send");
+  let unread = Parts {
+    tool: Reading::Unread,
+    lessons: Reading::Unread,
+  };
 
-  assert_eq!(brief(place.path(), &call).await, None);
-  assert!(!place.path().join("tool-briefs").join("session-a.txt").exists());
+  leave_parts(place.path(), &payload, unread);
+
+  assert_eq!(hook(place.path(), &payload), "");
+  assert!(marks(place.path(), "session-a").is_empty());
 }
 
 #[test]
@@ -143,4 +155,176 @@ fn a_servers_skill_is_the_one_named_for_it_never_a_fixture_nor_another_agents() 
   write("a/b/skills/bmo-research/SKILL.md", "---\nname: bmo-research\n---\nIts own.\n");
 
   assert_eq!(skill().as_deref(), Some("Its own."));
+}
+
+fn call_of(tool: &str) -> Value {
+  json!({ "tool_name": format!("mcp__bmo__{tool}"), "session_id": "session-a" })
+}
+
+// A manual of 34,000 characters and more, its last sections each naming one tool.
+fn long_manual() -> String {
+  let filler = |name: &str| format!("## {name}\n\n{}\n\n", "words\n".repeat(950));
+  let mut manual = String::from("# The manual\n\nHow to read it.\n\n");
+
+  for at in 0..6 {
+    manual.push_str(&filler(&format!("Part {at}")));
+  }
+
+  manual.push_str("## Listing\n\nCall brain_list first.\n\n## Learning\n\nCall brain_learn after.\n");
+  manual
+}
+
+fn parts(own: &str, manual: &str, lessons: Reading<Vec<String>>) -> Parts {
+  Parts {
+    tool: Reading::Got(ToolText {
+      own: Some(own.to_owned()),
+      manual: Some(manual.to_owned()),
+      server: "brain".to_owned(),
+      skill: None,
+    }),
+    lessons,
+  }
+}
+
+fn hook(place: &Path, payload: &Value) -> String {
+  let mut context = HookText::default();
+
+  collect(place, payload, &mut context);
+  collect_later(place, payload, &mut context);
+
+  context.text().unwrap_or_default()
+}
+
+fn every_hook(place: &Path, payload: &Value) -> Vec<String> {
+  std::iter::from_fn(|| Some(hook(place, payload)).filter(|text| !text.is_empty())).collect()
+}
+
+fn marks(place: &Path, recipient: &str) -> Vec<String> {
+  std::fs::read_to_string(place.join("tool-briefs").join(format!("{recipient}.txt")))
+    .unwrap_or_default()
+    .lines()
+    .map(str::to_owned)
+    .collect()
+}
+
+#[test]
+fn the_first_hook_holds_the_lessons_and_what_names_the_tool_ahead_of_the_rest() {
+  let place = tempfile::tempdir().unwrap();
+  let manual = long_manual();
+  let lesson = format!("- {}", "careful\n".repeat(500));
+  let payload = call_of("brain_list");
+
+  assert!(manual.len() > 34_000);
+  leave_parts(place.path(), &payload, parts("Lists.", &manual, Reading::Got(vec![lesson.clone()])));
+
+  let handed = every_hook(place.path(), &payload);
+  let first = &handed[0];
+  let at = |text: &str| first.find(text).unwrap_or_else(|| panic!("{text} is missing: {first}"));
+
+  assert!(handed.iter().all(|one| units(one) <= limit()));
+  assert!(at("careful") < at("Lists.") && at("Lists.") < at("Call brain_list first."), "{first}");
+  assert_eq!(first.matches("careful").count(), 500, "{first}");
+  assert_eq!(handed.join("").matches("careful").count(), 500);
+  assert_eq!(handed.join("").matches("words").count(), 5_700);
+  assert_eq!(handed.join("").matches("Call brain_learn after.").count(), 1);
+}
+
+#[test]
+fn a_second_tool_of_a_manual_adds_its_own_words_and_brings_its_waiting_sections_forward() {
+  let place = tempfile::tempdir().unwrap();
+  let manual = long_manual();
+  let (listing, learning) = (call_of("brain_list"), call_of("brain_learn"));
+
+  leave_parts(place.path(), &listing, parts("Lists.", &manual, Reading::Nothing));
+
+  let first = hook(place.path(), &listing);
+
+  assert!(!first.contains("Call brain_learn after."), "{first}");
+
+  let lesson = Reading::Got(vec!["- Learn once.".to_owned()]);
+
+  leave_parts(place.path(), &learning, parts("Learns.", &manual, lesson));
+
+  let second = hook(place.path(), &learning);
+
+  assert!(second.contains("Learn once.") && second.contains("Learns."), "{second}");
+  assert!(second.contains("Call brain_learn after."), "{second}");
+
+  let handed = [first, second]
+    .into_iter()
+    .chain(every_hook(place.path(), &learning))
+    .collect::<String>();
+
+  assert_eq!(handed.matches("How to read it.").count(), 1);
+  assert_eq!(handed.matches("words").count(), 5_700);
+  assert_eq!(handed.matches("Call brain_learn after.").count(), 1);
+}
+
+#[test]
+fn two_tools_briefed_at_once_hand_their_manual_once() {
+  let place = tempfile::tempdir().unwrap();
+  let manual = long_manual();
+
+  std::thread::scope(|scope| {
+    for tool in ["brain_list", "brain_learn"] {
+      scope.spawn(|| leave_parts(place.path(), &call_of(tool), parts(tool, &manual, Reading::Nothing)));
+    }
+  });
+
+  let handed = every_hook(place.path(), &call_of("brain_list")).join("");
+
+  assert_eq!(handed.matches("How to read it.").count(), 1);
+}
+
+#[test]
+fn a_part_that_was_not_read_is_not_marked_and_marks_are_each_recipient_s_own() {
+  let place = tempfile::tempdir().unwrap();
+  let session = call_of("brain_list");
+  let mut subagent = call_of("brain_list");
+
+  subagent["agent_id"] = json!("a1");
+
+  // A line of the old form says nothing of what was handed whole.
+  std::fs::create_dir_all(place.path().join("tool-briefs")).unwrap();
+  std::fs::write(place.path().join("tool-briefs/session-a.txt"), "bmo/brain_list\nskill:brain\n").unwrap();
+
+  leave_parts(place.path(), &subagent, parts("Lists.", "A manual.", Reading::Unread));
+
+  assert!(marks(place.path(), "session-a-a1").iter().any(|line| line == "tool:bmo/brain_list"));
+  assert!(!marks(place.path(), "session-a-a1").iter().any(|line| line.starts_with("lessons:")));
+  assert_eq!(marks(place.path(), "session-a"), ["bmo/brain_list", "skill:brain"]);
+
+  leave_parts(place.path(), &session, parts("Lists.", "A manual.", Reading::Nothing));
+
+  assert!(marks(place.path(), "session-a").iter().any(|line| line == "lessons:bmo/brain_list"));
+  assert!(hook(place.path(), &session).contains("A manual."));
+}
+
+#[tokio::test]
+async fn a_refusal_that_leaves_nothing_to_read_is_told_from_a_call_not_answered() {
+  let refusing = |said: &str| {
+    let mut command = Command::new("sh");
+
+    command.args(["-c", &format!("echo '{said}' >&2; exit 1")]);
+    command
+  };
+  let read = |mut command: Command| async move { reading(&mut command, "mail/read").await };
+
+  assert_eq!(read(refusing("refused: ERROR: Tool mail/read not found")).await, Reading::Nothing);
+  assert_eq!(read(refusing("the run works for no chat agent")).await, Reading::Nothing);
+  assert_eq!(read(refusing("the brain did not answer")).await, Reading::Unread);
+  assert_eq!(read(Command::new("/nonexistent/bmo")).await, Reading::Unread);
+}
+
+#[test]
+fn a_skill_longer_than_one_hand_is_read_to_its_end() {
+  let root = tempfile::tempdir().unwrap();
+  let skill = root.path().join("bmo-long/deploy/skills/bmo-long");
+
+  std::fs::create_dir_all(&skill).unwrap();
+  std::fs::write(skill.join("SKILL.md"), format!("{}The end.", "word ".repeat(6_000))).unwrap();
+
+  let read = agency_server::verbs::tool_brief::skill_of(root.path(), "long").unwrap();
+
+  assert!(read.ends_with("The end."));
 }

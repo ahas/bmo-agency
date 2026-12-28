@@ -64,14 +64,14 @@ const LEAST_ROOM: usize = 1_000;
 // Beside the opening's entries, what the line breaks and the separator before them may take.
 const PEOPLE_BREAKS: usize = 200;
 
-// What a refusal says of a run that has nothing to ask, which is no failure of the recall: the tool host's for a
-// session that does not hold the tool, and the brain's tool's for a run with no brain to recall from.
-const NOTHING_TO_ASK: [&str; 4] = [
-  "Tool bmo/brain_recall not found",
-  "has no brain",
-  "works for no chat agent",
-  "the call names no agent",
-];
+// What the brain's tools say of a run with no brain to read.
+const NO_BRAIN: [&str; 3] = ["has no brain", "works for no chat agent", "the call names no agent"];
+
+/// Whether a refused call of `tool` says there is nothing to read, which is no failure: the tool host's for a
+/// session that does not hold the tool, and the brain's tool's for a run with no brain.
+pub(super) fn nothing_to_ask(said: &str, tool: &str) -> bool {
+  said.contains(&format!("Tool {tool} not found")) || NO_BRAIN.iter().any(|words| said.contains(words))
+}
 
 static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bitem #(\d+)").expect("an item pattern"));
 static CHECKOUT: LazyLock<Regex> =
@@ -593,7 +593,7 @@ pub(super) async fn recalled(
     Ok(Ok(output)) => {
       let said = String::from_utf8_lossy(&output.stderr);
 
-      if NOTHING_TO_ASK.iter().any(|words| said.contains(words)) {
+      if nothing_to_ask(&said, "bmo/brain_recall") {
         return Ok(Recalled::default());
       }
 

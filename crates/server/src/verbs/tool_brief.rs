@@ -1,25 +1,29 @@
 //! The tool brief (docs/agent-control.md, 「The tool brief」): a `PreToolUse` hook on every MCP tool that hands the
-//! program, with a tool's first call in a session, the tool's manual as the toolbook describes it, its service's
-//! skill with the first call of any of that service's tools, and the brain's lessons for it; it hands nothing on any
-//! later call of it, nor where none of them can be read in time.
+//! program, with a tool's first call, the brain's lessons for it, the tool's own words, and its manual and its
+//! service's skill, each once however many tools share it, in pieces (`brief_pieces`) of which what the call
+//! needs goes first; a part that could not be read is read again at a later call.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tokio::process::Command;
 
-use super::behind::{self, Read, session_of};
+use super::behind::{self, Left, Read, Waiting, session_of};
+use super::brief_pieces;
 use super::handed;
-use super::hook_text::HookText;
+use super::hook_text::{self, Brief, HookText, Rank, units};
+use super::step_recall::nothing_to_ask;
+use crate::places::locks::hold_waiting;
 
 // How long either read may take before the call goes on without it.
 pub(super) const READ_SECONDS: u64 = 5;
 
-// How many lessons a brief carries, and the most of a manual it carries.
+// How many lessons a brief carries.
 const LESSONS: u32 = 3;
-const MANUAL_CHARS: usize = 24_000;
 
 // The folders a server's skill is never looked for in: what a build or a package manager fills, and a repository's
 // own tests, whose fixtures may hold skills of other services.
@@ -48,28 +52,56 @@ pub(super) fn session_name(session: &str) -> String {
   session.chars().filter(|one| one.is_ascii_alphanumeric() || *one == '-').collect()
 }
 
-// The file a session's briefed tools stand in, one name a line.
-fn briefed_file(place: &Path, session: &str) -> PathBuf {
-  place.join("tool-briefs").join(format!("{}.txt", session_name(session)))
+// The file the parts a recipient was briefed with stand in, one a line: `tool:<name>`, `lessons:<name>` or a
+// book's name. A line of no such kind marks nothing.
+fn briefed_file(place: &Path, recipient: &str) -> PathBuf {
+  place.join("tool-briefs").join(format!("{}.txt", session_name(recipient)))
 }
 
-fn briefed(place: &Path, session: &str) -> BTreeSet<String> {
-  std::fs::read_to_string(briefed_file(place, session))
+fn briefed(place: &Path, recipient: &str) -> BTreeSet<String> {
+  std::fs::read_to_string(briefed_file(place, recipient))
     .map(|text| text.lines().map(str::to_owned).collect())
     .unwrap_or_default()
 }
 
-fn mark_briefed(place: &Path, session: &str, tool: &str) {
-  let file = briefed_file(place, session);
-  let mut names = briefed(place, session);
-
-  names.insert(tool.to_owned());
-
-  if let Some(folder) = file.parent() {
-    let _ = std::fs::create_dir_all(folder);
+fn mark_briefed(place: &Path, recipient: &str, parts: &[String]) {
+  if parts.is_empty() {
+    return;
   }
 
-  let _ = std::fs::write(&file, names.into_iter().collect::<Vec<_>>().join("\n") + "\n");
+  let file = briefed_file(place, recipient);
+  let mut marks = briefed(place, recipient);
+
+  marks.extend(parts.iter().cloned());
+
+  let written = file
+    .parent()
+    .map_or(Ok(()), std::fs::create_dir_all)
+    .and_then(|()| std::fs::write(&file, marks.into_iter().collect::<Vec<_>>().join("\n") + "\n"));
+
+  if let Err(why) = written {
+    eprintln!("agent-status: {}: {why}", file.display());
+  }
+}
+
+fn tool_mark(tool: &str) -> String {
+  format!("tool:{tool}")
+}
+
+fn lessons_mark(tool: &str) -> String {
+  format!("lessons:{tool}")
+}
+
+fn briefed_whole(marks: &BTreeSet<String>, tool: &str) -> bool {
+  marks.contains(&tool_mark(tool)) && marks.contains(&lessons_mark(tool))
+}
+
+/// What a read gave: what was asked, nothing there is to give, or no answer, which a later read may get.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Reading<T> {
+  Got(T),
+  Nothing,
+  Unread,
 }
 
 // A command's standard output, none where it fails or runs past the bound.
@@ -80,15 +112,24 @@ pub(super) async fn printed(command: &mut Command) -> Option<String> {
   output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-// One `bmo use` call's standard output.
-pub(super) async fn used(args: &[&str]) -> Option<String> {
-  printed(Command::new("bmo").arg("use").args(args)).await
+/// What a call of `tool` run as `command` gave: a refusal that says there is nothing to read is told apart from
+/// a call that was not answered.
+pub async fn reading(command: &mut Command, tool: &str) -> Reading<String> {
+  let run = command.kill_on_drop(true).output();
+
+  match tokio::time::timeout(Duration::from_secs(READ_SECONDS), run).await {
+    Ok(Ok(output)) if output.status.success() => {
+      Reading::Got(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+    Ok(Ok(output)) if nothing_to_ask(&String::from_utf8_lossy(&output.stderr), tool) => Reading::Nothing,
+    _ => Reading::Unread,
+  }
 }
 
 /// The skill of a server, read from its service's deploy tree under `root` (the home's `.local/share`): of the
 /// `SKILL.md` files standing in a `skills` folder of `bmo-<server>/deploy`, a few folders deep and never in its
 /// tests, the one in the folder named for the service, `bmo-<server>`, else the tree's only one, its front matter
-/// left out and cut to the bound; none where the tree holds no such file, or several and none named for it.
+/// left out; none where the tree holds no such file, or several and none named for it.
 pub fn skill_of(root: &Path, server: &str) -> Option<String> {
   if server.is_empty() || !server.chars().all(|one| one.is_ascii_alphanumeric() || one == '-' || one == '_')
   {
@@ -103,7 +144,7 @@ pub fn skill_of(root: &Path, server: &str) -> Option<String> {
   };
   let body = body.trim();
 
-  (!body.is_empty()).then(|| body.chars().take(MANUAL_CHARS).collect())
+  (!body.is_empty()).then(|| body.to_owned())
 }
 
 // Of the skills a deploy tree holds, the one a service's tools are briefed with: the one in the folder named for the
@@ -176,11 +217,63 @@ pub fn skill_server(tool: &str, raw: Option<&str>) -> String {
   service.unwrap_or_else(|| tool.split('/').next().unwrap_or_default().to_owned())
 }
 
-// The tool's description and manual as the toolbook describes it, cut to the bound.
-async fn manual_of(tool: &str) -> Option<String> {
-  let text = described_text(&used(&[tool, "--describe"]).await?);
+/// What a tool's brief is made of beside its lessons: the tool's own description and arguments, its manual, and
+/// its server's skill.
+#[derive(Debug, Default)]
+pub struct ToolText {
+  pub own: Option<String>,
+  pub manual: Option<String>,
+  pub server: String,
+  pub skill: Option<String>,
+}
 
-  (!text.trim().is_empty()).then(|| text.chars().take(MANUAL_CHARS).collect())
+// The tool's own words in what a describe printed, its manual taken out with the label it stood under.
+fn own_words(described: &str, manual: Option<&str>) -> Option<String> {
+  let parts = match manual.and_then(|manual| described.split_once(manual)) {
+    Some((before, after)) => {
+      let before = before.trim_end();
+
+      vec![before.strip_suffix("Manual:").unwrap_or(before), after]
+    }
+    None => vec![described],
+  };
+  let words: Vec<&str> = parts.into_iter().map(str::trim).filter(|part| !part.is_empty()).collect();
+
+  (!words.is_empty()).then(|| words.join("\n\n"))
+}
+
+async fn tool_text(tool: &str) -> Reading<ToolText> {
+  let mut describing = Command::new("bmo");
+  let mut shaping = Command::new("bmo");
+
+  describing.args(["use", tool, "--describe"]);
+  shaping.args(["use", tool, "--describe", "--raw"]);
+
+  let (described, raw) = tokio::join!(reading(&mut describing, tool), reading(&mut shaping, tool));
+  let raw = match raw {
+    Reading::Got(raw) => Some(raw),
+    Reading::Nothing => None,
+    Reading::Unread => return Reading::Unread,
+  };
+  let manual = raw
+    .as_deref()
+    .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+    .and_then(|shape| shape.get("manual").and_then(Value::as_str).map(|manual| manual.trim().to_owned()))
+    .filter(|manual| !manual.is_empty());
+  let own = match described {
+    Reading::Got(printed) => own_words(&described_text(&printed), manual.as_deref()),
+    Reading::Nothing => None,
+    Reading::Unread => return Reading::Unread,
+  };
+  let server = skill_server(tool, raw.as_deref());
+  let skill = std::env::home_dir().and_then(|home| skill_of(&home.join(".local/share"), &server));
+
+  Reading::Got(ToolText {
+    own,
+    manual,
+    server,
+    skill,
+  })
 }
 
 /// The words a describe printed: the text a JSON string holds, the texts of a tool answer's `content`, the
@@ -232,14 +325,18 @@ pub fn situation_of(tool: &str, payload: &Value) -> String {
 }
 
 // The brain's active tips and checks whose situation the call meets, one a line.
-async fn lessons_of(situation: &str) -> Vec<String> {
+async fn lessons_of(situation: &str) -> Reading<Vec<String>> {
   let asked = json!({ "situation": situation, "type": "tip,check", "status": "active", "limit": LESSONS })
     .to_string();
+  let mut listing = Command::new("bmo");
 
-  used(&["bmo/brain_list", "--json", &asked])
-    .await
-    .map(|answer| lessons_in(&answer))
-    .unwrap_or_default()
+  listing.args(["use", "bmo/brain_list", "--json", &asked]);
+
+  match reading(&mut listing, "bmo/brain_list").await {
+    Reading::Got(answer) => Reading::Got(lessons_in(&answer)),
+    Reading::Nothing => Reading::Nothing,
+    Reading::Unread => Reading::Unread,
+  }
 }
 
 /// The lessons a `bmo/brain_list` answer holds, as `bmo use` prints it: the brain's own `memories` first, then the
@@ -292,14 +389,289 @@ pub fn release(place: &Path, payload: &Value) {
   }
 }
 
+/// What was read for a call's brief; a part not asked for stands as unread.
+#[derive(Debug)]
+pub struct Parts {
+  pub tool: Reading<ToolText>,
+  pub lessons: Reading<Vec<String>>,
+}
+
+// A piece on its way to the pile, or one already waiting there that this call asks for.
+enum Ordered {
+  New {
+    text: String,
+    book: String,
+    section: usize,
+  },
+  Waiting(Waiting),
+}
+
+impl Ordered {
+  fn text(&self) -> &str {
+    match self {
+      Self::New { text, .. } => text,
+      Self::Waiting(waiting) => &waiting.text,
+    }
+  }
+}
+
+fn new_pieces(title: &str, text: &str, book: &str, entry: &str) -> Vec<Ordered> {
+  brief_pieces::pieces(title, text, entry)
+    .into_iter()
+    .map(|piece| Ordered::New {
+      text: piece.text(),
+      book: book.to_owned(),
+      section: piece.section,
+    })
+    .collect()
+}
+
+// A shared text's pieces, what a call of `entry` needs first and the rest: its preamble and the sections that
+// name the tool, those naming it most first; the whole in its own order where none names it.
+fn book_pieces(title: &str, text: &str, book: &str, entry: &str) -> (Vec<Ordered>, Vec<Ordered>) {
+  let mut pieces = brief_pieces::pieces(title, text, entry);
+  let any_named = pieces.iter().any(|piece| piece.named > 0);
+  let rest = if any_named {
+    let (mut first, rest): (Vec<_>, Vec<_>) =
+      pieces.into_iter().partition(|piece| piece.preamble || piece.named > 0);
+
+    first.sort_by_key(|piece| (!piece.preamble, Reverse(piece.named)));
+    pieces = first;
+    rest
+  } else {
+    Vec::new()
+  };
+  let ordered = |pieces: Vec<brief_pieces::Piece>| {
+    pieces
+      .into_iter()
+      .map(|piece| Ordered::New {
+        text: piece.text(),
+        book: book.to_owned(),
+        section: piece.section,
+      })
+      .collect()
+  };
+
+  (ordered(pieces), ordered(rest))
+}
+
+// Of a book's waiting pieces, those of the sections that name the tool, those naming it most first.
+fn waiting_named(waiting: &mut Vec<Waiting>, book: &str, entry: &str) -> Vec<Ordered> {
+  let mut named: BTreeMap<usize, usize> = BTreeMap::new();
+
+  for piece in waiting.iter().filter(|piece| piece.brief.book == book) {
+    // The head line names the server, which may be the tool's name too.
+    let body = piece.text.split_once('\n').map_or("", |(_, body)| body);
+
+    *named.entry(piece.brief.section).or_default() += brief_pieces::named(body, entry);
+  }
+
+  let count = |piece: &Waiting| named.get(&piece.brief.section).copied().unwrap_or_default();
+  let (mut due, others): (Vec<_>, Vec<_>) = std::mem::take(waiting)
+    .into_iter()
+    .partition(|piece| piece.brief.book == book && count(piece) > 0);
+
+  *waiting = others;
+  due.sort_by_key(|piece| (Reverse(count(piece)), piece.brief.section));
+  due.into_iter().map(Ordered::Waiting).collect()
+}
+
+fn hash_book(text: &str) -> String {
+  format!("book:{:x}", Sha256::digest(text.as_bytes()))
+}
+
+// Leaves or ranks the pieces in order: the first ones one hook holds go with it, `early` of them ahead of the
+// rest of its manuals, and what follows waits behind everything else. Answers the books that were not stored.
+fn store(place: &Path, recipient: &str, ordered: Vec<Ordered>, early: usize) -> BTreeSet<String> {
+  let mut unstored = BTreeSet::new();
+  let mut used = 0;
+  let mut full = false;
+
+  for (at, piece) in ordered.into_iter().enumerate() {
+    let cost = units(piece.text()) + if used == 0 { 0 } else { 2 };
+
+    full = full || used + cost > hook_text::limit();
+
+    let rank = match (full, at < early) {
+      (true, _) => Rank::Later,
+      (false, true) => Rank::Head,
+      (false, false) => Rank::Needed,
+    };
+
+    if !full {
+      used += cost;
+    }
+
+    match piece {
+      Ordered::New {
+        text,
+        book,
+        section,
+      } => {
+        let left = Left {
+          key: None,
+          hand_key: None,
+          text,
+          brief: Some(Brief {
+            book: book.clone(),
+            section,
+            rank,
+          }),
+        };
+
+        if let Err(why) = behind::leave(place, recipient, &left) {
+          eprintln!("agent-status: {why}");
+          unstored.insert(book);
+        }
+      }
+      Ordered::Waiting(waiting) => behind::say_unleft(behind::rank(&waiting, rank)),
+    }
+  }
+
+  unstored
+}
+
+/// Leaves in the recipient's pile what of a call's brief it was not handed yet, in the order a call needs it:
+/// the lessons, the tool's own words, what of its manual and its server's skill the tool needs, then the rest.
+/// A part is marked once its pieces are stored, and one that was not read is left unmarked.
+pub fn leave_parts(place: &Path, payload: &Value, parts: Parts) {
+  let Some(tool) = tool_named(payload) else { return };
+  let recipient = behind::recipient(payload);
+  let entry = tool.rsplit('/').next().unwrap_or(&tool);
+  let lock = place.join("tool-briefs").join(format!("{}.lock", session_name(&recipient)));
+  let _held = match hold_waiting(&lock) {
+    Ok(held) => held,
+    Err(why) => {
+      eprintln!("agent-status: {}: {why}", lock.display());
+      return;
+    }
+  };
+  let marks = briefed(place, &recipient);
+  let (mut ordered, mut after, mut owed) = (Vec::new(), Vec::new(), Vec::new());
+
+  if !marks.contains(&lessons_mark(&tool)) && parts.lessons != Reading::Unread {
+    let book = lessons_mark(&tool);
+
+    if let Reading::Got(lessons) = &parts.lessons {
+      for lesson in lessons {
+        ordered.extend(new_pieces(&format!("Lesson kept for {tool}"), lesson, &book, entry));
+      }
+    }
+
+    owed.push((book.clone(), vec![book]));
+  }
+
+  let mut early = ordered.len();
+
+  if !marks.contains(&tool_mark(&tool)) && !matches!(parts.tool, Reading::Unread) {
+    let mut books = vec![tool_mark(&tool)];
+
+    if let Reading::Got(text) = parts.tool {
+      let mut waiting = behind::waiting_briefs(place, &recipient);
+
+      // What this call needs goes ahead of what an earlier one still waits for.
+      for piece in waiting.iter().filter(|piece| piece.brief.rank == Rank::Needed) {
+        behind::say_unleft(behind::rank(piece, Rank::Later));
+      }
+
+      if let Some(own) = &text.own {
+        ordered.extend(new_pieces(&format!("How {tool} is used"), own, &tool_mark(&tool), entry));
+        early = ordered.len();
+      }
+
+      let shared = [
+        text
+          .manual
+          .map(|manual| (hash_book(&manual), format!("Manual of the {} tools", text.server), manual)),
+        text.skill.map(|skill| {
+          let server = &text.server;
+
+          (format!("book:skill:{server}"), format!("How the {server} tools are used"), skill)
+        }),
+      ];
+
+      for (book, title, words) in shared.into_iter().flatten() {
+        if marks.contains(&book) {
+          ordered.extend(waiting_named(&mut waiting, &book, entry));
+        } else {
+          let (first, rest) = book_pieces(&title, &words, &book, entry);
+
+          ordered.extend(first);
+          after.extend(rest);
+          books.push(book);
+        }
+      }
+    }
+
+    owed.push((tool_mark(&tool), books));
+  }
+
+  ordered.append(&mut after);
+
+  let unstored = &store(place, &recipient, ordered, early);
+  let stored: Vec<String> = owed
+    .into_iter()
+    .flat_map(|(part, books)| {
+      let whole = books.iter().all(|book| !unstored.contains(book));
+
+      books
+        .into_iter()
+        .filter(move |book| !unstored.contains(book) && (whole || *book != part))
+    })
+    .collect();
+
+  mark_briefed(place, &recipient, &stored);
+}
+
+/// Reads what of a call's brief its recipient was not handed yet and leaves it in the pile.
+pub async fn read_and_leave(place: &Path, payload: &Value) {
+  let Some(tool) = tool_named(payload) else { return };
+  let marks = briefed(place, &behind::recipient(payload));
+
+  if briefed_whole(&marks, &tool) {
+    return;
+  }
+
+  let situation = situation_of(&tool, payload);
+  let (text, lessons) = tokio::join!(
+    async { if marks.contains(&tool_mark(&tool)) { Reading::Unread } else { tool_text(&tool).await } },
+    async {
+      if marks.contains(&lessons_mark(&tool)) {
+        Reading::Unread
+      } else {
+        lessons_of(&situation).await
+      }
+    }
+  );
+
+  leave_parts(
+    place,
+    payload,
+    Parts {
+      tool: text,
+      lessons,
+    },
+  );
+}
+
 fn answered(context: &str) -> String {
   json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": context } })
     .to_string()
 }
 
+// The hook's answer holding what was taken from the place, left to be looked for in the record.
+fn handed_answer(place: &Path, payload: &Value, context: HookText) -> Option<String> {
+  let marks = context.marks().clone();
+  let text = context.text()?;
+
+  handed::note(place, payload, "", &text, &marks);
+
+  Some(answered(&text))
+}
+
 /// The brief in a live talk's place, which no call waits for: the call is handed what fits of what the
-/// session's reads left, and a tool not yet briefed is read behind it. A subagent's call waits as any other place's, since what is
-/// left in the place is the session's own.
+/// session's reads left, and a tool not yet briefed is read behind it. A subagent's call waits as any other
+/// place's.
 pub async fn brief_behind(
   place: &Path,
   payload: &Value,
@@ -318,65 +690,25 @@ pub async fn brief_behind(
   if let Some(tool) = tool_named(payload) {
     let session = session_of(payload);
 
-    if !briefed(place, session).contains(&tool) && claim(place, session, &tool) {
+    if !briefed_whole(&briefed(place, session), &tool) && claim(place, session, &tool) {
       behind::spawn(binary, place, env, session, Read::Brief(payload.clone()));
     }
   }
 
-  let marks = context.marks().clone();
-
-  context.text().map(|text| {
-    handed::note(place, payload, "", &text, &marks);
-    answered(&text)
-  })
+  handed_answer(place, payload, context)
 }
 
-/// The brief a call is handed, as the hook's JSON answer: the tool's manual, its server's skill where the session
-/// was handed none of that server's yet, and the lessons for the call; none where the call names no MCP tool, the
-/// session has called that tool before, or nothing could be read of it.
+/// The brief a call is handed, as the hook's JSON answer: what of the tool's lessons, manual and server's skill
+/// its caller was not handed yet, as far as one hook holds it; none where the call names no MCP tool or nothing
+/// waits for it.
 pub async fn brief(place: &Path, payload: &Value) -> Option<String> {
-  text(place, payload).await.map(|brief| answered(&brief))
-}
+  tool_named(payload)?;
+  read_and_leave(place, payload).await;
 
-/// The words of a call's brief, its tool marked as briefed.
-pub async fn text(place: &Path, payload: &Value) -> Option<String> {
-  let tool = tool_named(payload)?;
-  let session = session_of(payload);
+  let mut context = HookText::default();
 
-  if briefed(place, session).contains(&tool) {
-    return None;
-  }
+  behind::collect(place, payload, &mut context);
+  behind::collect_later(place, payload, &mut context);
 
-  let situation = situation_of(&tool, payload);
-  let raw_described = [tool.as_str(), "--describe", "--raw"];
-  let (manual, lessons, raw) = tokio::join!(manual_of(&tool), lessons_of(&situation), used(&raw_described));
-  let mut parts = Vec::new();
-  let server = skill_server(&tool, raw.as_deref());
-  let skill_mark = format!("skill:{server}");
-
-  if let Some(manual) = manual {
-    parts.push(format!("How {tool} is used:\n{manual}"));
-  }
-
-  // The service's skill, beside the tool's own manual or in place of it, once a session.
-  if !briefed(place, session).contains(&skill_mark)
-    && let Some(root) = std::env::home_dir().map(|home| home.join(".local/share"))
-    && let Some(skill) = skill_of(&root, &server)
-  {
-    parts.push(format!("How the {server} tools are used:\n{skill}"));
-    mark_briefed(place, session, &skill_mark);
-  }
-
-  if !lessons.is_empty() {
-    parts.push(format!("Lessons kept for {tool}:\n{}", lessons.join("\n")));
-  }
-
-  // A tool nothing could be read of is briefed at its next call instead.
-  if parts.is_empty() {
-    return None;
-  }
-
-  mark_briefed(place, session, &tool);
-
-  Some(parts.join("\n\n"))
+  handed_answer(place, payload, context)
 }
