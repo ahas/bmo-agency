@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use crate::door::record_secrets::{Readings, Tally};
 use crate::lines::place::{FAILURE_KIND, PLACE_VARIABLE, Place, is_run_variable};
+use crate::verbs::agent_status::as_written;
 
 pub fn run_file(place: &Path) -> PathBuf {
   place.join("run.json")
@@ -773,7 +774,7 @@ pub fn last_stop_tasks(place: &Path) -> Vec<RunningTask> {
       _ => None,
     })
     .collect();
-  let text = |task: &Value, key: &str| task.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+  let text = |task: &Value, key: &str| task_text(task, key).unwrap_or_default();
 
   stop
     .payload
@@ -841,7 +842,7 @@ pub fn read_background(place: &Path) -> Vec<BackgroundLine> {
 /// The tasks a stop names running that the background record does not hold yet, written into it under the run
 /// standing in the place: its room and agent where it is a bot's run that names them.
 pub fn write_launches(place: &Path, payload: &Value, at: i64) -> std::io::Result<()> {
-  let text = |task: &Value, key: &str| task.get(key).and_then(Value::as_str).map(str::to_owned);
+  let text = task_text;
   let running: Vec<&Value> = payload
     .get("background_tasks")
     .and_then(Value::as_array)
@@ -948,10 +949,16 @@ pub fn open_hold(place: &Path, limit: usize) -> Option<OpenHold> {
   })
 }
 
+// A text of a task the program names, as the agent wrote it: a task is described by its command where its call
+// named nothing else, and the program holds the command the shell hook rewrote.
+fn task_text(task: &Value, key: &str) -> Option<String> {
+  task.get(key).and_then(Value::as_str).map(|text| as_written(text).to_owned())
+}
+
 /// The session's background tasks a stop found still running, out of what the program handed the hook: each
 /// one's id and description.
 pub fn running_tasks(payload: &Value) -> Vec<(String, String)> {
-  let text = |task: &Value, key: &str| task.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+  let text = |task: &Value, key: &str| task_text(task, key).unwrap_or_default();
 
   payload
     .get("background_tasks")

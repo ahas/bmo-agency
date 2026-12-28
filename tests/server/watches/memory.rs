@@ -197,6 +197,7 @@ fn background_work_is_counted_and_a_spared_unit_an_ordinary_one_and_one_with_its
   };
   let units = [
     Shown::in_slice("run-u1.service", "app.slice"),
+    Shown::in_slice("bmo-command-1f2e-toolu_9.scope", "bmo.slice/bmo-command.slice"),
     fixed("herdr.service", "app.slice"),
     fixed("check.scope", "bmo.slice/bmo-check.slice"),
     fixed("database.service", "app.slice"),
@@ -223,6 +224,7 @@ fn background_work_is_counted_and_a_spared_unit_an_ordinary_one_and_one_with_its
     .collect();
   let expected = [
     ("run-u1.service", Standing::Bound, false),
+    ("bmo-command-1f2e-toolu_9.scope", Standing::Bound, false),
     ("herdr.service", Standing::Bound, false),
     ("check.scope", Standing::Bound, false),
     ("database.service", Standing::Other, false),

@@ -191,6 +191,8 @@ async fn a_stop_with_its_background_work_running_is_answered_with_a_block_once_t
   let record = transcript(hook.place.path(), &launch);
   let running = json!({ "transcript_path": record, "background_tasks": [
     { "id": "b1", "type": "shell", "status": "running", "description": "dev server" },
+    { "id": "b3", "type": "shell", "status": "running",
+      "description": format!("{CLOSED_INPUT}\n/opt/bin/bmo-agency command-scope toolu_9 >/dev/null 2>&1 || :\nbun dev") },
     { "id": "b2", "type": "shell", "status": "completed" }
   ] });
 
@@ -203,6 +205,7 @@ async fn a_stop_with_its_background_work_running_is_answered_with_a_block_once_t
 
   assert_eq!(block["decision"], "block");
   assert!(reason.contains("b1 (dev server)"));
+  assert!(reason.contains("b3 (bun dev)"), "{reason}");
   assert!(!reason.contains("b2"));
   assert!(reason.contains("TaskStop") && reason.contains("end your send"), "{reason}");
   assert!(read_run(hook.path()).unwrap().ended_at.is_none());

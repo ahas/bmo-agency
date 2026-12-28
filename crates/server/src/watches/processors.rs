@@ -10,6 +10,7 @@ use harness_providers::Machine;
 use policy::background_processors::BACKGROUND_PROCESSORS;
 
 use super::units::{Manager, Units, blocks, patterns};
+use crate::command_scope;
 
 pub type Processors = BTreeSet<u32>;
 
@@ -91,6 +92,8 @@ fn runs_background_work(manager: Manager, unit: &str, properties: &BTreeMap<&str
     Manager::User if unit.ends_with(".slice") => {
       properties.get("Slice") == Some(&"-.slice") && !listed(&BACKGROUND_PROCESSORS.unbound_slices)
     }
+    // A command's scope takes its processors from the slice it stands in, which is bound.
+    Manager::User if properties.get("Slice") == Some(&command_scope::SLICE) => false,
     Manager::User => {
       listed(&BACKGROUND_PROCESSORS.session_units)
         || (transient && (unit.ends_with(".service") || unit.ends_with(".scope")))

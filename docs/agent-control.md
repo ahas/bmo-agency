@@ -4053,9 +4053,9 @@ them run a browser, and whose a place is.
   「settings」) of them, taken from the highest-numbered L3 cache down, at least one taken and at least one left.
 - **Bound are** the sessions' units, every top-level slice of the user manager but those the policy leaves,
   every transient service and scope of the user manager and every transient service of the system manager, save
-  the units the policy and `backgroundSparedUnits` spare. The policy spares a person's own programs, the
-  desktop's app and snap scopes and the panes of tmux, and the commands' scopes, which take the processors of
-  the slice they stand in.
+  the units the policy and `backgroundSparedUnits` spare. The policy spares a person's own programs: the
+  desktop's app and snap scopes and the panes of tmux. A command's scope is not bound by itself, since it takes
+  the processors of the slice it stands in; its memory is counted and capped like any other transient unit's.
 - **A pass every five seconds** sets `AllowedCPUs` for the run of the machine on each unit that holds another
   value, so work detached from its session is bound too. It stops and restarts nothing.
 - **The user manager's units need `cpuset` delegated to it,** which the deployment's `processor-delegation`
