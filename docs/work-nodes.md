@@ -114,6 +114,10 @@ side of a remote agent, the rotation, and what a dropped node does.
   moved past it. So a check that failed on something passing — a hub that did not answer one step — does not
   keep the link down. An account's isolation node is stood up again instead (`docs/account-isolation.md`,
   「Standing it up」); a person's PC is neither stood up nor checked (`docs/person-nodes.md`, 「A person's PC」).
+- **An ended session leaves nothing on the node.** A thrown-away session's end closes its workspace on the
+  node and removes its place. Where the node is not reached, the place stays here, unmarked from the node, so
+  the link names it no more, and the sweep of herdr (`docs/agent-control.md`) ends it again once the node is
+  heard from or keeps no workplace.
 - **The node's copy follows the deployment.** The setup writes down the deployed commit it copied, as
   the deployment's record beside the deploy tree's link names it, and only where its copy was laid over the
   node's: a copy that failed leaves the commit the node held written, so the next sync copies again. Where the deployed commit has moved
@@ -175,7 +179,8 @@ side of a remote agent, the rotation, and what a dropped node does.
   running record it pulls of each. The far end keeps the latest list of every node a session spoke for, for as
   long as it stands, and a place under the node's data root that none of them names has its program file
   removed and the program its running record names ended: its head is answered the view, and nothing starts it
-  again. So a place whose account moved to another node, was unbound, or whose node's agent went away on a
+  again. A thrown-away session's place, named `apart-`, goes with its whole folder, a program file in it or
+  not. So a place whose account moved to another node, was unbound, or whose node's agent went away on a
   machine another node's link now holds stands no program there, and nothing of it starts in a loop. The near
   end forgets what it sent of a place its spec no longer names, so a place named again is sent whole again.
 - **The mirror keeps one direction per file:**

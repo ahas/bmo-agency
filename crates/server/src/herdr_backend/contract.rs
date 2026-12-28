@@ -507,12 +507,13 @@ impl Sessions for HerdrSessions {
             .map_err(store_fault)?;
         }
       }
-      Scope::Apart(apart) => {
+      Scope::Apart(_) => {
         self.apart().remove(session);
 
-        // A session in a place of its own ends it.
-        if in_places(apart) {
-          crate::apart_places::end(ground, &crate::apart_places::place_name(session)).await;
+        let place = crate::apart_places::place_name(session);
+
+        if crate::apart_places::is_apart_place(&ground.roots.data, &place) {
+          crate::apart_places::end(ground, &place).await;
         }
 
         // A lease bound to the session ends with it (docs/role-slots.md, 「The line」).

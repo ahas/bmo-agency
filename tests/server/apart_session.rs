@@ -1768,6 +1768,120 @@ async fn a_node_s_thrown_away_session_takes_its_second_send_after_its_workspace_
   assert!(node.workspaces().is_empty(), "the session's end closes its workspace on the node");
 }
 
+#[tokio::test]
+async fn ending_a_claude_code_role_session_takes_its_place_on_a_node_down() {
+  use agency_server::apart_places;
+  use agency_server::supervisor_run::run::placed;
+  use agency_server::watches::links;
+
+  use crate::support::common::herdr::HerdrModel;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+  let node_herdr = home.path().join("data").join("nodes").join("pc");
+
+  std::fs::create_dir_all(&node_herdr).unwrap();
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+
+  let node = HerdrModel::stand(node_herdr.join("herdr.sock"));
+  let own = herdr::Herdr::there(home.path().join("own-herdr.sock"));
+  let sessions =
+    HerdrSessions::new(Places::new(ground(&scratch, &machine, Some(own.clone())), Arc::default()));
+  let ground = ground(&scratch, &machine, Some(own));
+  let started = sessions.start(start("actor", apart("claude-code", "/work"))).await.unwrap();
+  let name = apart_places::place_name(&started.id);
+
+  apart_places::mark(&ground, &name, &started.id, None).unwrap();
+  links::mark_place_on(&ground.roots.place(&name), Some("pc"), "/work").unwrap();
+
+  let (label, on) = placed(&ground, &name).await.unwrap().unwrap();
+
+  ground
+    .home_on(&name, &label, on.as_deref())
+    .await
+    .unwrap()
+    .unwrap()
+    .stand()
+    .await
+    .unwrap();
+  sessions.end(&started.id).await.unwrap();
+
+  assert!(!ground.roots.place(&name).exists(), "the place's folder went with the session");
+  assert!(node.workspaces().is_empty(), "and its workspace on the node");
+}
+
+#[tokio::test]
+async fn a_place_whose_node_is_not_reached_is_kept_and_ended_once_the_node_is_heard_from() {
+  use agency_server::apart_places;
+  use agency_server::supervisor_run::run::placed;
+  use agency_server::watches::links;
+
+  use crate::support::common::herdr::HerdrModel;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+  let node_dir = home.path().join("data").join("nodes").join("pc");
+  let socket = node_dir.join("herdr.sock");
+  let away = node_dir.join("away.sock");
+
+  std::fs::create_dir_all(&node_dir).unwrap();
+  store::run(
+    scratch.db(),
+    r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "created_at", "updated_at")
+       VALUES ('pc', '~/node-root', '/home/tester', 'ready', 0, 0)"#,
+    vec![],
+  )
+  .await
+  .unwrap();
+
+  let node = HerdrModel::stand(socket.clone());
+  let ground = ground(&scratch, &machine, Some(herdr::Herdr::there(home.path().join("own-herdr.sock"))));
+  let session = SessionId("actor@run:1794".into());
+  let name = apart_places::place_name(&session);
+  let place = ground.roots.place(&name);
+
+  apart_places::mark(&ground, &name, &session, None).unwrap();
+  links::mark_place_on(&place, Some("pc"), "/work").unwrap();
+
+  let (label, on) = placed(&ground, &name).await.unwrap().unwrap();
+
+  ground
+    .home_on(&name, &label, on.as_deref())
+    .await
+    .unwrap()
+    .unwrap()
+    .stand()
+    .await
+    .unwrap();
+  std::fs::rename(&socket, &away).unwrap();
+  apart_places::end(&ground, &name).await;
+
+  let record: Value =
+    serde_json::from_slice(&std::fs::read(place.join(apart_places::PLACE_RECORD)).unwrap()).unwrap();
+
+  assert_eq!(record["endedOn"], "pc");
+  assert_eq!(links::place_node(&place), None, "the node's link names the place no more");
+
+  std::fs::rename(&away, &socket).unwrap();
+  apart_places::end_owed(&ground).await;
+
+  assert!(place.exists(), "a node not heard from is not asked");
+
+  let heard = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+
+  std::fs::write(
+    node_dir.join("link-state.json"),
+    json!({ "state": "connected", "heard": heard as u64 }).to_string(),
+  )
+  .unwrap();
+  apart_places::end_owed(&ground).await;
+
+  assert!(!place.exists(), "the place's folder went once the node was heard from");
+  assert!(node.workspaces().is_empty(), "and its workspace on the node");
+}
+
 // A job the queue's seat launched runs on the brain of the supervisor that ordered its item, not of the seat its
 // row names as its holder, ahead of the research setting (docs/agent-roles.md, 「The bundles」).
 #[tokio::test]

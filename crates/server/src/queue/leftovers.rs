@@ -484,10 +484,13 @@ pub async fn close_paneless(ground: &Ground, herdr: &Herdr) -> Result<usize, Ref
   Ok(closed)
 }
 
-/// What runs and places leave in herdr swept on this machine's herdr, where one stands, and on each ready work
-/// node's whose link the node service reports up.
+/// The places whose end is still owed to a node ended, then what runs and places leave in herdr swept on this
+/// machine's herdr, where one stands, and on each ready work node's whose link the node service reports up.
 pub async fn sweep_everywhere(ground: &Ground) -> Result<(), Refusal> {
   let db = &ground.db;
+
+  crate::apart_places::end_owed(ground).await;
+
   let standing = standing(ground).await?;
 
   if let Some(herdr) = &ground.herdr {

@@ -219,7 +219,9 @@ The owner's words:
 - **The whole of herdr is swept of what nothing stands for.** As agency's server starts, once the sends the
   last process left in flight are picked up, when a job ends, and on agency's own clock every ten minutes,
   agency reads every workspace and every pane in it, on this machine and on each ready work node whose
-  link the node service reports up, with the folder herdr reads each pane's process standing in.
+  link the node service reports up, with the folder herdr reads each pane's process standing in. Ahead of
+  that, each thrown-away session's place whose end did not reach its node is ended again, once the node is
+  heard from or keeps no workplace.
   - **What stands.** Every supervisor, every co-work place, every gate place, every thrown-away session's
     place, every agent a consumer claims a pane for (`docs/api.md`, 「hooks」, the pane claims) and every
     checkout a job has asked a dev server of stands.

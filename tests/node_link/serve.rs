@@ -128,6 +128,30 @@ fn a_place_no_node_s_watch_list_names_is_let_go_and_another_node_s_are_kept() {
   );
 }
 
+// "a thrown-away place no list names goes with its folder, with or without a program; a named one and another
+// kind's folder stay"
+#[test]
+fn a_thrown_away_place_no_watch_list_names_is_removed_with_its_folder() {
+  let dir = tempfile::tempdir().expect("dir");
+  let places = dir.path();
+  let written = place_with_program(places, "apart-a", None);
+  let bare = places.join("apart-b");
+  let named = place_with_program(places, "apart-c", None);
+  let other = places.join("u7");
+
+  for folder in [&bare, &other] {
+    fs::create_dir_all(folder).expect("folder");
+    fs::write(folder.join("settings.json"), "{}").expect("settings");
+  }
+
+  let mut let_go = let_go_unnamed(places, &["apart-c".to_owned()].into());
+
+  let_go.sort();
+  assert_eq!(let_go, ["apart-a", "apart-b"]);
+  assert!(!written.exists() && !bare.exists());
+  assert!(named.join("program.json").exists() && other.exists());
+}
+
 // "a newer mirror session of a node ends the node's one before it, and is ended in turn by the next; another node's
 // stands beside them"
 #[test]

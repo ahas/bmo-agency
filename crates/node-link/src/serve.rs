@@ -475,6 +475,9 @@ pub struct Mirror {
   placed: Mutex<HashMap<String, BTreeSet<String>>>,
 }
 
+/// What the folder name of a thrown-away session's place opens with.
+pub const APART_PLACE: &str = "apart-";
+
 /// The file a place's running record stands in, which every watch list pulls of each place it names.
 pub const PLACE_RECORD: &str = "running.json";
 
@@ -489,7 +492,8 @@ pub fn places_named(pulls: &[Pull]) -> BTreeSet<String> {
 
 /// Every place under `places` that `kept` does not name let go (docs/work-nodes.md, 「The link」): its program file
 /// removed, so its head is answered the view and nothing starts it again, and the program its running record names
-/// ended where it is still that process. Answers the places let go.
+/// ended where it is still that process. A thrown-away session's place goes with its whole folder, whether or not
+/// a program file still stands in it. Answers the places let go.
 pub fn let_go_unnamed(places: &Path, kept: &BTreeSet<String>) -> Vec<String> {
   let Ok(entries) = fs::read_dir(places) else { return Vec::new() };
   let mut let_go = Vec::new();
@@ -498,7 +502,13 @@ pub fn let_go_unnamed(places: &Path, kept: &BTreeSet<String>) -> Vec<String> {
     let name = entry.file_name().to_string_lossy().into_owned();
     let dir = entry.path();
 
-    if kept.contains(&name) || fs::remove_file(dir.join("program.json")).is_err() {
+    if kept.contains(&name) {
+      continue;
+    }
+
+    let thrown_away = name.starts_with(APART_PLACE);
+
+    if fs::remove_file(dir.join("program.json")).is_err() && !thrown_away {
       continue;
     }
 
@@ -514,6 +524,10 @@ pub fn let_go_unnamed(places: &Path, kept: &BTreeSet<String>) -> Vec<String> {
     {
       // SAFETY: a signal to the process the record names, checked a moment ago to be that process.
       unsafe { libc::kill(running.pid, libc::SIGTERM) };
+    }
+
+    if thrown_away && fs::remove_dir_all(&dir).is_err() {
+      continue;
     }
 
     let_go.push(name);

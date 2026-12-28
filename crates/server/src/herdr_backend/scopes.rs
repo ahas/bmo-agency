@@ -152,12 +152,6 @@ fn numbered_scope(id: &SessionId, word: &str) -> bool {
     .is_some_and(|rest| rest.strip_prefix(':').is_some_and(|number| number.parse::<u64>().is_ok()))
 }
 
-// Whether a role's session's sends go into a place of its own: every road but Claude Code's own, whose runs
-// each stand in a pane of their own (docs/api.md, 「sessions」).
-pub(super) fn in_places(apart: &Apart) -> bool {
-  apart.provider != worker_session::PROVIDER
-}
-
 // A thrown-away session asked of what is no thrown-away session's to answer.
 pub(super) fn apart_refused(agent: &str) -> Fault {
   fault(FaultKind::Refused, format!("{agent}: a thrown-away session keeps no agent's row"))

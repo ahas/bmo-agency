@@ -4,11 +4,14 @@
 //! with the session, and every one the process before this one left ended as a server starts, since a
 //! thrown-away session does not outlive the process that started it, except one carrying a send in flight
 //! that the server picks up, a job's among them, which stands until that send's end is handed back and is
-//! ended then (docs/sessions.md, 「A restart hands the session over」).
+//! ended then (docs/sessions.md, 「A restart hands the session over」). A place on a node that was not reached as
+//! it ended is kept, unmarked from the node, and ended again once the node is heard from (docs/work-nodes.md,
+//! 「The workplace on a node」).
 
 use std::path::Path;
 
 use agent_session::SessionId;
+use node_link::serve::APART_PLACE;
 use policy::fill_marks;
 use policy::place_words::PLACE_WORDS;
 use serde_json::{Value, json};
@@ -23,6 +26,9 @@ use crate::watches::links;
 /// The record a thrown-away session's place keeps while the session stands, naming the session.
 pub const PLACE_RECORD: &str = "apart-place.json";
 
+// The record's field naming the node an ended place is still to be ended on.
+const ENDED_ON: &str = "endedOn";
+
 /// The place a thrown-away session's sends go into, by the session's id: its agent and its number.
 pub fn place_name(session: &SessionId) -> String {
   let named: String = session
@@ -31,7 +37,7 @@ pub fn place_name(session: &SessionId) -> String {
     .map(|one| if one.is_ascii_alphanumeric() || one == '-' { one } else { '-' })
     .collect();
 
-  format!("apart-{named}")
+  format!("{APART_PLACE}{named}")
 }
 
 /// Whether a name is a thrown-away session's place, as its record says.
@@ -172,33 +178,113 @@ pub async fn placed_now(ground: &Ground, name: &str) -> Result<Option<String>, R
   Ok(now)
 }
 
+// The node an ended place is still to be ended on, as its record names it.
+fn ended_on(data: &Path, name: &str) -> Option<String> {
+  let record = agent_host::disk::read_json::<Value>(&Place::of(data, name).path.join(PLACE_RECORD))?;
+
+  record[ENDED_ON].as_str().map(str::to_owned)
+}
+
 /// A session's place ended: its program released, the session token it carried taken back, its workspace
 /// closed in the herdr of the node it stands on, or of this machine, and its folder taken away, under its
 /// lock, taken once a send still holding it ends however long that takes. The workspace lives as long as the
-/// session: no send's end closes it.
+/// session: no send's end closes it. Where the workspace of a node's place could not be closed, the folder stays
+/// for [`end_owed`].
 pub async fn end(ground: &Ground, name: &str) {
-  let data = &ground.roots.data;
-  let _held = match hold(agent_lock_path(data, name)).await {
+  let _held = match hold(agent_lock_path(&ground.roots.data, name)).await {
     Ok(held) => held,
     Err(fault) => return eprintln!("thrown-away place {name}: its lock could not be taken ({fault})"),
   };
+
+  end_held(ground, name).await;
+}
+
+/// Every place ended while its node was not reached, ended again where that node is heard from or keeps no
+/// workplace any more.
+pub async fn end_owed(ground: &Ground) {
+  let data = &ground.roots.data;
+
+  for name in apart_places(data) {
+    let Some(node) = ended_on(data, &name) else { continue };
+
+    if !ground.node_heard(Some(&node)) && has_workplace(ground, &node).await {
+      continue;
+    }
+
+    let _held = match hold(agent_lock_path(data, &name)).await {
+      Ok(held) => held,
+      Err(fault) => {
+        eprintln!("thrown-away place {name}: its lock could not be taken ({fault})");
+        continue;
+      }
+    };
+
+    // A send that readied the place while the lock was waited for wrote its record anew.
+    if ended_on(data, &name).is_some() {
+      end_held(ground, &name).await;
+    }
+  }
+}
+
+// Whether a node still keeps a workplace; one that cannot be read is taken to, so nothing owed there is dropped.
+async fn has_workplace(ground: &Ground, node: &str) -> bool {
+  let found = store::one(
+    &ground.db,
+    r#"SELECT 1 AS "one" FROM "node_workplaces" WHERE "node" = $1"#,
+    vec![node.into()],
+  )
+  .await;
+
+  !matches!(found, Ok(None))
+}
+
+// The place ended, its lock held by the caller.
+async fn end_held(ground: &Ground, name: &str) {
+  let data = &ground.roots.data;
   let place = Place::of(data, name);
-  let node = links::place_node(&ground.roots.place(name));
+  let node = links::place_node(&ground.roots.place(name)).or_else(|| ended_on(data, name));
 
   if let Some(token) = place.release().await.as_ref().and_then(token_of) {
     token::revoke(ground, token).await;
   }
 
   // Stood under the label the place shows, since a herdr that lost its tokens finds a home by that label.
-  match ground.home_on(name, &label(ground, name).await, node.as_deref()).await {
-    Ok(Some(home)) => {
-      let _ = home.close().await;
+  let closed = match ground.home_on(name, &label(ground, name).await, node.as_deref()).await {
+    Ok(Some(home)) => home.close().await.map(drop).map_err(|why| why.message),
+    Ok(None) => Ok(()),
+    Err(why) => Err(why.detail),
+  };
+
+  if let Err(why) = closed {
+    eprintln!("thrown-away place {name}: its workspace was not closed ({why})");
+
+    if let Some(node) = node
+      && has_workplace(ground, &node).await
+    {
+      return owe(&place.path, name, &node);
     }
-    Ok(None) => {}
-    Err(why) => eprintln!("thrown-away place {name}: its workspace was not closed ({})", why.detail),
   }
 
   let _ = std::fs::remove_dir_all(&place.path);
+}
+
+// A place kept to be ended on its node later: the node written in its record, then its mark taken off, so the
+// node's link names it no more and the far end lets it go as soon as it is connected.
+fn owe(path: &Path, name: &str, node: &str) {
+  let record_path = path.join(PLACE_RECORD);
+  let Some(mut record) = agent_host::disk::read_json::<Value>(&record_path) else {
+    return eprintln!("thrown-away place {name}: its record was not read, so it keeps its mark");
+  };
+
+  record[ENDED_ON] = node.into();
+
+  let owed = agent_host::disk::publish_bytes(&record_path, record.to_string().as_bytes())
+    .map_err(|why| format!("{}: {why}", record_path.display()))
+    .and_then(|()| links::mark_place_node(path, None));
+
+  if let Err(why) = owed {
+    eprintln!("thrown-away place {name}: it was not kept to be ended on {node}: {why}");
+  }
 }
 
 /// The run a thrown-away place's hooks write for, as the place's run names it: a run in a pane of its own whose
