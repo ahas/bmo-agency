@@ -74,10 +74,20 @@ flowchart TD
 
 ## An engine's health
 
-- **Asked at each of a registration's addresses in order,** the address's origin with `/health`, under
-  the bearer key its key file holds, each ask waiting for its answer. The first that answers with an
-  object is the health; an address that refuses or breaks the connection, answers no object, or has no
-  readable key is passed over.
+- **Asked at each of a registration's addresses,** the address's origin with `/health`, under the bearer key its
+  key file holds where the address names one; an address whose named file cannot be read is passed over. An
+  address reached through its owner's PC is asked at its port of this machine's loopback (`docs/own-llm.md`,
+  「A person's local AI」).
+- **What `/health` answers decides:** success with an object is the health; success with an empty body is healthy
+  with no details; a 404, a 405 or success with any other body has the model list asked, whose success is healthy
+  with no details; any other status is not healthy. The model list is the address's path with a trailing
+  `/chat/completions` or `/messages` replaced by `/models`, `/models` appended to any other, under the same key.
+- **Each request waits three seconds at most** (`policy/registry.toml`). The addresses are asked at once and the
+  first in the registry's order that answers gives the health, so one registration holds its caller no longer
+  than its slowest address, six seconds at most, however many never answer. A screen listing several
+  registrations asks them at once as well; the watch of the roles' registrations asks one after another.
+- **A health known only from the model list opens no road** blocked for an outage, since a server can list its
+  models while failing every request.
 - **What it reads of the answer:** the context of the cards it holds now, the model file it serves,
   the requests it has in hand, and why it stands aside and until when. A value of the wrong shape
   reads as none.

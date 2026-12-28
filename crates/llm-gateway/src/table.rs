@@ -16,6 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use harness_machine::card_master::standing_in;
+use harness_machine::engine_health;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -240,14 +241,9 @@ impl Protocol {
 /// address reached through its owner's PC asked at its port of this machine's loopback in place of its own host
 /// and port (docs/own-llm.md, 「A person's local AI」).
 fn api_base(address: &str, protocol: Protocol, reach_port: Option<i64>) -> String {
-  let Ok(mut parsed) = url::Url::parse(address) else {
+  let Some(mut parsed) = engine_health::reached(address, reach_port) else {
     return address.trim_end_matches('/').to_owned();
   };
-  if let Some(port) = reach_port.and_then(|port| u16::try_from(port).ok()) {
-    let _ = parsed.set_scheme("http");
-    let _ = parsed.set_host(Some("127.0.0.1"));
-    let _ = parsed.set_port(Some(port));
-  }
   let path = parsed.path().strip_suffix(protocol.client_path()).unwrap_or(parsed.path()).to_owned();
   parsed.set_path(&path);
   parsed.as_str().trim_end_matches('/').to_owned()

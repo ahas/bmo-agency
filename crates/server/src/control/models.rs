@@ -20,6 +20,7 @@ use std::sync::LazyLock;
 
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use futures_util::future::try_join_all;
 use harness_machine::engine_health::EngineHealth;
 use harness_machine::model_use::{self, Start};
 use policy::control_words::CONTROL_WORDS;
@@ -206,15 +207,15 @@ async fn serving_files<C: ConnectionTrait>(
   listed: &[Entry],
 ) -> Result<HashMap<String, Option<String>>, Refused> {
   let registrations: BTreeSet<String> = listed.iter().filter_map(|one| one.registration.clone()).collect();
-  let mut serving = HashMap::new();
-
-  for name in registrations {
+  // Asked at once, so engines that never answer do not add their time limits to a screen's wait.
+  let serving = try_join_all(registrations.into_iter().map(|name| async move {
     let health = registration_health(db, data_root, &name).await?;
 
-    serving.insert(name, health.and_then(|health| health.model));
-  }
+    Ok::<_, Refused>((name, health.and_then(|health| health.model)))
+  }))
+  .await?;
 
-  Ok(serving)
+  Ok(serving.into_iter().collect())
 }
 
 /// The catalogue as its screen shows it.

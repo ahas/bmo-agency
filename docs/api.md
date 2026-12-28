@@ -1974,7 +1974,8 @@ under its own name as its label, at the registry's smallest window — none wher
 and answer and with no address, filed under
 a unit where the body names `unit` and its caller heads one, and is
 refused where the name already stands. `healthy` and `lastAnsweredAt` are read back: `healthy` is whether the
-engine answers now, and `lastAnsweredAt` the moment it last answered a probe, in seconds. Each answer carries
+engine answers now, by its `/health` or, where it serves none, its model list (`docs/harness-machine.md`,
+「An engine's health」), and `lastAnsweredAt` the moment it last answered a probe, in seconds. Each answer carries
 `usedBy`, every supervisor whose road names it, every role an agent of which stands on
 it, every repository whose pin names it and every custom provider whose model list names it, and a take-away is refused 400
 naming them while any does. Each answer carries `cardService`, the arbiter service the registration's engine is or null,

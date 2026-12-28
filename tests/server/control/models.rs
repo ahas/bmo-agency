@@ -36,6 +36,7 @@ fn an_engine_set_aside_or_answering_is_busy() {
     context: None,
     model: None,
     in_hand,
+    listed_only: false,
     aside: aside.map(|reason| engine_health::Aside {
       reason: reason.into(),
       until: json!(99),

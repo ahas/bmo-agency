@@ -766,7 +766,8 @@ async fn blocked_now(ground: &Ground, road: &Road, now: i64) -> Option<Closed> {
       .await
       .ok()
       .flatten()
-      .is_some_and(|health| health.aside.is_none())
+      // A server can list its models while failing every request, so a list alone opens nothing again.
+      .is_some_and(|health| health.aside.is_none() && !health.listed_only)
     && !gateway_down(ground, road).await
   {
     let _ = crate::queue::routes::clear_route_block(&ground.db, &selection).await;

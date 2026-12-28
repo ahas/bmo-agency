@@ -1057,6 +1057,7 @@ async fn back(master: &Master, data_root: &Path, outer: i64) {
     let address = engine_health::Address {
       url,
       key_file: card.key_file.clone(),
+      reach_port: None,
     };
 
     if engine_health::health(data_root, std::slice::from_ref(&address)).await.is_some() {

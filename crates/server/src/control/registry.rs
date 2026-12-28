@@ -8,6 +8,7 @@
 use std::path::Path;
 use std::sync::LazyLock;
 
+use futures_util::future::try_join_all;
 use harness_machine::card_master::Cards;
 use harness_machine::engine_health::{self, Aside, EngineHealth};
 use harness_machine::{gateway, keys};
@@ -229,6 +230,7 @@ pub async fn registration_health<C: ConnectionTrait>(
         .map(|address| engine_health::Address {
           url: address.url,
           key_file: address.key_file,
+          reach_port: address.reach_port,
         })
         .collect();
 
@@ -260,16 +262,13 @@ async fn card_health(data_root: &Path, service: &str) -> Option<EngineHealth> {
       Some(engine_health::Address {
         url: instance.address.clone()?,
         key_file: instance.key_file.clone(),
+        reach_port: None,
       })
     })
     .collect();
-  let standing_health = engine_health::health(data_root, &addresses).await;
-  let mut health = standing_health.unwrap_or(EngineHealth {
-    context: None,
-    model: None,
-    in_hand: None,
-    aside: None,
-  });
+  // The master answers for a card service's health, so an instance that only lists its models adds nothing.
+  let standing_health = engine_health::health(data_root, &addresses).await.filter(|said| !said.listed_only);
+  let mut health = standing_health.unwrap_or_default();
 
   if !standing.open {
     health.aside = Some(Aside {
@@ -365,15 +364,11 @@ pub async fn registered_model<C: ConnectionTrait>(
 
 /// Every registration as the model resource lists it.
 pub async fn listed_models<C: ConnectionTrait>(db: &C, data_root: &Path) -> Result<Vec<Value>, Refused> {
-  let mut listed = vec![];
+  let held = registrations(db).await?;
+  // Asked at once, so engines that never answer do not add their time limits to a screen's wait.
+  let listed = try_join_all(held.iter().map(|one| registered_model(db, data_root, &one.name))).await?;
 
-  for held in registrations(db).await? {
-    if let Some(model) = registered_model(db, data_root, &held.name).await? {
-      listed.push(model);
-    }
-  }
-
-  Ok(listed)
+  Ok(listed.into_iter().flatten().collect())
 }
 
 fn refused_languages<T>() -> Result<T, Fault> {

@@ -17,6 +17,7 @@ bmo-app-attach.workspace = true
 bmo-app-transport.workspace = true
 bmo-chain.workspace = true
 credential.workspace = true
+futures-util.workspace = true
 libc.workspace = true
 policy = { path = "../policy" }
 regex.workspace = true

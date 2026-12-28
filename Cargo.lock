@@ -1751,6 +1751,7 @@ dependencies = [
  "bmo-app-transport",
  "bmo-chain",
  "credential",
+ "futures-util",
  "libc",
  "policy",
  "regex",
@@ -2442,7 +2443,6 @@ dependencies = [
  "store",
  "tokio",
  "tool-call",
- "url",
 ]
 
 [[package]]

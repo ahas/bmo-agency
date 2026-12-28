@@ -31,6 +31,8 @@ pub struct RegistryRules {
   pub language_pattern: String,
   /// The most languages a registration may name.
   pub languages_most: usize,
+  /// How long each request for an engine's health waits.
+  pub health_timeout_seconds: u64,
   pub context_tokens: WholeBounds,
   pub answer_tokens: WholeBounds,
 }

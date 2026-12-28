@@ -186,7 +186,8 @@ person's run goes out inside its road is `docs/supply.md`.
   mid-send」). The harness blocks a road the same way through
   `POST /road-blocks` (`docs/api.md`, 「road-blocks and launch-room」). A registration blocked for an outage is
   asked for its health before it is passed over, and one whose engine answers and is not set aside is opened
-  again at once, once agency's model gateway answers too. A road through the gateway stays closed to a waiting
+  again at once, once agency's model gateway answers too; one that only lists its models stays blocked
+  (`docs/harness-machine.md`, 「An engine's health」). A road through the gateway stays closed to a waiting
   job while the gateway refuses the connection or answers a server error, as while it restarts or has no table
   to serve yet, whatever its block's span.
 
