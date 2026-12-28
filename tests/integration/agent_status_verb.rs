@@ -1696,6 +1696,7 @@ async fn a_turn_owing_no_record_is_let_through() {
 
   for calls in [
     vec![noting(), stopping()],
+    vec![stopping(), shell(&format!("{CLOSED_INPUT}\nbmo use job/job_note_add --arg item=1"))],
     vec![used("Read", json!({ "file_path": "/a" }))],
     vec![failed("mcp__agency__stop_job", json!({ "item": 1 }))],
     vec![used("mcp__job__job_item_update", json!({ "id": 1, "labels": { "a": "b" } }))],
@@ -1732,6 +1733,14 @@ async fn a_move_is_read_on_every_road_a_tool_is_called_by() {
     ),
     (shell(r#"cd /a && bmo use bmo/todo_set --arg state="open""#), "bmo/todo_set"),
     (shell("sh -c 'bmo use agency/run_job --arg item=1'"), "agency/run_job"),
+    (
+      shell(&format!("{CLOSED_INPUT}\nbmo use agency/stop_job --arg item=1")),
+      "agency/stop_job",
+    ),
+    (
+      shell(r#"bmo use job/job_item_update --json '{"state":"done","note":"it'\''s replaced"}'"#),
+      "job/job_item_update",
+    ),
     (
       used("mcp__toolbook__act", json!({ "tool": "agency/move_job", "arguments": {} })),
       "agency/move_job",

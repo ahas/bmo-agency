@@ -212,13 +212,11 @@ struct Use {
   agent: Option<String>,
 }
 
-// A shell word with its quoting off.
+// A shell word with its quoting off. Text in one pair of double quotes keeps what a shell escapes there.
 fn word(written: &str) -> String {
-  let wrapped = ['\'', '"']
-    .iter()
-    .any(|&quote| written.len() >= 2 && written.starts_with(quote) && written.ends_with(quote));
+  let double = written.len() >= 2 && written.starts_with('"') && written.ends_with('"');
 
-  if wrapped { unquoted(written) } else { value(written) }
+  if double { unquoted(written) } else { value(written) }
 }
 
 fn shell_calls(command: &str, depth: usize, calls: &mut Vec<(String, Map<String, Value>)>) {
