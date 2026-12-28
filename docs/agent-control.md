@@ -5167,12 +5167,13 @@ Launch adapters require an installed archive before opening included work. Refus
 - **The ask takes instructions too:** what a launch put into the system prompt, or a job's send carries under
   its reference heading, is no pick by the gate for this step's words, so it leaves nothing out.
 - **Nothing is asked** for a subagent's call, whose context is its own, for an interrupted call, where the words are
-  those the session last asked by with no rows held back, or where the program holds no session token. Words are cut
+  those the session last asked by under the same key with no rows held back, or where the program holds no session token. Words are cut
   to 4,000 characters, a value shaped as a secret written as `[redacted]`.
 - **The step recall never stands in a send's way:** a brain or a tool host that does not answer within a few
   seconds hands nothing. An ask cut by that bound or failed leaves a line of its time and cause in
-  `agency/recall-cuts` under the data root (「A recall that falls behind is told to the owner」), but where the
-  refusal says the session does not hold the tool or the run has no brain to ask. A supervisor's `loopRecallOn`
+  `agency/recall-cuts` under the data root (「A recall that falls behind is told to the owner」) and one with its
+  size in `agency/recall-lost`, which nothing removes; a context that did not arrive whole leaves the same two.
+  A refusal saying the session does not hold the tool or the run has no brain to ask leaves none. A supervisor's `loopRecallOn`
   switches it off (`docs/supervisors.md`, 「Its settings」): the brain's tool then answers an empty block without
   asking the brain.
 
@@ -5189,6 +5190,22 @@ Launch adapters require an installed archive before opening included work. Refus
   keeps room for the opening's people from every row but a named room's rules (`spare_chars`).
 - **Rows the brain held back** (`more`) leave `step-recall/<session>.more`, under which the next step asks even by
   the words last asked by.
+
+## What a hook handed is checked in the session record
+
+- **A hook that hands memories or people leaves the context's opening in the place,** its first 300 characters,
+  with the `hand_key`s of its memories, in `step-recall/<session>.handed/`.
+- **The next hook looks for it among the record's `hook_additional_context` lines,** past an offset of its own.
+  A context found whole arrived; one found in the program's `<persisted-output>` preview was cut
+  (`cut-by-program`); one a later handed context was seen past never came (`unseen`). Calls run at once write
+  their contexts in no fixed order, so `unseen` is decided at a prompt or a start alone.
+- **What did not arrive whole is taken back:** its `hand_key`s stand in `step-recall/<session>.unreached/` and go
+  with every ask as `unreached` until an answer says `recorded`, and what the session was told by it (the rooms
+  ruled, the people) is forgotten. An ask cut by its bound or failed is named there as well, and its words are
+  asked again.
+- **The start after a compaction hands the rules itself.** It asks by the room, the people and the words the
+  session last stood on and adds the answer behind the words to read again, under the limit; in a live talk's
+  place as a room newly heard is, with the people.
 
 ## A live talk's program is looked at every tenth of a second
 

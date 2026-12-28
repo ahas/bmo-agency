@@ -18,6 +18,7 @@ use agency_server::verbs::agent_status::{
   Asked, CLOSED_INPUT, Ground, Refuses, add_context, agent_status, notice_mark_output, shell_guard,
   typed_hook_output, typed_submission,
 };
+use agency_server::verbs::hook_text::limit;
 use axum::Router;
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -1239,6 +1240,55 @@ async fn a_prompt_s_recall_runs_in_the_hook_s_own_environment() {
   let said = hook.call("submit", &[], &json!({ "session_id": "s", "prompt": "walk the dog" })).await;
 
   assert!(said[0].contains("- [#1 tip] Walk first."), "{said:?}");
+}
+
+/// the start a compaction makes hands the rules of the room the session stood in behind the words to read again,
+/// under the program's limit; a subagent's asks nothing
+#[tokio::test]
+async fn a_compaction_s_start_hands_the_rooms_rules_under_the_limit() {
+  let mut hook = Hook::new();
+  let bin = tempfile::tempdir().unwrap();
+  let asks = bin.path().join("asks");
+  let script = format!(
+    "#!/bin/sh\nprintf '%s\\n' \"$4\" >> '{}'\nprintf '%s' '{}'\n",
+    asks.display(),
+    json!({ "block": "- [#1 rule] Answer briefly here.", "chosen": [], "recorded": true })
+  );
+
+  // Written by a child, so no handle of this process's holds the file open as it is run.
+  let written = std::process::Command::new("sh")
+    .args(["-c", r#"printf '%s' "$1" > "$2" && chmod 755 "$2""#, "sh"])
+    .arg(script)
+    .arg(bin.path().join("bmo"))
+    .status()
+    .unwrap();
+
+  assert!(written.success());
+  hook.env.insert("PATH".into(), format!("{}:/usr/bin:/bin", bin.path().display()));
+  hook.env.insert("BMO_MCP_TOKEN".into(), "a-session-token".into());
+  hook
+    .call("submit", &[], &json!({ "session_id": SESSION, "prompt": "[chat:-100][user:7]: hello" }))
+    .await;
+
+  let compacted = json!({ "source": "compact", "session_id": SESSION });
+  let subagent = json!({ "source": "compact", "session_id": SESSION, "agent_id": "a-1" });
+
+  assert!(hook.call("start", &[], &subagent).await.is_empty());
+
+  let printed = hook.call("start", &[], &compacted).await;
+  let said: Value = serde_json::from_str(&printed[0]).unwrap();
+  let said = said["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+
+  assert!(said.starts_with(&DOOR_WORDS.notes.compacted), "{said}");
+  assert!(said.ends_with("- [#1 rule] Answer briefly here."), "{said}");
+  assert!(said.encode_utf16().count() <= limit(), "{said}");
+
+  let asked = std::fs::read_to_string(&asks).unwrap();
+  let asked: Vec<Value> = asked.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+
+  assert_eq!(asked.len(), 2, "{asked:?}");
+  assert_eq!(asked[1]["subjects"][0], json!({ "type": "room", "key": "-100" }));
+  assert_eq!((&asked[1]["words"], &asked[1]["step"]), (&json!("hello"), &json!(true)));
 }
 
 /// a job's line carries nothing apart: neither its stop nor a notice's submit writes a background record, and

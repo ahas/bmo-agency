@@ -15,11 +15,20 @@ pub fn limit() -> usize {
   CLAUDE_CODE.launch.hook_context_chars
 }
 
+/// What the pieces a hook adds hold: the names of the asks that answered their memories, and whether people are
+/// among them.
+#[derive(Clone, Debug, Default)]
+pub struct Marks {
+  pub hand_keys: Vec<String>,
+  pub people: bool,
+}
+
 /// The pieces one hook adds.
 #[derive(Debug, Default)]
 pub struct HookText {
   used: usize,
   pieces: Vec<String>,
+  marks: Marks,
 }
 
 impl HookText {
@@ -27,7 +36,7 @@ impl HookText {
   pub fn after(printed: usize) -> Self {
     Self {
       used: printed,
-      pieces: Vec::new(),
+      ..Self::default()
     }
   }
 
@@ -58,6 +67,26 @@ impl HookText {
     self.pieces.push(piece);
 
     Ok(())
+  }
+
+  /// Adds memories, under the name of the ask that answered them, or hands them back.
+  pub fn push_memories(&mut self, piece: String, hand_key: Option<String>) -> Result<(), String> {
+    self.push(piece)?;
+    self.marks.hand_keys.extend(hand_key);
+
+    Ok(())
+  }
+
+  /// Adds what is told of the people, or hands it back.
+  pub fn push_people(&mut self, piece: String) -> Result<(), String> {
+    self.push(piece)?;
+    self.marks.people = true;
+
+    Ok(())
+  }
+
+  pub fn marks(&self) -> &Marks {
+    &self.marks
   }
 
   pub fn text(self) -> Option<String> {

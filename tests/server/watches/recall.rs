@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use agency_server::peers::brain::{Brain, BrainReset, Made, Rendered};
 use agency_server::peers::{Asking, PeerFault};
-use agency_server::verbs::step_recall::CUT_FILE;
+use agency_server::verbs::step_recall::{CUT_FILE, LOST_FILE};
 use agency_server::watches::recall::watch;
 use bmo_brain_client::{RecallHealth, RecallState};
 
@@ -155,4 +155,17 @@ async fn a_brain_that_says_nothing_of_its_recalls_is_judged_by_nothing() {
 
   assert!(watched.pass(None, 9).await.is_empty());
   assert!(watched.pass(None, 9).await.is_empty());
+}
+
+/// the file the lost lines stand in is left by the watch, which takes the cut lines alone
+#[tokio::test]
+async fn the_lost_lines_stand_after_a_pass() {
+  let watched = Watched::new().await;
+  let lost = watched.data.path().join(LOST_FILE);
+
+  std::fs::create_dir_all(watched.data.path().join("agency")).unwrap();
+  std::fs::write(&lost, "1 unseen 11\n").unwrap();
+  watched.pass(Some(Ok(RecallState::Well)), 1).await;
+
+  assert_eq!(std::fs::read_to_string(&lost).unwrap(), "1 unseen 11\n");
 }

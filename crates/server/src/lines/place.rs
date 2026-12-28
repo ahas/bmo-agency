@@ -303,7 +303,12 @@ pub fn write_place_settings(
     submit_flags.push(CARRY_BACKGROUND);
   }
 
-  let start_flags: &[&str] = if holds.chat_line { &[CHAT_LINE] } else { &[] };
+  let mut start_flags = live.to_vec();
+
+  if holds.chat_line {
+    start_flags.push(CHAT_LINE);
+  }
+
   let submit = if holds.compose_typed {
     submit_flags.push(COMPOSE_TYPED);
     json!({ "type": "command", "command": call("submit", &submit_flags), "timeout": TYPED_HOOK_SECONDS })
@@ -324,7 +329,7 @@ pub fn write_place_settings(
     ("UserPromptSubmit", json!({ "hooks": [submit] })),
     (
       "SessionStart",
-      json!({ "hooks": [{ "type": "command", "command": call("start", start_flags) }] }),
+      json!({ "hooks": [{ "type": "command", "command": call("start", &start_flags) }] }),
     ),
   ];
 

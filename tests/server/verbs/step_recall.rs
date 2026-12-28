@@ -289,7 +289,9 @@ answer() {
   case "$2" in *'"people":true'*) [ -e "$FAKE/people.json" ] && people=$(cat "$FAKE/people.json") ;; esac
   more=false
   if [ -e "${FAKE:?}/more" ]; then rm "${FAKE:?}/more"; more=true; fi
-  printf '{"block":"%s","people":%s,"more":%s}' "$1" "$people" "$more"
+  recorded=true
+  [ -e "$FAKE/unrecorded" ] && recorded=false
+  printf '{"block":"%s","people":%s,"more":%s,"recorded":%s}' "$1" "$people" "$more" "$recorded"
 }
 own() {
   if [ -e "$FAKE/$1" ]; then cat "$FAKE/$1"; else printf '%s' "$2"; fi
@@ -684,4 +686,79 @@ async fn memories_that_do_not_fit_beside_what_a_submit_already_adds_come_at_the_
   let next = added(&talk.hook_as(&[], "recall", &call("Read", json!({ "file_path": "/a/b.rs" }))).await);
 
   assert!(next.contains(&memory), "{next}");
+}
+
+// A call of the session whose record stands at `record`.
+fn read_of(record: &Path, file: &str) -> Value {
+  let mut payload = call("Read", json!({ "file_path": file }));
+
+  payload["transcript_path"] = json!(record);
+  payload
+}
+
+// The record's line of an added context, as the program writes it.
+fn took(record: &Path, content: &str) {
+  let line = json!({
+    "type": "attachment",
+    "attachment": { "type": "hook_additional_context", "content": [content] },
+  });
+  let mut file = std::fs::OpenOptions::new().create(true).append(true).open(record).unwrap();
+
+  writeln!(file, "{line}").unwrap();
+}
+
+#[tokio::test]
+async fn memories_that_never_came_are_asked_back_until_the_brain_records_it() {
+  let talk = Talk::new();
+  let record = talk.root.path().join("session.jsonl");
+  let read = |file: &str| read_of(&record, file);
+
+  std::fs::write(&record, "").unwrap();
+  talk.release();
+  talk.hook_as(&[], "recall", &read("/a/one.rs")).await;
+  talk.says("memory", "- another");
+
+  let second = added(&talk.hook_as(&[], "recall", &read("/b/two.rs")).await);
+
+  took(&record, &second);
+  talk.says("unrecorded", "");
+
+  let mut asked_again = prompt("hello again");
+
+  asked_again["transcript_path"] = json!(record);
+  talk.hook_as(&[], "submit", &asked_again).await;
+  std::fs::remove_file(talk.root.path().join("unrecorded")).unwrap();
+  talk.hook_as(&[], "recall", &read("/d/four.rs")).await;
+  talk.hook_as(&[], "recall", &read("/e/five.rs")).await;
+
+  let asks = talk.asks();
+  let sent: Vec<&Value> = asks.iter().map(|ask| &ask["unreached"]).collect();
+  let lost = json!([asks[0]["hand_key"]]);
+
+  assert_eq!(sent, [&Value::Null, &Value::Null, &lost, &lost, &Value::Null]);
+}
+
+#[tokio::test]
+async fn a_compaction_in_a_live_talk_asks_for_the_room_s_rules_before_the_next_words() {
+  let talk = Talk::new();
+  let compacted = json!({ "session_id": "session-a", "source": "compact" });
+
+  talk.release();
+  talk.hook("submit", &spoken(1, "hello")).await;
+
+  let started = added(&talk.hook("start", &compacted).await);
+
+  assert!(started.contains("- the rule") && units(&started) <= limit(), "{started}");
+
+  let asks = talk.asks();
+  let asked = asks.last().unwrap();
+
+  assert_eq!((&asked["step"], &asked["people"]), (&json!(false), &json!(true)));
+  assert_eq!(asked["words"], "hello");
+
+  // The rules it was handed are not waited for again.
+  talk.hook("submit", &spoken(2, "and the hens")).await;
+  talk.read_behind(1).await;
+
+  assert_eq!(talk.asks().last().unwrap()["step"], true);
 }

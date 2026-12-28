@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 
 use super::behind::{self, Read, session_of};
+use super::handed;
 use super::hook_text::HookText;
 
 // How long either read may take before the call goes on without it.
@@ -311,6 +312,7 @@ pub async fn brief_behind(
 
   let mut context = HookText::default();
 
+  handed::check(place, env, payload, false);
   behind::collect(place, payload, &mut context);
 
   if let Some(tool) = tool_named(payload) {
@@ -321,7 +323,12 @@ pub async fn brief_behind(
     }
   }
 
-  context.text().map(|text| answered(&text))
+  let marks = context.marks().clone();
+
+  context.text().map(|text| {
+    handed::note(place, payload, "", &text, &marks);
+    answered(&text)
+  })
 }
 
 /// The brief a call is handed, as the hook's JSON answer: the tool's manual, its server's skill where the session

@@ -133,7 +133,7 @@ pub fn collect(place: &Path, payload: &Value, context: &mut HookText) {
     let _ = std::fs::remove_file(&claimed);
 
     if let Some(left) = due {
-      let _ = context.push(left.text);
+      let _ = context.push_memories(left.text, left.hand_key);
     }
   }
 }
@@ -156,18 +156,21 @@ pub async fn run(place: &Path, input: &str, env: &BTreeMap<String, String>) {
       talk_times::note(place, &HookTime::new(talk_times::BEHIND, began));
 
       // The people are kept whether or not a memory came with them.
-      if let Ok(read) = read
-        && let Some(text) = step_recall::taken(place, &job.session, read)
-      {
-        leave(
-          place,
-          &job.session,
-          &Left {
-            key: Some(key),
-            hand_key,
-            text,
-          },
-        );
+      match read {
+        Ok(read) => {
+          if let Some(text) = step_recall::taken(place, &job.session, read) {
+            leave(
+              place,
+              &job.session,
+              &Left {
+                key: Some(key),
+                hand_key,
+                text,
+              },
+            );
+          }
+        }
+        Err(_) => step_recall::unanswered(place, &job.session, hand_key.as_deref(), &key),
       }
     }
     Read::Brief(payload) => {

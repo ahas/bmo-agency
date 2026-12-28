@@ -27,8 +27,8 @@ use bmo_text::wording::{banned_terms_in, banned_terms_line, read_glossary};
 use policy::shell_waits::SHELL_WAITS;
 use serde_json::{Value, json};
 
+use super::behind;
 use super::{CONTROL_PORT, CONTROL_TOKEN, control_port, talk_guard};
-use super::{behind, hook_text};
 use crate::command_reading::alongside;
 use crate::command_reading::job_guard::{
   FILE_WRITERS, JobGround, edit_refusal, file_refusal, job_refusal, supervisor_refusal,
@@ -297,14 +297,18 @@ pub async fn typed_hook_output(
 // The start hook's answer to a compaction of the main conversation: the words to read again what it cites, put
 // into the context the program goes on with, so no send is opened for them (docs/agent-control.md, 「Words put
 // into a working send are kept in the record」).
-fn compacted_output(chat: bool, now_ms: i64) -> String {
+fn compacted_words(chat: bool, now_ms: i64) -> String {
   let words = &policy::door_words::DOOR_WORDS;
-  let context = if chat {
+
+  if chat {
     crate::door::resident::chat_line(&words.chat.compacted, now_ms)
   } else {
     words.notes.compacted.clone()
-  };
+  }
+}
 
+// The start hook's answer adding `context`.
+fn start_output(context: &str) -> String {
   json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": context } })
     .to_string()
 }
@@ -570,7 +574,7 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
     // The notice's words reach the chat as the line `[agency]` tells; only what they call up is added here.
     let memories =
-      super::step_recall::at_prompt(place, &payload, ground.env, asked.behind.as_deref(), 0).await;
+      super::step_recall::at_prompt(place, &payload, ground.env, asked.behind.as_deref(), "").await;
 
     return memories.map(|memories| submit_output(&memories)).into_iter().collect();
   }
@@ -642,7 +646,15 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
   // A subagent's compaction is its own conversation's.
   if compacted && payload.get("agent_id").is_none() {
-    printed.push(compacted_output(asked.chat_line, ground.now_ms));
+    let words = compacted_words(asked.chat_line, ground.now_ms);
+    let live = asked.behind.is_some();
+    let memories = super::step_recall::at_compaction(place, &payload, ground.env, live, &words).await;
+    let context = match memories {
+      Some(memories) => format!("{words}\n\n{memories}"),
+      None => words,
+    };
+
+    printed.push(start_output(&context));
   }
 
   if notice {
@@ -671,11 +683,10 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   }
 
   if kind == "submit" {
-    let added = printed.last().and_then(|said| added_context(said));
-    let added = added.map_or(0, |added| hook_text::units(&added));
+    let added = printed.last().and_then(|said| added_context(said)).unwrap_or_default();
     let behind = asked.behind.as_deref();
 
-    if let Some(memories) = super::step_recall::at_prompt(place, &payload, ground.env, behind, added).await
+    if let Some(memories) = super::step_recall::at_prompt(place, &payload, ground.env, behind, &added).await
     {
       add_context(&mut printed, &memories);
     }
