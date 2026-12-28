@@ -8318,8 +8318,8 @@ export interface components {
             model: string;
         };
         /**
-         * @description TranslationRunAsk: one text to translate on the `translate` road: what it is for (`document`, `worker` or
-         *     `record`), the language to render it in and the text.
+         * @description TranslationRunAsk: one text to translate on the `translate` road: what it is for (`document`, `worker`,
+         *     `record` or `aloud`), the language to render or say it in and the text.
          */
         TranslationRunAsk: {
             purpose: string;

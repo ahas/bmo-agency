@@ -162,7 +162,7 @@ about a message is not agency's: the judgement records belong to the units that 
   and the supply source it went out on, `personal`, `organisation`, or `platform`
   (`docs/supply.md`, 「The ledger」). A job keeps the sum over its sends and the source its last send took.
 - **The job unit's runs** are opened and closed by the job unit across the boundary.
-- **A translation through the gateway is a run of the translator role,** opened by agency as the request goes
+- **A translation through the gateway is a run of its purpose's role, the translator or the narrator,** opened by agency as the request goes
   out and closed as it is answered or fails: its unit is the name its log lines are written under, it names
   no room, its outcome is `answered` or `failed`, and what it spent is the tokens the gateway's answer
   counts. Its log lines are its start, naming the registration it went out on; one note, naming the purpose,

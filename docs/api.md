@@ -2113,7 +2113,7 @@ notice that holds nothing is withdrawn.
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/translation-runs` | Translate one text on the `translate` road: `purpose` (`document`, `worker` or `record`), `language` (the target's name as the instructions ask for it), `text`, an optional `note` and optional `terms`; answers 200 with `text`, the translation whole, and the `provider` and `model` it went out on. |
+| POST | `/translation-runs` | Translate one text on the `translate` road: `purpose` (`document`, `worker`, `record` or `aloud`), `language` (the target's name as the instructions ask for it), `text`, an optional `note` and optional `terms`; answers 200 with `text`, the translation whole, and the `provider` and `model` it went out on. |
 
 - **One text, one run** (`docs/launch-lines.md`, 「Translate runner」): no session is kept, nothing is
   queued and nothing is cached here; the caller cuts a long text into parts, keeps the translations it
@@ -2121,8 +2121,11 @@ notice that holds nothing is withdrawn.
 - **A caller that stops waiting** ends its translation there, as one that failed: the card the
   translations out on a registration share stays with the others still out and is given back once none
   is, whether its demand was granted yet or not (`docs/own-llm.md`, 「An engine the card master stands」).
+- **`aloud`** answers the text as the sentences a person would speak in `language`, run as the narrator role
+  (`docs/agent-roles.md`, 「The narrator role」) under its prompt alone; how the words are written for the ear
+  is the caller's `note`. Its input is the line `Say it in <language>.` and the text, and `terms` are not read.
 - **A note** is the caller's word on this one part — what an earlier answer for it got wrong, or that a
-  one-line title is wanted — carried in the run's system prompt after the translator's own, as an
+  one-line title is wanted — carried in the run's system prompt after the role's own, as an
   instruction the model reads and does not render; the input is the language line and the text, and the
   terms where the caller names any, since a translation model renders every line of its input.
 - **Terms** are the words of this one part the translation renders as the caller says: each a `source`, as

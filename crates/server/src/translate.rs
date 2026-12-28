@@ -1,7 +1,7 @@
 //! The translate runner (docs/launch-lines.md, 「Translate runner」): one text translated on the road the road
 //! resolution answers for the `translate` key — one request through the model gateway on the registry's
 //! provider, a run apart on Claude Code — under the translator role's prompt and the instructions of the
-//! purpose asked.
+//! purpose asked. A text asked `aloud` goes out on the same road under the narrator role's prompt alone.
 
 use policy::roles::ROLES;
 use std::collections::HashSet;
@@ -71,7 +71,7 @@ static TRANSLATING: LazyLock<Arc<cards::Sharing>> = LazyLock::new(Arc::default);
 // What tells two translations begun in the same millisecond apart in their runs' names.
 static RECORDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// What a translation is for, each with its own instructions.
+/// What a translation is for, each with its own instructions; `Aloud` asks for the words a text is said in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
   /// A part of a document a person reads in the console's viewer.
@@ -80,6 +80,8 @@ pub enum Purpose {
   Worker,
   /// A worker's record the owner reads.
   Record,
+  /// A text to be said aloud.
+  Aloud,
 }
 
 impl Purpose {
@@ -89,22 +91,33 @@ impl Purpose {
       "document" => Some(Self::Document),
       "worker" => Some(Self::Worker),
       "record" => Some(Self::Record),
+      "aloud" => Some(Self::Aloud),
       _ => None,
     }
   }
 
-  fn instructions(self, trees: &Trees) -> Result<String, String> {
+  /// The role its runs hold.
+  pub fn role(self) -> &'static str {
+    match self {
+      Self::Aloud => ROLES.aloud.as_str(),
+      Self::Document | Self::Worker | Self::Record => ROLES.translate.as_str(),
+    }
+  }
+
+  // The instructions standing after the role's prompt, none where that prompt is the whole.
+  fn instructions(self, trees: &Trees) -> Result<Option<String>, String> {
     let read = |name: &str| read_required(&trees.agent_dir(AGENT).join(name)).map_err(|why| why.detail);
 
-    match self {
-      Self::Document => read("instructions.md"),
-      Self::Worker => read("worker.md"),
-      Self::Record => Ok(format!(
+    Ok(match self {
+      Self::Document => Some(read("instructions.md")?),
+      Self::Worker => Some(read("worker.md")?),
+      Self::Record => Some(format!(
         "{}\n\n{}",
         rulebook(trees, "plain-writing").map_err(|why| why.detail)?,
         read("record.md")?
       )),
-    }
+      Self::Aloud => None,
+    })
   }
 
   fn word(self) -> &'static str {
@@ -112,6 +125,7 @@ impl Purpose {
       Self::Document => "document",
       Self::Worker => "worker",
       Self::Record => "record",
+      Self::Aloud => "aloud",
     }
   }
 }
@@ -132,12 +146,20 @@ impl Work {
     }
   }
 
-  // The role a run of the work holds: the translator's for a translation; none for a review, which goes out as its
+  // The role a run of the work holds: its purpose's for a translation; none for a review, which goes out as its
   // supervisor under a role no store holds, so it opens a fresh session and is seated on no agent.
   fn role(self) -> &'static str {
     match self {
-      Self::Translation(_) => ROLES.translate.as_str(),
+      Self::Translation(purpose) => purpose.role(),
       Self::Review => REVIEW,
+    }
+  }
+
+  // The agent a run apart is filed under: a translation's role, and the translator's folder's for a review.
+  fn agent(self) -> &'static str {
+    match self {
+      Self::Translation(purpose) => purpose.role(),
+      Self::Review => AGENT,
     }
   }
 }
@@ -251,7 +273,7 @@ pub fn composed(trees: &Trees, role: Option<&str>, purpose: Option<Purpose>) -> 
       "role" => parts.extend(role.map(|role| role.trim().to_owned())),
       "purpose" => {
         if let Some(purpose) = purpose {
-          parts.push(purpose.instructions(trees)?);
+          parts.extend(purpose.instructions(trees)?);
         }
       }
       other => return Err(format!("the translate line's system prompt holds no piece named {other}")),
@@ -261,13 +283,18 @@ pub fn composed(trees: &Trees, role: Option<&str>, purpose: Option<Purpose>) -> 
   Ok(parts.join("\n\n"))
 }
 
-/// What a translation is asked with: the target language's line, then the text; where the caller names
-/// terms, the translation model's own terminology form instead — the reference translations, one line for
-/// each term, then the instruction to answer with the translation alone, then the text. A caller's note never
-/// stands in the input: a translation model renders every line of its input, a note among them, so the
-/// note is carried in the system prompt instead (`noted_system`).
-pub fn input(language: &str, text: &str, terms: &[TranslationTerm]) -> String {
+/// What a run is asked with: the language's line, then the text; a translation's terms, where the caller names
+/// any, instead in the translation model's own terminology form — the reference translations, one line for
+/// each term, then the instruction to answer with the translation alone, then the text. A text asked aloud
+/// takes no terms. A caller's note never stands in the input: a translation model renders every line of its
+/// input, a note among them, so the note is carried in the system prompt instead (`noted_system`).
+pub fn input(purpose: Purpose, language: &str, text: &str, terms: &[TranslationTerm]) -> String {
   let language = language.trim();
+
+  if purpose == Purpose::Aloud {
+    return format!("Say it in {language}.\n\n{text}");
+  }
+
   let terms: Vec<String> = terms
     .iter()
     .filter(|term| !term.source.trim().is_empty())
@@ -337,16 +364,16 @@ pub async fn translate(
   text: &str,
 ) -> Result<Translated, Refused> {
   let purpose = Purpose::read(purpose)
-    .ok_or_else(|| Refused::Ask(format!("{purpose} is no purpose: document, worker or record")))?;
+    .ok_or_else(|| Refused::Ask(format!("{purpose} is no purpose: document, worker, record or aloud")))?;
 
   if language.trim().is_empty() || text.trim().is_empty() {
     return Err(Refused::Ask("a translation names its language and its text".to_owned()));
   }
 
-  let held = crate::agent_roles::named(&ground.db, &ROLES.translate)
+  let held = crate::agent_roles::named(&ground.db, purpose.role())
     .await
     .map_err(|why| Refused::NoAnswer(why.detail))?
-    .ok_or_else(|| Refused::NoAnswer(crate::agent_roles::unknown(&ROLES.translate)))?;
+    .ok_or_else(|| Refused::NoAnswer(crate::agent_roles::unknown(purpose.role())))?;
   // A translation names no agent, so it takes no road of one kept for the runs that name it.
   let order = held.order_unnamed(crate::queue::GLOBAL_PLACE);
   let resolution =
@@ -362,10 +389,10 @@ pub async fn translate(
   road::went(ground, &resolution, Some(&taken), &[]).await;
 
   let trees = Trees::of(ground);
-  let role = role_prompt(&ground.db, &ROLES.translate, None).await;
+  let role = role_prompt(&ground.db, purpose.role(), None).await;
   let system =
     noted_system(&system_prompt(&trees, role.as_deref(), purpose).map_err(Refused::NoAnswer)?, note);
-  let input = input(language, text, terms);
+  let input = input(purpose, language, text, terms);
   let answer = if on_the_gateway(&taken.provider) {
     recorded(ground, (Work::Translation(purpose), language), &taken, &system, &input).await
   } else if taken.provider == crate::lines::runner::PROVIDER {
@@ -586,6 +613,15 @@ pub fn spent_of(answer: &Value) -> Option<run_ledger::Spent> {
   })
 }
 
+// A file one run alone reads, removed once the run is over or let go.
+struct OwnFile(std::path::PathBuf);
+
+impl Drop for OwnFile {
+  fn drop(&mut self) {
+    let _ = std::fs::remove_file(&self.0);
+  }
+}
+
 // A run apart's pane watched for nothing but its end.
 struct Quiet;
 
@@ -639,7 +675,7 @@ impl Attempt<String> for OnLogin<'_> {
     let ending = apart::run(
       self.ground,
       Apart {
-        agent: AGENT,
+        agent: self.work.agent(),
         role: self.work.role(),
         line: LINE,
         provider: crate::lines::runner::PROVIDER,
@@ -692,8 +728,9 @@ async fn apart_on_claude(
   .await
   .map_err(|why| why.detail)?
   .unwrap_or_default();
-  let system =
-    system_prompt_file(trees, &format!("{LINE}-{}", work.word()), system).map_err(|why| why.detail)?;
+  // A file of this run's own: runs out at once carry different notes.
+  let name = format!("{LINE}-{}-{}", work.word(), new_session());
+  let system = OwnFile(system_prompt_file(trees, &name, system).map_err(|why| why.detail)?);
   let mut attempt = OnLogin {
     ground,
     trees,
@@ -701,7 +738,7 @@ async fn apart_on_claude(
     model,
     effort,
     advisor: entry.and_then(Entry::advisor_taken),
-    system,
+    system: system.0.clone(),
     input,
   };
   let text = on_accounts(

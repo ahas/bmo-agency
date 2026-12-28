@@ -16,8 +16,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   change anywhere else.
 - **A bundle is a capability of the tool host** (`mcp-host.md`, 「Namespaces and capabilities」): a named set
   of tools a session is shown once its record holds it, and the right the tools' own refusals read.
-- **The workers, the coder, the scout, the verifier, the producer, the voyager, the seeker, the translator
-  and the note assistant are roles alike.** Nothing tells one role from another
+- **The workers, the coder, the scout, the verifier, the producer, the voyager, the seeker, the translator,
+  the note assistant and the narrator are roles alike.** Nothing tells one role from another
   but what its row says.
 
 ## What a role row holds
@@ -137,6 +137,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   | `seeker` | Seeker | browse | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
   | `translator` | Translator | translate | none | 1 | `translator.md` | none | policy | fresh |
   | `note-assistant` | Note assistant | plain | none | 1 | none | none | policy | fresh |
+  | `narrator` | Narrator | translate | none | 1 | `narrator.md` | none | policy | fresh |
 
   A prompt and a provider prompt named by file are files under `prompts/roles/`. A `policy` description is
   the sentence the role's declaration states.
@@ -284,6 +285,12 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   from `prompts/roles/translator.md`, stands before the instructions of the purpose it is asked for. It holds
   no bundle: no web, no tool.
 
+## The narrator role
+
+- **The narrator puts one text into the words it is said in,** asked as the translation purpose `aloud` on the
+  translate line (`docs/api.md`, 「translations」). Its prompt, seeded from `prompts/roles/narrator.md`, is the
+  whole of the run's instructions, the caller's note after it. It holds no bundle.
+
 ## The note-assistant role
 
 - **The note unit's Agent** (the note's `docs/design.md`, 「Agent」): one passage of a note, or the whole note,
@@ -353,8 +360,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   an item whose work changes a repository's code names `coder` (「The coder role」).
 - **A worker ask:** `worker` (`docs/tools.md`, 「The worker ask」).
 - **A session a caller starts:** the role the start names (`docs/api.md`, 「sessions」): the research unit
-  names `voyager` or `seeker`, a translation's caller `translator`, the
-  note unit `note-assistant`.
+  names `voyager` or `seeker`, a translation's caller `translator`, or
+  `narrator` for a text asked aloud, the note unit `note-assistant`.
 - **A shared app's review** holds no role: it goes out as a supervisor (`docs/launch-lines.md`, 「The app review」).
 - **A run standing for no one's work** holds no role: the usage reader's renewal send and the gate's batch run go
   out under their own line's name, on the model their provider's declaration names, as a role no store holds,

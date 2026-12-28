@@ -227,7 +227,11 @@ async fn worker(ground: &Ground, trees: &Trees, role: &str, carries: &Carries) {
 // line's carries order them.
 async fn translate(ground: &Ground, trees: &Trees, role: &str, carries: &Carries) {
   let prompt = agency_server::lines::role_prompt(&ground.db, role, None).await;
-  let purpose = (role == "translator").then_some(Purpose::Document);
+  let purpose = match role {
+    "translator" => Some(Purpose::Document),
+    "narrator" => Some(Purpose::Aloud),
+    _ => None,
+  };
   let system = composed(trees, prompt.as_deref(), purpose).unwrap();
 
   assert_eq!(carries.prompt, ["role", "purpose"]);
@@ -235,7 +239,9 @@ async fn translate(ground: &Ground, trees: &Trees, role: &str, carries: &Carries
     prompt.as_deref().is_some_and(|prompt| system.starts_with(prompt.trim())),
     "{role}: {system}"
   );
-  assert_eq!(purpose.is_some(), system.len() > prompt.unwrap_or_default().trim().len(), "{role}");
+  let instructed = purpose == Some(Purpose::Document);
+
+  assert_eq!(instructed, system.len() > prompt.unwrap_or_default().trim().len(), "{role}");
   assert!(!system.contains(&harness(trees)), "{role}: no platform opening");
   assert!(
     carries.setting_sources.is_empty()

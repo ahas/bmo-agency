@@ -113,7 +113,7 @@
   line, a pieces-shaped send, and every send on the search and browse runner lines each open theirs on the
   platform's harness opening, `prompts/harness.md` read out of the deploy tree, but a run of the worker
   line on an account that names a base prompt, which opens on that base (`docs/base-prompts.md`); the
-  translator's is its role's and purpose's, whole.
+  translate line's is its role's and purpose's, whole.
 - **Chat session** (`chatArgs`): the model, effort and thinking the supervisor's road names, read out of
   agency's store at every launch (`docs/provider-order.md`). None is written in code and no constant stands
   behind any — a supervisor always names a road. The console is the one place
@@ -401,13 +401,15 @@
     are read, and the brain's write judgement confirms a duplicate, strengthens a version of a row and
     closes what a row contradicts.
 - **Translate runner**: one translation asked through agency's `POST /translation-runs` (`docs/api.md`,
-  「translations」), on the first road of the translator role's agents that can answer (`docs/provider-order.md`,
-  「Whether a road can answer」). A translation holds no seat of the role: it goes out with the effort and the
+  「translations」), on the first road of the agents of its purpose's role — the narrator's for `aloud`, the
+  translator's for every other — that can answer (`docs/provider-order.md`, 「Whether a road can answer」). A translation holds no seat of the role: it goes out with the effort and the
   advisor of the agent that road was taken from, the first agent standing on it that carries no run, else the
   first that does (`docs/role-agents.md`, 「Which agent a run takes」). A translation, and an app review on the same
   runner, goes out on Claude Code as a run of the CLI, and on every provider the gateway serves — the registry's
-  and each member road's — as one request with no tools to the gateway under the road's model. On the registry's provider, the registered translation model answers. Its system prompt is the translator role's prompt
-  as the store holds it (`docs/agent-roles.md`) and then the instructions of the purpose asked —
+  and each member road's — as one request with no tools to the gateway under the road's model. On the registry's
+  provider, the registered translation model answers. A text asked `aloud` is asked under the narrator role's
+  prompt and the caller's note alone, its input the line `Say it in <language>.` and the text. A translation's
+  system prompt is the translator role's prompt as the store holds it (`docs/agent-roles.md`) and then the instructions of the purpose asked —
   `prompts/agents/translator/instructions.md` for a document's part, `worker.md` for a text a job reads,
   `record.md` for a job's record the owner reads, that one after the plain-writing rulebook, and the
   caller's note on the part after them — and its input is one line naming the target language and then the
@@ -434,9 +436,9 @@
   says (`docs/provider-order.md`, 「A road that fails」; `docs/own-llm.md`, 「When a
   registered model does not answer」). On Claude Code it is a run in a pane of its own (`docs/agents.md`, 「A
   run in a pane of its own」): that system prompt as the whole of it, no tool shown or allowed, no MCP
-  server, the session the translator role's setting gives it (`docs/agent-roles.md`, 「A role's sessions」),
+  server, the session its role's setting gives it (`docs/agent-roles.md`, 「A role's sessions」),
   thinking off. No other provider carries the line. The answer is the translation whole. A translation
-  through the gateway leaves a run of the translator role and its log lines (`docs/run-records.md`, 「The run
+  through the gateway leaves a run of its role and its log lines (`docs/run-records.md`, 「The run
   ledger」), as a run apart on Claude Code leaves its own.
 - **The app review**: the review of each item a shared plugin holds (`docs/person-nodes.md`, 「Shared apps」) goes out as a translation
   does, on the same runner and its key, as a supervisor: the maker's own, the first of theirs by name, else the

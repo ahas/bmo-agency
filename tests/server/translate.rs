@@ -93,7 +93,29 @@ fn a_translation_s_prompt_is_the_role_s_then_its_purpose_s() {
   );
   assert_eq!(Purpose::read("document"), Some(Purpose::Document));
   assert_eq!(Purpose::read("gate"), None);
-  assert_eq!(input(" Korean ", "the text", &[]), "Translate into Korean.\n\nthe text");
+  assert_eq!(Purpose::read("aloud"), Some(Purpose::Aloud));
+  // The words said aloud are asked under the narrator's prompt alone, on a line of their own, and no term turns
+  // them into a translation.
+  assert_eq!(
+    system_prompt(&trees(), Some("the narrator's prompt\n"), Purpose::Aloud).unwrap(),
+    "the narrator's prompt"
+  );
+  assert_eq!(
+    input(
+      Purpose::Aloud,
+      " Korean ",
+      "the text",
+      &[TranslationTerm {
+        source: "a term".into(),
+        target: None
+      }]
+    ),
+    "Say it in Korean.\n\nthe text"
+  );
+  assert_eq!(
+    input(Purpose::Document, " Korean ", "the text", &[]),
+    "Translate into Korean.\n\nthe text"
+  );
   // The caller's terms stand first, as the translation model's reference translations, a term with no target
   // kept as written.
   let terms = [
@@ -111,7 +133,7 @@ fn a_translation_s_prompt_is_the_role_s_then_its_purpose_s() {
     },
   ];
   assert_eq!(
-    input("Korean", "the text", &terms),
+    input(Purpose::Document, "Korean", "the text", &terms),
     "Reference the following translations:\n38.6 tokens/s translates to 38.6 tokens/s\nReproduction plan \
      translates to Reproduction plan\n\nTranslate the following text into Korean. Note that you must ONLY \
      output the translated result without any additional explanation:\n\nthe text"
@@ -434,7 +456,7 @@ async fn a_translation_on_a_card_service_with_no_engine_standing_asks_its_demand
     assert_eq!(engine.given_back, [1], "the demand given back once the translation was answered");
     assert_eq!(
       engine.inputs.last().map(String::as_str),
-      Some(input("English", "the text", &terms).as_str()),
+      Some(input(Purpose::Document, "English", "the text", &terms).as_str()),
       "the caller's terms reach the model in its input"
     );
   }
@@ -593,7 +615,7 @@ async fn a_translation_on_the_registry_names_no_wait_and_is_waited_for_however_l
              AND "text" = 'document · English · ' || $2 || ' characters in, 18 back'"#,
         vec![
           ROLES.translate.clone().into(),
-          input("English", "the text", &[]).chars().count().to_string().into()
+          input(Purpose::Document, "English", "the text", &[]).chars().count().to_string().into()
         ],
       )
       .await,
@@ -627,6 +649,78 @@ async fn named_model(State(models): State<Models>, Json(body): Json<Value>) -> J
     "choices": [{ "message": { "content": "the text, rendered" } }],
     "usage": { "prompt_tokens": 41, "completion_tokens": 7 },
   }))
+}
+
+async fn kept_request(State(requests): State<Requests>, Json(body): Json<Value>) -> Json<Value> {
+  requests.lock().unwrap().push(body);
+  Json(json!({ "choices": [{ "message": { "content": "the text, said" } }] }))
+}
+
+type Requests = Arc<Mutex<Vec<Value>>>;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_asked_aloud_goes_out_as_the_narrator_with_the_caller_s_note() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::tempdir().unwrap();
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+  let requests: Requests = Arc::default();
+  let app = axum::Router::new()
+    .route("/v1/chat/completions", post(kept_request))
+    .with_state(requests.clone());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  crate::support::grounds::deepseek_road(home.path());
+
+  let service = Service::new(db.clone(), Config::read(|_| None).unwrap());
+  let at = |path: &std::path::Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/nowhere".to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ("BMO_LLM_GATEWAY_URL".to_owned(), base),
+    ],
+    home.path().join("data"),
+  );
+  let ground = Ground::new(&service, &machine, None);
+
+  store::seed::settle(db, &deployment(&machine)).await.unwrap();
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "provider_order" = '[{"provider":"deepseek","model":"deepseek-flash"}]'
+         WHERE "name" = 'narrator'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::reseated(scratch.db()).await;
+
+  let said = translate(
+    &ground,
+    agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER),
+    "aloud",
+    "Korean",
+    (Some("a note on saying it"), &[]),
+    "the text",
+  )
+  .await
+  .unwrap();
+  let prompt =
+    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/prompts/roles/narrator.md")).unwrap();
+
+  assert_eq!(said.text, "the text, said");
+  assert_eq!(
+    requests.lock().unwrap()[0]["messages"],
+    json!([
+      { "role": "system", "content": noted_system(prompt.trim(), Some("a note on saying it")) },
+      { "role": "user", "content": "Say it in Korean.\n\nthe text" },
+    ])
+  );
+  assert_eq!(
+    scratch.count(r#"SELECT COUNT(*) FROM "runs" WHERE "agent" = 'narrator'"#, vec![]).await,
+    1
+  );
 }
 
 #[tokio::test(flavor = "multi_thread")]

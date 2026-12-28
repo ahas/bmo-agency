@@ -3,6 +3,7 @@
 #
 # job: the role a job runs as where its item names none (docs/repositories.md, 「A job」).
 # translate: the role a translation agency is asked for runs as (docs/agent-roles.md, 「The translator role」).
+# aloud: the role a text asked to be put into words said aloud runs as (docs/agent-roles.md, 「The narrator role」).
 # send: the bundle that opens sending into a room, which every guard of a send reads here.
 # supervisor: the bundles every supervisor's session record holds (docs/supervisors.md, 「The bundles a
 #   supervisor holds」).
@@ -27,6 +28,7 @@
 
 job = "worker"
 translate = "translator"
+aloud = "narrator"
 send = "room.send"
 supervisor = ["room.chat", "room.send", "web.read"]
 brain = ["room.chat", "gate.reference", "brain.lessons"]
@@ -198,3 +200,14 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = [{ provider = "claude-code", model = "claude-opus-5-5", effort = "medium", thinking = true }]
+
+[[roles]]
+name = "narrator"
+label = "Narrator"
+description = "Says one text as the sentences a person would speak, in the language its caller names, and answers those sentences alone."
+line = "translate"
+prompt = "narrator.md"
+agents = 1
+bundles = []
+sessions = "fresh"
+order = [{ provider = "claude-code", model = "claude-sonnet-5", effort = "low" }]
