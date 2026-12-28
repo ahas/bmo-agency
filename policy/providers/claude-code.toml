@@ -46,7 +46,7 @@ hook_context_chars = 9_800
 # and no more run at once than the setting `maxSubagents`, whose default the concurrent count here is (the
 # maker's sub-agents document, code.claude.com/docs/en/sub-agents).
 job_variables = { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH = "1", CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS = "3" }
-# The program's tools denied on every line. `WaitForMcpServers` stands among a run's tools only while an MCP
+# The program's tools every line's denied list holds. `WaitForMcpServers` stands among a run's tools only while an MCP
 # server is still connecting at its first request, so a session taken up again lists other tools than before
 # and the cache of its whole conversation is written again.
 denied_tools = ["WaitForMcpServers"]

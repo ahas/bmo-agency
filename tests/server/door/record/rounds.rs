@@ -1208,10 +1208,14 @@ fn a_note_typed_at_rest_after_a_notice_s_send_keeps_the_round_going_through_a_st
   let shell = |call: &str, task: &str| {
     [
       tool(call, "Bash", json!({ "command": "bun run test", "run_in_background": true })),
-      launched_as(call, &format!("Command running in background with ID: {task}. Output is being written.")),
+      launched_as(
+        call,
+        &format!("Command running in background with ID: {task}. Output is being written."),
+      ),
     ]
   };
-  let notice = "<task-notification>\n<task-id>bfirst</task-id>\n<status>completed</status>\n</task-notification>";
+  let notice =
+    "<task-notification>\n<task-id>bfirst</task-id>\n<status>completed</status>\n</task-notification>";
   let lines = [
     &[words("ROUND")][..],
     &shell("t1", "bfirst"),

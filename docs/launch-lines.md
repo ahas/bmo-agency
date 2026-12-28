@@ -199,7 +199,7 @@
   has nobody to pick one, and the session contract's question has no shape for that answer
   (`docs/agent-control.md`, 「A confirmation in the middle of a send」). So are the program's own tools no job
   is asked to use, the same the chat line denies beside its own, and every subagent type the line's carries
-  do not keep (「What a line carries」 below). Every Claude Code line also denies `WaitForMcpServers`
+  do not keep (「What a line carries」 below). Every line's denied list also holds `WaitForMcpServers`
   (`policy/providers/claude-code.toml`, `denied_tools`): the program lists it only while an MCP server is still
   connecting at a run's first request, so a session taken up again would list other tools than before and write
   the cache of its whole conversation again. Beside those, every subagent type is denied a run seated on a

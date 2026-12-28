@@ -152,7 +152,7 @@ pub struct Launch {
   pub long_tools: Vec<String>,
   /// The plugins the program builds in, each named off in every settings file a line hands it.
   pub builtin_plugins: Vec<String>,
-  /// The program's tools denied on every line.
+  /// The program's tools every line's denied list holds.
   pub denied_tools: Vec<String>,
   /// The program's own subagent types, each denied on a line whose carries do not keep it.
   pub agent_types: Vec<String>,

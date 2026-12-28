@@ -110,8 +110,8 @@ pub fn handed(line: &str, path: &Path) -> Result<String, Refusal> {
 }
 
 /// What a line's program is never shown (docs/launch-lines.md, 「What a line carries」): the tools of its own its
-/// line denies, those every line denies, and each of the program's own subagent types its carries do not keep, named as the program
-/// names a subagent type's call.
+/// line denies, those every denied list holds, and each of the program's own subagent types its carries do not
+/// keep, named as the program names a subagent type's call.
 pub fn line_denied(line: &str) -> String {
   let kept = &RUN_LINES.carries(line).subagents;
   let denied = RUN_LINES.line(line).map(|line| line.tools_denied.clone()).unwrap_or_default();
