@@ -28,6 +28,19 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   answers from the first that ended once `bmo job done` was said, joined, or else the last alone; where that
   answer is to words handed in, the answers before it are joined to it, so an answer after the report never
   pushes it out.
+- **A stage hands on one account of its reports,** and wherever this document says a later step is given a
+  stage's report, it is given that account; the investigation's is its plan (「Parts」). The review's record keeps
+  every report and answer as written, while the words under review and the job's report hold the account. An
+  answer to a question, and a later report of a work stage, are merged into what stands:
+  - the later body alone stands where it is at least the policy's `plan_whole_share` of the earlier one's length,
+    else the earlier body stands with the later one under a heading saying that the later holds where they differ;
+  - an answer to a question about a report said to be done stands beside that report whatever their lengths, its
+    record entry labelled `beside`;
+  - the words said into either send are all kept, what was found beside the work is the later words' own, and the
+    checks owed once the change is live are the latest that named any.
+
+  The reports of the close and of a job with no stage number are not merged, only the answers to them. A
+  verification that fails ends the implementation's account, so the rework's report starts a new one.
 - **A round** is one report and the examination of it. The first report of a stage opens its first round, and
   each rework the supervisor sends back opens the next.
 
@@ -665,7 +678,7 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 - **A stage handed over opens a new session of its own,** on the job's prompt, the head naming where the work
   stands, the content that stage is given and its step (`policy/job-review.toml`, `[texts]`, `stage_report` and
   `stage_diff`). The session of the stage before is not continued: what a stage is to know of the stage before it
-  is that stage's report, and nothing else of it. The one exception is a part directly after another part of the
+  is that stage's report, the account of it (「The words」), and nothing else of it. The one exception is a part directly after another part of the
   same work, in the sense of 「Parts」, which goes on in the session of the part before it and is given the
   investigation's report again. The investigation is given its item's goal, background, what was
   found before filing it, under a heading saying to start from it, and conversation; the implementation its goal and the investigation's report, or its own part of it; the
@@ -797,7 +810,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   in the item's checkouts on the same job branch, so what was committed is there, and the stopped job's handoff
   stands ahead of its prompt.
 - **A stage that goes on is given what a stage handed over is.** An implementation is given the investigation's
-  finding, or the word that the plan is missing where there is none; a verification the last report the stopped job's review recorded for the stage before it, the finding as
+  finding, or the word that the plan is missing where there is none; a verification the account of the stage before it (「The words」), read off the records of every job along
+  the `resumedFrom` chain, the finding as
   the plan, what the orderer said of the stopped job's work, and the change so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
   request the stage's step ends with. The investigation is not done again.
 - **A verification of a resumed job reads the verdicts of the jobs before it,** along the same `resumedFrom` chain
@@ -830,7 +844,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   - `report` for each report, the worker's words whole; where a stage ran on to the next unexamined its label
     `ran_on` says so, and where the job held checkouts the commit each one stood at as the report was written
     stands under `head.<repository>`, one label per repository;
-  - `question` and `answer` for each question and its answer;
+  - `question` and `answer` for each question and its answer, an answer that stands beside the report before it
+    labelled `beside`;
   - `rejection` for each sending back, holding its words;
   - `pass` for each check passed, its label `check` naming it;
   - `escalation` and `ruling` for the work put to the owner and the owner's word; the answer to a blocked word is
