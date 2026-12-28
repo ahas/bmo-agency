@@ -5,12 +5,14 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use agent_host::identity::ProcessIdentity;
 use agent_host::layout::name_component;
 use agent_host::place::{ResidentCommand, RunningProgram};
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
+use policy::background_work::BACKGROUND_WORK;
 use policy::run_lines::RUN_LINES;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -745,6 +747,34 @@ impl Place {
     self.signal(pid, libc::SIGTERM).await;
   }
 
+  /// A running program of the place ended and waited on until its process is gone: asked to end, and killed
+  /// where it stands past the grace. A program on a node is only asked, and waited on no longer than the grace,
+  /// since a quiet link reads it as standing.
+  pub async fn end_and_wait(&self, running: &RunningProgram) {
+    self.signal(running.pid, libc::SIGTERM).await;
+
+    if self.gone_within_grace(running).await || self.node().is_some() {
+      return;
+    }
+
+    self.signal(running.pid, libc::SIGKILL).await;
+    self.gone_within_grace(running).await;
+  }
+
+  async fn gone_within_grace(&self, running: &RunningProgram) -> bool {
+    let deadline = Instant::now() + Duration::from_millis(BACKGROUND_WORK.stop_grace_ms);
+
+    while self.alive(running.pid, running.birth.as_deref()) {
+      if Instant::now() >= deadline {
+        return false;
+      }
+
+      tokio::time::sleep(Duration::from_millis(RELEASE_WAIT_MS)).await;
+    }
+
+    true
+  }
+
   // A process of the place sent a signal on the machine it runs on.
   async fn signal(&self, pid: i32, signal: i32) {
     let Some(node) = self.node() else {
@@ -807,7 +837,9 @@ impl Place {
   /// is another, which the loop answers by starting the new one in the same pane. The new one is
   /// written first, so the loop finds it rather than nothing. Answers the program the place held
   /// before, and whether a standing program was ended. The same program naming another login to ready, or
-  /// another account, is written with it, its token kept, and left standing: both are read at the next start.
+  /// another account, is written with it, its token kept, and left standing: both are read at the next start. A
+  /// standing program of another identity than the one written, one that outlived its replacement, is ended and
+  /// waited on until it is gone.
   pub async fn replace(&self, program: &Program) -> Result<(Option<Program>, bool), Refusal> {
     let before = self.program();
     let tokened = token_of(program).is_some() && before.as_ref().and_then(token_of).is_none();
@@ -834,7 +866,14 @@ impl Place {
         self.write_program(&readied)?;
       }
 
-      return Ok((before, false));
+      let outlived = self.program_alive().filter(|running| running.identity != program.identity);
+      let Some(running) = outlived else {
+        return Ok((before, false));
+      };
+
+      self.end_and_wait(&running).await;
+
+      return Ok((before, true));
     }
 
     self.write_program(program)?;
@@ -897,7 +936,7 @@ impl Place {
           break;
         }
 
-        tokio::time::sleep(std::time::Duration::from_millis(RELEASE_WAIT_MS)).await;
+        tokio::time::sleep(Duration::from_millis(RELEASE_WAIT_MS)).await;
       }
     }
 

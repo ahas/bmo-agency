@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 use agency_server::lines::place::*;
+use agent_host::identity::ProcessIdentity;
 use agent_host::place::ResidentCommand;
 use harness_providers::Machine;
 use serde_json::{Map, Value, json};
@@ -724,4 +727,69 @@ async fn a_program_s_account_is_written_with_it_and_is_no_part_of_its_identity()
     assert_eq!(written.command.env, command(account).env);
     assert_eq!(written.restart.unwrap().env, command(account).env);
   }
+}
+
+// A process stood as a place's program that ignores the ask to end, collected once it has ended.
+fn deaf_program(place: &Place, identity: &str) -> ProcessIdentity {
+  let mut process = std::process::Command::new("sleep");
+
+  process.arg("600").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+
+  // SAFETY: signal is async-signal-safe and sets only the child's own disposition.
+  unsafe {
+    process.pre_exec(|| {
+      libc::signal(libc::SIGTERM, libc::SIG_IGN);
+      Ok(())
+    });
+  }
+
+  let mut process = process.spawn().unwrap();
+  let stood = ProcessIdentity::of(process.id() as i32).unwrap();
+
+  std::thread::spawn(move || process.wait());
+  std::fs::write(
+    place.path.join("running.json"),
+    json!({ "identity": identity, "pid": stood.pid, "birth": stood.birth, "loop": stood, "starts": 1,
+            "startedAt": 1, "paneId": "p1", "recent": [] })
+    .to_string(),
+  )
+  .unwrap();
+
+  stood
+}
+
+#[tokio::test]
+async fn a_program_that_outlived_its_replacement_is_ended_and_the_written_one_stays() {
+  let data = tempfile::tempdir().unwrap();
+  let place = Place::of(data.path(), "agent-a");
+  let command = ResidentCommand {
+    args: vec!["term-client".into()],
+    cwd: data.path().to_path_buf(),
+    env: BTreeMap::new(),
+    login_file: None,
+  };
+  let program = Program {
+    identity: command_digest(&command),
+    command,
+    restart: None,
+    opened: None,
+  };
+
+  place.replace(&program).await.unwrap();
+
+  let outlived = deaf_program(&place, "an-earlier-program");
+  let (_, restarted) = place.replace(&program).await.unwrap();
+
+  assert!(restarted);
+  assert!(!outlived.alive());
+
+  let standing = deaf_program(&place, &program.identity);
+  let (_, restarted) = place.replace(&program).await.unwrap();
+  let stayed = standing.alive();
+
+  // SAFETY: a signal to the process this test started.
+  unsafe { libc::kill(standing.pid, libc::SIGKILL) };
+
+  assert!(!restarted);
+  assert!(stayed);
 }

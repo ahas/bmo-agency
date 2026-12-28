@@ -3849,6 +3849,9 @@ enters the prefix.
 - **The release a program reads is among them.** `BMO_DEPLOY_DIR` names it, and it is part of the
   program's identity like every `BMO_` variable (「The job's release」), `BMO_CLAUDE_ACCOUNT` alone aside, which
   names the account a program runs on (`docs/usage-windows.md`, 「Where readings come from」).
+- **A program that outlived its replacement is ended.** Where the place already holds the program written and
+  another is still standing, that one is asked to end, killed past the grace, and waited on until it is gone; a
+  program on a node is only asked.
 - **A token is handed as the file it stands in.** The tokens of agency's own deployment —
   `AGENCY_CONTROL_TOKEN`, `AGENCY_BRAIN_TOKEN`, `BMO_JOB_TOKEN` and
   `BMO_JOB_CHAT_TOKEN` — are never handed by value: not in a resident program's environment, so not in the
