@@ -240,7 +240,7 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
       Work::Review,
       (&taken.model, entry),
       (carrying, &walked),
-      &system,
+      (&system, false),
       input,
     )
     .await
@@ -400,9 +400,18 @@ pub async fn translate(
 
     let walked = resolution.walked_accounts();
     let road = (&taken.model[..], entry);
+    let noted = note.is_some_and(|note| !note.trim().is_empty());
 
-    apart_on_claude(ground, &trees, Work::Translation(purpose), road, (user, &walked), &system, &input)
-      .await
+    apart_on_claude(
+      ground,
+      &trees,
+      Work::Translation(purpose),
+      road,
+      (user, &walked),
+      (&system, noted),
+      &input,
+    )
+    .await
   } else {
     Err(format!("{} carries no translation", taken.provider))
   }
@@ -713,7 +722,7 @@ async fn apart_on_claude(
   work: Work,
   (model, entry): (&str, Option<&Entry>),
   (user, accounts): (Carrying, &[String]),
-  system: &str,
+  (system, noted): (&str, bool),
   input: &str,
 ) -> Result<String, String> {
   let provider = crate::lines::runner::PROVIDER;
@@ -728,9 +737,12 @@ async fn apart_on_claude(
   .await
   .map_err(|why| why.detail)?
   .unwrap_or_default();
-  // A file of this run's own: runs out at once carry different notes.
-  let name = format!("{LINE}-{}-{}", work.word(), new_session());
-  let system = OwnFile(system_prompt_file(trees, &name, system).map_err(|why| why.detail)?);
+  // A noted run reads a file of its own, since runs out at once carry different notes; the others share one
+  // that stays, which a kept session's later ping reads again.
+  let shared = format!("{LINE}-{}", work.word());
+  let name = if noted { format!("{shared}-{}", new_session()) } else { shared };
+  let system = system_prompt_file(trees, &name, system).map_err(|why| why.detail)?;
+  let _own = noted.then(|| OwnFile(system.clone()));
   let mut attempt = OnLogin {
     ground,
     trees,
@@ -738,7 +750,7 @@ async fn apart_on_claude(
     model,
     effort,
     advisor: entry.and_then(Entry::advisor_taken),
-    system: system.0.clone(),
+    system,
     input,
   };
   let text = on_accounts(
