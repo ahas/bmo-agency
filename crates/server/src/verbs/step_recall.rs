@@ -661,9 +661,10 @@ async fn wait_for(
       key: Some(key),
       hand_key,
       text,
+      brief: None,
     };
 
-    behind::leave(place, session, &left);
+    behind::say_unleft(behind::leave(place, session, &left));
   }
 
   Ok(())
@@ -763,6 +764,8 @@ pub async fn at_prompt(
     behind::collect(place, payload, &mut context);
   }
 
+  behind::collect_later(place, payload, &mut context);
+
   noted(place, payload, printed, context)
 }
 
@@ -857,13 +860,19 @@ pub async fn after_call(
   env: &BTreeMap<String, String>,
   behind: Option<&Path>,
 ) -> Option<String> {
-  // What is left in the place is the session's own, which neither of these calls hands on.
-  if payload.get("agent_id").is_some() || payload.get("is_interrupt").and_then(Value::as_bool) == Some(true)
-  {
+  if payload.get("is_interrupt").and_then(Value::as_bool) == Some(true) {
     return None;
   }
 
   let mut context = HookText::default();
+
+  // A subagent is handed what was left for it alone, and asks the brain nothing.
+  if payload.get("agent_id").is_some() {
+    behind::collect(place, payload, &mut context);
+    behind::collect_later(place, payload, &mut context);
+
+    return context.text().map(|text| answered_after(payload, &text));
+  }
 
   handed::check(place, env, payload, false);
 
@@ -901,10 +910,13 @@ pub async fn after_call(
     behind::collect(place, payload, &mut context);
   }
 
-  let context = noted(place, payload, "", context)?;
+  behind::collect_later(place, payload, &mut context);
+
+  noted(place, payload, "", context).map(|text| answered_after(payload, &text))
+}
+
+fn answered_after(payload: &Value, context: &str) -> String {
   let event = payload.get("hook_event_name").and_then(Value::as_str).unwrap_or("PostToolUse");
 
-  Some(
-    json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": context } }).to_string(),
-  )
+  json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": context } }).to_string()
 }

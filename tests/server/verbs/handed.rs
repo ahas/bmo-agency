@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use agency_server::verbs::behind::collect;
 use agency_server::verbs::handed::{check, note, returned, unreached};
-use agency_server::verbs::hook_text::Marks;
+use agency_server::verbs::hook_text::{Brief, HookText, Marks, Rank};
 use agency_server::verbs::step_recall::LOST_FILE;
 use serde_json::{Value, json};
 
@@ -42,9 +43,34 @@ impl Session {
     let marks = Marks {
       hand_keys: vec![hand_key.to_owned()],
       people: false,
+      ..Marks::default()
     };
 
     note(self.place.path(), &self.payload(), printed, text, &marks);
+  }
+
+  // A hook that hands a piece of a tool brief.
+  fn hand_piece(&self, text: &str) {
+    let mut context = HookText::default();
+    let brief = Brief {
+      book: "book:a".to_owned(),
+      section: 0,
+      rank: Rank::Needed,
+    };
+
+    context.push_brief(text.to_owned(), brief).unwrap();
+
+    let marks = context.marks().clone();
+
+    note(self.place.path(), &self.payload(), "", text, &marks);
+  }
+
+  // What the pieces left in the place give the next hook.
+  fn left(&self) -> Option<String> {
+    let mut context = HookText::default();
+
+    collect(self.place.path(), &self.payload(), &mut context);
+    context.text()
   }
 
   // The record's line of an added context, as the program writes it.
@@ -169,4 +195,28 @@ fn a_context_passed_while_calls_run_is_given_up_only_at_a_prompt() {
   session.took("- the third");
 
   assert_eq!(session.check(), ["a"]);
+}
+
+#[test]
+fn a_piece_of_a_brief_that_was_cut_or_never_came_is_left_again() {
+  let session = Session::new();
+
+  session.hand_piece("the arrived piece");
+  session.took("the arrived piece");
+  session.check();
+
+  assert_eq!(session.left(), None);
+
+  session.hand_piece("the cut piece");
+  session.took("<persisted-output>\nthe cut piece\n</persisted-output>");
+  session.check();
+
+  assert_eq!(session.left().as_deref(), Some("the cut piece"));
+
+  session.hand_piece("the unseen piece");
+  session.hand_piece("the next piece");
+  session.took("the next piece");
+  session.check();
+
+  assert_eq!(session.left().as_deref(), Some("the unseen piece"));
 }

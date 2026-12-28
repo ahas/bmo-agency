@@ -9,7 +9,8 @@ use std::time::Duration;
 use agency_server::door::talk_times::{self, HookTime};
 use agency_server::lines::token::TOKEN_VARIABLE;
 use agency_server::peers::gate::attach;
-use agency_server::verbs::hook_text::{limit, units};
+use agency_server::verbs::behind::{Left, leave};
+use agency_server::verbs::hook_text::{Brief, Rank, limit, units};
 use agency_server::verbs::named_people;
 use agency_server::verbs::session_key::renew;
 use agency_server::verbs::step_recall::{asked_after_call, asked_at_prompt, memories_in};
@@ -628,7 +629,7 @@ async fn a_brief_and_memories_that_do_not_fit_one_hook_come_whole_and_once() {
   let talk = Talk::new();
   let sent = call("mcp__mail__read", json!({}));
   let memory = format!("- {}", "m".repeat(3_000));
-  let manual = "b".repeat(8_000);
+  let manual = "z".repeat(8_000);
 
   talk.hook("submit", &spoken(1, "hello")).await;
   talk.says("memory", &memory);
@@ -636,7 +637,8 @@ async fn a_brief_and_memories_that_do_not_fit_one_hook_come_whole_and_once() {
   talk.hook("tool", &sent).await;
   talk.hook("submit", &spoken(2, "feed the bees")).await;
   talk.release();
-  talk.read_behind(2).await;
+  // The memory and the three pieces the brief is cut into.
+  talk.read_behind(4).await;
 
   let handed = [
     added(&talk.hook("tool", &sent).await),
@@ -645,9 +647,38 @@ async fn a_brief_and_memories_that_do_not_fit_one_hook_come_whole_and_once() {
   ];
   let whole = |text: &str| handed.iter().filter(|one| one.contains(text)).count();
 
-  assert_eq!((whole(&memory), whole(&manual)), (1, 1));
+  let of_manual: usize = handed.iter().map(|one| one.matches('z').count()).sum();
+
+  assert_eq!((whole(&memory), of_manual), (1, manual.len()));
   assert!(handed.iter().all(|one| units(one) <= limit()), "{handed:?}");
   assert_eq!(handed[2], "");
+}
+
+#[tokio::test]
+async fn people_go_ahead_of_the_rest_of_a_brief_that_waits() {
+  let talk = Talk::new();
+
+  talk.knows_people();
+
+  for at in 0..4 {
+    let left = Left {
+      key: None,
+      hand_key: None,
+      text: format!("piece {at} {}", "z".repeat(2_900)),
+      brief: Some(Brief {
+        book: "book:a".to_owned(),
+        section: at,
+        rank: Rank::Later,
+      }),
+    };
+
+    leave(&talk.place, "session-a", &left).unwrap();
+  }
+
+  let opening = added(&talk.hook("submit", &spoken(1, "hello")).await);
+
+  assert!(opening.contains("Call Alder chief.") && opening.contains("piece 0"), "{opening}");
+  assert!(!opening.contains("piece 3") && units(&opening) <= limit(), "{opening}");
 }
 
 #[tokio::test]

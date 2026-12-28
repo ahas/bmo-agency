@@ -1,6 +1,7 @@
 //! Whether what a hook handed reached the program (docs/agent-control.md, 「What a hook handed is checked in the
 //! session record」): each handed context leaves its opening in the place, the next hook finds it among the
-//! record's added contexts, and the asks whose text was cut or never came are named back to the brain.
+//! record's added contexts, and the asks whose text was cut or never came are named back to the brain, the
+//! pieces of tool briefs it held left again.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -10,8 +11,8 @@ use agent_host::disk::publish_bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::behind::session_of;
-use super::hook_text::{self, Marks};
+use super::behind::{self, Left, session_of};
+use super::hook_text::{self, BriefText, Marks};
 use super::session_key;
 use super::step_recall;
 use super::tool_brief::session_name;
@@ -28,8 +29,8 @@ const CUT_OPENING: &str = "<persisted-output>";
 pub const CUT_BY_PROGRAM: &str = "cut-by-program";
 pub const UNSEEN: &str = "unseen";
 
-/// One context a hook handed: what it is found by, its size, the asks whose memories it held and whether it
-/// held the people, under the session key of its hook.
+/// One context a hook handed: what it is found by, its size, the asks whose memories it held, whether it held
+/// the people and the pieces of tool briefs in it, under the session key of its hook.
 #[derive(Debug, Deserialize, Serialize)]
 struct Handed {
   // The opening of the whole context, which a cut one's preview holds.
@@ -42,6 +43,8 @@ struct Handed {
   key: String,
   hand_keys: Vec<String>,
   people: bool,
+  #[serde(default)]
+  briefs: Vec<BriefText>,
 }
 
 fn folder(place: &Path, session: &str, kind: &str) -> PathBuf {
@@ -80,9 +83,11 @@ fn files(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// Leaves what the hook hands, `context` behind what it already prints, for a later hook to find in the record.
-/// A context holding neither memories nor people is not looked for.
+/// A context holding no memories, people or piece of a tool brief is not looked for.
 pub fn note(place: &Path, payload: &Value, printed: &str, context: &str, marks: &Marks) {
-  if payload.get("agent_id").is_some() || (marks.hand_keys.is_empty() && !marks.people) {
+  let unmarked = marks.hand_keys.is_empty() && !marks.people && marks.briefs.is_empty();
+
+  if payload.get("agent_id").is_some() || unmarked {
     return;
   }
 
@@ -96,6 +101,7 @@ pub fn note(place: &Path, payload: &Value, printed: &str, context: &str, marks: 
     key: session_key::current(place, session),
     hand_keys: marks.hand_keys.clone(),
     people: marks.people,
+    briefs: marks.briefs.clone(),
   };
   let folder = folder(place, session, "handed");
   let Ok(_held) = hold_waiting(&folder.join("lock")) else { return };
@@ -133,7 +139,7 @@ fn contexts(lines: &[u8]) -> impl Iterator<Item = String> {
 
 /// Looks in the session record for what earlier hooks handed. A context the program cut, or one a later context
 /// was seen past, did not arrive: it is counted, the names of its asks are kept for the next ask to take back,
-/// and what the session was told by it is forgotten. The record takes the contexts of calls run at once in no
+/// what the session was told by it is forgotten, and its pieces of tool briefs are left again. The record takes the contexts of calls run at once in no
 /// fixed order, so one not seen is given up only where `settled`: at a prompt or a start, no call being under
 /// way.
 pub fn check(place: &Path, env: &BTreeMap<String, String>, payload: &Value, settled: bool) {
@@ -212,8 +218,6 @@ pub fn check(place: &Path, env: &BTreeMap<String, String>, payload: &Value, sett
       }
     };
 
-    let _ = std::fs::remove_file(file);
-
     if let Some(cause) = cause {
       step_recall::left_cut(env, cause, handed.chars);
 
@@ -222,10 +226,23 @@ pub fn check(place: &Path, env: &BTreeMap<String, String>, payload: &Value, sett
       }
 
       // What was told under a key since renewed left with that context.
-      if handed.key == held_key {
+      if handed.key == held_key && (!handed.hand_keys.is_empty() || handed.people) {
         step_recall::forget_told(place, session, handed.people);
       }
+
+      for BriefText { text, brief } in handed.briefs {
+        let left = Left {
+          key: None,
+          hand_key: None,
+          text,
+          brief: Some(brief),
+        };
+
+        behind::say_unleft(behind::leave(place, session, &left));
+      }
     }
+
+    let _ = std::fs::remove_file(file);
   }
 }
 

@@ -2,6 +2,7 @@
 //! program's limit」): pieces joined in the order handed, each whole or not at all.
 
 use policy::providers::claude_code::CLAUDE_CODE;
+use serde::{Deserialize, Serialize};
 
 const SEPARATOR: &str = "\n\n";
 
@@ -15,12 +16,37 @@ pub fn limit() -> usize {
   CLAUDE_CODE.launch.hook_context_chars
 }
 
-/// What the pieces a hook adds hold: the names of the asks that answered their memories, and whether people are
-/// among them.
+/// When a piece of a tool brief is handed: the lessons and the tool's own words with the memories, what the
+/// call needs of its manuals behind them, and the rest behind everything else.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+pub enum Rank {
+  Head,
+  Needed,
+  Later,
+}
+
+/// Which piece of a tool brief a text is: the text it is cut from, the section of it, and its rank.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Brief {
+  pub book: String,
+  pub section: usize,
+  pub rank: Rank,
+}
+
+/// A piece of a tool brief as a hook handed it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct BriefText {
+  pub text: String,
+  pub brief: Brief,
+}
+
+/// What the pieces a hook adds hold: the names of the asks that answered their memories, whether people are
+/// among them, and the pieces of tool briefs.
 #[derive(Clone, Debug, Default)]
 pub struct Marks {
   pub hand_keys: Vec<String>,
   pub people: bool,
+  pub briefs: Vec<BriefText>,
 }
 
 /// The pieces one hook adds.
@@ -81,6 +107,14 @@ impl HookText {
   pub fn push_people(&mut self, piece: String) -> Result<(), String> {
     self.push(piece)?;
     self.marks.people = true;
+
+    Ok(())
+  }
+
+  /// Adds a piece of a tool brief, or hands it back.
+  pub fn push_brief(&mut self, text: String, brief: Brief) -> Result<(), String> {
+    self.push(text.clone())?;
+    self.marks.briefs.push(BriefText { text, brief });
 
     Ok(())
   }

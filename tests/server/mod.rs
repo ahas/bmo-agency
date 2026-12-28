@@ -296,6 +296,8 @@ mod run_log {
 }
 
 mod verbs {
+  mod behind;
+  mod brief_pieces;
   mod claude_batch;
   mod crud;
   mod handed;
