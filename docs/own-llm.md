@@ -795,7 +795,8 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   `env/`. Each entry asks its address's chat completions path, with the address's key, for the
   registration's model, and sends `enable_thinking` off in `chat_template_kwargs` where a request names
   nothing; an Anthropic-compatible address's entry asks its messages path and carries no template words, its
-  thinking the request's own. No entry holds a wait (「No request is given up on a clock」 below).
+  thinking the request's own. That entry, like a member's on the Anthropic provider, has the gateway drop
+  `chat_template_kwargs` from a request. No entry holds a wait (「No request is given up on a clock」 below).
 - **No request is given up on a clock.** A request is waited for until its backend answers or its
   connection is refused or broken, but for a wait its caller named on a rerank or an embedding ask, and a
   streamed answer that has sent no byte for the stall span counts as broken (below).

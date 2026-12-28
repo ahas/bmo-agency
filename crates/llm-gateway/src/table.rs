@@ -198,6 +198,9 @@ pub fn key_variable(key_file: &str) -> String {
   format!("BMO_KEY_{named}")
 }
 
+// An Anthropic backend refuses the chat template's words, so a request's own are taken off.
+const ANTHROPIC_DROPS: [&str; 1] = ["chat_template_kwargs"];
+
 // The LiteLLM provider a reranker's entry names: LiteLLM serves no rerank on an `openai/` entry, and asks a
 // `hosted_vllm/` one at `<api_base>/rerank`, the route vLLM and the engines like it serve.
 const RERANKER_PROVIDER: &str = "hosted_vllm";
@@ -290,6 +293,9 @@ struct Params {
   /// API holds no chat template.
   #[serde(skip_serializing_if = "Option::is_none")]
   chat_template_kwargs: Option<TemplateSettings>,
+  /// Request fields LiteLLM takes off before the backend, which `drop_params` leaves in an Anthropic request.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  additional_drop_params: Option<[&'static str; 1]>,
 }
 
 #[derive(Clone, Serialize)]
@@ -402,6 +408,7 @@ pub fn gateway_table_with_personal(
             enable_thinking: false,
           },
         ),
+        additional_drop_params: (protocol == Protocol::Anthropic).then_some(ANTHROPIC_DROPS),
       };
       let info = address.role_files.then_some(Info { role_files: true });
       if registration.addresses.len() > 1 || registration.card_service.is_some() {
@@ -441,6 +448,7 @@ pub fn gateway_table_with_personal(
         ));
       }
     };
+    let anthropic = provider == "anthropic";
     models.push(Entry {
       model_name: member.name.clone(),
       litellm_params: Params {
@@ -448,9 +456,10 @@ pub fn gateway_table_with_personal(
         api_base: member.api_base.clone(),
         api_key: format!("os.environ/{variable}"),
         extra_headers: member.headers.clone(),
-        chat_template_kwargs: Some(TemplateSettings {
+        chat_template_kwargs: (!anthropic).then_some(TemplateSettings {
           enable_thinking: false,
         }),
+        additional_drop_params: anthropic.then_some(ANTHROPIC_DROPS),
       },
       model_info: None,
     });

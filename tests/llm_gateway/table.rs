@@ -144,6 +144,7 @@ fn an_anthropic_address_is_served_as_anthropic_at_its_base_without_the_messages_
       "model": "anthropic/served-model",
       "api_base": "http://localhost:8080",
       "api_key": "os.environ/BMO_KEY_BOX_KEY",
+      "additional_drop_params": ["chat_template_kwargs"],
     })
   );
   assert_eq!(entries[3]["litellm_params"]["api_base"], "http://127.0.0.1:47301/api");
@@ -308,6 +309,11 @@ fn members_are_served_under_their_own_names_on_their_providers() {
   assert_eq!(entries[1]["model_name"], "openrouter-deepseek-flash");
   assert_eq!(entries[1]["litellm_params"]["model"], "openrouter/deepseek/deepseek-v4.1-flash-1017");
   assert_eq!(entries[1]["litellm_params"]["api_key"], "os.environ/BMO_KEY_OPENROUTER_KEY");
+  assert_eq!(
+    entries[0]["litellm_params"]["chat_template_kwargs"],
+    json!({ "enable_thinking": false })
+  );
+  assert!(entries[0]["litellm_params"].get("additional_drop_params").is_none());
   assert_eq!(
     table.key_files.get("BMO_KEY_OPENROUTER_KEY").map(String::as_str),
     Some("openrouter.key")
@@ -658,6 +664,8 @@ fn a_member_s_headers_ride_with_its_requests() {
 
   assert_eq!(params("claude-sonnet-5")["extra_headers"]["anthropic-workspace-id"], "wrkspc_example");
   assert!(params("claude-plain").get("extra_headers").is_none());
+  assert!(params("claude-plain").get("chat_template_kwargs").is_none());
+  assert_eq!(params("claude-plain")["additional_drop_params"], json!(["chat_template_kwargs"]));
 }
 
 // An address a custom provider laid carries the provider's headers with every request to it, beside its key, under
