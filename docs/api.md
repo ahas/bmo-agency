@@ -3413,9 +3413,9 @@ service.
     receiver's `GET /rooms/{roomId}/program-room`). Otherwise, for an item with no room and where the link cannot be
     read too, the messages are not added, the rest is saved and `wordsRefused` says why, telling the model to name a
     message in `answering` where it is the one that asked;
-  - **one save writes the words.** agency asks the job service once (`POST /items/{itemId}/rewrites`). The words the rewrite takes out of the item become
-    one row of its rewrites there, answered at that route alone and on no read a job is launched from: no work is
-    ever told the goal it worked before this one;
+  - **one save writes the words.** agency asks the job service once (`POST /items/{itemId}/rewrites`). A background, goal or found the rewrite
+    writes over becomes one row of its rewrites there, answered at that route alone and on no read a job is launched
+    from: no work is ever told the goal it worked before this one. The entries `removing` takes out are kept nowhere;
   - **the answer is what the item says now, and the judgement its orderer owes itself.** `item`, `title`, `goal`,
     `background`, `found` and `conversation` answer the item as the save left it, `plan` is `ItemPlanned` as it now stands
     and `runningWork` is `run-to-end` where the item stood leased before the save, which is the save saying it

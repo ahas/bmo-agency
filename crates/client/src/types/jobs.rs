@@ -324,14 +324,15 @@ pub struct ItemRewritten {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub found: Option<String>,
   /// The words the item was asked in, whole as it now holds them: what stood, and this instruction's pieces behind
-  /// them. The words a rewrite took out of the item stand in its history and are answered nowhere a job is launched
-  /// from.
+  /// them. A background, goal or found a rewrite wrote over stands in the item's history and is answered nowhere a job
+  /// is launched from; the entries it took out by `removing` are kept nowhere.
   pub conversation: Vec<ConversationPiece>,
   /// Where the item stood leased before the save, `run-to-end`: the words reached the item and the work under way
   /// was stopped by nothing.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub running_work: Option<String>,
-  /// Where the messages the request named could not be read, why; null where they came or none was to be read.
+  /// Why the messages the request named were not added: they could not be read, or the model did not name them and
+  /// they are of a room that is not the item's. Null where they came or none was to be added.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub words_refused: Option<String>,
   /// The judgements the save leaves to the orderer, said with the goal as it now stands.
