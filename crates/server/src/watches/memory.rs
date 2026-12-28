@@ -73,7 +73,7 @@ fn share_of(whole: u64, percent: u64) -> u64 {
 }
 
 /// What is to change of `units`, both managers' together, with `percent` of the machine's memory their cap.
-pub fn changes<'a>(units: &'a [Unit], room: Room, percent: u64) -> Vec<(&'a Unit, Change)> {
+pub fn changes(units: &[Unit], room: Room, percent: u64) -> Vec<(&Unit, Change)> {
   let policy = &*BACKGROUND_MEMORY;
   let bound = || units.iter().filter(|unit| unit.standing == Standing::Bound);
   let lifted = |unit: &&Unit| unit.standing == Standing::Spared && unit.cap.is_some();
@@ -153,7 +153,7 @@ fn set_at_run_time(drop_ins: &str, property: &str) -> bool {
 }
 
 // The parts of a control group's path below the manager's own unit.
-fn below_manager<'a>(manager: Manager, group: &'a str) -> Vec<&'a str> {
+fn below_manager(manager: Manager, group: &str) -> Vec<&str> {
   let parts: Vec<&str> = group.split('/').filter(|part| !part.is_empty()).collect();
   let own = parts.iter().position(|part| part.starts_with("user@") && part.ends_with(".service"));
 
