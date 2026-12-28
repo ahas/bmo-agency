@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use agency_server::door::place_run::{BackgroundLine, Launch, background_file};
 use agency_server::lines::place::Place;
 use agency_server::places::locks::{agent_lock_path, try_hold};
 use agency_server::rooms::forget;
@@ -217,6 +218,42 @@ async fn a_talk_s_session_is_cleared_by_its_end_and_by_cooling_and_the_working_o
   stand.sessions.clear_cooled_live().await;
   assert_eq!(kept_rows(&stand).await, 0, "a cooled one nobody took up again goes");
   assert_eq!(working(&stand).await, before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_talk_s_session_stands_while_its_background_work_runs() {
+  let stand = stand(None).await;
+  played(&stand);
+  started(&stand).await;
+  answered(&stand).await;
+  aged(&stand).await;
+
+  let place = Place::of(&stand.ground.roots.data, &lane().place());
+  let launch = BackgroundLine::Launched(Launch {
+    // Later than any start, so the program standing is the one that launched it.
+    at: i64::MAX,
+    task: "a80".into(),
+    kind: "subagent".into(),
+    ..Launch::default()
+  });
+  let recorded = |lines: &[&BackgroundLine]| {
+    let text: String =
+      lines.iter().map(|line| format!("{}\n", serde_json::to_string(line).unwrap())).collect();
+
+    std::fs::write(background_file(&place.path), text).unwrap();
+  };
+
+  recorded(&[&launch]);
+  stand.sessions.clear_cooled_live().await;
+  stand.sessions.release_own_idle_for(Duration::ZERO).await;
+  assert!(held(&stand).await.is_some(), "the cooled session stays");
+  assert!(place.program_alive().is_some(), "the idle program stays");
+
+  recorded(&[&launch, &BackgroundLine::Stopped { at: i64::MAX, task: "a80".into() }]);
+  stand.sessions.release_own_idle_for(Duration::ZERO).await;
+  assert!(place.program_alive().is_none(), "its program goes once the work ended");
+  stand.sessions.clear_cooled_live().await;
+  assert_eq!(held(&stand).await, None);
 }
 
 // A road no program answers: a provider this deployment holds no login or key of.

@@ -147,8 +147,8 @@ where
 /// The room the calling program's run answers and the numbers of the messages it holds, read off the run
 /// standing in its place now (`door::place_run::run_environment`): the messages it started on, then those pushed
 /// into it since (`door::place_run::pushed_messages`). None where the program stands in no place, or its run is a
-/// person's.
-fn answered_messages() -> (Option<i64>, Vec<i64>) {
+/// person's. Beside them the id of the run's session.
+fn answered_messages() -> (Option<i64>, Vec<i64>, Option<String>) {
   let own = std::env::vars().collect::<std::collections::BTreeMap<String, String>>();
   let env = crate::door::place_run::run_environment(&own);
   let room = env.get("BMO_RUN_CHAT").and_then(|room| room.trim().parse().ok());
@@ -166,12 +166,12 @@ fn answered_messages() -> (Option<i64>, Vec<i64>) {
     }
   }
 
-  (room, messages)
+  (room, messages, env.get("BMO_RUN_SESSION").filter(|session| !session.is_empty()).cloned())
 }
 
 /// The messages a filing or a rewrite answers: none where the call says it answers none, else those the model
-/// names, each one of the run's own, or the run's one message where it names none. A run holding several, with
-/// none named, is refused rather than guessed at.
+/// names, earlier ones of the room among them, which the filing checks, or the run's one message where it names
+/// none. A run holding several, with none named, is refused rather than guessed at.
 fn chosen_messages(held: Vec<i64>, answering: &[i64], answers_none: bool) -> Result<Vec<i64>, ToolFailure> {
   if answers_none {
     return match answering {
@@ -183,23 +183,16 @@ fn chosen_messages(held: Vec<i64>, answering: &[i64], answers_none: bool) -> Res
     };
   }
 
-  let numbers = || held.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
-
   if answering.is_empty() {
-    return match held.len() {
-      0 | 1 => Ok(held),
-      _ => Err(ToolFailure::Arguments(format!(
-        "Your run holds the messages {}. Name the ones this call answers in `answering`, or set `answersNone` where it answers none.",
-        numbers()
-      ))),
-    };
-  }
+    if held.len() > 1 {
+      let numbers = held.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
 
-  if let Some(unknown) = answering.iter().find(|number| !held.contains(number)) {
-    return Err(ToolFailure::Arguments(format!(
-      "The message {unknown} is not one your run holds. Its messages are {}.",
-      if held.is_empty() { "none".to_owned() } else { numbers() }
-    )));
+      return Err(ToolFailure::Arguments(format!(
+        "Your run holds the messages {numbers}. Name the ones this call answers in `answering`, or set `answersNone` where it answers none."
+      )));
+    }
+
+    return Ok(held);
   }
 
   let mut chosen = Vec::new();
@@ -230,7 +223,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       FILE_ITEM,
       "POST /item-filings",
       move |client, item: FileItem| {
-        let (room, held) = answered_messages();
+        let (room, held, session) = answered_messages();
         let messages = chosen_messages(held, &item.answering, item.answers_none);
         let agent_name = agent.clone();
 
@@ -239,6 +232,8 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
             agent_name,
             room,
             messages: messages?,
+            session,
+            separate: item.separate,
             title: item.title,
             goal: item.goal,
             background: item.background,
@@ -267,7 +262,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       REWRITE_ITEM,
       "POST /item-rewrites",
       move |client, rewrite: ItemRewrite| {
-        let (room, held) = answered_messages();
+        let (room, held, _) = answered_messages();
         // A call that only takes entries out was asked for in words that are no part of the item.
         let only_removing = !rewrite.removing.is_empty()
           && rewrite.answering.is_empty()

@@ -3,6 +3,8 @@
 
 use super::*;
 
+use crate::watches::background_work::running_tasks;
+
 impl HerdrSessions {
   // Held while a send of `agent` must wait: a replacement of its session being made outside any send.
   pub(super) async fn wait_replaced(&self, agent: &str) {
@@ -423,13 +425,17 @@ impl HerdrSessions {
     }
   }
 
-  /// Every room's own program that has carried no send for its idle span let go: taken down under its own lock,
+  /// Every room's own program that has carried no send for its idle span and runs no background work let go: taken down under its own lock,
   /// taken without waiting, so no send is cut, and its workspace closed; the session it stood on is kept for the
   /// room's next send (docs/supervisors.md, 「A room with a program of its own」). One this process has seen no send
   /// of is counted idle from the first pass that finds it standing.
   pub async fn release_idle_own(&self) {
+    self.release_own_idle_for(Duration::from_secs(SUPERVISOR_RUNNER.own_room_idle_seconds)).await;
+  }
+
+  /// `release_idle_own` with the idle span the caller names.
+  pub async fn release_own_idle_for(&self, idle: Duration) {
     let ground = self.ground();
-    let idle = Duration::from_secs(SUPERVISOR_RUNNER.own_room_idle_seconds);
     let names = std::fs::read_dir(crate::lines::place::places_dir(&ground.roots.data))
       .into_iter()
       .flatten()
@@ -438,7 +444,9 @@ impl HerdrSessions {
       .filter(|name| crate::supervisor_run::own_rooms::place_named(name).is_some());
 
     for key in names {
-      if crate::lines::place::Place::of(&ground.roots.data, &key).program_alive().is_none() {
+      let place = crate::lines::place::Place::of(&ground.roots.data, &key);
+
+      if place.program_alive().is_none() || !running_tasks(&place).is_empty() {
         continue;
       }
 

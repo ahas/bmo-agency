@@ -6297,10 +6297,14 @@ export interface components {
              */
             room?: number | null;
             /**
-             * @description The messages the item was asked in, in the order the receiver numbered them, read off the run standing in
-             *     the place the calling program stands in; empty where its run answers none.
+             * @description The messages the item was asked in, in the order the receiver numbered them: those the call names, else the
+             *     one its run holds; empty where its run answers none.
              */
             messages?: number[];
+            /** @description The id of the session that files, read off the calling program's run; none where it names none. */
+            session?: string | null;
+            /** @description The filer says this is other work than what was filed already. */
+            separate?: boolean;
             title: string;
             /** @description What the work is to reach, in the language the asker used. */
             goal: string;
@@ -6374,8 +6378,8 @@ export interface components {
              */
             room?: number | null;
             /**
-             * @description The messages this instruction was said in, in the order the receiver numbered them, read off the run
-             *     standing in the place the calling program stands in; empty where its run answers none.
+             * @description The messages this instruction was said in, in the order the receiver numbered them: those the call names,
+             *     else the one its run holds; empty where its run answers none.
              */
             messages?: number[];
             /** @description Whether the model named `messages` itself, rather than the run's one message being taken. */
@@ -11968,9 +11972,10 @@ export interface components {
              */
             conversation?: components["schemas"]["ConversationPiece"][];
             /**
-             * @description The numbers of the messages this item answers, as they stand at the head of each line you were given. Name
-             *     them whenever your run holds more than one message; the item's conversation is those messages and no
-             *     other. Left out where the run holds one, which is then the one, unless `answersNone` is true.
+             * @description The numbers of the messages this item answers, as they stand at the head of each line you were given, or of
+             *     earlier messages of that room. Name them whenever your run holds more than one message; the item's
+             *     conversation is those messages and no other. Left out where the run holds one, which is then the one, unless
+             *     `answersNone` is true.
              */
             answering?: number[];
             /**
@@ -11979,6 +11984,8 @@ export interface components {
              *     it.
              */
             answersNone?: boolean;
+            /** @description Set only where a filing was refused `already-filed` and this is other work than the item it named. */
+            separate?: boolean;
             /**
              * @description The queue it is filed in, unless a queue's owner answers a queue and scope of its own: the room's, or that
              *     of the project holding the repository.
@@ -12036,9 +12043,9 @@ export interface components {
             conversation?: components["schemas"]["ConversationPiece"][];
             /**
              * @description The numbers of the messages this instruction was said in, as they stand at the head of each line you were
-             *     given. Name them whenever your run holds more than one message; only those are added to the item's
-             *     conversation. Left out where the run holds one, which is then the one, unless `answersNone` is true or the
-             *     call only takes entries out.
+             *     given, or of earlier messages of that room. Name them whenever your run holds more than one message; only
+             *     those are added to the item's conversation. Left out where the run holds one, which is then the one, unless
+             *     `answersNone` is true or the call only takes entries out.
              */
             answering?: number[];
             /**

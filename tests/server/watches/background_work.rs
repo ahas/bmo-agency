@@ -6,10 +6,13 @@
 //! no notice is settled once the grace passed, told to no room. What still runs is answered as room state, and
 //! each launch and each end is told once on the stream (docs/api.md, 「background-work」).
 
+use std::collections::BTreeMap;
+
 use agency_server::door::place_run::{BackgroundLine, Launch, background_file, hooks_file};
 use agency_server::door::record::task_notice;
 use agency_server::events::Bus;
-use agency_server::lines::place::place_of;
+use agency_server::lines::place::{Place, place_of};
+use agency_server::supervisor_run::own_rooms::live_place_key;
 use agency_server::watches::background_work::{Watch, kept_file, pass, running_work};
 use agent_host::identity::ProcessIdentity;
 use serde_json::{Value, json};
@@ -22,7 +25,10 @@ const AGENT: &str = "bmo";
 // A place whose program is this test's own process, started at `started_at`, and whose background record holds
 // `lines`.
 fn place_with(data: &std::path::Path, started_at: i64, lines: &[BackgroundLine]) -> std::path::PathBuf {
-  let place = place_of(data, AGENT);
+  placed(place_of(data, AGENT), started_at, lines)
+}
+
+fn placed(place: std::path::PathBuf, started_at: i64, lines: &[BackgroundLine]) -> std::path::PathBuf {
   let identity = ProcessIdentity::own();
 
   std::fs::create_dir_all(&place).unwrap();
@@ -137,6 +143,35 @@ async fn an_mcp_tool_s_end_is_told_once_without_an_output_file() {
   assert_eq!(
     order(&told[0]),
     "background k1 completed: \"the work of k1\"; its result came with the program's own notice"
+  );
+}
+
+/// what a live talk's own session launched goes back to that room's talk, and nothing else does
+#[tokio::test]
+async fn only_a_talk_s_own_background_work_is_told_to_the_talk() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+  let data = tempfile::tempdir().unwrap();
+  let talk = Place::of(data.path(), &live_place_key(AGENT, "-500")).path;
+
+  for (place, task) in [(place_of(data.path(), AGENT), "a70"), (talk, "a71")] {
+    let lines = [launched(task, "subagent", Some("-500"), 2_000), noticed(task, 3_000)];
+
+    placed(place, 1_000, &lines);
+  }
+
+  pass(scratch.db(), &vars, &Bus::default(), data.path(), &mut Watch::default()).await;
+
+  let told = peers.lock().unwrap().instructed();
+  let live: BTreeMap<&str, bool> = told
+    .iter()
+    .map(|body| (body["kind"].as_str().unwrap(), body.get("live") == Some(&json!(true))))
+    .collect();
+
+  assert_eq!(
+    live,
+    BTreeMap::from([("background-ended:a70", false), ("background-ended:a71", true)]),
+    "{told:?}"
   );
 }
 

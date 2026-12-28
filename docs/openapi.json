@@ -23882,7 +23882,18 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "The messages the item was asked in, in the order the receiver numbered them, read off the run standing in\nthe place the calling program stands in; empty where its run answers none."
+            "description": "The messages the item was asked in, in the order the receiver numbered them: those the call names, else the\none its run holds; empty where its run answers none."
+          },
+          "session": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the session that files, read off the calling program's run; none where it names none."
+          },
+          "separate": {
+            "type": "boolean",
+            "description": "The filer says this is other work than what was filed already."
           },
           "title": {
             "type": "string"
@@ -24049,7 +24060,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "The messages this instruction was said in, in the order the receiver numbered them, read off the run\nstanding in the place the calling program stands in; empty where its run answers none."
+            "description": "The messages this instruction was said in, in the order the receiver numbered them: those the call names,\nelse the one its run holds; empty where its run answers none."
           },
           "named": {
             "type": "boolean",
@@ -38946,11 +38957,15 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "The numbers of the messages this item answers, as they stand at the head of each line you were given. Name\nthem whenever your run holds more than one message; the item's conversation is those messages and no\nother. Left out where the run holds one, which is then the one, unless `answersNone` is true."
+            "description": "The numbers of the messages this item answers, as they stand at the head of each line you were given, or of\nearlier messages of that room. Name them whenever your run holds more than one message; the item's\nconversation is those messages and no other. Left out where the run holds one, which is then the one, unless\n`answersNone` is true."
           },
           "answersNone": {
             "type": "boolean",
             "description": "True where the item answers none of the messages your run holds, such as a request handed over from a live\ntalk or a fault you found yourself: no message is added, however many the run holds. Name no `answering` with\nit."
+          },
+          "separate": {
+            "type": "boolean",
+            "description": "Set only where a filing was refused `already-filed` and this is other work than the item it named."
           },
           "queueName": {
             "type": "string",
@@ -39050,7 +39065,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "The numbers of the messages this instruction was said in, as they stand at the head of each line you were\ngiven. Name them whenever your run holds more than one message; only those are added to the item's\nconversation. Left out where the run holds one, which is then the one, unless `answersNone` is true or the\ncall only takes entries out."
+            "description": "The numbers of the messages this instruction was said in, as they stand at the head of each line you were\ngiven, or of earlier messages of that room. Name them whenever your run holds more than one message; only\nthose are added to the item's conversation. Left out where the run holds one, which is then the one, unless\n`answersNone` is true or the call only takes entries out."
           },
           "answersNone": {
             "type": "boolean",
@@ -41051,7 +41066,7 @@
   "x-tools": [
     {
       "name": "file_item",
-      "description": "File an item in the job service, with the messages named in `answering` as the item's conversation, or with none where `answersNone` is true: it opens at once as filed. Where a queue's owner answers for the room, or for the project holding the repository, the item goes to that queue and scope, whatever `queueName` names; where it then says `placed`, tell the room that in one line.",
+      "description": "File an item in the job service, with the messages named in `answering` as the item's conversation, or with none where `answersNone` is true: it opens at once as filed. Where a queue's owner answers for the room, or for the project holding the repository, the item goes to that queue and scope, whatever `queueName` names; where it then says `placed`, tell the room that in one line. A refusal `already-filed` names the item that stands for this work: file again with `separate` only for other work.",
       "input": {
         "$ref": "#/components/schemas/FileItem"
       },
@@ -41062,7 +41077,7 @@
     },
     {
       "name": "rewrite_item",
-      "description": "Put a further instruction on an item filed already: rewrite its background and goal, add the messages named in `answering` to its conversation, or none where `answersNone` is true, and take the entries named in `removing` out of it.",
+      "description": "Put a further instruction on an item filed already: rewrite its background and goal, add the messages named in `answering`, earlier ones of the room too, to its conversation, or none where `answersNone` is true, and take the entries named in `removing` out of it.",
       "input": {
         "$ref": "#/components/schemas/ItemRewrite"
       },

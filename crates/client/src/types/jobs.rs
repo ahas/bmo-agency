@@ -92,10 +92,16 @@ pub struct ItemFilingAsk {
   /// stands in; none where its run answers no room.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub room: Option<i64>,
-  /// The messages the item was asked in, in the order the receiver numbered them, read off the run standing in
-  /// the place the calling program stands in; empty where its run answers none.
+  /// The messages the item was asked in, in the order the receiver numbered them: those the call names, else the
+  /// one its run holds; empty where its run answers none.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub messages: Vec<i64>,
+  /// The id of the session that files, read off the calling program's run; none where it names none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub session: Option<String>,
+  /// The filer says this is other work than what was filed already.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub separate: bool,
   pub title: String,
   /// What the work is to reach, in the language the asker used.
   pub goal: String,
@@ -158,9 +164,10 @@ pub struct FileItem {
   /// in a project's queue from another room carries none, so say in `background` what the work needs of them.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
-  /// The numbers of the messages this item answers, as they stand at the head of each line you were given. Name
-  /// them whenever your run holds more than one message; the item's conversation is those messages and no
-  /// other. Left out where the run holds one, which is then the one, unless `answersNone` is true.
+  /// The numbers of the messages this item answers, as they stand at the head of each line you were given, or of
+  /// earlier messages of that room. Name them whenever your run holds more than one message; the item's
+  /// conversation is those messages and no other. Left out where the run holds one, which is then the one, unless
+  /// `answersNone` is true.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub answering: Vec<i64>,
   /// True where the item answers none of the messages your run holds, such as a request handed over from a live
@@ -168,6 +175,9 @@ pub struct FileItem {
   /// it.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub answers_none: bool,
+  /// Set only where a filing was refused `already-filed` and this is other work than the item it named.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub separate: bool,
   /// An item's one older text, which nothing writes any more: named here the filing is refused with the goal's
   /// name, and the document carries it nowhere.
   #[serde(
@@ -247,8 +257,8 @@ pub struct ItemRewriteAsk {
   /// program stands in; none where its run answers no room.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub room: Option<i64>,
-  /// The messages this instruction was said in, in the order the receiver numbered them, read off the run
-  /// standing in the place the calling program stands in; empty where its run answers none.
+  /// The messages this instruction was said in, in the order the receiver numbered them: those the call names,
+  /// else the one its run holds; empty where its run answers none.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub messages: Vec<i64>,
   /// Whether the model named `messages` itself, rather than the run's one message being taken.
@@ -294,9 +304,9 @@ pub struct ItemRewrite {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
   /// The numbers of the messages this instruction was said in, as they stand at the head of each line you were
-  /// given. Name them whenever your run holds more than one message; only those are added to the item's
-  /// conversation. Left out where the run holds one, which is then the one, unless `answersNone` is true or the
-  /// call only takes entries out.
+  /// given, or of earlier messages of that room. Name them whenever your run holds more than one message; only
+  /// those are added to the item's conversation. Left out where the run holds one, which is then the one, unless
+  /// `answersNone` is true or the call only takes entries out.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub answering: Vec<i64>,
   /// True where this instruction was said in none of the messages your run holds: no message is added, however many

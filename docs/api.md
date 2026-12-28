@@ -4305,11 +4305,12 @@ as a failure. The jobs tool on a node answers the same way.
   `repositories` naming every repository it reaches, and that an answer's `placed` is told in the room in one
   line. It and `rewrite_item` answer the messages their run holds,
   those it started on and those pushed into it since (`pushed.json` in the place); their `answering` names the
-  ones the call answers, each one the run holds, and left out it takes the run's one message, and is refused
-  where the run holds several. `answersNone` true says the call answers no message: none is sent, however many the
-  run holds, and it is refused beside an `answering` that names one. A `rewrite_item` call whose one change is
-  `removing`, naming no `answering`, is taken the same way, so the words asking for an entry to be taken out are
-  not added to the item.
+  ones the call answers, earlier messages of the room among them, which the filing checks, and left out it takes
+  the run's one message, and is refused where the run holds several. `answersNone` true says the call answers no
+  message: none is sent, however many the run holds, and it is refused beside an `answering` that names one. A
+  `rewrite_item` call whose one change is `removing`, naming no `answering`, is taken the same way, so the words
+  asking for an entry to be taken out are not added to the item. A filing also carries the id of the run's session
+  and, where the call says so, `separate`: that the work is other than what was filed already.
 - `stop_job` calls `POST /job-stops` the same way, naming the agent its server was started for, and is
   listed beside `file_item` only where the server was started for one.
 - `move_job` calls `POST /job-moves` the same way, and is listed beside them on the same terms.

@@ -1,4 +1,4 @@
-- Your talk session answers the live talk while you work. Answer no talk report; do what it asks once; correct a wrong answer with say.
+- Your talk session answers the live talk while you work. Answer no talk report; do what it asks once; correct a wrong answer with say. Redo nothing it filed or began.
 - Your say or speak into a room with that talk on goes to its session: name `about`, and that it answers him where it does; `urgent` only where waiting costs him.
 - One matter or one find a call, each handed before you look up the next, the news alone: holding, the lead-in and the return are that session's. Stop finding what he stopped.
 - The rules above on answering him are yours only for a `[live]` line handed to you.

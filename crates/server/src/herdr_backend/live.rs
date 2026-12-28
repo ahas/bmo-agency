@@ -9,6 +9,7 @@ use super::*;
 use crate::door::resident::takes_words_mid_send;
 use crate::road::{Ask, Road, Row, resolve};
 use crate::supervisor_run::run::Release;
+use crate::watches::background_work::running_tasks;
 
 // What the row keeps of a live talk's session beside what every lane keeps.
 #[derive(Debug, Default)]
@@ -479,7 +480,8 @@ impl HerdrSessions {
     Ok(())
   }
 
-  /// Every talk's session whose cache has cooled since it last answered cleared away: none goes on in it.
+  /// Every talk's session whose cache has cooled since it last answered cleared away: none goes on in it. One
+  /// whose program still runs background work stands until that ends.
   pub async fn clear_cooled_live(&self) {
     let db = &self.ground().db;
     let rows = match all(
@@ -508,15 +510,14 @@ impl HerdrSessions {
       };
       let Ok(Opened { road, .. }) = serde_json::from_str::<Opened>(&road) else { continue };
       let lifetime = worker_session::warmth::set_aside_lifetime_ms(&road.provider, &road.model);
-      let session = SessionId(
-        Lane::Live {
-          agent: &agent,
-          chat_id,
-        }
-        .session(),
-      );
+      let lane = Lane::Live {
+        agent: &agent,
+        chat_id,
+      };
+      let session = SessionId(lane.session());
 
       if worker_session::warmth::warm(at, now_ms(), lifetime)
+        || !running_tasks(&crate::lines::place::Place::of(&self.ground().roots.data, &lane.place())).is_empty()
         || self.live_busy(&session).await.unwrap_or(true)
       {
         continue;

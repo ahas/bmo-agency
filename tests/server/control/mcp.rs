@@ -204,7 +204,8 @@ async fn tool_after_pushes(
   std::fs::write(
     place.join("run.json"),
     json!({ "name": "chat:-7:1", "person": false, "startedAt": 1,
-      "env": { "BMO_RUN_CHAT": "-7", "BMO_RUN_MESSAGES": "11", "BMO_RUN_NAME": "chat:-7:1" } })
+      "env": { "BMO_RUN_CHAT": "-7", "BMO_RUN_MESSAGES": "11", "BMO_RUN_NAME": "chat:-7:1",
+               "BMO_RUN_SESSION": "chat-agent@live--7" } })
     .to_string(),
   )
   .unwrap();
@@ -491,23 +492,28 @@ async fn a_rewrite_says_whether_its_message_was_named() {
   }
 }
 
+// Whether a named message is one of the room's is the filing's to judge: the numbers, the session that asks and
+// the word that the work is separate reach it as they are.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_filing_or_a_rewrite_naming_a_message_the_run_does_not_hold_is_refused() {
-  for (route, name, arguments) in [
-    (
-      "/item-filings",
-      "file_item",
-      json!({ "title": "t", "goal": "g", "queueName": "q", "answering": [21, 99] }),
-    ),
-    ("/item-rewrites", "rewrite_item", json!({ "itemId": 5, "answering": [99] })),
-  ] {
-    let (answer, asked) = tool_after_pushes(&[], route, name, arguments, &[21]).await;
-    let text = answer.to_string();
+async fn a_filing_or_a_rewrite_hands_on_an_earlier_message_and_who_asks() {
+  let (_, asked) = tool_after_pushes(
+    &[],
+    "/item-filings",
+    "file_item",
+    json!({ "title": "t", "goal": "g", "queueName": "q", "answering": [21, 3], "separate": true }),
+    &[21],
+  )
+  .await;
 
-    assert!(asked.is_empty(), "{name} asked the route: {asked:?}");
-    assert_eq!(answer["result"]["isError"], true, "{text}");
-    assert!(text.contains("99") && text.contains("11, 21"), "{text}");
-  }
+  assert_eq!(asked[0]["messages"], json!([21, 3]));
+  assert_eq!(asked[0]["session"], "chat-agent@live--7");
+  assert_eq!(asked[0]["separate"], true);
+
+  let (_, asked) =
+    tool_after_pushes(&[], "/item-rewrites", "rewrite_item", json!({ "itemId": 5, "answering": [3] }), &[21])
+      .await;
+
+  assert_eq!(asked[0]["messages"], json!([3]));
 }
 
 #[tokio::test(flavor = "multi_thread")]

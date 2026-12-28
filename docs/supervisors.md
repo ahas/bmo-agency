@@ -415,9 +415,14 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   reach the talk one send late.
 - **A send stays on the road its session opened on.** Only the send that opens it goes out on the supervisor's
   road where the chosen one does not answer. A send of a session no start made ready is refused.
+- **It does the work it is asked itself:** it files, rewrites and stops items, does short work and runs longer
+  work in its own background, whose end is told to the room's talk (`live` on the receiver's instruction).
+  `bmo/talk_report` carries to the working session only what that session is already doing and long hands-on
+  work that is no item.
 - **It takes no part in the supervisor's replacement, handoff, reset asks, fold or cache warming.** A program idle
   past a room's idle span is taken down and the session kept; a cooled session, an ended one, a reset
-  supervisor's and a removed supervisor's are cleared.
+  supervisor's and a removed supervisor's are cleared. While its program runs background work it is neither taken
+  down for idleness nor cleared for cooling.
 
 ## One runner
 
@@ -751,7 +756,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   receiver's note, as any replacement of that session does.
 - **It stands from the first word and is let go once it has stood idle.**
   - The first send in the room stands the program; the session it went on in is kept when it goes.
-  - A program of a room of its own that has carried no send for `own_room_idle_seconds`
+  - A program of a room of its own that runs no background work and has carried no send for `own_room_idle_seconds`
     (`policy/supervisor-runner.toml`) is taken down by the settle pass under its own lock, taken without
     waiting, so it never cuts a send, and its workspace is closed; the next send resumes the kept session in a
     workspace stood afresh. One the running process has seen no send of counts as idle from the first pass that

@@ -31,6 +31,7 @@ use crate::door::tool_clock::{
 use crate::events::{Bus, Named};
 use crate::lines::place::{Place, places_dir};
 use crate::outbox::{self, Keep, Notice};
+use crate::supervisor_run::own_rooms::live_place_room;
 
 /// What the watch keeps of a place in its own file beside the record: the tasks already settled — told to their
 /// room, or ended where no room is told — and the clock's cuts on each task, written as the wake says them.
@@ -290,8 +291,9 @@ pub fn order(task: &Task, came: &Came, cuts: &[String]) -> String {
 
 /// The instruction the receiver is handed for a task told to its room: an order for the supervisor that
 /// launched it, in that room, opening a send there. Work its program dropped is told nowhere: the program ended it
-/// itself, and the send that did so is where it was said.
-pub fn instruction(task: &Task, came: &Came, cuts: &[String]) -> Option<Value> {
+/// itself, and the send that did so is where it was said. `live` says a live talk's own session launched it, so
+/// the order goes to that room's talk.
+pub fn instruction(task: &Task, came: &Came, cuts: &[String], live: bool) -> Option<Value> {
   let room = task.launch.room.as_deref()?;
   let words = &BACKGROUND_WORK.words;
   let description = if task.launch.description.is_empty() {
@@ -305,7 +307,7 @@ pub fn instruction(task: &Task, came: &Came, cuts: &[String]) -> Option<Value> {
     Came::Gone => return None,
   };
 
-  Some(json!({
+  let mut body = json!({
     "room": room.parse::<i64>().map_or_else(|_| json!(room), |room| json!(room)),
     "agentName": task.launch.agent,
     "said": { "order": order(task, came, cuts) },
@@ -314,7 +316,13 @@ pub fn instruction(task: &Task, came: &Came, cuts: &[String]) -> Option<Value> {
     "summary": fill_marks(summary, &[("description", description)]),
     "cause": "reply",
     "publisher": "agency",
-  }))
+  });
+
+  if live {
+    body["live"] = json!(true);
+  }
+
+  Some(body)
 }
 
 /// The line the wake carries for one cut of the clock.
@@ -567,6 +575,7 @@ async fn look_at(
   let now = crate::now_ms();
   let gone_ms = (BACKGROUND_WORK.gone_seconds * 1_000) as i64;
   let stop = last_stop(&place.path);
+  let live = place.path.file_name().and_then(|name| name.to_str()).and_then(live_place_room).is_some();
   let mut running: Vec<BackgroundCall> = vec![];
 
   read.read_sessions(&tasks, started_at, &kept.told);
@@ -603,7 +612,7 @@ async fn look_at(
         let cuts = kept.cuts.get(id).cloned().unwrap_or_default();
 
         // A task with no room is told nowhere: its notice opened a send no round carries.
-        if let Some(body) = instruction(task, &came, &cuts) {
+        if let Some(body) = instruction(task, &came, &cuts, live) {
           let agent = task.launch.agent.as_deref().unwrap_or_default();
           let notice = Notice::instruction(body, Keep::Once).keyed(format!("background:{agent}:{id}"));
 

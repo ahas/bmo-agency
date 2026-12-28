@@ -1790,6 +1790,7 @@ fn every_tag_a_line_opens_on_is_told_by_the_page() {
     "handoff",
     "overtime",
     "language",
+    "elsewhere",
   ]
   .map(str::to_owned)
   .into();
