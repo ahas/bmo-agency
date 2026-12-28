@@ -135,6 +135,7 @@ reads = [
   "crates/agent-session/**",
   "crates/usage-windows/**",
   "crates/client/**",
+  "crates/credential/**",
   "crates/harness-machine/**",
   "crates/harness-providers/**",
   "crates/herdr/**",
@@ -148,6 +149,7 @@ reads = [
   "crates/store-read/**",
   "crates/testing/**",
   "crates/tool-call/**",
+  "tools/**",
 ]
 
 # The package's library is empty. It stands so the test target's dev-dependency on this package can turn on
