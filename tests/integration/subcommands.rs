@@ -3,6 +3,7 @@
 //! answered through it.
 
 use std::io::Write as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::process::{Command, Output, Stdio};
 
 use crate::support::binary;
@@ -93,6 +94,70 @@ fn the_status_lines_shell_hook_refuses_a_launch_of_claude_code_and_closes_anothe
   let answer: serde_json::Value = serde_json::from_slice(&let_through.stdout).unwrap();
 
   assert_eq!(answer["hookSpecificOutput"]["updatedInput"]["command"], "exec </dev/null\nls -la .");
+}
+
+/// The command the hook hands back keeps what the command comes to: its exit code, its output, its working
+/// folder and its background process, with the manager refusing the scope and with the binary gone.
+#[test]
+fn a_command_behind_the_scope_line_comes_to_what_it_would_alone() {
+  let root = tempfile::tempdir().unwrap();
+  let asked = root.path().join("asked");
+  let busctl = root.path().join("busctl");
+
+  std::fs::write(root.path().join("bus"), "").unwrap();
+  std::fs::write(&busctl, format!("#!/bin/sh\necho \"$@\" >> {}\nexit 1\n", asked.display())).unwrap();
+  std::fs::set_permissions(&busctl, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+  let rewritten = |command: &str| {
+    let call = serde_json::json!({
+      "tool_name": "Bash", "tool_use_id": "toolu_9", "tool_input": { "command": command },
+    });
+    let answered = run(&["agent-status", "shell"], &call.to_string());
+    let answer: serde_json::Value = serde_json::from_slice(&answered.stdout).unwrap();
+
+    answer["hookSpecificOutput"]["updatedInput"]["command"].as_str().unwrap().to_owned()
+  };
+  let path = format!("{}:{}", root.path().display(), std::env::var("PATH").unwrap());
+  let shell = |command: &str| {
+    Command::new("bash")
+      .args(["-c", command])
+      .current_dir(root.path())
+      .env("PATH", &path)
+      .env("XDG_RUNTIME_DIR", root.path())
+      .output()
+      .unwrap()
+  };
+  // The binary the hook ran from removed, as a deployment removes a release.
+  let gone =
+    |command: &str| command.replace(binary::path("bmo-agency").to_str().unwrap(), "/nowhere/bmo-agency");
+  let failing = rewritten("echo status=$?; pwd; exit 7");
+  let silent = rewritten("true");
+  let background = rewritten("sleep 30 >/dev/null 2>&1 & kill -0 $! && echo started; kill $!");
+
+  for (case, command) in [("refused", failing.clone()), ("gone", gone(&failing))] {
+    let ran = shell(&command);
+    let folder = root.path().canonicalize().unwrap();
+
+    assert_eq!(ran.status.code(), Some(7), "{case}: {ran:?}");
+    assert_eq!(
+      String::from_utf8_lossy(&ran.stdout),
+      format!("status=0\n{}\n", folder.display()),
+      "{case}"
+    );
+    assert!(ran.stderr.is_empty(), "{case}: {ran:?}");
+  }
+
+  for command in [silent.clone(), gone(&silent)] {
+    let ran = shell(&command);
+
+    assert!(ran.status.success() && ran.stdout.is_empty() && ran.stderr.is_empty(), "{ran:?}");
+  }
+
+  for command in [background.clone(), gone(&background)] {
+    assert_eq!(String::from_utf8_lossy(&shell(&command).stdout), "started\n");
+  }
+
+  assert!(std::fs::read_to_string(asked).unwrap().contains("bmo-command-"), "the verb was not run");
 }
 
 #[test]

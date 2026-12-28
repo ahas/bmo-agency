@@ -22,6 +22,7 @@ mod background_tasks;
 mod chat_runs;
 mod chat_stand_in;
 mod clock;
+mod command_scope;
 mod composition;
 mod conversation_session;
 mod node_tools;

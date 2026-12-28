@@ -44,9 +44,14 @@ So what is taken down is keyed on the program ending, never on which of the ways
 - **The group is a control group of its own** under the one the launcher was started in, which on this
   machine is herdr's unit, named after the run's execution. Every process the program starts lands in it,
   and stays in it whether it leaves the program's session, makes a session of its own, or is re-parented
-  to the system manager when the process that started it ends.
-- **The group turns on no controller.** Memory and processor time stay charged to herdr's unit, so the
-  unit's own limits hold over every run as they hold over herdr.
+  to the system manager when the process that started it ends. The exception is a shell command, whose shell
+  the shell hook moves into a scope of its own (`docs/agent-control.md`, 「A command stands in a scope of its
+  own」).
+- **The group turns on no controller.** Memory and processor time of what stays in it are charged to herdr's
+  unit, so the unit's own limits hold over every run as they hold over herdr.
+- **A run's commands' scopes are the run's too:** a scope is named after the execution its command's shell
+  stood under, so a take-down of the run's group takes every process in those scopes, one whose environment
+  cannot be read among them, and spares what is kept as it does in the group.
 - **A process can leave the group only by moving itself,** as a browser that puts itself into a scope of
   its own does. Such a process is still found by the run's record (「The record」).
 - **Where no group can be made** — the control group is not writable, or the machine has no unified
@@ -110,7 +115,8 @@ group or record already removed is not an error.
 - **The sweep.** Every ten minutes agency takes down every record of a run that no longer goes: a grouped
   run whose program is gone, and a run put into a standing program whose program is gone or whose place's
   run has ended or moved on to another. It catches a reaper that died, which herdr's own restart does along
-  with everything in herdr's unit, the escaped processes such a restart leaves outside the unit, and a
+  with everything in herdr's unit, the escaped processes such a restart leaves outside the unit, the
+  commands' scopes among them, and a
   standing program's run whose end the door never saw.
 - **An agency server on a copy of the data root** sweeps nothing and answers the route with nothing: the
   machine is not the copy's.

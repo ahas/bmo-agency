@@ -93,8 +93,8 @@ fn a_shell_call_asks_by_the_command_s_first_two_words_about_what_the_prompt_name
 
   asked_at_prompt(place.path(), &prompt("Item #12"), None).unwrap();
 
-  let command =
-    "exec </dev/null\ncd crates && timeout 60 cargo test --workspace -p a-package-with-a-long-name";
+  let command = "exec </dev/null\n/opt/bin/bmo-agency command-scope toolu_9 >/dev/null 2>&1 || :\n\
+    cd crates && timeout 60 cargo test --workspace -p a-package-with-a-long-name";
   let ran = call("Bash", json!({ "command": command, "description": "Run the tests" }));
   let ask = asked_after_call(place.path(), &ran).unwrap();
   let words = ask["words"].as_str().unwrap();

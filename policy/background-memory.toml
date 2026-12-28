@@ -22,3 +22,10 @@ pass_seconds = 5
 # Unit name patterns never swapped out, beside those the settings name; each matches a whole name, suffix
 # included.
 unswapped_units = ["postgresql@*.service"]
+# The ceiling of the scope one shell command stands in, in GiB of memory and of swap: past it that command is
+# ended and nothing else.
+command_memory_gb = 4
+command_swap_gb = 2
+# The longest a command waits for its shell to stand in its scope, and the span between two looks.
+command_move_ms = 2000
+command_poll_ms = 5

@@ -47,6 +47,8 @@ pub struct HookInput {
   pub transcript: Option<String>,
   /// Whether a subagent of the program made the call, whose calls the session's record does not hold.
   pub subagent: bool,
+  /// The id the program names the call by.
+  pub tool_use_id: Option<String>,
   pub given: Map<String, Value>,
 }
 
@@ -67,6 +69,7 @@ pub fn hook_input(text: &str) -> Result<HookInput, String> {
     cwd: text_of(parsed.get("cwd")).filter(|cwd| cwd.starts_with('/')),
     transcript: text_of(parsed.get("transcript_path")),
     subagent: parsed.get("agent_id").is_some(),
+    tool_use_id: text_of(parsed.get("tool_use_id")),
     given,
   })
 }

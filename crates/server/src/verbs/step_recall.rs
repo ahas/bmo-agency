@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::process::Command;
 
-use super::agent_status::CLOSED_INPUT;
+use super::agent_status::as_written;
 use super::behind::{self, Left, Read, session_of};
 use super::handed;
 use super::hook_text::{self, HookText};
@@ -470,9 +470,9 @@ fn asked_by_call(file: &Path, key: String, kept: Kept, payload: &Value) -> Optio
   let mut payload = payload.clone();
 
   if let Some(command) = payload.pointer_mut("/tool_input/command")
-    && let Some(rest) = command.as_str().and_then(|line| line.strip_prefix(CLOSED_INPUT))
+    && let Some(written) = command.as_str().map(|line| as_written(line).trim_start().to_owned())
   {
-    *command = Value::from(rest.trim_start());
+    *command = Value::from(written);
   }
 
   let text = |pointer: &str| payload.pointer(pointer).and_then(Value::as_str);

@@ -15,6 +15,10 @@ pub struct BackgroundMemory {
   pub pressure_percent: u64,
   pub pass_seconds: u64,
   pub unswapped_units: Vec<String>,
+  pub command_memory_gb: u64,
+  pub command_swap_gb: u64,
+  pub command_move_ms: u64,
+  pub command_poll_ms: u64,
 }
 
 crate::part!(pub BACKGROUND_MEMORY: BackgroundMemory = "background-memory.toml");

@@ -10,6 +10,7 @@ use policy::work_records::WORK_RECORDS;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use super::agent_status::as_written;
 use super::tool_brief::tool_named;
 use crate::command_reading::shell::{program_of, shell_script, split, unquoted, value};
 use crate::door::place_run::{append, last_bound, notice_submitted, read_hooks, read_run};
@@ -170,7 +171,7 @@ fn calls_of(payload: &Value) -> Vec<(String, Map<String, Value>)> {
     let mut calls = vec![];
 
     if let Some(command) = input.and_then(|input| input.get("command")).and_then(Value::as_str) {
-      shell_calls(command, 0, &mut calls);
+      shell_calls(as_written(command), 0, &mut calls);
     }
 
     return calls;

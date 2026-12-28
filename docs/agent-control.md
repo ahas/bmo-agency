@@ -2229,7 +2229,8 @@ flowchart TD
   scope of its own with a memory ceiling before it runs a file (`test-suite.md`, 「A fence of
   its own」).
 - **herdr's unit holds what its panes start under a ceiling of the machine's memory.** Every program a
-  pane runs, and every development server, browser or tool its run stands up, stays in herdr's unit, and
+  pane runs, and every development server, browser or tool its run stands up, stays in herdr's unit, save
+  what a shell command starts (「A command stands in a scope of its own」), and
   the unit is held to 65% of the machine's memory, past which the kernel takes the largest process inside
   it at once, with at most 12 GB of swap. So however many servers the panes leave standing, they cost the
   largest of them, never the machine and the services beside them: a unit swapping without bound fills
@@ -4052,13 +4053,30 @@ them run a browser, and whose a place is.
   「settings」) of them, taken from the highest-numbered L3 cache down, at least one taken and at least one left.
 - **Bound are** the sessions' units, every top-level slice of the user manager but those the policy leaves,
   every transient service and scope of the user manager and every transient service of the system manager, save
-  the units the policy and `backgroundSparedUnits` spare. The policy spares a person's own programs: the
-  desktop's app and snap scopes and the panes of tmux.
+  the units the policy and `backgroundSparedUnits` spare. The policy spares a person's own programs, the
+  desktop's app and snap scopes and the panes of tmux, and the commands' scopes, which take the processors of
+  the slice they stand in.
 - **A pass every five seconds** sets `AllowedCPUs` for the run of the machine on each unit that holds another
   value, so work detached from its session is bound too. It stops and restarts nothing.
 - **The user manager's units need `cpuset` delegated to it,** which the deployment's `processor-delegation`
   step turns on; the system manager's need `sudo` with no password. Where either is missing, that manager's
   units are left as they are and the server's log says so once.
+
+### A command stands in a scope of its own
+
+- **Every shell command of a program that carries the shell hook runs in a transient scope of its own** in
+  `bmo-command.slice`, so what it holds is told apart from its session's, and a command that grows without end
+  is ended alone.
+- **The hook's line** `bmo-agency command-scope <tool use id>` stands ahead of the command
+  (`docs/live-claude-guard.md`, 「Agency's shell hook closes every command's standard input」). The verb asks the
+  user manager for the scope around the command's shell, waits for the move a bounded time, prints nothing and
+  always ends with 0: where no scope can be had, or the binary is gone, the command runs where it stands.
+- **The scope is named** `bmo-command-<execution>-<tool use id>.scope`, the execution that of the run's own
+  control group where the shell stood in one, and is described by the run's name and the folder's.
+- **Its limits** are `policy/background-memory.toml`'s: `MemoryMax`, `MemorySwapMax` and `OOMPolicy=kill`, so
+  passing them ends the whole command and nothing else. The shell offers itself first to the kernel's OOM
+  killer, and what it starts inherits that.
+- **The slice holds every command together** to the ceilings of herdr's unit, which the commands leave.
 
 ### The background work's memory
 

@@ -10,6 +10,7 @@ use procfs::process::{Process, Stat};
 use procfs::{Current as _, ProcError, ProcResult};
 
 use super::{Mark, PLACE_VARIABLE, RUN_NAME, Spared};
+use crate::command_scope;
 
 // Where the unified control-group hierarchy is mounted.
 const HIERARCHY: &str = "/sys/fs/cgroup";
@@ -226,8 +227,41 @@ fn marked_among(
     .collect()
 }
 
+// Every process in the scopes of the commands run from the run's control group, and whether every one could be
+// read. The slice stands beside the unit the run's group is under, both below the user manager's group, so it
+// is found from the group's path alone, whether or not the group still stands.
+fn in_command_scopes(group: &Path) -> (HashSet<i32>, bool) {
+  let mut pids = HashSet::new();
+  let mut whole = true;
+  let Some(prefix) = command_scope::run_units(&group.to_string_lossy()) else {
+    return (pids, whole);
+  };
+  let Some(slice) = group
+    .ancestors()
+    .map(|above| above.join(command_scope::SLICE_PATH))
+    .find(|at| at.is_dir())
+  else {
+    return (pids, whole);
+  };
+  let entries = std::fs::read_dir(&slice);
+
+  whole &= read_or_gone(&entries);
+
+  for entry in entries.into_iter().flatten().flatten() {
+    if entry.file_name().to_string_lossy().starts_with(&prefix) {
+      let (scoped, read) = in_group(&entry.path());
+
+      whole &= read;
+      pids.extend(scoped);
+    }
+  }
+
+  (pids, whole)
+}
+
 /// Every process the mark finds now, never `own`, never the machine's first process and none the mark
-/// spares: the group's, and those of the run's name, of the place or of the kept shells.
+/// spares: the group's and those of its commands' scopes, and those of the run's name, of the place or of the
+/// kept shells.
 pub fn members(mark: &Mark, own: i32) -> Members {
   let Table { rows, mut whole } = table();
   let grouped = match mark.group() {
@@ -236,6 +270,15 @@ pub fn members(mark: &Mark, own: i32) -> Members {
 
       whole &= read;
       grouped
+    }
+    None => HashSet::new(),
+  };
+  let scoped = match mark.group() {
+    Some(group) => {
+      let (scoped, read) = in_command_scopes(group);
+
+      whole &= read;
+      scoped
     }
     None => HashSet::new(),
   };
@@ -261,7 +304,7 @@ pub fn members(mark: &Mark, own: i32) -> Members {
   let found = rows
     .iter()
     .filter(|row| row.stat.pid > 1 && row.stat.pid != own && !spared.contains(&row.stat.pid))
-    .filter(|row| grouped.contains(&row.stat.pid) || chosen.contains(&row.stat.pid))
+    .filter(|row| [&grouped, &scoped, &chosen].into_iter().any(|found| found.contains(&row.stat.pid)))
     .map(seen)
     .collect();
 

@@ -18,4 +18,6 @@ spared_units = [
   "app-*.scope",
   "snap.*.scope",
   "tmux-spawn-*.scope",
+  # A command's scope takes its processors from the slice it stands in, which is bound.
+  "bmo-command-*.scope",
 ]

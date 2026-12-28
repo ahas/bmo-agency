@@ -83,6 +83,7 @@ fn sessions_top_slices_and_detached_work_are_bound_and_the_services_are_not() {
     unit("run-u1.service", "yes", "app.slice", ""),
     unit("run-u2.scope", "yes", "app.slice", "0-7"),
     unit("bmo.slice", "no", "-.slice", ""),
+    unit("bmo-command-1f2e-toolu_9.scope", "yes", "bmo-command.slice", ""),
     unit("bmo-check.slice", "no", "bmo.slice", ""),
     unit("app.slice", "no", "-.slice", ""),
     unit("session.slice", "no", "-.slice", ""),

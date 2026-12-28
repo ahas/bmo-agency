@@ -25,6 +25,7 @@ pub mod chain_settings;
 pub mod chat_stand_in;
 pub mod clock;
 pub mod command_reading;
+pub mod command_scope;
 pub mod credentials;
 pub mod designed;
 pub mod peak_hours;

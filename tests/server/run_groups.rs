@@ -593,3 +593,46 @@ fn a_run_whose_record_cannot_be_written_still_runs_and_leaves_a_line() {
   assert_eq!(code, Some(3));
   assert!(log.contains(&format!("run {name}: writing the record failed:")), "{log}");
 }
+
+/// takes down what stands in the scopes of its run's commands though nothing names the run, spares what is
+/// kept there and leaves another run's scopes alone
+#[test]
+fn a_run_s_commands_scopes_go_with_it() {
+  let user = tempfile::tempdir().unwrap();
+  let manager = user.path().join("user@1000.service");
+  let execution = unique("bmo-execution");
+  let id = execution.strip_prefix("bmo-execution-").unwrap();
+  let mut marked = Marked::new(RUN_NAME, unique("scoped"));
+  let start = |marked: &mut Marked, scope: String| {
+    let pid = marked.start("exec sleep 60", "another-name");
+    let folder = manager.join("bmo.slice/bmo-command.slice").join(scope);
+
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("cgroup.procs"), format!("{pid}\n")).unwrap();
+    pid
+  };
+  let own = start(&mut marked, format!("bmo-command-{id}-toolu_1.scope"));
+  let kept = start(&mut marked, format!("bmo-command-{id}-toolu_2.scope"));
+  let others = start(&mut marked, format!("bmo-command-{id}0-toolu_1.scope"));
+  let mark = Mark::Run {
+    name: marked.value.clone(),
+    from: 0,
+    until: None,
+    group: Some(manager.join("app.slice/herdr.service").join(&execution)),
+    spare: [(kept as i32, start_tick(kept))].into_iter().collect(),
+  };
+  let taken = take_down(&mark, SHORT);
+
+  marked.reap();
+
+  assert!(!taken.left, "{taken:?}");
+  assert_eq!(taken.found.iter().map(|seen| seen.pid).collect::<Vec<_>>(), [own as i32]);
+  assert!(!runs(own) && runs(kept) && runs(others));
+
+  for pid in [kept, others] {
+    // SAFETY: a signal to a process by its number touches nothing of this process's memory.
+    unsafe {
+      libc::kill(pid as i32, libc::SIGKILL);
+    }
+  }
+}

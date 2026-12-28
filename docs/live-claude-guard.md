@@ -237,7 +237,9 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **What it does:** agency's verb `agent-status shell` is a `PreToolUse` hook on the shell of every
   Claude Code program agency starts on the worker or the chat line: a job's, a role's run, a co-work
   branch's and a supervisor's, and the subagents each opens. Every Bash call goes to the tool rewritten
-  with `exec </dev/null` on a line of its own ahead of the command, the rest of the call as it was, and with the call asked to run in the
+  with `exec </dev/null` on a line of its own ahead of the command, then, where the call has an id, the line
+  that moves the shell into a scope of its own (`docs/agent-control.md`, 「A command stands in a scope of its
+  own」), the rest of the call as it was, and with the call asked to run in the
   background where its command is one that runs alongside the send (below). The
   shell's own standard input is then `/dev/null` for everything the command runs, a part sent to the
   background included, and a reader given nothing ends at once: `cat` or `grep` reads an empty input,

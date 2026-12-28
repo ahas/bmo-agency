@@ -10,6 +10,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use agency_server::command_scope;
 use agency_server::door::record_secrets;
 use agency_server::lines::place::SHELL_KIND;
 use agency_server::run_groups;
@@ -213,6 +214,10 @@ enum Verb {
     #[arg(last = true, required = true)]
     program: Vec<String>,
   },
+  /// The line the shell hook puts ahead of a command runs this: the command's shell moved into a scope of its
+  /// own (docs/agent-control.md, 「A command stands in a scope of its own」).
+  #[command(name = command_scope::VERB, hide = true)]
+  CommandScope { tool_use_id: String },
   /// The reaper a run's launcher leaves: waits on the run's program and takes the run down once it ends.
   #[command(hide = true)]
   RunGroupReap { record: PathBuf },
@@ -612,6 +617,13 @@ fn main() -> ExitCode {
     return ExitCode::from(127);
   }
 
+  // Every shell command waits on this one, which reads nothing of the machine's settings.
+  if let Verb::CommandScope { tool_use_id } = &cli.verb {
+    command_scope::run(tool_use_id);
+
+    return ExitCode::SUCCESS;
+  }
+
   if let Verb::RunGroupReap { record } = &cli.verb {
     return match run_groups::reap(record) {
       Ok(()) => ExitCode::SUCCESS,
@@ -842,8 +854,8 @@ async fn run(verb: Verb) -> ExitCode {
       DevVerb::List { sweep } => dev_servers::dev_servers(&data_root, sweep).await,
       DevVerb::Pane { worker, .. } => dev_servers::dev_pane(&data_root, &worker).await,
     }),
-    Verb::RunGroup { .. } | Verb::RunGroupReap { .. } => {
-      unreachable!("the launcher and the reaper are answered before the machine is read")
+    Verb::RunGroup { .. } | Verb::RunGroupReap { .. } | Verb::CommandScope { .. } => {
+      unreachable!("the launcher, the reaper and a command's scope are answered before the machine is read")
     }
     Verb::DevPane { worker, .. } => ended(dev_servers::dev_pane(&data_root, &worker).await),
     Verb::Model(args) => ended(models::models(&data_root, args).await),

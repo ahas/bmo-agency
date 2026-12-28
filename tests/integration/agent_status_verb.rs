@@ -862,6 +862,28 @@ fn the_shell_hook_closes_every_command_s_standard_input_and_keeps_the_rest_of_th
   assert_eq!(rewritten("ls -la .", true)["command"], format!("{CLOSED_INPUT}\nls -la ."));
 }
 
+/// puts the line that moves the shell into its scope behind the closing one, for a call the program names, and
+/// neither line twice
+#[test]
+fn the_shell_hook_names_the_call_s_scope_once() {
+  let rewritten = |command: &str| {
+    let call =
+      json!({ "tool_name": "Bash", "tool_use_id": "toolu_9", "tool_input": { "command": command } });
+    let answer: Value =
+      serde_json::from_str(&shell_guard(&call.to_string(), Refuses::default()).unwrap()).unwrap();
+
+    answer["hookSpecificOutput"]["updatedInput"]["command"].as_str().unwrap().to_owned()
+  };
+  let once = rewritten("ls -la .");
+  let lines: Vec<&str> = once.lines().collect();
+
+  assert_eq!(lines.len(), 3, "{once}");
+  assert_eq!([lines[0], lines[2]], [CLOSED_INPUT, "ls -la ."]);
+  assert!(lines[1].ends_with(" command-scope toolu_9 >/dev/null 2>&1 || :"), "{once}");
+  assert_eq!(rewritten(&once), once);
+  assert_eq!(rewritten(&format!("{CLOSED_INPUT}\nls -la .")), once);
+}
+
 /// sends a command the owner's list names as one that runs alongside its send into the background as the call
 /// is written, whatever the call named, and leaves every other call where the agent put it
 #[test]
@@ -1693,6 +1715,13 @@ async fn a_turn_owing_no_record_is_let_through() {
   for calls in [
     vec![noting(), stopping()],
     vec![stopping(), shell(&format!("{CLOSED_INPUT}\nbmo use job/job_note_add --arg item=1"))],
+    vec![
+      stopping(),
+      shell(&format!(
+        "{CLOSED_INPUT}\n/opt/bin/bmo-agency command-scope toolu_9 >/dev/null 2>&1 || :\n\
+         bmo use job/job_note_add --arg item=1"
+      )),
+    ],
     vec![used("Read", json!({ "file_path": "/a" }))],
     vec![failed("mcp__agency__stop_job", json!({ "item": 1 }))],
     vec![used("mcp__job__job_item_update", json!({ "id": 1, "labels": { "a": "b" } }))],
