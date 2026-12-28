@@ -19,7 +19,7 @@ use policy::run_lines::RUN_LINES;
 use super::execution::{Identity, execution_root, own_unit};
 use super::guard::launch_refusal;
 use super::place_run::{begin_run, run_variables};
-use super::record::{Reply, Tail, compacted_since};
+use super::record::{Reply, Tail, compacted_since, last_answered_ms};
 use super::resident::{Ending, Quiet, ResidentRun, Seat, Timings, Watch, put};
 use super::surface::interrupt_of;
 use crate::apart_sessions;
@@ -33,6 +33,8 @@ use crate::places::Ground;
 use crate::places::trust::{config_file, ready_config};
 use crate::worker_session::fold::FOLD_WORD;
 use crate::worker_session::told::SessionFolded;
+use crate::worker_session::warmth::{lifetime_ms, warm};
+use store::Fault;
 
 // How long a run's tool session may stand if nothing takes its token back.
 const TOKEN_BACKSTOP: Duration = Duration::from_secs(24 * 3_600);
@@ -66,6 +68,9 @@ pub struct Apart<'a> {
   pub resume: Option<String>,
   /// The words the run goes out with instead where the session `resume` names cannot be resumed.
   pub resume_else: Option<String>,
+  /// Why the session `resume` names is not resumed: handed in where the caller knows its cache cannot be read,
+  /// and left by [`opens`] only where the run went out on `resume_else` in its place.
+  pub passed_over: Option<&'static str>,
   /// Whether a run naming no session opens a new one rather than resuming the session its agent kept.
   pub fresh: bool,
   /// The send's own word about the session it goes on, `auto` where the send names none or its caller is no
@@ -128,6 +133,14 @@ pub async fn run<W: Watch>(ground: &Ground, mut apart: Apart<'_>, watch: &mut W)
     .clone()
     .ok_or_else(|| format!("{}: this machine names no herdr to open the run's pane on", apart.line))?;
   let kept = opens(ground, &mut apart).await;
+
+  if let (Some(why), Some(named)) = (apart.passed_over, &apart.resume) {
+    let note = DOOR_WORDS.notes.passed_over.replace("{session}", named).replace("{why}", why);
+
+    println!("agency: {}: {note}", apart.agent);
+    watch.note(&note).await;
+  }
+
   let line = apart.line;
   let session = apart.session.clone();
   let opened_at = now_ms();
@@ -176,19 +189,61 @@ pub async fn run<W: Watch>(ground: &Ground, mut apart: Apart<'_>, watch: &mut W)
   ended
 }
 
+/// The key a role session's command stands under, with the tools its line shows and its role's bundles as they
+/// are now.
+pub async fn session_key(
+  ground: &Ground,
+  line: &str,
+  role: &str,
+  command: &Command,
+) -> Result<String, Fault> {
+  let shown = crate::lines::plugged::current(ground).await.shown(line);
+  let bundles = crate::role_agents::bundles_at(&ground.db, role, Some(&command.cwd)).await?;
+
+  Ok(apart_sessions::key(line, command, &records_home(ground, command), &shown, &bundles))
+}
+
+// Whether a session's last answer is past the cache lifetime its provider declares, so its conversation would be
+// written to the cache again. A record holding no answer has no such cache.
+fn cache_passed(apart: &Apart<'_>, record: &Path) -> bool {
+  lifetime_ms(apart.provider, &apart.model)
+    .is_some_and(|lifetime| last_answered_ms(record).is_some_and(|at| !warm(at, now_ms(), lifetime)))
+}
+
+// Why a named session is not resumed: its record is gone or, where words stand in for it, its cache cannot be
+// read.
+fn why_not_resumed(
+  apart: &Apart<'_>,
+  record: &Path,
+  stood_in: bool,
+  cache_lost: Option<&'static str>,
+) -> Option<&'static str> {
+  if !record.is_file() {
+    return Some(&DOOR_WORDS.notes.record_missing);
+  }
+
+  if !stood_in {
+    return None;
+  }
+
+  cache_lost.or_else(|| cache_passed(apart, record).then_some(DOOR_WORDS.notes.cache_expired.as_str()))
+}
+
 /// Settle the session a run goes on, written into its command and its `session`, and give back the key its
 /// answer would be kept under, where its role keeps sessions at its folder: a session the send named, or the
 /// start named where the send asks nothing of its own, while its record stands; the words that answer for a
-/// session the start named and whose record is gone; the valid session kept for the key where no session is
+/// session the start named whose record is gone or whose cache cannot be read; the valid session kept for the key where no session is
 /// named and none is refused; and where the send asked fresh, none of these and no key at all, so the run
 /// takes no kept session and leaves no session a later run of that key resumes (docs/sessions.md, 「A role's
 /// session」).
 pub async fn opens(ground: &Ground, apart: &mut Apart<'_>) -> Option<apart_sessions::SessionKey> {
   let goes =
     apart_sessions::goes(&apart.asked, apart.resume.clone(), apart.resume_else.clone(), apart.fresh);
-  let kept = if goes.takes_kept || goes.keeps_after {
-    if apart_sessions::setting(&ground.db, apart.role, &apart.command.cwd).await.keeps() {
-      Some(apart_sessions::SessionKey {
+  let keeps = (goes.takes_kept || goes.keeps_after)
+    && apart_sessions::setting(&ground.db, apart.role, &apart.command.cwd).await.keeps();
+  let kept = match keeps {
+    true => match session_key(ground, apart.line, apart.role, &apart.command).await {
+      Ok(command) => Some(apart_sessions::SessionKey {
         agent: apart_sessions::agent_at(&ground.db, apart.role, &apart.command.cwd).await,
         role: apart.role.to_owned(),
         path: apart.command.cwd.clone(),
@@ -196,16 +251,23 @@ pub async fn opens(ground: &Ground, apart: &mut Apart<'_>) -> Option<apart_sessi
         model: apart.model.clone(),
         effort: apart.effort.clone(),
         account: apart.account.clone(),
-        command: apart_sessions::key(apart.line, &apart.command, &records_home(ground, &apart.command)),
-      })
-    } else {
-      None
-    }
-  } else {
-    None
+        command,
+      }),
+      Err(why) => {
+        eprintln!("{}: its session's key could not be read, so it keeps no session: {why:?}", apart.line);
+        None
+      }
+    },
+    false => None,
   };
 
-  let named = goes.named.clone().filter(|named| record_of(ground, &apart.command, named).is_file());
+  let cache_lost = apart.passed_over.take();
+  let lost = goes.named.as_ref().and_then(|named| {
+    let record = record_of(ground, &apart.command, named);
+
+    why_not_resumed(apart, &record, goes.instead.is_some(), cache_lost)
+  });
+  let named = goes.named.clone().filter(|_| lost.is_none());
 
   if let Some(named) = named {
     apart.command.args = resumed_command(&apart.command.args, &named);
@@ -213,8 +275,9 @@ pub async fn opens(ground: &Ground, apart: &mut Apart<'_>) -> Option<apart_sessi
   } else if goes.named.is_some()
     && let Some(instead) = goes.instead.clone()
   {
-    // The named session's record is gone: a new session opens on the words that carry what it held.
+    // The named session is not resumed: a new one opens on the words that carry what it held.
     apart.prompt = instead;
+    apart.passed_over = lost;
   } else if goes.takes_kept
     && let Some(key) = kept.as_ref()
   {
@@ -296,6 +359,7 @@ pub async fn ping(ground: &Ground, warm: &crate::keepalive::agents::Warm) -> boo
     run: None,
     resume: None,
     resume_else: None,
+    passed_over: None,
     fresh: false,
     asked: agent_session::Resume::Auto,
   };
@@ -392,6 +456,7 @@ impl Folding<'_> {
       run: None,
       resume: None,
       resume_else: None,
+      passed_over: None,
       fresh: false,
       asked: agent_session::Resume::Auto,
     };

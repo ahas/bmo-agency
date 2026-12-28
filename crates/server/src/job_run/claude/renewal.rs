@@ -256,6 +256,7 @@ pub async fn run(ground: &Ground, account: &Account) -> Result<(), Failure> {
     run: None,
     resume: None,
     resume_else: None,
+    passed_over: None,
     fresh: false,
     asked: agent_session::Resume::Auto,
   };

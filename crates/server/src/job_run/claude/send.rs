@@ -60,6 +60,7 @@ use crate::session_questions::{Questions, SendQuestion};
 use crate::worker_session::held;
 use crate::worker_session::records;
 use crate::worker_session::{Composed, PROVIDER, compose_at, evidence};
+use policy::door_words::DOOR_WORDS;
 use policy::providers::claude_code::CLAUDE_CODE;
 use policy::run_lines::RUN_LINES;
 
@@ -912,6 +913,7 @@ impl Attempting<'_, '_> {
       run: Some(work.name.clone()),
       resume: apart.resume.clone(),
       resume_else: apart.resume_else.clone(),
+      passed_over: None,
       fresh: apart.fresh,
       asked: work.resume.clone(),
     };
@@ -939,17 +941,26 @@ impl Attempting<'_, '_> {
       role_command(ground, agent, apart, role, work, account.as_ref(), &session, job.is_some())
         .await
         .map_err(refused)?;
-    let prefix = crate::apart_sessions::key(LINE, &command, &apart::records_home(ground, &command));
+    let prefix = apart::session_key(ground, LINE, role, &command)
+      .await
+      .map_err(|why| Failure::error(format!("the session's key could not be read: {why:?}")))?;
+    let mut passed_over = None;
 
     // The session its caller names, opened under another command than this send's, is put back to the caller
-    // before anything goes in: its prefix moved, and the caller asks it for its handoff first (docs/sessions.md,
+    // before anything goes in: its prefix moved, and the caller asks it for its handoff first. Where the tools
+    // moved, asking it would write its whole cache again, so the words standing in for it go out (docs/sessions.md,
     // 「The handoff a job's session leaves」). A send naming a session of its own or asking a fresh one goes
     // nowhere near the session the start named, so it is put back for none of that one's prefix.
     if matches!(work.resume, contract::Resume::Auto)
       && apart.resume.is_some()
-      && apart.resume_prefix.as_ref().is_some_and(|held| *held != prefix)
+      && let Some(held) = apart.resume_prefix.as_ref()
+      && *held != prefix
     {
-      return Ok(Settled::Back(None));
+      if apart.resume_else.is_none() || !crate::apart_sessions::tools_moved(held, &prefix) {
+        return Ok(Settled::Back(None));
+      }
+
+      passed_over = Some(DOOR_WORDS.notes.tools_moved.as_str());
     }
 
     self.beside.prefix = Some(prefix);
@@ -973,6 +984,7 @@ impl Attempting<'_, '_> {
       run: Some(work.name.clone()),
       resume: apart.resume.clone(),
       resume_else: apart.resume_else.clone(),
+      passed_over,
       fresh: apart.fresh,
       asked: work.resume.clone(),
     };

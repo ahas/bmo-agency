@@ -114,9 +114,9 @@ fn a_worker_lines_run_names_its_advisor_right_after_its_effort() {
   assert_eq!(after_effort(&args), ["--advisor", "opus"]);
 }
 
-/// another advisor is no other session: the key of a role's session leaves it out
+/// another advisor moves the tools part of a role session's key and nothing of its command part
 #[test]
-fn another_advisor_is_no_other_session() {
+fn another_advisor_moves_the_tools_part_of_the_key_alone() {
   let home = tempfile::tempdir().unwrap();
   let command = |args: &[&str]| Command {
     args: args.iter().map(|word| (*word).to_owned()).collect(),
@@ -137,13 +137,11 @@ fn another_advisor_is_no_other_session() {
   ]);
   let other = command(&["claude", "--model", "claude-sonnet-5", "--effort", "low", "--session-id", "a"]);
 
-  assert_eq!(
-    apart_sessions::key("worker", &plain, home.path()),
-    apart_sessions::key("worker", &advised, home.path())
-  );
-  assert_ne!(
-    apart_sessions::key("worker", &plain, home.path()),
-    apart_sessions::key("worker", &other, home.path())
-  );
+  let key = |command: &Command| apart_sessions::key("worker", command, home.path(), &[], &[]);
+  let command_part = |command: &Command| key(command).split_once('.').unwrap().0.to_owned();
+
+  assert_eq!(command_part(&plain), command_part(&advised));
+  assert!(apart_sessions::tools_moved(&key(&plain), &key(&advised)));
+  assert_ne!(command_part(&plain), command_part(&other));
   assert_eq!(without_advisor(&advised.args).len(), advised.args.len() - 2);
 }

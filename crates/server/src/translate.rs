@@ -638,6 +638,7 @@ impl Attempt<String> for OnLogin<'_> {
         run: None,
         resume: None,
         resume_else: None,
+        passed_over: None,
         fresh: false,
         asked: agent_session::Resume::Auto,
       },

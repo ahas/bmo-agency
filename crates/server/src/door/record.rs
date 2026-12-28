@@ -317,6 +317,25 @@ fn stamp_ms(record: &Value) -> Option<i64> {
     .map(|at| at.timestamp_millis())
 }
 
+/// When the model last answered the main conversation of a record, none where it never did: the program's own
+/// lines, an API error's among them, and a subagent's answers warm nothing of the conversation's cache.
+pub fn last_answered_ms(path: &Path) -> Option<i64> {
+  let mut last = None;
+
+  each_line(path, |_, record| {
+    if kind(&record) == Some("assistant")
+      && record.get("requestId").is_some()
+      && !is_true(&record, "isSidechain")
+      && !is_true(&record, "isApiErrorMessage")
+      && record.pointer("/message/model").and_then(Value::as_str) != Some("<synthetic>")
+    {
+      last = stamp_ms(&record).or(last);
+    }
+  });
+
+  last
+}
+
 /// The line a program writes its running account into, by model, as its session changes or it ends.
 pub const COST_STATE: &str = "cost-state";
 

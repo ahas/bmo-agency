@@ -333,10 +333,10 @@ person's run goes out inside its road is `docs/supply.md`.
   hold, saying so in agency's log; the program would otherwise refuse to start.
 - **An agent that names no road follows its supervisor's advisor** with the rest of its road
   (「Runs on another's road」 above). An agent of a road of its own names its own.
-- **A changed advisor moves no session.** The advisor stands outside the prefix the model's cache keeps, so it
-  is no part of a session's key and no road move (`docs/sessions.md`, 「A role's session」 and 「Session
-  replacement」): a supervisor's program is started again on its own session with it, and an agent's next run
-  resumes its kept session with it.
+- **A changed advisor moves a role's session and not a supervisor's.** It is one of the tools the program
+  lists, so it stands in the tools part of a role session's key and the agent's next run opens a new session
+  (`docs/sessions.md`, 「A role's session」). It is no road move: a supervisor's program is started again on its
+  own session with it (「Session replacement」).
 
 ## The subagent model
 

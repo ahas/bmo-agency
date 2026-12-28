@@ -12,12 +12,14 @@ use sha2::{Digest, Sha256};
 use store::{Fault, one, run};
 
 use crate::agent_roles;
-use crate::lines::claude::Command;
+use crate::lines::claude::{ADVISOR_FLAG, Command};
 use crate::worker_session::warmth::{lifetime_ms, warm};
 
 // The flag a command names the session it opens with, and the one its system prompt's file is handed by.
 const OPENS: &str = "--session-id";
 const SYSTEM_PROMPT_FILE: &str = "--system-prompt-file";
+// The flags whose values decide which tools the program lists.
+const TOOL_FLAGS: [&str; 3] = ["--disallowedTools", "--tools", ADVISOR_FLAG];
 
 /// The agent a role's run at `path` is let in on, whose session it keeps (docs/sessions.md, 「A role's session」):
 /// the seat its slot holds there; none where it cannot be told.
@@ -44,23 +46,20 @@ pub async fn setting<C: ConnectionTrait>(db: &C, role: &str, path: &str) -> Sess
   }
 }
 
-/// The key a command stands under beside its role, path, provider and model: the line, the login's
-/// configuration home and every word of the command but its session's and its advisor's, the system prompt's
-/// text standing for its file, so another effort, login, tool list or prompt is another command, and another
-/// advisor is not (docs/sessions.md, 「A role's session」).
-pub fn key(line: &str, command: &Command, home: &Path) -> String {
-  let mut hash = Sha256::new();
-  let mut part = |text: &[u8]| {
-    hash.update((text.len() as u64).to_le_bytes());
-    hash.update(text);
-  };
+/// The key a command stands under beside its role, path, provider and model, as `<command>.<tools>`. The tools
+/// part is what decides which tools the program lists, so a session whose part moved cannot read its cache
+/// again: the denied and listed tools and the advisor the command names, the tools its line shows and its role's
+/// bundles. The command part is the line, the login's configuration home and every other word of the command but
+/// its session's, the system prompt's text standing for its file (docs/sessions.md, 「A role's session」).
+pub fn key(line: &str, command: &Command, home: &Path, shown: &[String], bundles: &[String]) -> String {
+  let mut said = Sha256::new();
+  let mut tools = Sha256::new();
 
-  part(line.as_bytes());
-  part(command.cwd.as_bytes());
-  part(home.as_os_str().as_encoded_bytes());
+  part(&mut said, line.as_bytes());
+  part(&mut said, command.cwd.as_bytes());
+  part(&mut said, home.as_os_str().as_encoded_bytes());
 
-  let kept = crate::lines::claude::without_advisor(&command.args);
-  let mut words = kept.into_iter();
+  let mut words = command.args.iter();
 
   while let Some(word) = words.next() {
     if word == OPENS {
@@ -68,16 +67,49 @@ pub fn key(line: &str, command: &Command, home: &Path) -> String {
       continue;
     }
 
-    part(word.as_bytes());
+    if TOOL_FLAGS.contains(&word.as_str()) {
+      part(&mut tools, word.as_bytes());
+
+      if let Some(value) = words.next() {
+        part(&mut tools, value.as_bytes());
+      }
+
+      continue;
+    }
+
+    part(&mut said, word.as_bytes());
 
     if word == SYSTEM_PROMPT_FILE
       && let Some(file) = words.next()
     {
-      part(&std::fs::read(file).unwrap_or_else(|_| file.as_bytes().to_vec()));
+      part(&mut said, &std::fs::read(file).unwrap_or_else(|_| file.as_bytes().to_vec()));
     }
   }
 
-  format!("{:x}", hash.finalize())
+  for (kind, names) in [("shown", shown), ("bundles", bundles)] {
+    part(&mut tools, kind.as_bytes());
+    part(&mut tools, &(names.len() as u64).to_le_bytes());
+
+    for name in names {
+      part(&mut tools, name.as_bytes());
+    }
+  }
+
+  format!("{:x}.{:x}", said.finalize(), tools.finalize())
+}
+
+/// Whether the tools part of a session's key moved from the one it was opened under; a key holding none, as one
+/// written before the parts were told apart, counts as moved.
+pub fn tools_moved(held: &str, now: &str) -> bool {
+  let tools = |key: &str| key.split_once('.').map(|(_, tools)| tools.to_owned());
+
+  tools(held).is_none_or(|held| tools(now) != Some(held))
+}
+
+// One length-prefixed part of a key, so no two lists of parts hash alike.
+fn part(hash: &mut Sha256, text: &[u8]) {
+  hash.update((text.len() as u64).to_le_bytes());
+  hash.update(text);
 }
 
 /// The key a run on a road other than Claude Code's own stands under beside its role, path, provider and model:
@@ -85,16 +117,13 @@ pub fn key(line: &str, command: &Command, home: &Path) -> String {
 /// so another prompt, tool list or folder is another command.
 pub fn key_of(line: &str, cwd: &str, system: &Path, mcp_config: &Path, tools: &str) -> String {
   let mut hash = Sha256::new();
-  let mut part = |text: &[u8]| {
-    hash.update((text.len() as u64).to_le_bytes());
-    hash.update(text);
-  };
+  let prompt = std::fs::read(system).unwrap_or_else(|_| system.as_os_str().as_encoded_bytes().to_vec());
 
-  part(line.as_bytes());
-  part(cwd.as_bytes());
-  part(&std::fs::read(system).unwrap_or_else(|_| system.as_os_str().as_encoded_bytes().to_vec()));
-  part(mcp_config.as_os_str().as_encoded_bytes());
-  part(tools.as_bytes());
+  part(&mut hash, line.as_bytes());
+  part(&mut hash, cwd.as_bytes());
+  part(&mut hash, &prompt);
+  part(&mut hash, mcp_config.as_os_str().as_encoded_bytes());
+  part(&mut hash, tools.as_bytes());
 
   format!("{:x}", hash.finalize())
 }
@@ -177,8 +206,8 @@ pub struct Goes {
   /// The session to go on, where the caller named one: the send's own word where it names one, else what
   /// its start named.
   pub named: Option<String>,
-  /// The words a run goes out with in place of a named session whose record is gone. They answer for the
-  /// session the start named, never for one a send named in its place.
+  /// The words a run goes out with in place of a named session whose record is gone or whose cache cannot be
+  /// read. They answer for the session the start named, never for one a send named in its place.
   pub instead: Option<String>,
   /// Whether the run takes the session kept for its key where it goes on no session of its naming.
   pub takes_kept: bool,

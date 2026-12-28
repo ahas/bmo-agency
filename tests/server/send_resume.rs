@@ -23,6 +23,7 @@ use agency_server::role_agents::composed_as;
 use agency_server::seeds::deployment;
 use agent_session::{Apart, Mapping, Resume, WorkParts};
 use harness_providers::Machine;
+use serde_json::json;
 
 use crate::support::scratch::Scratch;
 
@@ -106,7 +107,7 @@ fn claude_command(home: &Path, cwd: &str, session: &str) -> Command {
 }
 
 // The key a run under test keeps its session by on Claude Code's own road.
-fn claude_key(ground: &Ground, command: &Command) -> SessionKey {
+async fn claude_key(ground: &Ground, command: &Command) -> SessionKey {
   SessionKey {
     agent: Some(RUN_SEAT.into()),
     role: RUN_ROLE.into(),
@@ -115,7 +116,7 @@ fn claude_key(ground: &Ground, command: &Command) -> SessionKey {
     model: "claude-sonnet-5".into(),
     effort: "high".into(),
     account: None,
-    command: apart_sessions::key("worker", command, &apart::records_home(ground, command)),
+    command: apart::session_key(ground, "worker", RUN_ROLE, command).await.unwrap(),
   }
 }
 
@@ -145,6 +146,7 @@ fn door_run(
     run: None,
     resume: resume.map(str::to_owned),
     resume_else: resume_else.map(str::to_owned),
+    passed_over: None,
     fresh: opened_fresh,
     asked,
   }
@@ -181,7 +183,7 @@ async fn two_sends_asked_fresh_go_on_sessions_of_their_own_and_leave_nothing_beh
   let db = &ground.db;
 
   composed_as(RUN_SEAT.to_owned(), async {
-    let held = claude_key(&ground, &claude_command(home.path(), "/work/one", "any"));
+    let held = claude_key(&ground, &claude_command(home.path(), "/work/one", "any")).await;
 
     apart_sessions::keep(db, &held, "session-one", answered()).await.unwrap();
 
@@ -259,7 +261,7 @@ async fn a_send_naming_its_session_goes_on_that_one_and_on_none_of_the_keeps() {
   let db = &ground.db;
 
   composed_as(RUN_SEAT.to_owned(), async {
-    let held = claude_key(&ground, &claude_command(home.path(), "/work/one", "any"));
+    let held = claude_key(&ground, &claude_command(home.path(), "/work/one", "any")).await;
 
     apart_sessions::keep(db, &held, "session-one", answered()).await.unwrap();
 
@@ -326,7 +328,7 @@ async fn a_jobs_first_send_still_opens_anew_and_its_later_sends_continue_what_it
   let carry = "What the job had read so far.";
 
   composed_as(RUN_SEAT.to_owned(), async {
-    let held = claude_key(&ground, &claude_command(home.path(), "/checkouts/job", "any"));
+    let held = claude_key(&ground, &claude_command(home.path(), "/checkouts/job", "any")).await;
 
     apart_sessions::keep(db, &held, "other-job", answered()).await.unwrap();
 
@@ -511,4 +513,114 @@ fn a_sends_word_judges_the_start_and_the_agent() {
     "the words standing in answer for the start's session, never the send's"
   );
   assert!(!goes.takes_kept && goes.keeps_after);
+}
+
+// The record of `session` holding one model answer given `ago_minutes` back, then the line the program itself
+// writes as it is taken up again.
+fn answered_record(ground: &Ground, command: &Command, session: &str, ago_minutes: i64) {
+  let stamp =
+    |ago: i64| chrono::DateTime::from_timestamp_millis(now_ms() - ago * 60_000).unwrap().to_rfc3339();
+  let line = |ago: i64, model: &str| json!({ "type": "assistant", "requestId": "req", "timestamp": stamp(ago), "message": { "model": model } });
+
+  stand_record(ground, command, session);
+  std::fs::write(
+    apart::record_of(ground, command, session),
+    format!("{}\n{}\n", line(ago_minutes, "claude-sonnet-5"), line(0, "<synthetic>")),
+  )
+  .unwrap();
+}
+
+// The session a job's later send goes out on, and the words it goes out with.
+async fn later_send(
+  ground: &Ground,
+  home: &Path,
+  instead: Option<&str>,
+  cache_lost: Option<&'static str>,
+  asked: Resume,
+) -> (String, String) {
+  let command = claude_command(home, "/checkouts/job", "job-later");
+  let mut later = door_run(command, "job-later", Some("s-job"), instead, false, asked);
+
+  later.passed_over = cache_lost;
+  apart::opens(ground, &mut later).await;
+
+  (later.session, later.prompt)
+}
+
+// A job's session is resumed only while its cache can be read: one whose last answer is past the cache lifetime,
+// however lately its program wrote into it, or whose tools moved, gives way to the words standing in for it.
+#[tokio::test]
+async fn a_session_whose_cache_cannot_be_read_gives_way_to_the_words_standing_in_for_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = machine(home.path());
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+
+  let ground = ground(&scratch, &machine);
+  let command = claude_command(home.path(), "/checkouts/job", "job-later");
+  let resumed = ("s-job".to_owned(), "Spell this line.".to_owned());
+  let handed_on = ("job-later".to_owned(), "the handoff".to_owned());
+
+  composed_as(RUN_SEAT.to_owned(), async {
+    let carry = Some("the handoff");
+
+    answered_record(&ground, &command, "s-job", 1);
+    assert_eq!(later_send(&ground, home.path(), carry, None, Resume::Auto).await, resumed);
+    assert_eq!(later_send(&ground, home.path(), carry, Some("moved"), Resume::Auto).await, handed_on);
+    assert_eq!(later_send(&ground, home.path(), None, Some("moved"), Resume::Auto).await, resumed);
+
+    answered_record(&ground, &command, "s-job", 90);
+    assert_eq!(later_send(&ground, home.path(), carry, None, Resume::Auto).await, handed_on);
+    assert_eq!(later_send(&ground, home.path(), None, None, Resume::Auto).await, resumed);
+
+    let named = Resume::Session { id: "s-job".into() };
+
+    assert_eq!(later_send(&ground, home.path(), carry, None, named).await, resumed);
+  })
+  .await;
+}
+
+// Which part of a session's key each change moves: what decides the listed tools moves the tools part alone.
+#[test]
+fn the_tools_part_of_a_key_moves_with_the_listed_tools_alone() {
+  let home = tempfile::tempdir().unwrap();
+  let prompt = home.path().join("prompt.md");
+  let denied = ["--disallowedTools", "Workflow"];
+
+  std::fs::write(&prompt, "one").unwrap();
+
+  let key = |flags: &[&str], shown: &[&str], bundles: &[&str]| {
+    let mut command = claude_command(home.path(), "/work", "any");
+
+    command
+      .args
+      .extend(["--system-prompt-file".to_owned(), prompt.to_string_lossy().into_owned()]);
+    command.args.extend(flags.iter().map(|word| (*word).to_owned()));
+
+    let names = |list: &[&str]| list.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+
+    apart_sessions::key("worker", &command, home.path(), &names(shown), &names(bundles))
+  };
+  let command_of = |key: &str| key.split_once('.').unwrap().0.to_owned();
+  let base = key(&denied, &["bmo/job"], &["web"]);
+
+  for moved in [
+    key(&["--disallowedTools", "Workflow,Agent"], &["bmo/job"], &["web"]),
+    key(&["--disallowedTools", "Workflow", "--advisor", "opus"], &["bmo/job"], &["web"]),
+    key(&["--disallowedTools", "Workflow", "--tools", ""], &["bmo/job"], &["web"]),
+    key(&denied, &[], &["web"]),
+    key(&denied, &["bmo/job"], &["web", "gate"]),
+  ] {
+    assert_eq!(command_of(&moved), command_of(&base));
+    assert!(apart_sessions::tools_moved(&base, &moved));
+  }
+
+  std::fs::write(&prompt, "two").unwrap();
+
+  let reworded = key(&denied, &["bmo/job"], &["web"]);
+
+  assert_ne!(command_of(&reworded), command_of(&base));
+  assert!(!apart_sessions::tools_moved(&base, &reworded));
+  assert!(apart_sessions::tools_moved("a-key-of-one-part", &reworded));
 }

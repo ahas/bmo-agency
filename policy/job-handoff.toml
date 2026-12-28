@@ -32,7 +32,7 @@ road_stopped = "its road stopped answering"
 no_answer = "it answered nothing"
 stopped_idle = "no send of the job was running when it was stopped"
 failed = "the ask failed"
-record_gone = "its session's record is gone"
+record_gone = "its session's record is gone or its cache cannot be read again"
 no_session = "the part before it left no session to go on in"
 context_full = "its session was too full for the model to be asked anything"
 

@@ -575,11 +575,14 @@ statements below about either are kept for a rollback to the road a deployment l
   directory for a search. A session is kept per folder by the program itself, so a folder that moved is a
   new key.
 - **The provider and the model are the ones the run went out on,** with the effort and the login, and every
-  word of its command but its session's and its advisor's, the system prompt's text standing for its file: a
-  run on another effort, login, tool list or system prompt is another command and opens its own session, so a
-  resumed session always stands on the road and the prefix it was opened on. The advisor stands outside the
-  prefix the model's cache keeps, so a run with another advisor, or none, resumes the same session
-  (`docs/provider-order.md`, 「The advisor」); the prefix digest a job's change is read by leaves it out too.
+  word of its command but its session's, the system prompt's text standing for its file: a run on another
+  effort, login, tool list or system prompt is another command and opens its own session, so a resumed session
+  always stands on the road and the prefix it was opened on.
+- **The key of a command on Claude Code's own road holds two parts, the command's and the tools'.** The tools
+  part is what decides which tools the program lists — the denied and listed tools, the advisor, the tools the
+  line shows and the role's bundles — and the command part is every other word. The program lists its tools
+  ahead of the conversation, so a session whose tools part moved cannot read its cache again, while one whose
+  command part alone moved still can. The prefix digest a job's change is read by leaves the advisor out.
 - **A session is valid while all of these hold:**
   - its cache is warm: the time since its last answer is under the cache lifetime the provider declares for
     the model (the criterion below); a provider that declares none leaves it nothing to outlive, so it stays
@@ -599,10 +602,13 @@ statements below about either are kept for a rollback to the road a deployment l
 - **A role's session may continue a session its caller names,** the start's `continues` (`docs/api.md`,
   「sessions」): the program's own session an earlier send answered on, which the caller read off that send's
   end and holds itself. Its sends resume it while its record stands under the login the send goes out on,
-  whatever the agent's `sessions` setting and the cache's age, and otherwise open a new session on the words
-  the start's `continuesElse` gives, which carry what the named session held. Agency keeps no record of such a
-  session: the caller's naming is the whole of its continuity, so one agent may carry many such sessions, each
-  continued by whoever named it.
+  whatever the agent's `sessions` setting. Where the start gives `continuesElse`, the words that carry what the
+  named session held, a send opens a new session on them instead where the record is gone or the cache cannot be
+  read: the model's last answer in the record is past the provider's cache lifetime, however lately the program
+  itself wrote into it, or the tools part of the key moved. The run log and the server's log say why. A start
+  giving none resumes the session while its record stands. Agency keeps no record of such a session: the
+  caller's naming is the whole of its continuity, so one agent may carry many such sessions, each continued by
+  whoever named it.
 - **A send's own word about its session stands over the start's naming and the agent's setting** (`docs/api.md`,
   「sessions」). A word naming a session goes the send on that one while its record stands, and where the
   record is gone opens a new session on the send's own words, taking none of the key's keeps; the
@@ -625,7 +631,7 @@ statements below about either are kept for a rollback to the road a deployment l
 - **A send a job's review asks for continues the job's own session** (`docs/job-review.md`, 「The sends the
   review asks for」), a part of the work directly after another part of the same repository and seat among them
   (`docs/job-review.md`, 「Parts」): the session the job's last send answered on, named by the job and resumed whatever its
-  agent's `sessions` setting and its cache's age, while its record stands and the road and the prefix are the
+  agent's `sessions` setting, while its record stands, its cache can be read and the road and the prefix are the
   ones it was opened on.
 - **What a job's change moved of the prefix is read by the files a session's prefix is built from:** the
   instructions and the tool declaration at a checkout's head, the platform's harness opening, the role's
@@ -669,7 +675,9 @@ statements below about either are kept for a rollback to the road a deployment l
     or effort changed, the road the job's session stands on cannot answer it, or the prefix the session was
     opened on moved: the role's prompt, its bundles, its skills, its tools and MCP servers, its thinking or
     any other word of its command, read off the command key its last send went out under, which the send's
-    line puts back to the runner before anything goes in — or the session's record is gone, as it is under a
+    line puts back to the runner before anything goes in; a moved tools part is not asked about where the start
+    gives `continuesElse`, since the ask would write the whole cache again, nor is a session past its cache
+    lifetime: the send goes out on those words in a new session — or the session's record is gone, as it is under a
     login whose records home does not hold it: the session the job's last send answered on is asked one more send on its own road, at the effort it answered on, resumed by its id and never in its place a session of
     another run, with the handoff instruction (`policy/job-handoff.toml`), and the handoff is noted before
     the send goes on; the send of the review then opens a fresh session with the handoff ahead of what it

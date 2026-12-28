@@ -48,8 +48,9 @@ pub struct Command {
   pub env: BTreeMap<String, Option<String>>,
 }
 
-/// The flag the program is handed its advisor by. The advisor stands outside the prefix a session's cache keeps,
-/// so it is no word of a session's key or prefix (docs/provider-order.md, 「The advisor」).
+/// The flag the program is handed its advisor by. The advisor is one of the tools the program lists, so it stands
+/// in the tools part of a role session's key, and it is no word of a session's prefix digest
+/// (docs/provider-order.md, 「The advisor」).
 pub const ADVISOR_FLAG: &str = "--advisor";
 
 /// A command's words without its advisor: the flag and the model after it left out.
