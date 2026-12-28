@@ -70,6 +70,18 @@ pub struct ConversationPiece {
   pub text: String,
 }
 
+/// The entries a rewrite takes out of an item's conversation: those carrying this number, said at `at` where it is
+/// named (bmo-job's `docs/api.md`, Items, 「Its three texts」).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationRemoval {
+  /// The number of the message the entry was copied from.
+  pub message_id: i64,
+  /// Epoch milliseconds, the entry's `at`; named where entries of different times carry the number.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub at: Option<i64>,
+}
+
 /// ItemFilingAsk: an item a supervisor files; the agent is the one its harness plugin was started for, and the
 /// room whose words asked for it and the messages it answers are named by the calling program's own run record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -148,9 +160,14 @@ pub struct FileItem {
   pub conversation: Vec<ConversationPiece>,
   /// The numbers of the messages this item answers, as they stand at the head of each line you were given. Name
   /// them whenever your run holds more than one message; the item's conversation is those messages and no
-  /// other. Left out where the run holds one, which is then the one.
+  /// other. Left out where the run holds one, which is then the one, unless `answersNone` is true.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub answering: Vec<i64>,
+  /// True where the item answers none of the messages your run holds, such as a request handed over from a live
+  /// talk or a fault you found yourself: no message is added, however many the run holds. Name no `answering` with
+  /// it.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub answers_none: bool,
   /// An item's one older text, which nothing writes any more: named here the filing is refused with the goal's
   /// name, and the document carries it nowhere.
   #[serde(
@@ -234,6 +251,9 @@ pub struct ItemRewriteAsk {
   /// standing in the place the calling program stands in; empty where its run answers none.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub messages: Vec<i64>,
+  /// Whether the model named `messages` itself, rather than the run's one message being taken.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub named: bool,
   pub item_id: i64,
   /// What the work is to reach, rewritten; left out, the goal stands as it stood.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -247,6 +267,9 @@ pub struct ItemRewriteAsk {
   /// The pieces this instruction adds, in the order they were said; left out, the messages your run answers stand.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
+  /// The entries this instruction takes out of the conversation that stood.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub removing: Vec<ConversationRemoval>,
 }
 
 /// ItemRewrite: a further instruction to put on an item filed already, everything but the agent its plugin was
@@ -272,9 +295,18 @@ pub struct ItemRewrite {
   pub conversation: Vec<ConversationPiece>,
   /// The numbers of the messages this instruction was said in, as they stand at the head of each line you were
   /// given. Name them whenever your run holds more than one message; only those are added to the item's
-  /// conversation. Left out where the run holds one, which is then the one.
+  /// conversation. Left out where the run holds one, which is then the one, unless `answersNone` is true or the
+  /// call only takes entries out.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub answering: Vec<i64>,
+  /// True where this instruction was said in none of the messages your run holds: no message is added, however many
+  /// the run holds. Name no `answering` with it.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub answers_none: bool,
+  /// The entries to take out of the item's conversation, such as a message of another matter. A call naming these
+  /// and no other change adds no message unless `answering` names one.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub removing: Vec<ConversationRemoval>,
 }
 
 /// ItemRewritten: an item's further instruction as its one save left the item, and the judgement the orderer owes

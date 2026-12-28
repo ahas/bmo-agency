@@ -393,7 +393,101 @@ async fn a_filing_or_a_rewrite_naming_no_message_is_refused_where_the_run_holds_
 
     assert!(asked.is_empty(), "{name} asked the route: {asked:?}");
     assert_eq!(answer["result"]["isError"], true, "{text}");
-    assert!(text.contains("answering") && text.contains("11, 21"), "{text}");
+    assert!(text.contains("answering") && text.contains("answersNone"), "{text}");
+    assert!(text.contains("11, 21"), "{text}");
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_filing_or_a_rewrite_answering_none_carries_no_message_however_many_the_run_holds() {
+  for (route, name, arguments) in [
+    (
+      "/item-filings",
+      "file_item",
+      json!({ "title": "t", "goal": "g", "queueName": "q", "answersNone": true }),
+    ),
+    (
+      "/item-rewrites",
+      "rewrite_item",
+      json!({ "itemId": 5, "goal": "g", "answersNone": true }),
+    ),
+  ] {
+    let (_, asked) = tool_after_pushes(&[], route, name, arguments, &[21]).await;
+
+    assert_eq!(asked.len(), 1, "agency was asked once by {name}");
+    assert_eq!(asked[0]["room"], -7);
+    assert_eq!(asked[0].get("messages"), None, "{name}");
+    assert_eq!(asked[0].get("named"), None, "{name}");
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_filing_or_a_rewrite_answering_none_and_naming_a_message_is_refused() {
+  for (route, name, arguments) in [
+    (
+      "/item-filings",
+      "file_item",
+      json!({ "title": "t", "goal": "g", "queueName": "q", "answering": [21], "answersNone": true }),
+    ),
+    (
+      "/item-rewrites",
+      "rewrite_item",
+      json!({ "itemId": 5, "answering": [21], "answersNone": true }),
+    ),
+  ] {
+    let (answer, asked) = tool_after_pushes(&[], route, name, arguments, &[21]).await;
+    let text = answer.to_string();
+
+    assert!(asked.is_empty(), "{name} asked the route: {asked:?}");
+    assert_eq!(answer["result"]["isError"], true, "{text}");
+    assert!(text.contains("answersNone"), "{text}");
+  }
+}
+
+// The words asking for an entry to be taken out are not added in its place.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rewrite_that_only_takes_entries_out_adds_no_message() {
+  let removing = json!([{ "messageId": 3 }, { "messageId": 4, "at": 1000 }]);
+
+  for pushed in [&[][..], &[21][..]] {
+    let (_, asked) = tool_after_pushes(
+      &[],
+      "/item-rewrites",
+      "rewrite_item",
+      json!({ "itemId": 5, "removing": removing }),
+      pushed,
+    )
+    .await;
+
+    assert_eq!(asked.len(), 1, "agency was asked the rewrite once");
+    assert_eq!(asked[0].get("messages"), None);
+    assert_eq!(asked[0]["removing"], removing);
+  }
+
+  // With another change beside it, the run's one message is the instruction's as ever.
+  let (_, asked) = tool_after_pushes(
+    &[],
+    "/item-rewrites",
+    "rewrite_item",
+    json!({ "itemId": 5, "goal": "g", "removing": removing }),
+    &[],
+  )
+  .await;
+
+  assert_eq!(asked[0]["messages"], json!([11]));
+}
+
+// The rewrite route is told which messages the model chose and which the tool took by itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rewrite_says_whether_its_message_was_named() {
+  for (arguments, named) in [
+    (json!({ "itemId": 5 }), None),
+    (json!({ "itemId": 5, "answering": [11] }), Some(json!(true))),
+  ] {
+    let (_, asked) = tool_after_pushes(&[], "/item-rewrites", "rewrite_item", arguments, &[]).await;
+
+    assert_eq!(asked[0]["messages"], json!([11]));
+    assert_eq!(asked[0].get("named"), named.as_ref());
   }
 }
 

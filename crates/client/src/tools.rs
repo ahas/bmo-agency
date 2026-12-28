@@ -15,10 +15,10 @@ pub struct Tool {
 }
 
 /// What `file_item` does, as the supervisor's own server and the tool host's entry both say it.
-pub const FILE_ITEM: &str = "File an item in the job service, with the messages named in `answering` as the item's conversation: it opens at once as filed. Where a queue's owner answers for the room, or for the project holding the repository, the item goes to that queue and scope, whatever `queueName` names; where it then says `placed`, tell the room that in one line.";
+pub const FILE_ITEM: &str = "File an item in the job service, with the messages named in `answering` as the item's conversation, or with none where `answersNone` is true: it opens at once as filed. Where a queue's owner answers for the room, or for the project holding the repository, the item goes to that queue and scope, whatever `queueName` names; where it then says `placed`, tell the room that in one line.";
 
 /// What `rewrite_item` does, as its server and the document both say it.
-pub const REWRITE_ITEM: &str = "Put a further instruction on an item filed already: rewrite its background and goal, and add the messages named in `answering` to its conversation.";
+pub const REWRITE_ITEM: &str = "Put a further instruction on an item filed already: rewrite its background and goal, add the messages named in `answering` to its conversation, or none where `answersNone` is true, and take the entries named in `removing` out of it.";
 
 /// What `stop_job` does, as its server and the document both say it.
 pub const STOP_JOB: &str = "Stop a starting, running or reviewing job, by its id or its item, with a short reason that becomes its report.";

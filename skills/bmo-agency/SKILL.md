@@ -40,8 +40,8 @@ they are the operator's.
 
 | Tool | What it does | Arguments (required in bold) |
 |---|---|---|
-| `agency/file_item` | Files an item in the job service, with the messages your run answers as its conversation; it opens at once as filed. | **`title`**, **`goal`**, **`queueName`**, `background`, `conversation`, `repository`, `project`, `priority`, `assigneeName`, `requesterName`, `labels` |
-| `agency/rewrite_item` | Puts a further instruction on an item filed already: its words rewritten and the messages your run answers added to its conversation, in one save. | **`itemId`**, `goal`, `background`, `conversation` |
+| `agency/file_item` | Files an item in the job service, with the messages your run answers as its conversation; it opens at once as filed. Name in `answering` the ones it answers, or set `answersNone` where it answers none. | **`title`**, **`goal`**, **`queueName`**, `answering`, `answersNone`, `background`, `conversation`, `repository`, `project`, `priority`, `assigneeName`, `requesterName`, `labels` |
+| `agency/rewrite_item` | Puts a further instruction on an item filed already: its words rewritten, the messages your run answers added to its conversation (none with `answersNone`) and the entries in `removing` (`{messageId, at?}`) taken out of it, in one save. | **`itemId`**, `answering`, `answersNone`, `removing`, `goal`, `background`, `conversation` |
 | `agency/stop_job` | Stops a starting, running or reviewing job. | **`reason`**, and exactly one of `jobId` or `itemId` |
 | `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`) |
 | `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `goal`, `stage`, `labels`, `scope`), `assigneeName`, `roleName` |

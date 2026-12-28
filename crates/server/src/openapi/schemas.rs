@@ -139,6 +139,7 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "ItemRewritten" => g.subschema_for::<ItemRewritten>(),
     "ItemRewrite" => g.subschema_for::<ItemRewrite>(),
     "ConversationPiece" => g.subschema_for::<ConversationPiece>(),
+    "ConversationRemoval" => g.subschema_for::<ConversationRemoval>(),
     "FileItem" => g.subschema_for::<FileItem>(),
     "ItemFiled" => g.subschema_for::<ItemFiled>(),
     "ItemStates" => g.subschema_for::<ItemStates>(),

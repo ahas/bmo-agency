@@ -160,6 +160,28 @@ impl Receiver {
       .ok_or_else(|| format!("the receiver's {route} names no room"))
   }
 
+  /// The room whose program a room is linked to, the `programRoom` of the receiver's
+  /// `GET /rooms/{roomId}/program-room`: none for a room linked to none. Why the receiver could not be asked, or
+  /// answered something else, is the error.
+  pub async fn program_room(&self, room: i64) -> Result<Option<i64>, String> {
+    let route = "GET /rooms/{roomId}/program-room";
+    let answer = self.get(&format!("/rooms/{room}/program-room")).await?;
+    let status = answer.status();
+    let said: Value = answer.json().await.unwrap_or(Value::Null);
+
+    if !status.is_success() {
+      return Err(format!("the receiver answered {} to {route}: {said}", status.as_u16()));
+    }
+
+    match said.get("programRoom") {
+      Some(Value::Null) => Ok(None),
+      linked => linked
+        .and_then(Value::as_i64)
+        .map(Some)
+        .ok_or_else(|| format!("the receiver's {route} names no program room")),
+    }
+  }
+
   /// The agent that speaks for a room, the `voice` of the receiver's `GET /rooms/{roomId}/answerers`. Why the
   /// receiver could not be asked, or answered something else, is the error.
   pub async fn voice(&self, room: i64) -> Result<String, String> {

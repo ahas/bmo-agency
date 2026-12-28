@@ -3317,7 +3317,8 @@ service.
   `POST /item-filings` and `POST /item-rewrites` each take, beside the `agentName`, a `room` and `messages`: the room
   whose words asked for the item and the numbers of the messages it answers, which the calling tool reads off the
   run standing in the place its program stands in, from the messages the run holds, those it started on and those
-  pushed into it since, and of those only the ones the model names in `answering`. A room's own program and the supervisor's main program each
+  pushed into it since, and of those only the ones the model names in `answering`, or none where the call says
+  `answersNone`. A room's own program and the supervisor's main program each
   stand in a place of their own (`docs/supervisors.md`, 「A room with a program of its own」), so what one files
   speaks of its own room, and a run that answers no room carries neither. The stops, moves and reviews and a
   `POST /jobs` with `resume` ask nothing of what the program is handling now.
@@ -3401,10 +3402,17 @@ service.
   Items, 「Its three texts」). It takes the `agentName` its harness plugin was started for, never one the model
   names; `itemId`; `room` and `messages` as a filing gives them; `background`, `goal` and `found` where the
   instruction moves them; `conversation`, the pieces this
-  instruction adds, each as a filing gives them. A field the call leaves out stands as it stands, and a call naming
-  no word of its own is 400 `bad-request`, which would change nothing.
+  instruction adds, each as a filing gives them; `removing`, the entries it takes out of the conversation that
+  stood, each `{messageId, at?}`, handed to the job service as named; and `named`, true where the model named the
+  messages itself. A field the call leaves out stands as it stands, and a call naming
+  no word of its own and no entry to take out is 400 `bad-request`, which would change nothing.
   - **the words the instruction was said in are added as they were said.** Where the call names no conversation, the
     messages the request names are read as a filing reads them and stand behind the conversation that stood;
+  - **a message the model did not name is added only from the item's own room.** Where `named` is not true, the
+    request's `room` must be the item's (`roomId`, else the room its `scope` names) or a room linked to it (the
+    receiver's `GET /rooms/{roomId}/program-room`). Otherwise, for an item with no room and where the link cannot be
+    read too, the messages are not added, the rest is saved and `wordsRefused` says why, telling the model to name a
+    message in `answering` where it is the one that asked;
   - **one save writes the words.** agency asks the job service once (`POST /items/{itemId}/rewrites`). The words the rewrite takes out of the item become
     one row of its rewrites there, answered at that route alone and on no read a job is launched from: no work is
     ever told the goal it worked before this one;
@@ -4294,7 +4302,10 @@ as a failure. The jobs tool on a node answers the same way.
   line. It and `rewrite_item` answer the messages their run holds,
   those it started on and those pushed into it since (`pushed.json` in the place); their `answering` names the
   ones the call answers, each one the run holds, and left out it takes the run's one message, and is refused
-  where the run holds several.
+  where the run holds several. `answersNone` true says the call answers no message: none is sent, however many the
+  run holds, and it is refused beside an `answering` that names one. A `rewrite_item` call whose one change is
+  `removing`, naming no `answering`, is taken the same way, so the words asking for an entry to be taken out are
+  not added to the item.
 - `stop_job` calls `POST /job-stops` the same way, naming the agent its server was started for, and is
   listed beside `file_item` only where the server was started for one.
 - `move_job` calls `POST /job-moves` the same way, and is listed beside them on the same terms.
@@ -4352,7 +4363,7 @@ call gone silent and idle is handed over, the same read by `itemId` says whether
 which holds the ask (`docs/agent-control.md`, 「A run's tool calls are held to a clock」); as a job ends, the
 receiver's `POST /instructions` is handed the report for the room's supervisor; as a job's question naming the
 account that answers it is told, the receiver's `GET /accounts/{account}/private-room` gives that account's
-private room (`docs/agent-control.md`, 「An item's change is told to its orderer」); as a supervisor's prompt is composed, the receiver's `GET /owner` names the deployment's owner by every sender number his messages carry, its `senders`, one for each messenger account of his, which the prompt tells after the chat's page, and a receiver that cannot say leaves the prompt composed without that paragraph; as a supervisor's background work
+private room (`docs/agent-control.md`, 「An item's change is told to its orderer」); as a further instruction brings messages the model did not name from a room that is not the item's, the receiver's `GET /rooms/{roomId}/program-room` says whether that room is linked to it; as a supervisor's prompt is composed, the receiver's `GET /owner` names the deployment's owner by every sender number his messages carry, its `senders`, one for each messenger account of his, which the prompt tells after the chat's page, and a receiver that cannot say leaves the prompt composed without that paragraph; as a supervisor's background work
 ends or is lost, that same route is handed, through the outbox, an order for the supervisor in the room the work
 was launched in, under the sort `background` (`docs/agent-control.md`, 「Background work on a line that carries it
 apart」); after a

@@ -6375,6 +6375,8 @@ export interface components {
              *     standing in the place the calling program stands in; empty where its run answers none.
              */
             messages?: number[];
+            /** @description Whether the model named `messages` itself, rather than the run's one message being taken. */
+            named?: boolean;
             /** Format: int64 */
             itemId: number;
             /** @description What the work is to reach, rewritten; left out, the goal stands as it stood. */
@@ -6385,6 +6387,24 @@ export interface components {
             found?: string | null;
             /** @description The pieces this instruction adds, in the order they were said; left out, the messages your run answers stand. */
             conversation?: components["schemas"]["ConversationPiece"][];
+            /** @description The entries this instruction takes out of the conversation that stood. */
+            removing?: components["schemas"]["ConversationRemoval"][];
+        };
+        /**
+         * @description The entries a rewrite takes out of an item's conversation: those carrying this number, said at `at` where it is
+         *     named (bmo-job's `docs/api.md`, Items, 「Its three texts」).
+         */
+        ConversationRemoval: {
+            /**
+             * Format: int64
+             * @description The number of the message the entry was copied from.
+             */
+            messageId: number;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds, the entry's `at`; named where entries of different times carry the number.
+             */
+            at?: number | null;
         };
         /**
          * @description ItemStates: where items stand on their whole road, each named once, as one read of them answered it
@@ -11947,9 +11967,15 @@ export interface components {
             /**
              * @description The numbers of the messages this item answers, as they stand at the head of each line you were given. Name
              *     them whenever your run holds more than one message; the item's conversation is those messages and no
-             *     other. Left out where the run holds one, which is then the one.
+             *     other. Left out where the run holds one, which is then the one, unless `answersNone` is true.
              */
             answering?: number[];
+            /**
+             * @description True where the item answers none of the messages your run holds, such as a request handed over from a live
+             *     talk or a fault you found yourself: no message is added, however many the run holds. Name no `answering` with
+             *     it.
+             */
+            answersNone?: boolean;
             /**
              * @description The queue it is filed in, unless a queue's owner answers a queue and scope of its own: the room's, or that
              *     of the project holding the repository.
@@ -12008,9 +12034,20 @@ export interface components {
             /**
              * @description The numbers of the messages this instruction was said in, as they stand at the head of each line you were
              *     given. Name them whenever your run holds more than one message; only those are added to the item's
-             *     conversation. Left out where the run holds one, which is then the one.
+             *     conversation. Left out where the run holds one, which is then the one, unless `answersNone` is true or the
+             *     call only takes entries out.
              */
             answering?: number[];
+            /**
+             * @description True where this instruction was said in none of the messages your run holds: no message is added, however many
+             *     the run holds. Name no `answering` with it.
+             */
+            answersNone?: boolean;
+            /**
+             * @description The entries to take out of the item's conversation, such as a message of another matter. A call naming these
+             *     and no other change adds no message unless `answering` names one.
+             */
+            removing?: components["schemas"]["ConversationRemoval"][];
         };
         /** @description StopJob: a job to stop as the supervisor asks it, everything but the agent its plugin was started for. */
         StopJob: {

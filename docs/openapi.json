@@ -24051,6 +24051,10 @@
             },
             "description": "The messages this instruction was said in, in the order the receiver numbered them, read off the run\nstanding in the place the calling program stands in; empty where its run answers none."
           },
+          "named": {
+            "type": "boolean",
+            "description": "Whether the model named `messages` itself, rather than the run's one message being taken."
+          },
           "itemId": {
             "type": "integer",
             "format": "int64"
@@ -24082,6 +24086,13 @@
               "$ref": "#/components/schemas/ConversationPiece"
             },
             "description": "The pieces this instruction adds, in the order they were said; left out, the messages your run answers stand."
+          },
+          "removing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationRemoval"
+            },
+            "description": "The entries this instruction takes out of the conversation that stood."
           }
         },
         "required": [
@@ -24089,6 +24100,28 @@
           "itemId"
         ],
         "description": "ItemRewriteAsk: a further instruction put on an item filed already (docs/api.md, 「assignments and jobs」) —\nits own words rewritten, the words this instruction was said in added to its conversation, and the steps its\nwork has not begun written again, all in one save. The agent is the one its harness plugin was started for."
+      },
+      "ConversationRemoval": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The number of the message the entry was copied from."
+          },
+          "at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Epoch milliseconds, the entry's `at`; named where entries of different times carry the number."
+          }
+        },
+        "required": [
+          "messageId"
+        ],
+        "description": "The entries a rewrite takes out of an item's conversation: those carrying this number, said at `at` where it is\nnamed (bmo-job's `docs/api.md`, Items, 「Its three texts」)."
       },
       "ItemStates": {
         "type": "object",
@@ -38913,7 +38946,11 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "The numbers of the messages this item answers, as they stand at the head of each line you were given. Name\nthem whenever your run holds more than one message; the item's conversation is those messages and no\nother. Left out where the run holds one, which is then the one."
+            "description": "The numbers of the messages this item answers, as they stand at the head of each line you were given. Name\nthem whenever your run holds more than one message; the item's conversation is those messages and no\nother. Left out where the run holds one, which is then the one, unless `answersNone` is true."
+          },
+          "answersNone": {
+            "type": "boolean",
+            "description": "True where the item answers none of the messages your run holds, such as a request handed over from a live\ntalk or a fault you found yourself: no message is added, however many the run holds. Name no `answering` with\nit."
           },
           "queueName": {
             "type": "string",
@@ -39013,7 +39050,18 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "The numbers of the messages this instruction was said in, as they stand at the head of each line you were\ngiven. Name them whenever your run holds more than one message; only those are added to the item's\nconversation. Left out where the run holds one, which is then the one."
+            "description": "The numbers of the messages this instruction was said in, as they stand at the head of each line you were\ngiven. Name them whenever your run holds more than one message; only those are added to the item's\nconversation. Left out where the run holds one, which is then the one, unless `answersNone` is true or the\ncall only takes entries out."
+          },
+          "answersNone": {
+            "type": "boolean",
+            "description": "True where this instruction was said in none of the messages your run holds: no message is added, however many\nthe run holds. Name no `answering` with it."
+          },
+          "removing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationRemoval"
+            },
+            "description": "The entries to take out of the item's conversation, such as a message of another matter. A call naming these\nand no other change adds no message unless `answering` names one."
           }
         },
         "required": [
@@ -41003,7 +41051,7 @@
   "x-tools": [
     {
       "name": "file_item",
-      "description": "File an item in the job service, with the messages named in `answering` as the item's conversation: it opens at once as filed. Where a queue's owner answers for the room, or for the project holding the repository, the item goes to that queue and scope, whatever `queueName` names; where it then says `placed`, tell the room that in one line.",
+      "description": "File an item in the job service, with the messages named in `answering` as the item's conversation, or with none where `answersNone` is true: it opens at once as filed. Where a queue's owner answers for the room, or for the project holding the repository, the item goes to that queue and scope, whatever `queueName` names; where it then says `placed`, tell the room that in one line.",
       "input": {
         "$ref": "#/components/schemas/FileItem"
       },
@@ -41014,7 +41062,7 @@
     },
     {
       "name": "rewrite_item",
-      "description": "Put a further instruction on an item filed already: rewrite its background and goal, and add the messages named in `answering` to its conversation.",
+      "description": "Put a further instruction on an item filed already: rewrite its background and goal, add the messages named in `answering` to its conversation, or none where `answersNone` is true, and take the entries named in `removing` out of it.",
       "input": {
         "$ref": "#/components/schemas/ItemRewrite"
       },

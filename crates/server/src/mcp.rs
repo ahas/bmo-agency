@@ -169,16 +169,27 @@ fn answered_messages() -> (Option<i64>, Vec<i64>) {
   (room, messages)
 }
 
-/// The messages a filing or a rewrite answers: those the model names, each one of the run's own, or the run's
-/// one message where it names none. A run holding several, with none named, is refused rather than guessed at.
-fn chosen_messages(held: Vec<i64>, answering: &[i64]) -> Result<Vec<i64>, ToolFailure> {
+/// The messages a filing or a rewrite answers: none where the call says it answers none, else those the model
+/// names, each one of the run's own, or the run's one message where it names none. A run holding several, with
+/// none named, is refused rather than guessed at.
+fn chosen_messages(held: Vec<i64>, answering: &[i64], answers_none: bool) -> Result<Vec<i64>, ToolFailure> {
+  if answers_none {
+    return match answering {
+      [] => Ok(vec![]),
+      _ => Err(ToolFailure::Arguments(
+        "`answersNone` says the call answers no message, so name none in `answering`, or leave `answersNone` out."
+          .to_owned(),
+      )),
+    };
+  }
+
   let numbers = || held.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
 
   if answering.is_empty() {
     return match held.len() {
       0 | 1 => Ok(held),
       _ => Err(ToolFailure::Arguments(format!(
-        "Your run holds the messages {}. Name the ones this call answers in `answering`.",
+        "Your run holds the messages {}. Name the ones this call answers in `answering`, or set `answersNone` where it answers none.",
         numbers()
       ))),
     };
@@ -220,7 +231,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       "POST /item-filings",
       move |client, item: FileItem| {
         let (room, held) = answered_messages();
-        let messages = chosen_messages(held, &item.answering);
+        let messages = chosen_messages(held, &item.answering, item.answers_none);
         let agent_name = agent.clone();
 
         async move {
@@ -257,7 +268,14 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
       "POST /item-rewrites",
       move |client, rewrite: ItemRewrite| {
         let (room, held) = answered_messages();
-        let messages = chosen_messages(held, &rewrite.answering);
+        // A call that only takes entries out was asked for in words that are no part of the item.
+        let only_removing = !rewrite.removing.is_empty()
+          && rewrite.answering.is_empty()
+          && rewrite.goal.is_none()
+          && rewrite.background.is_none()
+          && rewrite.found.is_none()
+          && rewrite.conversation.is_empty();
+        let messages = chosen_messages(held, &rewrite.answering, rewrite.answers_none || only_removing);
         let agent_name = rewriter.clone();
 
         async move {
@@ -265,11 +283,13 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
             agent_name,
             room,
             messages: messages?,
+            named: !rewrite.answering.is_empty(),
             item_id: rewrite.item_id,
             goal: rewrite.goal,
             background: rewrite.background,
             found: rewrite.found,
             conversation: rewrite.conversation,
+            removing: rewrite.removing,
           };
 
           client
