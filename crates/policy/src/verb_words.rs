@@ -294,6 +294,8 @@ pub struct RunStopWords {
   pub asked: String,
   pub confirmed: String,
   pub not_confirmed: String,
+  pub refused: String,
+  pub failed: String,
   pub all_done: String,
   pub row: String,
 }

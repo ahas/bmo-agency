@@ -15,6 +15,7 @@ mod nouns;
 mod person_node_verb;
 mod places;
 mod record_secrets_verbs;
+mod run_stop_verb;
 mod runs;
 mod slot_release;
 mod stops;

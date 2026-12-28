@@ -238,18 +238,41 @@ fn jobs_of(picture: &Picture, item: i64) -> Vec<JobRow> {
   picture.jobs.iter().filter(|job| job.item_id == item).cloned().collect()
 }
 
+// The code of the server's answer that the job service behind it did not answer.
+const PIPELINE_UNANSWERED: &str = "job-pipeline-unanswered";
+
 // A job marked stopped and closed, its assignment released. The server's route is asked where it answers,
-// since its consumers hear the change there; a server that does not answer leaves the rows written here,
-// where the verb's own store stands.
+// since its consumers hear the change there; where nothing answers, the server or the job service behind it,
+// the rows are written here, where the verb's own store stands. A refusal stops nothing.
 async fn stop_job(ground: &Ground, job: &JobRow, why: &str) -> Result<bool, VerbError> {
   let body = serde_json::json!({ "state": "stopped", "outcome": "stopped", "report": why });
 
   if let Some(token) = crate::verbs::control_token()
-    && crate::verbs::control_call(&token, reqwest::Method::PATCH, &format!("/jobs/{}", job.id), Some(&body))
-      .await
-      .is_ok_and(|(status, _)| (200..300).contains(&status))
+    && let Ok((status, answer)) =
+      crate::verbs::control_call(&token, reqwest::Method::PATCH, &format!("/jobs/{}", job.id), Some(&body))
+        .await
   {
-    return Ok(true);
+    if (200..300).contains(&status) {
+      return Ok(true);
+    }
+
+    let said = |name: &str| {
+      answer
+        .as_ref()
+        .and_then(|body| body.get(name))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+    };
+
+    if !(status == 503 && said("code") == PIPELINE_UNANSWERED) {
+      return Err(VerbError::Ended {
+        code: 1,
+        said: fill_marks(
+          &VERB_WORDS.run_stop.refused,
+          &[("target", &job.target()), ("status", &status.to_string()), ("reason", said("error"))],
+        ),
+      });
+    }
   }
 
   let stopped = job.state == "stopped";
@@ -406,13 +429,13 @@ pub async fn run_stop(data_root: &Path, asked: &StopArgs) -> Result<Answer, Verb
 
   if asked.all {
     let reason = asked.why.as_deref().unwrap_or("stopped from a shell");
-    let mut asked_targets: Vec<(Target, bool)> = Vec::new();
+    let mut asked_targets: Vec<(Target, Result<bool, VerbError>)> = Vec::new();
 
     // Every target is asked first and the whole walk confirmed once, so stopping a dozen runs takes no
     // longer than stopping one.
     for (target, _) in &rows {
       let Some(target) = target_of(target) else { continue };
-      let was_asked = ask_one(&ground, &stops, &running, &picture, &target, reason).await?;
+      let was_asked = ask_one(&ground, &stops, &running, &picture, &target, reason).await;
 
       asked_targets.push((target, was_asked));
     }
@@ -420,11 +443,23 @@ pub async fn run_stop(data_root: &Path, asked: &StopArgs) -> Result<Answer, Verb
     let mut count_asked = 0;
     let mut count_confirmed = 0;
     let mut lines = Vec::new();
+    let mut code = 0;
 
     for (target, was_asked) in &asked_targets {
-      let gone = *was_asked && gone(&ground, &running, &picture, target).await;
+      let was_asked = match was_asked {
+        Ok(asked) => *asked,
+        Err(why) => {
+          code = 1;
+          lines.push(match why {
+            VerbError::Ended { said, .. } => said.clone(),
+            other => fill_marks(&words.failed, &[("target", &target.words()), ("why", &other.to_string())]),
+          });
+          continue;
+        }
+      };
+      let gone = was_asked && gone(&ground, &running, &picture, target).await;
 
-      count_asked += usize::from(*was_asked);
+      count_asked += usize::from(was_asked);
       count_confirmed += usize::from(gone);
       lines.push(if gone {
         fill_marks(&words.confirmed, &[("target", &target.words())])
@@ -438,7 +473,7 @@ pub async fn run_stop(data_root: &Path, asked: &StopArgs) -> Result<Answer, Verb
       &[("asked", &count_asked.to_string()), ("confirmed", &count_confirmed.to_string())],
     ));
 
-    return Ok(Answer { lines, code: 0 });
+    return Ok(Answer { lines, code });
   }
 
   let said = asked.target.as_deref().unwrap_or_default();

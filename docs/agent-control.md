@@ -5135,6 +5135,11 @@ what the target's kind is, the reach 「Stopping」 above holds.
   again. A send cut by an interrupt, by a card taken from it, by a reset that overtook it or by a guard's cut ends
   as its own cause says, and a stop on an `execution:` target leaves no mark on the run's name, so that send ends
   as it always did.
+- **A job's stop the server refuses stops nothing.** The verb asks the server to mark the job stopped and writes
+  the job's rows itself only where nothing answers: it holds no control token, no server answers, or the server
+  answers that the job service did not. Any other refusal is said with the target, the status and the server's
+  reason, nothing is written, the job's unit is not asked and the verb ends with code 1. Under `--all` such a
+  target has a line of its own and the others are still asked.
 - **`--all` stops every target the reading names**, which is the owner's "stop every agent's running
   work" asked in one call, in the order the reading stands them.
 - **It says which of the two a stop got to.** Asked is the run told to end, confirmed is the run seen

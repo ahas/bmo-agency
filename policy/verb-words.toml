@@ -319,6 +319,8 @@ left_out = "{count} row(s) with nothing to aim at are left out"
 asked = "asked {target}"
 confirmed = "confirmed {target}"
 not_confirmed = "{target} was asked to end; it has not gone yet"
+refused = "run stop: {target} was not stopped: the server answered {status}: {reason}"
+failed = "run stop: {target} was not stopped: {why}"
 all_done = "{asked} asked, {confirmed} confirmed"
 row = "{target}  {what}"
 
