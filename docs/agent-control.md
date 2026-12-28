@@ -5351,6 +5351,13 @@ Launch adapters require an installed archive before opening included work. Refus
   was not handed under its key is asked with `step` false and waited on, the place's own room being one. An ask
   cut there is handed to the process behind and not waited on again. The supervisor's step recall switch silences
   step recalls, not this ask.
+- **The talk's opening prompt waits for no rules.** It is the prompt whose last line is the receiver's opening
+  instruction while the place's run answers no message; its rules are read behind, marked by
+  `step-recall/<session>.ruling`. Any other prompt waits for what is left of that read, five seconds from the mark
+  at most, and a read that failed leaves the rules to be asked by the next prompt.
+- **A new program's first ask starts beside it.** Where the door has to start a live talk's program on this
+  machine, it asks what the prompt it is about to put in calls up before the program is written, under the new
+  session's key, so the hook finds it asked.
 - **A read behind is cut after half a minute** and counted as any recall cut.
 - **A subagent's tool call waits for its brief** as in any other place, and its hooks after a call hand it what
   its own brief still has waiting, asking the brain for nothing.

@@ -164,6 +164,8 @@ pub struct TalkGuard {
   pub asks: Vec<String>,
   pub speaks: Vec<String>,
   pub refused: String,
+  /// How the instruction that opens a talk begins.
+  pub opening: String,
 }
 
 #[derive(Debug, Deserialize)]

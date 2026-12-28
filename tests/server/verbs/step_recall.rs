@@ -1,11 +1,13 @@
 //! The step recall (docs/agent-control.md, 「The step recall」): what a prompt and a tool call ask the brain by, what
 //! a session keeps between them, and the memories read out of the brain's answer.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use agency_server::door::place_run::begin_run;
 use agency_server::door::talk_times::{self, HookTime};
 use agency_server::lines::token::TOKEN_VARIABLE;
 use agency_server::peers::gate::attach;
@@ -276,7 +278,8 @@ fn an_answer_with_an_empty_block_hands_nothing() {
   );
 }
 
-// A brain that answers the rules at once and every other ask, and a tool's description, only once released; it
+// A brain that answers the rules at once, unless the test says it is slow, and every other ask, and a tool's
+// description, only once released; it
 // gives up of itself where a test leaves it waiting. An ask for people is answered with the test's, and the
 // rules' ask fails once where the test says the brain is down. Each ask is written down, the rules, the memory and
 // the manual are the test's where it has its own, and one answer holds rows back where the test says so.
@@ -301,6 +304,7 @@ own() {
 case "$2 $3 $4" in
   "bmo/brain_recall --json "*'"step":false'*)
     if [ -e "$FAKE/down" ]; then rm "$FAKE/down"; exit 1; fi
+    [ -e "$FAKE/slow" ] && held
     answer "$(own rule '- the rule')" "$4" ;;
   "bmo/brain_recall "*) held; answer "$(own memory '- the memory')" "$4" ;;
   "bmo/brain_list "*) printf '{"memories":[]}' ;;
@@ -397,6 +401,42 @@ impl Talk {
       .collect()
   }
 
+  // The place's run is the opening's, which answers no message of the room.
+  fn opening(&self) {
+    let env = BTreeMap::from([("BMO_RUN_MESSAGES".to_owned(), String::new())]);
+
+    begin_run(&self.place, "run", "title", 1, env).unwrap();
+  }
+
+  async fn asked(&self, count: usize) {
+    let asked =
+      || std::fs::read_to_string(self.root.path().join("asks")).map_or(0, |asks| asks.lines().count());
+
+    for _ in 0..600 {
+      if asked() >= count {
+        return;
+      }
+
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    panic!("{count} asks were not made, but {}", asked());
+  }
+
+  async fn rules_read(&self) {
+    let mark = self.place.join("step-recall/session-a.ruling");
+
+    for _ in 0..600 {
+      if !mark.exists() {
+        return;
+      }
+
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    panic!("the read of the rules has not ended");
+  }
+
   fn release(&self) {
     std::fs::write(self.root.path().join("release"), "").unwrap();
   }
@@ -425,6 +465,47 @@ impl Drop for Talk {
 
 fn spoken(id: u32, words: &str) -> Value {
   prompt(&format!("[chat:-100][voice][user:7][message:{id}][time:12-21 14:16]: {words}"))
+}
+
+fn opening() -> Value {
+  prompt(
+    "[chat:-100][user:7] opened this talk and speaks in it.\n[live-talk][time:12-21 14:16]: [live-talk] A live \
+     talk has opened in this room. Say nothing now.",
+  )
+}
+
+#[tokio::test]
+async fn a_talk_s_opening_waits_for_no_rules_and_the_next_words_for_what_is_left_of_the_read() {
+  let talk = Talk::new();
+
+  talk.opening();
+  talk.says("slow", "");
+
+  let opened = talk.hook("submit", &opening()).await;
+
+  assert!(!opened.contains("- the rule"), "{opened}");
+
+  let words = spoken(1, "hello");
+  let (next, ()) = tokio::join!(talk.hook("submit", &words), async {
+    talk.asked(2).await;
+    talk.release();
+  });
+
+  assert!(next.contains("- the rule"), "{next}");
+}
+
+#[tokio::test]
+async fn rules_that_could_not_be_read_behind_come_with_the_next_words() {
+  let talk = Talk::new();
+
+  talk.opening();
+  talk.says("down", "");
+  talk.hook("submit", &opening()).await;
+  talk.rules_read().await;
+
+  let next = talk.hook("submit", &spoken(1, "hello")).await;
+
+  assert!(next.contains("- the rule"), "{next}");
 }
 
 #[tokio::test]

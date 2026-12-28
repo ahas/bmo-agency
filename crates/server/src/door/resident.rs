@@ -723,8 +723,9 @@ async fn stand<W: Watch>(door: &mut Door<'_, W>, home: &Home) -> Result<String, 
   let names = [send.name.clone(), door.row.id().to_owned(), door.row.root().to_owned()];
   let every = Duration::from_millis(250);
   let road = send.identity.model.as_deref().map(|model| (send.provider.as_str(), model));
+  let first = Some((send.prompt.as_str(), send.session.as_str()));
   let standing =
-    stand_resident(ground, &place, home, &program, &send.env, &send.line, road, every, || async {
+    stand_resident(ground, &place, home, &program, &send.env, &send.line, road, first, every, || async {
       let names: Vec<&str> = names.iter().map(String::as_str).collect();
 
       cancelled(&ground.db, &names).await.unwrap_or(false)

@@ -153,8 +153,10 @@ relay = "[bmo:{from}][time:{time}]: {words}"
 # A live talk answers before it looks anything up (docs/agent-control.md, 「A live talk answers before it looks
 # anything up」): words ask for an answer where a line's head holds `part` and not `unfinished`, or a line opens
 # with one of `asks`, the receiver's instructions that ask for one; `speaks` are the tools that answer aloud; and
-# `refused` is what another tool called first is refused with, once for those words.
+# `refused` is what another tool called first is refused with, once for those words. `opening` is how the
+# receiver's instruction that opens a talk begins, whose prompt waits for no rules.
 [talk_guard]
+opening = "[live-talk] A live talk has opened in this room."
 part = "[live]"
 unfinished = "[more]"
 asks = ["[live-talk] He has stopped", "[live-talk] Your line "]

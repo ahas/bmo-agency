@@ -14,12 +14,14 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::looks::{GoneConfirm, Look, pane_listed, send_keys, status_of};
-use super::place_run::read_run;
+use super::place_run::{read_run, run_variables};
 use crate::lines::place::{Place, Program, token_of};
 use crate::lines::token;
 use crate::now_ms;
 use crate::places::Ground;
 use crate::places::home::Home;
+use crate::supervisor_run::own_rooms::live_place_room;
+use crate::verbs::step_recall;
 
 // How far back the starts of a place are remembered, and how many within it make a program one in a
 // loop.
@@ -141,7 +143,8 @@ const RECORD_BACKSTOP: Duration = Duration::from_secs(24 * 3_600);
 /// holds and the record its caller named stand among them, so a record
 /// issued from the program's environment alone would hold none of its role's bundles. `road` names the
 /// provider and model the send goes out on, for the record's `reads` label. Before anything, the apps the
-/// program's person reaches are resolved again for the send.
+/// program's person reaches are resolved again for the send. `first` is the prompt to be put in and its session:
+/// where a live talk's program here has to be started, what that prompt calls up is asked beside the start.
 #[allow(clippy::too_many_arguments)]
 pub async fn stand_resident<F, Fut>(
   ground: &Ground,
@@ -151,6 +154,7 @@ pub async fn stand_resident<F, Fut>(
   run_env: &std::collections::BTreeMap<String, String>,
   line: &str,
   road: Option<(&str, &str)>,
+  first: Option<(&str, &str)>,
   poll: Duration,
   stop: F,
 ) -> Result<Stood, Fault>
@@ -219,6 +223,30 @@ where
         command.env.insert(token::TOKEN_VARIABLE.to_owned(), issued.clone());
       }
     }
+  }
+
+  if let Some((prompt, session)) = first
+    && live_place_room(&home.agent).is_some()
+    && place.node().is_none()
+    && !place.program_alive().is_some_and(|up| up.identity == program.identity)
+  {
+    let mut env = written.command.env.clone();
+
+    if let Some(token) = token_of(&written).or_else(|| standing.as_ref().and_then(token_of)) {
+      env.insert(token::TOKEN_VARIABLE.to_owned(), token.to_owned());
+    }
+
+    env.extend(run_variables(run_env));
+
+    for name in ["PATH", "HOME"] {
+      if let Some(value) = ground.env().get(name) {
+        env.entry(name.to_owned()).or_insert_with(|| value.clone());
+      }
+    }
+
+    let payload = json!({ "session_id": session, "prompt": prompt, "cwd": program.command.cwd });
+
+    step_recall::ahead(&place.path, &payload, env).await;
   }
 
   let (before, restarted) = place

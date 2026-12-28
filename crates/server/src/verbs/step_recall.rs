@@ -2,9 +2,10 @@
 //! hook reads the situation the step stands in and asks the brain for what it calls up that the session was not
 //! handed yet; it hands the program nothing where nothing new comes or the brain cannot be asked in time. In a
 //! live talk's place no hook waits for that ask: it is read behind, and waited on only for the rules of a room
-//! or a person the session is first told of. A talk said aloud asks for its people beside the memories
-//! (`named_people`), which are matched against its words with no wait. What a hook hands stays under the
-//! program's limit (`hook_text`): the brain is asked for no more than the room left.
+//! or a person the session is first told of, which the talk's opening prompt leaves to be read behind too. A talk
+//! said aloud asks for its people beside the memories (`named_people`), which are matched against its words with
+//! no wait. What a hook hands stays under the program's limit (`hook_text`): the brain is asked for no more than
+//! the room left.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -23,18 +24,24 @@ use super::handed;
 use super::hook_text::{self, HookText};
 use super::named_people::{self, Heard, Listed, OPENING_CHARS, Told};
 use super::session_key::{self, stand};
+use super::talk_guard;
 use super::tool_brief::{READ_SECONDS, printed, session_name, situation_of, tool_named};
 use crate::command_reading::shell::{program_of, split, unquoted};
+use crate::door::place_run::read_run;
 use crate::door::record::{is_notice, read_at};
 use crate::door::talk_times::{self, HookTime};
 use crate::lines::token::TOKEN_VARIABLE;
 use crate::places::{file_variable, token_or_file};
 use crate::supervisor_run::own_rooms::live_place_room;
+use policy::door_words::DOOR_WORDS;
 
 /// The line the memories a step calls up are handed under.
 pub const HEAD: &str = "Memories this step calls up:";
 
 const READ_BOUND: Duration = Duration::from_secs(READ_SECONDS);
+
+// How often a prompt looks whether the rules read behind are in.
+const RULING_LOOK: Duration = Duration::from_millis(20);
 
 /// A read cut by its bound, or failed.
 #[derive(Debug)]
@@ -687,10 +694,78 @@ async fn origin_at(payload: &Value) -> Option<String> {
   }
 }
 
+// The ask for the rules of who the session is first told of, read behind: not a step's ask, so they come with it.
+fn ask_rules_behind(ask: &mut Value, place: &Path, session: &str) {
+  ask["step"] = Value::Bool(false);
+  bound(ask, hook_text::limit(), place, session);
+  spare_for_people(ask);
+}
+
+// Whether the prompt is a talk's opening instruction, which no message of the room stands behind.
+fn opens_talk(place: &Path, prompt: &str) -> bool {
+  let last = prompt.lines().rev().find(|line| !line.trim().is_empty());
+
+  last.is_some_and(|line| talk_guard::said(line).starts_with(&DOOR_WORDS.talk_guard.opening))
+    && read_run(place)
+      .filter(|run| !run.person)
+      .and_then(|run| run.env)
+      .is_some_and(|env| env.get("BMO_RUN_MESSAGES").is_none_or(String::is_empty))
+}
+
+// Waits out what is left of the bound of a rules' read begun behind; the milliseconds waited, none where no read
+// was under way.
+async fn rules_behind(place: &Path, session: &str) -> Option<i64> {
+  let mark = behind::ruling_file(place, session);
+  let under_way = || {
+    std::fs::metadata(&mark)
+      .and_then(|mark| mark.modified())
+      .is_ok_and(|since| since.elapsed().unwrap_or_default() < READ_BOUND)
+  };
+
+  if !under_way() {
+    return None;
+  }
+
+  let began = crate::now_ms();
+
+  while under_way() {
+    tokio::time::sleep(RULING_LOOK).await;
+  }
+
+  Some(crate::now_ms() - began)
+}
+
+/// Asks, while a live talk's new program starts, what the hook of its first prompt `payload` would ask, so the
+/// hook finds the read under way or done and does not ask the same again. `env` is the program's own.
+pub async fn ahead(place: &Path, payload: &Value, env: BTreeMap<String, String>) {
+  if !holds_token(&env) {
+    return;
+  }
+
+  let origin = origin_at(payload).await;
+  let Some(mut ask) = ask_at_prompt(place, payload, origin.as_deref()) else { return };
+  let session = session_of(payload).to_owned();
+
+  ask["people"] = Value::Bool(true);
+
+  let read = if newly_ruled(place, payload) {
+    ask_rules_behind(&mut ask, place, &session);
+    behind::ruling_started(place, &session);
+    Read::Rules(ask)
+  } else {
+    bound(&mut ask, hook_text::limit(), place, &session);
+    Read::Recall(ask)
+  };
+  let place = place.to_path_buf();
+
+  tokio::spawn(async move { behind::done(&place, &session, read, &env).await });
+}
+
 /// The memories a submitted prompt calls up, under their line. In a live talk's place, `behind` naming the
 /// binary its reads go on in, the prompt waits only for the rules of a room or a person the session is first
-/// told of, and is handed beside them what earlier reads left. There, and for a line said in a live talk, what
-/// is due of its people is handed too. `printed` is the context the hook already adds.
+/// told of, the talk's opening prompt not even for those, and is handed beside them what earlier reads left. There,
+/// and for a line said in a live talk, what is due of its people is handed too. `printed` is the context the hook
+/// already adds.
 pub async fn at_prompt(
   place: &Path,
   payload: &Value,
@@ -707,6 +782,7 @@ pub async fn at_prompt(
   if holds_token(env) {
     let prompt = payload.get("prompt").and_then(Value::as_str);
     let live = behind.is_some() || prompt.is_some_and(said_live);
+    let opening = behind.is_some() && prompt.is_some_and(|prompt| opens_talk(place, prompt));
     let origin = origin_at(payload).await;
     let git_ms = crate::now_ms() - began;
     let mut recall_ms = None;
@@ -721,6 +797,10 @@ pub async fn at_prompt(
           bound(&mut ask, context.room(), place, session);
 
           let _ = wait_for(place, session, ask, env, &mut context).await;
+        }
+        Some(binary) if opening && newly_ruled(place, payload) => {
+          ask_rules_behind(&mut ask, place, session);
+          behind::spawn(binary, place, env, session, Read::Rules(ask));
         }
         Some(binary) if newly_ruled(place, payload) => {
           // Not a step's ask, so the rules of who is new come with it.
@@ -745,6 +825,13 @@ pub async fn at_prompt(
           behind::spawn(binary, place, env, session, Read::Recall(ask));
         }
       }
+    }
+
+    if behind.is_some()
+      && !opening
+      && let Some(waited) = rules_behind(place, session).await
+    {
+      recall_ms = Some(recall_ms.unwrap_or(0) + waited);
     }
 
     behind::collect(place, payload, &mut context);

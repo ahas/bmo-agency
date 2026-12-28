@@ -11,6 +11,7 @@ use agency_server::config::Config;
 use agency_server::door::inbox::run_working;
 use agency_server::door::stand::stand_resident;
 use agency_server::lines::place::{Place, Program};
+use agency_server::lines::token::TOKEN_VARIABLE;
 use agency_server::places::Ground;
 use agent_host::identity::ProcessIdentity;
 use agent_host::place::ResidentCommand;
@@ -84,6 +85,7 @@ async fn a_changed_program_is_not_ended_while_its_record_says_a_send_works() {
     &std::collections::BTreeMap::new(),
     "chat",
     None,
+    None,
     Duration::from_millis(10),
     || async { false },
   )
@@ -107,4 +109,77 @@ async fn a_changed_program_is_not_ended_while_its_record_says_a_send_works() {
 
   let _ = standing.kill();
   let _ = standing.wait();
+}
+
+const FAKE_BMO: &str = r#"#!/bin/sh
+[ "$2" = bmo/brain_recall ] && cat "$BMO_AGENT_PLACE/session-variables.json" >> "$FAKE/keys"
+printf '{"block":""}'
+"#;
+
+#[tokio::test]
+async fn a_live_talk_s_first_prompt_is_asked_under_the_new_session_before_its_program_starts() {
+  let home = tempfile::tempdir().unwrap();
+  let variables: HashMap<String, String> = HashMap::new();
+  let service = Service::new(
+    sea_orm::DatabaseConnection::Disconnected,
+    Config::read(|name| variables.get(name).cloned()).unwrap(),
+  );
+  let machine = Machine::with_env(
+    [("HOME".to_owned(), home.path().to_string_lossy().into_owned())],
+    home.path().join("data"),
+  );
+  let herdr = herdr::Herdr::here(home.path().join("herdr.sock"), home.path().join("silences.jsonl"));
+  let ground = Ground::new(&service, &machine, Some(herdr));
+  let fake = home.path().join("bin/bmo");
+
+  std::fs::create_dir_all(fake.parent().unwrap()).unwrap();
+  std::fs::write(&fake, FAKE_BMO).unwrap();
+  std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+
+  for (agent, asks) in [("agent-a", false), ("live--100_agent-a", true)] {
+    let home_of = ground.home_of(agent, "agent-a").unwrap();
+    let place = Place::of(&ground.roots.data, agent);
+    let mut program = program("same", home.path());
+
+    program.command.env = [
+      ("PATH", format!("{}:/usr/bin:/bin", home.path().join("bin").display())),
+      ("FAKE", home.path().to_string_lossy().into_owned()),
+      ("BMO_AGENT_PLACE", place.path.to_string_lossy().into_owned()),
+      (TOKEN_VARIABLE, "a-token".to_owned()),
+    ]
+    .map(|(name, value)| (name.to_owned(), value))
+    .into();
+    std::fs::create_dir_all(&place.path).unwrap();
+    std::fs::write(place.path.join("program.json"), serde_json::to_string(&program).unwrap()).unwrap();
+
+    // No herdr answers here, so no program ever starts.
+    let stood = stand_resident(
+      &ground,
+      &place,
+      &home_of,
+      &program,
+      &std::collections::BTreeMap::new(),
+      "chat",
+      None,
+      Some(("[chat:-100][user:7] opened this talk and speaks in it.", "session-new")),
+      Duration::from_millis(10),
+      || async { true },
+    )
+    .await;
+
+    assert!(stood.is_err());
+    assert_eq!(place.path.join("step-recall").exists(), asks, "{agent}");
+  }
+
+  let keys = home.path().join("keys");
+
+  for _ in 0..600 {
+    if std::fs::read_to_string(&keys).is_ok_and(|keys| keys.contains("session-new")) {
+      return;
+    }
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+
+  panic!("nothing was asked under the new session's key");
 }

@@ -38,6 +38,11 @@ fn read_file(place: &Path, payload: &Value) -> PathBuf {
   folder(place).join(format!("{}.read", session_name(session_of(payload))))
 }
 
+/// What a line says behind its head.
+pub(super) fn said(line: &str) -> &str {
+  HEAD.find(line).map_or(line, |head| &line[head.end()..])
+}
+
 fn asks(words: &str) -> bool {
   let said = &DOOR_WORDS.talk_guard;
 

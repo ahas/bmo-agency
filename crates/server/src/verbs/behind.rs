@@ -24,10 +24,12 @@ use crate::lines::place::STATUS_VERB;
 /// The kind of call the verb is told it answers as the process a read goes on in.
 pub const KIND: &str = "behind";
 
-/// What a hook hands on to be read: the brain's ask for a step, or the call whose tool is to be briefed.
+/// What is handed on to be read: the brain's ask for a step, its ask for the rules of who a session is first told
+/// of, or the call whose tool is to be briefed.
 #[derive(Debug, Deserialize, Serialize)]
 pub enum Read {
   Recall(Value),
+  Rules(Value),
   Brief(Value),
 }
 
@@ -72,6 +74,13 @@ fn pile(place: &Path, session: &str) -> PathBuf {
 /// Hands a read to a process of `binary`, in a group of its own and holding none of the hook's streams, so
 /// neither the hook nor the program that runs it waits on it.
 pub fn spawn(binary: &Path, place: &Path, env: &BTreeMap<String, String>, session: &str, read: Read) {
+  let rules = matches!(read, Read::Rules(_));
+
+  // Marked before the process is up, so the next prompt finds the read begun.
+  if rules {
+    ruling_started(place, session);
+  }
+
   let job = Job {
     session: session.to_owned(),
     read,
@@ -94,7 +103,37 @@ pub fn spawn(binary: &Path, place: &Path, env: &BTreeMap<String, String>, sessio
 
   if let Err(why) = started {
     eprintln!("agent-status: the read was not started: {why}");
+
+    if rules {
+      ruling_ended(place, session, false);
+    }
   }
+}
+
+/// Stands while the rules of a session's room and people are being read.
+pub fn ruling_file(place: &Path, session: &str) -> PathBuf {
+  place.join("step-recall").join(format!("{}.ruling", session_name(session)))
+}
+
+pub(super) fn ruling_started(place: &Path, session: &str) {
+  let file = ruling_file(place, session);
+  let written = file
+    .parent()
+    .map_or(Ok(()), std::fs::create_dir_all)
+    .and_then(|()| std::fs::write(&file, ""));
+
+  if let Err(why) = written {
+    eprintln!("agent-status: {}: {why}", file.display());
+  }
+}
+
+// Rules that were not read are asked again by the next prompt, which waits for them itself.
+fn ruling_ended(place: &Path, session: &str, answered: bool) {
+  if !answered {
+    step_recall::forget_told(place, session, false);
+  }
+
+  let _ = std::fs::remove_file(ruling_file(place, session));
 }
 
 /// Leaves a piece in the place for the next hook of the session, or of the subagent `session` names.
@@ -269,32 +308,19 @@ pub async fn run(place: &Path, input: &str, env: &BTreeMap<String, String>) {
     return;
   };
 
-  match job.read {
+  done(place, &job.session, job.read, env).await;
+}
+
+/// Does a read and leaves what it gave in the place.
+pub(super) async fn done(place: &Path, session: &str, read: Read, env: &BTreeMap<String, String>) {
+  match read {
     Read::Recall(ask) => {
-      let began = crate::now_ms();
-      // Read before the call, which the brain marks under whatever key stands as it is made.
-      let key = session_key::current(place, &job.session);
-      let hand_key = step_recall::hand_key_of(&ask);
-      let read = step_recall::recalled(ask, env, Duration::from_secs(BEHIND_SECONDS)).await;
+      recall(place, session, ask, env).await;
+    }
+    Read::Rules(ask) => {
+      let answered = recall(place, session, ask, env).await;
 
-      talk_times::note(place, &HookTime::new(talk_times::BEHIND, began));
-
-      // The people are kept whether or not a memory came with them.
-      match read {
-        Ok(read) => {
-          if let Some(text) = step_recall::taken(place, &job.session, read) {
-            let left = Left {
-              key: Some(key),
-              hand_key,
-              text,
-              brief: None,
-            };
-
-            say_unleft(leave(place, &job.session, &left));
-          }
-        }
-        Err(_) => step_recall::unanswered(place, &job.session, hand_key.as_deref(), &key),
-      }
+      ruling_ended(place, session, answered);
     }
     Read::Brief(payload) => {
       if tool_brief::read_and_leave(place, &payload, env).await {
@@ -302,4 +328,35 @@ pub async fn run(place: &Path, input: &str, env: &BTreeMap<String, String>) {
       }
     }
   }
+}
+
+// Whether the brain answered.
+async fn recall(place: &Path, session: &str, ask: Value, env: &BTreeMap<String, String>) -> bool {
+  let began = crate::now_ms();
+  // Read before the call, which the brain marks under whatever key stands as it is made.
+  let key = session_key::current(place, session);
+  let hand_key = step_recall::hand_key_of(&ask);
+  let read = step_recall::recalled(ask, env, Duration::from_secs(BEHIND_SECONDS)).await;
+
+  talk_times::note(place, &HookTime::new(talk_times::BEHIND, began));
+
+  // The people are kept whether or not a memory came with them.
+  let Ok(read) = read else {
+    step_recall::unanswered(place, session, hand_key.as_deref(), &key);
+
+    return false;
+  };
+
+  if let Some(text) = step_recall::taken(place, session, read) {
+    let left = Left {
+      key: Some(key),
+      hand_key,
+      text,
+      brief: None,
+    };
+
+    say_unleft(leave(place, session, &left));
+  }
+
+  true
 }
