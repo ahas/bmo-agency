@@ -3321,8 +3321,9 @@ service.
   `POST /item-filings` and `POST /item-rewrites` each take, beside the `agentName`, a `room` and `messages`: the room
   whose words asked for the item and the numbers of the messages it answers, which the calling tool reads off the
   run standing in the place its program stands in, from the messages the run holds, those it started on and those
-  pushed into it since, and of those only the ones the model names in `answering`, or none where the call says
-  `answersNone`. A room's own program and the supervisor's main program each
+  pushed into it since: the ones the model names in `answering`, earlier messages of the room among them, else the
+  run's one, or none where the call says `answersNone`. A filing also takes the `session` that files, read off that
+  run, and `separate`, the filer's word that the work is other than what was filed already. A room's own program and the supervisor's main program each
   stand in a place of their own (`docs/supervisors.md`, 「A room with a program of its own」), so what one files
   speaks of its own room, and a run that answers no room carries neither. The stops, moves and reviews and a
   `POST /jobs` with `resume` ask nothing of what the program is handling now.
