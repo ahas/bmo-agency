@@ -33,6 +33,7 @@ use agency_testing::door::{answer, append, handed, own_session, send_end};
 use agent_host::identity::ProcessIdentity;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
+use policy::door_words::DOOR_WORDS;
 use policy::resident_run::RESIDENT_RUN;
 use policy::run_stop::RUN_STOP;
 use policy::tool_clock::TOOL_CLOCK;
@@ -520,6 +521,8 @@ async fn a_live_talk_s_prompt_waits_for_the_input_box_and_is_entered_until_the_r
   herdr.agent_status(&pane, "unknown");
   herdr.shows(&pane, SIGN_IN);
 
+  let notes = Noted::default();
+  let noted = notes.0.clone();
   let writing = tokio::spawn(async move {
     comes_to("the screen is read twice", || herdr.asked("pane.read") >= 2).await;
     assert_eq!(
@@ -529,17 +532,16 @@ async fn a_live_talk_s_prompt_waits_for_the_input_box_and_is_entered_until_the_r
 
     herdr.shows(&pane, EMPTY_BOX);
     comes_to("the send's prompt is submitted", || !herdr.prompts().is_empty()).await;
-    // Past the paste's own `enter`s, which stop at the submit pace.
-    tokio::time::sleep(Duration::from_millis(800)).await;
-
-    let pressed = herdr.keys().len();
-
-    comes_to("`enter` is pressed again", || herdr.keys().len() > pressed).await;
+    // The note of the `enter` pressed for words the record does not hold, past the paste's own.
+    comes_to("`enter` is pressed again", || {
+      noted.lock().unwrap().contains(&DOOR_WORDS.notes.enter_pressed)
+    })
+    .await;
     append(&record, &[stamped(handed("the work")), answer("Done."), send_end()]);
     herdr.agent_status(&pane, "idle");
   });
 
-  let mut watch = Timing::default();
+  let mut watch = notes.clone();
   tokio::time::timeout(
     Duration::from_secs(30),
     agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
@@ -549,6 +551,16 @@ async fn a_live_talk_s_prompt_waits_for_the_input_box_and_is_entered_until_the_r
   .expect("the send is put in and ended");
 
   writing.await.unwrap();
+}
+
+// The caller of a send, keeping what the door notes.
+#[derive(Clone, Default)]
+struct Noted(Arc<Mutex<Vec<String>>>);
+
+impl Watch for Noted {
+  async fn note(&mut self, text: &str) {
+    self.0.lock().unwrap().push(text.to_owned());
+  }
 }
 
 // A live talk looks every tenth of a second, and a rest still ends it only over looks as far apart as its
