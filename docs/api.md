@@ -1392,7 +1392,7 @@ that ended waits for nothing.
 
 A send's end — the send's answer and `session.changed` alike — carries `ending` beside `outcome`: the word the send's wait ended on, typed, and `reason`, why a send with no answer has none, or null. A send put into a
 program's pane ends `answered`, `silent` (back at rest, its record closing the send with no answer),
-`errored` (the program's own error in the answer's place, or the failed request its program reported through its failure hook), `card-taken` (a demand of a better rank took the card of the demand the send stood on, so the send was stopped; what it wrote is unfinished and `reason` names who took it), `vanished` (herdr says its pane is gone),
+`stalled` (a role session's send made no progress past its bound and was interrupted, `docs/agent-control.md`), `errored` (the program's own error in the answer's place, or the failed request its program reported through its failure hook), `card-taken` (a demand of a better rank took the card of the demand the send stood on, so the send was stopped; what it wrote is unfinished and `reason` names who took it), `vanished` (herdr says its pane is gone),
 `program-lost` (the program's process is gone and its record never closed the send), `silent-peer` (no
 program can be named for the send, the pane shows none, and nothing the program writes moved between two
 looks), `blocked`, `untrusted`, `unsubmitted`, `overran` or `stopped`
