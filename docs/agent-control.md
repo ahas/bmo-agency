@@ -380,10 +380,10 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   (`docs/live-claude-guard.md`, 「A supervisor never writes into a deploy tree」); on a line that carries its background apart, its stop and submit hooks
   also write the place's background record (「Background work on a line that carries it apart」).
   The settings also name a `PreToolUse` hook on every MCP tool, the tool brief: the first time a session calls a
-  tool, it hands the program that tool's manual, as the tool host's toolbook describes it to the session, its
-  server's skill with the first of that server's tools, and the brain's lessons whose situation the tool and its
-  arguments meet, beside the call, so how a tool is used and
-  what went wrong with it before reach the run without riding in every send's prompt (「The tool brief」).
+  tool, it hands the program the brain's lessons whose situation the tool and its arguments meet, that tool's
+  manual, as the tool host's toolbook describes it to the session, and its server's skill, beside the call and in
+  pieces, so how a tool is used and what went wrong with it before reach the run without riding in every send's
+  prompt (「The tool brief」).
 - **How one send goes in:** `agent.prompt` for a program herdr recognises as an agent, the pane
   program's own inbox for one it does not.
 - **Whether words go into a send that is working.** A surface that takes them says so; one that

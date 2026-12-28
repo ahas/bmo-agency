@@ -517,7 +517,7 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     return vec![];
   }
 
-  // The tool brief reads only the call it is handed and the place's list of tools it briefed.
+  // The tool brief reads the call it is handed, what its own readings left in the place and the session record.
   if kind == TOOL_KIND {
     let began = crate::now_ms();
     let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
