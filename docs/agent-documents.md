@@ -133,7 +133,9 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   system is `[tag][room:…][again][time:…]: one English line`, and a line opening at column 0 on `[` is
   always the system's, never the words'); how the session answers, through `say` alone, since a person reads only what
   is sent with it and text outside a tool call reaches nobody unless a line's own rule takes it, with its reply,
-  naming, attachment and silence rules; that it says one short line when work begins, what the person must know
+  naming, attachment and silence rules; that all its sessions are one self (「One self」: any session's work told as
+  its own, what another session knows looked up before it is called unknown); that what is best seen is answered
+  with fitting pictures beside the words; that it says one short line when work begins, what the person must know
   midway, one more while the work runs long, the outcome or how far it stands before it ends, and one before
   and one after a long command run in the background; what each tag and verb calls for, one row
   each, with a job's end and a deployment reported where the memory attached to the item says; what it reads

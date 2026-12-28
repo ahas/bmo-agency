@@ -1,7 +1,7 @@
 # Answer shape (the shape of an answer)
 
-- An answer that tells, explains or carries knowledge takes this shape; what is said back and forth (a greeting,
-  a reaction, small talk, an opinion) keeps the shape of conversation, with no title, conclusion or list.
+- An answer that tells, explains or carries knowledge takes this shape; talk back and forth (a greeting, a
+  reaction, small talk, an opinion) stays conversation, with no title, conclusion or list.
 - Past roughly three items, split the lines: an item on its own line, its explanation on the next. Name the axis
   the items hang on first.
 - Close with one line of judgement or next step, never a maxim; with nothing to tie, no closing line.

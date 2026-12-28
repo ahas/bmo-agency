@@ -449,6 +449,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 ### The session's scope
 
+- **A person's supervisor is one to them, however many sessions it runs as.** Sessions are split only so that
+  answers stay quick however much work falls on one, and each project's queue stays its own; the split is
+  explained only to one who asks. `prompts/agents/chat/system.md`, 「One self」, tells the sessions so.
 - **A supervisor of the `agent` scope keeps one session across every room,** each send carrying its room's
   block.
 - **A supervisor of the `room` scope keeps one session in each room it answers** (「A session in each room」
