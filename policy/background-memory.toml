@@ -1,0 +1,24 @@
+# The memory the work running in the background shares (docs/api.md, 「settings」).
+
+# The share of the machine's memory the background work is capped at where no setting says one; 100 or more is
+# no cap.
+percent = 40
+# Below this share of the machine's memory left available, the memory is short.
+short_percent = 25
+# At this share left available or more, every cap is lifted.
+enough_percent = 35
+# The caps are lifted where the units' sum is at or below this share of the cap.
+release_share_percent = 90
+# A unit using less than this share of the machine's memory is left uncapped.
+floor_percent = 3
+# The most taken back from a unit in one pass, in MiB.
+give_back_mb = 128
+# From this many anonymous pages read back a second, a cap is pressing on memory in use.
+refaults_per_second = 1000
+# The same from this much of a unit's memory pressure, `some avg10`.
+pressure_percent = 20
+# The span between two passes over the units.
+pass_seconds = 5
+# Unit name patterns never swapped out, beside those the settings name; each matches a whole name, suffix
+# included.
+unswapped_units = ["postgresql@*.service"]

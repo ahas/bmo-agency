@@ -1844,7 +1844,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, and the background work's processor share and spared units. */
+        /** Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, the background work's processor and memory shares and spared units, and the unswapped units. */
         get: operations["getSettings"];
         put?: never;
         post?: never;
@@ -7928,10 +7928,21 @@ export interface components {
              */
             backgroundProcessorPercent: number | null;
             /**
-             * @description The unit name patterns spared from that bound beside the policy's own.
+             * Format: uint64
+             * @description The share of the machine's memory the background work is capped at, in percent.
+             * @default null
+             */
+            backgroundMemoryPercent: number | null;
+            /**
+             * @description The unit name patterns spared from the background work's bounds beside the policy's own.
              * @default []
              */
             backgroundSparedUnits: string[];
+            /**
+             * @description The unit name patterns never swapped out beside the policy's own.
+             * @default []
+             */
+            unswappedUnits: string[];
         };
         /** @description The body that changes agency's own switches. */
         SettingsAsk: {
@@ -7963,10 +7974,20 @@ export interface components {
              */
             backgroundProcessorPercent?: unknown;
             /**
-             * @description Unit name patterns spared from that bound beside the policy's own, each matching a whole unit name: a list,
-             *     or null for none.
+             * @description The share of the machine's memory the background work is capped at, in percent, 100 or more being no cap: a
+             *     positive whole number, or null for the policy's.
+             */
+            backgroundMemoryPercent?: unknown;
+            /**
+             * @description Unit name patterns spared from the background work's bounds beside the policy's own, each matching a whole
+             *     unit name: a list, or null for none.
              */
             backgroundSparedUnits?: unknown;
+            /**
+             * @description Unit name patterns never swapped out beside the policy's own, each matching a whole unit name: a list, or
+             *     null for none.
+             */
+            unswappedUnits?: unknown;
         };
         /** @description WorkerDefinition: */
         WorkerDefinition: {

@@ -238,7 +238,7 @@ impl Places {
 
           async move {
             let percent = BACKGROUND_PROCESSOR_PERCENT.in_force(&ground.db).await;
-            let spared = notice_settings::background_spared_units(&ground.db).await;
+            let spared = notice_settings::BACKGROUND_SPARED_UNITS.in_force(&ground.db).await;
 
             for line in binder.pass(percent.unwrap_or(BACKGROUND_PROCESSORS.percent), &spared).await {
               println!("background processors: {line}");

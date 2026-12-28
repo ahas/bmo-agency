@@ -116,9 +116,15 @@ pub struct Settings {
   /// The share of the machine's physical cores the background work is bound to, in percent.
   #[serde(default)]
   pub background_processor_percent: Option<u64>,
-  /// The unit name patterns spared from that bound beside the policy's own.
+  /// The share of the machine's memory the background work is capped at, in percent.
+  #[serde(default)]
+  pub background_memory_percent: Option<u64>,
+  /// The unit name patterns spared from the background work's bounds beside the policy's own.
   #[serde(default)]
   pub background_spared_units: Vec<String>,
+  /// The unit name patterns never swapped out beside the policy's own.
+  #[serde(default)]
+  pub unswapped_units: Vec<String>,
 }
 
 /// PrefixCheckAsk:
@@ -250,10 +256,18 @@ pub struct SettingsAsk {
   /// every processor: a positive whole number, or null for the policy's.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub background_processor_percent: Option<Value>,
-  /// Unit name patterns spared from that bound beside the policy's own, each matching a whole unit name: a list,
-  /// or null for none.
+  /// The share of the machine's memory the background work is capped at, in percent, 100 or more being no cap: a
+  /// positive whole number, or null for the policy's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub background_memory_percent: Option<Value>,
+  /// Unit name patterns spared from the background work's bounds beside the policy's own, each matching a whole
+  /// unit name: a list, or null for none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub background_spared_units: Option<Value>,
+  /// Unit name patterns never swapped out beside the policy's own, each matching a whole unit name: a list, or
+  /// null for none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub unswapped_units: Option<Value>,
 }
 
 /// GithubDeliveryTaken: a GitHub delivery taken, to be acted on after the answer.

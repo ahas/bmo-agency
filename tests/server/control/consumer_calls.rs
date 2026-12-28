@@ -184,6 +184,30 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
 
   assert_eq!(switches["backgroundProcessorPercent"], share);
 
+  // The background work's memory share, alike.
+  let share = policy::background_memory::BACKGROUND_MEMORY.percent;
+
+  assert_eq!(get(port, token, "/settings").await.1["backgroundMemoryPercent"], share);
+
+  let (status, switches) = patch(port, token, "/settings", json!({ "backgroundMemoryPercent": 100 })).await;
+
+  assert_eq!((status, &switches["backgroundMemoryPercent"]), (200, &json!(100)), "{switches}");
+
+  for wrong in [json!(0), json!(-1), json!(1.5), json!("40")] {
+    let body = json!({ "backgroundMemoryPercent": wrong });
+    let (status, refused) = patch(port, token, "/settings", body).await;
+
+    assert_eq!(
+      (status, refused["field"].as_str()),
+      (400, Some("backgroundMemoryPercent")),
+      "{wrong}: {refused}"
+    );
+  }
+
+  let (_, switches) = patch(port, token, "/settings", json!({ "backgroundMemoryPercent": null })).await;
+
+  assert_eq!(switches["backgroundMemoryPercent"], share);
+
   // The spared units: none at first, a list of name patterns once set, anything else refused, null for none.
   assert_eq!(get(port, token, "/settings").await.1["backgroundSparedUnits"], json!([]));
 
@@ -209,6 +233,25 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
   let (_, switches) = patch(port, token, "/settings", json!({ "backgroundSparedUnits": null })).await;
 
   assert_eq!(switches["backgroundSparedUnits"], json!([]));
+
+  // The unswapped units, alike, in a row of their own.
+  assert_eq!(get(port, token, "/settings").await.1["unswappedUnits"], json!([]));
+
+  let patterns = json!(["cache-*.service"]);
+  let (status, switches) = patch(port, token, "/settings", json!({ "unswappedUnits": patterns })).await;
+
+  assert_eq!((status, &switches["unswappedUnits"]), (200, &patterns), "{switches}");
+  assert_eq!(switches["backgroundSparedUnits"], json!([]));
+
+  for wrong in [json!("a.service"), json!(["a["])] {
+    let (status, refused) = patch(port, token, "/settings", json!({ "unswappedUnits": wrong })).await;
+
+    assert_eq!((status, refused["field"].as_str()), (400, Some("unswappedUnits")), "{wrong}: {refused}");
+  }
+
+  let (_, switches) = patch(port, token, "/settings", json!({ "unswappedUnits": null })).await;
+
+  assert_eq!(switches["unswappedUnits"], json!([]));
 
   // The queue notices' spans and sizes: each its default at first; the owner's once set,
   // anything but a whole number at least its least refused by its field, and null returning to its default.

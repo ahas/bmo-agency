@@ -1,8 +1,9 @@
-//! The queue notices' spans and sizes, the subagent cap and the background work's processor share the owner may
-//! change at any time (docs/api.md, 「settings」): each a settings row of agency's own, read from the store at
+//! The queue notices' spans and sizes, the subagent cap and the background work's processor and memory shares the
+//! owner may change at any time (docs/api.md, 「settings」): each a settings row of agency's own, read from the store at
 //! each use, its default the policy's where no row says one. A row
 //! that does not read as a whole number at least the setting's least is no word, and the default stands.
 
+use policy::background_memory::BACKGROUND_MEMORY;
 use policy::background_processors::BACKGROUND_PROCESSORS;
 use policy::job_notices::JOB_NOTICES;
 use policy::job_review::JOB_REVIEW;
@@ -135,8 +136,16 @@ pub const BACKGROUND_PROCESSOR_PERCENT: NoticeSetting = NoticeSetting {
   least: ONE,
 };
 
+/// The share of the machine's memory the background work is capped at, in percent.
+pub const BACKGROUND_MEMORY_PERCENT: NoticeSetting = NoticeSetting {
+  field: "backgroundMemoryPercent",
+  row: "background_memory_percent",
+  default: || Some(BACKGROUND_MEMORY.percent),
+  least: ONE,
+};
+
 /// Every setting, in the order the settings route answers them.
-pub const ALL: [NoticeSetting; 11] = [
+pub const ALL: [NoticeSetting; 12] = [
   NOTICE_RETELL_SECONDS,
   NOTICE_OWE_GRACE_SECONDS,
   WAIT_RETELL_SECONDS,
@@ -148,6 +157,7 @@ pub const ALL: [NoticeSetting; 11] = [
   DEPLOY_STALE_MINUTES,
   MAX_SUBAGENTS,
   BACKGROUND_PROCESSOR_PERCENT,
+  BACKGROUND_MEMORY_PERCENT,
 ];
 
 impl NoticeSetting {
@@ -213,17 +223,41 @@ pub async fn orderer_examines(db: &impl sea_orm::ConnectionTrait) -> bool {
   }
 }
 
-/// The settings row of the unit name patterns the owner spares from the background work's bound, a JSON array.
-pub const BACKGROUND_SPARED_UNITS_ROW: &str = "background_spared_units";
+/// A setting that lists unit name patterns: the field a caller reads and writes it by, the settings row it
+/// stands in as a JSON array, and the words refusing another value.
+pub struct UnitsSetting {
+  pub field: &'static str,
+  pub row: &'static str,
+  pub refusal: &'static str,
+}
 
-/// The unit name patterns the owner spares, none where no row says any.
-pub async fn background_spared_units(db: &impl ConnectionTrait) -> Vec<String> {
-  crate::queue::settings::get(db, BACKGROUND_SPARED_UNITS_ROW)
-    .await
-    .ok()
-    .flatten()
-    .and_then(|text| serde_json::from_str(&text).ok())
-    .unwrap_or_default()
+/// The unit name patterns the owner spares from the background work's bounds.
+pub const BACKGROUND_SPARED_UNITS: UnitsSetting = UnitsSetting {
+  field: "backgroundSparedUnits",
+  row: "background_spared_units",
+  refusal: "The spared units are a list of unit name patterns, or null for none.",
+};
+
+/// The unit name patterns the owner keeps from being swapped out, beside the policy's.
+pub const UNSWAPPED_UNITS: UnitsSetting = UnitsSetting {
+  field: "unswappedUnits",
+  row: "unswapped_units",
+  refusal: "The unswapped units are a list of unit name patterns, or null for none.",
+};
+
+/// Every list of unit name patterns the settings route answers.
+pub const UNIT_LISTS: [UnitsSetting; 2] = [BACKGROUND_SPARED_UNITS, UNSWAPPED_UNITS];
+
+impl UnitsSetting {
+  /// The patterns the owner names, none where no row says any.
+  pub async fn in_force(&self, db: &impl ConnectionTrait) -> Vec<String> {
+    crate::queue::settings::get(db, self.row)
+      .await
+      .ok()
+      .flatten()
+      .and_then(|text| serde_json::from_str(&text).ok())
+      .unwrap_or_default()
+  }
 }
 
 /// The flush minutes in force: the platform's word on the chain where it says one, else the settings row that
