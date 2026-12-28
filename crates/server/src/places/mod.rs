@@ -41,8 +41,11 @@ use self::nodes::NodeList;
 use crate::clock::{every, paced};
 use crate::hooks::HookPoint;
 use crate::lines::place::Place;
+use crate::notice_settings::{self, BACKGROUND_PROCESSOR_PERCENT};
 use crate::now_ms;
 use crate::watches::links::{self, Systemd};
+use crate::watches::processors::Binder;
+use policy::background_processors::BACKGROUND_PROCESSORS;
 
 /// The point a room's title is asked at (docs/api.md, 「Hooks」): the consumer that owns the room answers
 /// its title for its chat id. The default answers none.
@@ -110,8 +113,9 @@ impl Places {
   /// every run whose program is gone
   /// taken down every ten minutes; and the nodes' workspaces and the links to the work nodes as it starts
   /// and every minute; and the prompt layers' settings declared on the account service's delegation chain as
-  /// it starts. A process on a copy of the data root moves no checkout, sweeps no run, keeps no link and
-  /// declares nothing: the machine is not the copy's.
+  /// it starts; and the background work's units bound to their processors every few seconds. A process on a
+  /// copy of the data root moves no checkout, sweeps no run, keeps no link, binds no unit and declares
+  /// nothing: the machine is not the copy's.
   /// The places have stood once, for the readiness the health route answers, when the first pass over
   /// the heads is done.
   pub fn stand(self, watch: Option<herdr::picture::Watch>) {
@@ -222,6 +226,28 @@ impl Places {
 
         async move { places.settle_links().await.map(|soon| if soon { LINKS_SOON } else { LINKS_PASS }) }
       }));
+
+      // A test's server binds nothing: the units are the machine's, not its ground's.
+      if !self.ground.testing() {
+        let binder = Arc::new(Binder::here(self.ground.machine()));
+        let ground = self.ground.clone();
+        let period = Duration::from_secs(BACKGROUND_PROCESSORS.pass_seconds);
+
+        tokio::spawn(every("background processors' clock", Duration::ZERO, period, move || {
+          let (binder, ground) = (binder.clone(), ground.clone());
+
+          async move {
+            let percent = BACKGROUND_PROCESSOR_PERCENT.in_force(&ground.db).await;
+            let spared = notice_settings::background_spared_units(&ground.db).await;
+
+            for line in binder.pass(percent.unwrap_or(BACKGROUND_PROCESSORS.percent), &spared).await {
+              println!("background processors: {line}");
+            }
+
+            Ok(())
+          }
+        }));
+      }
 
       let sweeping = self.clone();
 

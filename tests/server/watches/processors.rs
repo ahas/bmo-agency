@@ -1,9 +1,13 @@
-//! The background work's share of the processors, and the units bound to it.
+//! The background work's share of the processors, the units bound to it, and the pass that binds them.
 
 use std::fs;
+use std::path::Path;
 
-use agency_server::watches::processors::{Manager, Processors, Share, rebindings, share};
+use agency_server::watches::processors::{Binder, Manager, Processors, Share, rebindings, share};
+use harness_providers::Machine;
 use tempfile::TempDir;
+
+use crate::support::common::executable;
 
 // A machine of `cores` two-thread cores, thread `n + cores` beside thread `n`, its L3 caches of `per_cache`
 // cores each, or none.
@@ -142,4 +146,127 @@ fn a_share_of_every_processor_changes_only_a_unit_held_to_fewer() {
     bound(Manager::User, &units, &every, &[]),
     [("run-u2.service".to_owned(), every.all.clone())]
   );
+}
+
+// `systemctl` answers each manager's units from a file beside it and keeps what it is told; `gone.service`
+// can no longer be set. `sudo` keeps what it is asked and runs it, unless a file `refused` stands beside it.
+const SYSTEMCTL: &str = r#"#!/bin/sh
+here=${0%/*}
+case "$*" in
+  "--user show "*) cat "$here/user" ;;
+  "show "*) cat "$here/system" ;;
+  --version) ;;
+  *gone.service*) echo "Unit gone.service not found." >&2; exit 1 ;;
+  *) echo "systemctl $*" >> "$here/calls" ;;
+esac
+"#;
+
+const SUDO: &str = r#"#!/bin/sh
+here=${0%/*}
+echo sudo >> "$here/calls"
+[ -e "$here/refused" ] && { echo "sudo: a password is required" >&2; exit 1; }
+shift
+exec "$@"
+"#;
+
+struct Stand {
+  root: TempDir,
+  // Held for as long as the binder reads it.
+  _cpus: TempDir,
+  binder: Binder,
+}
+
+impl Stand {
+  fn new(controllers: &str) -> Self {
+    let root = tempfile::tempdir().unwrap();
+    let cpus = machine(4, None);
+    let bin = root.path().join("bin");
+
+    executable(&bin.join("systemctl"), SYSTEMCTL);
+    executable(&bin.join("sudo"), SUDO);
+    fs::write(root.path().join("controllers"), controllers).unwrap();
+
+    let path = [("PATH".to_owned(), bin.to_string_lossy().into_owned())];
+    let binder = Binder::new(
+      Machine::with_env(path, root.path()),
+      cpus.path().to_path_buf(),
+      root.path().join("controllers"),
+    );
+    let stand = Self {
+      root,
+      _cpus: cpus,
+      binder,
+    };
+
+    stand.shows("user", &[]);
+    stand.shows("system", &[]);
+    stand
+  }
+
+  fn bin(&self) -> &Path {
+    self.root.path()
+  }
+
+  fn shows(&self, manager: &str, units: &[String]) {
+    fs::write(self.bin().join("bin").join(manager), units.join("\n")).unwrap();
+  }
+
+  async fn pass(&self) -> (Vec<String>, Vec<String>) {
+    let calls = self.bin().join("bin/calls");
+    let _ = fs::remove_file(&calls);
+    let lines = self.binder.pass(50, &[]).await;
+    let calls = fs::read_to_string(calls).unwrap_or_default();
+
+    (calls.lines().map(str::to_owned).collect(), lines)
+  }
+}
+
+const SET_USER: &str = "systemctl --user set-property --runtime";
+
+#[tokio::test]
+async fn a_pass_sets_what_differs_of_both_managers_and_again_after_a_restart() {
+  let stand = Stand::new("cpuset cpu memory pids\n");
+  let unbound = [unit("gone.service", "yes", "app.slice", ""), unit("bmo.slice", "no", "-.slice", "")];
+
+  stand.shows("user", &unbound);
+  stand.shows("system", &[unit("run-u1.service", "yes", "system.slice", "")]);
+
+  let (calls, lines) = stand.pass().await;
+
+  assert_eq!(
+    calls,
+    [
+      format!("{SET_USER} bmo.slice AllowedCPUs=2-3,6-7"),
+      "sudo".to_owned(),
+      "sudo".to_owned(),
+      "systemctl set-property --runtime run-u1.service AllowedCPUs=2-3,6-7".to_owned(),
+    ]
+  );
+  assert!(lines.iter().any(|line| line.contains("gone.service was not set")), "{lines:?}");
+
+  stand.shows("user", &[unit("bmo.slice", "no", "-.slice", "2-3 6-7")]);
+  stand.shows("system", &[unit("run-u1.service", "yes", "system.slice", "2-3 6-7")]);
+
+  assert_eq!(stand.pass().await, (vec![], vec![]));
+
+  stand.shows("user", &[unit("bmo.slice", "no", "-.slice", "")]);
+
+  let (calls, _) = stand.pass().await;
+
+  assert_eq!(calls, [format!("{SET_USER} bmo.slice AllowedCPUs=2-3,6-7")]);
+}
+
+#[tokio::test]
+async fn without_delegation_or_sudo_that_manager_is_left_and_it_is_said_once() {
+  let stand = Stand::new("cpu memory pids\n");
+
+  fs::write(stand.bin().join("bin/refused"), "").unwrap();
+  stand.shows("user", &[unit("bmo.slice", "no", "-.slice", "")]);
+  stand.shows("system", &[unit("run-u1.service", "yes", "system.slice", "")]);
+
+  let (calls, lines) = stand.pass().await;
+
+  assert_eq!(calls, ["sudo"]);
+  assert_eq!(lines.len(), 2, "{lines:?}");
+  assert_eq!(stand.pass().await, (vec![], vec![]));
 }

@@ -4002,6 +4002,20 @@ them run a browser, and whose a place is.
     copy — beside the hourly snapshot's pack of about 8 GB; at a few gigabytes free, a job launched
     dies at its first write with `ENOSPC`;
 
+### The background work's processors
+
+- **The work running in the background shares one set of processors,** so it cannot take the machine from the
+  other services. The set is whole physical cores, the share `backgroundProcessorPercent` (`docs/api.md`,
+  「settings」) of them, taken from the highest-numbered L3 cache down, at least one taken and at least one left.
+- **Bound are** the sessions' units, every top-level slice of the user manager but those the policy leaves,
+  every transient service and scope of the user manager and every transient service of the system manager, save
+  the units the policy and `backgroundSparedUnits` spare.
+- **A pass every five seconds** sets `AllowedCPUs` for the run of the machine on each unit that holds another
+  value, so work detached from its session is bound too. It stops and restarts nothing.
+- **The user manager's units need `cpuset` delegated to it,** which the deployment's `processor-delegation`
+  step turns on; the system manager's need `sudo` with no password. Where either is missing, that manager's
+  units are left as they are and the server's log says so once.
+
 ### A launch waits for room
 
 - **The launcher is the job unit.** Before it launches a job on this machine, after every refusal an

@@ -1,0 +1,26 @@
+#!/bin/sh
+# Delegates `cpuset` to the user managers, which the background work's processor bound needs on a user's units
+# (docs/agent-control.md, 「The background work's processors」). A failed deploy step stops the deployment, so
+# what cannot be done here is said in one line and left.
+set -u
+
+leave() {
+  echo "processor delegation: $1, so the user's units stay unbound"
+  exit 0
+}
+
+user=$(id -u)
+cgroups="${BMO_CGROUP_ROOT:-/sys/fs/cgroup}"
+grep -qsw cpuset "$cgroups/user.slice/user-$user.slice/user@$user.service/cgroup.controllers" && exit 0
+
+command -v systemctl >/dev/null || leave "there is no systemd"
+command -v sudo >/dev/null || leave "there is no sudo"
+
+folder=/etc/systemd/system/user@.service.d
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$user}"
+
+sudo -n mkdir -p "$folder" || leave "sudo refused"
+printf '[Service]\nDelegate=cpu cpuset memory pids\n' | sudo -n tee "$folder/30-bmo-cpuset.conf" >/dev/null ||
+  leave "the drop-in was not written"
+sudo -n systemctl daemon-reload || leave "the system manager was not reloaded"
+systemctl --user daemon-reexec || leave "the user manager was not re-executed"

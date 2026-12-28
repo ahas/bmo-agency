@@ -21,6 +21,7 @@ mod node_link;
 mod pane_head;
 mod plan_words;
 mod policy;
+mod processor_delegation;
 mod server;
 mod store;
 mod tools;
