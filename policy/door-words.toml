@@ -89,6 +89,13 @@ closed_early = "The confirmation closed before it took an answer"
 stopped_at = "Stopped at a confirmation: {question}"
 unasked = "The confirmation could not be asked, so it is left to a person: {why}"
 
+# Claude Code's input box: the mark its first row opens on between two rules, what the hint it draws in an empty
+# box opens on, and the words that stand under a dialog's rows instead.
+[input_box]
+cursor = "❯"
+hint = 'Try "'
+dialog = ["esc to cancel", "enter to confirm", "enter to select"]
+
 # Claude Code's screen while a background agent of its own is opened (docs/agent-control.md, 「Background work
 # on a line that carries it apart」): the words its input box opens on when it addresses that agent rather
 # than the main conversation, the cursor that marks the list's chosen row, the list's main row and the words

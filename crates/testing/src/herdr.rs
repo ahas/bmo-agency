@@ -60,6 +60,8 @@ struct Arrangement {
   ends_after_snapshot: Option<String>,
   // The panes whose program writes each word put into it down in its transcript, as a queued word.
   transcripts: Vec<(String, PathBuf)>,
+  // What each pane's screen shows, for a test that draws one; a read of any other pane fails.
+  screens: Vec<(String, String)>,
 }
 
 impl Arrangement {
@@ -244,6 +246,14 @@ impl Arrangement {
         }
 
         json!({ "type": "ok" })
+      }
+      "pane.read" => {
+        let pane = text("pane_id");
+
+        match self.screens.iter().find(|(one, _)| *one == pane) {
+          Some((_, screen)) => json!({ "read": { "text": screen } }),
+          None => Value::Null,
+        }
       }
       "pane.send_text" => {
         let pane = text("pane_id");
@@ -512,6 +522,14 @@ impl HerdrModel {
   /// A pane carrying a run's token.
   pub fn carry(&self, pane: &str, run: &str) {
     self.call("pane.report_metadata", json!({ "pane_id": pane, "tokens": { "run": run } }));
+  }
+
+  /// What a pane's screen shows from here on.
+  pub fn shows(&self, pane: &str, screen: &str) {
+    let mut held = self.held.lock().unwrap();
+
+    held.screens.retain(|(one, _)| one != pane);
+    held.screens.push((pane.to_owned(), screen.to_owned()));
   }
 
   /// What the agent in a pane is doing, as a test playing the program says.

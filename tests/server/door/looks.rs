@@ -76,3 +76,34 @@ fn the_api_key_question_is_answered_by_moving_up_from_the_cursor_to_using_the_ke
   assert_eq!(api_key_keys(&API_KEY_QUESTION.replace("Detected a custom API key", "A question")), None);
   assert_eq!(api_key_keys(&API_KEY_QUESTION.replace('❯', " ")), None);
 }
+
+const RULE: &str = "────────────────────────────────";
+
+fn boxed(row: &str) -> String {
+  format!("Claude Code\n{RULE}\n{row}\n{RULE}\n  ? for shortcuts\n")
+}
+
+#[test]
+fn an_input_box_is_empty_only_with_nothing_but_the_program_s_hint_in_it() {
+  assert_eq!(input_box(&boxed("❯\u{a0}")), Some(InputBox::Empty));
+  assert_eq!(input_box(&boxed("❯\u{a0}Try \"fix the lint errors\"")), Some(InputBox::Empty));
+  assert_eq!(input_box(&boxed("❯\u{a0}a made-up word")), Some(InputBox::Held));
+  assert_eq!(input_box(&boxed("❯\u{a0}\n  a second made-up line")), Some(InputBox::Held));
+}
+
+#[test]
+fn a_sign_in_a_trust_question_and_a_menu_are_no_input_box() {
+  let screens = [
+    " Select login method:\n\n ❯ 1. Claude account with subscription\n   2. Anthropic Console account\n".to_owned(),
+    " Choose the text style\n\n ❯ ✔ Auto (match terminal)\n     Dark mode\n\n ↑/↓ to navigate · enter to continue\n"
+      .to_owned(),
+    format!("{RULE}\n Accessing workspace:\n\n ❯ 1. Yes, I trust this folder\n   2. No, exit\n\n Enter to confirm · Esc to cancel\n"),
+    format!("{RULE}\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend\n"),
+    format!("{RULE}\n  Select a model\n{RULE}\n ❯ 1. Default\n"),
+    format!("{}  Enter to select · Esc to cancel\n", boxed("❯\u{a0}")),
+  ];
+
+  for screen in screens {
+    assert_eq!(input_box(&screen), None, "{screen}");
+  }
+}

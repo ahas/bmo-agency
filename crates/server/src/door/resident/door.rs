@@ -711,6 +711,7 @@ impl<W: Watch> Door<'_, W> {
   // is read as at rest (docs/agent-control.md, 「Background work on a line that carries it apart」).
   pub(super) async fn look(&mut self, pane: &str, confirm: GoneConfirm, since: i64) -> Look {
     let now = status_of(self.herdr, pane, confirm).await;
+    let now = self.read_unknown(pane, now).await;
     let Some(place) = self.standing.as_ref().map(|(place, _)| place.path.clone()) else {
       return now;
     };
@@ -721,6 +722,47 @@ impl<W: Watch> Door<'_, W> {
     }
 
     now
+  }
+
+  // herdr reads a program just started as `unknown` for seconds after its input box shows, so a live talk's
+  // program is read off itself meanwhile: before the prompt goes in, at rest where its input box stands empty;
+  // after, working where its record holds the words and the round goes on.
+  async fn read_unknown(&mut self, pane: &str, now: Look) -> Look {
+    if self.talk.is_none()
+      || !now.is("unknown")
+      || !self.standing.as_ref().is_some_and(|(place, _)| program_drawn(place))
+    {
+      return now;
+    }
+
+    let Some(from) = self.sent_from else {
+      return match input_box(&self.screen(pane).await) {
+        Some(InputBox::Empty) => Look::Status("idle".to_owned()),
+        _ => now,
+      };
+    };
+
+    if word_written_down(self.lines(), from) && self.round_state(from) == RoundState::Working {
+      Look::Status("working".to_owned())
+    } else {
+      now
+    }
+  }
+
+  // Why nothing may be typed or pressed at a live talk's program herdr reads `unknown`: its screen shows no
+  // input box, so the keys could answer whatever stands there.
+  pub(super) async fn unread_refusal(&self, pane: &str) -> Option<Fault> {
+    if self.talk.is_none()
+      || !status_of(self.herdr, pane, GoneConfirm::default()).await.is("unknown")
+      || input_box(&self.screen(pane).await).is_some()
+    {
+      return None;
+    }
+
+    Some(Fault {
+      code: AGENT_BLOCKED.to_owned(),
+      message: "the program shows no input box".to_owned(),
+    })
   }
 
   // Before anything is typed into a program that carries its background apart, its input taken back to the
@@ -1016,6 +1058,10 @@ impl<W: Watch> Door<'_, W> {
 
   // A notice typed into the working send, which holds its place in a talk's times like any word taken.
   pub(super) async fn type_notice(&mut self, pane: &str, lead: &str, text: &str) -> Result<Value, Fault> {
+    if let Some(refused) = self.unread_refusal(pane).await {
+      return Err(refused);
+    }
+
     let at = self.lines().len();
     let said = prompt_with_lead(self.herdr, pane, lead, text).await;
 
@@ -1028,7 +1074,7 @@ impl<W: Watch> Door<'_, W> {
     said
   }
 
-  // Words put into the program: a live talk's short words of no lead pasted and submitted here, `enter` pressed
+  // Words put into the program: a live talk's words of no lead pasted and submitted here, `enter` pressed
   // until the record holds them past `at`, and every other word by herdr's own prompt. Once the words are pasted
   // nothing refuses them, since a refusal would have them put in twice.
   pub(super) async fn put_words(
@@ -1039,6 +1085,10 @@ impl<W: Watch> Door<'_, W> {
     lead: &str,
     text: &str,
   ) -> Result<Value, Fault> {
+    if let Some(refused) = self.unread_refusal(pane).await {
+      return Err(refused);
+    }
+
     if self.talk.is_none()
       || !lead.is_empty()
       || text.chars().count() > RESIDENT_RUN.talk_paste_chars
@@ -1061,6 +1111,7 @@ impl<W: Watch> Door<'_, W> {
     loop {
       // An `enter` at a question would answer it.
       if typing_refusal(self.herdr, pane).await.is_none()
+        && self.unread_refusal(pane).await.is_none()
         && let Err(fault) = send_keys(self.herdr, pane, &["enter"]).await
       {
         println!("{}: the enter for a pasted word did not go: {fault}", self.send.name);
@@ -1127,6 +1178,7 @@ impl<W: Watch> Door<'_, W> {
       && !keys.is_empty()
       && queued
       && self.look(pane, GoneConfirm::default(), i64::MIN).await.is("working")
+      && self.unread_refusal(pane).await.is_none()
       && let Err(fault) = send_keys(self.herdr, pane, &keys).await
     {
       println!("{}: the keys to read a word at once did not go: {fault}", self.send.name);

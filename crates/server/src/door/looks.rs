@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use herdr::{AGENT_BLOCKED, Fault, Herdr};
+use policy::door_words::DOOR_WORDS;
 use policy::resident_run::RESIDENT_RUN;
 use serde_json::{Value, json};
 
@@ -127,6 +128,44 @@ pub async fn status_of(herdr: &Herdr, pane: &str, confirm: GoneConfirm) -> Look 
 /// draws on the alternate screen.
 pub async fn screen_of(herdr: &Herdr, pane: &str) -> String {
   herdr.read_pane(pane, herdr::ReadSource::Visible, None).await.unwrap_or_default()
+}
+
+/// What the input box on a screen holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputBox {
+  /// Nothing but the program's own hint.
+  Empty,
+  /// Words put in and not yet submitted.
+  Held,
+}
+
+fn is_rule(row: &str) -> bool {
+  row.starts_with(&"─".repeat(10)) && row.trim_end().ends_with('─')
+}
+
+/// The program's input box as its screen shows it: the rows between the last two rules, the first opening on the
+/// cursor at the screen's edge, which a menu's chosen row does not. None where the screen holds no such box or
+/// its foot shows a dialog's words.
+pub fn input_box(screen: &str) -> Option<InputBox> {
+  let words = &DOOR_WORDS.input_box;
+  let rows: Vec<&str> = screen.lines().collect();
+  let bottom = rows.iter().rposition(|row| is_rule(row))?;
+  let top = rows[..bottom].iter().rposition(|row| is_rule(row))?;
+  let (first, rest) = rows[top + 1..bottom].split_first()?;
+  let held = first.strip_prefix(words.cursor.as_str())?.trim();
+  let foot = rows[bottom + 1..].join("\n").to_lowercase();
+
+  if words.dialog.iter().any(|dialog| foot.contains(dialog.as_str())) {
+    return None;
+  }
+
+  let hinted = held.is_empty() || held.starts_with(words.hint.as_str()) && held.ends_with('"');
+
+  Some(if hinted && rest.iter().all(|row| row.trim().is_empty()) {
+    InputBox::Empty
+  } else {
+    InputBox::Held
+  })
 }
 
 /// Keys pressed in a pane, as a person at its keyboard would.

@@ -91,6 +91,17 @@ pub struct StatusLine {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct InputBoxWords {
+  /// The mark the input box's first row opens on.
+  pub cursor: String,
+  /// What the program's own hint in an empty box opens on; it closes on a quote.
+  pub hint: String,
+  /// The words under a dialog's own rows, in lower case.
+  pub dialog: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AgentView {
   /// The words the input box opens on while it addresses a background agent.
   pub addressed: String,
@@ -165,6 +176,7 @@ pub struct DoorWords {
   pub notes: Notes,
   pub screens: Screens,
   pub confirm: Confirm,
+  pub input_box: InputBoxWords,
   pub agent_view: AgentView,
   pub background_stop: BackgroundStop,
   pub status_line: StatusLine,

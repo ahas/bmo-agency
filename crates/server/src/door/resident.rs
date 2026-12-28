@@ -31,7 +31,7 @@ use std::time::Duration;
 
 use chrono::{FixedOffset, TimeZone};
 use harness_providers::claude_code::ClaudeCode;
-use herdr::{Fault, Herdr, RUN_TOKEN, TOO_LARGE};
+use herdr::{AGENT_BLOCKED, Fault, Herdr, RUN_TOKEN, TOO_LARGE};
 use policy::door_words::DOOR_WORDS;
 use policy::fill_marks;
 use policy::resident_run::RESIDENT_RUN;
@@ -51,8 +51,8 @@ use super::liveness::{
 };
 use super::local_take::LocalTake;
 use super::looks::{
-  GoneConfirm, Look, api_key_keys, folder_trust_keys, is_blocked, pane_listed, paste, pastes,
-  plugin_offer_keys, prompt, prompt_with_lead, resume_keys, screen_of, send_keys, status_of,
+  GoneConfirm, InputBox, Look, api_key_keys, folder_trust_keys, input_box, is_blocked, pane_listed, paste,
+  pastes, plugin_offer_keys, prompt, prompt_with_lead, resume_keys, screen_of, send_keys, status_of,
   typing_refusal,
 };
 use super::node_take::{NodeTake, Take};

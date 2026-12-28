@@ -445,6 +445,112 @@ async fn a_live_talk_s_words_are_pasted_once_and_entered_until_taken() {
   writing.await.unwrap();
 }
 
+// A made-up screen holding the program's empty input box, and one asking to sign in.
+const EMPTY_BOX: &str = "Claude Code\n────────────────\n❯\u{a0}\n────────────────\n  ? for shortcuts\n";
+const SIGN_IN: &str =
+  " Select login method:\n\n ❯ 1. Claude account with subscription\n   2. Console account\n";
+
+// herdr reads a new program `unknown` for seconds after its input box shows: a live talk's prompt and the words after
+// it go in off the box, and nothing is typed while a screen with no box stands.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_talk_s_words_go_into_a_program_herdr_reads_unknown() {
+  let mut stage = standing_stage_at("live--100_agent", "unread-50").await;
+
+  stage.send.line = "chat".into();
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let run = stage.send.name.clone();
+
+  herdr.agent_status(&pane, "unknown");
+  herdr.shows(&pane, EMPTY_BOX);
+
+  let writing = tokio::spawn(async move {
+    comes_to("the send's prompt is submitted", || !herdr.prompts().is_empty()).await;
+    append(&record, &[stamped(handed("the work"))]);
+
+    let word = pushed(&herdr, &run, "one more thing", vec![42]).await;
+
+    append(&record, &[stamped(queued("enqueue", "one more thing"))]);
+    assert_eq!(word.await.unwrap(), AsideOutcome::Delivered);
+    append(&record, &absorbed("one more thing").map(stamped));
+
+    herdr.shows(&pane, SIGN_IN);
+
+    let pasted = herdr.asked("pane.send_text");
+    let pressed = herdr.keys().len();
+    let offered = aside::offer(&run, "not now", vec![43], false).expect("the door listens");
+
+    assert_eq!(offered.answer.await.unwrap(), AsideOutcome::Waiting);
+    assert_eq!((herdr.asked("pane.send_text"), herdr.keys().len()), (pasted, pressed));
+
+    herdr.shows(&pane, EMPTY_BOX);
+    append(&record, &[answer("All taken in."), send_end()]);
+    herdr.agent_status(&pane, "idle");
+
+    let words: Vec<String> = herdr.prompts().into_iter().map(|(_, words)| words).collect();
+
+    assert_eq!(words, ["the work", "one more thing"]);
+  });
+
+  let mut watch = Timing::default();
+  tokio::time::timeout(
+    Duration::from_secs(30),
+    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+  )
+  .await
+  .expect("the send ends within its bound")
+  .expect("the send is put in and ended");
+
+  writing.await.unwrap();
+}
+
+// Nothing is pasted or entered at a sign-in screen; once the box shows the prompt goes in, and it is not counted as
+// submitted, `enter` pressed again, until the record holds it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_talk_s_prompt_waits_for_the_input_box_and_is_entered_until_the_record_holds_it() {
+  let mut stage = standing_stage_at("live--100_agent", "signed-50").await;
+
+  stage.send.line = "chat".into();
+  stage.send.timings.submit = Duration::from_millis(500);
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+
+  herdr.agent_status(&pane, "unknown");
+  herdr.shows(&pane, SIGN_IN);
+
+  let writing = tokio::spawn(async move {
+    comes_to("the screen is read twice", || herdr.asked("pane.read") >= 2).await;
+    assert_eq!(
+      (herdr.asked("pane.send_text"), herdr.asked("agent.prompt"), herdr.keys().len()),
+      (0, 0, 0)
+    );
+
+    herdr.shows(&pane, EMPTY_BOX);
+    comes_to("the send's prompt is submitted", || !herdr.prompts().is_empty()).await;
+    // Past the paste's own `enter`s, which stop at the submit pace.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+
+    let pressed = herdr.keys().len();
+
+    comes_to("`enter` is pressed again", || herdr.keys().len() > pressed).await;
+    append(&record, &[stamped(handed("the work")), answer("Done."), send_end()]);
+    herdr.agent_status(&pane, "idle");
+  });
+
+  let mut watch = Timing::default();
+  tokio::time::timeout(
+    Duration::from_secs(30),
+    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+  )
+  .await
+  .expect("the send ends within its bound")
+  .expect("the send is put in and ended");
+
+  writing.await.unwrap();
+}
+
 // A live talk looks every tenth of a second, and a rest still ends it only over looks as far apart as its
 // settling time.
 #[tokio::test(flavor = "multi_thread")]

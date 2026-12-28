@@ -5326,7 +5326,12 @@ Launch adapters require an installed archive before opening included work. Refus
 
 - **A send into a live talk's place looks at its program as often as at a word** (`word_look_ms`), so words go
   in as soon as the program takes them and are seen taken at once.
-- **The door submits a live talk's short words itself,** since herdr's `agent.prompt` waits 0.3 s before its
+- **A live talk's program herdr reads `unknown` is read off itself,** since herdr goes on answering so for
+  seconds after a new program's input box shows. Once it has drawn itself, it is at rest before the prompt goes
+  in where its screen holds an empty input box, and working afterwards where its record holds the words and the
+  round goes on. While herdr reads it `unknown`, nothing is pasted or entered at a screen with no input box: a
+  sign-in, a trust question or a menu.
+- **The door submits a live talk's words itself,** since herdr's `agent.prompt` waits 0.3 s before its
   `enter`: words of no typed lead, up to `talk_paste_chars` and holding no escape, go in by `pane.send_text` as
   one paste, `enter` follows after `talk_enter_ms` and is pressed again at that pace until the record holds them.
   Nothing is pasted or entered at a program stopped on a question. Longer words go by `agent.prompt`.

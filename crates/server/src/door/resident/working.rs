@@ -480,8 +480,11 @@ pub(super) async fn watch_run<W: Watch>(
       return Ok(door.take_cut(pane, why).await);
     }
 
-    door.watch.note(&DOOR_WORDS.notes.enter_pressed).await;
-    let _ = send_keys(door.herdr, pane, &["enter"]).await;
+    if door.unread_refusal(pane).await.is_none() {
+      door.watch.note(&DOOR_WORDS.notes.enter_pressed).await;
+      let _ = send_keys(door.herdr, pane, &["enter"]).await;
+    }
+
     taken = door.taken(pane, from, behind).await;
   }
 
