@@ -1,0 +1,57 @@
+# What a turn owes a record for, and what releases the stop hook that holds it (docs/agent-control.md,
+# 「What a resident send reads」).
+
+# The calls that move work, whatever their arguments.
+moves = [
+  "agency/run_job",
+  "agency/stop_job",
+  "agency/move_job",
+  "bmo/job_reassign",
+  "bmo/todo_approve",
+]
+
+# The calls that are a record.
+records = [
+  "job/job_note_add",
+  "job/job_report",
+  "bmo/todo_append",
+  "bmo/brain_learn",
+  "bmo/memory_add",
+  "bmo/memory_update",
+]
+
+# A line of the final answer opening with one of these, a reason behind it, ends the turn.
+markers = ["Nothing to record:", "Could not record:"]
+
+# The failed record calls after the first hold that let the turn go.
+unanswered_calls = 2
+
+# The holds after which the turn is let go with a warning in the server's journal.
+most_holds = 10
+
+held = """
+Not ended: this turn moved work ({moved}) and nothing records it. On the item it concerns, write what was \
+done and why, as a note on the item or a memory. If there is nothing to record, or the record tool does not \
+answer, end with one line starting `Nothing to record:` or `Could not record:` and the reason. Do not tell \
+the room again. If this turn's own output is the answer someone reads, record first, then write that output \
+again as it was."""
+
+# The calls that move work where an argument names one of the values, or, with no values, is there at all.
+[[moves_when]]
+tool = "agency/review_job"
+argument = "action"
+values = ["pass", "reject", "correct"]
+
+[[moves_when]]
+tool = "job/job_item_update"
+argument = "state"
+values = ["open", "draft", "done", "dropped", "merged"]
+
+[[moves_when]]
+tool = "job/job_item_update"
+argument = "approval"
+
+[[moves_when]]
+tool = "bmo/todo_set"
+argument = "state"
+values = ["open", "draft", "dropped", "merged"]

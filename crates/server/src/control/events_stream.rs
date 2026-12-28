@@ -26,6 +26,7 @@ use futures_util::StreamExt;
 
 use super::{Call, Refused, Route, answer};
 use crate::events::{MISSED, Missed, Named};
+use crate::verbs::work_records;
 
 // How many kept events a resuming stream reads at a time.
 const REPLAY_PAGE: usize = 1000;
@@ -188,6 +189,10 @@ impl Route for EventPublish {
       return Err(Refused::new(StatusCode::BAD_REQUEST, "kind (an event's name) is required"));
     };
     let data = posted.get("data").cloned().unwrap_or(Value::Null);
+
+    if kind == work_records::UNRECORDED_EVENT {
+      eprintln!("{}", work_records::journal_line(&data));
+    }
 
     call.events().publish_named(Named {
       id: 0,

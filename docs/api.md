@@ -4091,11 +4091,13 @@ Agency publishes one stream, `GET /events`. The kinds are:
 `overtime-request.changed`, `rest.changed`, `account.changed`, `usage.changed`,
 `road.changed`, `launch-room.changed`, `supervisor-reset.created`, `place.changed`, `assignment.created`,
 `assignment.changed`, `job.created`, `job.changed`, `job.ended`, `job.moment`, `road-walked`,
-`supply.changed`, `background-work.created`, `background-work.ended`.
+`supply.changed`, `background-work.created`, `background-work.ended`, `turn.unrecorded`.
 
 A kind agency keeps to its own processes does not cross the stream. `events.missed` is the stream's own
 notice to a reader resuming too late (「events」 above), never published as an event and never kept.
 
+- **`turn.unrecorded`** carries a turn the stop hook let go after its most holds with no record of the work it
+  moved: `agent`, `since` in epoch milliseconds and `tools`. Agency writes one warning line of it to its journal.
 - **`slot-request.changed`** carries one slot request's change (「slots, reservations and places」 above) as
   one object: `token`, `source` and `state` — `waiting`, `reserved`, `active`, `released` or `cancelled`;
   `role` and `owner`; `askedBy` and `title` where the ask named them; `provider`, `model`, `childId`,

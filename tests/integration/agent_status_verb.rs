@@ -20,6 +20,7 @@ use agency_server::verbs::agent_status::{
   typed_hook_output, typed_submission,
 };
 use agency_server::verbs::hook_text::limit;
+use agency_server::verbs::work_records::{journal_line, records_file};
 use agency_server::watches::links::mark_place_node;
 use agent_host::place::ResidentCommand;
 use axum::Router;
@@ -83,6 +84,7 @@ impl Hook {
       hold_tasks: flags.contains(&"--hold-tasks"),
       hold_text_tool_call: flags.contains(&"--hold-text-tool-call"),
       hold_wording: flags.contains(&"--hold-wording"),
+      hold_unrecorded: flags.contains(&"--hold-unrecorded"),
       compose_typed: flags.contains(&"--compose-typed"),
       chat_line: flags.contains(&"--chat-line"),
       carry_background: flags.contains(&"--carry-background"),
@@ -1582,4 +1584,245 @@ fn lessons_that_could_not_be_read_are_read_again_behind_a_minute_on() {
   assert_eq!(briefed.lesson_asks(), 2);
   assert_eq!(handed.join("\n").matches("Seal every letter.").count(), 1);
   briefed.each_mark_once(&handed);
+}
+
+const HOLDING: [&str; 1] = ["--hold-unrecorded"];
+
+// A hook whose bot's run is going, its turn begun a second ago.
+fn working() -> Hook {
+  let hook = Hook::new();
+
+  begin_run(hook.path(), "chat:1", "a send", now() - 1_000, BTreeMap::new()).unwrap();
+  hook
+}
+
+fn used(tool: &str, input: Value) -> Value {
+  json!({ "session_id": "s", "hook_event_name": "PostToolUse", "tool_name": tool, "tool_input": input })
+}
+
+fn failed(tool: &str, input: Value) -> Value {
+  let mut call = used(tool, input);
+
+  call["hook_event_name"] = json!("PostToolUseFailure");
+  call
+}
+
+fn shell(command: &str) -> Value {
+  used("Bash", json!({ "command": command }))
+}
+
+fn stopping() -> Value {
+  used("mcp__agency__stop_job", json!({ "item": 1, "reason": "replaced" }))
+}
+
+fn noting() -> Value {
+  used("mcp__job__job_note_add", json!({ "item": 1, "body": "stopped: replaced" }))
+}
+
+fn answering(answer: &str) -> Value {
+  json!({ "session_id": "s", "last_assistant_message": answer })
+}
+
+// The reason a stop was held with, none where it was let through.
+async fn held_at_stop(hook: &Hook, answer: &str) -> Option<String> {
+  let said = hook.call("stop", &HOLDING, &answering(answer)).await;
+
+  said.first().map(|block| {
+    let block: Value = serde_json::from_str(block).unwrap();
+
+    assert_eq!(block["decision"], "block");
+    block["reason"].as_str().unwrap().to_owned()
+  })
+}
+
+/// a turn that moved work and recorded nothing is held past the three holds of other reasons, until a record is
+/// written; the file keeps a time, a kind and a tool's name alone
+#[tokio::test]
+async fn a_turn_that_moved_work_is_held_until_it_records() {
+  let hook = working();
+
+  hook.call("recall", &[], &stopping()).await;
+
+  for _ in 0..4 {
+    let reason = held_at_stop(&hook, "Done.").await.expect("held");
+
+    assert!(reason.contains("agency/stop_job"), "{reason}");
+  }
+
+  let kept = std::fs::read_to_string(records_file(hook.path())).unwrap();
+
+  assert!(!kept.contains("replaced"), "{kept}");
+
+  hook.call("recall", &[], &noting()).await;
+
+  assert_eq!(held_at_stop(&hook, "Done.").await, None);
+  assert!(!records_file(hook.path()).exists());
+}
+
+/// a marker line with a reason ends the turn, and one with none does not
+#[tokio::test]
+async fn a_line_saying_why_nothing_is_recorded_ends_the_turn() {
+  let hook = working();
+
+  hook.call("recall", &[], &stopping()).await;
+
+  assert!(held_at_stop(&hook, "Done.\nNothing to record:").await.is_some());
+  assert_eq!(held_at_stop(&hook, "Done.\nCould not record: the tool is gone.").await, None);
+}
+
+/// two record calls failing after the first hold let the turn go; failures before it do not count
+#[tokio::test]
+async fn record_calls_that_fail_after_a_hold_let_the_turn_go() {
+  let hook = working();
+  let failing = failed("mcp__job__job_note_add", json!({ "item": 1 }));
+
+  hook.call("recall", &[], &stopping()).await;
+  hook.call("recall", &[], &failing).await;
+  hook.call("recall", &[], &failing).await;
+  assert!(held_at_stop(&hook, "Done.").await.is_some());
+  hook.call("recall", &[], &failing).await;
+  assert!(held_at_stop(&hook, "Done.").await.is_some());
+  hook.call("recall", &[], &failing).await;
+  assert_eq!(held_at_stop(&hook, "Done.").await, None);
+}
+
+/// a turn that recorded, moved nothing, failed to move, only relabelled, only read a tool's description, or
+/// whose move was a subagent's is let through
+#[tokio::test]
+async fn a_turn_owing_no_record_is_let_through() {
+  let mut of_a_subagent = stopping();
+
+  of_a_subagent["agent_id"] = json!("a1");
+
+  for calls in [
+    vec![noting(), stopping()],
+    vec![used("Read", json!({ "file_path": "/a" }))],
+    vec![failed("mcp__agency__stop_job", json!({ "item": 1 }))],
+    vec![used("mcp__job__job_item_update", json!({ "id": 1, "labels": { "a": "b" } }))],
+    vec![used("mcp__agency__review_job", json!({ "action": "ask" }))],
+    vec![shell("bmo use agency/stop_job --describe")],
+    vec![shell("echo bmo use agency/stop_job")],
+    vec![of_a_subagent],
+  ] {
+    let hook = working();
+
+    for call in &calls {
+      hook.call("recall", &[], call).await;
+    }
+
+    assert_eq!(held_at_stop(&hook, "Done.").await, None, "{calls:?}");
+  }
+
+  let idle = working();
+
+  idle.call("recall", &[], &used("Read", json!({}))).await;
+  assert!(!records_file(idle.path()).exists(), "a call that is neither writes no file");
+}
+
+/// a move is read through the shell's `bmo use`, in either quoting and inside a substitution, through the
+/// toolbook's proxy, and by an argument's value or presence
+#[tokio::test]
+async fn a_move_is_read_on_every_road_a_tool_is_called_by() {
+  for (call, tool) in [
+    (shell("bmo use agency/stop_job --arg item=1 2>&1 | tail -3"), "agency/stop_job"),
+    (shell(r#"bmo use --json '{"action":"pass"}' agency/review_job"#), "agency/review_job"),
+    (
+      shell(r#"out=$(bmo use job/job_item_update --json "{\"state\":\"done\"}")"#),
+      "job/job_item_update",
+    ),
+    (shell(r#"cd /a && bmo use bmo/todo_set --arg state="open""#), "bmo/todo_set"),
+    (shell("sh -c 'bmo use agency/run_job --arg item=1'"), "agency/run_job"),
+    (
+      used("mcp__toolbook__act", json!({ "tool": "agency/move_job", "arguments": {} })),
+      "agency/move_job",
+    ),
+    (
+      used("mcp__job__job_item_update", json!({ "id": 1, "approval": "plan" })),
+      "job/job_item_update",
+    ),
+  ] {
+    let hook = working();
+
+    hook.call("recall", &[], &call).await;
+
+    let reason = held_at_stop(&hook, "Done.").await.unwrap_or_else(|| panic!("{call}"));
+
+    assert!(reason.contains(tool), "{reason}");
+  }
+}
+
+/// a person's typed turn is never held, and its move is not carried into the bot's next turn
+#[tokio::test]
+async fn a_persons_turn_is_never_held_and_its_move_is_not_carried_over() {
+  let hook = Hook::new();
+
+  hook.call("submit", &[], &json!({ "prompt": "stop it", "session_id": "s" })).await;
+  hook.call("recall", &[], &stopping()).await;
+  assert_eq!(held_at_stop(&hook, "Done.").await, None);
+
+  begin_run(hook.path(), "chat:1", "a send", now(), BTreeMap::new()).unwrap();
+  assert_eq!(held_at_stop(&hook, "Done.").await, None);
+}
+
+/// a turn a background task's notice opened, with no run going, is held as a bot's is
+#[tokio::test]
+async fn a_turn_a_background_notice_opened_is_held() {
+  let hook = working();
+
+  end_run(hook.path(), now()).unwrap();
+  hook
+    .call("submit", &["--carry-background"], &json!({ "session_id": "s", "prompt": NOTICE }))
+    .await;
+  hook.call("recall", &[], &stopping()).await;
+
+  assert!(held_at_stop(&hook, "Done.").await.is_some());
+}
+
+/// a record file that cannot be written holds nothing
+#[tokio::test]
+async fn a_record_file_that_cannot_be_written_holds_nothing() {
+  use std::os::unix::fs::PermissionsExt as _;
+
+  let hook = working();
+
+  hook.call("recall", &[], &stopping()).await;
+  std::fs::set_permissions(records_file(hook.path()), std::fs::Permissions::from_mode(0o400)).unwrap();
+
+  assert_eq!(held_at_stop(&hook, "Done.").await, None);
+}
+
+/// after ten holds the turn is let go, and agency is told whose turn it was and what moved work
+#[tokio::test]
+async fn a_turn_held_ten_times_is_let_go_and_agency_is_warned() {
+  let (port, heard) = composing_only("/events").await;
+  let mut hook = Hook::new();
+  let env = BTreeMap::from([("BMO_RUN_AGENT".to_owned(), "helper".to_owned())]);
+  let started_at = now() - 1_000;
+
+  hook.env.insert("AGENCY_CONTROL_PORT".into(), port.to_string());
+  hook.env.insert("AGENCY_CONTROL_TOKEN".into(), "typed-token".into());
+  begin_run(hook.path(), "chat:1", "a send", started_at, env).unwrap();
+  hook.call("recall", &[], &stopping()).await;
+
+  for _ in 0..10 {
+    assert!(held_at_stop(&hook, "Done.").await.is_some());
+  }
+
+  assert_eq!(held_at_stop(&hook, "Done.").await, None);
+
+  let heard = heard.lock().unwrap().clone();
+
+  assert_eq!(heard.len(), 1);
+  assert_eq!(
+    heard[0].1,
+    json!({
+      "kind": "turn.unrecorded",
+      "data": { "agent": "helper", "since": started_at, "tools": ["agency/stop_job"] },
+    })
+  );
+
+  let line = journal_line(&heard[0].1["data"]);
+
+  assert!(line.contains("helper") && line.contains("agency/stop_job"), "{line}");
+  assert!(line.contains(&at(started_at)[..19]) && !line.contains('\n'), "{line}");
 }

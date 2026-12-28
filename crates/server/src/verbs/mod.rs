@@ -44,6 +44,7 @@ pub mod work_node_hub;
 pub mod work_node_isolated;
 pub mod work_node_setup;
 pub mod work_node_teardown;
+pub mod work_records;
 
 use std::fmt;
 use std::path::{Path, PathBuf};

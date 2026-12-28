@@ -1512,6 +1512,7 @@ async fn stop_hook_answers(settings: &str, answer: &str) -> Vec<String> {
     hold_tasks: flag("--hold-tasks"),
     hold_text_tool_call: flag("--hold-text-tool-call"),
     hold_wording: flag("--hold-wording"),
+    hold_unrecorded: flag("--hold-unrecorded"),
     compose_typed: flag("--compose-typed"),
     chat_line: flag("--chat-line"),
     carry_background: flag("--carry-background"),

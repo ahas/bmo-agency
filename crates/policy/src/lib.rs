@@ -68,6 +68,7 @@ pub mod verb_words;
 pub mod work_checks;
 pub mod work_keys;
 pub mod work_nodes;
+pub mod work_records;
 pub mod worker_words;
 pub mod workers;
 

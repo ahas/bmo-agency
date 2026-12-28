@@ -132,6 +132,9 @@ enum Verb {
     hold_text_tool_call: bool,
     #[arg(long)]
     hold_wording: bool,
+    /// The stop hook holds a turn that moved work and recorded nothing of it.
+    #[arg(long)]
+    hold_unrecorded: bool,
     #[arg(long)]
     live_talk: bool,
     #[arg(long)]
@@ -718,6 +721,7 @@ async fn run(verb: Verb) -> ExitCode {
       hold_tasks,
       hold_text_tool_call,
       hold_wording,
+      hold_unrecorded,
       live_talk,
       compose_typed,
       chat_line,
@@ -731,6 +735,7 @@ async fn run(verb: Verb) -> ExitCode {
         hold_tasks,
         hold_text_tool_call,
         hold_wording,
+        hold_unrecorded,
         // This process's own binary, which stands even where a deployment has since replaced its file.
         behind: live_talk.then(|| PathBuf::from(OWN_PROGRAM)),
         compose_typed,

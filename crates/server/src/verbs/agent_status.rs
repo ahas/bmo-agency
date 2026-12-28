@@ -6,7 +6,8 @@
 //! the words to read again what was cited. Started with the hold flag, a
 //! send's end is answered with a block while the send's background work runs; started with the text-call
 //! flag, while the send's final answer is a tool call written as text; started with the wording flag,
-//! while the send's final answer uses a word `WORDING.md` bans. Started with the typed flag, a
+//! while the send's final answer uses a word `WORDING.md` bans; started with the unrecorded flag, while the
+//! turn moved work that nothing records (`work_records`). Started with the typed flag, a
 //! person's submitted line is answered with the composition the service hands it. Started with the carry
 //! flag, a stop writes the background tasks it names running into the place's background record and a
 //! notice's submit is kept as the program's own send (docs/agent-control.md, 「Background work on a line that
@@ -28,6 +29,7 @@ use policy::shell_waits::SHELL_WAITS;
 use serde_json::{Value, json};
 
 use super::behind;
+use super::work_records::{self, UNRECORDED_EVENT, Unrecorded, Verdict};
 use super::{CONTROL_PORT, CONTROL_TOKEN, control_port, talk_guard};
 use crate::command_reading::alongside;
 use crate::command_reading::job_guard::{
@@ -47,6 +49,9 @@ use crate::door::talk_times::{self, HookTime};
 use crate::door::written_call::text_tool_call;
 use crate::lines::place::{FAILURE_KIND, Place, RECALL_KIND, SHELL_KIND, TOOL_KIND};
 use crate::run_pickup::transcript_here;
+
+// How long the warning of an unrecorded turn waits on agency's server, so the stop is never kept by it.
+const WARNING_WAIT: Duration = Duration::from_secs(5);
 
 const KINDS: [&str; 9] = [
   "status",
@@ -68,6 +73,7 @@ pub struct Asked {
   pub hold_tasks: bool,
   pub hold_text_tool_call: bool,
   pub hold_wording: bool,
+  pub hold_unrecorded: bool,
   pub compose_typed: bool,
   /// Whether the line's words are lines of the chat page's own.
   pub chat_line: bool,
@@ -345,6 +351,69 @@ fn added_context(said: &str) -> Option<String> {
   said.pointer("/hookSpecificOutput/additionalContext")?.as_str().map(str::to_owned)
 }
 
+// Tells agency's journal of a turn let go unrecorded; a server that cannot be told costs the warning alone.
+async fn warn_unrecorded(place: &Path, let_go: Unrecorded, env: &BTreeMap<String, String>) {
+  let agent = read_run(place)
+    .and_then(|run| run.env?.remove("BMO_RUN_AGENT"))
+    .or_else(|| env.get("BMO_RUN_AGENT").cloned())
+    .or_else(|| place.file_name().map(|name| name.to_string_lossy().into_owned()));
+  let event = json!({
+    "kind": UNRECORDED_EVENT,
+    "data": { "agent": agent, "since": let_go.since, "tools": let_go.tools },
+  });
+  let told = async {
+    let asking = Asking::of(env)?;
+    let token = asking
+      .token
+      .as_deref()
+      .ok_or_else(|| format!("no {CONTROL_TOKEN} to ask agency with"))?;
+    let request = reqwest::Client::new()
+      .post(format!("http://127.0.0.1:{}/events", asking.port))
+      .json(&event)
+      .timeout(WARNING_WAIT);
+    let answer = super::server_credential_beside(token, asking.run.as_deref(), &asking.root)
+      .send(request)
+      .await
+      .map_err(|why| why.to_string())?;
+
+    answer.error_for_status().map(drop).map_err(|why| why.to_string())
+  };
+
+  if let Err(why) = told.await {
+    eprintln!("agent-status: agency was not told of an unrecorded turn: {why}");
+  }
+}
+
+// What a hook asks agency's server with, read off its environment.
+struct Asking {
+  port: u16,
+  token: Option<String>,
+  run: Option<String>,
+  root: PathBuf,
+}
+
+impl Asking {
+  fn of(env: &BTreeMap<String, String>) -> Result<Self, String> {
+    let port = match env.get(CONTROL_PORT).filter(|port| !port.trim().is_empty()) {
+      Some(port) => port
+        .trim()
+        .parse::<u16>()
+        .map_err(|_| format!("{CONTROL_PORT} names {port}, which is no port")),
+      None => control_port(),
+    }?;
+
+    Ok(Self {
+      port,
+      token: crate::places::token_or_file(
+        env.get(CONTROL_TOKEN).cloned(),
+        env.get(&crate::places::file_variable(CONTROL_TOKEN)).cloned(),
+      ),
+      run: env.get(crate::lines::token::TOKEN_VARIABLE).cloned(),
+      root: super::data_root_in(|name| env.get(name).map(std::ffi::OsString::from))?,
+    })
+  }
+}
+
 /// The submit hook's one answer with `more` behind the context it already adds: the program reads one JSON
 /// object of a hook. `more` is sized by the caller to the room that context leaves.
 pub fn add_context(printed: &mut Vec<String>, more: &str) {
@@ -559,6 +628,10 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     let began = crate::now_ms();
     let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
     let behind = asked.behind.as_deref();
+
+    // Before the recall, which returns early for a call that was interrupted.
+    work_records::note_call(place, &payload, ground.now_ms);
+
     let memories = super::step_recall::after_call(place, &payload, ground.env, behind).await;
 
     if talk_guard::answers(place, &payload) {
@@ -613,7 +686,7 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   let tasks_held = (kind == "stop" && asked.hold_tasks)
     .then(|| stop_hold(place, &payload, TASK_HOLDS))
     .flatten();
-  let held = tasks_held
+  let mut held = tasks_held
     .or_else(|| {
       (kind == "stop" && asked.hold_text_tool_call)
         .then(|| text_tool_call_hold(place, &payload))
@@ -624,6 +697,17 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
         .then(|| wording_hold(place, &payload, ground.code_tree))
         .flatten()
     });
+
+  if held.is_none() && kind == "stop" && asked.hold_unrecorded {
+    let answer = |since| answer_so_far(place, &payload, since);
+
+    match work_records::judge(place, ground.now_ms, answer) {
+      Verdict::Hold(reason) => held = Some(reason),
+      Verdict::LetGo(let_go) => warn_unrecorded(place, let_go, ground.env).await,
+      Verdict::Free => {}
+    }
+  }
+
   let written = match &held {
     Some(reason) => {
       printed.push(json!({ "decision": "block", "reason": reason }).to_string());
@@ -648,6 +732,10 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
   if let Err(why) = written {
     eprintln!("agent-status: {why}");
+  }
+
+  if held.is_none() {
+    work_records::clear(place, kind);
   }
 
   if talk_guard::answers(place, &payload) {
@@ -680,22 +768,17 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   }
 
   if let Some((text, session)) = typed {
-    let port = match ground.env.get(CONTROL_PORT).filter(|port| !port.trim().is_empty()) {
-      Some(port) => port
-        .trim()
-        .parse::<u16>()
-        .map_err(|_| format!("{CONTROL_PORT} names {port}, which is no port")),
-      None => control_port(),
-    };
-    let token = crate::places::token_or_file(
-      ground.env.get(CONTROL_TOKEN).cloned(),
-      ground.env.get(&crate::places::file_variable(CONTROL_TOKEN)).cloned(),
-    );
-    let run = ground.env.get(crate::lines::token::TOKEN_VARIABLE).map(String::as_str);
-    let root = super::data_root_in(|name| ground.env.get(name).map(std::ffi::OsString::from));
+    printed.push(match Asking::of(ground.env) {
+      Ok(asking) => {
+        let Asking {
+          port,
+          token,
+          run,
+          root,
+        } = asking;
 
-    printed.push(match port.and_then(|port| Ok((port, root?))) {
-      Ok((port, root)) => typed_hook_output(&text, &session, port, token.as_deref(), run, &root).await,
+        typed_hook_output(&text, &session, port, token.as_deref(), run.as_deref(), &root).await
+      }
       Err(why) => missing(&text, &why),
     });
   }
