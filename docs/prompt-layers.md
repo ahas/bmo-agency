@@ -43,7 +43,8 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
   - `environment.md` — the platform around the agent: the system the owner runs on his own machines, the
     owner at the keyboard of a bare line, its units with their stores, ports and token files and the shell's
     reach into them, the `bmo` command's verbs, the deploy trees and the checkouts, and the owner's routing of
-    models;
+    models. When an agent changes the platform's source is set by its role or item, a supervisor's in
+    `prompts/agents/chat/system.md`;
   - `preservation.md` — the platform's own parts the rule against destroying the system protects in
     particular — its stores and data root, its deploy trees, its checkouts, its services, its configuration
     and key files, the brain repository, the model engines and the gateway — and what is not

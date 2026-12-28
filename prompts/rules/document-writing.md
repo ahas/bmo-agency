@@ -27,21 +27,17 @@ language of the people it is written for, never translated; the diagram rule und
 - Divide the document into short sections, so a reader finds one thing fast and reads only that.
 - Make the top-level sections broad, self-contained units that could each stand as a tab.
 - Write bullet-style: short, clipped statements, never long paragraphs.
-- Write the words plainly, as `plain-writing.md` says, with no bold scattered through sentences.
-- List facts as numbered or bulleted items, one thing per item.
 - Give a long item a short summary title with its body under it, so the title alone tells a
   reader whether to read on.
 - Draw structure rather than tell it: how parts connect, the order something flows in, its stages
   and what depends on what are a diagram, with a line beside it for what the picture cannot say.
-  - Draw it top to bottom (`flowchart TD`), never left to right (`flowchart LR`). A document is read
-    in a narrow column, where a wide picture cannot be read.
+  - Draw it top to bottom (`flowchart TD`), never left to right (`flowchart LR`).
   - Keep a box to a few words, so it reads on a phone. What a box has to explain stands in the line
     beside the diagram, never inside the box: two lines of words in a box means they belong outside.
   - Split a chain of more than about five boxes into two diagrams, or give each section of the
     document its own. A picture the reader must zoom or scroll sideways to follow is redrawn.
   - Where the text being redrawn had a picture of its own, that picture decides what is grouped
-    together and what follows what, and nothing else. A wide original is redrawn standing up:
-    shrinking one keeps it unreadable, turning it does not.
+    together and what follows what, and nothing else. A wide original is redrawn standing up.
   - In markdown, a fenced `mermaid` block; the console draws it.
   - Name no colour: the console gives each series its own hue in either theme. A pie or a chart
     keeps to eight series, the rest folded into one other; boxes of a flow differing in kind are
@@ -66,14 +62,6 @@ Avoid these in a stored document, beside the rules of `plain-writing.md`.
 - "not X but Y", "not just X, but Y", "It's not X, it's Y".
   - Say Y. The contrast stays only where someone really holds X and correcting it is the point,
     and even then once in a text.
-- Lists of three: a triad of adjectives or parallel phrases added for rhythm.
-  - Name as many things as there are.
-- The empty first sentence: "that is a good question", "let us look into X", "In today's fast-paced
-  world".
-  - Delete it and start from the second sentence.
-- The closing maxim: "in the end what matters is X", "a balanced view is needed".
-  - Delete it. Where a conclusion is due, write the judgement and what it rests on ("for a beginner this
-    order is less confusing").
 - Stock connectives: in conclusion, all told, to summarize, above all, also at the head of every
   paragraph; Furthermore, Moreover, Additionally.
   - Delete one and the meaning almost always stays.

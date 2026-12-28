@@ -380,6 +380,23 @@ fn the_owners_word_stands_above_every_rule_and_is_done_or_asked_once() {
   }
 }
 
+// A fault of the platform's own is reported only with consent, and its source changed only when asked.
+#[test]
+fn a_platform_fault_is_neither_sent_out_nor_mended_unasked() {
+  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
+
+  for said in [
+    "show him the whole text, with no talk, personal detail or secret in it",
+    "send nothing out before his own message says yes to that text",
+    "only where his own message asks for that and its checkout stands here; never fetch one",
+    "His own order, standing ones too, to mend BMO at once outranks this, in every send.",
+    "a project's fault, or an order that says what to do, is filed",
+    "(a cause outside the item, BMO's source aside, is a repair item put first)",
+  ] {
+    assert!(page.contains(said), "{said}: {page}");
+  }
+}
+
 #[test]
 fn the_deploy_waits_on_plain_quiet_and_a_worker_never_deploys() {
   let trees = tree();
