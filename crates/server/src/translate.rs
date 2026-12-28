@@ -668,9 +668,9 @@ impl Attempt<String> for OnLogin<'_> {
   }
 }
 
-// A run apart on Claude Code, on the accounts its road names, else those the key's walk offers its person, at the effort and with the advisor of the
-// translator agent whose road it took. A translation holds no seat of its role (docs/role-agents.md, 「Which agent a
-// run takes」): it goes out as the agent its road was taken from.
+// A run apart on Claude Code, on the accounts its road names, else those the key's walk offers its person, at the
+// effort and with the advisor of the translator agent whose road it took. A translation holds no seat of its role
+// (docs/role-agents.md, 「Which agent a run takes」): it goes out as the agent its road was taken from.
 async fn apart_on_claude(
   ground: &Ground,
   trees: &Trees,
