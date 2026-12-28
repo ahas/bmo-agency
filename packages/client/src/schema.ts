@@ -1127,7 +1127,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** File an item in the job service as a supervisor asks: the room the request names as the item's scope, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once. */
+        /** File an item in the job service as a supervisor asks: the room the request names as the item's scope unless a queue's owner answers another, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once. */
         post: operations["createItemFilings"];
         delete?: never;
         options?: never;
@@ -6237,7 +6237,8 @@ export interface components {
             labels: unknown;
             /**
              * @description The words the item was asked in, as the filing wrote them: the pieces named, or the messages the request
-             *     named, read off the receiver, in the order they were said. Empty where neither came.
+             *     named, read off the receiver, in the order they were said. Empty where neither came, and where the item was
+             *     placed in another room's queue.
              * @default []
              */
             conversation: components["schemas"]["ConversationPiece"][];
@@ -6249,11 +6250,17 @@ export interface components {
              */
             raisedFrom: components["schemas"]["ConversationPiece"] | null;
             /**
-             * @description The sentence saying why the messages the request named could not be read; null where none was to be read or
-             *     they all came. The item is filed either way, with an empty conversation.
+             * @description The sentence saying why the item holds none of the words named: they could not be read, or it was placed in
+             *     another room's queue. Null where none was to be written or they all came. The item is filed either way.
              * @default null
              */
             wordsRefused: string | null;
+            /**
+             * @description Where the item went when the room it was asked in is not its queue's own, to be told in that room; null
+             *     otherwise.
+             * @default null
+             */
+            placed: string | null;
         };
         /**
          * @description One piece of an item's conversation: a word the item was asked in, with who said it and when. An item's own
@@ -6309,6 +6316,8 @@ export interface components {
             queueName: string;
             /** @description The repository the work is in, written as the item's `assigneeName`; none for host work. */
             repository?: string | null;
+            /** @description The project the filing chose by its id, or `none` for no project's work, as `FileItem`'s `project` says. */
+            project?: string | null;
             /** Format: int64 */
             priority?: number | null;
             assigneeName?: string | null;
@@ -11931,7 +11940,8 @@ export interface components {
             found?: string | null;
             /**
              * @description The words the item was asked in. Leave it out: agency writes the messages named in `answering`, each with who
-             *     said it and when, as they were said. Name it only for words standing in no message of those.
+             *     said it and when, as they were said. Name it only for words standing in no message of those. An item placed
+             *     in a project's queue from another room carries none, so say in `background` what the work needs of them.
              */
             conversation?: components["schemas"]["ConversationPiece"][];
             /**
@@ -11940,7 +11950,10 @@ export interface components {
              *     other. Left out where the run holds one, which is then the one.
              */
             answering?: number[];
-            /** @description The queue it is filed in, unless the room's owning service answers a queue and scope of its own. */
+            /**
+             * @description The queue it is filed in, unless a queue's owner answers a queue and scope of its own: the room's, or that
+             *     of the project holding the repository.
+             */
             queueName: string;
             /**
              * @description The repository the work is in, by its internal name, so only that repository's worker takes it;
@@ -11949,6 +11962,11 @@ export interface components {
              *     `repositories` naming every repository it reaches, comma-separated.
              */
             repository?: string | null;
+            /**
+             * @description Usually left out: work in a repository one project holds goes to that project's queue by itself. Name the
+             *     project's id to choose where several hold the repository, or `none` to say the work is no project's.
+             */
+            project?: string | null;
             /** Format: int64 */
             priority?: number | null;
             /** @description The worker it is to go to, where it names one; the repository's name where `repository` names one. */

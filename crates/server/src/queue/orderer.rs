@@ -1,6 +1,6 @@
 //! The orderer of an item (docs/agent-control.md, 「An item's change is told to its orderer」): the supervisor
-//! of the room the item was asked in — its own room, else the room of the item it was raised from, followed up
-//! the chain — or the owner's private room where none is found, with the supervisor whose voice a notice of
+//! of the room the item was asked in — the room its `asked-in` label names, else its own room, else that of the
+//! item it was raised from, followed up the chain — or the owner's private room where none is found, with the supervisor whose voice a notice of
 //! that item takes. Every notice of a change in the queue finds the room it is told in, and who speaks it,
 //! here.
 
@@ -24,6 +24,10 @@ pub const ORDERED_BY: &str = "ordered-by";
 
 /// The label naming the item whose job raised an item, by its number.
 pub const RAISED_BY: &str = "raised-by";
+
+/// The label naming the room an item was asked in, by its number, where its queue and scope are another room's;
+/// the filing route's alone.
+pub const ASKED_IN: &str = "asked-in";
 
 /// What the job service is called in what is said of it.
 pub const JOB_SERVICE: &str = "job service";
@@ -51,9 +55,21 @@ pub struct Orderer {
   pub scope_room: bool,
 }
 
-/// The room an item was asked in: its `roomId`, else the room its `scope` names; none for an item that names
-/// neither.
+/// The room an item was asked in, where what becomes of it is told: the one its `asked-in` label names, else the
+/// item's own.
 pub fn room_of(item: &Value) -> Option<i64> {
+  let label = &item["labels"][ASKED_IN];
+
+  label
+    .as_i64()
+    .or_else(|| label.as_str().and_then(|room| room.trim().parse().ok()))
+    .filter(|room| *room != 0)
+    .or_else(|| own_room_of(item))
+}
+
+/// The room an item belongs to: its `roomId`, else the room its `scope` names; none for an item that names
+/// neither.
+pub fn own_room_of(item: &Value) -> Option<i64> {
   item["roomId"]
     .as_i64()
     .or_else(|| item["scope"].as_str().and_then(|scope| scope.trim().parse().ok()))

@@ -236,6 +236,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
             brief: item.brief,
             queue_name: item.queue_name,
             repository: item.repository,
+            project: item.project,
             priority: item.priority,
             assignee_name: item.assignee_name,
             requester_name: item.requester_name,

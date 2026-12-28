@@ -4607,7 +4607,7 @@
         "tags": [
           "assignments-and-jobs"
         ],
-        "summary": "File an item in the job service as a supervisor asks: the room the request names as the item's scope, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once.",
+        "summary": "File an item in the job service as a supervisor asks: the room the request names as the item's scope unless a queue's owner answers another, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -23784,7 +23784,7 @@
             "items": {
               "$ref": "#/components/schemas/ConversationPiece"
             },
-            "description": "The words the item was asked in, as the filing wrote them: the pieces named, or the messages the request\nnamed, read off the receiver, in the order they were said. Empty where neither came.",
+            "description": "The words the item was asked in, as the filing wrote them: the pieces named, or the messages the request\nnamed, read off the receiver, in the order they were said. Empty where neither came, and where the item was\nplaced in another room's queue.",
             "default": []
           },
           "raisedFrom": {
@@ -23804,7 +23804,15 @@
               "string",
               "null"
             ],
-            "description": "The sentence saying why the messages the request named could not be read; null where none was to be read or\nthey all came. The item is filed either way, with an empty conversation.",
+            "description": "The sentence saying why the item holds none of the words named: they could not be read, or it was placed in\nanother room's queue. Null where none was to be written or they all came. The item is filed either way.",
+            "default": null
+          },
+          "placed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the item went when the room it was asked in is not its queue's own, to be told in that room; null\notherwise.",
             "default": null
           }
         },
@@ -23815,7 +23823,8 @@
           "labels",
           "conversation",
           "raisedFrom",
-          "wordsRefused"
+          "wordsRefused",
+          "placed"
         ],
         "description": "ItemFiled: the item as the job service raised it."
       },
@@ -23912,6 +23921,13 @@
               "null"
             ],
             "description": "The repository the work is in, written as the item's `assigneeName`; none for host work."
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project the filing chose by its id, or `none` for no project's work, as `FileItem`'s `project` says."
           },
           "priority": {
             "type": [
@@ -38889,7 +38905,7 @@
             "items": {
               "$ref": "#/components/schemas/ConversationPiece"
             },
-            "description": "The words the item was asked in. Leave it out: agency writes the messages named in `answering`, each with who\nsaid it and when, as they were said. Name it only for words standing in no message of those."
+            "description": "The words the item was asked in. Leave it out: agency writes the messages named in `answering`, each with who\nsaid it and when, as they were said. Name it only for words standing in no message of those. An item placed\nin a project's queue from another room carries none, so say in `background` what the work needs of them."
           },
           "answering": {
             "type": "array",
@@ -38901,7 +38917,7 @@
           },
           "queueName": {
             "type": "string",
-            "description": "The queue it is filed in, unless the room's owning service answers a queue and scope of its own."
+            "description": "The queue it is filed in, unless a queue's owner answers a queue and scope of its own: the room's, or that\nof the project holding the repository."
           },
           "repository": {
             "type": [
@@ -38909,6 +38925,13 @@
               "null"
             ],
             "description": "The repository the work is in, by its internal name, so only that repository's worker takes it;\nleft out for host work, which is in no repository. One change that reaches two or more repositories is one\nitem: its repository the one it runs in, an umbrella where it has no home of its own, and its label\n`repositories` naming every repository it reaches, comma-separated."
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Usually left out: work in a repository one project holds goes to that project's queue by itself. Name the\nproject's id to choose where several hold the repository, or `none` to say the work is no project's."
           },
           "priority": {
             "type": [
@@ -40980,7 +41003,7 @@
   "x-tools": [
     {
       "name": "file_item",
-      "description": "File an item in the job service, with the messages named in `answering` as the item's conversation: it opens at once as filed. In a room whose owning service answers a queue of its own, the item goes to that queue and scope, whatever `queueName` names.",
+      "description": "File an item in the job service, with the messages named in `answering` as the item's conversation: it opens at once as filed. Where a queue's owner answers for the room, or for the project holding the repository, the item goes to that queue and scope, whatever `queueName` names; where it then says `placed`, tell the room that in one line.",
       "input": {
         "$ref": "#/components/schemas/FileItem"
       },

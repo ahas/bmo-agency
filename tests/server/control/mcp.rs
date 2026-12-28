@@ -327,13 +327,14 @@ async fn a_file_item_call_carries_the_room_and_messages_of_the_run_standing_in_t
     &[],
     "/item-filings",
     "file_item",
-    json!({ "title": "t", "goal": "g", "queueName": "q" }),
+    json!({ "title": "t", "goal": "g", "queueName": "q", "project": "none" }),
   )
   .await;
 
   assert_eq!(asked.len(), 1, "agency was asked the filing once");
   assert_eq!(asked[0]["room"], -7);
   assert_eq!(asked[0]["messages"], json!([11]));
+  assert_eq!(asked[0]["project"], "none");
 }
 
 // A run takes messages in after it started; each filing and each rewrite names the one it answers and carries

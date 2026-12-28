@@ -1,5 +1,5 @@
-//! The point a room's own queue is asked at (docs/api.md, 「Hook points」): where the service that owns a room
-//! files the room's work in a queue of its own, it answers that queue and scope for an item filed from the room.
+//! The point an owner's own queue is asked at (docs/api.md, 「Hook points」): where the service that files a
+//! room's or a repository's work in a queue of its own owns the item being filed, it answers that queue and scope.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,12 @@ pub struct RoomQueueAsk {
   pub account: Option<i64>,
   pub repository: Option<String>,
   pub repositories: Vec<String>,
+  /// Whether the filer takes an answer chosen by the repositories alone, for a room that is nobody's.
+  pub by_repository: bool,
+  /// The queue's owner the filing chose by its id, or `none` for no owner's; null where it chose nothing.
+  pub project: Option<String>,
+  /// The one room the filing supervisor is bound to; null for one bound to none.
+  pub bound_room: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -21,6 +27,9 @@ pub struct RoomQueueAsk {
 pub struct RoomPlace {
   pub queue_name: String,
   pub scope: String,
+  /// The sentence telling the filer where the item went, given where the room asked in is not the queue's own.
+  #[serde(default)]
+  pub placed: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -36,7 +45,7 @@ pub struct Declined {
 pub enum RoomQueueAnswer {
   Place(RoomPlace),
   Declined(Declined),
-  /// The room is nobody's: `null`.
+  /// No owner's queue takes the item: `null`.
   Nowhere,
   #[serde(skip_deserializing)]
   Unanswered,

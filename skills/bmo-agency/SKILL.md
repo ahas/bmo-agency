@@ -40,7 +40,7 @@ they are the operator's.
 
 | Tool | What it does | Arguments (required in bold) |
 |---|---|---|
-| `agency/file_item` | Files an item in the job service, with the messages your run answers as its conversation; it opens at once as filed. | **`title`**, **`goal`**, **`queueName`**, `background`, `conversation`, `repository`, `priority`, `assigneeName`, `requesterName`, `labels` |
+| `agency/file_item` | Files an item in the job service, with the messages your run answers as its conversation; it opens at once as filed. | **`title`**, **`goal`**, **`queueName`**, `background`, `conversation`, `repository`, `project`, `priority`, `assigneeName`, `requesterName`, `labels` |
 | `agency/rewrite_item` | Puts a further instruction on an item filed already: its words rewritten and the messages your run answers added to its conversation, in one save. | **`itemId`**, `goal`, `background`, `conversation` |
 | `agency/stop_job` | Stops a starting, running or reviewing job. | **`reason`**, and exactly one of `jobId` or `itemId` |
 | `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`) |
@@ -67,6 +67,12 @@ they are the operator's.
    queue and scope that service answers, whatever `queueName` names. Where that service keeps repositories of its
    own, a repository the work makes or uses is added there as the service's rule says; registered in agency alone,
    it stays global.
+   From any other room, work in a repository one project of the asker's holds goes to that project's list by
+   itself. Where the answer says `placed`, tell the room in one line where it went. Such an item carries none of
+   the room's conversation, so write what the work needs of it in `background`. Where several projects hold the
+   repository, or only some of the work's repositories are in one, the filing is refused with what to do: name the
+   project's id in `project`, or add the repository to it. `project` `none` files it in the common list as no
+   project's work; otherwise leave `project` out.
 3. The item says three things of itself, and nothing of how the work is done.
    - `goal`: what the work is to reach, in the language the person who asked wrote in, and his own words where his
      wording is itself the requirement. It holds no file name, no repository and no procedure, and it is short enough to read at a glance, since every word agency hands the job opens with it.

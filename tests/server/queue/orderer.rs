@@ -134,6 +134,15 @@ async fn a_room_bound_to_the_item_s_scope_is_marked_as_such() {
   let job = orderer_of_job(&vars, &json!({ "id": 5, "itemId": 1, "roomId": -300 })).await;
   let launched = orderer_of_job(&vars, &json!({ "id": 6, "itemId": 99, "roomId": -300 })).await;
 
+  let placed = json!({ "scope": "project:x", "roomId": -200, "labels": { "asked-in": "-400" } });
+  let asked = service.orderer_of(&placed).await.unwrap();
+
+  peers.lock().unwrap().items.insert(2, item(2, "done", placed));
+
+  let asked_job = orderer_of_job(&vars, &json!({ "id": 7, "itemId": 2, "roomId": -300 })).await;
+
+  assert_eq!((asked.room, asked.scope_room), (Some(-400), false), "the room it was asked in");
+  assert_eq!((asked_job.room, asked_job.scope_room), (Some(-400), false), "its job's end too");
   assert_eq!((own.room, own.scope_room), (Some(-200), true), "its own bound room");
   assert_eq!((parent.room, parent.scope_room), (Some(-200), true), "its parent's bound room");
   assert_eq!(

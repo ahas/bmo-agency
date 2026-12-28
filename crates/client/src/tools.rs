@@ -15,7 +15,7 @@ pub struct Tool {
 }
 
 /// What `file_item` does, as the supervisor's own server and the tool host's entry both say it.
-pub const FILE_ITEM: &str = "File an item in the job service, with the messages named in `answering` as the item's conversation: it opens at once as filed. In a room whose owning service answers a queue of its own, the item goes to that queue and scope, whatever `queueName` names.";
+pub const FILE_ITEM: &str = "File an item in the job service, with the messages named in `answering` as the item's conversation: it opens at once as filed. Where a queue's owner answers for the room, or for the project holding the repository, the item goes to that queue and scope, whatever `queueName` names; where it then says `placed`, tell the room that in one line.";
 
 /// What `rewrite_item` does, as its server and the document both say it.
 pub const REWRITE_ITEM: &str = "Put a further instruction on an item filed already: rewrite its background and goal, and add the messages named in `answering` to its conversation.";

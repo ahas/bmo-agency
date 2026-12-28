@@ -111,6 +111,9 @@ pub struct ItemFilingAsk {
   /// The repository the work is in, written as the item's `assigneeName`; none for host work.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub repository: Option<String>,
+  /// The project the filing chose by its id, or `none` for no project's work, as `FileItem`'s `project` says.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub project: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub priority: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -139,7 +142,8 @@ pub struct FileItem {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub found: Option<String>,
   /// The words the item was asked in. Leave it out: agency writes the messages named in `answering`, each with who
-  /// said it and when, as they were said. Name it only for words standing in no message of those.
+  /// said it and when, as they were said. Name it only for words standing in no message of those. An item placed
+  /// in a project's queue from another room carries none, so say in `background` what the work needs of them.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
   /// The numbers of the messages this item answers, as they stand at the head of each line you were given. Name
@@ -157,7 +161,8 @@ pub struct FileItem {
   )]
   #[schemars(skip)]
   pub brief: Option<Option<String>>,
-  /// The queue it is filed in, unless the room's owning service answers a queue and scope of its own.
+  /// The queue it is filed in, unless a queue's owner answers a queue and scope of its own: the room's, or that
+  /// of the project holding the repository.
   pub queue_name: String,
   /// The repository the work is in, by its internal name, so only that repository's worker takes it;
   /// left out for host work, which is in no repository. One change that reaches two or more repositories is one
@@ -165,6 +170,10 @@ pub struct FileItem {
   /// `repositories` naming every repository it reaches, comma-separated.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub repository: Option<String>,
+  /// Usually left out: work in a repository one project holds goes to that project's queue by itself. Name the
+  /// project's id to choose where several hold the repository, or `none` to say the work is no project's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub project: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub priority: Option<i64>,
   /// The worker it is to go to, where it names one; the repository's name where `repository` names one.
@@ -191,7 +200,8 @@ pub struct ItemFiled {
   /// The item's labels, each a string.
   pub labels: Value,
   /// The words the item was asked in, as the filing wrote them: the pieces named, or the messages the request
-  /// named, read off the receiver, in the order they were said. Empty where neither came.
+  /// named, read off the receiver, in the order they were said. Empty where neither came, and where the item was
+  /// placed in another room's queue.
   #[serde(default)]
   pub conversation: Vec<ConversationPiece>,
   /// Where `conversation` came back empty, the one piece the item was raised from: the filing itself, under the
@@ -199,10 +209,14 @@ pub struct ItemFiled {
   /// stands in the item.
   #[serde(default)]
   pub raised_from: Option<ConversationPiece>,
-  /// The sentence saying why the messages the request named could not be read; null where none was to be read or
-  /// they all came. The item is filed either way, with an empty conversation.
+  /// The sentence saying why the item holds none of the words named: they could not be read, or it was placed in
+  /// another room's queue. Null where none was to be written or they all came. The item is filed either way.
   #[serde(default)]
   pub words_refused: Option<String>,
+  /// Where the item went when the room it was asked in is not its queue's own, to be told in that room; null
+  /// otherwise.
+  #[serde(default)]
+  pub placed: Option<String>,
 }
 
 /// ItemRewriteAsk: a further instruction put on an item filed already (docs/api.md, 「assignments and jobs」) —

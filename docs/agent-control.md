@@ -4568,7 +4568,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   move of the item was its orderer's own (「An item closed by somebody else is told to its orderer」), and a
   notice names no person as the one telling it.
 - **The orderer of an item** is the supervisor of the room the item was asked in, found in this order: the
-  item's `roomId`, the room the job service keeps bound to the item's scope, else the room its `scope` names;
+  room its `asked-in` label names, which the filing writes where the item stands in another room's queue; its
+  `roomId`, the room the job service keeps bound to the item's scope, else the room its `scope` names;
   else, where the item was raised from another, that item's
   orderer, the parent read with the job service's `GET /items/{itemId}` — named by the item's `raisedBy`
   field where the job service answers one, else by its `raised-by` label — followed up the chain while each

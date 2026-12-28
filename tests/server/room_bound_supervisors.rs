@@ -132,6 +132,8 @@ async fn it_works_only_an_item_asked_in_its_room() {
 
   assert!(may_work(&bound, &json!({ "roomId": ROOM })));
   assert!(may_work(&bound, &json!({ "scope": "-7" })));
+  assert!(may_work(&bound, &json!({ "roomId": ROOM, "labels": { "asked-in": "5" } })));
+  assert!(!may_work(&bound, &json!({ "roomId": 5, "labels": { "asked-in": ROOM.to_string() } })));
 
   for elsewhere in [json!({ "roomId": 5 }), json!({ "scope": "" }), json!({})] {
     assert!(!may_work(&bound, &elsewhere), "{elsewhere}");

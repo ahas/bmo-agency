@@ -8,7 +8,7 @@ pub(in crate::openapi) const ITEM_FILINGS: &[Operation] = &[
     path: "/item-filings",
     id: "createItemFilings",
     tag: "assignments-and-jobs",
-    summary: "File an item in the job service as a supervisor asks: the room the request names as the item's scope, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once.",
+    summary: "File an item in the job service as a supervisor asks: the room the request names as the item's scope unless a queue's owner answers another, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once.",
     params: &[],
     body: Some("ItemFilingAsk"),
     answers: &[(201, Some("ItemFiled"), false)],
