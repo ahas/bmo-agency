@@ -1,7 +1,7 @@
 //! Agency's own switches (docs/api.md, 「settings」): the research supervisor, the downgrade return, the
 //! console secrets the DeepSeek top-up reads its card from and signs in with, and the minutes between two flushes
-//! of the deploy queue, read and changed, and the unit patterns spared from the background work's processor
-//! bound and the numbers of `crate::notice_settings`, each in its own settings row. The first four each stand
+//! of the deploy queue, read and changed, and the unit pattern lists and numbers of `crate::notice_settings`,
+//! each in its own settings row. The first four each stand
 //! on the delegation chain's platform link, which the administrator's account writes; where no account service
 //! is named, the settings row it stood under before the value moved is its ground. No switch warms
 //! or stops everything at once: a supervisor's warming is its own row's (docs/keepalive-schedule.md).
@@ -221,8 +221,8 @@ fn is_unit_pattern(text: &str) -> bool {
 /// holds, or null for none; the DeepSeek top-up's card and login secrets, each a console secret's name, or null
 /// for none; the minutes between two flushes of the deploy queue, a positive whole number, or null for the
 /// policy's; the spared and the unswapped unit patterns, each a list, or null for none; and the subagent cap, the
-/// background work's processor and memory shares and each of the queue notices' spans and sizes, a whole number no smaller than its least, or
-/// null for its default. Each of the first four is written on the chain's platform link in the administrator's name, or into the
+/// background work's processor and memory shares and each of the queue notices' spans and sizes, a whole number
+/// no smaller than its least, or null for its default. Each of the first four is written on the chain's platform link in the administrator's name, or into the
 /// settings row where no account service is named; each of the rest into its own settings row, the queue's standing
 /// then cut by them from the next notice. A switch the body leaves out stands as it is.
 pub struct SettingsWrite;

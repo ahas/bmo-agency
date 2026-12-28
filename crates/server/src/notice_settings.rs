@@ -1,6 +1,6 @@
 //! The queue notices' spans and sizes, the subagent cap and the background work's processor and memory shares the
-//! owner may change at any time (docs/api.md, 「settings」): each a settings row of agency's own, read from the store at
-//! each use, its default the policy's where no row says one. A row
+//! owner may change at any time (docs/api.md, 「settings」): each a settings row of agency's own, read from the
+//! store at each use, its default the policy's where no row says one. A row
 //! that does not read as a whole number at least the setting's least is no word, and the default stands.
 
 use policy::background_memory::BACKGROUND_MEMORY;
