@@ -29,6 +29,7 @@ dependencies = [
  "credential",
  "deepseek-top-up-tool",
  "futures-util",
+ "glob",
  "harness-machine",
  "harness-providers",
  "herdr",

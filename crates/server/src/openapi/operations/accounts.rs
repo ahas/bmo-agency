@@ -406,7 +406,7 @@ pub(in crate::openapi) const ACCOUNTS: &[Operation] = &[
     path: "/settings",
     id: "getSettings",
     tag: "settings",
-    summary: "Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, and the subagent cap.",
+    summary: "Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, and the background work's processor share and spared units.",
     params: &[],
     body: None,
     answers: &[(200, Some("Settings"), false)],

@@ -318,6 +318,7 @@ mod watches {
   mod links;
   mod machine;
   mod pressure;
+  mod processors;
   mod pull_requests;
   mod recall;
 }

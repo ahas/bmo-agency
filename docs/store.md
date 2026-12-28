@@ -335,6 +335,9 @@ none of another repository's.
     in snake case (`notice_retell_seconds`,
     `notice_owe_grace_seconds`, `wait_retell_seconds`, `wait_raise_seconds`, `starting_seconds`,
     `deploy_stale_minutes`), a positive whole number, absent where the default stands;
+  - the background work's processor bound of `docs/api.md`, 「settings」: `background_processor_percent`, a
+    positive whole number, and `background_spared_units`, a JSON array of unit name patterns, each absent where
+    the default stands;
   - a hook registration that outlives a restart, `hook_kept:*` by its point, as JSON: its address and the name of
     the token file under the data root's `env/`, never the token (`docs/api.md`, 「hooks」);
   - a person's supply notice told once, `supply_told:*` by the key or login and the moment it was found refused

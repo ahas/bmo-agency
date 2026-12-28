@@ -278,6 +278,7 @@ bmo-secret-shapes.workspace = true
 chrono.workspace = true
 clap.workspace = true
 futures-util.workspace = true
+glob.workspace = true
 harness-machine = { path = "crates/harness-machine" }
 harness-providers = { path = "crates/harness-providers" }
 herdr = { path = "crates/herdr" }

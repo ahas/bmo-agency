@@ -7671,7 +7671,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, and the subagent cap.",
+        "summary": "Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, and the background work's processor share and spared units.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -27836,6 +27836,24 @@
             "minimum": 0,
             "description": "How many subagents a session may run at once.",
             "default": null
+          },
+          "backgroundProcessorPercent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The share of the machine's physical cores the background work is bound to, in percent.",
+            "default": null
+          },
+          "backgroundSparedUnits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The unit name patterns spared from that bound beside the policy's own.",
+            "default": []
           }
         },
         "required": [
@@ -27850,7 +27868,9 @@
           "waitRaiseSeconds",
           "startingSeconds",
           "deployStaleMinutes",
-          "maxSubagents"
+          "maxSubagents",
+          "backgroundProcessorPercent",
+          "backgroundSparedUnits"
         ],
         "description": "Settings:"
       },
@@ -27889,6 +27909,12 @@
           },
           "maxSubagents": {
             "description": "How many subagents a session may run at once: a positive whole number, or null for the policy's."
+          },
+          "backgroundProcessorPercent": {
+            "description": "The share of the machine's physical cores the background work is bound to, in percent, 100 or more being\nevery processor: a positive whole number, or null for the policy's."
+          },
+          "backgroundSparedUnits": {
+            "description": "Unit name patterns spared from that bound beside the policy's own, each matching a whole unit name: a list,\nor null for none."
           }
         },
         "description": "The body that changes agency's own switches."

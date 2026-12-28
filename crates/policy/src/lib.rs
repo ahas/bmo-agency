@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 pub mod account_isolation;
 pub mod agent_renames;
 pub mod alongside_commands;
+pub mod background_processors;
 pub mod background_work;
 pub mod base_prompts;
 pub mod browser;

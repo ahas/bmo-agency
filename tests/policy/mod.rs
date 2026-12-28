@@ -3,6 +3,7 @@
 
 mod advisor;
 mod agent_renames;
+mod background_processors;
 mod background_work;
 mod base_prompts;
 mod browser;

@@ -151,6 +151,7 @@ pub mod watches {
   pub mod links;
   pub mod machine;
   pub mod pressure;
+  pub mod processors;
   pub mod pull_requests;
   pub mod recall;
 }

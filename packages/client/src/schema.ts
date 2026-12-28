@@ -1844,7 +1844,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, and the subagent cap. */
+        /** Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, and the background work's processor share and spared units. */
         get: operations["getSettings"];
         put?: never;
         post?: never;
@@ -7921,6 +7921,17 @@ export interface components {
              * @default null
              */
             maxSubagents: number | null;
+            /**
+             * Format: uint64
+             * @description The share of the machine's physical cores the background work is bound to, in percent.
+             * @default null
+             */
+            backgroundProcessorPercent: number | null;
+            /**
+             * @description The unit name patterns spared from that bound beside the policy's own.
+             * @default []
+             */
+            backgroundSparedUnits: string[];
         };
         /** @description The body that changes agency's own switches. */
         SettingsAsk: {
@@ -7946,6 +7957,16 @@ export interface components {
             deployStaleMinutes?: unknown;
             /** @description How many subagents a session may run at once: a positive whole number, or null for the policy's. */
             maxSubagents?: unknown;
+            /**
+             * @description The share of the machine's physical cores the background work is bound to, in percent, 100 or more being
+             *     every processor: a positive whole number, or null for the policy's.
+             */
+            backgroundProcessorPercent?: unknown;
+            /**
+             * @description Unit name patterns spared from that bound beside the policy's own, each matching a whole unit name: a list,
+             *     or null for none.
+             */
+            backgroundSparedUnits?: unknown;
         };
         /** @description WorkerDefinition: */
         WorkerDefinition: {

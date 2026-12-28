@@ -2462,7 +2462,7 @@ new login the same way where it names neither, a name another account here holds
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/settings` | Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, and the subagent cap. |
+| GET | `/settings` | Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, and the background work's processor share and spared units. |
 | PATCH | `/settings` | Change agency's switches. |
 
 - **These switches are agency's own settings rows**, read and written here; the read and the write ask
@@ -2498,6 +2498,14 @@ new login the same way where it names neither, a name another account here holds
   policy's three where no row says one. It is the owner's to change at any time with no deployment; a job's
   program takes it from the next send whose place is written (`docs/launch-lines.md`). `PATCH /settings` takes a
   positive whole number, or null to return to the policy's; anything else is refused 400 with `field`.
+- **`backgroundProcessorPercent`** is the share of the machine's physical cores the work running in the
+  background is bound to, in percent, the settings row `background_processor_percent`, the policy's fifty where
+  no row says one; 100 or more is every processor. `PATCH /settings` takes a positive whole number, or null to
+  return to the policy's; anything else is refused 400 with `field`.
+- **`backgroundSparedUnits`** lists systemd unit name patterns never bound, beside those
+  `policy/background-processors.toml` names, each matching a whole unit name, suffix included; the settings row
+  `background_spared_units`, none where no row says any. `PATCH /settings` takes a list of patterns, or null for
+  none; anything else is refused 400 with `field`.
 - **The queue notices' spans and sizes** (`docs/agent-control.md`, 「An item's change is told to its orderer」)
   stand at the platform alone, each a settings row of its own name in snake case, read from the store at each use,
   so a change holds from the next notice with no restart and no deployment. The read answers each as it is in

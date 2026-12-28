@@ -159,6 +159,57 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
 
   assert_eq!(switches["maxSubagents"], 3);
 
+  // The background work's share: the policy's at first, the owner's once set, and null returning to it.
+  let share = policy::background_processors::BACKGROUND_PROCESSORS.percent;
+
+  assert_eq!(get(port, token, "/settings").await.1["backgroundProcessorPercent"], share);
+
+  let (status, switches) =
+    patch(port, token, "/settings", json!({ "backgroundProcessorPercent": 100 })).await;
+
+  assert_eq!((status, &switches["backgroundProcessorPercent"]), (200, &json!(100)), "{switches}");
+
+  for wrong in [json!(0), json!(-1), json!(1.5), json!("50")] {
+    let body = json!({ "backgroundProcessorPercent": wrong });
+    let (status, refused) = patch(port, token, "/settings", body).await;
+
+    assert_eq!(
+      (status, refused["field"].as_str()),
+      (400, Some("backgroundProcessorPercent")),
+      "{wrong}: {refused}"
+    );
+  }
+
+  let (_, switches) = patch(port, token, "/settings", json!({ "backgroundProcessorPercent": null })).await;
+
+  assert_eq!(switches["backgroundProcessorPercent"], share);
+
+  // The spared units: none at first, a list of name patterns once set, anything else refused, null for none.
+  assert_eq!(get(port, token, "/settings").await.1["backgroundSparedUnits"], json!([]));
+
+  let patterns = json!(["database-*.service"]);
+  let (status, switches) =
+    patch(port, token, "/settings", json!({ "backgroundSparedUnits": patterns })).await;
+
+  assert_eq!((status, &switches["backgroundSparedUnits"]), (200, &patterns), "{switches}");
+
+  for wrong in [json!("a.service"), json!([1]), json!([""]), json!(["a["])] {
+    let (status, refused) =
+      patch(port, token, "/settings", json!({ "backgroundSparedUnits": wrong })).await;
+
+    assert_eq!(
+      (status, refused["field"].as_str()),
+      (400, Some("backgroundSparedUnits")),
+      "{wrong}: {refused}"
+    );
+  }
+
+  assert_eq!(get(port, token, "/settings").await.1["backgroundSparedUnits"], patterns);
+
+  let (_, switches) = patch(port, token, "/settings", json!({ "backgroundSparedUnits": null })).await;
+
+  assert_eq!(switches["backgroundSparedUnits"], json!([]));
+
   // The queue notices' spans and sizes: each its default at first; the owner's once set,
   // anything but a whole number at least its least refused by its field, and null returning to its default.
   let notices = &policy::job_notices::JOB_NOTICES;

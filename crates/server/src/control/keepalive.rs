@@ -1,9 +1,9 @@
 //! Agency's own switches (docs/api.md, 「settings」): the research supervisor, the downgrade return, the
 //! console secrets the DeepSeek top-up reads its card from and signs in with, and the minutes between two flushes
-//! of the deploy queue, read and changed, and the queue notices' spans and sizes (`crate::notice_settings`), each
-//! in its own settings row. The first four each stand on the delegation chain's platform link, which
-//! the administrator's account writes; where no account service is named, the settings row it stood under before
-//! the value moved is its ground. No switch warms
+//! of the deploy queue, read and changed, and the unit patterns spared from the background work's processor
+//! bound and the numbers of `crate::notice_settings`, each in its own settings row. The first four each stand
+//! on the delegation chain's platform link, which the administrator's account writes; where no account service
+//! is named, the settings row it stood under before the value moved is its ground. No switch warms
 //! or stops everything at once: a supervisor's warming is its own row's (docs/keepalive-schedule.md).
 
 use std::path::{Component, Path};
@@ -11,6 +11,7 @@ use std::path::{Component, Path};
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use policy::organisation::ORGANISATION;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::supervisor_routes::refuse_bound;
@@ -66,6 +67,8 @@ async fn view(ground: &Ground) -> Result<Value, Refused> {
 
   switches["deployFlushMinutes"] = json!(notice_settings::deploy_flush_minutes(ground).await);
   switches["ordererExamines"] = json!(crate::notice_settings::orderer_examines(&ground.db).await);
+
+  switches["backgroundSparedUnits"] = json!(notice_settings::background_spared_units(&ground.db).await);
 
   for setting in &notice_settings::ALL {
     switches[setting.field] = json!(setting.in_force(&ground.db).await);
@@ -189,11 +192,40 @@ async fn change_notice_setting(
     .map_err(|why| Refused::failed(why).with_field(setting.field))
 }
 
+// The spared unit patterns written as asked: a list of name patterns, or null for none.
+async fn change_spared_units(ground: &Ground, asked: &Value) -> Result<(), Refused> {
+  let row = notice_settings::BACKGROUND_SPARED_UNITS_ROW;
+  let written = match asked {
+    Value::Null => crate::queue::settings::forget(&ground.db, row).await,
+    _ => match Vec::<String>::deserialize(asked) {
+      Ok(patterns) if patterns.iter().all(|pattern| is_unit_pattern(pattern)) => {
+        crate::queue::settings::set(&ground.db, row, &asked.to_string()).await
+      }
+      _ => {
+        return Err(
+          Refused::new(
+            StatusCode::BAD_REQUEST,
+            "The spared units are a list of unit name patterns, or null for none.",
+          )
+          .with_field("backgroundSparedUnits"),
+        );
+      }
+    },
+  };
+
+  written.map_err(|why| Refused::failed(why.to_string()).with_field("backgroundSparedUnits"))
+}
+
+fn is_unit_pattern(text: &str) -> bool {
+  !text.is_empty() && glob::Pattern::new(text).is_ok()
+}
+
 /// Agency's own switches changed as the body names them: the research supervisor, a supervisor the store
 /// holds, or null for none; the DeepSeek top-up's card and login secrets, each a console secret's name, or null
 /// for none; the minutes between two flushes of the deploy queue, a positive whole number, or null for the
-/// policy's; and the subagent cap and each of the queue notices' spans and sizes, a whole number no smaller than its least,
-/// or null for its default. Each of the first four is written on the chain's platform link in the administrator's name, or into the
+/// policy's; the spared unit patterns, a list, or null for none; and the subagent cap, the background work's
+/// processor share and each of the queue notices' spans and sizes, a whole number no smaller than its least, or
+/// null for its default. Each of the first four is written on the chain's platform link in the administrator's name, or into the
 /// settings row where no account service is named; each of the rest into its own settings row, the queue's standing
 /// then cut by them from the next notice. A switch the body leaves out stands as it is.
 pub struct SettingsWrite;
@@ -235,6 +267,10 @@ impl Route for SettingsWrite {
       )
       .await
       .map_err(|why| Refused::failed(why.to_string()))?;
+    }
+
+    if let Some(asked) = body.get("backgroundSparedUnits") {
+      change_spared_units(&ground, asked).await?;
     }
 
     for setting in &notice_settings::ALL {
