@@ -5354,7 +5354,7 @@ Launch adapters require an installed archive before opening included work. Refus
 - **The talk's opening prompt waits for no rules.** It is the prompt whose last line is the receiver's opening
   instruction while the place's run answers no message; its rules are read behind, marked by
   `step-recall/<session>.ruling`. Any other prompt waits for what is left of that read, five seconds from the mark
-  at most, and a read that failed leaves the rules to be asked by the next prompt.
+  at most, before its own ask, and after a read that failed it asks for the rules itself.
 - **A new program's first ask starts beside it.** Where the door has to start a live talk's program on this
   machine, it asks what the prompt it is about to put in calls up before the program is written, under the new
   session's key, so the hook finds it asked.

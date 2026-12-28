@@ -303,8 +303,8 @@ own() {
 [ "$2" = bmo/brain_recall ] && printf '%s\n' "$4" >> "$FAKE/asks"
 case "$2 $3 $4" in
   "bmo/brain_recall --json "*'"step":false'*)
-    if [ -e "$FAKE/down" ]; then rm "$FAKE/down"; exit 1; fi
     [ -e "$FAKE/slow" ] && held
+    if [ -e "$FAKE/down" ]; then rm "$FAKE/down"; exit 1; fi
     answer "$(own rule '- the rule')" "$4" ;;
   "bmo/brain_recall "*) held; answer "$(own memory '- the memory')" "$4" ;;
   "bmo/brain_list "*) printf '{"memories":[]}' ;;
@@ -408,35 +408,6 @@ impl Talk {
     begin_run(&self.place, "run", "title", 1, env).unwrap();
   }
 
-  async fn asked(&self, count: usize) {
-    let asked =
-      || std::fs::read_to_string(self.root.path().join("asks")).map_or(0, |asks| asks.lines().count());
-
-    for _ in 0..600 {
-      if asked() >= count {
-        return;
-      }
-
-      tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-
-    panic!("{count} asks were not made, but {}", asked());
-  }
-
-  async fn rules_read(&self) {
-    let mark = self.place.join("step-recall/session-a.ruling");
-
-    for _ in 0..600 {
-      if !mark.exists() {
-        return;
-      }
-
-      tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-
-    panic!("the read of the rules has not ended");
-  }
-
   fn release(&self) {
     std::fs::write(self.root.path().join("release"), "").unwrap();
   }
@@ -474,6 +445,17 @@ fn opening() -> Value {
   )
 }
 
+// The next words' hook, still running while the rules are held and answered once they are let go.
+async fn held_then_released(talk: &Talk) -> String {
+  let words = spoken(1, "hello");
+  let mut next = std::pin::pin!(talk.hook("submit", &words));
+  let early = tokio::time::timeout(Duration::from_millis(500), &mut next).await;
+
+  assert!(early.is_err(), "the next words waited for no rules: {early:?}");
+  talk.release();
+  next.await
+}
+
 #[tokio::test]
 async fn a_talk_s_opening_waits_for_no_rules_and_the_next_words_for_what_is_left_of_the_read() {
   let talk = Talk::new();
@@ -485,25 +467,21 @@ async fn a_talk_s_opening_waits_for_no_rules_and_the_next_words_for_what_is_left
 
   assert!(!opened.contains("- the rule"), "{opened}");
 
-  let words = spoken(1, "hello");
-  let (next, ()) = tokio::join!(talk.hook("submit", &words), async {
-    talk.asked(2).await;
-    talk.release();
-  });
+  let next = held_then_released(&talk).await;
 
   assert!(next.contains("- the rule"), "{next}");
 }
 
 #[tokio::test]
-async fn rules_that_could_not_be_read_behind_come_with_the_next_words() {
+async fn words_waiting_on_rules_that_could_not_be_read_behind_ask_for_them_themselves() {
   let talk = Talk::new();
 
   talk.opening();
+  talk.says("slow", "");
   talk.says("down", "");
   talk.hook("submit", &opening()).await;
-  talk.rules_read().await;
 
-  let next = talk.hook("submit", &spoken(1, "hello")).await;
+  let next = held_then_released(&talk).await;
 
   assert!(next.contains("- the rule"), "{next}");
 }

@@ -785,7 +785,11 @@ pub async fn at_prompt(
     let opening = behind.is_some() && prompt.is_some_and(|prompt| opens_talk(place, prompt));
     let origin = origin_at(payload).await;
     let git_ms = crate::now_ms() - began;
-    let mut recall_ms = None;
+    // Waited out before the ask, so rules a failed read left unread are asked for by this prompt.
+    let mut recall_ms = match behind {
+      Some(_) if !opening => rules_behind(place, session).await,
+      _ => None,
+    };
 
     if let Some(mut ask) = ask_at_prompt(place, payload, origin.as_deref()) {
       if live {
@@ -818,20 +822,13 @@ pub async fn at_prompt(
             behind::spawn(binary, place, env, session, Read::Recall(ask));
           }
 
-          recall_ms = Some(crate::now_ms() - asked_at);
+          recall_ms = Some(recall_ms.unwrap_or(0) + crate::now_ms() - asked_at);
         }
         Some(binary) => {
           bound(&mut ask, hook_text::limit(), place, session);
           behind::spawn(binary, place, env, session, Read::Recall(ask));
         }
       }
-    }
-
-    if behind.is_some()
-      && !opening
-      && let Some(waited) = rules_behind(place, session).await
-    {
-      recall_ms = Some(recall_ms.unwrap_or(0) + waited);
     }
 
     behind::collect(place, payload, &mut context);
