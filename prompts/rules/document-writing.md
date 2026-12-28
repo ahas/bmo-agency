@@ -52,8 +52,7 @@ Avoid these in a stored document, beside the rules of `plain-writing.md`.
 
 ### Marks
 
-- A dash's places: between a name and its explanation, a line break or a colon; around an aside, commas or
-  parentheses; before a second thought, a full stop. A tilde in a repository's markdown file is written `\~`.
+- A tilde in a repository's markdown file is written `\~`.
 - No small summary closing every paragraph; exclamation marks are rare.
 - In Korean, double quotes hold words someone actually said; emphasis takes single quotes or no mark.
 

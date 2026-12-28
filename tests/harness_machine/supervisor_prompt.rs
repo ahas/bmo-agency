@@ -33,6 +33,7 @@ fn roots(dir: &Path) -> Roots {
   write("prompts/rules/own-node.md", "your own node");
   write("prompts/rules/absolute-rules.md", "ABSOLUTE RULES");
   write("prompts/rules/agent-words.md", "agent words");
+  write("prompts/rules/plain-writing.md", "plain words");
   write(
     "prompts/agents/pieces/frame.md",
     "frame of {{label}}, called {{call_names}}\n{{tools}}\n{{unknown}}",
@@ -99,7 +100,7 @@ fn the_prompt_is_the_rulebook_the_role_whole_then_the_persona() {
 
   assert_eq!(
     composed,
-    "RULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{unknown}}\n\nthe page\n\nthe live-talk rules\nthe live-talk-beside rules\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\npersona file"
+    "RULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{unknown}}\n\nthe page\n\nthe live-talk rules\nthe live-talk-beside rules\n\nRULEBOOK prompts/rules/plain-writing.md:\nplain words\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\npersona file"
   );
 }
 
@@ -152,7 +153,7 @@ fn the_base_prompt_is_the_harness_and_the_settings_persona_closes_the_prompt() {
   assert_eq!(
     system(&roots, PAL, &settings, Some(&base), true, &Layers::default()).unwrap(),
     format!(
-      "Run in {home} on model-0-1 for {{{{nobody}}}}.\n\nRULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{{{unknown}}}}\n\nthe page\n\nthe live-talk rules\nthe live-talk-beside rules\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\nshort"
+      "Run in {home} on model-0-1 for {{{{nobody}}}}.\n\nRULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{{{unknown}}}}\n\nthe page\n\nthe live-talk rules\nthe live-talk-beside rules\n\nRULEBOOK prompts/rules/plain-writing.md:\nplain words\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\nshort"
     )
   );
 }

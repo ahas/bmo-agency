@@ -10,9 +10,9 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 - **`prompts/rules/` holds the rulebooks with more than one reader,** one copy each:
   - `answer-content.md` — the chat session;
   - `answer-shape.md` — the chat session;
-  - `plain-writing.md` — every agent whose words a person reads: the chat session and the news page
-    writer, and every stored-document writer below; a job worker is pointed at it
-    by its trailer;
+  - `plain-writing.md` — every agent whose words a person reads or hears: every supervisor of either shape,
+    its live talk included, the news page writer and every stored-document writer below; a job worker is
+    pointed at it by its trailer;
   - `document-writing.md` — every agent that writes a stored document: the chat session, which files and
     rewrites an artifact and carries this rulebook among the writing rules of its role; the brain, which
     composes its writers' whole prompts, reads it with `plain-writing.md` and `self-preservation.md`

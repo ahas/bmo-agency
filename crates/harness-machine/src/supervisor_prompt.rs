@@ -370,7 +370,7 @@ pub fn piece(
 
       Ok(parts.join("\n\n"))
     }
-    "agent-words" => roots.rulebook("agent-words"),
+    name @ ("plain-writing" | "agent-words") => roots.rulebook(name),
     "persona" => roots.persona(supervisor.prompts, settings.persona.as_deref()),
     other => Err(io::Error::other(format!(
       "the shared policy names a piece this composer has no text for: {other}"

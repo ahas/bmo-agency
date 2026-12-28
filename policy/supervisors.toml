@@ -3,7 +3,7 @@
 
 # The role every send of the pieces shape is given, after the rulebook against destroying the system, in its
 # fixed order; the persona follows it (docs/supervisors.md, 「What a send is given」).
-pieces_role = ["absolute-rules", "frame", "page", "agent-words"]
+pieces_role = ["absolute-rules", "frame", "page", "plain-writing", "agent-words"]
 
 # The platform's rulebooks under prompts/platform/ a supervisor of no account, or one serving the platform, reads on
 # a send of the pieces shape, after its harness and before its role (docs/prompt-layers.md), in the order it reads
