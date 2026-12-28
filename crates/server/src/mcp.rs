@@ -166,7 +166,11 @@ fn answered_messages() -> (Option<i64>, Vec<i64>, Option<String>) {
     }
   }
 
-  (room, messages, env.get("BMO_RUN_SESSION").filter(|session| !session.is_empty()).cloned())
+  (
+    room,
+    messages,
+    env.get("BMO_RUN_SESSION").filter(|session| !session.is_empty()).cloned(),
+  )
 }
 
 /// The messages a filing or a rewrite answers: none where the call says it answers none, else those the model

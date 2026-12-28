@@ -430,7 +430,9 @@ impl HerdrSessions {
   /// room's next send (docs/supervisors.md, 「A room with a program of its own」). One this process has seen no send
   /// of is counted idle from the first pass that finds it standing.
   pub async fn release_idle_own(&self) {
-    self.release_own_idle_for(Duration::from_secs(SUPERVISOR_RUNNER.own_room_idle_seconds)).await;
+    self
+      .release_own_idle_for(Duration::from_secs(SUPERVISOR_RUNNER.own_room_idle_seconds))
+      .await;
   }
 
   /// `release_idle_own` with the idle span the caller names.

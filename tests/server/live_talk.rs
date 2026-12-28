@@ -249,7 +249,13 @@ async fn a_talk_s_session_stands_while_its_background_work_runs() {
   assert!(held(&stand).await.is_some(), "the cooled session stays");
   assert!(place.program_alive().is_some(), "the idle program stays");
 
-  recorded(&[&launch, &BackgroundLine::Stopped { at: i64::MAX, task: "a80".into() }]);
+  recorded(&[
+    &launch,
+    &BackgroundLine::Stopped {
+      at: i64::MAX,
+      task: "a80".into(),
+    },
+  ]);
   stand.sessions.release_own_idle_for(Duration::ZERO).await;
   assert!(place.program_alive().is_none(), "its program goes once the work ended");
   stand.sessions.clear_cooled_live().await;

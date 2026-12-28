@@ -509,9 +509,14 @@ async fn a_filing_or_a_rewrite_hands_on_an_earlier_message_and_who_asks() {
   assert_eq!(asked[0]["session"], "chat-agent@live--7");
   assert_eq!(asked[0]["separate"], true);
 
-  let (_, asked) =
-    tool_after_pushes(&[], "/item-rewrites", "rewrite_item", json!({ "itemId": 5, "answering": [3] }), &[21])
-      .await;
+  let (_, asked) = tool_after_pushes(
+    &[],
+    "/item-rewrites",
+    "rewrite_item",
+    json!({ "itemId": 5, "answering": [3] }),
+    &[21],
+  )
+  .await;
 
   assert_eq!(asked[0]["messages"], json!([3]));
 }

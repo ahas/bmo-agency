@@ -517,7 +517,8 @@ impl HerdrSessions {
       let session = SessionId(lane.session());
 
       if worker_session::warmth::warm(at, now_ms(), lifetime)
-        || !running_tasks(&crate::lines::place::Place::of(&self.ground().roots.data, &lane.place())).is_empty()
+        || !running_tasks(&crate::lines::place::Place::of(&self.ground().roots.data, &lane.place()))
+          .is_empty()
         || self.live_busy(&session).await.unwrap_or(true)
       {
         continue;

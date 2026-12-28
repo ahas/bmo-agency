@@ -575,7 +575,12 @@ async fn look_at(
   let now = crate::now_ms();
   let gone_ms = (BACKGROUND_WORK.gone_seconds * 1_000) as i64;
   let stop = last_stop(&place.path);
-  let live = place.path.file_name().and_then(|name| name.to_str()).and_then(live_place_room).is_some();
+  let live = place
+    .path
+    .file_name()
+    .and_then(|name| name.to_str())
+    .and_then(live_place_room)
+    .is_some();
   let mut running: Vec<BackgroundCall> = vec![];
 
   read.read_sessions(&tasks, started_at, &kept.told);
