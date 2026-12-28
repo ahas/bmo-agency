@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use agent_host::identity::ProcessIdentity;
 use agent_host::layout::name_component;
@@ -540,6 +540,57 @@ pub fn command_digest(command: &ResidentCommand) -> String {
   format!("{:x}", Sha256::digest(text.as_bytes()))[..32].to_owned()
 }
 
+/// The MCP servers a command's configuration hands its program, as one hash: the configuration's text, and for
+/// each server run as a program, where every file its command and arguments name now resolves to and when that
+/// file was written. None where the command names no configuration that reads.
+pub fn servers_fingerprint(command: &ResidentCommand) -> Option<String> {
+  let config = command.args.windows(2).find(|pair| pair[0] == "--mcp-config").map(|pair| &pair[1])?;
+  let text = std::fs::read_to_string(config).ok()?;
+  let config: Value = serde_json::from_str(&text).ok()?;
+  let mut said = Sha256::new();
+
+  said.update(&text);
+
+  for server in config.get("mcpServers")?.as_object()?.values() {
+    let Some(program) = server.get("command") else { continue };
+    let args = server.get("args").and_then(Value::as_array).into_iter().flatten();
+
+    for path in std::iter::once(program).chain(args).filter_map(Value::as_str).map(Path::new) {
+      if !path.is_absolute() || !path.is_file() {
+        continue;
+      }
+
+      let resolved = path.canonicalize().ok()?;
+      let written = path.metadata().and_then(|file| file.modified()).ok()?;
+      let since = written.duration_since(UNIX_EPOCH).ok()?.as_nanos();
+
+      said.update(format!("\0{}\0{since}", resolved.display()));
+    }
+  }
+
+  Some(format!("{:x}", said.finalize()))
+}
+
+// Which MCP servers a program was started on, kept in its place.
+#[derive(PartialEq, Eq, Serialize, Deserialize)]
+struct ServersRecord {
+  pid: i32,
+  birth: Option<String>,
+  fingerprint: String,
+}
+
+impl ServersRecord {
+  const FILE: &'static str = "servers.json";
+
+  fn of(running: &RunningProgram, fingerprint: &str) -> Self {
+    Self {
+      pid: running.pid,
+      birth: running.birth.clone(),
+      fingerprint: fingerprint.to_owned(),
+    }
+  }
+}
+
 /// The program a launcher writes into a place, as the head reads it back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Program {
@@ -773,6 +824,20 @@ impl Place {
     }
 
     true
+  }
+
+  /// Whether the place's record says this running program was started on these MCP servers.
+  pub fn runs_servers(&self, running: &RunningProgram, fingerprint: &str) -> bool {
+    agent_host::disk::read_json::<ServersRecord>(&self.path.join(ServersRecord::FILE))
+      == Some(ServersRecord::of(running, fingerprint))
+  }
+
+  /// The MCP servers a running program of the place was started on, written into the place.
+  pub fn record_servers(&self, running: &RunningProgram, fingerprint: &str) -> std::io::Result<()> {
+    agent_host::disk::publish(
+      &self.path.join(ServersRecord::FILE),
+      &ServersRecord::of(running, fingerprint),
+    )
   }
 
   // A process of the place sent a signal on the machine it runs on.

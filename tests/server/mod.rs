@@ -165,6 +165,7 @@ mod door {
   mod rest_story;
   mod resting_runs;
   mod rollout;
+  mod servers;
   mod session_digests;
   mod session_secrets;
   mod stall;

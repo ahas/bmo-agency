@@ -84,10 +84,11 @@ flowchart TD
   chat session as it is. The console's reset of that chat session (`POST /session-reset`) closes the
   conversation and opens a new one, but a program already standing in the pane keeps the MCP servers
   it was started with; on dsh the tool list belongs to that program.
-- **What really applies a newly named server is the chat program stood again:** its pane process
-  ends and the next send stands a new one from the configuration. A session reset alone does not
-  replace the program, and neither does restarting the receiver; the program is what reads the
-  server list.
+- **What really applies a newly named or changed server is the chat program stood again:** its pane
+  process ends and a new one starts from the configuration. A session reset alone does not replace the
+  program, and neither does restarting the receiver; the program is what reads the server list. A
+  Claude Code program is stood again for its servers at the first send after its session went cold
+  (`docs/agent-control.md`, 「The command is the program's identity」).
 
 ## Where it is asked
 

@@ -33,6 +33,8 @@ impl OwnAnswers {
 pub(super) struct Door<'a, W: Watch> {
   pub(super) ground: &'a Ground,
   pub(super) send: &'a ResidentRun,
+  // The record of the session the send goes into.
+  pub(super) record: PathBuf,
   pub(super) watch: &'a mut W,
   pub(super) herdr: &'a Herdr,
   // The standing program's place and home; none for a send in a pane of its own.

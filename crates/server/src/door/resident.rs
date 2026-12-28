@@ -64,9 +64,9 @@ use super::place_run::{
 use super::record::{
   COST_STATE, ChildReader, ModelSpend, Notices, Owed, Reply, ReplyWindow, RoundState, Tail, answer_written,
   answered_since, at_round_end, background_going, command_closing_since, command_words, compacted_since,
-  duration_ends, ended_on_error, last_activity, prompted_since, read_round, read_send, rests_on_error,
-  send_closed_since, send_coming, send_ended_since, send_error, sends_owed, shells_left, status_figures,
-  taken_in, word_written_down, words_handed_over,
+  duration_ends, ended_on_error, last_activity, last_answered_ms, prompted_since, read_round, read_send,
+  rests_on_error, send_closed_since, send_coming, send_ended_since, send_error, sends_owed, shells_left,
+  status_figures, taken_in, word_written_down, words_handed_over,
 };
 use super::stall::Standstill;
 use super::stand::{
@@ -78,7 +78,7 @@ use crate::control::claude_accounts;
 use crate::door::talk_times::TalkTimes;
 use crate::job_run::claude::failure::{Failure, of_errored};
 use crate::lines::claude::ACCOUNT_VARIABLE;
-use crate::lines::place::{Place, resident_of};
+use crate::lines::place::{Place, resident_of, servers_fingerprint};
 use crate::now_ms;
 use crate::places::Ground;
 use crate::places::home::{Home, METADATA_SOURCE, short_title};
@@ -86,6 +86,7 @@ use crate::places::trust::{Trust, approve_key, config_file, trust_folder};
 use crate::supervisor_run::own_rooms::live_place_room;
 use crate::usage_windows::{TokenReadings, account_on_token};
 use crate::worker_session::fold::FOLD_WORD;
+use crate::worker_session::warmth;
 
 /// What the typed lead says about the words pasted after it, where the caller says nothing else: a
 /// job's and an upkeep send's are the owner's own words.
@@ -438,6 +439,7 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
   let mut door = Door {
     ground,
     send,
+    record: record.clone(),
     watch,
     herdr,
     standing,
@@ -692,6 +694,18 @@ async fn stand<W: Watch>(door: &mut Door<'_, W>, home: &Home) -> Result<String, 
     door.watch.note(&DOOR_WORDS.notes.person_send).await;
   }
 
+  let servers = servers_fingerprint(&program.command).filter(|_| place.node().is_none());
+  let before = place.program_alive();
+
+  if let (Some(servers), Some(up)) = (&servers, &before)
+    && up.identity == program.identity
+    && !place.runs_servers(up, servers)
+    && last_stop_tasks(&place.path).is_empty()
+    && session_cold(send, &door.record)
+  {
+    place.end_and_wait(up).await;
+  }
+
   let names = [send.name.clone(), door.row.id().to_owned(), door.row.root().to_owned()];
   let every = Duration::from_millis(250);
   let road = send.identity.model.as_deref().map(|model| (send.provider.as_str(), model));
@@ -715,9 +729,29 @@ async fn stand<W: Watch>(door: &mut Door<'_, W>, home: &Home) -> Result<String, 
     }
   };
 
-  stood
+  let pane = stood
     .map(|stood| stood.pane)
-    .map_err(|fault| format!("herdr would not take {}: {}: {}", send.name, fault.code, fault.message))
+    .map_err(|fault| format!("herdr would not take {}: {}: {}", send.name, fault.code, fault.message))?;
+  let started = place
+    .program_alive()
+    .filter(|up| before.as_ref().is_none_or(|before| (before.pid, &before.birth) != (up.pid, &up.birth)));
+
+  if let (Some(servers), Some(up)) = (servers, started)
+    && let Err(why) = place.record_servers(&up, &servers)
+  {
+    eprintln!("{}: the servers its program started on were not recorded: {why}", place.path.display());
+  }
+
+  Ok(pane)
+}
+
+// Whether the session's cache is past its lifetime, so a program started again on it costs no warm session. A
+// record holding no answer has no cache.
+fn session_cold(send: &ResidentRun, record: &Path) -> bool {
+  let model = send.identity.model.as_deref().unwrap_or_default();
+  let lifetime = warmth::set_aside_lifetime_ms(&send.provider, model);
+
+  last_answered_ms(record).is_none_or(|at| !warmth::warm(at, now_ms(), lifetime))
 }
 
 // A pane of the send's own, in a workspace of its own labelled with what the run is, on what model and on

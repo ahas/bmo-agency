@@ -427,6 +427,16 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   - The hooks that only write the place's records are not part of the identity. A hook added beside
     them reaches each program the next time it is started for any other reason, and nothing is
     restarted for it.
+  - **The MCP servers the command's configuration names are compared apart from the identity, and reach a
+    standing program only once its session is cold.** They are the configuration's text and, for each
+    server run as a program, where every file its command and arguments name by absolute path now resolves
+    to and when it was written, so a deploy that moves a server's release counts. The place's
+    `servers.json` says which of them the running program started on. Before a send, a program on this
+    machine of the wanted identity that the file does not name with today's servers is ended, and the
+    pane starts it again on the same session, where no background task runs and the model last answered
+    its record longer ago than the cache lifetime, an hour where none is declared. A warm session is not
+    restarted, so a supervisor whose cache pings keep warm gets a new server when its session goes cold or
+    is replaced.
   - This is also how the chat's check before every call (`unified-bmo.md`) lands on a resident
     program: a prefix that changed replaces the session and the program with it.
   - **A setting is never changed by typing a command into the program.** Claude Code's `/model`,
@@ -988,7 +998,8 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   never a release by its real path: the configuration outlives a deployment, and a session started on it
   would otherwise run, and stand in, the release that was live when it was written, which the deployment's
   prune then keeps (「Where a pane stands」).
-- **A newly named server becomes reachable when the chat program is stood again.** A console session
+- **A newly named server becomes reachable when the chat program is stood again,** which a Claude Code
+  program is once its session is cold (「The command is the program's identity」). A console session
   reset closes the conversation but the running dsh program keeps its MCP list; the program must be
   replaced for the new server to appear. Where the deployment names no artifact address or token, or no
   explorer program or data root, that server is left out.
