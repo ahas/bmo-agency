@@ -12,7 +12,7 @@ pub fn run_stamp() -> i64 {
 
   next(
     LAST
-      .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |last| Some(next(last)))
+      .try_update(Ordering::SeqCst, Ordering::SeqCst, |last| Some(next(last)))
       .unwrap_or_else(|last| last),
   )
 }
