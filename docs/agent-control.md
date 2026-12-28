@@ -4268,6 +4268,12 @@ them run a browser, and whose a place is.
   that could not be taken: the ask records the sentence, tells it once to the orderer, and the item is asked about
   again once `ask_again_seconds` has passed since the answer, so a launch that keeps failing does not put a fresh
   question to the supervisor every look.
+- **Kept answers go out in the queue's order,** the most urgent item first. A try the machine has no room for ends
+  that look's tries, so room freed meanwhile does not go to a less urgent item; a try stopped by a checkout at work
+  passes on to the next answer. A new `start` that comes while an answer stands kept is kept with it, taking no
+  lease, and they go out together in that order.
+- **What the try itself changes on the item lapses nothing.** The lease a try takes and gives back moves the item,
+  and the kept answer follows that moment; a change of anything else meanwhile lapses it.
 - **A kept answer lapses, and then the item is asked about again,** where the item changed, was taken or was put on
   hold, or where its seat rests, is switched off, has gone, has moved to another place, or carries or is promised
   other work. A lapse takes the ask back without touching the question the supervisor already answered; the seat asks
