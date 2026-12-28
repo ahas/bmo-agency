@@ -3,9 +3,18 @@
 //! database drops what a binary that is gone left by whether its claim is still held, never by a process id read
 //! against this machine's process table.
 
+use agency_testing::connections::seats_in;
 use sqlx::{Connection as _, Executor as _};
 
 use crate::support::scratch::{CLAIM_CLASS, COPY, Owner, Scratch, claim, name_of, owner_of, server, sweep};
+
+#[test]
+fn a_binary_holds_a_seat_even_where_no_connection_is_free_and_more_as_more_are() {
+  let one = 2 * (agency_server::STORE_CONNECTIONS + 2);
+
+  assert_eq!(seats_in(0), 1);
+  assert_eq!(seats_in(3 * one), 3);
+}
 
 #[test]
 fn a_name_says_whose_it_is_by_its_claim_and_one_from_before_claims_by_its_process() {
