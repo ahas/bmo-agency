@@ -309,6 +309,7 @@ mod verbs {
   mod quiet;
   mod reload;
   mod session_key;
+  mod shared_login;
   mod step_recall;
   mod talk_guard;
   mod tool_brief;

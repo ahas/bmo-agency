@@ -22,7 +22,7 @@ use crate::bridge;
 use crate::frame::{Frame, Held, Home, Pull, Refused, decode, encode};
 use crate::home::{DIAL_WAIT, Stream};
 use crate::rewrite::{NodeEnv, rewrite_json};
-use crate::serve::{files_of, write_whole};
+use crate::serve::{files_of, shell_quoted, write_whole};
 use crate::spec::{Landing, Local, Spec};
 
 /// How often the pushed files are looked at, how often the spec is, and the bounds of the wait before
@@ -156,7 +156,7 @@ fn ssh_command(spec: &Spec, remote_bridge: &str) -> Command {
     command.arg("-R").arg(format!("127.0.0.1:{port}:127.0.0.1:{port}"));
   }
 
-  command.arg(destination).args([
+  let mut far = vec![
     spec.binary.as_str(),
     "serve",
     "--root",
@@ -165,11 +165,14 @@ fn ssh_command(spec: &Spec, remote_bridge: &str) -> Command {
     remote_bridge,
     "--herdr-socket",
     spec.herdr.remote.as_str(),
-  ]);
+  ];
 
   if let Some(session) = &spec.herdr.session {
-    command.args(["--herdr-session", session.as_str()]);
+    far.extend(["--herdr-session", session.as_str()]);
   }
+
+  // OpenSSH joins these words into one line the node's shell reads, so each is quoted.
+  command.arg(destination).args(far.into_iter().map(shell_quoted));
   command
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())

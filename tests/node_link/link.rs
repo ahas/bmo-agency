@@ -47,10 +47,14 @@ impl Drop for Link {
 
 #[test]
 fn the_link_mirrors_both_ways_and_is_made_again_after_its_connection_drops() {
-  let binary = crate::support::binary::path("node-link");
   let dir = tempfile::tempdir().expect("dir");
   let here = dir.path().join("here");
-  let there = dir.path().join("there");
+  // The node's root and binary stand under folders whose names hold blanks.
+  let there = dir.path().join("over there");
+  let binary = dir.path().join("its binaries").join("node-link");
+
+  fs::create_dir_all(dir.path().join("its binaries")).expect("binaries");
+  std::os::unix::fs::symlink(crate::support::binary::path("node-link"), &binary).expect("binary");
   let place_here = here.join("agent-places").join("w");
   let place_there = there.join("data").join("agent-places").join("w");
 
@@ -58,13 +62,14 @@ fn the_link_mirrors_both_ways_and_is_made_again_after_its_connection_drops() {
     fs::create_dir_all(made).expect("made");
   }
 
-  // OpenSSH standing in: the options and the destination passed over, the far end run here, and the
-  // process it runs as written down so the test can cut the connection.
+  // OpenSSH standing in: the options and the destination passed over, the words after it joined by blanks and
+  // read by a shell as OpenSSH's far side reads them, and the process it runs as written down so the test can cut
+  // the connection.
   let ssh = dir.path().join("ssh");
 
   fs::write(
     &ssh,
-    "#!/bin/sh\necho $$ > \"$LINK_PID_FILE\"\nwhile [ \"$#\" -gt 0 ] && [ \"$1\" != serve ]; do binary=\"$1\"; shift; done\nshift\nexec \"$binary\" serve \"$@\"\n",
+    "#!/bin/sh\necho $$ > \"$LINK_PID_FILE\"\nwhile [ \"$#\" -gt 0 ] && [ \"$1\" != tester@node ]; do shift; done\nshift\nexec sh -c \"exec $*\"\n",
   )
   .expect("ssh");
   fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).expect("runnable");

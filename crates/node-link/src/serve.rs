@@ -160,7 +160,7 @@ pub fn place_verbs(root: &Path) -> std::io::Result<PathBuf> {
 
 /// A word a POSIX shell reads back as exactly this text: single-quoted, each single quote closed, escaped and
 /// opened again. Writing a quoted word needs no parser, and no shell-quoting library is a dependency of the link.
-fn shell_quoted(text: &str) -> String {
+pub(crate) fn shell_quoted(text: &str) -> String {
   format!("'{}'", text.replace('\'', r"'\''"))
 }
 

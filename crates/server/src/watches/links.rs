@@ -533,6 +533,13 @@ async fn placed_agents(
   Ok(placed)
 }
 
+// Several places work in one folder, which the spec names once, where it first came.
+fn add_once<T: PartialEq>(list: &mut Vec<T>, one: T) {
+  if !list.contains(&one) {
+    list.push(one);
+  }
+}
+
 /// The directories every account keeps its records under, as this machine reads them, each once.
 async fn record_dirs(db: &DatabaseConnection, roots: &Roots) -> Result<Vec<String>, Refusal> {
   let mut dirs: Vec<String> = Vec::new();
@@ -712,11 +719,23 @@ pub async fn spec(
       .then(|| shown(&crate::sleep::folder(&roots.data, &placed.agent)));
 
     for records in records.iter().chain(own.iter()) {
-      pull.push(landing(&cwd, &placed.cwd, records));
+      add_once(&mut pull, landing(&cwd, &placed.cwd, records));
 
       if let Some(sleep) = &sleep {
-        pull.push(landing(&to_node(sleep), sleep, records));
+        add_once(&mut pull, landing(&to_node(sleep), sleep, records));
       }
+    }
+  }
+
+  // A supervisor standing on the node works in its own folder and sleeps in the folder beneath it
+  // (docs/sleep.md, 「The run」), so the node makes both.
+  let mut folders = Vec::new();
+
+  for placed in agents.iter().filter(|placed| !placed.checkout) {
+    add_once(&mut folders, to_node(&placed.cwd));
+
+    if sleeping.contains(&placed.agent) {
+      add_once(&mut folders, to_node(&shown(&crate::sleep::folder(&roots.data, &placed.agent))));
     }
   }
 
@@ -812,19 +831,7 @@ pub async fn spec(
     env_keep: NODE_ENV_KEEP.map(str::to_owned).to_vec(),
     env_add,
     programs: own_claude.map(|own| vec![(ClaudeCode::PROGRAM.to_owned(), own)]).unwrap_or_default(),
-    // A supervisor standing on the node works in its own folder and sleeps in the folder beneath it
-    // (docs/sleep.md, 「The run」), so the node makes both.
-    folders: agents
-      .iter()
-      .filter(|placed| !placed.checkout)
-      .flat_map(|placed| {
-        let sleep = sleeping
-          .contains(&placed.agent)
-          .then(|| to_node(&shown(&crate::sleep::folder(&roots.data, &placed.agent))));
-
-        std::iter::once(to_node(&placed.cwd)).chain(sleep)
-      })
-      .collect(),
+    folders,
     // On an account's isolation node every folder made is opened to this machine's user, as its home is
     // (docs/account-isolation.md, 「The isolation node」).
     // SAFETY: getuid reads the process's own user id and cannot fail.

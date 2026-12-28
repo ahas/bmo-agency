@@ -464,6 +464,37 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
   );
   assert_eq!(spec.bridge_verbs, None, "a node of the deployment's own asks for any verb");
 
+  // Two places working in one folder name it once, and its records are pulled once; each place is pushed.
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
+         VALUES ('login-a', 'claude-01', 1, 1, 'directory', $1, 0)"#,
+      vec![trees.path().join("login-a").display().to_string().into()],
+    )
+    .await;
+
+  for place in ["apart-one", "apart-two"] {
+    agency_server::watches::links::mark_place_on(&roots.place(place), Some("n1"), "/srv/shared").unwrap();
+  }
+
+  settle(scratch.db(), &LogsInToOne, &Units::default(), &roots).await.unwrap();
+
+  let shared = Spec::read(&roots.spec_path("n1")).unwrap();
+  let records = shared
+    .pull
+    .iter()
+    .filter(|landing| landing.pull.remote.ends_with("projects/-srv-shared"))
+    .count();
+
+  assert_eq!(shared.folders, ["/srv/shared"]);
+  assert_eq!(records, 1);
+  assert!(
+    ["apart-one", "apart-two"]
+      .iter()
+      .all(|place| { shared.push.iter().any(|push| push.local == roots.place(place)) })
+  );
+
   assert_eq!(spec.ssh, LOGIN);
   assert_eq!(spec.root, "/home/tester/node-root");
   assert_eq!(spec.herdr.session.as_deref(), Some("node-session"));

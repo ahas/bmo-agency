@@ -17,7 +17,8 @@ side of a remote agent, the rotation, and what a dropped node does.
   the data root's `env/agency.env` names, the file the links' units run on, so `node work` and `node person`
   reach the same node service from a shell as from those units.
 - **Every command of a setup goes over one connection,** which the first makes and the rest share,
-  held under the runtime directory: a node may refuse a run of logins made in quick succession, as a
+  held under the runtime directory in a folder of this account's alone, made first; where it cannot be made,
+  each command logs in by itself. A node may refuse a run of logins made in quick succession, as a
   firewall limiting SSH does. Each command runs there until it ends, however long a cold build takes:
   the shared connection holds a command's output for as long as it runs, and the command's end there, or
   the connection breaking, is what ends the wait here. No clock cuts a step. A person's PC, which has no
@@ -152,7 +153,8 @@ side of a remote agent, the rotation, and what a dropped node does.
 - **Its spec is the server's:** a link record of the node's under the data root, written whole
   whenever what it says moves — the login, the forwards, what is mirrored each way, how this machine's
   roots read on the node, which variables of a program go there. The link reads it again as it moves,
-  and makes a new connection only where the connection itself changed.
+  and makes a new connection only where the connection itself changed. A folder several places work in is
+  named once, as a folder to make and as records to pull.
 - **It holds one SSH connection,** made the check's way, and carries over it:
   - the node's herdr session socket, forwarded to a socket of the node's here, which is where every
     herdr call of the bot's for that node goes;
@@ -166,7 +168,8 @@ side of a remote agent, the rotation, and what a dropped node does.
     never out of agency's (`docs/agent-control.md`, 「The job's release」), and that `bmo` hands each command
     to the unit carrying it. A person's PC asks it for the verbs agency's policy names alone
     (`docs/person-nodes.md`, 「Who reaches a node」);
-  - the mirror, spoken with a serve program started at the far end.
+  - the mirror, spoken with a serve program started at the far end, each word of whose SSH command is quoted,
+    so the node's paths may hold blanks.
 - **A program on the node calls `bmo` as a program here does.** The node holds no CLI of its own, so the far end
   writes, as it starts, a `bmo` into the workplace's own binaries — on the search path every program there runs
   with — that hands its whole call to the home bridge (`node-link home bin/bmo`). A supervisor's `bmo use`, a

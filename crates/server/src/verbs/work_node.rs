@@ -243,15 +243,30 @@ pub struct SharedLogin {
 impl SharedLogin {
   /// The batch login the node service names, held open for a run of commands, kept a minute past the last
   /// of them, the arguments ending at the destination.
-  pub fn new(mut login: Vec<String>) -> Self {
+  pub fn new(login: Vec<String>) -> Self {
+    Self::under(&runtime_dir(), login)
+  }
+
+  /// The login with its shared connection held under `runtime`; where no folder for it can be made, each command
+  /// logs in by itself, since OpenSSH refuses a socket in a folder that is not there.
+  pub fn under(runtime: &Path, mut login: Vec<String>) -> Self {
+    // A socket's path holds at most 107 bytes and a data root may be deep, so it stands under the runtime
+    // directory, where OpenSSH names it by the login it holds.
+    let folder = runtime.join("agency");
+
+    if let Err(why) = agent_host::disk::private_dir(&folder) {
+      eprintln!("{}: no shared SSH connection is held there: {why}", folder.display());
+
+      return Self { login };
+    }
+
     let destination = login.pop().unwrap_or_default();
-    let control = shared_login_path();
 
     login.extend([
       "-o".to_owned(),
       "ControlMaster=auto".to_owned(),
       "-o".to_owned(),
-      format!("ControlPath={}", control.display()),
+      format!("ControlPath={}", folder.join("ssh-%C").display()),
       "-o".to_owned(),
       "ControlPersist=60".to_owned(),
       destination,
@@ -279,16 +294,12 @@ impl SharedLogin {
   }
 }
 
-// Where the connection a run of commands shares is held: under the runtime directory, since a socket's
-// path holds at most 107 bytes and a data root may be deep. OpenSSH names it by the login it holds.
-fn shared_login_path() -> PathBuf {
-  let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty()).map_or_else(
+fn runtime_dir() -> PathBuf {
+  std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty()).map_or_else(
     // SAFETY: getuid reads the process's own user id and cannot fail.
     || PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })),
     PathBuf::from,
-  );
-
-  runtime.join("agency").join("ssh-%C")
+  )
 }
 
 pub(super) async fn captured(mut command: tokio::process::Command) -> ShellRun {
