@@ -677,7 +677,12 @@ async fn people_go_ahead_of_the_rest_of_a_brief_that_waits() {
 
   let opening = added(&talk.hook("submit", &spoken(1, "hello")).await);
 
-  assert!(opening.contains("Call Alder chief.") && opening.contains("piece 0"), "{opening}");
+  let at = |text: &str| opening.find(text).unwrap_or_else(|| panic!("{text} is missing: {opening}"));
+
+  assert!(
+    at("- the rule") < at("Call Alder chief.") && at("Call Alder chief.") < at("piece 0"),
+    "{opening}"
+  );
   assert!(!opening.contains("piece 3") && units(&opening) <= limit(), "{opening}");
 }
 
