@@ -678,9 +678,10 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 - **A stage handed over opens a new session of its own,** on the job's prompt, the head naming where the work
   stands, the content that stage is given and its step (`policy/job-review.toml`, `[texts]`, `stage_report` and
   `stage_diff`). The session of the stage before is not continued: what a stage is to know of the stage before it
-  is that stage's report, the account of it (「The words」), and nothing else of it. The one exception is a part directly after another part of the
-  same work, in the sense of 「Parts」, which goes on in the session of the part before it and is given the
-  investigation's report again. The investigation is given its item's goal, background, what was
+  is that stage's report, the account of it (「The words」), and nothing else of it. The one exception is a part
+  directly after another part of the same work, in the sense of 「Parts」, which goes on in the session of the part
+  before it and is given the investigation's report again. The investigation is given its item's goal, background,
+  what was
   found before filing it, under a heading saying to start from it, and conversation; the implementation its goal and the investigation's report, or its own part of it; the
   verification its goal, the report of the implementation it checks, the investigation's report as the plan the
   work was to follow (`plan_told`), what the orderer said of the work since, each sending back and correction it
@@ -810,10 +811,11 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   in the item's checkouts on the same job branch, so what was committed is there, and the stopped job's handoff
   stands ahead of its prompt.
 - **A stage that goes on is given what a stage handed over is.** An implementation is given the investigation's
-  finding, or the word that the plan is missing where there is none; a verification the account of the stage before it (「The words」), read off the records of every job along
-  the `resumedFrom` chain, the finding as
-  the plan, what the orderer said of the stopped job's work, and the change so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
-  request the stage's step ends with. The investigation is not done again.
+  finding, or the word that the plan is missing where there is none; a verification the account of the stage before
+  it (「The words」), read off the records of every job along the `resumedFrom` chain, the finding as the plan, what
+  the orderer said of the stopped job's work, and the change so far. Both are followed by the words of a stage that
+  goes on from where a stopped job left off, then the request the stage's step ends with. The investigation is not
+  done again.
 - **A verification of a resumed job reads the verdicts of the jobs before it,** along the same `resumedFrom` chain
   (「The sends the review asks for」): the latest verdict of the stage is the last verdict whichever job wrote it.
 - **A stage that goes on is given, between the words that it goes on and the request the stage's step ends with,
