@@ -655,6 +655,14 @@ impl Place {
     }
   }
 
+  /// The place standing at a path `place_of` gave, its data root two levels up.
+  pub fn at(path: &Path) -> Self {
+    Self {
+      path: path.to_path_buf(),
+      data: path.ancestors().nth(2).map(Path::to_path_buf).unwrap_or_default(),
+    }
+  }
+
   fn program_file(&self) -> PathBuf {
     self.path.join("program.json")
   }

@@ -2284,7 +2284,9 @@ money from the status line and the session's `cost-state` when the session chang
 own output, and deduplicate usage once. Keep business completion and transport completion separate and
 idempotent. An execution record that ended more than seven days ago is removed: every supervisor's send and
 every role's run leaves one, and the job, run, usage and road rows are the business record that stays.
-Reconciliation reads the open records and the envelopes still on disk, never the whole table. Fallback
+Reconciliation reads the open records and the envelopes still on disk, never the whole table. A resident
+program on a work node is gone only on its node's word: a link that has told nothing lately, or a record
+naming no pid, leaves it standing. Fallback
 creates a new attempt only after the prior execution has terminated and released its resources. Herdr
 transport failure is infrastructure failure, not a provider quota failure; never route around it by
 launching an invisible process.

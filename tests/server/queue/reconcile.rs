@@ -5,7 +5,9 @@
 use std::path::Path;
 
 use agency_server::door::execution::ENVELOPE;
+use agency_server::now_ms;
 use agency_server::queue::reconcile::*;
+use agency_server::watches::links::mark_place_node;
 use agent_host::identity::ProcessIdentity;
 use serde_json::{Map, Value, json};
 
@@ -173,6 +175,35 @@ fn a_resident_run_whose_collector_died_closes_on_its_program_s_hooks_or_its_prog
   // While its collector lives the send is the collector's to close.
   write(dir.path(), ENVELOPE, &json!({ "owner": ProcessIdentity::own() }));
   assert_eq!(ending(&gone_program, false, dir.path(), NOW), None);
+}
+
+#[test]
+fn a_resident_program_on_a_node_is_gone_only_on_its_node_s_word() {
+  let dir = tempfile::tempdir().unwrap();
+  let place = dir.path().join("place");
+  let row = |mut resident: Value| {
+    resident["place"] = json!(place);
+    body(json!({ "id": "send-n", "paneId": "w1:p1", "startedAt": NOW, "resident": resident }))
+  };
+  let named = row(json!({ "pid": NO_PID, "birth": "1" }));
+  let unnamed = row(json!({}));
+  let told = |at: i64, alive: Value| write(&place, "node-alive.json", &json!({ "at": at, "alive": alive }));
+  let gone = Some(Ending::new("cancelled", Some(1), PROGRAM_GONE));
+
+  std::fs::create_dir_all(&place).unwrap();
+  mark_place_node(&place, Some("pc")).unwrap();
+  write(dir.path(), ENVELOPE, &json!({ "owner": { "pid": NO_PID, "birth": "1" } }));
+  assert_eq!(ending(&named, false, dir.path(), NOW), None, "a link that told nothing");
+
+  told(now_ms(), json!([{ "pid": NO_PID, "birth": "1" }]));
+  assert_eq!(ending(&named, false, dir.path(), NOW), None);
+
+  told(now_ms(), json!([]));
+  assert_eq!(ending(&named, false, dir.path(), NOW), gone);
+  assert_eq!(ending(&unnamed, false, dir.path(), NOW), None, "a row naming no pid");
+
+  told(now_ms() - 60_000, json!([]));
+  assert_eq!(ending(&named, false, dir.path(), NOW), None, "a list too old to say");
 }
 
 #[test]

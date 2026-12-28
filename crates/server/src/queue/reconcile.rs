@@ -19,6 +19,7 @@ use store::all;
 use crate::deployed::read_json;
 use crate::door::execution::{ENVELOPE, Row};
 use crate::door::place_run::{HookRecord, read_hooks};
+use crate::lines::place::Place;
 use crate::{Refusal, now_ms};
 
 /// How a row closes: its state, the exit code where one was observed, and the evidence it closed on.
@@ -66,6 +67,23 @@ fn gone(identity: Option<&Value>) -> bool {
   }
 }
 
+// Whether a resident record's program is gone, asked of the machine its place stands on. A program on a node is gone
+// only on its node's word, so a record naming no pid there leaves it standing.
+fn program_gone(resident: &Value) -> bool {
+  let on_node = resident
+    .get("place")
+    .and_then(Value::as_str)
+    .map(|path| Place::at(Path::new(path)))
+    .filter(|place| place.node().is_some());
+  let Some(place) = on_node else { return gone(Some(resident)) };
+
+  resident
+    .get("pid")
+    .and_then(Value::as_i64)
+    .and_then(|pid| i32::try_from(pid).ok())
+    .is_some_and(|pid| !place.alive(pid, resident.get("birth").and_then(Value::as_str)))
+}
+
 // An execution id is opaque, so only a plain one is read as a directory name.
 fn plain(id: &str) -> bool {
   !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
@@ -83,7 +101,7 @@ pub const PROGRAM_GONE: &str = "interrupted: its collector and its program are b
 
 /// Whether a row's resident program is gone, by the pid and birth it recorded.
 pub fn resident_gone(body: &Map<String, Value>) -> bool {
-  body.get("resident").is_some_and(|resident| gone(Some(resident)))
+  body.get("resident").is_some_and(program_gone)
 }
 
 // A resident send whose collector is gone — agency's server restarting under it, among others — on what its program
@@ -99,7 +117,7 @@ fn resident_ending(body: &Map<String, Value>) -> Option<Ending> {
     return Some(Ending::new("exited", None, ENDED_BY_ITS_HOOKS));
   }
 
-  gone(Some(resident)).then(|| Ending::new("cancelled", Some(1), PROGRAM_GONE))
+  program_gone(resident).then(|| Ending::new("cancelled", Some(1), PROGRAM_GONE))
 }
 
 /// How an open row ends, at `now`, on what its envelope directory and its parent say, or none where nothing says
