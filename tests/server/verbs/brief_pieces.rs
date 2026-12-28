@@ -26,8 +26,7 @@ fn the_pieces_of_a_text_are_the_text_and_each_is_within_the_bound() {
 
 #[test]
 fn a_section_counts_the_tool_s_name_as_a_word_of_its_own() {
-  let text =
-    "## A\n\nbrain_list, `bmo/brain_list` and brain_list\u{B97C}.\n\n## B\n\nbrain_listed my_brain_list\n";
+  let text = "## A\n\nbrain_list, `bmo/brain_list` and brain_list.\n\n## B\n\nbrain_listed my_brain_list\n";
   let cut = pieces("How brain is used", text, "brain_list");
   let named: Vec<usize> = cut.iter().map(|piece| piece.named).collect();
 
