@@ -3,7 +3,8 @@
 use std::fs;
 use std::path::Path;
 
-use agency_server::watches::processors::{Binder, Manager, Processors, Share, rebindings, share};
+use agency_server::watches::processors::{Binder, Processors, Share, rebindings, share};
+use agency_server::watches::units::Manager;
 use harness_providers::Machine;
 use tempfile::TempDir;
 
@@ -153,7 +154,7 @@ fn a_share_of_every_processor_changes_only_a_unit_held_to_fewer() {
 
 // `systemctl` answers each manager's units from a file beside it and keeps what it is told; `gone.service`
 // can no longer be set. `sudo` keeps what it is asked and runs it, unless a file `refused` stands beside it.
-const SYSTEMCTL: &str = r#"#!/bin/sh
+pub(super) const SYSTEMCTL: &str = r#"#!/bin/sh
 here=${0%/*}
 case "$*" in
   "--user show "*) cat "$here/user" ;;
@@ -164,7 +165,7 @@ case "$*" in
 esac
 "#;
 
-const SUDO: &str = r#"#!/bin/sh
+pub(super) const SUDO: &str = r#"#!/bin/sh
 here=${0%/*}
 echo sudo >> "$here/calls"
 [ -e "$here/refused" ] && { echo "sudo: a password is required" >&2; exit 1; }

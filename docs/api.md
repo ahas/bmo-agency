@@ -2503,7 +2503,8 @@ new login the same way where it names neither, a name another account here holds
   no row says one; 100 or more is every processor. `PATCH /settings` takes a positive whole number, or null to
   return to the policy's; anything else is refused 400 with `field`.
 - **`backgroundMemoryPercent`** is the share of the machine's memory the work running in the background is
-  capped at, in percent, the settings row `background_memory_percent`, the policy's forty
+  capped at while the machine's memory is short (`docs/agent-control.md`, 「The background work's memory」), in
+  percent, the settings row `background_memory_percent`, the policy's forty
   (`policy/background-memory.toml`) where no row says one; 100 or more is no cap. `PATCH /settings` takes a
   positive whole number, or null to return to the policy's; anything else is refused 400 with `field`.
 - **`backgroundSparedUnits`** lists systemd unit name patterns left out of the background work's bounds, of

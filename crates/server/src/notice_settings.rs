@@ -249,14 +249,20 @@ pub const UNSWAPPED_UNITS: UnitsSetting = UnitsSetting {
 pub const UNIT_LISTS: [UnitsSetting; 2] = [BACKGROUND_SPARED_UNITS, UNSWAPPED_UNITS];
 
 impl UnitsSetting {
-  /// The patterns the owner names, none where no row says any.
+  /// The patterns the owner names, none where no row says any, or why the row cannot be read.
+  pub async fn read(&self, db: &impl ConnectionTrait) -> Result<Vec<String>, String> {
+    let unread = |why: String| format!("the setting {} cannot be read: {why}", self.field);
+    let held = crate::queue::settings::get(db, self.row).await.map_err(|why| unread(why.to_string()))?;
+
+    held.map_or_else(
+      || Ok(Vec::new()),
+      |text| serde_json::from_str(&text).map_err(|why| unread(why.to_string())),
+    )
+  }
+
+  /// The patterns the owner names, a row that cannot be read naming none.
   pub async fn in_force(&self, db: &impl ConnectionTrait) -> Vec<String> {
-    crate::queue::settings::get(db, self.row)
-      .await
-      .ok()
-      .flatten()
-      .and_then(|text| serde_json::from_str(&text).ok())
-      .unwrap_or_default()
+    self.read(db).await.unwrap_or_default()
   }
 }
 

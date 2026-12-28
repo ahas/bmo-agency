@@ -2206,7 +2206,8 @@ flowchart TD
   largest of them, never the machine and the services beside them: a unit swapping without bound fills
   the machine's swap and stalls it whole, a unit with too little swap evicts its own running code near its
   ceiling until every pane stalls, and a unit held at a soft ceiling with its swap spent is throttled
-  likewise, so it carries no soft ceiling.
+  likewise, so the unit file sets no fixed soft ceiling: the memory pass sets one only while memory is short and
+  raises it where it presses (「The background work's memory」).
 - **Tests.** The agent host's own tests start its binary on a scratch data root and keep what the bun
   host's tests held: exact output bytes, executions side by side, a duplicate refused, a descendant
   left standing after its leader ended on a stop still killed, a leader that takes its time over a stop
@@ -4025,6 +4026,32 @@ them run a browser, and whose a place is.
 - **The user manager's units need `cpuset` delegated to it,** which the deployment's `processor-delegation`
   step turns on; the system manager's need `sudo` with no password. Where either is missing, that manager's
   units are left as they are and the server's log says so once.
+
+### The background work's memory
+
+- **The work running in the background is capped in memory only while the machine is short of it,** so it slows
+  before the other services do and is never stopped or restarted. The numbers are
+  `policy/background-memory.toml`'s and `backgroundMemoryPercent` (`docs/api.md`, 「settings」); a pass of its
+  own runs every five seconds.
+- **Counted are** the services and scopes that are background work as for the processors, each by itself: the
+  sessions' units, the transient ones and those under a top-level slice the policy does not leave, and the
+  system manager's transient services. A unit is spared where its name, or a part of its control group's path
+  below the manager, matches a spared pattern; a unit holding a `MemoryHigh` of its own is left as it is. The
+  cap is on their sum.
+- **A cap is set** as each such unit's `MemoryHigh`, at what the unit holds, once available memory is short and
+  the sum is over the cap; a unit too small to matter is left uncapped. It is lifted from every unit once enough
+  memory is available, the sum falls well under the cap or the share is 100 or more, and from a unit since
+  spared at once.
+- **While memory stays short and the sum over the cap,** one unit a pass gives memory back: the largest user
+  unit never raised. The kernel takes it back first (`memory.reclaim`) and the cap then follows what the unit
+  holds. The system manager's units are capped, raised and lifted alone.
+- **A capped unit that is pressed,** its anonymous pages read back or its memory pressure over the policy's
+  marks, is raised to twice the larger of its cap and what it holds, and gives nothing back until its cap is
+  lifted. So the work's real use may pass the cap rather than crawl or die.
+- **A cap of the pass's is told by its run-time drop-in** (`set-property --runtime`), so a server started again
+  lifts what the one before it set. While no server runs, the caps stay as they stand.
+- **Never swapped out,** whatever the memory, are the services the policy and `unswappedUnits` name, held at
+  `MemorySwapMax=0`; one no longer named is let go where that value was set at run time.
 
 ### A launch waits for room
 

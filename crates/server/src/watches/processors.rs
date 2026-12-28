@@ -5,12 +5,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
-use std::sync::{Mutex, OnceLock, PoisonError};
 
-use harness_machine::model_use::with_user_bus;
 use harness_providers::Machine;
 use policy::background_processors::BACKGROUND_PROCESSORS;
+
+use super::units::{Manager, Units, blocks, patterns};
 
 pub type Processors = BTreeSet<u32>;
 
@@ -19,13 +18,6 @@ pub type Processors = BTreeSet<u32>;
 pub struct Share {
   pub background: Processors,
   pub all: Processors,
-}
-
-/// Which of systemd's managers a unit is of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Manager {
-  User,
-  System,
 }
 
 /// A unit to be bound anew, and the processors it is to have.
@@ -110,16 +102,10 @@ fn runs_background_work(manager: Manager, unit: &str, properties: &BTreeMap<&str
 /// manager's, that are to change: background work not on its share, and a unit since spared, by the policy or
 /// by `spared`, that still holds the share and is given every processor back.
 pub fn rebindings(manager: Manager, shown: &str, share: &Share, spared: &[String]) -> Vec<Rebinding> {
-  let spared: Vec<glob::Pattern> = BACKGROUND_PROCESSORS
-    .spared_units
-    .iter()
-    .chain(spared)
-    .filter_map(|pattern| glob::Pattern::new(pattern).ok())
-    .collect();
+  let spared = patterns(&BACKGROUND_PROCESSORS.spared_units, spared);
   let mut rebindings = Vec::new();
 
-  for block in shown.split("\n\n") {
-    let properties: BTreeMap<&str, &str> = block.lines().filter_map(|line| line.split_once('=')).collect();
+  for properties in blocks(shown) {
     let Some(&unit) = properties.get("Id") else { continue };
 
     if !runs_background_work(manager, unit, &properties) {
@@ -169,31 +155,11 @@ fn written_list(processors: &Processors) -> String {
   ranges.collect::<Vec<_>>().join(",")
 }
 
-async fn answered(program: &Path, args: &[&str]) -> Result<String, String> {
-  let mut command = std::process::Command::new(program);
-
-  command.args(args).stdin(Stdio::null());
-  with_user_bus(&mut command);
-
-  let done = tokio::process::Command::from(command)
-    .output()
-    .await
-    .map_err(|error| error.to_string())?;
-
-  if done.status.success() {
-    Ok(String::from_utf8_lossy(&done.stdout).into_owned())
-  } else {
-    Err(String::from_utf8_lossy(&done.stderr).trim().to_owned())
-  }
-}
-
-/// The pass over both of systemd's managers, and what it has found it cannot do, each said once.
+/// The pass over both of systemd's managers.
 pub struct Binder {
-  machine: Machine,
+  units: Units,
   sys_cpu: PathBuf,
   controllers: PathBuf,
-  sudo: OnceLock<Result<(), String>>,
-  told: Mutex<BTreeSet<String>>,
 }
 
 impl Binder {
@@ -201,11 +167,9 @@ impl Binder {
   /// user manager's `cgroup.controllers`.
   pub fn new(machine: Machine, sys_cpu: PathBuf, controllers: PathBuf) -> Self {
     Self {
-      machine,
+      units: Units::new(machine),
       sys_cpu,
       controllers,
-      sudo: OnceLock::new(),
-      told: Mutex::default(),
     }
   }
 
@@ -226,7 +190,7 @@ impl Binder {
     let share = match share(&self.sys_cpu, percent) {
       Ok(share) => share,
       Err(error) => {
-        self.say_once(&mut lines, format!("the processors cannot be read: {error}"));
+        self.units.say_once(&mut lines, format!("the processors cannot be read: {error}"));
 
         return lines;
       }
@@ -238,7 +202,7 @@ impl Binder {
     if delegated {
       self.bind(Manager::User, &share, spared, &mut lines).await;
     } else {
-      self.say_once(
+      self.units.say_once(
         &mut lines,
         "the user manager holds no cpuset delegation, so its units are left as they are".to_owned(),
       );
@@ -250,24 +214,22 @@ impl Binder {
   }
 
   async fn bind(&self, manager: Manager, share: &Share, spared: &[String], lines: &mut Vec<String>) {
-    let (scope, types): (&[&str], &str) = match manager {
-      Manager::User => (&["--user"], "--type=service,scope,slice"),
-      Manager::System => (&[], "--type=service"),
+    let types = match manager {
+      Manager::User => "--type=service,scope,slice",
+      Manager::System => "--type=service",
     };
-    let Some(systemctl) = self.machine.program("systemctl") else {
-      self.say_once(lines, "there is no systemctl, so no unit is bound".to_owned());
+    let Some(systemctl) = self.units.systemctl() else {
+      self.units.say_once(lines, "there is no systemctl, so no unit is bound".to_owned());
 
       return;
     };
-    let asked = [
-      scope,
-      &["show", "*", types, "-p", "Id", "-p", "Transient", "-p", "Slice", "-p", "AllowedCPUs"],
-    ]
-    .concat();
-    let shown = match answered(&systemctl, &asked).await {
+    let properties = ["Id", "Transient", "Slice", "AllowedCPUs"];
+    let shown = match self.units.show(&systemctl, manager, types, &properties).await {
       Ok(shown) => shown,
       Err(why) => {
-        self.say_once(lines, format!("the {manager:?} manager's units cannot be read: {why}"));
+        self
+          .units
+          .say_once(lines, format!("the {manager:?} manager's units cannot be read: {why}"));
 
         return;
       }
@@ -278,58 +240,26 @@ impl Binder {
       return;
     }
 
-    let sudo = match manager {
-      Manager::User => None,
-      Manager::System => match self.root(&systemctl).await {
-        Ok(sudo) => Some(sudo),
-        Err(why) => {
-          self.say_once(lines, format!("the system manager's units are left as they are: {why}"));
+    let root = match self.units.root(&systemctl, manager).await {
+      Ok(root) => root,
+      Err(why) => {
+        self
+          .units
+          .say_once(lines, format!("the system manager's units are left as they are: {why}"));
 
-          return;
-        }
-      },
+        return;
+      }
     };
 
     for Rebinding { unit, processors } in rebindings {
       let allowed = format!("AllowedCPUs={}", written_list(&processors));
-      let set = [scope, &["set-property", "--runtime", &unit, &allowed]].concat();
-      let done = match &sudo {
-        Some(sudo) => {
-          let program = systemctl.to_string_lossy();
-
-          answered(sudo, &[&["-n", &program], set.as_slice()].concat()).await
-        }
-        None => answered(&systemctl, &set).await,
-      };
+      let done = self.units.set(&systemctl, manager, root.as_deref(), &unit, &allowed).await;
 
       // A unit may be gone by now; the others are bound all the same.
       match done {
-        Ok(_) => lines.push(format!("{unit} set to {allowed}")),
-        Err(why) => self.say_once(lines, format!("{unit} was not set to {allowed}: {why}")),
+        Ok(()) => lines.push(format!("{unit} set to {allowed}")),
+        Err(why) => self.units.say_once(lines, format!("{unit} was not set to {allowed}: {why}")),
       }
-    }
-  }
-
-  // `sudo`, asked once whether it runs `systemctl` with no password, so a refusal is not asked every pass.
-  async fn root(&self, systemctl: &Path) -> Result<PathBuf, String> {
-    let sudo = self.machine.program("sudo").ok_or("there is no sudo")?;
-
-    if self.sudo.get().is_none() {
-      let program = systemctl.to_string_lossy();
-      let probed = answered(&sudo, &["-n", &program, "--version"]).await.map(drop);
-
-      let _ = self.sudo.set(probed);
-    }
-
-    match self.sudo.get() {
-      Some(Err(why)) => Err(why.clone()),
-      _ => Ok(sudo),
-    }
-  }
-
-  fn say_once(&self, lines: &mut Vec<String>, line: String) {
-    if self.told.lock().unwrap_or_else(PoisonError::into_inner).insert(line.clone()) {
-      lines.push(line);
     }
   }
 }

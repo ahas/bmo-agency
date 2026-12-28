@@ -319,6 +319,7 @@ mod watches {
   mod background_work;
   mod links;
   mod machine;
+  mod memory;
   mod pressure;
   mod processors;
   mod pull_requests;

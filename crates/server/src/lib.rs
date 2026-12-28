@@ -150,10 +150,12 @@ pub mod watches {
   pub mod background_work;
   pub mod links;
   pub mod machine;
+  pub mod memory;
   pub mod pressure;
   pub mod processors;
   pub mod pull_requests;
   pub mod recall;
+  pub mod units;
 }
 pub mod worker_english;
 pub mod worker_session;

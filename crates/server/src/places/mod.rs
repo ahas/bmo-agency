@@ -29,7 +29,7 @@ pub mod trust;
 pub mod workspace;
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use self::claims::PaneClaims;
 pub use self::ground::{
@@ -41,10 +41,12 @@ use self::nodes::NodeList;
 use crate::clock::{every, paced};
 use crate::hooks::HookPoint;
 use crate::lines::place::Place;
-use crate::notice_settings::{self, BACKGROUND_PROCESSOR_PERCENT};
+use crate::notice_settings::{self, BACKGROUND_MEMORY_PERCENT, BACKGROUND_PROCESSOR_PERCENT};
 use crate::now_ms;
 use crate::watches::links::{self, Systemd};
+use crate::watches::memory;
 use crate::watches::processors::Binder;
+use policy::background_memory::BACKGROUND_MEMORY;
 use policy::background_processors::BACKGROUND_PROCESSORS;
 
 /// The point a room's title is asked at (docs/api.md, 「Hooks」): the consumer that owns the room answers
@@ -242,6 +244,28 @@ impl Places {
 
             for line in binder.pass(percent.unwrap_or(BACKGROUND_PROCESSORS.percent), &spared).await {
               println!("background processors: {line}");
+            }
+
+            Ok(())
+          }
+        }));
+
+        let pass = Arc::new(memory::Pass::here(self.ground.machine()));
+        let ground = self.ground.clone();
+        let period = Duration::from_secs(BACKGROUND_MEMORY.pass_seconds);
+
+        tokio::spawn(every("background memory clock", Duration::ZERO, period, move || {
+          let (pass, ground) = (pass.clone(), ground.clone());
+
+          async move {
+            // A list that cannot be read is no empty list: the pass is skipped rather than lifting what it names.
+            let spared = notice_settings::BACKGROUND_SPARED_UNITS.read(&ground.db).await?;
+            let unswapped = notice_settings::UNSWAPPED_UNITS.read(&ground.db).await?;
+            let percent = BACKGROUND_MEMORY_PERCENT.in_force(&ground.db).await;
+            let percent = percent.unwrap_or(BACKGROUND_MEMORY.percent);
+
+            for line in pass.run(percent, &spared, &unswapped, Instant::now()).await {
+              println!("background memory: {line}");
             }
 
             Ok(())
