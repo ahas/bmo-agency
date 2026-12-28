@@ -12,7 +12,7 @@ use harness_providers::registered::Registered;
 use serde_json::{Value, json};
 
 use crate::cards;
-use crate::control::claude_accounts::Account;
+use crate::control::claude_accounts::{Account, Carrying};
 use crate::door::apart::{self, Apart, answered, new_session};
 use crate::door::resident::Watch;
 use crate::job_run::claude::failure::Failure;
@@ -183,10 +183,11 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
     .ok_or_else(|| format!("no supervisor named {supervisor} is held"))?;
   let order = held.order();
   // A supervisor's send walks the logins its supply took, its owner's otherwise.
-  let ask = Ask::of(road::Row::Supervisor(&held.name), LINE, &order).carrying(crate::supply::carrying(
+  let carrying = crate::supply::carrying(
     crate::supply::chosen_for(&ground.roots.data, &held.name).as_ref(),
     crate::control::claude_accounts::Carrying::of_owner(held.owner_account, None),
-  ));
+  );
+  let ask = Ask::of(road::Row::Supervisor(&held.name), LINE, &order).carrying(carrying);
   let resolution = road::resolve(ground, &ask).await?;
   let Some(taken) = resolution.road().cloned() else {
     road::went(ground, &resolution, None, &[]).await;
@@ -209,7 +210,18 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
         && (taken.account.is_none() || entry.account == taken.account)
     });
 
-    apart_on_claude(ground, &trees, Work::Review, (&taken.model, entry), &system, input).await
+    let walked = resolution.walked_accounts();
+
+    apart_on_claude(
+      ground,
+      &trees,
+      Work::Review,
+      (&taken.model, entry),
+      (carrying, &walked),
+      &system,
+      input,
+    )
+    .await
   } else {
     Err(format!("{} carries no review", taken.provider))
   };
@@ -357,7 +369,10 @@ pub async fn translate(
   } else if taken.provider == crate::lines::runner::PROVIDER {
     let entry = resolution.taken().map(|step| &step.entry);
 
-    apart_on_claude(ground, &trees, Work::Translation(purpose), (&taken.model, entry), &system, &input)
+    let walked = resolution.walked_accounts();
+    let road = (&taken.model[..], entry);
+
+    apart_on_claude(ground, &trees, Work::Translation(purpose), road, (user, &walked), &system, &input)
       .await
   } else {
     Err(format!("{} carries no translation", taken.provider))
@@ -632,7 +647,7 @@ impl Attempt<String> for OnLogin<'_> {
         prompt: self.input.to_owned(),
         model: self.model.to_owned(),
         effort: self.effort.clone(),
-        account: None,
+        account: account.map(|account| account.id),
         parent: None,
         root: None,
         run: None,
@@ -651,7 +666,7 @@ impl Attempt<String> for OnLogin<'_> {
   }
 }
 
-// A run apart on Claude Code, on the logins the key's walk offers, at the effort and with the advisor of the
+// A run apart on Claude Code, on the accounts its road names, else those the key's walk offers its person, at the effort and with the advisor of the
 // translator agent whose road it took. A translation holds no seat of its role (docs/role-agents.md, 「Which agent a
 // run takes」): it goes out as the agent its road was taken from.
 async fn apart_on_claude(
@@ -659,6 +674,7 @@ async fn apart_on_claude(
   trees: &Trees,
   work: Work,
   (model, entry): (&str, Option<&Entry>),
+  (user, accounts): (Carrying, &[String]),
   system: &str,
   input: &str,
 ) -> Result<String, String> {
@@ -690,10 +706,10 @@ async fn apart_on_claude(
     &Walking {
       ground,
       model,
-      accounts: &[],
+      accounts,
     },
     KEY,
-    None,
+    user,
     &mut attempt,
   )
   .await

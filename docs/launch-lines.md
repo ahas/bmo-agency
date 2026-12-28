@@ -415,7 +415,8 @@
   model's own terminology form, which a translation model follows more closely than an instruction in the
   system prompt: a line saying that reference translations follow, one line for each term, its source and
   then its target, a blank line, the instruction to translate the text into the target language and answer
-  with the translation alone, a blank line, and the text. On the registry's provider it is one request to
+  with the translation alone, a blank line, and the text. On Claude Code it goes out on the accounts that road names, else on those of the person it is for, and one
+  for nobody goes out on none. On the registry's provider it is one request to
   the gateway's chat completions path under the registration the order's entry names, with thinking off and
   the profile's sampling (`docs/own-llm.md`, 「A request with no tools」), with no wait of agency's own and
   naming none to the gateway, so a translation on a registration naming a card service is waited for however

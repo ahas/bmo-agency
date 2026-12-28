@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -24,6 +25,8 @@ use agency_server::seeds::deployment;
 use agency_server::translate::{
   KEY, LINE, Purpose, gateway_request, input, noted_system, spent_of, system_prompt, too_large, translate,
 };
+use agency_testing::door::{answer, append, handed, send_end};
+use agency_testing::herdr::ModelPane;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -32,6 +35,7 @@ use axum::routing::{get, post};
 use bmo_agency_client::TranslationTerm;
 use harness_machine::card_master::{Cards, MasterAddress};
 use harness_providers::Machine;
+use harness_providers::claude_code::ClaudeCode;
 use policy::providers::registered::REGISTERED;
 use policy::roles::ROLES;
 use policy::run_lines::RUN_LINES;
@@ -39,6 +43,8 @@ use policy::work_keys::WORK_KEYS;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
+use crate::support::common::herdr::HerdrModel;
+use crate::support::resident::ground_over_herdr;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -809,4 +815,123 @@ async fn with_nothing_filling_the_cards_slot_a_registration_naming_a_card_servic
   let refused = agency_server::cards::window(&ground, &registration, None).await.unwrap_err();
 
   assert!(refused.detail.contains("agency/cards"), "{}", refused.detail);
+}
+
+// A process standing for a pane's program, in a group of its own so its own processes go with it.
+struct Standing(std::process::Child);
+
+impl Drop for Standing {
+  fn drop(&mut self) {
+    // SAFETY: a signal sent to the process group this test started.
+    unsafe {
+      libc::kill(-(self.0.id() as i32), libc::SIGKILL);
+    }
+
+    let _ = self.0.wait();
+  }
+}
+
+async fn comes_to(what: &str, held: impl Fn() -> bool) {
+  for _ in 0..600 {
+    if held() {
+      return;
+    }
+
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+
+  panic!("{what}");
+}
+
+fn session_of(pane: &ModelPane) -> Option<String> {
+  agency_server::door::endpoint::session_named(pane.command.as_deref()?).map(str::to_owned)
+}
+
+// The program of a translation's pane, played once, its record under the login it was launched on.
+async fn answers_in_pane(herdr: HerdrModel, login: std::path::PathBuf, words: &'static str) -> Standing {
+  comes_to("the translation's pane stands", || {
+    herdr.panes().iter().any(|pane| session_of(pane).is_some())
+  })
+  .await;
+
+  let pane = herdr.panes().into_iter().find(|pane| session_of(pane).is_some()).unwrap();
+  let session = session_of(&pane).unwrap();
+  let cwd = std::path::PathBuf::from(pane.cwd.unwrap());
+  let record = ClaudeCode::records_under(&login, &cwd, &session).swap_remove(0);
+
+  append(&record, &[]);
+
+  let program = Standing(
+    std::process::Command::new("bash")
+      .args(["-c", "while :; do sleep 0.05; done", "--session-id", &session])
+      .process_group(0)
+      .stdin(std::process::Stdio::null())
+      .stdout(std::process::Stdio::null())
+      .stderr(std::process::Stdio::null())
+      .spawn()
+      .unwrap(),
+  );
+
+  herdr.agent_status(&pane.id, "idle");
+  comes_to("the text goes in", || !herdr.prompts().is_empty()).await;
+  herdr.agent_status(&pane.id, "working");
+  append(&record, &[handed(&herdr.prompts()[0].1), answer(words), send_end()]);
+  herdr.agent_status(&pane.id, "idle");
+
+  program
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_translation_on_claude_code_goes_out_on_its_person_s_account() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::tempdir().unwrap();
+  let login = home.path().join("work-login");
+  let bin = home.path().join("bin");
+
+  crate::support::grounds::owned_machine_login(db, home.path()).await;
+  crate::support::grounds::signed_in(&login);
+  scratch
+    .run(
+      r#"UPDATE "claude_accounts" SET "credential_path" = $1"#,
+      vec![login.to_string_lossy().into_owned().into()],
+    )
+    .await;
+  std::fs::create_dir_all(&bin).unwrap();
+  crate::support::common::executable(&bin.join("claude"), "#!/bin/sh\nexit 0\n");
+
+  let path = format!("{}:/usr/bin:/bin", bin.display());
+  let (herdr, ground) =
+    ground_over_herdr(&scratch, home.path(), "translator", vec![("PATH".to_owned(), path)]);
+
+  store::seed::settle(db, &deployment(&ground.machine())).await.unwrap();
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "provider_order" = '[{"provider":"claude-code","model":"claude-opus-5-5"}]'
+         WHERE "name" = 'translator'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::reseated(scratch.db()).await;
+
+  let played = tokio::spawn(answers_in_pane(herdr.clone(), login, "the text, rendered"));
+  let user = agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER);
+  let translated = tokio::time::timeout(
+    Duration::from_secs(60),
+    translate(&ground, user, "document", "English", (None, &[]), "the text"),
+  )
+  .await
+  .expect("the translation ends within its bound")
+  .unwrap();
+
+  assert_eq!(
+    (translated.provider.as_str(), translated.text.as_str()),
+    ("claude-code", "the text, rendered")
+  );
+  drop(played.await.unwrap());
+
+  let nobody = agency_server::control::claude_accounts::Carrying::Nobody;
+  let refused = translate(&ground, nobody, "document", "English", (None, &[]), "the text").await;
+
+  assert!(refused.is_err(), "{refused:?}");
 }
