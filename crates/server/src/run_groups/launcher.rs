@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use agent_host::identity::ProcessIdentity;
 
 use super::processes::{enter_group, make_group, own_group, remove_group};
-use super::{RUN_NAME, Record, Timing, end_record, log_path, record_path};
+use super::{RUN_NAME, Record, Timing, end_record, log, log_path, record_path};
 
 /// The verb of agency's binary a run's pane is started on.
 pub const LAUNCH_VERB: &str = "run-group";
@@ -84,19 +84,32 @@ pub fn launch(run: &str, record: &Path, command: &[String]) -> String {
     return "the launcher was given no program to run".to_owned();
   };
 
-  if let Some(data) = data_of(record) {
-    begin(run, record, &data);
+  let data = data_of(record);
+
+  if let Some(data) = &data {
+    begin(run, record, data);
   }
 
   let failed = Command::new(program).args(&command[1..]).exec();
 
+  if let Some(data) = &data {
+    log_failed(data, run, &format!("starting {program}"), &failed);
+  }
+
   format!("{program}: {failed}")
+}
+
+fn log_failed(data: &Path, run: &str, step: &str, why: &std::io::Error) {
+  log(data, &format!("run {run}: {step} failed: {why}"));
 }
 
 // What the launcher does before the program: nothing of it stops the program from starting.
 fn begin(run: &str, path: &Path, data: &Path) {
   let execution = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-  let group = own_group().and_then(|parent| make_group(&parent, &execution).ok());
+  let failed = |step: &str, why: &std::io::Error| log_failed(data, run, step, why);
+  let group = own_group().and_then(|parent| {
+    make_group(&parent, &execution).map_err(|why| failed("making the group", &why)).ok()
+  });
   let mut record = Record {
     execution,
     run: run.to_owned(),
@@ -110,7 +123,9 @@ fn begin(run: &str, path: &Path, data: &Path) {
     standing: None,
   };
 
-  if record.write(path).is_err() {
+  if let Err(why) = record.write(path) {
+    failed("writing the record", &why);
+
     if let Some(group) = &group {
       remove_group(group);
     }
@@ -118,16 +133,19 @@ fn begin(run: &str, path: &Path, data: &Path) {
     return;
   }
 
-  record.reaper = start_reaper(path, data).ok();
+  record.reaper = start_reaper(path, data).map_err(|why| failed("starting the reaper", &why)).ok();
 
   if let Some(group) = &group
-    && enter_group(group).is_err()
+    && let Err(why) = enter_group(group)
   {
+    failed("entering the group", &why);
     remove_group(group);
     record.group = None;
   }
 
-  let _ = record.write(path);
+  if let Err(why) = record.write(path) {
+    failed("writing the record again", &why);
+  }
 }
 
 // Waits for a process that is not this one's child to end: on a descriptor of the process where the

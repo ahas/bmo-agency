@@ -549,3 +549,47 @@ async fn a_standing_programs_run_end_passes_over_a_kept_shell() {
   assert!(runs(kept), "the kept shell was taken");
   assert!(!run.record.exists());
 }
+
+// A run started through the launcher as a pane starts it, answering its exit code and the lines left of it.
+fn launched(data: &Path, name: &str, program: &[&str]) -> (Option<i32>, String) {
+  let _marked = Marked::new(RUN_NAME, name.to_owned());
+  let record = record_path(data, &unique("bmo-execution"));
+  let status = Command::new(binary::path("bmo-agency"))
+    .args([LAUNCH_VERB, name, "--record"])
+    .arg(&record)
+    .arg("--")
+    .args(program)
+    .env(RUN_NAME, name)
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null())
+    .status()
+    .unwrap();
+
+  wait_until("the record removed", || !record.exists());
+
+  (status.code(), std::fs::read_to_string(data.join("run-groups.log")).unwrap_or_default())
+}
+
+#[test]
+fn a_program_that_cannot_be_started_leaves_a_line() {
+  let data = tempfile::tempdir().unwrap();
+  let name = unique("run-missing");
+  let (code, log) = launched(data.path(), &name, &["/nowhere/no-such-program"]);
+
+  assert_eq!(code, Some(127));
+  assert!(log.contains(&format!("run {name}: starting /nowhere/no-such-program failed:")), "{log}");
+}
+
+#[test]
+fn a_run_whose_record_cannot_be_written_still_runs_and_leaves_a_line() {
+  let data = tempfile::tempdir().unwrap();
+  let name = unique("run-unrecorded");
+
+  std::fs::write(data.path().join("run-groups"), "").unwrap();
+
+  let (code, log) = launched(data.path(), &name, &["sh", "-c", "exit 3"]);
+
+  assert_eq!(code, Some(3));
+  assert!(log.contains(&format!("run {name}: writing the record failed:")), "{log}");
+}

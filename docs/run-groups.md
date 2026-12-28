@@ -51,6 +51,10 @@ So what is taken down is keyed on the program ending, never on which of the ways
   its own does. Such a process is still found by the run's record (「The record」).
 - **Where no group can be made** — the control group is not writable, or the machine has no unified
   hierarchy — the launcher says so in the record and the run is taken down by its record alone.
+- **A step of the launcher that fails leaves a line** in `run-groups.log` naming the run, the step and the error:
+  making the group, writing the record, starting the reaper, entering the group and starting the program. A
+  machine without the unified hierarchy has no group to make and writes none. No such failure keeps the program
+  from starting.
 
 ## The record
 
