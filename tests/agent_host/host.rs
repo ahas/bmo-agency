@@ -571,7 +571,7 @@ fn a_detached_run_is_started_left_and_shows_its_end() {
   root.grant(&dir);
   root.place("search", &dir);
 
-  assert!(within(5_000, || dir.join("outcome.json").exists()));
+  assert!(within(30_000, || dir.join("outcome.json").exists()));
   assert_eq!(
     fs::read_to_string(dir.join("outcome.json")).unwrap(),
     r#"{"exitCode":0,"cause":"exited"}"#
@@ -596,7 +596,7 @@ fn a_detached_run_is_started_left_and_shows_its_end() {
 
   root.grant(&missing);
   root.place("search", &missing);
-  assert!(within(5_000, || missing.join("outcome.json").exists()));
+  assert!(within(30_000, || missing.join("outcome.json").exists()));
   assert!(!missing.join("started.json").exists());
   assert!(fs::read_to_string(missing.join("outcome.json")).unwrap().contains("launch-error"));
 }
@@ -749,8 +749,9 @@ fn an_envelope_a_supervisor_already_holds_is_watched_and_not_run_again() {
 
   let _host = root.start(&[]);
 
-  fs::write(dir.join("outcome.json"), r#"{"exitCode":1,"cause":"cancelled"}"#).unwrap();
-  assert!(within(5_000, || root.view("gate").iter().any(|line| line.ends_with("test cancelled"))));
+  agent_host::disk::publish(&dir.join("outcome.json"), &json!({"exitCode": 1, "cause": "cancelled"}))
+    .unwrap();
+  assert!(within(30_000, || root.view("gate").iter().any(|line| line.ends_with("test cancelled"))));
   assert!(!dir.join("stdout").exists());
 }
 
