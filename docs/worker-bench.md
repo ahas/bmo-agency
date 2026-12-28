@@ -310,7 +310,7 @@ Each repository holds three things beside the work of its jobs:
 ### What the script in the pane does
 
 - **Starts the command.**
-  - It runs the row's command with zsh, with the checkout as the working directory.
+  - It runs the row's command with bash, with the checkout as the working directory.
   - The command gets its own session and process group, and that group number is written to
     `dev-server.pid` in the workbench folder.
 - **Clears a leftover first.**

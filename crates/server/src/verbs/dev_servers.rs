@@ -598,7 +598,7 @@ impl Pane {
     // setsid gives the server a session and a process group of its own, whose number is its pid, so
     // stopping it takes every process it started rather than the shell alone.
     let spawned = tokio::process::Command::new("setsid")
-      .args(["zsh", "-c", command])
+      .args(["bash", "-c", command])
       .current_dir(cwd)
       .env_clear()
       .envs(env)
