@@ -1,6 +1,7 @@
 //! The reads a live talk's hooks do not wait for (docs/agent-control.md, 「A live talk's hooks wait for no read」):
 //! a hook hands one to a process of its own that outlives it, which leaves what it read in the place, and the
-//! next hook of the session hands the program everything left there, each once.
+//! next hook of the session hands the program what fits of everything left there, each once. A hook's own piece
+//! that does not fit is left there too.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -13,6 +14,7 @@ use agent_host::disk::publish_bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::hook_text::HookText;
 use super::session_key;
 use super::step_recall::{self, BEHIND_SECONDS};
 use super::tool_brief::{self, session_name};
@@ -35,12 +37,14 @@ struct Job {
   read: Read,
 }
 
-// What a read left: its words, and for memories the session key the brain marked them handed under, which a
-// compaction renews.
+/// A piece left for a later hook: its words, and for memories the session key the brain marked them handed
+/// under, which a compaction renews, and the name of the ask that answered them.
 #[derive(Debug, Deserialize, Serialize)]
-struct Left {
-  key: Option<String>,
-  text: String,
+pub struct Left {
+  pub key: Option<String>,
+  #[serde(default)]
+  pub hand_key: Option<String>,
+  pub text: String,
 }
 
 /// The session a hook's call speaks of, as its files are named.
@@ -80,7 +84,8 @@ pub fn spawn(binary: &Path, place: &Path, env: &BTreeMap<String, String>, sessio
   }
 }
 
-fn leave(place: &Path, session: &str, left: &Left) {
+/// Leaves a piece in the place for the session's next hook.
+pub fn leave(place: &Path, session: &str, left: &Left) {
   let folder = pile(place, session);
   let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO).as_nanos();
   let file = folder.join(format!("{at:020}-{}.json", std::process::id()));
@@ -93,12 +98,13 @@ fn leave(place: &Path, session: &str, left: &Left) {
   }
 }
 
-/// Everything the session's reads left in the place, in the order they ended, each handed to one caller alone;
-/// memories read under a key the session no longer holds are dropped, since the brain reads them again.
-pub fn collect(place: &Path, payload: &Value) -> Vec<String> {
+/// Adds to `context` what was left in the place and fits, in the order it was left, each handed to one caller
+/// alone; the rest stays. Memories read under a key the session no longer holds are dropped, since the brain
+/// reads them again.
+pub fn collect(place: &Path, payload: &Value, context: &mut HookText) {
   let session = session_of(payload);
   let Ok(entries) = std::fs::read_dir(pile(place, session)) else {
-    return Vec::new();
+    return;
   };
   let mut files: Vec<PathBuf> = entries
     .flatten()
@@ -108,24 +114,28 @@ pub fn collect(place: &Path, payload: &Value) -> Vec<String> {
   let key = session_key::current(place, session);
 
   files.sort();
-  files
-    .into_iter()
-    .filter_map(|file| {
-      let claimed = file.with_extension(format!("taken-{}", std::process::id()));
 
-      // Renaming is the claim: of two hooks at once only one finds the file.
-      std::fs::rename(&file, &claimed).ok()?;
+  for file in files {
+    let left = std::fs::read(&file).ok().and_then(|bytes| serde_json::from_slice::<Left>(&bytes).ok());
+    let due = left.filter(|left| left.key.as_ref().is_none_or(|held| *held == key));
 
-      let left = std::fs::read(&claimed)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Left>(&bytes).ok());
-      let _ = std::fs::remove_file(&claimed);
+    if due.as_ref().is_some_and(|left| !context.takes(&left.text)) {
+      continue;
+    }
 
-      left
-        .filter(|left| left.key.as_ref().is_none_or(|held| *held == key))
-        .map(|left| left.text)
-    })
-    .collect()
+    let claimed = file.with_extension(format!("taken-{}", std::process::id()));
+
+    // Renaming is the claim: of two hooks at once only one finds the file.
+    if std::fs::rename(&file, &claimed).is_err() {
+      continue;
+    }
+
+    let _ = std::fs::remove_file(&claimed);
+
+    if let Some(left) = due {
+      let _ = context.push(left.text);
+    }
+  }
 }
 
 /// The process a read goes on in: the read handed on `input` done and what it gave left in the place.
@@ -140,6 +150,7 @@ pub async fn run(place: &Path, input: &str, env: &BTreeMap<String, String>) {
       let began = crate::now_ms();
       // Read before the call, which the brain marks under whatever key stands as it is made.
       let key = session_key::current(place, &job.session);
+      let hand_key = step_recall::hand_key_of(&ask);
       let read = step_recall::recalled(ask, env, Duration::from_secs(BEHIND_SECONDS)).await;
 
       talk_times::note(place, &HookTime::new(talk_times::BEHIND, began));
@@ -153,6 +164,7 @@ pub async fn run(place: &Path, input: &str, env: &BTreeMap<String, String>) {
           &job.session,
           &Left {
             key: Some(key),
+            hand_key,
             text,
           },
         );
@@ -160,7 +172,13 @@ pub async fn run(place: &Path, input: &str, env: &BTreeMap<String, String>) {
     }
     Read::Brief(payload) => {
       if let Some(text) = tool_brief::text(place, &payload).await {
-        leave(place, &job.session, &Left { key: None, text });
+        let left = Left {
+          key: None,
+          hand_key: None,
+          text,
+        };
+
+        leave(place, &job.session, &left);
       }
 
       tool_brief::release(place, &payload);

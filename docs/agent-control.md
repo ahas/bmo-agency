@@ -5167,14 +5167,28 @@ Launch adapters require an installed archive before opening included work. Refus
 - **The ask takes instructions too:** what a launch put into the system prompt, or a job's send carries under
   its reference heading, is no pick by the gate for this step's words, so it leaves nothing out.
 - **Nothing is asked** for a subagent's call, whose context is its own, for an interrupted call, where the words are
-  those the session last asked by, or where the program holds no session token. Words are cut to 4,000 characters,
-  a value shaped as a secret written as `[redacted]`.
+  those the session last asked by with no rows held back, or where the program holds no session token. Words are cut
+  to 4,000 characters, a value shaped as a secret written as `[redacted]`.
 - **The step recall never stands in a send's way:** a brain or a tool host that does not answer within a few
   seconds hands nothing. An ask cut by that bound or failed leaves a line of its time and cause in
   `agency/recall-cuts` under the data root (「A recall that falls behind is told to the owner」), but where the
   refusal says the session does not hold the tool or the run has no brain to ask. A supervisor's `loopRecallOn`
   switches it off (`docs/supervisors.md`, 「Its settings」): the brain's tool then answers an empty block without
   asking the brain.
+
+## A hook's added context is kept under the program's limit
+
+- **The program takes 10,000 characters of one hook's added context** and shows the model only the opening of a
+  longer one, so agency keeps each under `hook_context_chars` of `policy/providers/claude-code.toml`, in UTF-16
+  units (`verbs/hook_text.rs`).
+- **Pieces go in whole, in order:** the memories a hook waited for, what was left in the place, then the people.
+  What does not fit stays in `step-recall/<session>.answers/` for the session's next hook; people left out are not
+  taken as told. A piece longer than the limit, a long tool brief, goes alone.
+- **The brain is asked for the room left** (`max_chars`), each ask naming its answer (`hand_key`). Under 1,000
+  units of room, and for a read behind, it is asked for a whole hook's worth. A live talk's waited ask for rules
+  keeps room for the opening's people from every row but a named room's rules (`spare_chars`).
+- **Rows the brain held back** (`more`) leave `step-recall/<session>.more`, under which the next step asks even by
+  the words last asked by.
 
 ## A live talk's program is looked at every tenth of a second
 
@@ -5193,7 +5207,7 @@ Launch adapters require an installed archive before opening included work. Refus
   `--live-talk`. The hook hands the brain's ask or the tool's brief to a process of its own, which outlives it,
   and ends at once.
 - **What that process reads is left in the place,** `step-recall/<session>.answers/`, one file each, and the
-  session's next submit, recall or tool hook hands the program all of it, each once. Memories read under a
+  session's next submit, recall or tool hook hands the program what fits of it, each once. Memories read under a
   session key a compaction has since renewed are dropped; a brief is kept. A tool is read by one process at a
   time.
 - **A room's and a person's rules come before the first answer.** A prompt naming a room or a person the session

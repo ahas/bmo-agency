@@ -9,6 +9,8 @@ use std::time::Duration;
 use agency_server::door::talk_times::{self, HookTime};
 use agency_server::lines::token::TOKEN_VARIABLE;
 use agency_server::peers::gate::attach;
+use agency_server::verbs::hook_text::{limit, units};
+use agency_server::verbs::named_people;
 use agency_server::verbs::session_key::renew;
 use agency_server::verbs::step_recall::{asked_after_call, asked_at_prompt, memories_in};
 use bmo_gate_client::Entry;
@@ -275,7 +277,8 @@ fn an_answer_with_an_empty_block_hands_nothing() {
 
 // A brain that answers the rules at once and every other ask, and a tool's description, only once released; it
 // gives up of itself where a test leaves it waiting. An ask for people is answered with the test's, and the
-// rules' ask fails once where the test says the brain is down.
+// rules' ask fails once where the test says the brain is down. Each ask is written down, the rules, the memory and
+// the manual are the test's where it has its own, and one answer holds rows back where the test says so.
 const FAKE_BMO: &str = r#"#!/bin/sh
 held() {
   tries=0
@@ -284,14 +287,20 @@ held() {
 answer() {
   people=null
   case "$2" in *'"people":true'*) [ -e "$FAKE/people.json" ] && people=$(cat "$FAKE/people.json") ;; esac
-  printf '{"block":"%s","people":%s}' "$1" "$people"
+  more=false
+  if [ -e "${FAKE:?}/more" ]; then rm "${FAKE:?}/more"; more=true; fi
+  printf '{"block":"%s","people":%s,"more":%s}' "$1" "$people" "$more"
 }
+own() {
+  if [ -e "$FAKE/$1" ]; then cat "$FAKE/$1"; else printf '%s' "$2"; fi
+}
+[ "$2" = bmo/brain_recall ] && printf '%s\n' "$4" >> "$FAKE/asks"
 case "$2 $3 $4" in
   "bmo/brain_recall --json "*'"step":false'*)
     if [ -e "$FAKE/down" ]; then rm "$FAKE/down"; exit 1; fi
-    answer '- the rule' "$4" ;;
-  "bmo/brain_recall "*) held; answer '- the memory' "$4" ;;
-  *" --describe ") held; printf 'the manual' ;;
+    answer "$(own rule '- the rule')" "$4" ;;
+  "bmo/brain_recall "*) held; answer "$(own memory '- the memory')" "$4" ;;
+  *" --describe ") held; own manual 'the manual' ;;
   *) exit 1 ;;
 esac
 "#;
@@ -369,6 +378,18 @@ impl Talk {
     ]);
 
     std::fs::write(self.root.path().join("people.json"), people.to_string()).unwrap();
+  }
+
+  fn says(&self, what: &str, text: &str) {
+    std::fs::write(self.root.path().join(what), text).unwrap();
+  }
+
+  fn asks(&self) -> Vec<Value> {
+    std::fs::read_to_string(self.root.path().join("asks"))
+      .unwrap()
+      .lines()
+      .map(|line| serde_json::from_str(line).unwrap())
+      .collect()
   }
 
   fn release(&self) {
@@ -555,4 +576,112 @@ async fn a_session_outside_the_talk_s_place_asks_for_people_by_a_live_line_alone
   let live = talk.hook_as(&[], "submit", &prompt(line)).await;
 
   assert!(live.contains("Call Alder chief."), "{live}");
+}
+
+// The added context of a hook's answer.
+fn added(printed: &str) -> String {
+  if printed.trim().is_empty() {
+    return String::new();
+  }
+
+  let answer: Value = serde_json::from_str(printed.trim()).unwrap();
+
+  answer["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn an_ask_is_bounded_to_the_room_and_named_and_rows_held_back_are_asked_for_again() {
+  let talk = Talk::new();
+  let room = limit() - units("Memories this step calls up:\n");
+
+  talk.release();
+  talk.hook("submit", &spoken(1, "hello")).await;
+  talk.hook("submit", &spoken(2, "feed the bees")).await;
+  talk.read_behind(1).await;
+
+  let asks = talk.asks();
+  let [waited, behind] = asks.as_slice() else { panic!("{asks:?}") };
+
+  assert_eq!(waited["max_chars"], json!(room));
+  // The people's room holds the line they stand under beside their entries.
+  let spare = waited["spare_chars"].as_u64().unwrap() as usize;
+
+  assert!(spare >= named_people::OPENING_CHARS + units(named_people::HEAD), "{spare}");
+  assert_eq!((&behind["max_chars"], behind.get("spare_chars")), (&json!(room), None));
+  assert!(waited["hand_key"].is_string() && waited["hand_key"] != behind["hand_key"], "{asks:?}");
+
+  let read = call("Read", json!({ "file_path": "/trees/own/a/b.rs" }));
+
+  talk.says("more", "");
+
+  for _ in 0..3 {
+    talk.hook_as(&[], "recall", &read).await;
+  }
+
+  assert_eq!(talk.asks().len(), 4, "the same words are asked once more, for the rows held back");
+}
+
+#[tokio::test]
+async fn a_brief_and_memories_that_do_not_fit_one_hook_come_whole_and_once() {
+  let talk = Talk::new();
+  let sent = call("mcp__mail__read", json!({}));
+  let memory = format!("- {}", "m".repeat(3_000));
+  let manual = "b".repeat(8_000);
+
+  talk.hook("submit", &spoken(1, "hello")).await;
+  talk.says("memory", &memory);
+  talk.says("manual", &manual);
+  talk.hook("tool", &sent).await;
+  talk.hook("submit", &spoken(2, "feed the bees")).await;
+  talk.release();
+  talk.read_behind(2).await;
+
+  let handed = [
+    added(&talk.hook("tool", &sent).await),
+    added(&talk.hook("tool", &sent).await),
+    added(&talk.hook("tool", &sent).await),
+  ];
+  let whole = |text: &str| handed.iter().filter(|one| one.contains(text)).count();
+
+  assert_eq!((whole(&memory), whole(&manual)), (1, 1));
+  assert!(handed.iter().all(|one| units(one) <= limit()), "{handed:?}");
+  assert_eq!(handed[2], "");
+}
+
+#[tokio::test]
+async fn people_a_full_hook_left_out_are_not_taken_as_told() {
+  let talk = Talk::new();
+
+  talk.knows_people();
+  talk.says("rule", &"r".repeat(limit() - 100));
+
+  let opening = talk.hook("submit", &spoken(1, "hello")).await;
+
+  assert!(!opening.contains("Alder"), "{opening}");
+
+  let next = talk.hook("recall", &call("Read", json!({ "file_path": "/trees/own/a/b.rs" }))).await;
+
+  assert!(next.contains("Call Alder chief."), "{next}");
+}
+
+#[tokio::test]
+async fn memories_that_do_not_fit_beside_what_a_submit_already_adds_come_at_the_next_hook() {
+  let talk = Talk::new();
+  let memory = format!("- {}", "m".repeat(limit() - 100));
+  let notice =
+    prompt("<task-notification><task-id>a1</task-id><status>completed</status></task-notification>");
+
+  talk.says("memory", &memory);
+  talk.release();
+
+  let marked = added(&talk.hook_as(&[], "submit", &notice).await);
+
+  assert!(!marked.is_empty() && !marked.contains(&memory) && units(&marked) <= limit(), "{marked}");
+
+  // The brain has nothing new from here on.
+  talk.says("memory", "");
+
+  let next = added(&talk.hook_as(&[], "recall", &call("Read", json!({ "file_path": "/a/b.rs" }))).await);
+
+  assert!(next.contains(&memory), "{next}");
 }

@@ -3,7 +3,8 @@
 //! handed yet; it hands the program nothing where nothing new comes or the brain cannot be asked in time. In a
 //! live talk's place no hook waits for that ask: it is read behind, and waited on only for the rules of a room
 //! or a person the session is first told of. A talk said aloud asks for its people beside the memories
-//! (`named_people`), which are matched against its words with no wait.
+//! (`named_people`), which are matched against its words with no wait. What a hook hands stays under the
+//! program's limit (`hook_text`): the brain is asked for no more than the room left.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -17,8 +18,9 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 
 use super::agent_status::CLOSED_INPUT;
-use super::behind::{self, Read, session_of};
-use super::named_people::{Heard, Listed, Told};
+use super::behind::{self, Left, Read, session_of};
+use super::hook_text::{self, HookText};
+use super::named_people::{self, Heard, Listed, OPENING_CHARS, Told};
 use super::session_key::{self, stand};
 use super::tool_brief::{READ_SECONDS, printed, session_name, situation_of, tool_named};
 use crate::command_reading::shell::{program_of, split, unquoted};
@@ -50,6 +52,12 @@ const NOTICE_CONCEPT: &str = "background work finished";
 
 /// The file under the data root a line is added to for each step recall that was cut or failed.
 pub const CUT_FILE: &str = "agency/recall-cuts";
+
+// Under this much room left, the brain is asked for a whole hook's worth, which waits for the next one.
+const LEAST_ROOM: usize = 1_000;
+
+// Beside the opening's entries, what the line breaks and the separator before them may take.
+const PEOPLE_BREAKS: usize = 200;
 
 // What a refusal says of a run that has nothing to ask, which is no failure of the recall: the tool host's for a
 // session that does not hold the tool, and the brain's tool's for a run with no brain to recall from.
@@ -226,17 +234,24 @@ fn newly_ruled(place: &Path, payload: &Value) -> bool {
   true
 }
 
-// The brain's ask for a step, its words kept as the last asked; none where it has no words or those of the last. A
-// chat line is asked by what it says alone, as a message; the kept words hold its head, so the same words of another
+// Stands while the brain holds back rows of the session for want of room.
+fn more_file(place: &Path, session: &str) -> PathBuf {
+  place.join("step-recall").join(format!("{}.more", session_name(session)))
+}
+
+// The brain's ask for a step, its words kept as the last asked; none where it has no words, or those of the last
+// with no rows held back. A chat line is asked by what it says alone, as a message; the kept words hold its head, so the same words of another
 // message are asked anew.
 fn asked(file: &Path, mut kept: Kept, words: &str, concepts: Vec<String>) -> Option<Value> {
   let moment = if LINE_HEAD.is_match(words) { "message" } else { "step" };
   let said = bounded(&LINE_HEAD.replace_all(words, ""));
   let whole = bounded(words);
-  let fresh = !said.is_empty() && whole != kept.words;
+  let more = file.with_extension("more");
+  let fresh = !said.is_empty() && (whole != kept.words || more.exists());
 
   if fresh {
     kept.words = whole;
+    let _ = std::fs::remove_file(more);
   }
 
   keep(file, &kept);
@@ -331,16 +346,18 @@ fn said_live(words: &str) -> bool {
   LINE_HEAD.find_iter(words).any(|head| head.as_str().contains("[live]"))
 }
 
-// What of the people kept in the place is due to the session, against the chat lines among `words`; none where
-// they were read for another room than its words are in now.
-fn people_due(place: &Path, payload: &Value, words: Option<&str>) -> Option<String> {
+// Adds what of the people kept in the place is due to the session, against the chat lines among `words`, marked
+// as told only where it fits; nothing where they were read for another room than its words are in now.
+fn people_due(place: &Path, payload: &Value, words: Option<&str>, context: &mut HookText) {
   let session = session_of(payload);
-  let listed = Listed::read(place, session)?;
+  let Some(listed) = Listed::read(place, session) else {
+    return;
+  };
   let file = kept_file(place, payload);
   let mut kept = kept(&file);
 
   if Heard::of(&kept.subjects).as_ref() != Some(&listed.heard) {
-    return None;
+    return;
   }
 
   let key = session_key::current(place, session);
@@ -356,9 +373,9 @@ fn people_due(place: &Path, payload: &Value, words: Option<&str>) -> Option<Stri
     .collect();
   let due = listed.hand(&mut kept.told, Some(&said.join("\n")));
 
-  keep(&file, &kept);
-
-  due
+  if due.is_none_or(|due| context.push(due).is_ok()) {
+    keep(&file, &kept);
+  }
 }
 
 /// The brain's ask after a tool call: the words queued into the session record since it was last read, with what
@@ -459,12 +476,25 @@ fn left_cut(env: &BTreeMap<String, String>, cause: &str) {
 pub(super) struct Recalled {
   memories: Option<String>,
   people: Option<Listed>,
+  more: bool,
 }
 
-/// The memories of an answer, its people kept in the place for the session.
+/// The memories of an answer; its people, and whether it held rows back, are kept in the place for the session.
 pub(super) fn taken(place: &Path, session: &str, read: Recalled) -> Option<String> {
   if let Some(listed) = read.people {
     listed.keep(place, session);
+  }
+
+  if read.more {
+    let file = more_file(place, session);
+    let written = file
+      .parent()
+      .map_or(Ok(()), std::fs::create_dir_all)
+      .and_then(|()| std::fs::write(&file, ""));
+
+    if let Err(why) = written {
+      eprintln!("agent-status: {}: {why}", file.display());
+    }
   }
 
   read.memories
@@ -494,6 +524,7 @@ pub(super) async fn recalled(
 
       return Ok(Recalled {
         memories: memories_in(&printed),
+        more: answer.as_ref().is_some_and(|answer| answer["more"] == true),
         people: answer.and_then(|answer| Listed::of(&ask, &answer)),
       });
     }
@@ -511,6 +542,52 @@ pub(super) async fn recalled(
   left_cut(env, &cause);
 
   Err(Cut)
+}
+
+// Bounds an ask's block to what `room` units of a hook's context hold under the memories' line, and names the
+// answer afresh.
+fn bound(ask: &mut Value, room: usize) {
+  let room = if room < LEAST_ROOM { hook_text::limit() } else { room };
+
+  ask["max_chars"] = json!(room - hook_text::units(HEAD) - 1);
+  ask["hand_key"] = json!(uuid::Uuid::new_v4().to_string());
+}
+
+/// The name an ask gives its answer.
+pub(super) fn hand_key_of(ask: &Value) -> Option<String> {
+  ask["hand_key"].as_str().map(str::to_owned)
+}
+
+// What a hook keeps free for the people handed at the opening.
+fn people_room() -> usize {
+  OPENING_CHARS + hook_text::units(named_people::HEAD) + PEOPLE_BREAKS
+}
+
+// Waits for the ask and hands its memories to the hook, or leaves them for the next one where they do not fit.
+async fn wait_for(
+  place: &Path,
+  session: &str,
+  ask: Value,
+  env: &BTreeMap<String, String>,
+  context: &mut HookText,
+) -> Result<(), Cut> {
+  let key = session_key::current(place, session);
+  let hand_key = hand_key_of(&ask);
+  let read = recalled(ask, env, READ_BOUND).await?;
+
+  if let Some(memories) = taken(place, session, read)
+    && let Err(text) = context.push(memories)
+  {
+    let left = Left {
+      key: Some(key),
+      hand_key,
+      text,
+    };
+
+    behind::leave(place, session, &left);
+  }
+
+  Ok(())
 }
 
 fn ask_at_prompt(place: &Path, payload: &Value, origin: Option<&str>) -> Option<Value> {
@@ -531,20 +608,21 @@ async fn origin_at(payload: &Value) -> Option<String> {
 /// The memories a submitted prompt calls up, under their line. In a live talk's place, `behind` naming the
 /// binary its reads go on in, the prompt waits only for the rules of a room or a person the session is first
 /// told of, and is handed beside them what earlier reads left. There, and for a line said in a live talk, what
-/// is due of its people is handed too.
+/// is due of its people is handed too. `printed` is what the hook already adds, in the program's units.
 pub async fn at_prompt(
   place: &Path,
   payload: &Value,
   env: &BTreeMap<String, String>,
   behind: Option<&Path>,
+  printed: usize,
 ) -> Option<String> {
   let began = crate::now_ms();
-  let mut memories = behind.map(|_| behind::collect(place, payload)).unwrap_or_default();
+  let mut context = HookText::after(printed);
+  let session = session_of(payload);
 
   if holds_token(env) {
     let prompt = payload.get("prompt").and_then(Value::as_str);
     let live = behind.is_some() || prompt.is_some_and(said_live);
-    let session = session_of(payload);
     let origin = origin_at(payload).await;
     let git_ms = crate::now_ms() - began;
     let mut recall_ms = None;
@@ -556,30 +634,43 @@ pub async fn at_prompt(
 
       match behind {
         None => {
-          let read = recalled(ask, env, READ_BOUND).await.unwrap_or_default();
+          bound(&mut ask, context.room());
 
-          memories.extend(taken(place, session, read));
+          let _ = wait_for(place, session, ask, env, &mut context).await;
         }
         Some(binary) if newly_ruled(place, payload) => {
           // Not a step's ask, so the rules of who is new come with it.
           ask["step"] = Value::Bool(false);
 
           let asked_at = crate::now_ms();
+          let mut waited = ask.clone();
 
-          match recalled(ask.clone(), env, READ_BOUND).await {
-            Ok(read) => memories.extend(taken(place, session, read)),
-            // Left to be read behind, so a slow brain holds one prompt and not every one.
-            Err(Cut) => behind::spawn(binary, place, env, session, Read::Recall(ask)),
+          bound(&mut waited, context.room());
+
+          // Rows other than a named room's rules leave the people their room.
+          if waited["max_chars"].as_u64().is_some_and(|max| max > people_room() as u64) {
+            waited["spare_chars"] = json!(people_room());
+          }
+
+          // Left to be read behind, so a slow brain holds one prompt and not every one.
+          if wait_for(place, session, waited, env, &mut context).await.is_err() {
+            bound(&mut ask, hook_text::limit());
+            behind::spawn(binary, place, env, session, Read::Recall(ask));
           }
 
           recall_ms = Some(crate::now_ms() - asked_at);
         }
-        Some(binary) => behind::spawn(binary, place, env, session, Read::Recall(ask)),
+        Some(binary) => {
+          bound(&mut ask, hook_text::limit());
+          behind::spawn(binary, place, env, session, Read::Recall(ask));
+        }
       }
     }
 
+    behind::collect(place, payload, &mut context);
+
     if live {
-      memories.extend(people_due(place, payload, prompt));
+      people_due(place, payload, prompt, &mut context);
     }
 
     if behind.is_some() {
@@ -591,13 +682,15 @@ pub async fn at_prompt(
 
       talk_times::note(place, &time);
     }
+  } else {
+    behind::collect(place, payload, &mut context);
   }
 
-  (!memories.is_empty()).then(|| memories.join("\n\n"))
+  context.text()
 }
 
-/// The hook's JSON answer after a tool call, holding the memories the call calls up; in a live talk's place, the
-/// ones earlier reads left, this call's being read behind it.
+/// The hook's JSON answer after a tool call, holding the memories the call calls up and what of earlier pieces
+/// still fits; in a live talk's place, this call's are read behind it.
 pub async fn after_call(
   place: &Path,
   payload: &Value,
@@ -610,7 +703,7 @@ pub async fn after_call(
     return None;
   }
 
-  let mut memories = behind.map(|_| behind::collect(place, payload)).unwrap_or_default();
+  let mut context = HookText::default();
 
   if holds_token(env) {
     let (ask, queued) = after_call_asks(place, payload);
@@ -626,24 +719,27 @@ pub async fn after_call(
 
       match behind {
         None => {
-          let read = recalled(ask, env, READ_BOUND).await.unwrap_or_default();
+          bound(&mut ask, context.room());
 
-          memories.extend(taken(place, session, read));
+          let _ = wait_for(place, session, ask, env, &mut context).await;
         }
-        Some(binary) => behind::spawn(binary, place, env, session, Read::Recall(ask)),
+        Some(binary) => {
+          bound(&mut ask, hook_text::limit());
+          behind::spawn(binary, place, env, session, Read::Recall(ask));
+        }
       }
     }
 
+    behind::collect(place, payload, &mut context);
+
     if live {
-      memories.extend(people_due(place, payload, queued.as_deref()));
+      people_due(place, payload, queued.as_deref(), &mut context);
     }
+  } else {
+    behind::collect(place, payload, &mut context);
   }
 
-  if memories.is_empty() {
-    return None;
-  }
-
-  let context = memories.join("\n\n");
+  let context = context.text()?;
   let event = payload.get("hook_event_name").and_then(Value::as_str).unwrap_or("PostToolUse");
 
   Some(

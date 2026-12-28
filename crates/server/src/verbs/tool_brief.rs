@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 
 use super::behind::{self, Read, session_of};
+use super::hook_text::HookText;
 
 // How long either read may take before the call goes on without it.
 pub(super) const READ_SECONDS: u64 = 5;
@@ -295,8 +296,8 @@ fn answered(context: &str) -> String {
     .to_string()
 }
 
-/// The brief in a live talk's place, which no call waits for: the call is handed what the session's reads left,
-/// and a tool not yet briefed is read behind it. A subagent's call waits as any other place's, since what is
+/// The brief in a live talk's place, which no call waits for: the call is handed what fits of what the
+/// session's reads left, and a tool not yet briefed is read behind it. A subagent's call waits as any other place's, since what is
 /// left in the place is the session's own.
 pub async fn brief_behind(
   place: &Path,
@@ -308,7 +309,9 @@ pub async fn brief_behind(
     return brief(place, payload).await;
   }
 
-  let left = behind::collect(place, payload);
+  let mut context = HookText::default();
+
+  behind::collect(place, payload, &mut context);
 
   if let Some(tool) = tool_named(payload) {
     let session = session_of(payload);
@@ -318,7 +321,7 @@ pub async fn brief_behind(
     }
   }
 
-  (!left.is_empty()).then(|| answered(&left.join("\n\n")))
+  context.text().map(|text| answered(&text))
 }
 
 /// The brief a call is handed, as the hook's JSON answer: the tool's manual, its server's skill where the session
