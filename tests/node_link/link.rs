@@ -3,7 +3,9 @@
 //! dropped connection is made again.
 
 use std::fs;
+use std::io::{BufRead, Write};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
@@ -760,6 +762,141 @@ fn a_connect_program_that_does_not_stand_is_named_by_its_path() {
 
   wait_for("the reason it could not start", || !said().is_empty());
   assert!(said().contains(&missing.display().to_string()), "{}", said());
+}
+
+// The far end on standard input and output as an SSH session starts it, beneath a shell named `sshd`, which the
+// command after it keeps from becoming the far end itself.
+struct UnderSshd {
+  sshd: Child,
+  far: i32,
+}
+
+impl UnderSshd {
+  fn start(dir: &Path, name: &str) -> Self {
+    let sshd = dir.join(name).join("sshd");
+
+    fs::create_dir_all(dir.join(name).join("root")).expect("root");
+    std::os::unix::fs::symlink("/bin/sh", &sshd).expect("a shell by that name");
+
+    let mut sshd = Command::new(&sshd)
+      .arg("-c")
+      .arg("\"$1\" serve --root \"$2\"; true")
+      .arg("sshd")
+      .arg(crate::support::binary::path("node-link"))
+      .arg(dir.join(name).join("root"))
+      .env("NODE_LINK_NEAR_UNHEARD_MS", "500")
+      .stdin(Stdio::piped())
+      .stdout(Stdio::piped())
+      .stderr(Stdio::null())
+      .spawn()
+      .expect("sshd");
+    let mut greeting = String::new();
+
+    std::io::BufReader::new(sshd.stdout.as_mut().expect("output"))
+      .read_line(&mut greeting)
+      .expect("greeting");
+
+    let greeting: Value = serde_json::from_str(&greeting).expect("a frame");
+    let far = i32::try_from(greeting["pid"].as_i64().expect("its pid")).expect("a pid");
+
+    Self { sshd, far }
+  }
+
+  fn say(&mut self, words: &str) {
+    let input = self.sshd.stdin.as_mut().expect("input");
+
+    input.write_all(words.as_bytes()).expect("said");
+    input.flush().expect("sent");
+  }
+
+  fn stands(&mut self) -> bool {
+    self.sshd.try_wait().expect("sshd").is_none() && node_link::serve::process_birth(self.far).is_some()
+  }
+}
+
+impl Drop for UnderSshd {
+  fn drop(&mut self) {
+    // The far end ends with its input; one that does not is killed, so a failing test leaves nothing behind.
+    drop(self.sshd.stdin.take());
+
+    for _ in 0..200 {
+      if node_link::serve::process_birth(self.far).is_none() {
+        break;
+      }
+
+      sleep(Duration::from_millis(50));
+    }
+
+    if node_link::serve::process_birth(self.far).is_some() {
+      // SAFETY: a signal to the far end this test started, seen alive a moment ago.
+      unsafe { libc::kill(self.far, libc::SIGKILL) };
+    }
+
+    let _ = self.sshd.kill();
+    let _ = self.sshd.wait();
+  }
+}
+
+#[test]
+fn a_far_end_that_no_longer_hears_a_near_end_that_beat_ends_its_ssh_session() {
+  let dir = tempfile::tempdir().expect("dir");
+  // Started first, so it has been silent past the bound by the time the other is given up.
+  let mut never_beat = UnderSshd::start(dir.path(), "quiet");
+  let mut beaten = UnderSshd::start(dir.path(), "beaten");
+
+  beaten.say("{\"t\":\"beat\"}\n");
+
+  // Bytes of a line still on its way count as much as whole lines do.
+  for _ in 0..20 {
+    sleep(Duration::from_millis(50));
+    beaten.say(" ");
+  }
+
+  assert!(beaten.stands(), "a near end still sending is heard");
+
+  wait_for("the session's end", || beaten.sshd.try_wait().expect("sshd").is_some());
+  wait_for("the far end gone", || node_link::serve::process_birth(beaten.far).is_none());
+  assert_eq!(beaten.sshd.wait().expect("ended").signal(), Some(libc::SIGTERM));
+  assert!(never_beat.stands(), "a near end that never beat is not given up");
+}
+
+#[test]
+fn the_near_end_of_an_ssh_connection_beats_once_the_far_end_greets_it() {
+  let binary = crate::support::binary::path("node-link");
+  let dir = tempfile::tempdir().expect("dir");
+  let ssh = dir.path().join("ssh");
+  let said = dir.path().join("said");
+
+  fs::write(
+    &ssh,
+    "#!/bin/sh\necho '{\"t\":\"hello\",\"home\":\"/h\",\"pid\":1,\"path\":\"/bin\"}'\nexec cat 3>&1 >\"$NEAR_SAID\"\n",
+  )
+  .expect("ssh");
+  fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).expect("runnable");
+
+  let spec = hub_spec(dir.path(), &ssh);
+  let mut over_ssh = read_json(&spec).expect("spec");
+
+  over_ssh.as_object_mut().expect("fields").remove("hub");
+  over_ssh["ssh"] = json!(["tester@node"]);
+  fs::write(&spec, over_ssh.to_string()).expect("spec");
+
+  let _link = Link(
+    Command::new(&binary)
+      .arg("connect")
+      .arg(&spec)
+      .env("NODE_LINK_SSH", &ssh)
+      .env("NEAR_SAID", &said)
+      .stdin(Stdio::null())
+      .stdout(Stdio::null())
+      .stderr(Stdio::null())
+      .spawn()
+      .expect("connect"),
+  );
+
+  wait_for("a beat", || {
+    fs::read_to_string(&said).is_ok_and(|read| read.contains("{\"t\":\"beat\"}"))
+  });
 }
 
 // A hub's connect program standing in for an agent on a person's PC: refused as the hub refuses a stream to an agent

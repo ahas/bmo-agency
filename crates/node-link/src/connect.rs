@@ -36,9 +36,11 @@ const HEARD_EVERY: Duration = Duration::from_secs(2);
 /// How long a connection may go without a word from the node before it is dropped and made again: the far end
 /// speaks every few seconds while it stands, so a connection silent this long is a dead one.
 const UNHEARD_BOUND: Duration = Duration::from_secs(120);
+/// How often the near end of an SSH connection says it is there.
+const BEAT_EVERY: Duration = Duration::from_secs(10);
 
 /// A bound the environment names in milliseconds under `name`, which a test sets short, else the one given.
-fn bound_named(name: &str, given: Duration) -> Duration {
+pub(crate) fn bound_named(name: &str, given: Duration) -> Duration {
   std::env::var(name)
     .ok()
     .and_then(|ms| ms.parse().ok())
@@ -971,6 +973,8 @@ async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &
   let mut stamp = spec_stamp(spec_path);
   let unheard = bound_named("NODE_LINK_UNHEARD_MS", UNHEARD_BOUND);
   let mut heard_at = tokio::time::Instant::now();
+  let beats = spec.hub.is_none() && spec.local.is_none();
+  let mut beat_tick = tokio::time::interval(BEAT_EVERY);
 
   let reason = loop {
     tokio::select! {
@@ -1025,6 +1029,10 @@ async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &
         if hello || state.written.is_none_or(|at| now.saturating_sub(at) >= HEARD_EVERY.as_millis()) {
           state.write(spec);
         }
+      }
+      // The first tick is due at once, so the first beat follows the far end's greeting.
+      _ = beat_tick.tick(), if beats && node_path.is_some() => {
+        let _ = send.send(Frame::Beat);
       }
       _ = push_tick.tick() => {
         if node_path.is_some() {

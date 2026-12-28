@@ -8,14 +8,17 @@ use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::{mpsc, oneshot};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader, ReadBuf};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 
+use crate::connect::bound_named;
 use crate::frame::{Frame, Held, Identity, Pull, decode, encode};
 use crate::home::{Carrier, listen_again, take_bridge};
 
@@ -23,6 +26,9 @@ use crate::home::{Carrier, listen_again, take_bridge};
 /// and how often the node's load is read.
 const LOOK_EVERY: Duration = Duration::from_millis(500);
 const ALIVE_EVERY: Duration = Duration::from_secs(5);
+/// How long a near end that beats may send nothing before it is taken as gone: as long as its own SSH takes to
+/// give a connection up.
+const NEAR_UNHEARD: Duration = Duration::from_secs(30);
 const PROC_EVERY: Duration = Duration::from_secs(5);
 /// The most of a file one frame carries.
 const CHUNK: u64 = 512 * 1024;
@@ -268,21 +274,31 @@ pub async fn serve(options: Serve) -> std::io::Result<()> {
     _ => {
       // Over standard input and output one near end stands for the whole of the far end's life.
       let (_standing, superseded) = oneshot::channel();
+      let beat = Arc::new(Notify::new());
       let keeping = Keeping {
         mirror: Arc::new(Mirror::default()),
         node: String::new(),
         places: places_of(&options.root),
+        beat: beat.clone(),
       };
+      let (heard, last_heard) = watch::channel(tokio::time::Instant::now());
+      let input = Heard {
+        inner: tokio::io::stdin(),
+        heard,
+      };
+      let bound = bound_named("NODE_LINK_NEAR_UNHEARD_MS", NEAR_UNHEARD);
 
-      session(
-        BufReader::new(tokio::io::stdin()),
-        tokio::io::stdout(),
-        Greeting::Owed,
-        None,
-        superseded,
-        keeping,
-      )
-      .await
+      tokio::select! {
+        () = session(
+          BufReader::new(input),
+          tokio::io::stdout(),
+          Greeting::Owed,
+          None,
+          superseded,
+          keeping,
+        ) => {}
+        () = near_unheard(last_heard, beat, bound) => end_ssh_session(),
+      }
     }
   }
 
@@ -296,6 +312,87 @@ pub async fn serve(options: Serve) -> std::io::Result<()> {
   }
 
   Ok(())
+}
+
+// An input that tells when a byte of it was last read: by bytes rather than lines, so a large file on its way
+// counts as the near end heard.
+struct Heard<R> {
+  inner: R,
+  heard: watch::Sender<tokio::time::Instant>,
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for Heard<R> {
+  fn poll_read(
+    mut self: Pin<&mut Self>,
+    context: &mut Context<'_>,
+    buffer: &mut ReadBuf<'_>,
+  ) -> Poll<std::io::Result<()>> {
+    let before = buffer.filled().len();
+    let read = Pin::new(&mut self.inner).poll_read(context, buffer);
+
+    if buffer.filled().len() > before {
+      self.heard.send_replace(tokio::time::Instant::now());
+    }
+
+    read
+  }
+}
+
+// Ends once a near end that has beaten sends nothing for `bound`; one that never beats is never given up, as an
+// earlier release's sends no beat.
+async fn near_unheard(
+  mut heard: watch::Receiver<tokio::time::Instant>,
+  beat: Arc<Notify>,
+  bound: Duration,
+) {
+  beat.notified().await;
+
+  loop {
+    let last = *heard.borrow_and_update();
+
+    match tokio::time::timeout_at(last + bound, heard.changed()).await {
+      Ok(Ok(())) => {}
+      // The input is gone, which ends the session by itself.
+      Ok(Err(_)) => std::future::pending().await,
+      Err(_) => return,
+    }
+  }
+}
+
+// Ends the SSH session this far end stands in, whose `sshd` holds the forwarded ports a new connection needs; the
+// process exits itself, since a runtime going down waits on the read of standard input still under way.
+fn end_ssh_session() -> ! {
+  if let Some(sshd) = own_sshd() {
+    // SAFETY: a signal to a process of this account's found a moment ago above this one.
+    unsafe { libc::kill(sshd, libc::SIGTERM) };
+  }
+
+  std::process::exit(1)
+}
+
+// The nearest process above this one named `sshd` and run by this account.
+fn own_sshd() -> Option<i32> {
+  // SAFETY: getuid reads the process's own user id and cannot fail.
+  let account = unsafe { libc::getuid() }.to_string();
+  let mut pid = i32::try_from(std::os::unix::process::parent_id()).ok()?;
+
+  while pid > 1 {
+    let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    let field = |name: &str| {
+      status
+        .lines()
+        .find_map(|line| line.strip_prefix(name))
+        .and_then(|rest| rest.split_whitespace().next())
+    };
+
+    if field("Name:")?.starts_with("sshd") && field("Uid:")? == account {
+      return Some(pid);
+    }
+
+    pid = field("PPid:")?.parse().ok()?;
+  }
+
+  None
 }
 
 // The far end's greeting: who it is, its home and its search path.
@@ -353,6 +450,7 @@ async fn connection(
         mirror: mirror.clone(),
         node,
         places: places.as_ref().clone(),
+        beat: Arc::default(),
       };
 
       session(reader, writer, Greeting::Said(first), Some(carrier), superseded, keeping).await;
@@ -809,6 +907,8 @@ struct Keeping {
   mirror: Arc<Mirror>,
   node: String,
   places: PathBuf,
+  /// Told of each beat of the near end.
+  beat: Arc<Notify>,
 }
 
 /// The folder the places of a workplace stand in, under its data root.
@@ -818,6 +918,10 @@ pub fn places_of(root: &Path) -> PathBuf {
 
 fn take(frame: Frame, asked: &Mutex<Asked>, keeping: &Keeping) -> Result<(), String> {
   match frame {
+    Frame::Beat => {
+      keeping.beat.notify_one();
+      Ok(())
+    }
     Frame::Watch { pulls, held, list } => {
       // A place no node's watch list names any more stands nothing on this node: an account moved to another node,
       // or a node whose agent went away on a machine another node's link now holds.

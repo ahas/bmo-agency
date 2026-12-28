@@ -233,6 +233,10 @@ side of a remote agent, the rotation, and what a dropped node does.
   speaks every few seconds while it stands, so a connection with nothing coming through it is a dead one,
   as a hub's connect program left standing after the PC's agent was replaced is; the reason it dropped says
   how long it went unheard.
+- **Over SSH the far end gives up a near end it no longer hears.** The near end says it is there once the far
+  end greets it and every ten seconds after. A far end that has heard that once and then reads no byte for thirty
+  seconds, as long as the near end's own SSH takes to give a connection up, ends the `sshd` session it stands in,
+  so the ports that session holds are free for the next connection; no further login is made for it.
 - **A connection that cannot start says the program it tried:** the SSH program, the hub's connect program
   or the sandbox's first word, by the path or name it was started as, beside why it did not start.
 

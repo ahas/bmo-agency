@@ -106,6 +106,8 @@ pub enum Frame {
     birth: Option<String>,
     signal: i32,
   },
+  /// The near end of an SSH connection saying it is there, so its far end ends itself once it no longer hears it.
+  Beat,
   /// The far end's answer to anything it could not do, said once.
   Trouble { said: String },
   /// The ports here a program on a person's PC reaches, which the far end listens on at its loopback and dials
