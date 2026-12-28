@@ -1,6 +1,7 @@
 //! A pane opened and a send watched in it to its end.
 
 use super::*;
+use crate::door::cache_rewrite;
 
 // The workspace made and the run laid out alone in its tab, so no shell is left standing beside it to keep
 // the workspace up after the run; a workspace that ends up with nothing running in it, and a pane that
@@ -109,6 +110,25 @@ pub(crate) async fn between_looks(listening: Option<&aside::Listening>, every: D
     Some(listening) => listening.wait(every).await,
     None => tokio::time::sleep(every).await,
   }
+}
+
+// The line a send's first answer leaves where its request wrote much of the session's cache again; whether
+// that answer has come.
+async fn tell_rewrite<W: Watch>(door: &mut Door<'_, W>, from: usize) -> bool {
+  let send = door.send;
+  let path = door.tail.path().to_path_buf();
+  let Some(found) = cache_rewrite::judge(door.lines(), from, &path, &send.provider) else {
+    return false;
+  };
+
+  if let Some(rewrite) = found {
+    let line = rewrite.line(&send.session, &send.name);
+
+    println!("agency: {line}");
+    door.watch.note(&line).await;
+  }
+
+  true
 }
 
 // The send interrupted for the reason said: overran where the watch gave that reason, else stopped.
@@ -498,7 +518,13 @@ pub(super) async fn watch_run<W: Watch>(
   // The answers typed to a plugin offer while the send is watched.
   let mut offers = OwnAnswers::new(timings.redraw);
 
+  // Whether the send's first answer was judged for a cache rewrite, from where the pane opened: a program coming
+  // up can answer a notice left to it before the prompt goes in.
+  let mut rewrite_judged = false;
+
   loop {
+    rewrite_judged = rewrite_judged || tell_rewrite(door, opened_from).await;
+
     if let Some(typed) = queued {
       if let Some(at) = taken_in(door.lines(), typed) {
         queued = None;
@@ -1546,6 +1572,10 @@ pub(super) async fn watch_run<W: Watch>(
 
   // The send's lines as they stand at its end, read across the waits below: the reader holds them from the
   // send's beginning, so this is the one copy a send makes of them.
+  if !rewrite_judged {
+    tell_rewrite(door, opened_from).await;
+  }
+
   let records = door.lines().to_vec();
   let answered = answered_since(&records, own_from);
   let read = read_send(&records, from);

@@ -146,6 +146,7 @@ mod door {
   mod apart;
   mod aside;
   mod background_keep;
+  mod cache_rewrite;
   mod chat_words;
   mod confirm;
   mod endpoint;

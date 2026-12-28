@@ -96,6 +96,10 @@ hooks_end_wait_ms = 30000
 # Claude Code's own default share of its model's window.
 fold_ratio = 0.85
 
+# The tokens a send's first request may write to the cache of a session that had answered before without the
+# write being told in the run's log and the server's (docs/run-records.md, 「Agent log」).
+cache_rewrite_tokens = 30000
+
 # How long a send picked up across agency's restart that no job holds may go from its start unanswered before it is cut
 # (docs/sessions.md, 「A restart hands the session over」): its caller went away with the process before, so
 # nothing else would ever end it. A job's send is held to the job's own bound (`tool-clock.toml`, `[send]`).

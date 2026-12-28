@@ -309,7 +309,7 @@ pub fn stamped_since(record: &Value, since: i64) -> bool {
   stamp_ms(record).is_some_and(|at| at >= since)
 }
 
-fn stamp_ms(record: &Value) -> Option<i64> {
+pub(super) fn stamp_ms(record: &Value) -> Option<i64> {
   record
     .get("timestamp")
     .and_then(Value::as_str)
@@ -317,18 +317,22 @@ fn stamp_ms(record: &Value) -> Option<i64> {
     .map(|at| at.timestamp_millis())
 }
 
-/// When the model last answered the main conversation of a record, none where it never did: the program's own
-/// lines, an API error's among them, and a subagent's answers warm nothing of the conversation's cache.
+/// Whether a line is the model's answer to a request of the main conversation: the program's own lines, an API
+/// error's among them, and a subagent's answers warm nothing of the conversation's cache.
+pub fn model_answered(record: &Value) -> bool {
+  kind(record) == Some("assistant")
+    && record.get("requestId").is_some()
+    && !is_true(record, "isSidechain")
+    && !is_true(record, "isApiErrorMessage")
+    && record.pointer("/message/model").and_then(Value::as_str) != Some("<synthetic>")
+}
+
+/// When the model last answered the main conversation of a record, none where it never did.
 pub fn last_answered_ms(path: &Path) -> Option<i64> {
   let mut last = None;
 
   each_line(path, |_, record| {
-    if kind(&record) == Some("assistant")
-      && record.get("requestId").is_some()
-      && !is_true(&record, "isSidechain")
-      && !is_true(&record, "isApiErrorMessage")
-      && record.pointer("/message/model").and_then(Value::as_str) != Some("<synthetic>")
-    {
+    if model_answered(&record) {
       last = stamp_ms(&record).or(last);
     }
   });
