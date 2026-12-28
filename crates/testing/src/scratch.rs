@@ -12,6 +12,7 @@
 //! other's.
 
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use bmo_app_testing::postgres::{FRESH, create, drop_database, lives};
 pub use bmo_app_testing::postgres::{address_of, server, test_address};
@@ -36,10 +37,27 @@ const CREATE_ATTEMPTS: usize = 8;
 /// The server's SQLSTATE for a database whose name already stands.
 const DUPLICATE_DATABASE: &str = "42P04";
 
+/// How often and how far apart the harness asks a server that takes no more clients for a connection.
+const ADMIN_ATTEMPTS: usize = 30;
+const ADMIN_PAUSE: Duration = Duration::from_millis(200);
+
 static COPIES: AtomicU32 = AtomicU32::new(0);
 static CLAIM: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 static SWEPT: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 static MADE: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+
+// A connection for the harness's own statements, asked again while the server refuses it.
+async fn admin_connection() -> Result<PgConnection, sqlx::Error> {
+  for _ in 1..ADMIN_ATTEMPTS {
+    if let Ok(admin) = server().await {
+      return Ok(admin);
+    }
+
+    tokio::time::sleep(ADMIN_PAUSE).await;
+  }
+
+  server().await
+}
 
 /// The databases a dead process of this harness left behind dropped, once per binary and before it makes
 /// any of its own.
@@ -62,7 +80,7 @@ pub fn claim() -> u32 {
       let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
 
       runtime.block_on(async move {
-        let mut holder = match server().await {
+        let mut holder = match admin_connection().await {
           Ok(holder) => holder,
           Err(error) => {
             let _ = taken.send(Err(format!("the claim reaches no test server: {error}")));
@@ -120,7 +138,7 @@ fn fresh_key() -> u32 {
 /// and a name of another repository's harness is never read. A database the sweep cannot drop is named on the
 /// error stream and left for the next run.
 pub async fn sweep() {
-  let mut admin = match server().await {
+  let mut admin = match admin_connection().await {
     Ok(admin) => admin,
     Err(error) => {
       eprintln!("the scratch sweep reaches no test server: {error}");
@@ -237,7 +255,7 @@ pub async fn connect(database: &str) -> DatabaseConnection {
 /// count is tried in its place.
 async fn created(prefix: &str, template: &str) -> String {
   let claim = claim();
-  let mut admin = server().await.unwrap();
+  let mut admin = admin_connection().await.unwrap();
 
   for _ in 0..CREATE_ATTEMPTS {
     let database = name_of(prefix, claim, COPIES.fetch_add(1, Ordering::SeqCst));
@@ -295,7 +313,7 @@ fn drop_copy(database: String) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
 
     runtime.block_on(async move {
-      let mut admin = server().await.map_err(|error| format!("{database}: {error}"))?;
+      let mut admin = admin_connection().await.map_err(|error| format!("{database}: {error}"))?;
       let dropped = closed_and_dropped(&mut admin, &database)
         .await
         .map_err(|error| format!("{database}: {error}"));
