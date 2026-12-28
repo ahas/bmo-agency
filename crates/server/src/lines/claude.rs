@@ -427,6 +427,7 @@ pub fn command_env(
   }
 
   env.extend(account_env(account, runs)?);
+  env.insert(ACCOUNT_VARIABLE.to_owned(), account.map(|account| account.id.clone()));
 
   if !thinking {
     env.insert(THINKING_TOKENS.to_owned(), Some("0".to_owned()));
@@ -436,6 +437,10 @@ pub fn command_env(
 
   Ok(env)
 }
+
+/// The variable naming the account a program runs on by its id, which tells apart the accounts that share one
+/// configuration home; it is no part of the program's identity.
+pub const ACCOUNT_VARIABLE: &str = "BMO_CLAUDE_ACCOUNT";
 
 /// The share of its window, in percent, at which Claude Code compacts a session inside a send.
 pub const COMPACT_SHARE: &str = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE";

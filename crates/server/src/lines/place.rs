@@ -17,6 +17,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+use super::claude::ACCOUNT_VARIABLE;
 use super::fault;
 use crate::Refusal;
 use crate::command_reading::job_guard::FILE_WRITERS;
@@ -529,7 +530,7 @@ pub fn command_digest(command: &ResidentCommand) -> String {
   let hashed = Hashed {
     args: &command.args,
     cwd: &command.cwd,
-    env: command.env.iter().collect(),
+    env: command.env.iter().filter(|(name, _)| *name != ACCOUNT_VARIABLE).collect(),
     settings,
   };
   let text = serde_json::to_string(&hashed).unwrap_or_default();
@@ -805,8 +806,8 @@ impl Place {
   /// A program written into a place in place of whatever it holds, and the one standing ended where it
   /// is another, which the loop answers by starting the new one in the same pane. The new one is
   /// written first, so the loop finds it rather than nothing. Answers the program the place held
-  /// before, and whether a standing program was ended. The same program naming another login to ready is
-  /// written with it, its token kept, and left standing: the login is the host's to ready at the next start.
+  /// before, and whether a standing program was ended. The same program naming another login to ready, or
+  /// another account, is written with it, its token kept, and left standing: both are read at the next start.
   pub async fn replace(&self, program: &Program) -> Result<(Option<Program>, bool), Refusal> {
     let before = self.program();
     let tokened = token_of(program).is_some() && before.as_ref().and_then(token_of).is_none();
@@ -814,11 +815,20 @@ impl Place {
     if let Some(kept) = before.as_ref().filter(|before| before.identity == program.identity)
       && !tokened
     {
-      if kept.command.login_file != program.command.login_file {
+      let account = program.command.env.get(ACCOUNT_VARIABLE);
+
+      if kept.command.login_file != program.command.login_file
+        || kept.command.env.get(ACCOUNT_VARIABLE) != account
+      {
         let mut readied = kept.clone();
 
         for command in std::iter::once(&mut readied.command).chain(readied.restart.as_mut()) {
           command.login_file.clone_from(&program.command.login_file);
+
+          match account {
+            Some(account) => command.env.insert(ACCOUNT_VARIABLE.to_owned(), account.clone()),
+            None => command.env.remove(ACCOUNT_VARIABLE),
+          };
         }
 
         self.write_program(&readied)?;

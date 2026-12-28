@@ -77,6 +77,7 @@ use super::word_timing::{self, WordTiming};
 use crate::control::claude_accounts;
 use crate::door::talk_times::TalkTimes;
 use crate::job_run::claude::failure::{Failure, of_errored};
+use crate::lines::claude::ACCOUNT_VARIABLE;
 use crate::lines::place::{Place, resident_of};
 use crate::now_ms;
 use crate::places::Ground;
@@ -293,6 +294,7 @@ pub fn program_login(machine_config_dir: &Path, env: &BTreeMap<String, String>) 
       .filter(|token| !token.trim().is_empty())
       .map(|token| fingerprint(token)),
     node,
+    account: named(ACCOUNT_VARIABLE),
   }
 }
 
@@ -310,7 +312,8 @@ fn fingerprint(token: &str) -> String {
 /// or endpoint account by the configuration home of its own it holds, and where it was handed a token
 /// beside it — a program on a work node — only where that token is the account's token for the nodes,
 /// kept under the data root named, which an endpoint account has none of. A login a node's bridge named
-/// belongs to an account of that node alone.
+/// belongs to an account of that node alone. Where several accounts hold the home, the account the login names
+/// by its id is the one, and a login naming none belongs to none of them.
 pub fn account_of_login(
   accounts: &[claude_accounts::Account],
   login: &ProgramLogin,
@@ -331,18 +334,21 @@ pub fn account_of_login(
 
   // A home a node's bridge carried is the node's word, so it names that node's login or none: it never reaches a
   // login of this machine's or of another node.
-  accounts
-    .iter()
-    .find(|account| {
-      account.credential.own_home().is_some_and(|own| absolute(own) == home)
-        && login.node.as_ref().is_none_or(|node| account.node.as_ref() == Some(node))
-        && login.token.as_ref().is_none_or(|token| {
-          account
-            .node_token_file(data_root)
-            .is_some_and(|file| held(&file).as_ref() == Some(token))
-        })
-    })
-    .map(|account| account.id.clone())
+  let mut matches = accounts.iter().filter(|account| {
+    account.credential.own_home().is_some_and(|own| absolute(own) == home)
+      && login.node.as_ref().is_none_or(|node| account.node.as_ref() == Some(node))
+      && login.token.as_ref().is_none_or(|token| {
+        account
+          .node_token_file(data_root)
+          .is_some_and(|file| held(&file).as_ref() == Some(token))
+      })
+  });
+  let found = match &login.account {
+    Some(named) => matches.find(|account| &account.id == named),
+    None => matches.next().filter(|_| matches.next().is_none()),
+  };
+
+  found.map(|account| account.id.clone())
 }
 
 // Whether a prompt put in was seen submitted.

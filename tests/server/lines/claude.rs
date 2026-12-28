@@ -94,6 +94,7 @@ fn an_endpoint_login_hands_its_home_its_url_its_key_and_its_models_and_clears_ev
   assert_eq!(program["ANTHROPIC_API_KEY"], None);
   assert_eq!(program["CLAUDE_CODE_OAUTH_TOKEN"], None);
   assert_eq!(program["ANTHROPIC_AUTH_TOKEN"].as_deref(), Some("sk-endpoint"));
+  assert_eq!(program["BMO_CLAUDE_ACCOUNT"].as_deref(), Some("endpoint"));
 }
 
 #[test]

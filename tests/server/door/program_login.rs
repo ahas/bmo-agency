@@ -119,3 +119,45 @@ fn a_token_handed_on_a_node_still_names_its_own_account() {
 
   assert_eq!(account_of_login(&accounts, &login, data.path()).as_deref(), Some("token-a"));
 }
+
+#[test]
+fn accounts_that_share_a_home_are_told_apart_by_the_id_the_program_names() {
+  let data = tempfile::tempdir().unwrap();
+  let home = data.path().join("env/login-a");
+  let accounts = vec![
+    directory("subscription", &home, None),
+    account(
+      "endpoint",
+      Credential::Endpoint {
+        home: home.clone(),
+        url: "https://endpoint.test".into(),
+        key_file: data.path().join("endpoint.key"),
+        models: Default::default(),
+      },
+      None,
+    ),
+    directory("on-a-node", &home, Some("node-a")),
+  ];
+  let here = |id: Option<&str>| {
+    let mut held = vec![("CLAUDE_CONFIG_DIR", text(&home))];
+
+    held.extend(id.map(|id| ("BMO_CLAUDE_ACCOUNT", id)));
+    account_of_login(&accounts[..2], &program_login(Path::new(MACHINE_HOME), &env(&held)), data.path())
+  };
+
+  assert_eq!(here(Some("subscription")).as_deref(), Some("subscription"));
+  assert_eq!(here(Some("endpoint")).as_deref(), Some("endpoint"));
+  assert_eq!(here(Some("gone")), None);
+  assert_eq!(here(None), None);
+
+  let bridged = program_login(
+    Path::new(MACHINE_HOME),
+    &env(&[
+      (NODE_CONFIG_DIR, text(&home)),
+      ("BMO_NODE", "node-b"),
+      ("BMO_CLAUDE_ACCOUNT", "on-a-node"),
+    ]),
+  );
+
+  assert_eq!(account_of_login(&accounts, &bridged, data.path()), None);
+}

@@ -262,6 +262,9 @@ pub struct ProgramLogin {
   pub token: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub node: Option<String>,
+  /// The id of the account the program was started on, none where its environment names none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub account: Option<String>,
 }
 
 /// One call the program made to its status-line command.

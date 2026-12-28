@@ -692,3 +692,36 @@ async fn the_same_program_naming_a_login_to_ready_is_written_with_it_and_keeps_i
   assert_eq!(written.restart.unwrap().login_file, login);
   assert_eq!(written.command.env.get("BMO_MCP_TOKEN").map(String::as_str), Some("issued"));
 }
+
+/// the variable naming a program's account is no part of the program's identity, and the same program named
+/// another account is written with it and left standing
+#[tokio::test]
+async fn a_program_s_account_is_written_with_it_and_is_no_part_of_its_identity() {
+  let data = tempfile::tempdir().unwrap();
+  let place = Place::of(data.path(), "agent-a");
+  let command = |account: Option<&str>| ResidentCommand {
+    args: vec!["term-client".into()],
+    cwd: data.path().to_path_buf(),
+    env: account.map(|id| ("BMO_CLAUDE_ACCOUNT".to_owned(), id.to_owned())).into_iter().collect(),
+    login_file: None,
+  };
+  let program = |account: Option<&str>| Program {
+    identity: command_digest(&command(account)),
+    command: command(account),
+    restart: Some(command(account)),
+    opened: None,
+  };
+
+  assert_eq!(command_digest(&command(None)), command_digest(&command(Some("first"))));
+
+  place.replace(&program(Some("first"))).await.unwrap();
+
+  for account in [Some("second"), None] {
+    let (_, restarted) = place.replace(&program(account)).await.unwrap();
+    let written = place.program().unwrap();
+
+    assert!(!restarted);
+    assert_eq!(written.command.env, command(account).env);
+    assert_eq!(written.restart.unwrap().env, command(account).env);
+  }
+}

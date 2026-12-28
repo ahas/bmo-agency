@@ -3847,7 +3847,8 @@ enters the prefix.
   session's mark variable follows and the CLI turns off record saving. With no record there is nowhere to
   read the send. The rest herdr's service lays on from its own environment.
 - **The release a program reads is among them.** `BMO_DEPLOY_DIR` names it, and it is part of the
-  program's identity like every `BMO_` variable (「The job's release」).
+  program's identity like every `BMO_` variable (「The job's release」), `BMO_CLAUDE_ACCOUNT` alone aside, which
+  names the account a program runs on (`docs/usage-windows.md`, 「Where readings come from」).
 - **A token is handed as the file it stands in.** The tokens of agency's own deployment —
   `AGENCY_CONTROL_TOKEN`, `AGENCY_BRAIN_TOKEN`, `BMO_JOB_TOKEN` and
   `BMO_JOB_CHAT_TOKEN` — are never handed by value: not in a resident program's environment, so not in the

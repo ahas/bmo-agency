@@ -48,6 +48,11 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `usage-windows` crat
 - **A reading kept from a send is said at once,** as `usage.changed` with its provider
   (`docs/api.md`, 「Events」), so a consumer that shows the windows reads them again without waiting for a
   clock. Nothing is said where nothing was kept.
+- **A program names its account by id where one home holds two.** A program started on an account carries its
+  id in `BMO_CLAUDE_ACCOUNT`, and the login it names counts to that account among those holding its
+  configuration home. A login naming no id counts to the one account that holds the home, and to none where
+  several do. The variable is no part of the program's identity: the same program named another account is
+  written with it and takes it at its next start.
 - **A program on a node names its own login over the home bridge.** Its status line runs here through the
   bridge, which carries the program's configuration home as `BMO_NODE_CLAUDE_CONFIG_DIR`, read as this
   machine's, beside the node it names; the reading counts only to a login of that node, so a person's login

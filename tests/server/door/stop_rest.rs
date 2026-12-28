@@ -1562,6 +1562,7 @@ async fn a_job_send_in_its_own_pane_fails_on_the_hook_of_its_hooks_place() {
     config_dir: config,
     token: None,
     node: None,
+    account: None,
   };
   let herdr = stage.herdr.clone();
   let record = stage.record.clone();
