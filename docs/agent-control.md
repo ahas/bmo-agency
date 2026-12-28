@@ -1231,6 +1231,12 @@ The owner's words:
     end line: the failure hook the program reported since the words went in stands in that line's place,
     both here and where a send come back to rest is waited on for its end line, so neither wait outlasts
     it.
+  - **A node's record is read in the copy its link brings back, which may be behind the program.** A send's end
+    there closes the run only once the copy holds the answer the program reported that end with; a copy that
+    cannot be read, or holds no such answer, keeps the run open, since what the round owes cannot be read off it.
+    A send picked up after a restart still comes to an end where the copy never does: the program reporting a
+    send's end, at rest over a copy unchanged for `hooks_end_wait_ms` (`policy/resident-run.toml`), with no
+    word queued, no background work going and no send coming, ends the round.
   - **A notice that never goes into a send is woken through, and a session that stays silent is ended.** The
     floor above cannot speak while a send is still coming, since the record then ends on no send's end the
     round is done with. So a second rule holds where the program reads at rest, its record stands unchanged
@@ -2286,7 +2292,8 @@ idempotent. An execution record that ended more than seven days ago is removed: 
 every role's run leaves one, and the job, run, usage and road rows are the business record that stays.
 Reconciliation reads the open records and the envelopes still on disk, never the whole table. A resident
 program on a work node is gone only on its node's word: a link that has told nothing lately, or a record
-naming no pid, leaves it standing. Fallback
+naming no pid, leaves it standing. A picked-up send whose program is gone after it wrote its answer's end is
+handed back with that answer, wherever its place stands. Fallback
 creates a new attempt only after the prior execution has terminated and released its resources. Herdr
 transport failure is infrastructure failure, not a provider quota failure; never route around it by
 launching an invisible process.

@@ -50,6 +50,9 @@ statements below about either are kept for a rollback to the road a deployment l
   restarts — ends no job either: the road is blocked, and the job waits for it and goes on in the session the
   pickup kept, as a job whose send the live server carried does (`docs/cache-fallback.md`, 「Who receives that
   failure」).
+- **A send on a node is picked up against the copy of its record.** It stays open while the copy holds no end
+  of it, and ends on the node's own word where the copy never comes (`docs/agent-control.md`, 「What a round
+  owes, read off the record」).
 - **A job whose send has not gone out survives it too.** A job waiting for a road, for a slot of its role or
   for its checkout, or still composing its first prompt, is carried by no send a program holds; the job's row
   keeps the words of the send it carries until that send ends, and its slot request stands in the line, so

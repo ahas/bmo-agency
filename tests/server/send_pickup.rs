@@ -11,7 +11,7 @@ use std::time::Duration;
 use agency_server::door::aside;
 use agency_server::door::liveness::Program as LiveProgram;
 use agency_server::door::place_run::{pushed_messages, pushing_file, read_run, record_call};
-use agency_server::door::resident::AsideOutcome;
+use agency_server::door::resident::{AsideOutcome, RoundRest};
 use agency_server::door::stall::StallChange;
 use agency_server::herdr_backend::{HerdrSessions, forget_picked_up};
 use agency_server::job_listener::{JobMoment, Moment};
@@ -21,7 +21,9 @@ use agency_server::places::{Ground, Places};
 use agency_server::queue::running::EXECUTION_CANCEL_PREFIX;
 use agency_server::queue::settings;
 use agency_server::run_groups::{KeptShell, kept_records};
-use agency_server::run_pickup::{InFlight, OwnPane, at_start, keep, kept, waited};
+use agency_server::run_pickup::{
+  HookEnd, InFlight, OwnPane, at_start, hook_round_end, hooked_round, keep, kept, waited,
+};
 use agency_server::seeds::deployment;
 use agency_server::send_keys::{Claim, Settled};
 use agent_host::identity::ProcessIdentity;
@@ -1134,6 +1136,55 @@ async fn a_picked_up_role_send_that_stands_still_after_a_finished_answer_is_hand
   let end = handed_back(&on).await;
 
   assert_eq!(end.answer.as_deref(), Some("found it"), "{end:?}");
+}
+
+// The answer is written and the pane still reads working when the node says the program is no more.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_send_whose_program_left_its_node_after_answering_is_handed_back_with_the_answer() {
+  let records = [
+    handed("the work", now_ms()),
+    said("a", "found it"),
+    json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(now_ms()) }),
+  ];
+  let on = on_a_node("role:7", &records, "working").await;
+
+  std::fs::write(
+    node_place(&on.ground).path.join("node-alive.json"),
+    json!({ "at": now_ms(), "alive": [] }).to_string(),
+  )
+  .unwrap();
+
+  assert_eq!(at_start(&on.ground).await.unwrap(), 1);
+
+  let end = handed_back(&on).await;
+
+  assert_eq!(end.answer.as_deref(), Some("found it"), "{end:?}");
+}
+
+// The node's program reported its end and none of its record came back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_on_a_node_whose_record_never_comes_is_over_once_its_stop_has_stood() {
+  let on = on_a_node("role:8", &[], "done").await;
+  let place = node_place(&on.ground);
+  // Looks this far apart make the bound three of them.
+  let every = Duration::from_secs(10);
+  let looks = |rest: &mut RoundRest| {
+    let round = hooked_round(&place, &on.send);
+
+    hook_round_end(&place, &on.send, round.as_ref(), true, rest, every)
+  };
+  let mut rest = RoundRest::default();
+
+  for _ in 0..5 {
+    assert_eq!(looks(&mut rest), None, "no stop has come");
+  }
+
+  // The hook keeps the run open, as it does for a node whose record is behind.
+  record_call(&place.path, "stop", &json!({}), now_ms(), true, None).unwrap();
+
+  assert_eq!(looks(&mut rest), None);
+  assert_eq!(looks(&mut rest), None);
+  assert!(matches!(looks(&mut rest), Some(HookEnd::Round(_))));
 }
 
 #[tokio::test(flavor = "multi_thread")]

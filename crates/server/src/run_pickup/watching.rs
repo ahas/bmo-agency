@@ -567,15 +567,18 @@ async fn followed(
     if unseen >= RESIDENT_RUN.gone_looks {
       following.feed(ground, flight, place, pane).await;
 
-      return end_followed(ground, place, own, flight, &mut following, Came::Lost(GONE.to_owned())).await;
+      let came =
+        finished_answer(place, pane, flight, &mut following).unwrap_or_else(|| Came::Lost(GONE.to_owned()));
+
+      return end_followed(ground, place, own, flight, &mut following, came).await;
     }
 
     between_looks(listening.as_ref(), every).await;
   }
 }
 
-// The answer a send's record holds finished, which a cut hands back in place of its failure: a send wrote its end
-// after it, and nothing of its round still goes or is still to come.
+// The answer a send's record holds finished, which a cut or a program gone hands back in place of its failure:
+// a send wrote its end after it, and nothing of its round still goes or is still to come.
 fn finished_answer(
   place: &Place,
   pane: Option<&OwnPane>,

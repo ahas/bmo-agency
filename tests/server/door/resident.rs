@@ -30,6 +30,7 @@ fn look(lines: usize, at_rest: bool, at_end: bool, failure: bool, going: bool, c
     send_coming: coming,
     wake_after: Some(WAKE_BOUND),
     kill_after: KILL_BOUND,
+    unwritten_after: None,
   }
 }
 
@@ -110,6 +111,38 @@ fn a_round_is_over_on_a_second_look_at_rest_over_an_unchanged_record_with_nothin
     RestStep::Waiting,
     "a shell left going is still to write its notice"
   );
+}
+
+/// a wait holding another word that the send ended is over once the program has rested on a record that never
+/// came to that end for the bound's looks, counted again from any look that breaks the rest
+#[test]
+fn a_record_that_never_comes_to_its_end_is_waited_for_no_longer_than_its_bound() {
+  let resting = |lines: usize, after: Option<u32>| {
+    let mut one = look(lines, true, false, false, false, false);
+
+    one.unwritten_after = after;
+    one
+  };
+  let mut rest = RoundRest::default();
+
+  assert_eq!(rest.step(resting(0, Some(3))), RestStep::Waiting);
+  assert_eq!(rest.step(resting(0, Some(3))), RestStep::Waiting);
+  assert_eq!(rest.step(resting(1, Some(3))), RestStep::Waiting, "the record grew");
+  assert_eq!(rest.step(resting(1, Some(3))), RestStep::Waiting);
+
+  let mut working = resting(1, Some(3));
+
+  working.work_going = true;
+  assert_eq!(rest.step(working), RestStep::Waiting);
+  assert_eq!(rest.step(resting(1, Some(3))), RestStep::Waiting, "counted again from the start");
+  assert_eq!(rest.step(resting(1, Some(3))), RestStep::Waiting);
+  assert_eq!(rest.step(resting(1, Some(3))), RestStep::Over);
+
+  let mut rest = RoundRest::default();
+
+  for _ in 0..KILL_BOUND {
+    assert_eq!(rest.step(resting(0, None)), RestStep::Waiting, "no word of an end");
+  }
 }
 
 /// a round the record says a send is still coming for is not waited out in silence: once the program has

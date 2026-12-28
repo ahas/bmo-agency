@@ -1451,6 +1451,7 @@ pub(super) async fn watch_run<W: Watch>(
         send_coming: coming,
         wake_after,
         kill_after,
+        unwritten_after: None,
       };
       let step = match confirming.due(std::time::Instant::now()) {
         true => rest.step(look),

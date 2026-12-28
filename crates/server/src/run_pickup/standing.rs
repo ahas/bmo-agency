@@ -251,8 +251,8 @@ impl HookEnd {
 /// a send, and the count can expect one none is coming for, so the door's own rest rule reads it, look after
 /// look — the program at rest (`at_rest`, herdr's reading of its pane) on a send's end over a record unchanged
 /// since the last look, with no background work of the round's still going, or on such a rest with a send still
-/// coming past its bound. None where the send is not such a round's: a place whose run is not the send's, is
-/// closed, or is a dsh pane's record.
+/// coming past its bound, or, for a place on a node, on a stop its record never caught up with. None where the
+/// send is not such a round's: a place whose run is not the send's, is closed, or is a dsh pane's record.
 pub fn hook_round_end(
   place: &Place,
   flight: &InFlight,
@@ -275,6 +275,11 @@ pub fn hook_round_end(
   // picked-up send as on a live one (docs/role-agents.md, 「When an agent is busy」).
   crate::run_waits::park(&flight.run, going && at_rest);
 
+  // A node's record comes back over its link, so the end its program reported may never show in it.
+  let ended_on_node = place.node().is_some()
+    && read.owed.queued == 0
+    && last_bound(&place.path).is_some_and(|hook| hook.ends_send());
+
   // This wait reads the place's hooks with no door standing: it holds no road to the program, so it waits no
   // wake out — the silence bound ends the round, or the session where one can be ended.
   let step = rest.step(RoundLook {
@@ -286,6 +291,7 @@ pub fn hook_round_end(
     send_coming: read.send_coming,
     wake_after: None,
     kill_after: kill_looks(every),
+    unwritten_after: ended_on_node.then(|| unwritten_looks(every)),
   });
 
   match step {

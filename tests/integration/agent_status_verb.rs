@@ -14,15 +14,19 @@ use agency_server::door::place_run::{
   BackgroundLine, begin_run, end_run, hand_run, person_submits, push_run, read_background, read_hooks,
   read_run, read_status,
 };
+use agency_server::lines::place::Program;
 use agency_server::verbs::agent_status::{
   Asked, CLOSED_INPUT, Ground, Refuses, add_context, agent_status, notice_mark_output, shell_guard,
   typed_hook_output, typed_submission,
 };
 use agency_server::verbs::hook_text::limit;
+use agency_server::watches::links::mark_place_node;
+use agent_host::place::ResidentCommand;
 use axum::Router;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use bmo_text::wording::{WORDING_DOCUMENT, parse_glossary};
+use harness_providers::claude_code::ClaudeCode;
 use http_body_util::BodyExt;
 use policy::door_words::DOOR_WORDS;
 use serde_json::{Value, json};
@@ -363,6 +367,77 @@ async fn a_sends_end_leaves_the_bots_run_open_while_the_round_still_owes_a_send(
 
   hook.call("stop", &[], &stop).await;
   assert!(read_run(hook.path()).unwrap().ended_at.is_some());
+}
+
+/// a place on a node closes its run only on a copy of the record that has come as far as this end, and only where
+/// that copy leaves nothing owed
+#[tokio::test]
+async fn a_node_s_run_stays_open_while_its_record_s_copy_is_behind_or_still_owes_something() {
+  let hook = Hook::new();
+  let started = now() - 1_000;
+  let cwd = Path::new("/srv/work");
+  let copy = ClaudeCode::records_under(hook.config.path(), cwd, SESSION).remove(0);
+  let program = Program {
+    identity: "node-program".to_owned(),
+    command: ResidentCommand {
+      args: vec!["claude".to_owned()],
+      cwd: cwd.to_path_buf(),
+      env: BTreeMap::from([(
+        "CLAUDE_CONFIG_DIR".to_owned(),
+        hook.config.path().to_string_lossy().into_owned(),
+      )]),
+      login_file: None,
+    },
+    restart: None,
+    opened: None,
+  };
+  let line = |kind: &str, content: Value| json!({ "type": kind, "timestamp": at(started + 10), "message": { "content": content } });
+  let asked = line("user", json!("the work"));
+  let answer = line("assistant", json!([{ "type": "text", "text": "all done" }]));
+  let queued = json!({ "type": "queue-operation", "operation": "enqueue", "timestamp": at(started + 20) });
+  let launched = [
+    line(
+      "assistant",
+      json!([{ "type": "tool_use", "id": "t1", "name": "Bash", "input": { "command": "bmo check", "run_in_background": true } }]),
+    ),
+    line(
+      "user",
+      json!([{ "type": "tool_result", "tool_use_id": "t1", "content": "Command running in background with ID: b1" }]),
+    ),
+  ];
+  let stop = json!({
+    "session_id": SESSION,
+    "transcript_path": "/srv/records/session.jsonl",
+    "last_assistant_message": "all done\n",
+  });
+  let open_after_a_stop = async |lines: Option<&[Value]>| {
+    if let Some(lines) = lines {
+      std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+      std::fs::write(&copy, lines.iter().map(|line| format!("{line}\n")).collect::<String>()).unwrap();
+    }
+
+    begin_run(hook.path(), "job-7", "worker", started, BTreeMap::new()).unwrap();
+    hook.call("stop", &[], &stop).await;
+    read_run(hook.path()).unwrap().ended_at.is_none()
+  };
+
+  mark_place_node(hook.path(), Some("pc")).unwrap();
+  std::fs::write(hook.path().join("program.json"), serde_json::to_vec(&program).unwrap()).unwrap();
+
+  assert!(open_after_a_stop(None).await, "no copy has come");
+  assert!(open_after_a_stop(Some(std::slice::from_ref(&asked))).await, "the answer has not come");
+
+  let owing = [asked.clone(), queued, answer.clone()];
+  assert!(open_after_a_stop(Some(&owing)).await, "a word is still queued");
+
+  let [call, result] = launched;
+  let working = [asked.clone(), call, result, answer.clone()];
+  assert!(open_after_a_stop(Some(&working)).await, "background work still goes");
+
+  assert!(
+    !open_after_a_stop(Some(&[asked, answer])).await,
+    "the copy holds this end and owes nothing"
+  );
 }
 
 /// a notice the program took before the run's own prompt owes the run no send, so the run's one end closes it

@@ -41,11 +41,12 @@ use crate::door::place_run::{
   OpenHold, STOP_HOLDS, TASK_HOLDS, ends_send, notice_submitted, open_hold, person_submits, push_pending,
   read_hooks, read_run, record_call, record_notice, status_line, stop_hold, write_launches,
 };
-use crate::door::record::{Notices, background_going, read_send, sends_owed};
+use crate::door::record::{Notices, answer_since, background_going, read_send, sends_owed};
 use crate::door::resident::program_login;
 use crate::door::talk_times::{self, HookTime};
 use crate::door::written_call::text_tool_call;
-use crate::lines::place::{FAILURE_KIND, RECALL_KIND, SHELL_KIND, TOOL_KIND};
+use crate::lines::place::{FAILURE_KIND, Place, RECALL_KIND, SHELL_KIND, TOOL_KIND};
+use crate::run_pickup::transcript_here;
 
 const KINDS: [&str; 9] = [
   "status",
@@ -95,11 +96,22 @@ pub const USAGE: &str = concat!(
   "or shell [--refuse-claude] [--guard-job], or <tool|recall> --place <dir>"
 );
 
-// The session record's lines written since a moment, or none where it cannot be read.
-fn lines_since(payload: &Value, started_at: i64) -> Option<Vec<Value>> {
-  let transcript = payload.get("transcript_path").and_then(Value::as_str)?;
+// The session record's lines written since a moment, or none where it cannot be read. A place on a node is read
+// in the copy its link brings back.
+fn lines_since(place: &Path, payload: &Value, started_at: i64) -> Option<Vec<Value>> {
+  let named = payload.get("transcript_path").and_then(Value::as_str)?;
+  let session = payload.get("session_id").and_then(Value::as_str).unwrap_or_default();
+  let transcript = transcript_here(&Place::at(place), named, session);
 
-  crate::door::place_run::transcript_since(Path::new(transcript), started_at)
+  crate::door::place_run::transcript_since(&transcript, started_at)
+}
+
+// Whether the record read holds the answer the program reports this end with, which a copy behind its program
+// does not yet.
+fn caught_up(lines: &[Value], payload: &Value) -> bool {
+  let handed = payload.get("last_assistant_message").and_then(Value::as_str).unwrap_or_default().trim();
+
+  !handed.is_empty() && answer_since(lines, 0).trim() == handed
 }
 
 // A send's end, a stop or a failure, closes agency's run unless the round still owes a send: a word still
@@ -108,7 +120,8 @@ fn lines_since(payload: &Value, started_at: i64) -> Option<Vec<Value>> {
 // since the program writes its own end line after this hook may already have run. Read with notices apart,
 // a notice owes the round nothing, so only a word handed over and still queued keeps the run open. A word typed
 // and not yet written down owes a send too; its mark is read before the record, since it is taken back only once
-// the record holds the word.
+// the record holds the word. A node's record is a copy that may be behind: until it holds this end the run
+// stays open, since what the round owes cannot be read off it.
 fn round_owes_more(place: &Path, kind: &str, payload: &Value, at: i64, notices: Notices) -> bool {
   let Some(run) = read_run(place).filter(|run| ends_send(kind) && !run.person && run.ended_at.is_none())
   else {
@@ -119,7 +132,13 @@ fn round_owes_more(place: &Path, kind: &str, payload: &Value, at: i64, notices: 
     return true;
   }
 
-  let Some(lines) = lines_since(payload, run.started_at) else { return false };
+  let lines = lines_since(place, payload, run.started_at);
+
+  if Place::at(place).node().is_some() && !lines.as_deref().is_some_and(|lines| caught_up(lines, payload)) {
+    return true;
+  }
+
+  let Some(lines) = lines else { return false };
   let lines = from_its_prompt(place, run.started_at, lines);
   let owed = sends_owed(&lines, notices);
 
@@ -173,11 +192,11 @@ fn from_its_prompt(place: &Path, started_at: i64, lines: Vec<Value>) -> Vec<Valu
 
 // A send's answer so far: the program's own last message where it hands one over, and the send's text
 // read off the session record otherwise.
-fn answer_so_far(payload: &Value, started_at: i64) -> String {
+fn answer_so_far(place: &Path, payload: &Value, started_at: i64) -> String {
   let handed = payload.get("last_assistant_message").and_then(Value::as_str).unwrap_or_default();
 
   if handed.is_empty() {
-    lines_since(payload, started_at)
+    lines_since(place, payload, started_at)
       .map(|lines| read_send(&lines, 0).text)
       .unwrap_or_default()
   } else {
@@ -192,7 +211,7 @@ fn answer_so_far(payload: &Value, started_at: i64) -> String {
 fn text_tool_call_hold(place: &Path, payload: &Value) -> Option<String> {
   let OpenHold { started_at, .. } = open_hold(place, STOP_HOLDS)?;
 
-  if !text_tool_call(&answer_so_far(payload, started_at)) {
+  if !text_tool_call(&answer_so_far(place, payload, started_at)) {
     return None;
   }
 
@@ -211,7 +230,7 @@ fn wording_hold(place: &Path, payload: &Value, code_tree: &Path) -> Option<Strin
   let OpenHold {
     started_at, last, ..
   } = open_hold(place, STOP_HOLDS)?;
-  let answer = answer_so_far(payload, started_at);
+  let answer = answer_so_far(place, payload, started_at);
   let terms = banned_terms_in(&answer, &read_glossary(code_tree));
 
   if terms.is_empty() {

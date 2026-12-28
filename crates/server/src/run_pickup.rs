@@ -48,8 +48,8 @@ use crate::door::inbox::{
 use crate::door::liveness::Program;
 use crate::door::looks::{GoneConfirm, prompt_with_lead, send_keys, status_of};
 use crate::door::place_run::{
-  HookRecord, PlaceRun, end_run, failure_among, hooks_file, note_pushed, push_run, read_hooks, read_run,
-  read_status, transcript_since,
+  HookRecord, PlaceRun, end_run, failure_among, hooks_file, last_bound, note_pushed, push_run, read_hooks,
+  read_run, read_status, transcript_since,
 };
 use crate::door::record::{
   CLAUDE_CODE, Notices, Owed, Reply, RoundState, ShellLeft, Tail, UsageSpent, answer_written,
@@ -59,7 +59,7 @@ use crate::door::record::{
 };
 use crate::door::resident::{
   AsideOutcome, Put, RestStep, RoundLook, RoundRest, account_of_login, between_looks, kill_line,
-  kill_looks, rest_end_line, send_now_keys, takes_words_mid_send,
+  kill_looks, rest_end_line, send_now_keys, takes_words_mid_send, unwritten_looks,
 };
 use crate::door::stall::{CallRun, Standstill};
 use crate::door::stand::end_program;

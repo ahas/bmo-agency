@@ -170,6 +170,9 @@ pub struct RoundLook {
   pub wake_after: Option<u32>,
   /// How many such looks, counted from the record's last change, end a session that wrote nothing after them.
   pub kill_after: u32,
+  /// How many looks at rest over an unchanged record, with nothing going or coming, end a round whose record
+  /// never came to the send's end. None where this wait holds no other word that the send ended.
+  pub unwritten_after: Option<u32>,
 }
 
 /// What a round's wait is told to do on one look at a program at rest.
@@ -183,7 +186,7 @@ pub enum RestStep {
   /// The program wrote nothing after such a wake: whoever ordered the work is told again and the session is
   /// ended.
   Kill,
-  /// The round is over: its record ends on a send's end the round is done with.
+  /// The round is over: its record ends on a send's end the round is done with, or was waited for in vain.
   Over,
 }
 
@@ -202,6 +205,11 @@ pub fn wake_looks(every: Duration) -> u32 {
 /// The look at which a session that wrote nothing after those words is ended.
 pub fn kill_looks(every: Duration) -> u32 {
   rest_looks(TOOL_CLOCK.round.kill_after_seconds, every)
+}
+
+/// The look at which a record still short of a send's end its program reported is waited for no longer.
+pub fn unwritten_looks(every: Duration) -> u32 {
+  rest_looks(RESIDENT_RUN.hooks_end_wait_ms.div_ceil(1_000), every)
 }
 
 fn fill_round(line: &str, owed: &Owed, ended: usize, seconds: u64) -> String {
@@ -249,19 +257,22 @@ pub struct RoundStanding {
 /// expect a send none is coming for, so a program resting on an end the round is done with — one whose record
 /// names no send still coming — over a record unchanged between two looks and with no background work of its
 /// own going has nothing still to come. And a send the record says is coming can fail to come at all: such a
-/// rest is woken with agency's own words, and a session that writes nothing after them is ended.
+/// rest is woken with agency's own words, and a session that writes nothing after them is ended. A record
+/// that may never reach the machine reading it is waited for no longer than the look's bound.
 #[derive(Debug, Default)]
 pub struct RoundRest {
   rested_at: Option<usize>,
   coming_at: Option<usize>,
   coming_looks: u32,
   woken: bool,
+  unwritten_at: Option<usize>,
+  unwritten_looks: u32,
 }
 
 impl RoundRest {
   /// One look of the wait.
   pub fn step(&mut self, look: RoundLook) -> RestStep {
-    if self.at_send_end(&look) {
+    if self.at_send_end(&look) || self.unwritten(&look) {
       return RestStep::Over;
     }
 
@@ -284,6 +295,26 @@ impl RoundRest {
     self.rested_at = Some(look.lines);
 
     false
+  }
+
+  // The rest on a record that never comes to its end: as many looks in a row as the bound, at rest, the record
+  // unchanged and nothing of the round going or coming.
+  fn unwritten(&mut self, look: &RoundLook) -> bool {
+    let resting = look.at_rest && !look.work_going && !look.send_coming;
+    let Some(after) = look.unwritten_after.filter(|_| resting) else {
+      self.unwritten_at = None;
+
+      return false;
+    };
+
+    if self.unwritten_at == Some(look.lines) {
+      self.unwritten_looks += 1;
+    } else {
+      self.unwritten_at = Some(look.lines);
+      self.unwritten_looks = 1;
+    }
+
+    self.unwritten_looks >= after
   }
 
   // The rest on a send that never comes: the count holds a notice queued, or one gone off the queue for a send
