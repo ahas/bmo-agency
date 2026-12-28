@@ -36,7 +36,7 @@ pub use self::ground::{
   AgentRow, DEPLOY_VARIABLE, Ground, HANDED_AS_FILES, VERBS_BINARY, checkout_key, checkout_of_key,
   file_variable, hand_as_files, machine_code_root, node_herdr_ceiling, secret_file, token_or_file,
 };
-use self::locks::{lock_path, try_hold};
+use self::locks::{agent_lock_path, try_hold};
 use self::nodes::NodeList;
 use crate::clock::{every, paced};
 use crate::hooks::HookPoint;
@@ -340,7 +340,7 @@ pub async fn retire_idle(ground: &Ground) {
   let data = &ground.roots.data;
 
   for claim in ground.hooks.ask::<PaneClaims>(()).await.into_iter().filter(|claim| claim.idle) {
-    let Some(_held) = try_hold(&lock_path(data, &claim.agent)) else { continue };
+    let Some(_held) = try_hold(&agent_lock_path(data, &claim.agent)) else { continue };
 
     if Place::of(data, &claim.agent).release().await.is_none() {
       continue;
