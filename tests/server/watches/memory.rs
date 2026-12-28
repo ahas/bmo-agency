@@ -72,6 +72,14 @@ fn a_capped_unit_pressed_by_refaults_or_by_pressure_is_raised_even_between_the_t
     ruled(&[refaulting, stalling], 300, 40),
     each(&[("refaulting", Change::Raise(600 * MIB)), ("stalling", Change::Raise(300 * MIB)),])
   );
+
+  // A cap at the machine's whole memory is raised no further, however the unit stays pressed.
+  let whole = Unit {
+    pressure: 60.0,
+    ..bound("whole", 500, Some(1000))
+  };
+
+  assert_eq!(ruled(&[whole], 300, 40), []);
 }
 
 #[test]
@@ -102,6 +110,17 @@ fn memory_is_taken_back_only_from_the_largest_user_unit_never_raised_and_already
   units.push(bound("new", 100, None));
 
   assert_eq!(ruled(&units, 100, 40), each(&[("new", Change::Cap(100 * MIB))]));
+
+  // A system unit's cap, which may never be set, does not put the taking off.
+  let unset = Unit {
+    manager: Manager::System,
+    ..bound("unset", 300, None)
+  };
+
+  assert_eq!(
+    ruled(&[unset, bound("next", 300, Some(300))], 100, 40),
+    each(&[("unset", Change::Cap(300 * MIB)), ("next", Change::TakeBack(128 * MIB)),])
+  );
 }
 
 #[test]
@@ -384,6 +403,25 @@ async fn named_services_are_kept_from_swap_whatever_the_memory_and_let_go_only_w
       "systemctl set-property --runtime postgresql@16-main.service MemorySwapMax=0".to_owned(),
     ]
   );
+}
+
+#[tokio::test]
+async fn a_manager_that_cannot_be_read_leaves_every_cap_as_it_stands() {
+  let stand = Stand::new(100);
+  let held = Shown {
+    current: 100,
+    high: "104857600",
+    drop_ins: CAPPED,
+    ..Shown::in_slice("run-u1.service", "app.slice")
+  };
+
+  stand.shows(&[held], &[]);
+  fs::remove_file(stand.bin("system")).unwrap();
+
+  let (calls, lines) = stand.run(&stand.pass(), Instant::now()).await;
+
+  assert_eq!(calls, Vec::<String>::new());
+  assert_eq!(lines.len(), 1, "{lines:?}");
 }
 
 #[tokio::test]

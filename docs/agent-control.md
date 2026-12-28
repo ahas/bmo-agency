@@ -4046,8 +4046,9 @@ them run a browser, and whose a place is.
   unit never raised. The kernel takes it back first (`memory.reclaim`) and the cap then follows what the unit
   holds. The system manager's units are capped, raised and lifted alone.
 - **A capped unit that is pressed,** its anonymous pages read back or its memory pressure over the policy's
-  marks, is raised to twice the larger of its cap and what it holds, and gives nothing back until its cap is
-  lifted. So the work's real use may pass the cap rather than crawl or die.
+  marks, is raised to twice the larger of its cap and what it holds, until the cap reaches the machine's memory,
+  and gives nothing back until its cap is lifted. So the work's real use may pass the cap rather than crawl or die.
+  A pass that cannot read one of the managers changes no cap.
 - **A cap of the pass's is told by its run-time drop-in** (`set-property --runtime`), so a server started again
   lifts what the one before it set. While no server runs, the caps stay as they stand.
 - **Never swapped out,** whatever the memory, are the services the policy and `unswappedUnits` name, held at

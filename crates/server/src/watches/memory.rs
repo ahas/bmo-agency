@@ -91,8 +91,9 @@ pub fn changes(units: &[Unit], room: Room, percent: u64) -> Vec<(&Unit, Change)>
     return changes;
   }
 
+  // A cap at the machine's whole memory holds nothing back, so pressure that stays raises it no further.
   changes.extend(bound().filter(|unit| pressed(unit)).filter_map(|unit| {
-    let held = unit.cap?;
+    let held = unit.cap.filter(|&held| held < room.total)?;
 
     Some((unit, Change::Raise(held.max(unit.current).saturating_mul(2))))
   }));
@@ -107,9 +108,12 @@ pub fn changes(units: &[Unit], room: Room, percent: u64) -> Vec<(&Unit, Change)>
     .map(|unit| (unit, Change::Cap(unit.current)))
     .collect();
 
-  if !capped.is_empty() {
-    changes.extend(capped);
+  // A system unit's cap may never be set, and nothing is taken from one: only a user unit's puts the taking off.
+  let caps_user = capped.iter().any(|(unit, _)| unit.manager == Manager::User);
 
+  changes.extend(capped);
+
+  if caps_user {
     return changes;
   }
 
@@ -243,6 +247,8 @@ pub struct Pass {
 struct Reached {
   systemctl: PathBuf,
   listed: Vec<(Manager, Listed)>,
+  /// Whether both managers were read.
+  whole: bool,
 }
 
 impl Pass {
@@ -276,7 +282,11 @@ impl Pass {
     let Some(reached) = self.reach(spared, &mut lines).await else { return lines };
 
     self.keep_unswapped(&reached, unswapped, &mut lines).await;
-    self.hold(&reached, percent, now, &mut lines).await;
+
+    // The cap is on both managers' sum, and one of them unread would pass for a small one.
+    if reached.whole {
+      self.hold(&reached, percent, now, &mut lines).await;
+    }
 
     lines
   }
@@ -297,6 +307,7 @@ impl Pass {
       "DropInPaths",
     ];
     let mut units = Vec::new();
+    let mut whole = true;
 
     for (manager, types) in [(Manager::User, "--type=service,scope"), (Manager::System, "--type=service")] {
       match self.units.show(&systemctl, manager, types, &properties).await {
@@ -304,6 +315,7 @@ impl Pass {
           units.extend(listed(manager, &shown, spared).into_iter().map(|unit| (manager, unit)));
         }
         Err(why) => {
+          whole = false;
           self
             .units
             .say_once(lines, format!("the {manager:?} manager's memory cannot be read: {why}"));
@@ -314,6 +326,7 @@ impl Pass {
     Some(Reached {
       systemctl,
       listed: units,
+      whole,
     })
   }
 
