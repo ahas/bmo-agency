@@ -3373,13 +3373,13 @@ service.
   `POST /item-filings` and `POST /item-rewrites` each take, beside the `agentName`, a `room` and `messages`: the room
   of the turn that calls and the numbers of the messages the call answers, which the calling tool reads off the
   run standing in the place its program stands in, from the messages the run holds, those it started on and those
-  pushed into it since: the ones the model names in `answering`, earlier messages of the room among them, else the
-  run's one, or none where the call says `answersNone`. A filing also takes the `session` that files, read off that
+  pushed into it since: the ones the model names in `answering`, earlier messages among them (a filing's may be
+  another room's, all of one room), else the run's one, or none where the call says `answersNone`. A filing also takes the `session` that files, read off that
   run, `named`, true where the model named the messages itself, `askedIn`, the room the model names as the one the
   item was asked in, and `separate`, the filer's word that the work is
   other than what was filed already. A room's own program and the supervisor's main program each
-  stand in a place of their own (`docs/supervisors.md`, 「A room with a program of its own」), so what one files
-  speaks of its own room, and a run that answers no room carries neither. The stops, moves and reviews and a
+  stand in a place of their own (`docs/supervisors.md`, 「A room with a program of its own」), so the turn's room one sends
+  is its own, and a run that answers no room carries neither. The stops, moves and reviews and a
   `POST /jobs` with `resume` ask nothing of what the program is handling now.
 
 - **An item a supervisor files goes through agency,** `POST /item-filings`, so what the item says of where it
@@ -4396,7 +4396,8 @@ as a failure. The jobs tool on a node answers the same way.
   `repositories` naming every repository it reaches, and that an answer's `placed` is told in the room in one
   line, the item's later news and questions being handled only in the room their notices come to. It and `rewrite_item` answer the messages their run holds,
   those it started on and those pushed into it since (`pushed.json` in the place); their `answering` names the
-  ones the call answers, earlier messages of the room among them, which the filing checks, and left out it takes
+  ones the call answers, earlier messages among them (for `file_item` also another room's, all of one room), which
+  the filing checks, and left out it takes
   the run's one message, and is refused where the run holds several. `file_item`'s `askedIn` names the room the
   item was asked in, sent beside the run's room. `answersNone` true says the call answers no
   message: none is sent, however many the run holds, and it is refused beside an `answering` that names one. A
