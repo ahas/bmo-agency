@@ -3,13 +3,13 @@
 //! each on a port the machine picks, once a seat of the test server's connections is free for its pool;
 //! and its control port once it listens. The machine's own Claude login stands signed in under that home,
 //! where the variables name no directory of their own. It is stopped when the guard goes, and its seat given
-//! back.
+//! back. A guard that goes as its test fails first prints how the program ended and what it said.
 
 use std::io::{BufRead, BufReader};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use tokio::net::TcpSocket;
@@ -48,6 +48,7 @@ pub struct Standing {
   /// What it said on its output before the line its start was waited to.
   pub said: Vec<String>,
   lines: mpsc::Receiver<std::io::Result<String>>,
+  errors: Arc<Mutex<Vec<String>>>,
   // Given back after the drop has ended the child, and its connections with it.
   _seat: Seat,
 }
@@ -96,10 +97,39 @@ impl Standing {
   pub fn pid(&self) -> u32 {
     self.child.id()
   }
+
+  // For a failed test: a request's error does not say whether the program behind it ended, nor why.
+  fn told(&mut self) {
+    let until = std::time::Instant::now() + Duration::from_secs(2);
+    let mut ended = self.child.try_wait().ok().flatten();
+
+    while ended.is_none() && std::time::Instant::now() < until {
+      std::thread::sleep(Duration::from_millis(20));
+      ended = self.child.try_wait().ok().flatten();
+    }
+
+    let how = ended.map_or_else(|| "still running".to_owned(), |status| status.to_string());
+
+    eprintln!("the server on port {} (pid {}): {how}", self.port, self.child.id());
+
+    let said = self.said.drain(..).chain(self.lines.try_iter().filter_map(Result::ok));
+
+    for line in said {
+      eprintln!("  out: {line}");
+    }
+
+    for line in self.errors.lock().unwrap().iter() {
+      eprintln!("  err: {line}");
+    }
+  }
 }
 
 impl Drop for Standing {
   fn drop(&mut self) {
+    if std::thread::panicking() {
+      self.told();
+    }
+
     let _ = self.child.kill();
     let _ = self.child.wait();
   }
@@ -203,7 +233,7 @@ fn program(binaries: &Binaries, name: &str, home: &Path, data: &Path, store: &st
     .env("BMO_TEST_GROUND", "1")
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
-    .stderr(Stdio::null());
+    .stderr(Stdio::piped());
 
   command
 }
@@ -221,6 +251,19 @@ fn started(mut command: Command, seat: Seat) -> Standing {
     }
   });
 
+  let mut complaints = BufReader::new(child.stderr.take().unwrap());
+  let errors = Arc::new(Mutex::new(Vec::new()));
+  let kept = errors.clone();
+
+  std::thread::spawn(move || {
+    let mut line = Vec::new();
+
+    while complaints.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {
+      kept.lock().unwrap().push(String::from_utf8_lossy(&line).trim_end().to_owned());
+      line.clear();
+    }
+  });
+
   // Standing before anything of it is waited for, so a program that never says it is ended with the test's
   // failure.
   Standing {
@@ -228,6 +271,7 @@ fn started(mut command: Command, seat: Seat) -> Standing {
     port: 0,
     said: Vec::new(),
     lines,
+    errors,
     _seat: seat,
   }
 }
