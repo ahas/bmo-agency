@@ -257,6 +257,14 @@ async fn a_talk_s_session_stands_while_its_background_work_runs() {
     },
   ]);
   stand.sessions.release_own_idle_for(Duration::ZERO).await;
+  // The program is only asked to end, so it may outlive the call.
+  for _ in 0..500 {
+    if place.program_alive().is_none() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
   assert!(place.program_alive().is_none(), "its program goes once the work ended");
   stand.sessions.clear_cooled_live().await;
   assert_eq!(held(&stand).await, None);
