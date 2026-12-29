@@ -5326,7 +5326,10 @@ Launch adapters require an installed archive before opening included work. Refus
 - **A brief is handed in pieces** of at most 3,000 UTF-16 units, head line included, which says what the text is,
   which part of it and whether more follows (`verbs/brief_pieces.rs`). A text is cut at its level-1 and level-2
   headings, a longer section at a block's end, a line's end or a character. Nothing of it is left out.
-- **What the call needs goes first:** the lessons, the tool's own words, the preamble of the manual and the
+- **A tool's own skill comes ahead of its manual.** A skill named `bmo-tools-<tool>` in agency's deploy tree,
+  `~/.local/share/bmo-agency/deploy/prompts/skills`, where the deployment places it from the skills repository, is
+  handed with the tool's first call, after the tool's own words and in its own order.
+- **What the call needs goes first:** the lessons, the tool's own words, the tool's own skill, the preamble of the manual and the
   sections that name the tool, those naming it most first, then the same of the skill, then the rest; a text none
   of whose sections names the tool goes in its own order. What one hook holds of that goes with the call, and the
   rest waits behind the session's memories and people for the next hooks, in order.
@@ -5405,12 +5408,28 @@ Launch adapters require an installed archive before opening included work. Refus
   switches it off (`docs/supervisors.md`, 「Its settings」): the brain's tool then answers an empty block without
   asking the brain.
 
+## The screen news
+
+- **A session that called `bmo/pc` is told what changed on the screen.** The hook after that call leaves the
+  session watched in the place, and while it stands the hook after every call of the session asks `bmo/pc_news`
+  and hands what it answers under "Screen news:", ahead of everything else it adds. A subagent's calls ask
+  nothing. An answer of `watching` false, or a tool host with no such tool, ends the asking.
+- **A piece of news takes 2,000 UTF-16 units at most.** Its lines up to `Changes:` are kept and of the changes,
+  one a line and the oldest first, the newest that fit.
+- **News is told once,** so it is asked for only where it can be handed on, and no file of the place keeps it
+  but the one a live talk's read leaves for the next hook, removed as it is taken.
+- **A bot's send with news not yet told goes on with it.** The stop is held with the news, after every other
+  hold and against no limit of holds, and not held again until a call or a prompt follows.
+- **Where a stop has no news and the screen is watched, one call waits for the next change,**
+  `bmo use bmo/pc_news --async` with `next`, whose answer wakes the room. No second one is made while it runs.
+- **A live talk's hook after a call waits for no news:** it is read behind and handed by the next hook.
+
 ## A hook's added context is kept under the program's limit
 
 - **The program takes 10,000 characters of one hook's added context** and shows the model only the opening of a
   longer one, so agency keeps each under `hook_context_chars` of `policy/providers/claude-code.toml`, in UTF-16
   units (`verbs/hook_text.rs`).
-- **Pieces go in whole, in order:** the memories a hook waited for; what was left in the place, memories with the
+- **Pieces go in whole, in order:** screen news; the memories a hook waited for; what was left in the place, memories with the
   head of a tool brief and then what a call needs of its manuals; the people; then the rest of the tool briefs,
   up to the first that does not fit. What does not fit stays in `step-recall/<session>.answers/` for the
   session's next hook; people left out are not taken as told. A piece longer than the limit goes alone.

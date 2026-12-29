@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 
 use super::behind;
 use super::command_ended;
+use super::pc_news;
 use super::work_records::{self, UNRECORDED_EVENT, Unrecorded, Verdict};
 use super::{CONTROL_PORT, CONTROL_TOKEN, control_port, talk_guard};
 use crate::command_reading::alongside;
@@ -42,8 +43,8 @@ use crate::command_reading::{HookInput, ShellCall, hook_input, hook_refusal};
 use crate::command_scope;
 pub use crate::door::place_run::typed_submission;
 use crate::door::place_run::{
-  OpenHold, STOP_HOLDS, TASK_HOLDS, ends_send, notice_submitted, open_hold, person_submits, push_pending,
-  read_hooks, read_run, record_call, record_notice, status_line, stop_hold, write_launches,
+  NEWS_HOLD, OpenHold, STOP_HOLDS, TASK_HOLDS, ends_send, notice_submitted, open_hold, person_submits,
+  push_pending, read_hooks, read_run, record_call, record_notice, status_line, stop_hold, write_launches,
 };
 use crate::door::record::{Notices, answer_since, background_going, read_send, sends_owed};
 use crate::door::resident::program_login;
@@ -743,10 +744,21 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     }
   }
 
+  let mut held_as = "held";
+
+  // Last, since news asked for is told: only a stop nothing else holds may take it.
+  if held.is_none()
+    && kind == "stop"
+    && let Some(news) = pc_news::at_stop(place, &payload, ground.env).await
+  {
+    held = Some(news);
+    held_as = NEWS_HOLD;
+  }
+
   let written = match &held {
     Some(reason) => {
       printed.push(json!({ "decision": "block", "reason": reason }).to_string());
-      record_call(place, "held", &payload, ground.now_ms, false, None)
+      record_call(place, held_as, &payload, ground.now_ms, false, None)
     }
     None => {
       // A status reading carries the login of the program that made it, which is this process's own

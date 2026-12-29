@@ -1,7 +1,8 @@
 //! The reads a live talk's hooks do not wait for (docs/agent-control.md, 「A live talk's hooks wait for no read」):
 //! a hook hands one to a process of its own that outlives it, which leaves what it read in the place, and the
 //! next hook of the session hands the program what fits of everything left there, each once. A hook's own piece
-//! that does not fit is left there too, and so are the pieces of a tool brief, which are handed by their rank.
+//! that does not fit is left there too, and so are the pieces of a tool brief, which are handed by their rank,
+//! and screen news, which goes ahead of all of them.
 
 use std::collections::BTreeMap;
 use std::io::{self, Write as _};
@@ -15,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::hook_text::{Brief, HookText, Rank};
+use super::pc_news;
 use super::session_key;
 use super::step_recall::{self, BEHIND_SECONDS};
 use super::tool_brief::{self, session_name};
@@ -25,12 +27,13 @@ use crate::lines::place::STATUS_VERB;
 pub const KIND: &str = "behind";
 
 /// What is handed on to be read: the brain's ask for a step, its ask for the rules of who a session is first told
-/// of, or the call whose tool is to be briefed.
+/// of, the call whose tool is to be briefed, or the screen news.
 #[derive(Debug, Deserialize, Serialize)]
 pub enum Read {
   Recall(Value),
   Rules(Value),
   Brief(Value),
+  News,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -41,7 +44,7 @@ struct Job {
 
 /// A piece left for a later hook: its words, for memories the session key the brain marked them handed under,
 /// which a compaction renews, and the name of the ask that answered them, and for a piece of a tool brief which
-/// one it is.
+/// one it is, and whether it is screen news.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Left {
   pub key: Option<String>,
@@ -50,6 +53,8 @@ pub struct Left {
   pub text: String,
   #[serde(default)]
   pub brief: Option<Brief>,
+  #[serde(default)]
+  pub news: bool,
 }
 
 /// The session a hook's call speaks of, as its files are named.
@@ -233,6 +238,7 @@ pub(super) fn rank(waiting: &Waiting, rank: Rank) -> io::Result<()> {
       rank,
       ..waiting.brief.clone()
     }),
+    news: false,
   };
   let written = serde_json::to_vec(&left)
     .map_err(io::Error::other)
@@ -244,10 +250,46 @@ pub(super) fn rank(waiting: &Waiting, rank: Rank) -> io::Result<()> {
   }
 }
 
+/// Leaves screen news for a later hook of the session.
+pub(super) fn leave_news(place: &Path, session: &str, text: String) -> io::Result<()> {
+  let left = Left {
+    key: None,
+    hand_key: None,
+    text,
+    brief: None,
+    news: true,
+  };
+
+  leave(place, session, &left)
+}
+
+fn waiting_news(place: &Path, recipient: &str) -> impl Iterator<Item = (PathBuf, String)> {
+  waiting(place, recipient)
+    .into_iter()
+    .filter_map(|(file, left)| left.filter(|left| left.news).map(|left| (file, left.text)))
+}
+
+/// Takes all the screen news waiting for `recipient`, in the order left.
+pub(super) fn take_news(place: &Path, recipient: &str) -> Vec<String> {
+  waiting_news(place, recipient)
+    .filter(|(file, _)| take(file))
+    .map(|(_, text)| text)
+    .collect()
+}
+
+/// Adds to `context` the screen news left for the caller that fits.
+pub(super) fn collect_news(place: &Path, payload: &Value, context: &mut HookText) {
+  for (file, text) in waiting_news(place, &recipient(payload)) {
+    if context.takes(&text) && take(&file) {
+      let _ = context.push_news(text);
+    }
+  }
+}
+
 /// Adds to `context` what was left for the caller and fits, each handed to one caller alone and the rest left:
-/// memories and the head of a tool brief in the order left, then what a call needs of its manuals. Memories read
-/// under a key the session no longer holds are dropped, since the brain reads them again, and so is a piece
-/// that is neither.
+/// screen news first, then memories and the head of a tool brief in the order left, then what a call needs of its
+/// manuals. Memories read under a key the session no longer holds are dropped, since the brain reads them again,
+/// and so is a piece that is none of these.
 pub fn collect(place: &Path, payload: &Value, context: &mut HookText) {
   let key = session_key::current(place, session_of(payload));
   let mut due = Vec::new();
@@ -255,7 +297,7 @@ pub fn collect(place: &Path, payload: &Value, context: &mut HookText) {
   for (file, left) in waiting(place, &recipient(payload)) {
     let held = left.filter(|left| match &left.key {
       Some(under) => *under == key,
-      None => left.brief.is_some(),
+      None => left.news || left.brief.is_some(),
     });
 
     match held {
@@ -267,8 +309,10 @@ pub fn collect(place: &Path, payload: &Value, context: &mut HookText) {
     }
   }
 
-  // A stable sort keeps the order left within each of the two.
-  due.sort_by_key(|(_, left)| left.brief.as_ref().is_some_and(|brief| brief.rank == Rank::Needed));
+  // A stable sort keeps the order left within each of the three.
+  due.sort_by_key(|(_, left)| {
+    (!left.news, left.brief.as_ref().is_some_and(|brief| brief.rank == Rank::Needed))
+  });
 
   for (file, left) in due {
     if !context.takes(&left.text) || !take(&file) {
@@ -277,6 +321,7 @@ pub fn collect(place: &Path, payload: &Value, context: &mut HookText) {
 
     let _ = match left.brief {
       Some(brief) => context.push_brief(left.text, brief),
+      None if left.news => context.push_news(left.text),
       None => context.push_memories(left.text, left.hand_key),
     };
   }
@@ -335,6 +380,13 @@ pub(super) async fn done(place: &Path, session: &str, read: Read, env: &BTreeMap
         tool_brief::release(place, &payload);
       }
     }
+    Read::News => {
+      let bound = Duration::from_secs(BEHIND_SECONDS);
+
+      if let Some(news) = pc_news::read(place, session, env, bound).await {
+        say_unleft(leave_news(place, session, news));
+      }
+    }
   }
 }
 
@@ -361,6 +413,7 @@ async fn recall(place: &Path, session: &str, ask: Value, env: &BTreeMap<String, 
       hand_key,
       text,
       brief: None,
+      news: false,
     };
 
     say_unleft(leave(place, session, &left));

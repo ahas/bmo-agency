@@ -34,6 +34,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use crate::support::common::executable;
+use crate::support::screen;
 
 const SESSION: &str = "7b357775-bf0e-4e3a-8b77-823abe359a4d";
 
@@ -1991,4 +1992,51 @@ async fn a_command_ended_for_memory_is_told_once_and_an_ordinary_end_is_not() {
   let told = context(&hook.call("recall", &[], &failed("toolu_call", 1)).await);
 
   assert!(told.contains("its own limit") && told.encode_utf16().count() <= limit(), "{told}");
+}
+
+/// a send with screen news not yet told goes on with it once, and one with none leaves one call waiting
+#[tokio::test]
+async fn a_stop_is_held_with_screen_news_once_and_one_call_waits_for_the_next_change() {
+  let mut hook = Hook::new();
+  let stand = tempfile::tempdir().unwrap();
+  let dir = stand.path();
+
+  hook.env = screen::env_in(dir);
+  begin_run(hook.path(), "worker-job-7", "job seven", now() - 1_000, BTreeMap::new()).unwrap();
+
+  let stop = json!({ "session_id": SESSION });
+  let waiting = || screen::asked(dir).iter().filter(|call| call.contains("--async")).count();
+  let pc = screen::called(SESSION, "mcp__bmo__pc");
+
+  assert!(hook.call("stop", &[], &stop).await.is_empty());
+  assert!(screen::asked(dir).is_empty(), "a session watching nothing asks nothing at its stop");
+
+  begin_run(hook.path(), "worker-job-7", "job seven", now() - 1_000, BTreeMap::new()).unwrap();
+  hook.call("recall", &[], &pc).await;
+  screen::news(dir, true, "a window opened");
+
+  let said = hook.call("stop", &[], &stop).await;
+  let block: Value = serde_json::from_str(&said[0]).unwrap();
+
+  assert_eq!(block["decision"], "block");
+  assert!(block["reason"].as_str().unwrap().contains("a window opened"), "{block}");
+  assert!(read_run(hook.path()).unwrap().ended_at.is_none());
+
+  // No call came between, so news waits for the call left waiting rather than holding again.
+  screen::news(dir, true, "the window closed");
+
+  assert!(hook.call("stop", &[], &stop).await.is_empty());
+  assert_eq!(waiting(), 1);
+  assert!(dir.join("news").exists(), "news not handed on is not asked for");
+
+  begin_run(hook.path(), "worker-job-7", "job seven", now() - 1_000, BTreeMap::new()).unwrap();
+  hook.call("stop", &[], &stop).await;
+
+  assert_eq!(waiting(), 1, "one call waits at a time");
+
+  std::fs::write(dir.join("state"), "done").unwrap();
+  begin_run(hook.path(), "worker-job-7", "job seven", now() - 1_000, BTreeMap::new()).unwrap();
+  hook.call("stop", &[], &stop).await;
+
+  assert_eq!(waiting(), 2, "an answered call is followed by another");
 }

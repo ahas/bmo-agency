@@ -41,12 +41,13 @@ pub struct BriefText {
 }
 
 /// What the pieces a hook adds hold: the names of the asks that answered their memories, whether people are
-/// among them, and the pieces of tool briefs.
+/// among them, the pieces of tool briefs, and the screen news.
 #[derive(Clone, Debug, Default)]
 pub struct Marks {
   pub hand_keys: Vec<String>,
   pub people: bool,
   pub briefs: Vec<BriefText>,
+  pub news: Vec<String>,
 }
 
 /// The pieces one hook adds.
@@ -99,6 +100,14 @@ impl HookText {
   pub fn push_memories(&mut self, piece: String, hand_key: Option<String>) -> Result<(), String> {
     self.push(piece)?;
     self.marks.hand_keys.extend(hand_key);
+
+    Ok(())
+  }
+
+  /// Adds screen news, or hands it back.
+  pub fn push_news(&mut self, piece: String) -> Result<(), String> {
+    self.push(piece.clone())?;
+    self.marks.news.push(piece);
 
     Ok(())
   }

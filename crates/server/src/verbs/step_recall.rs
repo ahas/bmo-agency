@@ -23,6 +23,7 @@ use super::behind::{self, Left, Read, session_of};
 use super::handed;
 use super::hook_text::{self, HookText};
 use super::named_people::{self, Heard, Listed, OPENING_CHARS, Told};
+use super::pc_news;
 use super::session_key::{self, stand};
 use super::talk_guard;
 use super::tool_brief::{READ_SECONDS, printed, session_name, situation_of, tool_named};
@@ -508,7 +509,7 @@ async fn origin_of(cwd: &str) -> Option<String> {
 }
 
 // The tool host answers a call under the program's session token alone.
-fn holds_token(env: &BTreeMap<String, String>) -> bool {
+pub(super) fn holds_token(env: &BTreeMap<String, String>) -> bool {
   token_or_file(env.get(TOKEN_VARIABLE).cloned(), env.get(&file_variable(TOKEN_VARIABLE)).cloned())
     .is_some()
 }
@@ -675,6 +676,7 @@ async fn wait_for(
       hand_key,
       text,
       brief: None,
+      news: false,
     };
 
     behind::say_unleft(behind::leave(place, session, &left));
@@ -789,6 +791,10 @@ pub async fn at_prompt(
   let session = session_of(payload);
 
   handed::check(place, env, payload, true);
+
+  if payload.get("agent_id").is_none() {
+    pc_news::went_on(place, session);
+  }
 
   if holds_token(env) {
     let prompt = payload.get("prompt").and_then(Value::as_str);
@@ -953,7 +959,7 @@ pub async fn at_compaction(
   noted(place, payload, printed, context)
 }
 
-/// The hook's JSON answer after a tool call, holding the memories the call calls up and what of earlier pieces
+/// The hook's JSON answer after a tool call, holding the screen news of a watched PC, the memories the call calls up and what of earlier pieces
 /// still fits; in a live talk's place, this call's are read behind it.
 pub async fn after_call(
   place: &Path,
@@ -968,7 +974,12 @@ pub async fn after_call(
 
   let mut context = HookText::default();
 
-  // What ended the session's command goes first, so the memories take the room it leaves.
+  // The news goes ahead of everything, and a subagent's watching is not the session's.
+  if payload.get("agent_id").is_none() {
+    pc_news::after_call(place, payload, env, behind, &mut context).await;
+  }
+
+  // What ended the session's command goes before the memories, which take the room it leaves.
   if let Some(ended) = ended {
     let _ = context.push(ended);
   }

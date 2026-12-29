@@ -11,16 +11,20 @@ use agency_server::door::place_run::begin_run;
 use agency_server::door::talk_times::{self, HookTime};
 use agency_server::lines::token::TOKEN_VARIABLE;
 use agency_server::peers::gate::attach;
-use agency_server::verbs::behind::{Left, leave};
+use agency_server::verbs::behind::{Left, leave, run};
 use agency_server::verbs::hook_text::{Brief, Rank, limit, units};
 use agency_server::verbs::named_people;
+use agency_server::verbs::pc_news;
 use agency_server::verbs::session_key::renew;
-use agency_server::verbs::step_recall::{ahead, asked_after_call, asked_at_prompt, memories_in};
+use agency_server::verbs::step_recall::{
+  after_call, ahead, asked_after_call, asked_at_prompt, memories_in,
+};
 use bmo_gate_client::Entry;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt as _;
 
 use crate::support::common::executable;
+use crate::support::screen;
 
 fn prompt(text: &str) -> Value {
   json!({ "session_id": "session-a", "cwd": "/trees/own", "prompt": text })
@@ -866,6 +870,7 @@ async fn people_go_ahead_of_the_rest_of_a_brief_that_waits() {
         section: at,
         rank: Rank::Later,
       }),
+      news: false,
     };
 
     leave(&talk.place, "session-a", &left).unwrap();
@@ -993,4 +998,114 @@ async fn a_compaction_in_a_live_talk_asks_for_the_room_s_rules_before_the_next_w
   talk.read_behind(1).await;
 
   assert_eq!(talk.asks().last().unwrap()["step"], true);
+}
+
+// The context the hook after a call of `tool` hands, empty where it hands none.
+async fn handed_after(place: &Path, env: &BTreeMap<String, String>, payload: &Value) -> String {
+  let printed = after_call(place, payload, env, None, None).await.unwrap_or_default();
+  let answer: Value = serde_json::from_str(&printed).unwrap_or_default();
+
+  answer["hookSpecificOutput"]["additionalContext"]
+    .as_str()
+    .unwrap_or_default()
+    .to_owned()
+}
+
+#[tokio::test]
+async fn after_a_pc_call_the_screen_news_is_handed_once_ahead_of_the_memories() {
+  let (place, stand) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+  let (place, dir) = (place.path(), stand.path());
+  let env = screen::env_in(dir);
+  let read = screen::called("session-a", "Read");
+
+  screen::news(dir, true, "a window opened");
+  handed_after(place, &env, &read).await;
+
+  assert!(screen::asked(dir).is_empty(), "a session that called no PC tool asks for no news");
+
+  std::fs::write(dir.join("memory"), "- a memory").unwrap();
+
+  let first = handed_after(place, &env, &screen::called("session-a", "mcp__bmo__pc")).await;
+  let at = |text: &str| first.find(text).unwrap_or_else(|| panic!("{text} is missing: {first}"));
+
+  assert!(at("a window opened") < at("- a memory"), "{first}");
+
+  // The news is in no file of the place, the check of what was handed included.
+  for entry in std::fs::read_dir(place.join("step-recall/session-a.handed")).unwrap() {
+    let kept = std::fs::read_to_string(entry.unwrap().path()).unwrap_or_default();
+
+    assert!(!kept.contains("a window opened"), "{kept}");
+  }
+
+  assert!(!handed_after(place, &env, &read).await.contains("a window opened"));
+
+  // Words the brain was asked by before still bring the news.
+  screen::news(dir, true, "the window closed");
+
+  assert!(handed_after(place, &env, &read).await.contains("the window closed"));
+
+  let asked = screen::asked(dir).len();
+  let mut theirs = read.clone();
+
+  theirs["agent_id"] = json!("agent-1");
+  handed_after(place, &env, &theirs).await;
+
+  assert_eq!(screen::asked(dir).len(), asked, "a subagent asks for none");
+
+  screen::news(dir, false, "the watching ended");
+
+  assert!(handed_after(place, &env, &read).await.contains("the watching ended"));
+  handed_after(place, &env, &read).await;
+
+  assert_eq!(screen::asked(dir).len(), asked + 1, "an ended watching is asked for no more");
+}
+
+#[tokio::test]
+async fn a_tool_host_with_no_news_tool_is_asked_once() {
+  let (place, stand) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+  let env = screen::env_in(stand.path());
+
+  std::fs::write(stand.path().join("gone"), "").unwrap();
+  handed_after(place.path(), &env, &screen::called("session-a", "mcp__bmo__pc")).await;
+  handed_after(place.path(), &env, &screen::called("session-a", "Read")).await;
+
+  assert_eq!(screen::asked(stand.path()).len(), 1);
+}
+
+#[tokio::test]
+async fn news_read_behind_waits_in_the_place_and_goes_ahead_of_what_else_waits() {
+  let (place, stand) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+  let (place, dir) = (place.path(), stand.path());
+  let env = screen::env_in(dir);
+  let brief = Left {
+    key: None,
+    hand_key: None,
+    text: "a brief".to_owned(),
+    brief: Some(Brief {
+      book: "book:a".to_owned(),
+      section: 0,
+      rank: Rank::Head,
+    }),
+    news: false,
+  };
+
+  leave(place, "session-a", &brief).unwrap();
+  screen::news(dir, true, "a window opened");
+  run(place, &json!({ "session": "session-a", "read": "News" }).to_string(), &env).await;
+
+  let handed = handed_after(place, &env, &screen::called("session-a", "Read")).await;
+  let at = |text: &str| handed.find(text).unwrap_or_else(|| panic!("{text} is missing: {handed}"));
+
+  assert!(at("a window opened") < at("a brief"), "{handed}");
+}
+
+#[test]
+fn news_past_its_bound_keeps_the_state_and_the_newest_changes() {
+  let changes: Vec<String> = (0..200).map(|at| format!("- change {at} of the screen")).collect();
+  let text = format!("node-a, seen 1 s ago\nNow: a form\nChanges:\n{}", changes.join("\n"));
+  let told = pc_news::told(&text);
+
+  assert!(units(&told) <= pc_news::NEWS_UNITS, "{}", units(&told));
+  assert!(told.contains("Now: a form") && told.ends_with("- change 199 of the screen"), "{told}");
+  assert!(!told.contains("- change 0 of"), "{told}");
 }

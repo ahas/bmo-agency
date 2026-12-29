@@ -150,6 +150,22 @@ pub fn skill_of(root: &Path, server: &str) -> Option<String> {
   }
 
   let found = service_skill(&skills_in(&root.join(format!("bmo-{server}")).join("deploy")), server)?;
+  skill_body(&found)
+}
+
+/// The skill a tool carries of its own, `bmo-tools-<name>` among the skills placed in agency's deploy tree under
+/// `root` (the home's `.local/share`), its front matter left out.
+pub fn tool_skill_of(root: &Path, tool: &str) -> Option<String> {
+  let entry = tool.rsplit('/').next()?;
+
+  if entry.is_empty() || !entry.chars().all(|one| one.is_ascii_alphanumeric() || one == '-' || one == '_') {
+    return None;
+  }
+
+  skill_body(&root.join(format!("bmo-agency/deploy/prompts/skills/bmo-tools-{entry}/SKILL.md")))
+}
+
+fn skill_body(found: &Path) -> Option<String> {
   let text = std::fs::read_to_string(found).ok()?;
   let body = match text.strip_prefix("---") {
     Some(rest) => rest.split_once("\n---").map(|(_, body)| body.trim_start_matches('-')).unwrap_or(rest),
@@ -230,11 +246,12 @@ pub fn skill_server(tool: &str, raw: Option<&str>) -> String {
   service.unwrap_or_else(|| tool.split('/').next().unwrap_or_default().to_owned())
 }
 
-/// What a tool's brief is made of beside its lessons: the tool's own description and arguments, its manual, and
-/// its server's skill.
+/// What a tool's brief is made of beside its lessons: the tool's own description and arguments, its own skill,
+/// its manual, and its server's skill.
 #[derive(Debug, Default)]
 pub struct ToolText {
   pub own: Option<String>,
+  pub tool_skill: Option<String>,
   pub manual: Option<String>,
   pub server: String,
   pub skill: Option<String>,
@@ -279,10 +296,13 @@ async fn tool_text(tool: &str) -> Reading<ToolText> {
     Reading::Unread => return Reading::Unread,
   };
   let server = skill_server(tool, raw.as_deref());
-  let skill = std::env::home_dir().and_then(|home| skill_of(&home.join(".local/share"), &server));
+  let shared = std::env::home_dir().map(|home| home.join(".local/share"));
+  let skill = shared.as_deref().and_then(|root| skill_of(root, &server));
+  let tool_skill = shared.as_deref().and_then(|root| tool_skill_of(root, tool));
 
   Reading::Got(ToolText {
     own,
+    tool_skill,
     manual,
     server,
     skill,
@@ -558,6 +578,7 @@ fn store(place: &Path, recipient: &str, ordered: Vec<Ordered>, early: usize) -> 
             section,
             rank,
           }),
+          news: false,
         };
 
         if let Err(why) = behind::leave(place, recipient, &left) {
@@ -618,6 +639,17 @@ pub fn leave_parts(place: &Path, payload: &Value, parts: Parts) {
       if let Some(own) = &text.own {
         ordered.extend(new_pieces(&format!("How {tool} is used"), own, &tool_mark(&tool), entry));
         early = ordered.len();
+      }
+
+      // In its own order, ahead of the manual: it is about this tool throughout.
+      if let Some(skill) = &text.tool_skill {
+        let book = format!("book:tool-skill:{entry}");
+
+        if !marks.contains(&book) {
+          ordered.extend(new_pieces(&format!("The skill of {tool}"), skill, &book, entry));
+          early = ordered.len();
+          books.push(book);
+        }
       }
 
       let shared = [

@@ -93,9 +93,20 @@ pub fn note(place: &Path, payload: &Value, printed: &str, context: &str, marks: 
 
   let session = session_of(payload);
   let whole = if printed.is_empty() { context.to_owned() } else { format!("{printed}\n\n{context}") };
+  // Screen news is never written to a file, so the context is found by what stands beside it.
+  let own = marks.news.iter().fold(context, |rest, news| match rest.split_once(news.as_str()) {
+    Some((before, after)) if after.trim().is_empty() => before,
+    Some((_, after)) => after,
+    None => rest,
+  });
+  let start = match (marks.news.is_empty(), printed.is_empty()) {
+    (true, _) => opening(&whole),
+    (false, true) => opening(own),
+    (false, false) => opening(printed),
+  };
   let handed = Handed {
-    start: opening(&whole),
-    own: opening(context),
+    start,
+    own: opening(own),
     passed: false,
     chars: hook_text::units(&whole),
     key: session_key::current(place, session),
@@ -236,6 +247,7 @@ pub fn check(place: &Path, env: &BTreeMap<String, String>, payload: &Value, sett
           hand_key: None,
           text,
           brief: Some(brief),
+          news: false,
         };
 
         behind::say_unleft(behind::leave(place, session, &left));

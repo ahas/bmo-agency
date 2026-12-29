@@ -9,7 +9,7 @@ use agency_server::verbs::behind::{collect, collect_later};
 use agency_server::verbs::hook_text::{HookText, limit, units};
 use agency_server::verbs::tool_brief::{
   Parts, Reading, ToolText, described_text, leave_parts, lessons_in, lessons_read, reading, situation_of,
-  tool_named,
+  tool_named, tool_skill_of,
 };
 use serde_json::{Value, json};
 use tokio::process::Command;
@@ -183,6 +183,7 @@ fn parts(own: &str, manual: &str, lessons: Reading<Vec<String>>) -> Parts {
   Parts {
     tool: Reading::Got(ToolText {
       own: Some(own.to_owned()),
+      tool_skill: None,
       manual: Some(manual.to_owned()),
       server: "brain".to_owned(),
       skill: None,
@@ -371,4 +372,38 @@ fn a_skill_longer_than_one_hand_is_read_to_its_end() {
   let read = agency_server::verbs::tool_brief::skill_of(root.path(), "long").unwrap();
 
   assert!(read.ends_with("The end."));
+}
+
+#[test]
+fn a_tool_s_own_skill_comes_ahead_of_its_manual_with_its_first_call() {
+  let root = tempfile::tempdir().unwrap();
+  let skill = root.path().join("bmo-agency/deploy/prompts/skills/bmo-tools-pc");
+
+  std::fs::create_dir_all(&skill).unwrap();
+  std::fs::write(skill.join("SKILL.md"), "---\nname: bmo-tools-pc\n---\n\n# Screen\n\nAct at once.\n")
+    .unwrap();
+
+  let read = tool_skill_of(root.path(), "bmo/pc").unwrap();
+
+  assert!(read.starts_with("# Screen"), "{read}");
+  assert_eq!(tool_skill_of(root.path(), "bmo/say"), None);
+  assert_eq!(tool_skill_of(root.path(), "bmo/../pc_news"), None);
+
+  let place = tempfile::tempdir().unwrap();
+  let payload = call_of("pc");
+  let mut given = parts("Sees a PC.", &long_manual(), Reading::Got(vec![]));
+
+  if let Reading::Got(text) = &mut given.tool {
+    text.tool_skill = Some(read);
+  }
+
+  leave_parts(place.path(), &payload, given);
+
+  let first = hook(place.path(), &payload);
+  let at = |text: &str| first.find(text).unwrap_or_else(|| panic!("{text} is missing: {first}"));
+
+  assert!(
+    at("Sees a PC.") < at("Act at once.") && at("Act at once.") < at("How to read it."),
+    "{first}"
+  );
 }

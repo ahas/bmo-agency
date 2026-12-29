@@ -20,6 +20,7 @@ fn piece(text: &str, rank: Rank) -> Left {
       section: 0,
       rank,
     }),
+    news: false,
   }
 }
 
@@ -29,6 +30,7 @@ fn memory(place: &Path, text: &str) -> Left {
     hand_key: None,
     text: text.to_owned(),
     brief: None,
+    news: false,
   }
 }
 
@@ -49,6 +51,7 @@ fn memories_and_heads_go_ahead_of_what_is_needed_and_the_rest_last() {
     hand_key: None,
     text: "a brief of the old form".to_owned(),
     brief: None,
+    news: false,
   };
 
   for left in [

@@ -755,9 +755,13 @@ pub struct RunningTask {
   pub description: String,
 }
 
+/// The kind of a stop held with screen news, which counts against no limit of holds.
+pub const NEWS_HOLD: &str = "news";
+
 /// The place's last stop: the stop hook's call, or a stop it held.
 pub fn last_stop(place: &Path) -> Option<HookRecord> {
-  records_back::<HookRecord>(&hooks_file(place)).find(|hook| hook.kind == "stop" || hook.kind == "held")
+  records_back::<HookRecord>(&hooks_file(place))
+    .find(|hook| ["stop", "held", NEWS_HOLD].contains(&hook.kind.as_str()))
 }
 
 /// The background tasks the place's last stop named running that no notice or stop in its background record has

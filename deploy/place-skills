@@ -1,5 +1,6 @@
 #!/bin/sh
-# Places a role's skills into the release's plugin directories: place-skills worker|coder|reading|producer
+# Places a role's skills into the release's plugin directories, and the skills a tool's brief hands into its
+# prompts/skills: place-skills worker|coder|reading|producer|tools
 set -eu
 bundle="$1"
 common="$(git rev-parse --path-format=absolute --git-common-dir)"
@@ -56,6 +57,9 @@ case "$bundle" in
     "$target/release/bmo-skills" list --from "$skills" | awk -F '\t' '$2 == "worker" { print $1 }' | while read -r name; do
       place --skill "$name" --into "$agents/producer/plugin/skills"
     done
+    ;;
+  tools)
+    place --skill bmo-tools-pc --into "${agents%/agents}/skills"
     ;;
   *)
     echo "place-skills: no bundle named $bundle" >&2
