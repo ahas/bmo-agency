@@ -2123,8 +2123,9 @@ notice that holds nothing is withdrawn.
   translations out on a registration share stays with the others still out and is given back once none
   is, whether its demand was granted yet or not (`docs/own-llm.md`, 「An engine the card master stands」).
 - **`aloud`** answers the text as the sentences a person would speak in `language`, run as the narrator role
-  (`docs/agent-roles.md`, 「The narrator role」) under its prompt alone; how the words are written for the ear
-  is the caller's `note`. Its input is the line `Say it in <language>.` and the text, and `terms` are not read.
+  (`docs/agent-roles.md`, 「The narrator role」) under its prompt alone; the prompt keeps the text's speech
+  level, its figures and item numbers and its content, and how else the words are written for the ear is the
+  caller's `note`. Its input is the line `Say it in <language>.` and the text, and `terms` are not read.
 - **A note** is the caller's word on this one part — what an earlier answer for it got wrong, or that a
   one-line title is wanted — carried in the run's system prompt after the role's own, as an
   instruction the model reads and does not render; the input is the language line and the text, and the
