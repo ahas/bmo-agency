@@ -17,9 +17,16 @@ use agency_server::seeds::deployment;
 use agency_server::translate::{Purpose, composed};
 use agent_session::{Apart, Mapping, Resume, WorkParts};
 use harness_providers::Machine;
+use policy::background_memory::BACKGROUND_MEMORY;
+use policy::background_work::BACKGROUND_WORK;
+use policy::door_words::DOOR_WORDS;
+use policy::job_checks::JOB_CHECKS;
 use policy::providers::claude_code::CLAUDE_CODE;
+use policy::resident_run::RESIDENT_RUN;
 use policy::roles::ROLES;
 use policy::run_lines::{Carries, McpSource, RUN_LINES, SkillSource};
+use policy::tool_clock::TOOL_CLOCK;
+use policy::worker_words::WORKER_WORDS;
 
 use crate::support::scratch::Scratch;
 
@@ -91,6 +98,39 @@ const WORKER_OPENERS: [&str; 8] = [
   "`Note on the item`",
   "`<task-notification>`",
 ];
+
+// The words of agency's policy that open each of those lines, so a line renamed past its explanation fails.
+#[test]
+fn every_opener_a_prompt_explains_opens_the_line_agency_says() {
+  let ended = &BACKGROUND_MEMORY.command_ended;
+  let calls = &TOOL_CLOCK.call;
+  let said = [
+    ("`call cut: …`", &calls.in_process_cut),
+    ("`call cut: …`", &calls.silent.cut),
+    ("`call cut: …`", &calls.silent.cut_background),
+    ("`repeated call ×N`", &TOOL_CLOCK.stall.repeat_words),
+    ("`compacted`", &DOOR_WORDS.notes.compacted),
+    ("`compacted`", &DOOR_WORDS.chat.compacted),
+    ("`command ended for memory: …`", &ended.own),
+    ("`command ended for memory: …`", &ended.shared),
+    ("`command ended for memory: …`", &ended.machine),
+    ("`command ended for memory: …`", &ended.unread),
+    ("`check failed ×N …`", &JOB_CHECKS.looping_words),
+    ("`background unread`", &TOOL_CLOCK.round.wake_words),
+    ("`background failing: …`", &TOOL_CLOCK.round.failing_words),
+    ("`background held: …`", &BACKGROUND_WORK.words.held),
+    ("`program restarted`", &RESIDENT_RUN.resumed_words),
+    ("`Note on the item`", &WORKER_WORDS.job.note),
+    ("`Note on the item`", &WORKER_WORDS.job.note_planning),
+    ("`answer owed: …`", &DOOR_WORDS.talk_guard.refused),
+  ];
+
+  for (opener, line) in said {
+    let stem = opener.trim_matches('`').split([':', '×', '…']).next().unwrap().trim_end();
+
+    assert!(line.starts_with(stem), "{opener}: {line}");
+  }
+}
 
 fn told_once<'a>(prompt: &str, openers: impl IntoIterator<Item = &'a str>, role: &str) {
   for opener in openers {

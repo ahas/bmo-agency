@@ -22,7 +22,7 @@ apart_lead = "The text pasted after this line is the task of this run, put in by
 # a working send are kept in the record」): a notice of agency's own, which asks for no work of its own, and
 # words that add to the work under way. The record's reading tells a notice's send from a handed one by the
 # first of the two.
-notice_lead = "The text pasted after this line is put in by the bot you run inside, on the owner's behalf, as a notice about the work under way: it is no new task."
+notice_lead = "The text pasted after this line is put in by the bot you run inside, on the owner's behalf, as a notice about the work under way"
 joined_lead = "The text pasted after this line is put in by the bot you run inside, on the owner's behalf, as an addition to the work under way rather than the whole of it."
 
 # How often the agent is asked what it is doing. A send runs for minutes or hours, so this is paced for
@@ -119,7 +119,7 @@ adopted_cut = "cut at the {minutes}-minute bound of a send picked up after agenc
 # What a job's send whose program did not outlive agency's restart goes out again with, ahead of the send's own
 # words, on the session that program was working in (docs/sessions.md, 「A restart hands the session over」). The
 # session already holds the work done so far, so the words say the send goes on from there rather than anew.
-resumed_words = "Agency restarted and the program carrying this send ended before the send did. The session goes on in a new program: what you did so far stands in it and in the checkout. Carry on from where the work stands rather than starting over; the send's words follow again as they were handed."
+resumed_words = "program restarted: the session goes on in a new program, the send's words follow again"
 
 # How long a program on a node may go without taking its send — come up, come to rest and take the words — counted
 # while the node's link is heard, before the send's waiting names it, and before the program is ended and the send

@@ -46,7 +46,7 @@ pub struct Ended {
 pub struct JobWords {
   /// With `{item}`, `{actor}` and `{note}`.
   pub note: String,
-  /// With `{actor}` and `{note}`: the paragraph while the job's send works a step that is not examined, the plan.
+  /// With `{actor}` and `{note}`: the line while the job's send works a step that is not examined, the plan.
   pub note_planning: String,
   pub waited: String,
   pub kept: String,

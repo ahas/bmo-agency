@@ -1024,8 +1024,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
     the one the room held where the cut came before any run — is taken down at once (「The program on an
     ended session」 above);
   - the consumer hands a quiet instruction naming the supervisor, its agent name, the room and chat, the
-    reason and the send's log to the supervisor its own setting names, with its next step: nothing for
-    one cut, and an item filed where the same supervisor keeps being cut.
+    reason and the send's log to the supervisor its own setting names; what to do with it stands on the
+    chat's system page.
 
 ## A send's time bound
 

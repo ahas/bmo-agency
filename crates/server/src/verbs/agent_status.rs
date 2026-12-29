@@ -431,13 +431,6 @@ pub fn add_context(printed: &mut Vec<String>, more: &str) {
   printed.push(submit_output(&context));
 }
 
-/// What the submit hook prints for a background task's notice the program hands itself: added context marking
-/// it as the harness's word that background work ended, never a new instruction (docs/agent-control.md, 「A
-/// notice's submit is marked as the program's own」).
-pub fn notice_mark_output() -> String {
-  submit_output(&policy::background_work::BACKGROUND_WORK.words.notice_mark)
-}
-
 /// The line put ahead of every shell command, so the shell's own standard input is empty for everything the
 /// command runs (docs/live-claude-guard.md, 「Agency's shell hook closes every command's standard input」).
 pub const CLOSED_INPUT: &str = "exec </dev/null";
@@ -820,8 +813,6 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   }
 
   if notice {
-    printed.push(notice_mark_output());
-
     // Before the memories, which are sized by what stands here already.
     if let Some(ended) = command_ended::at_notice(&payload, ground.env).await {
       add_context(&mut printed, &ended);

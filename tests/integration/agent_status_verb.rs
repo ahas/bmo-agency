@@ -16,8 +16,8 @@ use agency_server::door::place_run::{
 };
 use agency_server::lines::place::Program;
 use agency_server::verbs::agent_status::{
-  Asked, CLOSED_INPUT, Ground, Refuses, add_context, agent_status, notice_mark_output, shell_guard,
-  typed_hook_output, typed_submission,
+  Asked, CLOSED_INPUT, Ground, Refuses, add_context, agent_status, shell_guard, typed_hook_output,
+  typed_submission,
 };
 use agency_server::verbs::behind::run;
 use agency_server::verbs::hook_text::limit;
@@ -1129,18 +1129,6 @@ fn a_dsh_shell_refuses_before_it_runs_and_runs_every_other_command() {
 
 const NOTICE: &str = "<task-notification>\n<task-id>a60</task-id>\n<status>completed</status>\n<result>Six sets.</result>\n</task-notification>";
 
-/// a notice the program hands itself on a line that carries nothing apart is marked as the harness's own word,
-/// where the chat line's page says it once instead
-#[tokio::test]
-async fn a_notice_on_a_line_carrying_nothing_apart_is_marked_as_the_harness_s_own() {
-  let hook = Hook::new();
-  let notice = json!({ "session_id": "s", "prompt": NOTICE });
-
-  begin_run(hook.path(), "job:1", "a job", now(), BTreeMap::new()).unwrap();
-
-  assert_eq!(hook.call("submit", &[], &notice).await, [notice_mark_output()]);
-}
-
 /// on a line that carries its background apart, a stop writes each task it names running under the room of the
 /// run standing in the place, once; the notice's submit is written beside it and is the program's own send,
 /// opening no person's send and composing nothing; and the run closes at the stop with the work still running
@@ -1174,7 +1162,7 @@ async fn a_supervisor_s_stop_writes_its_background_under_the_room_and_the_notice
 
   assert!(
     hook.call("submit", &carry, &notice).await.is_empty(),
-    "a notice is composed nothing and marked nothing: the page says what a task notification is"
+    "a notice is composed nothing: the page says what a task notification is"
   );
 
   let run = read_run(hook.path()).unwrap();
@@ -1215,7 +1203,9 @@ async fn the_step_recall_needs_the_session_s_token_and_answers_a_submit_once() {
   assert!(hook.call("recall", &[], &call).await.is_empty());
   assert!(!hook.path().join("step-recall").exists());
 
-  let mut printed = vec![notice_mark_output()];
+  let mut printed = Vec::new();
+
+  add_context(&mut printed, "Added before.");
 
   add_context(&mut printed, "Memories this step calls up:\n- one");
 
@@ -1224,7 +1214,7 @@ async fn the_step_recall_needs_the_session_s_token_and_answers_a_submit_once() {
 
   assert_eq!(printed.len(), 1);
   assert_eq!(said["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit");
-  assert!(context.contains("not a new instruction"), "{context}");
+  assert!(context.starts_with("Added before."), "{context}");
   assert!(context.ends_with("\n\nMemories this step calls up:\n- one"), "{context}");
 }
 
@@ -1418,7 +1408,7 @@ async fn a_compaction_s_start_hands_the_rooms_rules_under_the_limit() {
 }
 
 /// a job's line carries nothing apart: neither its stop nor a notice's submit writes a background record, and
-/// the notice is still marked as the harness's own, never a new instruction
+/// the notice is handed no word on what it is, which the worker's rules say
 #[tokio::test]
 async fn a_job_s_stop_writes_no_background_record() {
   let hook = Hook::new();
@@ -1432,12 +1422,8 @@ async fn a_job_s_stop_writes_no_background_record() {
     )
     .await;
   let said = hook.call("submit", &[], &json!({ "session_id": "s", "prompt": NOTICE })).await;
-  let marked: Value = serde_json::from_str(&said[0]).unwrap();
-  let context = marked["hookSpecificOutput"]["additionalContext"].as_str().unwrap_or_default();
 
-  assert_eq!(said.len(), 1, "{said:?}");
-  assert_eq!(marked["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit");
-  assert!(context.contains("not a new instruction"), "{context}");
+  assert!(said.is_empty(), "{said:?}");
   assert!(read_background(hook.path()).is_empty());
 }
 

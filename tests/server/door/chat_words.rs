@@ -127,11 +127,7 @@ fn no_word_put_into_a_chat_carries_a_lead_sentence_or_a_marker() {
     chat.wrapped(&fill_marks(&TOOL_CLOCK.stall.repeat_words, &marks)),
     chat.wrapped(&fill_marks(&TOOL_CLOCK.round.failing_words, &marks)),
   ];
-  let old = [
-    lead_of(&RESIDENT_RUN.pasted_lead),
-    lead_of(&DOOR_WORDS.notes.compacted),
-    lead_of(&policy::run_stop::RUN_STOP.instruction),
-  ];
+  let old = [lead_of(&RESIDENT_RUN.pasted_lead), lead_of(&policy::run_stop::RUN_STOP.instruction)];
 
   for line in &said {
     assert!(is_one_tagged_line(line), "not one tagged line with its moment: {line}");

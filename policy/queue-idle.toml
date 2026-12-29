@@ -59,8 +59,7 @@ ask_refused_order = "{agent} asked for Job#{item}, its answer was not taken: {sa
 ask_question = """The seat {agent} ({role} role, {provider}/{model}) of {place} is free and asks for Job#{item}.
 Item: {title}. Place {queue}. Priority {priority}, position {position}. Asked by: {orderer}. Repository: {repository}.
 Already running of that repository: {running}. Its engine: {limit}.{road} The item already waits for: {waiting}.
-May this seat take Job#{item}? Answer the question {asked} with `start`, or with `wait` naming why and what it waits for. Nothing is launched while the ask stands open, and the seat asks nothing else until it is answered.
-A `wait` that names this seat itself — `@{agent}` — means the seat takes nothing until the job it holds ends: while that job stands, the seat asks for nothing at all, and the items behind keep their place in the order with no wait written on them.
+May this seat take Job#{item}? Answer the question {asked}.
 {answered}"""
 # The notice of a stage that waits for its supervisor to give it a seat, and the question it puts: `{agent}`,
 # `{role}`, `{model}`, `{item}`, `{key}`, the stage's key, and `{asked}`, the question the answer is given on; the
@@ -69,8 +68,7 @@ A `wait` that names this seat itself — `@{agent}` — means the seat takes not
 ask_stage_order = "{agent} ({role}, {model}) asks for a seat for the {key} stage of Job#{item}: question {asked}"
 ask_stage_question = """The seat {agent} ({role} role, {provider}/{model}) of {place} is free and is asked for the {key} stage of Job#{item}.
 Stage {key}, role {role}. Place {place}.
-May this seat take the {key} stage of Job#{item}? Answer the question {asked} with `start`, or with `wait`: the first line the reason, the second line what it waits for (`#<item>` its end, `#<item>:deploy` its going live, `@<seat>` that seat freeing, epoch ms), separated by commas or spaces. The stage is not asked again until everything the answer names has come, and at once if a condition can no longer come. {goes}, and the seat asks nothing else until it is answered.
-A `wait` that names this seat itself — `@{agent}` — means the seat takes nothing until the job it holds ends: while that job stands, the seat asks for nothing at all."""
+May this seat take the {key} stage of Job#{item}? Answer the question {asked}. {goes}."""
 ask_stage_held = "The stage does not go out until it is answered"
 ask_stage_busy = "The stage goes out on its own agent {busy} if that one frees first"
 ask_run_answer = "The answer you gave the seat's ask for Job#{item} stands for this run: it waits, because {why}."

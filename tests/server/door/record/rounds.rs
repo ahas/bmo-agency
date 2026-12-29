@@ -147,6 +147,14 @@ fn a_notice_s_send_adds_to_the_answer_before_it_and_never_takes_its_place() {
 
   assert_eq!(read_round(&then_queued(words(&wrapped), "noted"), Notices::Apart).text, "the plan");
 
+  // A record kept before the lead was shortened reads as a notice all the same.
+  let kept = words(&format!(
+    "{}: it is no new task. \n\n{}",
+    RESIDENT_RUN.notice_lead, DOOR_WORDS.notes.compacted
+  ));
+
+  assert_eq!(read_round(&then_queued(kept, "noted"), Notices::Apart).text, "the plan");
+
   // With no answer before it, the notice's send is all the round has.
   let alone = [notice_words(), response("a", "noted"), end()];
 

@@ -32,7 +32,7 @@ more_check_words = ["bmo test", "bmo testbed"]
 # `{step_waits}`, `{longest}` and `{running}`, the minutes in each. `{step_waits}` sums the waits of the stage's
 # check and merge steps, apart from the four parts before it. `{longest}` and `{running}` are runs as `run` words
 # one, joined by `between`, or `no_run` where there is none.
-notice = "job {job} of Job#{item} has worked {minutes} minutes on stage {stage}: model {model}m, checks {checks}m, waiting in line {queue}m, other commands {other}m; its steps' waits in line add up to {step_waits}m; longest runs: {longest}; running now: {running}. Read where the time went and mend the cause; nothing was stopped."
+notice = "job {job} of Job#{item} has worked {minutes} minutes on stage {stage}: model {model}m, checks {checks}m, waiting in line {queue}m, other commands {other}m; its steps' waits in line add up to {step_waits}m; longest runs: {longest}; running now: {running}."
 run = "{command} ({minutes}m)"
 between = ", "
 no_run = "none"

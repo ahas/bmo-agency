@@ -36,7 +36,7 @@ looping_no_count = "no count"
 
 # What the job's own send is told where it is marked, put into the working send: `{command}`, `{runs}`, `{since}`
 # and `{changed}`.
-looping_words = "You have run {command} {runs} times since {since}, and it failed every time while nothing in your checkouts changed since {changed}. Running it again will not change what it says. Read the last failure itself, find what the cause really is, change the code or the test, or say in one line what stops you."
+looping_words = "check failed ×{runs} since {since}, no checkout changed since {changed}: {command}"
 
 # What the job's log says where it is marked: `{command}`, `{runs}` and `{since}`.
 looping_note = "The check {command} failed {runs} times since {since} with no checkout changed; the job is marked as looping and its orderer told."

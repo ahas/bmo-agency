@@ -1388,11 +1388,8 @@ A line declares in `policy/run-lines.toml` whether its program's own background 
   only what that round asks, since the notice reaches its own room as below.
 - **A notice's submit is no person's line.** A submit whose prompt opens on `<task-notification>` opens no
   person's send in the place, and on a line that composes typed lines it is handed no composition.
-- **A notice's submit is marked as the program's own,** on every line that carries its background in the send: the submit hook answers it with added context saying it is the harness's word that background work the
-  agent started has ended, not a new instruction nor a person's line, so the agent reads its result and goes on
-  with the work already in hand (`policy/background-work.toml`, `notice_mark`). On the chat line, which carries
-  its background apart, the hook is recorded and answers nothing: the chat's page says once what a
-  `<task-notification>` is. A notice taken up inside a working send comes with no submit, so it carries no mark.
+- **A notice's submit is handed no word on what the notice is,** on any line: the system prompt of each line that
+  receives one says it once (the worker's rules, the chat's page).
 - **The launch is written down with its room.** On a line that carries its background apart, the stop hook
   appends to the place's background record, `background.jsonl`, each task its stop names running that the
   record does not hold yet, under the run standing in the place: the task's id, kind and description, its
@@ -1490,11 +1487,10 @@ takes them, however the job stands when they arrive.
   id was given twice by processes before that, a job that runs is the one it names.
 - **A note added to the job's item is a word of its orderer's.** The minute pass that reads the job service's
   events (「An item's change is told to its orderer」 below) reads `note.created` too, and a note on the item of a
-  job that runs is handed to that job behind a paragraph naming it a note of the item, with who added it
-  (`policy/worker-words.toml`, `[job]`), which says what a note does not do: it widens no step of the plan the job
-  runs in, and the stage under way stands as it is. While the job's send settles the plan, a stage that is not
-  examined, the paragraph says the note is no new instruction and that none of the work it asks is done now: it is
-  named in the plan for the stages after it. A note the job's own send wrote — its worker's or its agent's
+  job that runs is handed to that job behind a line naming it a note of the item, with who added it
+  (`policy/worker-words.toml`, `[job]`). The line says whether it came while a stage is under way or, a stage that
+  is not examined, while the job's send settles the plan; what a note does not widen stands in the worker's rules.
+  A note the job's own send wrote — its worker's or its agent's
   name as the note's actor — and the job service's own record are not handed back to it, nor is a note the item
   held before the job launched: a job is launched on its item's goal, and words written on
   the item earlier are its orderer's record, not a word for that work; and nor is a handoff note,
@@ -5521,8 +5517,8 @@ Launch adapters require an installed archive before opening included work. Refus
   is the receiver's instruction that asks for one (`[talk_guard]` of `policy/door-words.toml`). The submit hook
   reads them off the prompt; words a working program takes fire no submit hook, so the hook before a call reads
   them off the session record.
-- **While they have none, the first call other than `speak` is refused,** once for those words, with what to do
-  first. A `speak` call, made as the tool or through `bmo use`, and the send's end settle them. A subagent's call
+- **While they have none, the first call other than `speak` is refused,** once for those words, with a line saying
+  an answer is owed; what to do then stands on the live talk's page. A `speak` call, made as the tool or through `bmo use`, and the send's end settle them. A subagent's call
   is never refused.
 
 ## A recall that falls behind is told to the owner
