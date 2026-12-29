@@ -80,7 +80,13 @@ async fn only_the_account_s_own_paid_models_are_asked_for() {
   let home = tempfile::tempdir().unwrap();
   let ground = standing(&scratch, home.path()).await;
 
-  for model in ["paid-other", "paid-platform", "free-mine", "claude-unserved"] {
+  let Err(VerbError::Refused(said)) = run(&ground, &job(), &asking("claude-unserved")).await else {
+    panic!("a model the gateway does not serve is asked for");
+  };
+
+  assert!(said.contains("bmo job ask --item 41 "), "{said}");
+
+  for model in ["paid-other", "paid-platform", "free-mine"] {
     assert!(run(&ground, &job(), &asking(model)).await.is_err(), "{model}");
   }
 
@@ -156,9 +162,17 @@ async fn a_key_exists_only_once_granted_outside_the_job_and_goes_with_the_close(
   let home = tempfile::tempdir().unwrap();
   let ground = standing(&scratch, home.path()).await;
 
+  let list = PaidCallsAsked {
+    list: true,
+    ..Default::default()
+  };
+  let listed = async |caller: Caller| run(&ground, &caller, &list).await.unwrap().lines.join("\n");
+
   run(&ground, &job(), &asking("paid-mine")).await.unwrap();
   assert!(run(&ground, &job(), &granting(1)).await.is_err());
   assert!(!key(home.path()).exists());
+  assert!(listed(job()).await.contains("bmo paid-calls --grant 1"));
+  assert!(!listed(Caller::Job("another".into())).await.contains("paid-mine"));
 
   let granted = run(&ground, &Caller::Outside, &granting(1)).await.unwrap();
   let value = std::fs::read_to_string(key(home.path())).unwrap();
@@ -176,6 +190,23 @@ async fn a_key_exists_only_once_granted_outside_the_job_and_goes_with_the_close(
   );
   assert!(run(&ground, &Caller::Outside, &granting(1)).await.is_err(), "granted once");
   assert_eq!(std::fs::read_to_string(key(home.path())).unwrap(), value);
+
+  scratch
+    .run(
+      r#"INSERT INTO "paid_calls" ("permit", "sent_at", "cost_at", "cost_micros") VALUES (1, 1, 2, 1500), (1, 1, 2, NULL)"#,
+      vec![],
+    )
+    .await;
+
+  let spent = listed(Caller::Outside).await;
+
+  assert!(
+    spent.contains("spent")
+      && spent.contains("2 of at most 2 calls")
+      && spent.contains("USD 0.0015 (1 of unknown price)"),
+    "{spent}"
+  );
+  assert!(!spent.contains(value.trim()));
 
   let close = PaidCallsAsked {
     close: Some(1),

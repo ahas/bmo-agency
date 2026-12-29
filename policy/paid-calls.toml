@@ -26,7 +26,7 @@ not_served_question = "The job needs a paid call on {model}, which the gateway d
 not_served_why = "Only the supervisor adds a model to the gateway."
 not_served_add = "Add the model {model} to the gateway, then the job asks for a permit"
 asked = "paid-calls: request {permit} written; no key exists until the supervisor grants it. Ask now with:"
-question = """Request {permit} for paid model calls.
+question = """Request {permit}: paid model calls, or an own-node model instead?
 Key file: env/{key_file}
 Model: {model}
 Limit: {limit}

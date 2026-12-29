@@ -29,6 +29,11 @@ pub fn job_run() -> Option<String> {
   inside_job().then(|| run_variable("BMO_RUN_NAME")).flatten()
 }
 
+/// The run of a process the job runner marked, whatever program the job runs on, empty where none is named.
+pub fn runner_run() -> Option<String> {
+  run_variable(JOB_RUNNER_MARKER).map(|_| run_variable("BMO_RUN_NAME").unwrap_or_default())
+}
+
 fn ended(said: String) -> VerbError {
   VerbError::Ended { code: 1, said }
 }

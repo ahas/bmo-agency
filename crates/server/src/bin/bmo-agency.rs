@@ -1027,12 +1027,7 @@ async fn live_claude_run(
 
 async fn paid_calls_run(data_root: &std::path::Path, asked: &PaidCallsAsked) -> Result<Answer, VerbError> {
   let ground = agency_server::verbs::ground(data_root).await?;
-  // A job whose run is not named is still a job, so it grants nothing and sees no other run's permit.
-  let caller = if live_claude::inside_job() {
-    Caller::Job(live_claude::job_run().unwrap_or_default())
-  } else {
-    Caller::Outside
-  };
+  let caller = live_claude::runner_run().map_or(Caller::Outside, Caller::Job);
 
   paid_calls::paid_calls(&ground, &caller, asked, agency_server::now_ms()).await
 }
