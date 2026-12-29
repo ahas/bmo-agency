@@ -7,6 +7,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::process::{Command, Output, Stdio};
 
 use crate::support::binary;
+use crate::support::common::Scratch;
 
 /// Every subcommand path the deployment, an agent's settings, a hook or a pane runs.
 const SUBCOMMANDS: &[&[&str]] = &[
@@ -158,6 +159,70 @@ fn a_command_behind_the_scope_line_comes_to_what_it_would_alone() {
   }
 
   assert!(std::fs::read_to_string(asked).unwrap().contains("bmo-command-"), "the verb was not run");
+}
+
+#[tokio::test]
+async fn a_shell_hook_run_without_a_home_still_refuses_what_the_home_decides() {
+  let scratch = Scratch::new().await;
+  let place = tempfile::tempdir().unwrap();
+  let checkout = place.path().join("web");
+
+  std::fs::create_dir(&checkout).unwrap();
+  std::fs::write(
+    checkout.join("testbed.toml"),
+    "name = \"web\"\n[deploy]\nroot = \"~/.local/share/bmo-web\"\n",
+  )
+  .unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "repositories" ("name", "path", "created_at", "updated_at") VALUES ('web', $1, 0, 0)"#,
+      vec![checkout.to_string_lossy().into_owned().into()],
+    )
+    .await;
+
+  // The home is the test runner's own, so each command is only handed to the hook as text and never run.
+  let asked = |command: &str| {
+    let mut child = Command::new(binary::path("bmo-agency"))
+      .args(["agent-status", "shell", "--refuse-claude", "--place"])
+      .arg(place.path())
+      .env_remove("HOME")
+      .env_remove("CLAUDECODE")
+      .env("BMO_DATA_DIR", place.path().join("data"))
+      .env("BMO_ARCHIVE_URL", scratch.address())
+      .stdin(Stdio::piped())
+      .stdout(Stdio::piped())
+      .stderr(Stdio::piped())
+      .spawn()
+      .unwrap();
+    let call = serde_json::json!({ "tool_name": "Bash", "tool_input": { "command": command } });
+
+    child.stdin.take().unwrap().write_all(call.to_string().as_bytes()).unwrap();
+
+    let done = child.wait_with_output().unwrap();
+    let answer: serde_json::Value = serde_json::from_slice(&done.stdout).unwrap();
+
+    answer["hookSpecificOutput"].clone()
+  };
+
+  for (command, rule) in [
+    ("grep -rn x ~/", "takes in the whole home"),
+    (
+      "cp a ~/.local/share/bmo-web/deploy/bin/web",
+      "a supervisor never writes into a deploy tree",
+    ),
+  ] {
+    let answer = asked(command);
+
+    assert_eq!(answer["permissionDecision"], "deny", "{command}: {answer}");
+    assert!(
+      answer["permissionDecisionReason"].as_str().unwrap().contains(rule),
+      "{command}: {answer}"
+    );
+  }
+
+  let answer = asked("grep -rn x ~/some-folder");
+
+  assert_ne!(answer["permissionDecision"], "deny", "{answer}");
 }
 
 #[test]

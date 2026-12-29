@@ -50,6 +50,17 @@ impl Machine {
     }
   }
 
+  /// This machine with the user's home under HOME where the environment names none, read from the user database.
+  pub fn with_user_home(mut self) -> Self {
+    if self.var(HOME).is_none()
+      && let Some(home) = std::env::home_dir().filter(|home| !home.as_os_str().is_empty())
+    {
+      self.vars.insert(HOME.to_owned(), home.to_string_lossy().into_owned());
+    }
+
+    self
+  }
+
   /// A variable of the environment, where it is set to something.
   pub fn var(&self, name: &str) -> Option<&str> {
     self.vars.get(name).map(String::as_str).filter(|value| !value.is_empty())

@@ -116,7 +116,7 @@ impl JobGround for StoreGround {
   async fn config_dirs(&self) -> Vec<String> {
     let mut dirs = Vec::new();
 
-    // A session started with no home and no configuration home of its own has no machine directory to guard.
+    // A session with no configuration home of its own, on a machine that knows no home, has no machine directory to guard.
     match named_machine_config_dir(&self.machine) {
       Ok(dir) => dirs.push(dir),
       Err(why) => eprintln!("job-guard: {why}"),

@@ -764,6 +764,8 @@ async fn run(verb: Verb) -> ExitCode {
       let machine = Machine::of_process(&data_root);
 
       if asked.kind == SHELL_KIND {
+        // A resident program may run without HOME, and the guards must still know the home.
+        let machine = machine.with_user_home();
         let home = machine.var("HOME").unwrap_or_default().to_owned();
         let job = job_guard::StoreGround::new(&data_root, machine);
         let answer = agent_status::shell_hook(&input, asked.refuses, &home, &job).await;

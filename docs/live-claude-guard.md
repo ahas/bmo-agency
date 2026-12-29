@@ -363,6 +363,8 @@ This is what the hook does on every line, whether or not it judges as the job gu
 ## A search over the whole machine is refused
 
 - **Whom it holds:** a job's program and a supervisor's.
+- **The home:** every rule of this hook takes the home the environment's `HOME` names, and where it names none,
+  the one the user database holds for the hook's user.
 - **Why:** a walk of the home or of the whole machine reads so much from the disk that other sessions' reads,
   the memory recalled before an answer among them, stop finishing in time.
 - **What it refuses:** `find`, `fd`, `rg`, a recursive `grep`, `du`, `tree`, and a recursive or tree view of

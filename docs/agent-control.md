@@ -3841,7 +3841,9 @@ enters the prefix.
   a run holds neither the control token nor the control port: a verb of agency's it runs reads the port from
   the deployment's `env/agency.env` under `BMO_DATA_DIR`, and asks with the run's session token where a route
   takes one (`docs/api.md`, 「The control port」). A resident program is not handed it:
-  herdr lays its own on, and the program's identity stays the same whichever side composed it.
+  the program's identity stays the same whichever side composed it, and the head clears its environment before
+  it starts the program, so one may run without `HOME`. The shell hook finds the home itself
+  (`docs/live-claude-guard.md`, 「A search over the whole machine is refused」).
 - **The environment passed to the resident program is only what is given by name** — `PATH`, `BMO_*` but
   the store's address (`docs/store.md`, 「Connecting」), the agent's name, the runtime directory and the
   session bus of the user's service manager (a `disabled:` bus left out), and the variables the line sets
