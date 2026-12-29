@@ -5020,7 +5020,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     deleted or `done`, or where the goal does not list the item.
   - **Order within a goal.** Where an item's earlier repository waits, its later ones wait too, and so do the
     same goal's other commits there. Where a repository goes out, the earlier repositories of the items it
-    carries are released and go out before it.
+    carries are released and go out before it: a later repository is started once the earlier one is live, unless
+    nothing deploys the earlier one.
   - **A wait is not a fault.** A goal that work keeps coming into holds its commits as long as it takes: a long
     wait alone starts no deployment and is told to no one. Where the goals cannot be read, nothing is deployed and
     the next read tries again.
