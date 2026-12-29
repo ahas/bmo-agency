@@ -41,12 +41,15 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   to them — its working style, its text output and the points where the two differ — which yield wherever
   a persona, a role prompt, a room block or a rulebook speaks (`docs/prompt-layers.md`, 「What every agent is told」). Every line on Claude Code opens its whole system prompt with it — every supervisor's
   session, every run of the worker line, and every session on the search and
-  browse lines, before the instructions its caller hands in — but a run of the worker line on an account
+  browse lines, before the notices piece and the instructions its caller hands in — but a run of the worker line on an account
   that names a base prompt, which opens on that base instead (`docs/base-prompts.md`, 「The harness
   layer」).
   Not the translator, whose prompt is handed whole by its role and its caller, and not dsh, whose own
   prompt is its harness.
 - **No gate's prompt stands here.** A gate's instructions, rulebooks and order are the gate unit's.
+- **`prompts/agents/pieces/notices.md`** says what to do at a short line the system puts into a session's work: it
+  stands right after the standing rules in the worker line's rules, and before the caller's instructions on the
+  search, browse and plain lines. What a chat session does at such a line stands in its own documents.
 - **A job's documents:** `worker/trailer.md`,
   the trailer every job is held to, with the path of the worker plugin's skills and the path of
   `plain-writing.md` filled in as the deployment shows them, which stands in the worker line's prefix — the rules its line hands after the harness

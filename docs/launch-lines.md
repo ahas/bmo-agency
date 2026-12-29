@@ -230,7 +230,8 @@
   is the platform's harness opening, `prompts/harness.md`, then the role's prompt where the role carries
   one, then the line's rules, as one file named by what it holds. The rules are one file the line
   composes for the run — the standing rules for every job,
-  `prompts/agents/worker/standing-rules.md`, then, on a registration that names the languages it writes,
+  `prompts/agents/worker/standing-rules.md`, then what to do at a line the system puts in,
+  `prompts/agents/pieces/notices.md`, then, on a registration that names the languages it writes,
   the result-language piece `prompts/agents/worker/result-languages.md` filled with them (`docs/own-llm.md`,
   「A run on the worker line is composed as on Claude」), then the rules for changing things (nodes, secrets and
   asking, code and tests, going live, what goes into git), `prompts/agents/worker/change-rules.md`, or the
@@ -390,7 +391,8 @@
   type, `Agent(fork)` and `Workflow`; its environment holds its subagents to a spawn depth of one, to the setting
   `maxSubagents` at once and out of fork mode. On a gateway road, which takes no subagent model, and in a run
   stood in a place of its own it is shown no built-in tool and opens no subagent.
-  - **Its system prompt is the platform's harness opening and then the instructions handed in**, as one
+  - **Its system prompt is the platform's harness opening, the notices piece
+    (`prompts/agents/pieces/notices.md`) and then the instructions handed in**, as one
     file replacing the CLI's own, written under a name its text gives, so two sessions handed the same
     instructions read one prefix. What differs per run is the prompt. The program's own prompt is not sent
     as itself: the opening carries its general working habits, and the caller's instructions stand over
@@ -470,19 +472,19 @@
   configuration — chrome-devtools started headless, apart from a person's session, its D-Bus and its
   keyring, the web namespace as every line names it, the run's own values in its session record — and
   nothing else, no settings, no other MCP, no Chrome integration, run in its deployed directory. Its system
-  prompt is the platform's harness opening, `prompts/harness.md`, then the instructions its caller handed
-  in, as one file replacing the CLI's own; the task and the time the run has are the prompt. chrome-devtools
+  prompt is the platform's harness opening, `prompts/harness.md`, then the notices piece,
+  `prompts/agents/pieces/notices.md`, then the instructions its caller handed in, as one file replacing the CLI's own; the task and the time the run has are the prompt. chrome-devtools
   is started without its performance and memory tools — tracing a page's load and taking a heap snapshot —
   since a run that reads what a page says has no use for them. Claude Code alone carries the line.
-- **Plain runner**: the line a session goes out on where the instructions its caller hands in are the whole of
-  what its run is told — the note unit's note assistant (`docs/agent-roles.md`, 「The note-assistant role」).
+- **Plain runner**: the line a session goes out on where the instructions its caller hands in are all its run
+  is told beside the notices piece — the note unit's note assistant (`docs/agent-roles.md`, 「The note-assistant role」).
   It is carried by agency and composed, as the search line is, by whoever starts a session on it
   (`docs/api.md`, 「sessions」). On Claude Code: the model and effort the session was started on, don't-ask mode,
   no built-in tool shown and none allowed, an empty MCP configuration under the strict flag so no server of
   any kind stands, no settings sources so no CLAUDE.md, memory, user or project setting and hook is read,
   slash commands and skills switched off, no Chrome, run in the line's own deployed directory. No tool host
   namespace is named for it, so its session record holds none.
-  - **Its system prompt is the instructions handed in and nothing else:** no harness opening, no role prompt,
+  - **Its system prompt is the notices piece and the instructions handed in:** no harness opening, no role prompt,
     no provider prompt and no persona, as one file replacing the CLI's own, written under a name its text
     gives, so two sessions handed the same instructions read one prefix.
   - **What the program adds of itself stays,** since no word of its command drops it: its one-line identity
@@ -608,7 +610,7 @@ from three places, and a tool host that does not answer leaves what it last answ
     `opening`, the platform's opening or the base prompt of the account the run goes out on;
     `platform-rules`, `organisation`, `role`, `personal` and `persona`, the layers `docs/prompt-layers.md`
     names, a role's provider prompt standing in its role layer; `rules`, the line's rules file;
-    `instructions`, what a session's caller hands in; `purpose`, a translation's instructions.
+    `notices`, what to do at a line the system puts in; `instructions`, what a session's caller hands in; `purpose`, a translation's instructions.
   - **`setting_sources`:** the setting sources its program reads; a line naming none reads no CLAUDE.md, no
     memory, no setting and no hook of the machine's or a checkout's.
   - **`skills`:** the sources of the skills its program carries, a list: `own`, agency's own skills, each folder of
@@ -636,9 +638,9 @@ from three places, and a tool host that does not answer leaves what it last answ
   | chat | harness, persona, platform-rules, organisation, role, personal | none | own, attached | line, attached | yes | `Explore`, `general-purpose` |
   | gate | instructions | none | none | none | yes | none |
   | worker | opening, organisation, role, personal, rules | project, local | role, attached | line, attached | yes | `Explore` |
-  | search | harness, instructions | none | none | line | yes | `Explore` |
-  | browse | harness, instructions | none | none | line | yes | none |
-  | plain | instructions | none | none | line | no | none |
+  | search | harness, notices, instructions | none | none | line | yes | `Explore` |
+  | browse | harness, notices, instructions | none | none | line | yes | none |
+  | plain | notices, instructions | none | none | line | no | none |
   | translate | role, purpose | none | none | none | no | none |
 
 - **What the program adds that no declaration removes:** its one-line identity ahead of the system prompt;

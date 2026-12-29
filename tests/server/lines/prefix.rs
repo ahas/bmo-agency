@@ -16,6 +16,7 @@ fn a_commit_moves_the_prefix_through_a_memory_file_a_worker_s_own_rules_or_a_pro
     "prompts/agents/worker/plugin/skills/x/SKILL.md",
     "prompts/agents/worker/trailer.md",
     "prompts/agents/worker/request.md",
+    "prompts/agents/pieces/notices.md",
   ]
   .map(str::to_owned);
 
@@ -30,7 +31,8 @@ fn a_commit_moves_the_prefix_through_a_memory_file_a_worker_s_own_rules_or_a_pro
       "prompts/agents/worker/change-rules.md",
       "prompts/agents/verifier/change-rules.md",
       "prompts/agents/worker/plugin/skills/x/SKILL.md",
-      "prompts/agents/worker/trailer.md"
+      "prompts/agents/worker/trailer.md",
+      "prompts/agents/pieces/notices.md"
     ]
     .map(str::to_owned)
   );

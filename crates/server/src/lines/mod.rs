@@ -83,6 +83,11 @@ impl Trees {
   pub fn harness_path(&self) -> PathBuf {
     self.code.join("prompts").join(HARNESS)
   }
+
+  /// What to do at a line the system puts into a session's work, for the lines that carry it.
+  pub fn notices_path(&self) -> PathBuf {
+    self.code.join("prompts/agents/pieces/notices.md")
+  }
 }
 
 // The platform's harness opening, under the prompts.

@@ -74,6 +74,34 @@ fn work() -> WorkParts {
   }
 }
 
+fn notices(trees: &Trees) -> String {
+  std::fs::read_to_string(trees.notices_path()).unwrap().trim().to_owned()
+}
+
+// The words a short line the system puts in opens on, each of which the prompt of a run that receives it
+// explains, once.
+const NOTICE_OPENERS: [&str; 3] = ["`call cut: …`", "`repeated call ×N`", "`compacted`"];
+const WORKER_OPENERS: [&str; 8] = [
+  "`command ended for memory: …`",
+  "`check failed ×N …`",
+  "`background unread`",
+  "`background failing: …`",
+  "`background held: …`",
+  "`program restarted`",
+  "`Note on the item`",
+  "`<task-notification>`",
+];
+
+fn told_once<'a>(prompt: &str, openers: impl IntoIterator<Item = &'a str>, role: &str) {
+  for opener in openers {
+    let told = prompt.matches(&format!("- {opener}")).count()
+      + prompt.matches(&format!("- **{opener}")).count()
+      + prompt.matches(&format!("- **A {opener}")).count();
+
+    assert_eq!(told, 1, "{role}: {opener}");
+  }
+}
+
 // The word a flag stands before, where it stands.
 fn after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
   args
@@ -130,6 +158,7 @@ async fn runner(ground: &Ground, trees: &Trees, role: &str, line: &str, carries:
     .iter()
     .map(|piece| match piece.as_str() {
       "harness" => harness(trees),
+      "notices" => notices(trees),
       "instructions" => INSTRUCTIONS.to_owned(),
       other => panic!("{role}: a runner line's piece {other}"),
     })
@@ -141,6 +170,7 @@ async fn runner(ground: &Ground, trees: &Trees, role: &str, line: &str, carries:
     expected.join("\n\n"),
     "{role}: its system prompt is its line's pieces and nothing else"
   );
+  told_once(&expected.join("\n\n"), NOTICE_OPENERS, role);
   assert_eq!(
     after(args, "--setting-sources"),
     Some(carries.setting_sources_word().as_str()),
@@ -190,6 +220,7 @@ async fn worker(ground: &Ground, trees: &Trees, role: &str, carries: &Carries) {
   };
   let opening = harness(trees);
 
+  told_once(&whole, NOTICE_OPENERS.into_iter().chain(WORKER_OPENERS), role);
   assert_eq!(carries.prompt.first().map(String::as_str), Some("opening"));
   assert_eq!(carries.prompt.last().map(String::as_str), Some("rules"));
   let (whole, rules) = (whole.trim_end(), rules.trim());

@@ -38,7 +38,8 @@
 #   prompt: the pieces of its system prompt, in order — harness, the platform's opening; opening, the
 #     platform's opening or the base prompt of the account the run goes out on; platform-rules,
 #     organisation, role, personal and persona, the layers docs/prompt-layers.md names, a role's provider
-#     prompt standing in its role layer; rules, the line's rules file; instructions, what the session's caller hands in; purpose, a translation's instructions.
+#     prompt standing in its role layer; rules, the line's rules file; notices, what to do at a line the
+#     system puts in; instructions, what the session's caller hands in; purpose, a translation's instructions.
 #   setting_sources: the setting sources its program reads; none reads no CLAUDE.md, memory, setting or hook.
 #   skills: the sources of its skills, a list: own, the skills the release carries beside its code, each folder of
 #     its skills/ (docs/launch-lines.md, 「What a line carries」); role, the plugin bundle of its run's role;
@@ -188,12 +189,12 @@ tools_denied = [
   "SendFeedback", "SendToProject", "SendToProjectContext", "Agent(fork)", "Workflow",
 ]
 
-# A run of the plain line goes out with the instructions its caller hands in as the whole of its system prompt
-# (docs/launch-lines.md, 「Plain runner」): no harness opening, no tool, no MCP server and no namespace, so its
+# A run of the plain line goes out with the notices piece and the instructions its caller hands in as its system
+# prompt (docs/launch-lines.md, 「Plain runner」): no harness opening, no tool, no MCP server and no namespace, so its
 # record holds nothing of the tool host's.
 [plain]
 needs = []
-carries.prompt = ["instructions"]
+carries.prompt = ["notices", "instructions"]
 carries.setting_sources = []
 carries.skills = []
 carries.mcp = ["line"]
@@ -209,7 +210,7 @@ carries.subagents = []
 # `Explore` subagent type alone, shown the subagent tool for it; no fork and no Workflow.
 [search]
 needs = ["tool-gate", "mcp-only-tools"]
-carries.prompt = ["harness", "instructions"]
+carries.prompt = ["harness", "notices", "instructions"]
 carries.setting_sources = []
 carries.skills = []
 carries.mcp = ["line"]
@@ -223,7 +224,7 @@ tools_denied = ["Agent(fork)", "Workflow"]
 
 [browse]
 needs = ["tool-gate", "mcp-only-tools"]
-carries.prompt = ["harness", "instructions"]
+carries.prompt = ["harness", "notices", "instructions"]
 carries.setting_sources = []
 carries.skills = []
 carries.mcp = ["line"]

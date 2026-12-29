@@ -1789,6 +1789,7 @@ fn every_tag_a_line_opens_on_is_told_by_the_page() {
     "overtime",
     "language",
     "elsewhere",
+    "voice-briefing",
   ]
   .map(str::to_owned)
   .into();
@@ -1818,7 +1819,32 @@ fn the_page_and_the_whole_prompt_stay_within_their_size() {
   for talk in [TalkDuty::Apart, TalkDuty::Working, TalkDuty::Beside] {
     let system = composed(talk);
 
-    assert!(system.len() <= 40_000, "{talk:?}: the prompt is {} bytes", system.len());
+    assert!(system.len() <= 41_500, "{talk:?}: the prompt is {} bytes", system.len());
+  }
+}
+
+// The words a short line the system or the receiver puts into a chat or a live talk opens on, each of which
+// the prompt explains.
+#[test]
+fn every_short_line_a_chat_session_receives_is_told_whatever_its_talk_duty() {
+  for talk in [TalkDuty::Apart, TalkDuty::Working, TalkDuty::Beside] {
+    let system = composed(talk);
+
+    for opener in [
+      "`call cut: …`",
+      "`repeated call ×N`",
+      "`compacted`",
+      "`command ended for memory: …`",
+      "`background unread: …`",
+      "`background failing: …`",
+      "`answer owed: …`",
+      "`His turn is over`",
+      "`Held, unheard`",
+      "`The talk is quiet`",
+      "`That piece is said`",
+    ] {
+      assert!(system.contains(opener), "{talk:?}: {opener} is not told");
+    }
   }
 }
 

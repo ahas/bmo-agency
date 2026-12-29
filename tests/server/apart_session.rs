@@ -482,7 +482,7 @@ async fn a_session_handing_its_instructions_goes_out_on_its_line_with_them_and_t
 }
 
 #[tokio::test]
-async fn a_plain_session_is_told_its_caller_s_instructions_alone_and_reaches_nothing() {
+async fn a_plain_session_is_told_the_notices_and_its_caller_s_instructions_and_reaches_nothing() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let socket = home.path().join("mcp-host.sock");
@@ -501,10 +501,12 @@ async fn a_plain_session_is_told_its_caller_s_instructions_alone_and_reaches_not
   let args = &command.args;
 
   assert_eq!(run.line, "plain");
+  let notices = std::fs::read_to_string(trees.notices_path()).unwrap();
+
   assert_eq!(
     std::fs::read_to_string(&run.system_prompt).unwrap().trim_end(),
-    instructions,
-    "the system prompt is the caller's instructions exactly: no harness opening, no role prompt, no persona"
+    format!("{}\n\n{instructions}", notices.trim_end()),
+    "the system prompt is the notices and the caller's instructions: no harness opening, role prompt or persona"
   );
   assert_eq!(after(args, "--system-prompt-file"), Some(run.system_prompt.to_string_lossy().as_ref()));
   assert!(

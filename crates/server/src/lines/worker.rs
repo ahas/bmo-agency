@@ -165,7 +165,7 @@ pub fn job_trailer(trees: &Trees, shown: &Trees) -> Result<String, Refusal> {
   ))
 }
 
-/// Every worker's rules, the result-language piece after them where the run's model names its languages, the
+/// Every worker's rules, the notices piece and the result-language piece after them where the run's model names its languages, the
 /// platform's rulebooks where the run is the platform's own (`platform`) and the account's otherwise,
 /// the repository's own after those — `own-rules.md` of the prompt folder its row names — the job's report
 /// trailer after those where the rules are a worker's, and the documents its row names for its prefix last,
@@ -186,7 +186,10 @@ pub fn standing_rules(
     Some(path) if path.exists() => Some(read_required(path)?),
     _ => None,
   };
-  let mut parts = vec![read_required(&trees.agent_dir(LINE).join("standing-rules.md"))?];
+  let mut parts = vec![
+    read_required(&trees.agent_dir(LINE).join("standing-rules.md"))?,
+    read_required(&trees.notices_path())?,
+  ];
   let (change_path, change_role) = change_rules_of(trees, role);
 
   parts.extend(languages.map(str::to_owned));

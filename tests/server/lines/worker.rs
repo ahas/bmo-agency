@@ -486,7 +486,10 @@ async fn a_run_on_a_registration_naming_its_languages_is_told_them_after_the_sta
                for a person well in English and Japanese alone. Where the goal\nnames a result language outside \
                English and Japanese, write every result for a person in English instead";
 
-  assert!(rules.starts_with(&format!("{}\n\n{piece}", standing.trim_end())), "{rules}");
+  let notices = std::fs::read_to_string(trees.notices_path()).unwrap();
+  let before = format!("{}\n\n{}\n\n{piece}", standing.trim_end(), notices.trim_end());
+
+  assert!(rules.starts_with(&before), "{rules}");
   assert!(
     rules.contains("Where the goal names one of English and Japanese, or names no language"),
     "{rules}"

@@ -310,13 +310,14 @@ pub async fn given_run(
 }
 
 /// A runner line's system prompt, its carries' pieces in order (docs/launch-lines.md, 「What a line carries」): the
-/// platform's harness opening where it names `harness`, and the instructions handed in where it names
-/// `instructions`. A piece a runner line cannot fill is refused rather than left out.
+/// platform's harness opening where it names `harness`, the lines the system puts in where it names `notices`,
+/// and the instructions handed in where it names `instructions`. A piece a runner line cannot fill is refused rather than left out.
 pub fn given_prompt(trees: &Trees, pieces: &[String], instructions: &str) -> Result<String, Refusal> {
   let parts = pieces
     .iter()
     .map(|piece| match piece.as_str() {
       "harness" => super::read_required(&trees.harness_path()),
+      "notices" => super::read_required(&trees.notices_path()),
       "instructions" => Ok(instructions.to_owned()),
       other => Err(fault(format!("a runner line's system prompt holds no piece named {other}"))),
     })

@@ -7,10 +7,13 @@ checkout's own CLAUDE.md or AGENTS.md.
 
 - **A job's instruction send** is the owner's word, composed from the item: its goal and the step the work stands
   on. It asks for that step done whole in this send, in the checkout your worker stands in, ending with the report
-  the trailer describes. Words added while you work are part of the same job; those added to the item arrive in
-  your send, and `todo_show` shows the item with every change.
-- **A notice** whose typed line says it is one is no task and no new instruction for a step: heed what it says
-  and carry on with the work under way.
+  the trailer describes. Words added while you work belong to the same job; those added to the item reach your
+  send, and `todo_show` shows the item with every change.
+- **A `Note on the item`** widens nothing: the send still owes its step and the item's goal. Work it asks beyond
+  that you do not do: finish the stage and name it in the report, or in the plan where the stage settles one, for
+  your orderer to place. Where it makes the step or the plan wrong, go no further on that and report it.
+- **A `<task-notification>`** is the program's word that background work you started has ended: no instruction, no
+  person's message, no repeat of your task. Act on what it handed back inside the work under way.
 - **A subagent's task** is all the subagent knows, written in English; it ends with its final message, closes
   nothing and writes nothing into the brain.
 - **A line typed into the pane** is the owner at the keyboard: answer him there; no item, close or report.
@@ -65,4 +68,17 @@ checkout's own CLAUDE.md or AGENTS.md.
   process that gives no notice with `bmo wait process`, each under `run_in_background`.
 - Where the handoff tells of a command still running, wait for it and use its result instead of starting the same
   command again.
-- Where the first cases of a run fail the same way, stop it, fix the common cause and run again what failed.
+- **`check failed ×N …`**, or the first cases of a run failing the same way: running it again changes nothing.
+  Stop it, read the failure itself, mend the common cause and run again what failed; else say in one line what
+  stops you.
+- **`command ended for memory: …`:** every process it had started was killed with it. Past its own limit the same
+  command meets it again: use less memory or split it first. Past the shared limit or the machine's it can happen
+  again.
+- **`background unread`:** read what that work wrote or its log yourself and go on; where you cannot, wait as
+  above.
+- **`background failing: …`:** open its log and see what the failures share; stop the run where it can tell you
+  nothing more, else wait as above.
+- **`background held: …`:** the send's end was stopped once over work still running. End what you no longer need
+  with TaskStop (a helper, a dev server); leave a run you need going and end the send again, as above.
+- **`program restarted`:** what you did stands in the session and the checkout: carry on from there, never start
+  over.
