@@ -322,6 +322,7 @@ mod verbs {
 mod watches {
   mod availability;
   mod background_work;
+  mod disk;
   mod links;
   mod machine;
   mod memory;

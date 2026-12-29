@@ -2514,7 +2514,7 @@ new login the same way where it names neither, a name another account here holds
   (`policy/background-memory.toml`) where no row says one; 100 or more is no cap. `PATCH /settings` takes a
   positive whole number, or null to return to the policy's; anything else is refused 400 with `field`.
 - **`backgroundSparedUnits`** lists systemd unit name patterns left out of the background work's bounds, of
-  processors and of memory, beside those `policy/background-processors.toml` names, each matching a whole unit
+  processors, of memory and of disk writes, beside those `policy/background-processors.toml` names, each matching a whole unit
   name, suffix included; the settings row `background_spared_units`, none where no row says any.
   `PATCH /settings` takes a list of patterns, or null for none; anything else is refused 400 with `field`.
 - **`unswappedUnits`** lists systemd unit name patterns never swapped out, adding to those

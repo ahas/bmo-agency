@@ -59,6 +59,16 @@ async fn answered(program: &Path, args: &[&str]) -> Result<String, String> {
   }
 }
 
+/// Whether a property stands in a drop-in written for this run of the machine, which `set-property --runtime`
+/// does and a unit's own file or a transient unit's creation does not.
+pub fn set_at_run_time(drop_ins: &str, property: &str) -> bool {
+  let file = format!("/50-{property}.conf");
+
+  drop_ins
+    .split_whitespace()
+    .any(|path| path.starts_with("/run/") && path.ends_with(&file))
+}
+
 /// One pass's road to both managers, and what it has found it cannot do, each said once.
 pub struct Units {
   machine: Machine,
@@ -147,6 +157,36 @@ impl Units {
       ["--user", "reset-failed"].into_iter().chain(units.iter().map(String::as_str)).collect();
 
     answered(systemctl, &asked).await.map(drop)
+  }
+
+  /// [`Units::set`] with the road it takes; whether the property was set, what stood in the way said once.
+  /// `what` names what the pass keeps, for a system manager that is left as it is.
+  pub async fn assign(
+    &self,
+    systemctl: &Path,
+    manager: Manager,
+    unit: &str,
+    assignment: &str,
+    what: &str,
+    lines: &mut Vec<String>,
+  ) -> bool {
+    let root = match self.root(systemctl, manager).await {
+      Ok(root) => root,
+      Err(why) => {
+        self.say_once(lines, format!("the system manager's {what} is left as it is: {why}"));
+
+        return false;
+      }
+    };
+    let done = self.set(systemctl, manager, root.as_deref(), unit, assignment).await;
+
+    if let Err(why) = &done {
+      let property = assignment.split('=').next().unwrap_or(assignment);
+
+      self.say_once(lines, format!("{property} of {unit} was not set: {why}"));
+    }
+
+    done.is_ok()
   }
 
   pub fn say_once(&self, lines: &mut Vec<String>, line: String) {

@@ -149,6 +149,7 @@ pub mod verbs;
 pub mod watches {
   pub mod availability;
   pub mod background_work;
+  pub mod disk;
   pub mod links;
   pub mod machine;
   pub mod memory;

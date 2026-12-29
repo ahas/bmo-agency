@@ -83,7 +83,11 @@ pub fn share(sys_cpu: &Path, percent: u64) -> io::Result<Share> {
   Ok(Share { background, all })
 }
 
-fn runs_background_work(manager: Manager, unit: &str, properties: &BTreeMap<&str, &str>) -> bool {
+pub(super) fn runs_background_work(
+  manager: Manager,
+  unit: &str,
+  properties: &BTreeMap<&str, &str>,
+) -> bool {
   let transient = properties.get("Transient") == Some(&"yes");
   let listed = |names: &[String]| names.iter().any(|name| name == unit);
 

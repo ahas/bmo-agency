@@ -4123,6 +4123,34 @@ them run a browser, and whose a place is.
 - **Never swapped out,** whatever the memory, are the services the policy and `unswappedUnits` name, held at
   `MemorySwapMax=0`; one no longer named is let go where that value was set at run time.
 
+### The background work's disk
+
+- **The work running in the background writes under one cap only while others' reads are slow,** so a memory
+  recalled before an answer is not left waiting on the disk, and nothing is held while the machine is quiet.
+  The numbers are `policy/background-disk.toml`'s; a pass of its own runs every five seconds.
+- **The disk is the one the data folder stands on,** looked past a partition and a mapped device to the whole
+  disk. A rotating disk, one that cannot be read and a folder over more than one disk are said once and left.
+- **Capped is** the same work the processor bound holds, spared by the same patterns, each unit once: one below
+  another such unit is held by that one's cap, so a spared unit inside a bound slice is held with it. A unit
+  holding an `IOWriteBandwidthMax` of its own is left as it is.
+- **The cap comes on** where a read takes a millisecond or more on average and work outside the background reads
+  twenty times a second or more: 100 MB/s together, and 50 where it is still slow. Each thirty seconds without
+  a slow reading raise it by half, and past 600 MB/s it is lifted.
+- **The units that write share it equally,** those writing 5 MB/s or more, or half of a smaller share they are
+  already held to; the rest are let go. What a unit swaps out is not counted as its writing.
+- **The kernel counts a unit's disk use once asked,** so a unit not yet counted gets `IOAccounting=yes` and is
+  judged from the next pass.
+- **A cap of the pass's is told by its run-time drop-in,** so a server started again takes the caps the one
+  before left as the total and raises and lifts them as its own. While no server runs, the caps stay.
+- **It is at work only once the user managers are delegated `io`,** which the machine's administrator does;
+  without it the pass says so once, caps nothing and lifts what it holds. This has not been tried on a machine:
+
+  ```sh
+  sudo sh -c 'printf "[Service]\nDelegate=io\n" > /etc/systemd/system/user@.service.d/40-bmo-io.conf && systemctl daemon-reload' && systemctl --user daemon-reexec
+  ```
+
+  Taken back by removing that file and reloading both managers the same way.
+
 ### A launch waits for room
 
 - **The launcher is the job unit.** Before it launches a job on this machine, after every refusal an

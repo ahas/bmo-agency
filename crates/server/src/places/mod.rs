@@ -44,8 +44,9 @@ use crate::lines::place::Place;
 use crate::notice_settings::{self, BACKGROUND_MEMORY_PERCENT, BACKGROUND_PROCESSOR_PERCENT};
 use crate::now_ms;
 use crate::watches::links::{self, Systemd};
-use crate::watches::memory;
 use crate::watches::processors::Binder;
+use crate::watches::{disk, memory};
+use policy::background_disk::BACKGROUND_DISK;
 use policy::background_memory::BACKGROUND_MEMORY;
 use policy::background_processors::BACKGROUND_PROCESSORS;
 
@@ -266,6 +267,24 @@ impl Places {
 
             for line in pass.run(percent, &spared, &unswapped, Instant::now()).await {
               println!("background memory: {line}");
+            }
+
+            Ok(())
+          }
+        }));
+
+        let pass = Arc::new(disk::Pass::here(self.ground.machine(), self.ground.roots.data.clone()));
+        let ground = self.ground.clone();
+        let period = Duration::from_secs(BACKGROUND_DISK.pass_seconds);
+
+        tokio::spawn(every("background disk clock", Duration::ZERO, period, move || {
+          let (pass, ground) = (pass.clone(), ground.clone());
+
+          async move {
+            let spared = notice_settings::BACKGROUND_SPARED_UNITS.read(&ground.db).await?;
+
+            for line in pass.run(&spared, Instant::now()).await {
+              println!("background disk: {line}");
             }
 
             Ok(())

@@ -15,7 +15,7 @@ use policy::run_groups::RUN_GROUPS;
 use procfs::FromRead as _;
 use tokio::sync::Mutex;
 
-use super::units::{Manager, Units, blocks, patterns};
+use super::units::{Manager, Units, blocks, patterns, set_at_run_time};
 use crate::command_scope::is_command_scope;
 
 const MIB: u64 = 1024 * 1024;
@@ -194,16 +194,6 @@ pub struct Listed {
   pub swap: String,
   /// Whether this pass set that `MemorySwapMax`.
   pub swap_set: bool,
-}
-
-// Whether a property stands in a drop-in written for this run of the machine, which `set-property --runtime`
-// does and a unit's own file or a transient unit's creation does not.
-fn set_at_run_time(drop_ins: &str, property: &str) -> bool {
-  let file = format!("/50-{property}.conf");
-
-  drop_ins
-    .split_whitespace()
-    .any(|path| path.starts_with("/run/") && path.ends_with(&file))
 }
 
 // The parts of a control group's path below the manager's own unit.
@@ -476,25 +466,7 @@ impl Pass {
     assignment: &str,
     lines: &mut Vec<String>,
   ) -> bool {
-    let root = match self.units.root(&reached.systemctl, manager).await {
-      Ok(root) => root,
-      Err(why) => {
-        self
-          .units
-          .say_once(lines, format!("the system manager's memory is left as it is: {why}"));
-
-        return false;
-      }
-    };
-    let done = self.units.set(&reached.systemctl, manager, root.as_deref(), unit, assignment).await;
-
-    if let Err(why) = &done {
-      let property = assignment.split('=').next().unwrap_or(assignment);
-
-      self.units.say_once(lines, format!("{property} of {unit} was not set: {why}"));
-    }
-
-    done.is_ok()
+    self.units.assign(&reached.systemctl, manager, unit, assignment, "memory", lines).await
   }
 
   fn group_file(&self, group: &str, file: &str) -> PathBuf {
