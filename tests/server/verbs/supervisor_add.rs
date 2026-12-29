@@ -23,7 +23,10 @@ async fn peers(administrators: &[i64]) -> Peers {
   let added = Arc::new(Mutex::new(Vec::new()));
   let kept = added.clone();
   let app = axum::Router::new()
-    .route("/relations/subjects", post(move || async move { Json(json!({ "subjects": subjects })) }))
+    .route(
+      "/relations/subjects",
+      post(move || async move { Json(json!({ "subjects": subjects })) }),
+    )
     .route(
       "/supervisors",
       post(move |Json(body): Json<Value>| async move {

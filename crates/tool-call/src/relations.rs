@@ -253,7 +253,13 @@ impl Relations {
     let answer = self.send(reqwest::Method::POST, "/relations/subjects", body).await?;
     let held = serde_json::from_value::<Holders>(answer).map_err(unreadable)?;
 
-    Ok(held.subjects.iter().filter_map(|subject| subject.strip_prefix("user:")?.parse().ok()).collect())
+    Ok(
+      held
+        .subjects
+        .iter()
+        .filter_map(|subject| subject.strip_prefix("user:")?.parse().ok())
+        .collect(),
+    )
   }
 
   /// Writes the tuple; writing one that stands already changes nothing, and standalone mode writes none.

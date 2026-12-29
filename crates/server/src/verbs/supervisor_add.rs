@@ -64,12 +64,11 @@ pub struct GreetArgs {
 
 /// The deployment's settings under `data_root`, this process's environment over them.
 pub fn settings(data_root: &Path) -> BTreeMap<String, String> {
-  let mut settings: BTreeMap<String, String> =
-    dotenvy::from_path_iter(data_root.join(DEPLOYMENT_SETTINGS))
-      .into_iter()
-      .flatten()
-      .filter_map(Result::ok)
-      .collect();
+  let mut settings: BTreeMap<String, String> = dotenvy::from_path_iter(data_root.join(DEPLOYMENT_SETTINGS))
+    .into_iter()
+    .flatten()
+    .filter_map(Result::ok)
+    .collect();
 
   settings.extend(std::env::vars().filter(|(_, value)| !value.trim().is_empty()));
   settings.insert(DATA_ROOT.to_owned(), data_root.display().to_string());
