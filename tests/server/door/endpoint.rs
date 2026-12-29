@@ -453,8 +453,9 @@ async fn a_send_on_the_gateway_opens_a_session_of_its_own_and_a_later_one_goes_o
     ("worker-word:2", "--resume", "road-kept"),
   ] {
     let session = format!("{session}-{}", std::process::id());
-    let SurfaceEnding::Reply(reply) = stage.send(name, flag, &session).await else {
-      panic!("{name} is answered");
+    let ended = stage.send(name, flag, &session).await;
+    let SurfaceEnding::Reply(reply) = ended else {
+      panic!("{name} is answered: {ended:?}\n{}", stage.standing().await);
     };
 
     assert_eq!((reply.mode.as_str(), reply.text.as_str()), ("registered", "done"));
@@ -480,7 +481,9 @@ async fn a_compaction_types_nothing_where_a_hook_hands_its_words_and_a_notice_go
     .bounded(put(&stage.ground, &send, &mut watch))
     .await
     .expect("the send is put in and ended");
-  let Ending::Answered { reply, .. } = ending else { panic!("the send is answered") };
+  let Ending::Answered { reply, .. } = ending else {
+    panic!("the send is answered: {ending:?}\n{}", stage.standing().await)
+  };
 
   assert_eq!(reply.text, "done");
   let told = TOOL_CLOCK
