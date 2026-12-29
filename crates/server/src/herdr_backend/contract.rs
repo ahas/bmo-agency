@@ -227,7 +227,11 @@ impl Sessions for HerdrSessions {
   // The door's ending of every run the send puts through a program's pane is kept for its end
   // (docs/api.md, 「sessions」, a send's `ending`).
   async fn send(&self, send: Send) -> Result<SendEnd, Fault> {
-    crate::on_heap(|| crate::door::liveness::keeping_endings(self.sent(send))).await
+    // Erased here, so a caller's `Send` check does not walk the send's nested futures past its recursion limit.
+    let sent: std::pin::Pin<Box<dyn Future<Output = Result<SendEnd, Fault>> + std::marker::Send + '_>> =
+      crate::on_heap(|| crate::door::liveness::keeping_endings(crate::on_heap(|| self.sent(send))));
+
+    sent.await
   }
 
   async fn read_state(&self, session: &SessionId, model: Option<&str>) -> Result<State, Fault> {

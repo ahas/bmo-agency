@@ -583,17 +583,12 @@ pub async fn carry(asked: &WorkAsked<'_>, shown: &dyn Shows) -> Result<SendEnd, 
     beside: Beside::default(),
     continued: None,
   };
-  let walked = on_accounts(
-    &Walking {
-      ground: asked.ground,
-      model: apart.model.as_str(),
-      accounts: &work.accounts,
-    },
-    &work.work_key,
-    user,
-    &mut attempting,
-  )
-  .await;
+  let walking = Walking {
+    ground: asked.ground,
+    model: apart.model.as_str(),
+    accounts: &work.accounts,
+  };
+  let walked = crate::on_heap(|| on_accounts(&walking, &work.work_key, user, &mut attempting)).await;
   let mut beside = attempting.beside;
 
   beside.spans = log.spans().iter().map(span_of).collect();
@@ -732,7 +727,7 @@ impl Attempt<Settled> for Attempting<'_, '_> {
       });
     }
 
-    match self.on_login(account).await {
+    match crate::on_heap(|| self.on_login(account)).await {
       Err(failed) if on_node && failed.account_failure() == Some(AccountFailure::Login) => {
         Err(Failure::Account {
           failure: AccountFailure::NodeToken,
@@ -825,7 +820,7 @@ impl Attempting<'_, '_> {
         .job
         .map(|job| CallAsks::new(&work.name, agent, job.job, JobService::of(ground.vars()))),
     };
-    let ending = apart::run(ground, sent, &mut watch)
+    let ending = crate::on_heap(|| apart::run(ground, sent, &mut watch))
       .await
       .map_err(|message| Failure::Transport { message })?;
 
@@ -865,16 +860,16 @@ impl Attempting<'_, '_> {
     let apart = self.asked.apart;
 
     if apart.on_runner_line() {
-      return self.on_runner(apart, account).await;
+      return crate::on_heap(|| self.on_runner(apart, account)).await;
     }
 
     // A role's run is a pane of its own on the session its role gives it; a co-work branch in a standing
     // branch checkout goes into that checkout's program.
     let Some(ApartSeat::Standing(home)) = apart_seat(ground, apart) else {
-      return self.on_role(apart, account).await;
+      return crate::on_heap(|| self.on_role(apart, account)).await;
     };
 
-    self.on_checkout(home, account).await
+    crate::on_heap(|| self.on_checkout(home, account)).await
   }
 
   // A thrown-away session's send on its runner line with the instructions its caller handed in, a run apart
@@ -917,7 +912,7 @@ impl Attempting<'_, '_> {
       fresh: apart.fresh,
       asked: work.resume.clone(),
     };
-    let ending = self.sent_out(went_out, run.line, sent).await?;
+    let ending = crate::on_heap(|| self.sent_out(went_out, run.line, sent)).await?;
     let reply = apart::answered(ending, &work.work_key)?;
 
     noted(ground, worker, work.unit.as_deref().unwrap_or(&work.name), &reply)
@@ -988,7 +983,7 @@ impl Attempting<'_, '_> {
       fresh: apart.fresh,
       asked: work.resume.clone(),
     };
-    let ending = self.sent_out(went_out_of(&line), role, sent).await?;
+    let ending = crate::on_heap(|| self.sent_out(went_out_of(&line), role, sent)).await?;
     let reply = match apart::answered(ending, &work.work_key) {
       Err(_) if self.stopped().await => return Err(Failure::Stopped),
       answered => answered?,

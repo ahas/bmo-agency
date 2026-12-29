@@ -379,18 +379,20 @@ async fn put<W: Watch>(
 ) -> Result<SurfaceEnding, String> {
   let every = send.clocks.poll.unwrap_or(Duration::from_millis(RESIDENT_RUN.inbox_poll_ms));
   let shared: &Execution = execution;
-  let stood = match stand_resident(
-    ground,
-    place,
-    &send.home,
-    program,
-    &send.run.env,
-    &send.run.line,
-    Some((provider, send.run.model.as_str())),
-    None,
-    every,
-    || shared.cancelled(ground, send),
-  )
+  let stood = match crate::on_heap(|| {
+    stand_resident(
+      ground,
+      place,
+      &send.home,
+      program,
+      &send.run.env,
+      &send.run.line,
+      Some((provider, send.run.model.as_str())),
+      None,
+      every,
+      || shared.cancelled(ground, send),
+    )
+  })
   .await
   {
     Ok(stood) => stood,

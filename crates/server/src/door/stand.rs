@@ -249,7 +249,7 @@ where
 
     let payload = json!({ "session_id": session, "prompt": prompt, "cwd": program.command.cwd });
 
-    step_recall::ahead(&place.path, &payload, env).await;
+    crate::on_heap(|| step_recall::ahead(&place.path, &payload, env)).await;
   }
 
   let (before, restarted) = place

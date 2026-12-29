@@ -418,18 +418,20 @@ async fn put<W: Watch>(
   let root = sessions_of(&Homes::of(ground).resident);
   let interrupt = interrupt_of(resident);
   let shared: &Execution = execution;
-  let stood = match stand_resident(
-    ground,
-    place,
-    &send.home,
-    program,
-    &send.run.env,
-    &send.run.line,
-    Some((provider, send.run.model.as_str())),
-    None,
-    every,
-    || shared.cancelled(ground, send),
-  )
+  let stood = match crate::on_heap(|| {
+    stand_resident(
+      ground,
+      place,
+      &send.home,
+      program,
+      &send.run.env,
+      &send.run.line,
+      Some((provider, send.run.model.as_str())),
+      None,
+      every,
+      || shared.cancelled(ground, send),
+    )
+  })
   .await
   {
     Ok(stood) => stood,

@@ -158,7 +158,7 @@ pub async fn run<W: Watch>(ground: &Ground, mut apart: Apart<'_>, watch: &mut W)
     parent: apart.parent.clone(),
     root: apart.root.clone(),
   };
-  let ended = run_on(ground, herdr.clone(), apart, watch).await;
+  let ended = crate::on_heap(|| run_on(ground, herdr.clone(), apart, watch)).await;
 
   if let Some(key) = &kept {
     let kept = match &ended {
@@ -592,15 +592,17 @@ async fn run_on<W: Watch>(
     .and_then(|declared| declared.declared().resident.as_ref())
     .ok_or_else(|| "Claude Code stands no resident program".to_owned())?;
   let deadline = u64::try_from(now_ms()).unwrap_or_default() + TOKEN_BACKSTOP.as_millis() as u64;
-  let token = token::issue_for_run(
-    ground,
-    apart.line,
-    apart.agent,
-    &apart.command.cwd,
-    &env,
-    Some((apart.provider, apart.model.as_str())),
-    deadline,
-  )
+  let token = crate::on_heap(|| {
+    token::issue_for_run(
+      ground,
+      apart.line,
+      apart.agent,
+      &apart.command.cwd,
+      &env,
+      Some((apart.provider, apart.model.as_str())),
+      deadline,
+    )
+  })
   .await
   .map_err(|why| why.detail)?;
 

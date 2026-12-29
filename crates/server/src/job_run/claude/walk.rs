@@ -165,7 +165,7 @@ pub async fn on_accounts<T, A: Attempt<T>>(
     let (failed, failure) = loop {
       let on_token = held.carrying_token(&walking.ground.roots.data, now_ms()).is_some();
       let tried = match renewed(walking.ground, &held, attempt).await {
-        Ok(()) => attempt.attempt(Some(held.clone())).await,
+        Ok(()) => crate::on_heap(|| attempt.attempt(Some(held.clone()))).await,
         Err(failed) => Err(failed),
       };
 
