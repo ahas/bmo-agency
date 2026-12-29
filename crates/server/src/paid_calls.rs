@@ -316,5 +316,5 @@ pub async fn remove_account(db: &DatabaseConnection, data_root: &Path, account: 
   )
   .await?;
 
-  Ok(run(db, r#"DELETE FROM "paid_call_permits" WHERE "account" = $1"#, vec![account.into()]).await?)
+  run(db, r#"DELETE FROM "paid_call_permits" WHERE "account" = $1"#, vec![account.into()]).await
 }

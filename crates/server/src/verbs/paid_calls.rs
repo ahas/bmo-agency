@@ -281,9 +281,11 @@ fn listed(ground: &Ground, permit: &Permit, now_ms: i64) -> Vec<String> {
     State::Expired => &words.state_expired,
     State::Closed => &words.state_closed,
   };
-  let unpriced = (permit.unpriced > 0)
-    .then(|| fill_marks(&words.listed_unpriced, &[("count", &permit.unpriced.to_string())]))
-    .unwrap_or_default();
+  let unpriced = if permit.unpriced > 0 {
+    fill_marks(&words.listed_unpriced, &[("count", &permit.unpriced.to_string())])
+  } else {
+    String::new()
+  };
   let mut lines = vec![fill_marks(
     &words.listed,
     &[
