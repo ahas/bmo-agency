@@ -219,25 +219,29 @@ impl Receiver {
     within: Option<i64>,
   ) -> Result<Vec<i64>, String> {
     let route = "GET /supervisors/{supervisorName}/asked-rooms";
-    let name = utf8_percent_encode(supervisor, NON_ALPHANUMERIC);
-    let mut query = url::form_urlencoded::Serializer::new(String::new());
-    let numbers = messages.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    // The serializer is not `Send`, so it is done with before the call is awaited.
+    let path = {
+      let name = utf8_percent_encode(supervisor, NON_ALPHANUMERIC);
+      let mut query = url::form_urlencoded::Serializer::new(String::new());
+      let numbers = messages.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
 
-    query.append_pair("messages", &numbers);
+      query.append_pair("messages", &numbers);
 
-    if let Some(room) = room {
-      query.append_pair("room", &room.to_string());
-    }
+      if let Some(room) = room {
+        query.append_pair("room", &room.to_string());
+      }
 
-    if let Some(session) = session {
-      query.append_pair("session", session);
-    }
+      if let Some(session) = session {
+        query.append_pair("session", session);
+      }
 
-    if let Some(within) = within {
-      query.append_pair("in", &within.to_string());
-    }
+      if let Some(within) = within {
+        query.append_pair("in", &within.to_string());
+      }
 
-    let answer = self.get(&format!("/supervisors/{name}/asked-rooms?{}", query.finish())).await?;
+      format!("/supervisors/{name}/asked-rooms?{}", query.finish())
+    };
+    let answer = self.get(&path).await?;
     let status = answer.status();
 
     if !status.is_success() {
