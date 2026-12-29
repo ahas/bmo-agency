@@ -7,6 +7,7 @@ use agency_server::outbox::Receiver;
 use agency_server::queue::orderer::{
   JobService, Orderer, ordered_by_of, orderer_of_job, parent_of, room_of,
 };
+use agency_server::supervisors;
 use policy::job_notices::JOB_NOTICES;
 use serde_json::json;
 use tool_call::account_service::{AccountService, Mode};
@@ -186,6 +187,52 @@ async fn a_job_whose_item_was_not_read_keeps_the_supervisor_that_ordered_it() {
   for orderer in [missing, unread] {
     assert_eq!((orderer.room, orderer.ordered_by.as_deref()), (Some(-300), Some("supervisor-a")));
   }
+}
+
+#[tokio::test]
+async fn a_job_s_orderer_stands_in_only_where_its_item_names_none() {
+  let (peers, vars) = stand().await;
+
+  {
+    let mut held = peers.lock().unwrap();
+
+    held
+      .items
+      .insert(1, item(1, "done", json!({ "roomId": -200, "requesterName": "agent-a" })));
+    held.items.insert(
+      2,
+      item(2, "done", json!({ "roomId": -200, "labels": { "ordered-by": "supervisor-b" } })),
+    );
+  }
+
+  let job = |item: i64| json!({ "id": 5, "itemId": item, "roomId": -300, "orderedBy": "supervisor-a" });
+  let unnamed = orderer_of_job(&vars, &job(1)).await;
+  let labelled = orderer_of_job(&vars, &job(2)).await;
+
+  assert_eq!((unnamed.room, unnamed.ordered_by.as_deref()), (Some(-200), Some("supervisor-a")));
+  assert_eq!((labelled.room, labelled.ordered_by.as_deref()), (Some(-200), Some("supervisor-b")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_s_supervisor_is_the_named_one_only_where_it_is_that_account_s() {
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let db = scratch.db();
+
+  supervisor(db, "aaa", &[("owner_account", 7i64.into()), ("bound_room_id", (-5i64).into())]).await;
+  supervisor(db, "beta", &[("owner_account", 7i64.into())]).await;
+  supervisor(db, "room-voice", &[("owner_account", 7i64.into()), ("bound_room_id", (-6i64).into())]).await;
+  supervisor(db, "other", &[("owner_account", 8i64.into())]).await;
+
+  let of = async |account, name| {
+    supervisors::of_account(db, account, name)
+      .await
+      .unwrap()
+      .map(|supervisor| supervisor.name)
+  };
+
+  assert_eq!(of(7, Some("room-voice")).await.as_deref(), Some("room-voice"), "its own, of one room");
+  assert_eq!(of(7, Some("other")).await.as_deref(), Some("beta"), "another account's is never taken");
+  assert_eq!(of(9, Some("other")).await, None, "an account with no supervisor");
 }
 
 #[tokio::test(flavor = "multi_thread")]

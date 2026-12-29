@@ -319,6 +319,28 @@ pub async fn unbound<C: ConnectionTrait>(db: &C) -> Result<Vec<Supervisor>, Faul
   Ok(held)
 }
 
+/// The supervisor of `account`: the one `name` names where it is that account's, of one room or not, else the
+/// first by name of the account's supervisors that answer any room; none where it has neither.
+pub async fn of_account<C: ConnectionTrait>(
+  db: &C,
+  account: i64,
+  name: Option<&str>,
+) -> Result<Option<Supervisor>, Fault> {
+  if let Some(name) = name
+    && let Some(supervisor) = named(db, name).await?
+    && supervisor.owner_account == Some(account)
+  {
+    return Ok(Some(supervisor));
+  }
+
+  Ok(
+    unbound(db)
+      .await?
+      .into_iter()
+      .find(|supervisor| supervisor.owner_account == Some(account)),
+  )
+}
+
 /// Whether the supervisor may work the item: one of one room only an item belonging to that room, any other any
 /// item. The room an item was merely asked in grants nothing.
 pub fn may_work(supervisor: &Supervisor, item: &Value) -> bool {

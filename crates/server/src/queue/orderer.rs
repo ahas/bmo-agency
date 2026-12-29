@@ -99,11 +99,7 @@ impl Orderer {
     account: i64,
   ) -> Result<Option<Self>, String> {
     let Some(room) = receiver.private_room(account).await? else { return Ok(None) };
-    let first = supervisors::unbound(db)
-      .await
-      .map_err(|why| why.to_string())?
-      .into_iter()
-      .find(|supervisor| supervisor.owner_account == Some(account));
+    let first = supervisors::of_account(db, account, None).await.map_err(|why| why.to_string())?;
 
     Ok(first.map(|supervisor| told_in(room, supervisor.name, false)))
   }
@@ -565,8 +561,8 @@ impl JobService {
 
 /// The orderer a job's end is told to: the item's, up the chain it was raised from, read from the job
 /// service, with the supervisor that ordered the item it was found on as its voice; where the chain finds
-/// no room, the room the job was launched for. Where the service cannot be read or holds no such item, the voice
-/// is the job's `orderedBy`, the supervisor the job keeps as having ordered it.
+/// no room, the room the job was launched for. Where that item names no orderer, or the service cannot be read
+/// or holds no such item, the voice is the job's `orderedBy`, the supervisor the job keeps as having ordered it.
 pub async fn orderer_of_job(vars: &BTreeMap<String, String>, member: &Value) -> Orderer {
   let launched = member["roomId"].as_i64().filter(|room| *room != 0);
   let found = match (JobService::of(vars), member["itemId"].as_i64()) {
@@ -582,13 +578,11 @@ pub async fn orderer_of_job(vars: &BTreeMap<String, String>, member: &Value) -> 
     },
     _ => None,
   };
-  let found = found.unwrap_or_else(|| Orderer {
-    ordered_by: named(&member["orderedBy"]),
-    ..Orderer::default()
-  });
+  let found = found.unwrap_or_default();
 
   Orderer {
     room: found.room.or(launched),
+    ordered_by: found.ordered_by.or_else(|| named(&member["orderedBy"])),
     ..found
   }
 }

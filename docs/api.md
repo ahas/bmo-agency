@@ -2752,7 +2752,7 @@ where the shell stands in an agent's program, else the owner.
 | GET | `/run-ground/{worker}` | `worker`, `job`, `item`, `account` and `folders`: the ground the job running now on the worker stands on. |
 
 - **The account is the one the job's run acts for:** the owner account of the supervisor that ordered the job's
-  item, else of its holder, which the run holds as `BMO_OWNER_ACCOUNT` (`docs/agent-ownership.md`, 「What the
+  item, else of its holder where the holder is itself a supervisor, which the run holds as `BMO_OWNER_ACCOUNT` (`docs/agent-ownership.md`, 「What the
   supervisor's row carries」). An orderer filed under no account, or no supervisor at all, is refused 422
   `no-owner`: the run acts for nobody.
 - **The folders are that account's ground, then the worker's own:** the folders 「person-ground」 answers for the
@@ -3179,7 +3179,9 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   `loop` for a job stopped for making the same call again and again (`docs/agent-control.md`, 「A call made again
   and again is told in the send」); none where its sends ended as they should. The job's end tells it to the
   orderer in a line of its own.
-- **A job names the supervisor that ordered it** as `orderedBy`; none where none did.
+- **A job names the supervisor that ordered it** as `orderedBy`: the one its item's `ordered-by` label names,
+  else the supervisor of the item's account (`docs/agent-control.md`, 「Words for a running job」); none where
+  neither yields one.
 - **A job names the job it took up again** as `resumedFrom`, the id of the job a launch with `resume` went on
   from (「A supervisor resumes a stopped job」 below); none for a job launched from its first
   stage.
@@ -3658,8 +3660,8 @@ service.
   (`docs/agent-control.md`, 「An item's change is told to its orderer」); where the job service cannot
   be read or the chain finds no room, the job's own `roomId` from the launch, which is the room bound
   to the item's scope, its `roomId`, else the one the harness hands over as the item's `scope`; and where none is found, the owner's private room, which is the
-  room the receiver gives an instruction that names none. Where the item could not be read, the notice is spoken by
-  the job's `orderedBy`. A job that ends `failed` or `blocked` in a room other than the private room of the account
+  room the receiver gives an instruction that names none. Where the item names no orderer or could not be read,
+  the notice is spoken by the job's `orderedBy`. A job that ends `failed` or `blocked` in a room other than the private room of the account
   owning the ordering supervisor, and not bound to the item's scope, is also queued as an instruction in that
   account's private room, under the kind `job-failed:<item>`.
 

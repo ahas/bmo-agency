@@ -1470,12 +1470,15 @@ note on its item, belongs to that work until the job ends. So a job's words are 
 takes them, however the job stands when they arrive.
 
 - **Its orderer says them, whoever launched the job.** A job keeps the supervisor that ordered its item on its row
-  as its launch writes the row, read off the item's `ordered-by` label; its `holderName` names whoever started
+  as its launch writes the row: the one the item's `ordered-by` label names, else the supervisor of the item's
+  account, the item's `requesterName` where that names a supervisor of the account, of one room or not, else the
+  first by name of the account's supervisors that answer any room. Its `holderName` names whoever started
   its program, which is the seat itself for a launch the ordered take carried out (`「A free seat asks for the top
   item of its place」`). The orderer is the one whose words the job takes, whose brain its run reads
   (`docs/agent-roles.md`, 「The bundles」), whose reading attaches to its first prompt and whose account its
   program acts as (`docs/agent-ownership.md`, 「What the supervisor's row carries」); the holder is the one whose
-  seat, road and supply carry the run. A job whose item names no orderer stands as its holder.
+  seat, road and supply carry the run. A job for which neither yields a supervisor stands as its holder,
+  whose account counts only where the holder is itself a supervisor.
 - **A job is addressed by itself or by any of its sends' sessions.** Its sends each start and end a session of
   their own, and a send may be picked up by the next server across agency's restart, so a session id names the
   job it ran a send of rather than a session this process must hold: words to it while the job is `starting`,
@@ -4670,8 +4673,9 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   `ordered-by` label of the item its room was found on (the label agency files an item with, and that a follow-up
   raised from its job inherits): the receiver keeps that supervisor where it answers the room, so the one that
   ordered the work hears of it in its own voice in a room several answer, while a notice telling one run to the
-  rooms of several orderers goes out once for each room and ordering supervisor, naming that supervisor. Only an
-  item that names no such supervisor names none, and the room's own voice speaks it.
+  rooms of several orderers goes out once for each room and ordering supervisor, naming that supervisor. Where
+  an item names no such supervisor, a notice of a job's own is spoken by the job's `orderedBy`; any other names
+  none, and the room's own voice speaks it.
 - **The item's `requesterName` is the person the work was asked for, never its speaker**: it decides whether a
   move of the item was its orderer's own (「An item closed by somebody else is told to its orderer」), and a
   notice names no person as the one telling it.

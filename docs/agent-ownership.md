@@ -65,7 +65,7 @@ Beside its one road, its cache warming per provider and its compaction threshold
 - **A supervisor serving the platform runs as its account,** as every supervisor does: its requests go out on its
   account's call key, and its runs on its account's supply (`docs/supervisors.md`, 「Serving the platform」).
 - **A job's program holds the variables of the supervisor that ordered it,** the name its launch keeps on the job's
-  row from the item's `ordered-by` label, and not its `holderName`, which names whoever started the program — the
+  row from the item's `ordered-by` label, else the supervisor of the item's account, and not its `holderName`, which names whoever started the program — the
   seat a launch the ordered take carried out ran on: the account it acts for, on every send of the job
   and on the session asked for its handoff. A job acts as whoever ordered it, so a document it files through the
   archive verb is that account's, and it reads only what it reads. Its tool session is the seat's
