@@ -24350,6 +24350,18 @@
             },
             "description": "Every commit of the item's change that is not live yet, in the order the change goes live."
           },
+          "goalWait": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalWait"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The goal whose unfinished work a waiting commit's deployment waits for; none where no commit of the item waits\nfor a goal.",
+            "default": null
+          },
           "wait": {
             "anyOf": [
               {
@@ -24422,6 +24434,7 @@
           "repository",
           "commit",
           "waitingCommits",
+          "goalWait",
           "wait",
           "jobWaiting",
           "jobStalled",
@@ -24449,6 +24462,36 @@
           "commit"
         ],
         "description": "WaitingCommit: one commit of an item's change that is not live yet, and the repository it waits for; none where\nthe record names no repository and the item is assigned to none."
+      },
+      "GoalWait": {
+        "type": "object",
+        "properties": {
+          "goal": {
+            "type": "string",
+            "description": "The goal's id, as the job service names it."
+          },
+          "title": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The numbers of the items waited for."
+          }
+        },
+        "required": [
+          "goal",
+          "title",
+          "repository",
+          "items"
+        ],
+        "description": "GoalWait: the goal a merged commit's deployment waits for, and the items of it that still have work to do on\nthat repository."
       },
       "Wait": {
         "type": "object",

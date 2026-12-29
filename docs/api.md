@@ -2547,7 +2547,7 @@ new login the same way where it names neither, a name another account here holds
     well, thirty minutes by default; and before it gives its checkout and its agent's seat up, an hour by
     default.
   - `startingSeconds`: how long a job stands starting before it is told once more, fifteen minutes by default.
-  - `deployStaleMinutes`: how long a commit waits for its batch deployment before it is told as not going live,
+  - `deployStaleMinutes`: how long a commit that may deploy waits for its batch deployment before it is told as not going live,
     six hours by default.
 
 ### repositories, prefix-checks and room-holdings
@@ -4028,6 +4028,12 @@ keeps a word.
 The answer carries `readAt`, the epoch milliseconds this read was made at, and
 `items`, each row naming its item under `item` beside its `state` and the facts below, every fact null where
 the state names none.
+
+`goalWait` says why a merged commit of the item does not deploy yet where its goal holds it
+(`docs/agent-control.md`, 「The deploy queue is flushed every hour」): `goal`, the goal's id; `title`, its title;
+`repository`, the repository that waits; and `items`, the numbers of the items of that goal with work left on it.
+It is null where no commit of the item waits for a goal, and also where the goals could not be read, which is
+logged.
 
 `state` is the one place the item is at, and the table reads in the order the judgement asks: whether the item
 has ended, whether it is carried by another item, whether it is set aside, whether it is still a draft, where

@@ -6489,6 +6489,12 @@ export interface components {
             /** @description Every commit of the item's change that is not live yet, in the order the change goes live. */
             waitingCommits: components["schemas"]["WaitingCommit"][];
             /**
+             * @description The goal whose unfinished work a waiting commit's deployment waits for; none where no commit of the item waits
+             *     for a goal.
+             * @default null
+             */
+            goalWait: components["schemas"]["GoalWait"] | null;
+            /**
              * @description What the item waits on, as whoever ordered it wrote it; none where it waits on nothing. Its words are the
              *     orderer's, carried as the item holds them.
              */
@@ -6524,6 +6530,18 @@ export interface components {
         WaitingCommit: {
             repository: string | null;
             commit: string;
+        };
+        /**
+         * @description GoalWait: the goal a merged commit's deployment waits for, and the items of it that still have work to do on
+         *     that repository.
+         */
+        GoalWait: {
+            /** @description The goal's id, as the job service names it. */
+            goal: string;
+            title: string;
+            repository: string;
+            /** @description The numbers of the items waited for. */
+            items: number[];
         };
         /**
          * @description Wait: what an item waits on, as the item itself carries it. `named` is the thing a `wait` answer named, and

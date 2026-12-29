@@ -4809,7 +4809,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | Items the ordered take could not work, and beside them a look that has stood stopped for `take_stall_seconds` (「A take that cannot work an item says so」) | the receiver of those items; the platform owner for a stopped look | instruction, kept while any stands so, owed again where what it tells changes, withdrawn once none does | `queue-take-failed:<key>`, `queue-take-failed:look` |
 | An item held, dropped or merged, or its lease taken by another holder, while a job of agency's runs on it | the orderer; for a merge, the carrying item's orderer too where that is another room | instruction, from the lease pass | `item-moved-under-job:<item>`, `item-moved-under-job:#<item>` |
 | An item moved to `done` by a caller other than its orderer, or by its orderer where it keeps something to do after it | the orderer | instruction, from the events; it rides with the next round where nothing is kept to do after it, or where a job of agency's worked the item | `item-closed:<item>`, `item-closed:#<item>` |
-| A job's close that merged its commit, its item's record of closes carrying an entry `waiting-batch` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), an entry naming no repository standing for the one repository of a change that named none — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told afresh only where a commit is added to those told and kept until no entry of the item waits, then withdrawn; held `deploy_hold_seconds` while a job of agency's is at work on the item, and written as told, never sent, where that job's end carries the merge in its own line (`Job#N done; merged …, waits for batch deploy`); some of the commits going live, another item's change, a restart or a later event naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |
+| A job's close that merged its commit, its item's record of closes carrying an entry `waiting-batch` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), an entry naming no repository standing for the one repository of a change that named none — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told afresh only where a commit is added to those told and kept until no entry of the item waits, then withdrawn; held `deploy_hold_seconds` while a job of agency's is at work on the item, and written as told, never sent, where that job's end carries the merge in its own line (`Job#N done; merged …, <standing>`, the standing naming the repositories that may deploy now in order, or the goal and the items a repository waits for); some of the commits going live, another item's change, a restart or a later event naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |
 | A deployment of any repository, whoever started it, that ended without going live — failed, rolled back, stopped by its own judgement other than a refusal, or cut off — (「A deployment's end is told」) | the orderer of each item whose waiting commit it carries, one instruction to each room and ordering supervisor; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-failed:<unit>`, `deploy-failed:#<item>` for each item it carries, `deploy-failed` where it carries none |
 | A deployment of any repository, whoever started it, that went live, judged by its progress record (「The deploy queue is flushed every hour」) | the orderer of each item whose waiting commit it carries, one instruction to each room and ordering supervisor; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment; it rides with the next round where every item it carries still waits for a commit in another repository, or it carries none, and wakes where one item has none left or the items could not be read | `deploy-live:<unit>`, `deploy-live:#<item>` for each item it carries, `deploy-live` where it carries none |
 | A registration's state changed: added, removed, switched on or off, its card service held or open again, its engine aside or back (「A registration's and a node's change are told to its owner」) | the owning account (「Whom a notice is for」) | instruction, from the minute pass, once for each change | `model-state:<registration>` |
@@ -5001,10 +5001,31 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   marked with the lease, to close the item or give the lease back, and kept, never told again for the same
   lease. The mark and the notice are let go once the lease ends.
 - **The deploy queue is flushed every hour.** A repository's commits waiting for its batch deployment go live
-  together once no related work is left, as the supervisor judges, and at the latest at the next flush, which
-  agency starts itself with no supervisor's send. The flush puts the whole queue live at once: every repository
-  with a commit waiting, whatever related work is still open and the owner's word on an item never read, since
-  a deployment puts the repository's whole main live and carries every commit merged there.
+  together. A repository may deploy as soon as any commit waiting there is held by no goal (below): the supervisor
+  the merge is told to deploys it then, and the next flush, which agency starts itself with no supervisor's send,
+  does so at the latest. The flush puts every repository that may deploy live, the owner's word on an item never
+  read; a deployment puts the repository's whole main live and carries every commit merged there, those whose own
+  goals are still open among them.
+  - **A goal deploys a repository once.** One goal is one version. A commit that an item of a goal merged into a
+    repository waits while another item of that goal still has work to do on it. Such an item is `open` or
+    `leased` and changes the repository: as its `assigneeName`, in its `repositories` label or in its record of
+    closes. It is through with the repository once that entry stands at `waiting-batch`; or, with no entry for
+    it, once its record holds entries and every one does; or once its record is empty, its wait reason is
+    `close-wait` and no job of it goes. An item's `done` is not the measure, since an item is done only once its
+    change is live.
+  - **Not waited for.** An unapproved draft, a held item, and an item that can only go on after a deployment: its
+    `waiting-for` label or its stage's wait names a `#N:deploy`, the end of an item whose commit waits for a
+    deployment, or the end of an item that is held or is itself such an item.
+  - **No goal.** A commit waits for none where its item carries no `goal` label or `none`, where the goal is
+    deleted or `done`, or where the goal does not list the item.
+  - **Order within a goal.** Where an item's earlier repository waits, its later ones wait too, and so do the
+    same goal's other commits there. Where a repository goes out, the earlier repositories of the items it
+    carries are released and go out before it.
+  - **A wait is not a fault.** A goal that work keeps coming into holds its commits as long as it takes: a long
+    wait alone starts no deployment and is told to no one. Where the goals cannot be read, nothing is deployed and
+    the next read tries again.
+  - **Urgent work does not wait.** The testbed's `deploy` verb reads no goal, so a supervisor told to deploy
+    now, or with urgent work, deploys at once.
   - **When.** Every `deploy_flush_read_seconds` (`policy/job-notices.toml`) agency reads the clock. A flush is
     due once the flush minutes have passed since the last one: the platform link's word on the chain kind
     `agency.deploy-flush-minutes`, else the policy's sixty, and `PATCH /settings` sets it
@@ -5033,9 +5054,9 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     offers a repository for an item only where every repository standing before it in that item's own record is
     live, so a change spanning repositories is never half-live at one flush; the deployment watch that reads a run
     ended live takes that entry back at once and the next repository of the same item is offered by the same read,
-    without waiting for the hour (「A deployment's end is told」). A deployment that ends without
+    without waiting for the hour, where its goal does not hold it (「A deployment's end is told」). A deployment that ends without
     going live holds the repositories after it back, and is told once (`deploy_failures`).
-  - **What it starts.** For each repository with a commit waiting, in the base checkout agency holds of it on
+  - **What it starts.** For each repository that may deploy, in the base checkout agency holds of it on
     this machine, agency asks git for the commit its remote's `main` stands on and starts the testbed's
     `deploy` verb with that commit and an English reason, `deploy_flush_why`, naming the items whose commits wait
     (the testbed's `docs/boundary.md`, 「`deploy`」). The verb starts the deployment in a unit of its own and
@@ -5055,9 +5076,9 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     record under its root names the run's commit with a reason beginning with the words `deploy_flush_why` holds
     before its list of items. A flushed run whose record a later run wrote over is told only where it failed, and
     the later run's own outcome then tells what went live.
-  - **The early road stays.** The supervisor still puts a repository live before the flush once no related work
-    is left. Two deployments of one repository never run side by side, and one that finds its commit already
-    live when its send comes ends there, so the flush and the supervisor never put one commit live twice.
+  - **The early road stays.** The supervisor puts a repository live before the flush once the merge's notice
+    says it may deploy, or at once where a person says so or it is urgent. Two deployments of one repository never
+    run side by side, and one that finds its commit already live when its send comes ends there, so the flush and the supervisor never put one commit live twice.
   - **A repository nothing deploys is told.** A flush that finds commits waiting for a repository no deployment of
     this machine puts live tells the orderer of each waiting item at once: one instruction a room, naming the
     repository, why nothing deploys it and the items with their commits. Nothing deploys it where agency holds
@@ -5070,8 +5091,9 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     commits of the repository, so a later flush that
     finds the same commits tells nothing more, and one that finds another commit waiting tells again. The
     set told stands in the settings row `deploy_stalls` (`docs/store.md`).
-  - **A commit that waits too long is told.** Each commit waiting for its repository's batch deployment is timed
-    from the first flush that reads it waiting, the moment kept in `deploy_stalls`, so the time reads at most one
+  - **A commit that waits too long is told.** Each commit that may deploy and waits for its repository's batch
+    deployment is timed from the first flush that reads it so, one its goal holds being timed only from its
+    release, the moment kept in `deploy_stalls`, so the time reads at most one
     flush's minutes short. A flush that finds it still waiting `deployStaleMinutes` (agency's setting, six hours
     unless the owner sets another) after that moment tells the orderer of its item, and tells it again each further
     `deployStaleMinutes` it waits, the second telling and every later one raised to the private room of the account

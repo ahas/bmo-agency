@@ -371,7 +371,7 @@ none of another repository's.
     `deploy_watch`, as JSON, the unit last judged for each deploy root under `judged` and the units seen
     running and not yet judged, each with its deploy root, under `running`, and the items each carried when first seen, under `carried` (`docs/agent-control.md`, 「A
     deployment that did not go live is told」); and the deploy queue's flush's: `deploy_flush_last`, the epoch
-    milliseconds of the last flush, and `deploy_stalls`, as JSON, the moment each waiting commit was first read waiting under
+    milliseconds of the last flush, and `deploy_stalls`, as JSON, the moment each waiting commit was first read free to deploy under
     `since`, keyed by its repository, item and commit, those told as waiting too long under `stale` with how many
     times each was told, and each
     repository told as one nothing deploys under `undeployable`, with the waiting commits it was told for

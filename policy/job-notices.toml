@@ -49,12 +49,16 @@ waited_moment = "Job#{item} {until} ({outcome})"
 wait_until = { done = "to be done", live = "to go live" }
 wait_outcome = { met = "it came", unreachable = "it can no longer come: that item was dropped or merged", waiting = "still to come" }
 # An item whose closes merged commits that wait for their repositories' batch deployments: `{item}` and `{merged}`,
-# each waiting commit as `merged_commit` gives it with `{commit}`, twelve characters, and `{repository}`.
-deploy_order = "Job#{item} merged {merged}, waits for batch deploy"
+# each waiting commit as `merged_commit` gives it with `{commit}`, twelve characters, and `{repository}`; `{standing}`,
+# how those commits stand to deploy: `standing_ready` naming `{repositories}`, those that may deploy now in the order
+# they go live, and `standing_goal_wait` for each `{repository}` that waits for `{items}` of goal `{goal}`.
+deploy_order = "Job#{item} merged {merged}, {standing}"
+standing_ready = "may deploy now, in order: {repositories}"
+standing_goal_wait = "{repository} waits for goal {goal}: {items}"
 # The same merge added to the line of the job's end where the end is told first or in the same moment: `{merged}`
-# as above. A commit's notice is held `deploy_hold_seconds` while a job is at work on the item, so the end of that
-# job can carry it in one line instead.
-done_merged = "{done}; merged {merged}, waits for batch deploy"
+# and `{standing}` as above. A commit's notice is held `deploy_hold_seconds` while a job is at work on the item,
+# so the end of that job can carry it in one line instead.
+done_merged = "{done}; merged {merged}, {standing}"
 deploy_hold_seconds = 120
 merged_commit = "{commit} into {repository} main"
 # The deploy queue's flush (docs/agent-control.md, 「The deploy queue is flushed every hour」): how many minutes pass

@@ -146,6 +146,7 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "ItemStates" => g.subschema_for::<ItemStates>(),
     "ItemState" => g.subschema_for::<ItemState>(),
     "Wait" => g.subschema_for::<Wait>(),
+    "GoalWait" => g.subschema_for::<GoalWait>(),
     "WaitingCommit" => g.subschema_for::<WaitingCommit>(),
     "JobStopAsk" => g.subschema_for::<JobStopAsk>(),
     "PipelineNode" => g.subschema_for::<PipelineNode>(),

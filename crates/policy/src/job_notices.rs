@@ -76,9 +76,13 @@ pub struct JobNotices {
   /// `waiting` for one still to come.
   pub wait_outcome: std::collections::BTreeMap<String, String>,
   /// An item whose closes merged commits that wait for their repositories' batch deployments: `{item}` and
-  /// `{merged}`, each waiting commit as `merged_commit` gives it.
+  /// `{merged}`, each waiting commit as `merged_commit` gives it, and `{standing}`, how they stand to deploy.
   pub deploy_order: String,
-  /// The line of a job's end carrying the merge: `{done}`, the end's own line, and `{merged}`.
+  /// What `{standing}` says of the repositories that may deploy now: `{repositories}`, in the order they go live.
+  pub standing_ready: String,
+  /// What `{standing}` says of a repository that waits for its goal: `{repository}`, `{goal}` and `{items}`.
+  pub standing_goal_wait: String,
+  /// The line of a job's end carrying the merge: `{done}`, the end's own line, `{merged}` and `{standing}`.
   pub done_merged: String,
   /// How long a commit's notice is held while a job is at work on its item, in seconds.
   pub deploy_hold_seconds: u64,

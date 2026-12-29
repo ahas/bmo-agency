@@ -392,6 +392,10 @@ pub struct ItemState {
   pub commit: Option<String>,
   /// Every commit of the item's change that is not live yet, in the order the change goes live.
   pub waiting_commits: Vec<WaitingCommit>,
+  /// The goal whose unfinished work a waiting commit's deployment waits for; none where no commit of the item waits
+  /// for a goal.
+  #[serde(default)]
+  pub goal_wait: Option<GoalWait>,
   /// What the item waits on, as whoever ordered it wrote it; none where it waits on nothing. Its words are the
   /// orderer's, carried as the item holds them.
   pub wait: Option<Wait>,
@@ -409,6 +413,19 @@ pub struct ItemState {
   /// epoch milliseconds: the moment the state was reached where agency reads one — an ended item's end, a hold's
   /// moment — else the moment the item last moved.
   pub at: Option<i64>,
+}
+
+/// GoalWait: the goal a merged commit's deployment waits for, and the items of it that still have work to do on
+/// that repository.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GoalWait {
+  /// The goal's id, as the job service names it.
+  pub goal: String,
+  pub title: String,
+  pub repository: String,
+  /// The numbers of the items waited for.
+  pub items: Vec<i64>,
 }
 
 /// Wait: what an item waits on, as the item itself carries it. `named` is the thing a `wait` answer named, and
