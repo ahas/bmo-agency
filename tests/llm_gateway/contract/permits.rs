@@ -63,10 +63,10 @@ fn assert_refusal((status, _, body): (u16, hyper::HeaderMap, String), expected: 
 }
 
 // What the costs hook tells of the call.
-async fn costs(world: &World, call: &str, usd: f64, output_tokens: i64) {
+async fn costs(world: &World, call: &str, usd: f64, tokens: i64) {
   let cost = json!({
-    "payer": "7", "model": MODEL, "paidCall": call, "costUsd": usd, "inputTokens": 3,
-    "outputTokens": output_tokens,
+    "payer": "7", "model": MODEL, "paidCall": call, "costUsd": usd, "inputTokens": tokens,
+    "outputTokens": tokens,
   });
   let (status, _, body) = world.ask("POST", "/gateway/costs", &[], &cost.to_string()).await;
   assert_eq!(status, 204, "{body}");
@@ -197,13 +197,16 @@ async fn an_amount_stops_the_permit_and_waits_for_each_cost_before_the_next_call
 
 #[tokio::test]
 async fn a_price_nobody_knows_stops_a_permit_that_holds_an_amount() {
-  let world = standing(&granted(10, Some(100_000))).await;
+  // With tokens, and as a stream broken partway is told: with none.
+  for tokens in [5, 0] {
+    let world = standing(&granted(10, Some(100_000))).await;
 
-  let call = call_of(chat(&world).await);
-  costs(&world, &call, 0.0, 5).await;
+    let call = call_of(chat(&world).await);
+    costs(&world, &call, 0.0, tokens).await;
 
-  assert_refusal(chat(&world).await, 402, "permit-price-unknown");
-  assert_eq!(kept(&world).await, [(Some(200), None)]);
+    assert_refusal(chat(&world).await, 402, "permit-price-unknown");
+    assert_eq!(kept(&world).await, [(Some(200), None)]);
+  }
 }
 
 #[tokio::test]

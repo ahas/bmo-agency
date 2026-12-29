@@ -31,10 +31,10 @@ does not serve opens nothing; the supervisor is asked to add it.
 - A permit's key reaches the model request routes alone, for the permit's model alone, paid as its account. It
   goes on without its query, its run and session, and LiteLLM's headers; a body that would reach past the permit
   (the policy's `refused_fields`, an advisor tool) is refused.
-- Each call is counted as `paid_calls` under the permit's lock before it is sent. A call that fails or reaches
-  nothing counts and costs nothing.
+- Each call is counted as `paid_calls` under the permit's lock before it is sent. A call answered as failed, or
+  never written to the gateway's child, counts and costs nothing; one written and not answered has no cost kept.
 - Under an amount, one call goes at a time: the next waits for the cost of the one before, and is refused where
-  that does not come in the policy's span. A call that used tokens and was named no cost stops the permit. The
+  that does not come in the policy's span. An answered call named no cost stops the permit. The
   amount may be passed by the last call, since a cost is known once its answer ends.
 - The front alone names a call to the costs hook, in `x-bmo-paid-call`; the cost is written on the call and on
   the `gateway_requests` row, which names the permit.

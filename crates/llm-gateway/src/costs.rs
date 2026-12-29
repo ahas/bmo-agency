@@ -47,11 +47,10 @@ impl Cost {
   // The permit's call it is, where it is one, with what is said of it.
   fn paid(&self) -> Option<(i64, Priced)> {
     let call = self.paid_call.as_deref()?.trim().parse().ok()?;
-    let used = [self.input_tokens, self.output_tokens].into_iter().flatten().any(|tokens| tokens > 0);
     let priced = Priced {
       micros: self.micros(),
       // Judged on the cost as named, since a real one may round to no millionth.
-      unpriced: used && !self.cost_usd.is_some_and(|usd| usd > 0.0),
+      unpriced: !self.cost_usd.is_some_and(|usd| usd > 0.0),
       input_tokens: self.input_tokens,
       output_tokens: self.output_tokens,
     };

@@ -166,8 +166,9 @@ async fn standing(db: &impl ConnectionTrait, permit: i64) -> Result<Option<Stand
     db,
     r#"SELECT COUNT(*) AS "used",
          COALESCE(SUM("cost_micros"), 0)::bigint AS "spent_micros",
-         COUNT(*) FILTER (WHERE "cost_at" IS NOT NULL AND "cost_micros" IS NULL) AS "unpriced",
-         COUNT(*) FILTER (WHERE "cost_at" IS NULL) AS "pending"
+         COUNT(*) FILTER (WHERE "cost_at" IS NOT NULL AND "cost_micros" IS NULL AND "status" IS NOT NULL)
+           AS "unpriced",
+         COUNT(*) FILTER (WHERE "cost_at" IS NULL OR ("cost_micros" IS NULL AND "status" IS NULL)) AS "pending"
        FROM "paid_calls" WHERE "permit" = $1"#,
     vec![permit.into()],
   )
@@ -261,7 +262,7 @@ pub async fn answered(db: &DatabaseConnection, call: i64, status: StatusCode) {
 pub(crate) struct Priced {
   /// The cost in millionths of a US dollar.
   pub micros: i64,
-  /// Whether it used tokens and was named no cost.
+  /// Whether it was named no cost.
   pub unpriced: bool,
   pub input_tokens: Option<i64>,
   pub output_tokens: Option<i64>,

@@ -835,22 +835,26 @@ impl Front {
       let upstream = hyper::Request::from_parts(head_of(&parts), sent);
       // No wait of the front's own: a slow card may write nothing for minutes, and the request's own wait
       // is the child's to keep.
+      // A fault says whether the request had been written: one that was may have reached the provider.
       let asked = async {
-        let stream = TcpStream::connect(("127.0.0.1", port)).await.map_err(|fault| fault.to_string())?;
+        let unsent = |fault: String| (false, fault);
+        let stream = TcpStream::connect(("127.0.0.1", port))
+          .await
+          .map_err(|fault| unsent(fault.to_string()))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
           .await
-          .map_err(|fault| fault.to_string())?;
+          .map_err(|fault| unsent(fault.to_string()))?;
         let connection = Owned(tokio::spawn(async move {
           let _ = connection.await;
         }));
-        let answer = sender.send_request(upstream).await.map_err(|fault| fault.to_string())?;
-        Ok::<_, String>((answer, connection))
+        let answer = sender.send_request(upstream).await.map_err(|fault| (true, fault.to_string()))?;
+        Ok::<_, (bool, String)>((answer, connection))
       };
       let (answer, connection) = match asked.await {
         Ok(asked) => asked,
-        Err(fault) => {
+        Err((written, fault)) => {
           drop(in_hand);
-          if let Some(call) = call {
+          if let Some(call) = call.filter(|_| !written) {
             permits::answered(self.records.db(), call, StatusCode::BAD_GATEWAY).await;
           }
           return text(StatusCode::BAD_GATEWAY, format!("the gateway could not reach its table: {fault}"));
