@@ -686,7 +686,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   session and its commits stand there; then a checkout of every repository it kept a loan of, chosen and waited for
   as its launch took them, the send's words opening with where each now stands (`docs/worker-slots.md`, 「Loans
   across a job's review」). The send then asks the line for its agent's seat and waits however long that takes,
-  since the review's move asked for that send. It continues the job's work as any send of the review does, on the
+  since the review's move asked for that send. A job stopped while it waits for its seat, its checkout, a loan or
+  the line goes no further. It continues the job's work as any send of the review does, on the
   same session or on its handoff (「The sends the review asks for」).
 - **A fork's branches take only the checkout this way,** each asking a seat of its own.
 
