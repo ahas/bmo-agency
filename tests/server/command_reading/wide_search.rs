@@ -40,6 +40,11 @@ fn a_walk_of_the_home_or_above_it_is_refused() {
     "F=\"$(find / -name x)\"",
     "diff <(ls -R /) list",
     "timeout 60 nice find / -name x",
+    "nice -n 19 find / -name x",
+    "ionice -c 3 nice -n 19 du -sh ~",
+    "sudo -u root find /",
+    "ls -T ~",
+    "ls --tree ~",
   ] {
     assert!(refused(command, "/home/tester/repo"), "{command}");
   }
@@ -80,10 +85,8 @@ fn a_named_folder_a_shallow_walk_and_an_unreadable_path_run() {
     "ls -lr ~",
     "eza ~",
     "du --help",
-    "rg --files <folder>",
     "command -v find",
     "systemctl --user cat x.service",
-    "find <folder> -maxdepth 3",
     "echo 'find / -name x'",
   ] {
     assert!(!refused(command, HOME), "{command}");

@@ -182,10 +182,11 @@ const TREE: Searcher = Searcher {
 
 const LS: Searcher = Searcher {
   names: &["ls"],
-  valued_letters: "ITw",
+  valued_letters: "Iw",
   valued_words: &["--ignore", "--hide", "--block-size", "--width", "--tabsize"],
   depth: &[],
-  reach: |args| match args.has(&["-R", "--recursive"]) {
+  // `ls` may be an alias of `eza`, whose tree view and recursion answer to these too.
+  reach: |args| match args.has(&["-R", "-T", "--recursive", "--recurse", "--tree"]) {
     true => Reach::Walks(args.positional.clone()),
     false => Reach::Nothing,
   },

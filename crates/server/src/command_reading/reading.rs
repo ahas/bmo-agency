@@ -145,6 +145,17 @@ const RUNNERS: [&str; 15] = [
   "timeout", "flock", "builtin", "unbuffer",
 ];
 
+// The options of a runner that take the next word as their value.
+fn valued_options(runner: &str) -> &'static [&'static str] {
+  match runner {
+    "timeout" => &shell::TIMEOUT_VALUES,
+    "nice" => &["-n", "--adjustment"],
+    "ionice" => &["-c", "-n", "--class", "--classdata"],
+    "sudo" => &["-u", "-g", "--user", "--group"],
+    _ => &[],
+  }
+}
+
 fn basename(word: &str) -> &str {
   word.rsplit('/').next().unwrap_or(word)
 }
@@ -173,14 +184,10 @@ pub fn program_of(words: &[String]) -> Option<Run> {
     if RUNNERS.contains(&name) {
       at += 1;
 
-      // A runner's own flags and the one value some of them take (a duration, a lock file), and the value
-      // a `timeout` option takes as the next word.
+      // A runner's own flags, each with the value it takes as the next word, and the one value some runners
+      // take before their program (a duration, a lock file).
       while at < words.len() && words[at].starts_with('-') {
-        at += if name == "timeout" && shell::TIMEOUT_VALUES.contains(&words[at].as_str()) {
-          2
-        } else {
-          1
-        };
+        at += if valued_options(name).contains(&words[at].as_str()) { 2 } else { 1 };
       }
 
       if (name == "timeout" || name == "flock") && at < words.len() && !is_program_word(&words[at]) {

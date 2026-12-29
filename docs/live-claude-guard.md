@@ -365,8 +365,8 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **Whom it holds:** a job's program and a supervisor's.
 - **Why:** a walk of the home or of the whole machine reads so much from the disk that other sessions' reads,
   the memory recalled before an answer among them, stop finishing in time.
-- **What it refuses:** `find`, `fd`, `rg`, a recursive `grep`, `du`, `tree`, `ls -R` and a recursive or tree
-  view of `eza`, pointed at the home, a folder above it, or a `*` standing directly in one of those. A search
+- **What it refuses:** `find`, `fd`, `rg`, a recursive `grep`, `du`, `tree`, and a recursive or tree view of
+  `ls` and `eza`, pointed at the home, a folder above it, or a `*` standing directly in one of those. A search
   naming no path is judged by the folder the shell stands in. It follows `cd`, the variables the command
   assigns, substitutions, `bash -c` and `eval`.
 - **What it lets through:** a named folder below the home or outside its line, a walk limited to a depth of
