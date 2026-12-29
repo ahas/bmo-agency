@@ -71,3 +71,8 @@ route = "A permit's key reaches the model request routes alone."
 model = "This permit's key reaches the model it was granted for alone."
 field = "The request holds a field or a tool that would reach past its permit, so it was not sent."
 unread = "The permit could not be read, so the call was not sent."
+
+[guard]
+key_file = "refused: this run hands the paid key env/{key} to a program that can call with it, which a job does not do on its own. Ask for calls on it: bmo paid-calls --ask --model {model} --calls N --purpose '<why>'. Once granted, call the gateway with the permit's key file env/llm-gateway-permits/<permit>.key, which bmo paid-calls --list names: curl reads it with --variable k@<file> --expand-header 'Authorization: Bearer {{k}}', and Claude Code takes ANTHROPIC_BASE_URL at the gateway with an apiKeyHelper in its settings that prints the file (docs/paid-calls.md)."
+gateway_key = "refused: this run calls the paid model {model} on the gateway's own key or a call key, which a job does not do on its own. Ask for calls on it: bmo paid-calls --ask --model {model} --calls N --purpose '<why>', and call with the permit's key file once it is granted (docs/paid-calls.md)."
+keyed_cli = "refused: this starts Claude Code with ANTHROPIC_API_KEY set, which shows the key's end on its screen and keeps it in its settings. Ask for a permit (bmo paid-calls --ask) and set ANTHROPIC_BASE_URL to the gateway, with an apiKeyHelper in Claude Code's settings that prints the permit's key file (docs/paid-calls.md)."

@@ -12,6 +12,15 @@ pub struct PaidCalls {
   pub purpose_most: usize,
   pub words: PaidCallsWords,
   pub gateway: PermitGatewayWords,
+  pub guard: PaidKeyWords,
+}
+
+/// What the job guard says as it refuses a command that would spend on a paid key.
+#[derive(Debug, Deserialize)]
+pub struct PaidKeyWords {
+  pub key_file: String,
+  pub gateway_key: String,
+  pub keyed_cli: String,
 }
 
 /// What the gateway says as it refuses a call on a permit's key.

@@ -395,6 +395,11 @@ static FIELD: LazyLock<Regex> = LazyLock::new(|| {
   Regex::new(r"^(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$").expect("the field pattern compiles")
 });
 
+/// The name of a `NAME=VALUE` line, where it reads as one.
+pub(crate) fn field_name(line: &str) -> Option<&str> {
+  field(line).and_then(|found| found.get(1)).map(|name| name.as_str())
+}
+
 // The values a saved file of the console's own form holds: one value, or `NAME=VALUE` lines, also opening on
 // `export`, whose value is what follows the line's first `=`, verbatim; a file whose one line is such a field
 // is read as the field. A dotenv reader is not used, since it reinterprets a value — a `#`, a quote, a `$` —

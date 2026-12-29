@@ -5,6 +5,7 @@
 use std::sync::Mutex;
 
 use agency_server::command_reading::job_guard::JobGround;
+use agency_server::command_reading::paid_keys::PaidKey;
 use agency_server::command_reading::reviewed::Review;
 use agency_server::command_reading::testbed::Classified;
 use agency_server::command_reading::writes::{Checkouts, DeployTree, ForeignCheckout, SealedTree};
@@ -27,6 +28,8 @@ struct Stand {
   checkouts: Checkouts,
   trees: Vec<DeployTree>,
   asked_dirs: Mutex<usize>,
+  keys: Vec<PaidKey>,
+  asked_keys: Mutex<usize>,
   asked_checkouts: Mutex<usize>,
   recorded: Mutex<Vec<(i64, String)>>,
   mark: Mutex<Option<BrowserMark>>,
@@ -56,6 +59,12 @@ impl JobGround for Stand {
     *self.asked_checkouts.lock().unwrap() += 1;
 
     self.checkouts.clone()
+  }
+
+  async fn paid_keys(&self) -> Vec<PaidKey> {
+    *self.asked_keys.lock().unwrap() += 1;
+
+    self.keys.clone()
   }
 
   async fn review(&self) -> Option<Review> {
@@ -337,6 +346,27 @@ async fn a_write_into_an_account_s_records_is_read_against_the_store_s_directori
 
   assert!(reason.contains("refused before this job has said what for"), "{reason}");
   assert_eq!(*stand.asked_dirs.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_paid_key_is_refused_with_no_opening_that_lets_it_through() {
+  let stand = Stand {
+    opening: Some(3),
+    keys: vec![PaidKey {
+      file: "maker-key".to_owned(),
+      models: vec!["maker-fast".to_owned()],
+    }],
+    ..Stand::default()
+  };
+
+  answered("cargo --version", JOB, &stand).await;
+  assert_eq!(*stand.asked_keys.lock().unwrap(), 0, "a run that could spend on nothing asks no store");
+
+  let asked = "curl --variable k@$BMO_DATA_DIR/env/maker-key https://api.example.com";
+  let reason = refused(answered(asked, JOB, &stand).await);
+
+  assert!(reason.contains("bmo paid-calls --ask --model maker-fast"), "{reason}");
+  assert!(stand.recorded.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

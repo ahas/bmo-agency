@@ -349,9 +349,9 @@ This is what the hook does on every line, whether or not it judges as the job gu
   one of the two folders — by every relative word.
 - **What it lets through:** whatever answers with a name, a count or a number instead of the text — `ls`,
   `find`, `stat`, `wc`, `cmp`, a checksum — a searcher told to answer with file names, counts or nothing
-  (`-l`, `-c`, `-q` and their long spellings), the field keys of a saved file read alone (`cut` at its first
-  field, which is how a saved secret is looked up by name), a write into those folders (the in-place edit, the
-  redirect, a copy out of them), and every program that is no reader of text.
+  (`-l`, `-c`, `-q` and their long spellings), `bmo saved-keys <name>`, which prints the key names a
+  `NAME=VALUE` or TOML file under `env/` holds, of any other file none, and never a value, a write into those
+  folders (the in-place edit, the redirect, a copy out of them), and every program that is no reader of text.
 - **How a value is reached instead:** a job that must use one hands the consumer the file it stands in, as the
   runner hands a job its own tokens (`docs/agent-control.md`, 「A token is handed as the file it stands in」),
   or reads the file inside a program of its own that prints only what it needs — a key, a port, a path. What a
@@ -359,6 +359,22 @@ This is what the hook does on every line, whether or not it judges as the job gu
   the guard is not」); what this rule stops is a command line putting the value where the session reads it.
 - **Nothing opens it.** The refusal names the program and the word it was read in, and says how to read the
   file's keys.
+
+## What it refuses of a paid key
+
+A job spends a paid key through a permit alone (`docs/paid-calls.md`). The paid keys are the key files of the
+gateway's members that cost something, the `api-key` accounts' secrets and every person's and unit's own key.
+
+- **Refused:** a run that hands one of those files under `env/` to a program that could call with it (`curl` and
+  its like, an interpreter, a shell, `claude`, `herdr`, a script run by its path); a run that names the gateway's
+  own key or a call key together with a paid model; and Claude Code started with `ANTHROPIC_API_KEY` set, which
+  shows the key's end on its screen and keeps it in its settings.
+- **What is read:** the command, its inline code, the heredocs fed to a program and the scripts handed to one.
+  A searcher, `ls` or `git` naming a key passes, as does a heredoc that only writes a file.
+- **Nothing opens it,** the live-Claude opening included. The refusal shows the `bmo paid-calls --ask` to run.
+- **What only the rule holds:** a key's name put together by code, a compiled program and a call inside a test
+  runner are not read, since a job runs as a user that can read the key files. A custom provider's model and an
+  own node's are not counted as paid.
 
 ## A search over the whole machine is refused
 

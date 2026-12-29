@@ -1,7 +1,8 @@
 //! The job guard: what agency's shell hook refuses of a shell command on a line whose programs are jobs'
 //! (docs/live-claude-guard.md). It refuses, in this order, what no opening lets through — Claude Code in
 //! print mode, a removal the CLI would stop on, a shell habit that stalls a job, a command that prints a
-//! saved value, a search over the whole machine, a change to the statement document the job's item does not open, a write into another
+//! saved value, a search over the whole machine, a command that would spend on a paid key without a permit, a
+//! change to the statement document the job's item does not open, a write into another
 //! worker's checkout, a write of a file an umbrella's folder tracks — then a heavy command
 //! started outside the testbed, then a command that starts Claude Code, writes into its session records, forks
 //! a session or puts words into a pane, unless the job has opened the live-Claude guard for itself, in which
@@ -22,6 +23,7 @@ use serde_json::{Map, Value};
 use super::ShellCall;
 use super::browser::{self, Look};
 use super::habits::habit_refusal;
+use super::paid_keys::{self, PaidKey, paid_key_refusal};
 use super::reading::shortly;
 use super::records::{CliRecords, command_refusal, print_mode_refusal};
 use super::removal::removal_refusal;
@@ -64,6 +66,10 @@ pub trait JobGround {
   /// The deploy tree of every repository agency holds a checkout of on this machine, as its testbed declaration
   /// names it; none where the store cannot be read.
   fn deploy_trees(&self) -> impl Future<Output = Vec<DeployTree>> {
+    async { Vec::new() }
+  }
+  /// Every paid key's file with the models it pays for, as the gateway's members and the store name them.
+  fn paid_keys(&self) -> impl Future<Output = Vec<PaidKey>> {
     async { Vec::new() }
   }
   /// What the job's item says of the code it reviews; none for an item that reviews no pull request, and where
@@ -292,6 +298,14 @@ pub async fn job_refusal(
     at: cwd.map(str::to_owned),
     home: home.to_owned(),
   };
+  // Before anything an opening lets through; the keys are asked for only where the run could spend on one.
+  let judged = paid_keys::judged(command, &standing);
+
+  if judged.may_spend()
+    && let Some(refused) = paid_key_refusal(&judged, &ground.paid_keys().await)
+  {
+    return Some(refused);
+  }
 
   if let Some(refused) = place_refusal(
     |checkouts| {

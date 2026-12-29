@@ -185,13 +185,8 @@ fn printed(program: &str, run: &Run, names: &impl Fn(&String) -> bool) -> Option
     return None;
   }
 
-  // An editor rewriting the file in place changes it and prints nothing, and `cut` at its first field
-  // alone answers with a saved file's keys, which is how a saved secret is looked up by name.
+  // An editor rewriting the file in place changes it and prints nothing.
   if IN_PLACE_EDITORS.contains(&program) && run.args.iter().any(|arg| in_place_flag(arg)) {
-    return None;
-  }
-
-  if program == "cut" && keys_alone(&run.args) {
     return None;
   }
 
@@ -213,48 +208,9 @@ fn answers_with_names(run: &Run) -> bool {
   })
 }
 
-// Whether a `cut` is asked for its first field alone: the keys of a `NAME=VALUE` file, and nothing of its
-// values.
-fn keys_alone(args: &[String]) -> bool {
-  let mut fields: Vec<String> = vec![];
-  let mut at = 0;
-
-  while at < args.len() {
-    let word = shell::unquoted(&args[at]);
-
-    if !word.starts_with('-') {
-      break;
-    }
-
-    // The value `-f` takes: attached after the letter, or the next word where the letter ends the flag.
-    let asked = if let Some(attached) = word.strip_prefix("--fields=") {
-      Some((attached.to_owned(), false))
-    } else if word == "--fields" {
-      args.get(at + 1).map(|next| (shell::unquoted(next), true))
-    } else if !word.starts_with("--") && word.contains('f') {
-      match word.rsplit_once('f') {
-        Some((_, "")) => args.get(at + 1).map(|next| (shell::unquoted(next), true)),
-        Some((_, rest)) => Some((rest.to_owned(), false)),
-        None => None,
-      }
-    } else {
-      None
-    };
-
-    if let Some((field, took_next)) = asked {
-      fields.push(field);
-      at += usize::from(took_next);
-    }
-
-    at += 1;
-  }
-
-  !fields.is_empty() && fields.iter().all(|field| field == "1")
-}
-
 fn refusal(program: &str, word: &str, said: &str) -> String {
   format!(
-    "refused: {program} {said}, and {} stands where this machine's saved secrets do: a value printed into a job's session is written into its record and read again by every send after it. Ask for the name instead — ls, find, a searcher with -l or -c — or the file's keys alone with `cut -s -d= -f1`, or read the file in a program of your own that prints only the key, port or path you need and never the value (docs/live-claude-guard.md, 「The same hook refuses a command that prints a saved value」).",
+    "refused: {program} {said}, and {} stands where this machine's saved secrets do: a value printed into a job's session is written into its record and read again by every send after it. Ask for the name instead — ls, find, a searcher with -l or -c — or the key names of a file under env/ with `bmo saved-keys <name>`, or read the file in a program of your own that prints only the key, port or path you need and never the value (docs/live-claude-guard.md, 「The same hook refuses a command that prints a saved value」).",
     shortly(word)
   )
 }

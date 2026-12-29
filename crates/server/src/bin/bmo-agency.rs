@@ -44,7 +44,7 @@ use agency_server::verbs::work_node;
 use agency_server::verbs::work_node::WorkNodeVerb;
 use agency_server::verbs::{
   Answer, VerbError, agent_status, borrow, claude_token, code_tree, crud, deploy_link, job_done, job_guard,
-  live_claude, node_pane, paid_calls, repository,
+  live_claude, node_pane, paid_calls, repository, saved_keys,
 };
 use agent_host::supervise::OWN_PROGRAM;
 use bmo_agency_client::AgencyClient;
@@ -56,7 +56,7 @@ use rmcp::transport::stdio;
 /// The nouns `bmo` dispatches to this command, one a line as `nouns` prints them, each marked `home` after
 /// a tab where its commands act on the operations machine (bmo-cli's `docs/api.md`, 「The nouns a unit
 /// declares」; `docs/api.md`, 「The command」).
-pub const NOUNS: [&str; 31] = [
+pub const NOUNS: [&str; 32] = [
   "agent\thome",
   "agents\thome",
   "agent status\thome",
@@ -76,6 +76,7 @@ pub const NOUNS: [&str; 31] = [
   "claude batch",
   "live-claude",
   "paid-calls\thome",
+  "saved-keys\thome",
   "job borrow\thome",
   "job done\thome",
   "repository\thome",
@@ -162,6 +163,8 @@ enum Verb {
     #[arg(long)]
     list: bool,
   },
+  /// The key names of a saved file under the data root's `env/`, never a value.
+  SavedKeys { name: String },
   /// A job's calls on a paid key: asked for by the job, granted by the supervisor, closed or listed.
   PaidCalls {
     #[arg(long)]
@@ -820,6 +823,7 @@ async fn run(verb: Verb) -> ExitCode {
       ended(Ok(agent_status::agent_status(&asked, &input, &ground).await.into()))
     }
     Verb::LiveClaude { purpose, list } => ended(live_claude_run(&data_root, purpose, list).await),
+    Verb::SavedKeys { name } => ended(saved_keys::saved_keys(&data_root, &name)),
     Verb::PaidCalls {
       ask,
       grant,

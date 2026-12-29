@@ -40,3 +40,8 @@ does not serve opens nothing; the supervisor is asked to add it.
   the `gateway_requests` row, which names the permit.
 - A refusal is `401` `permit-ended`, `402` `permit-spent` or `permit-price-unknown`, `429`
   `permit-cost-unknown`, `403` `permit-route` or `permit-model`, or `400` `permit-field`.
+
+## Before a call
+
+A job's shell is refused a paid key used without a permit (`docs/live-claude-guard.md`, 「What it refuses of a
+paid key」).

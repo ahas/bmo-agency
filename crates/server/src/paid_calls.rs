@@ -2,6 +2,7 @@
 //! it a gateway key of its own, written once into a private file under the data root's `env/` with its digest alone
 //! kept, and every call on the permit is kept against it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use harness_machine::members::Member;
@@ -9,6 +10,8 @@ use harness_providers::member::costs_nothing;
 use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult, TransactionTrait};
 use store::{Fault, all, one, run};
 use tool_call::secret_space::SecretSpace;
+
+use crate::command_reading::paid_keys::PaidKey;
 
 /// The folder under the data root's `env/` the permits' keys stand in.
 pub const KEY_FOLDER: &str = "llm-gateway-permits";
@@ -77,6 +80,78 @@ pub async fn models_of(
   }
 
   Ok(models)
+}
+
+// The secrets of the accounts billed by their key and every person's and unit's own keys, each with its road
+// where it has one.
+async fn stored_keys(
+  db: &DatabaseConnection,
+  data_root: &Path,
+) -> Result<Vec<(String, Option<String>)>, Fault> {
+  let env = data_root.join("env");
+  let accounts = all(
+    db,
+    r#"SELECT "key_file" FROM "claude_accounts" WHERE "credential_kind" = 'api-key' AND "key_file" <> ''"#,
+    vec![],
+  )
+  .await?;
+  let mut keys = Vec::new();
+
+  for account in accounts {
+    let file: String = account.try_get("", "key_file")?;
+
+    if let Ok(below) = Path::new(&file).strip_prefix(&env) {
+      keys.push((below.to_string_lossy().into_owned(), None));
+    }
+  }
+
+  let supply = all(
+    db,
+    r#"SELECT "owner_account", "owner_unit", "road", "secret" FROM "personal_supply""#,
+    vec![],
+  )
+  .await?;
+
+  for row in supply {
+    let space = match row.try_get::<Option<i64>>("", "owner_account")? {
+      Some(account) => Some(SecretSpace::Person(account.to_string())),
+      None => row.try_get::<Option<i64>>("", "owner_unit")?.map(SecretSpace::Unit),
+    };
+
+    if let Some(space) = space {
+      keys.push((space.address(&row.try_get::<String>("", "secret")?), Some(row.try_get("", "road")?)));
+    }
+  }
+
+  Ok(keys)
+}
+
+/// Every paid key's file under `env/`, with the models it pays for: the paid members' keys, those of the accounts
+/// billed by their key and the people's and units' own. Where the store cannot be read, the members' alone are known.
+pub async fn keys(db: Option<&DatabaseConnection>, members: &[Member], data_root: &Path) -> Vec<PaidKey> {
+  let paid: Vec<&Member> = members.iter().filter(|member| !costs_nothing(member)).collect();
+  let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
+
+  for member in &paid {
+    keys.entry(member.key_file.clone()).or_default().push(member.name.clone());
+  }
+
+  if let Some(db) = db {
+    match stored_keys(db, data_root).await {
+      Ok(stored) => {
+        for (file, road) in stored {
+          let models = paid.iter().filter(|member| road.is_some() && member.road == road);
+
+          keys.entry(file).or_default().extend(models.map(|member| member.name.clone()));
+        }
+      }
+      Err(why) => eprintln!("paid-calls: the keys the store names could not be read: {why}"),
+    }
+  }
+
+  // An empty name would stand for the whole folder.
+  keys.remove("");
+  keys.into_iter().map(|(file, models)| PaidKey { file, models }).collect()
 }
 
 /// What a job asks to have permitted.

@@ -34,6 +34,7 @@ mod command_reading {
   mod alongside;
   mod habits;
   mod job_guard;
+  mod paid_keys;
   mod reading;
   mod records;
   mod removal;
@@ -313,6 +314,7 @@ mod verbs {
   mod paid_calls;
   mod quiet;
   mod reload;
+  mod saved_keys;
   mod session_key;
   mod shared_login;
   mod step_recall;

@@ -32,6 +32,7 @@ const SUBCOMMANDS: &[&[&str]] = &[
   &["claude", "batch"],
   &["live-claude"],
   &["paid-calls"],
+  &["saved-keys"],
   &["dev-pane"],
   &["node-pane"],
   &["work-node"],

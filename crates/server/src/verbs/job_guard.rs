@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use harness_machine::members;
 use harness_providers::Machine;
 use sea_orm::DatabaseConnection;
 use tokio::sync::OnceCell;
@@ -15,6 +16,7 @@ use tokio::sync::OnceCell;
 use super::live_claude;
 use super::tool_brief::READ_SECONDS;
 use crate::command_reading::job_guard::JobGround;
+use crate::command_reading::paid_keys::PaidKey;
 use crate::command_reading::reviewed::Review;
 use crate::command_reading::testbed::Classified;
 use crate::command_reading::writes::{
@@ -166,6 +168,15 @@ impl JobGround for StoreGround {
       .await
       .inspect_err(|why| eprintln!("job-guard: {}", why.detail))
       .ok()?
+  }
+
+  async fn paid_keys(&self) -> Vec<PaidKey> {
+    // The members file is read whether the store answers or not.
+    let members = members::read(&members::path(&self.data_root))
+      .inspect_err(|why| eprintln!("job-guard: {why}"))
+      .unwrap_or_default();
+
+    crate::paid_calls::keys(self.db().await, &members, &self.data_root).await
   }
 
   async fn review(&self) -> Option<Review> {

@@ -5,9 +5,11 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use agency_server::call_keys::digest;
+use agency_server::paid_calls::keys;
 use agency_server::places::Ground;
 use agency_server::verbs::paid_calls::{Caller, PaidCallsAsked, paid_calls};
 use agency_server::verbs::{Answer, VerbError};
+use harness_machine::members;
 
 use crate::support::grounds::ground_on;
 use crate::support::scratch::Scratch;
@@ -220,5 +222,49 @@ async fn a_key_exists_only_once_granted_outside_the_job_and_goes_with_the_close(
   assert!(
     run(&ground, &Caller::Outside, &granting(1)).await.is_err(),
     "a closed permit stays closed"
+  );
+}
+
+#[tokio::test]
+async fn every_paid_key_the_store_and_the_members_name_is_known_by_its_file_under_env() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  standing(&scratch, home.path()).await;
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "credential_kind", "credential_path", "key_file",
+           "added_at")
+         VALUES ('keyed', 'keyed', 1, 'api-key', '/tmp/home', $1, 1)"#,
+      vec![data.join("env/account.key").to_string_lossy().into_owned().into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "personal_supply" ("owner_account", "road", "secret", "place", "enabled", "added_at")
+         VALUES (7, 'deepseek', 'own.key', 1, false, 1)"#,
+      vec![],
+    )
+    .await;
+
+  let members = members::read(&members::path(&data)).unwrap();
+  let known: Vec<(String, Vec<String>)> = keys(Some(scratch.db()), &members, &data)
+    .await
+    .into_iter()
+    .map(|key| (key.file, key.models))
+    .collect();
+  let held =
+    |file: &str, models: &[&str]| (file.to_owned(), models.iter().map(|&one| one.to_owned()).collect());
+
+  assert_eq!(
+    known,
+    [
+      held("account.key", &[]),
+      held("mine.key", &["paid-mine"]),
+      held("other.key", &["paid-other"]),
+      held("platform.key", &["paid-platform"]),
+      held("users/7/own.key", &["paid-mine"]),
+    ]
   );
 }

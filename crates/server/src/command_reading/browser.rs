@@ -434,7 +434,7 @@ fn folder_of(at: &str) -> String {
 }
 
 // The command behind the testbed's run verb or a package runner.
-fn unwrapped(mut run: Run) -> Run {
+pub(super) fn unwrapped(mut run: Run) -> Run {
   loop {
     let skip = match run.program.as_str() {
       "bmo-testbed" if run.args.first().is_some_and(|arg| arg == "run") => {
@@ -550,7 +550,7 @@ fn basename(word: &str) -> &str {
 
 // The text of a script handed to a shell: what a heredoc of the same command writes into it, else the file as
 // it stands.
-fn script_text(word: &str, at: Option<&str>, heredocs: &[Heredoc]) -> Option<String> {
+pub(super) fn script_text(word: &str, at: Option<&str>, heredocs: &[Heredoc]) -> Option<String> {
   if let Some(written) =
     heredocs.iter().find(|held| held.opener.contains('>') && held.opener.contains(word))
   {

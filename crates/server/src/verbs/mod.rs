@@ -36,6 +36,7 @@ pub mod run_list;
 pub mod run_say;
 pub mod run_slept;
 pub mod run_stop;
+pub mod saved_keys;
 pub mod session_key;
 pub mod step_recall;
 pub mod supervisor_reset;

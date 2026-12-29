@@ -9,6 +9,7 @@ pub mod alongside;
 pub mod browser;
 pub mod habits;
 pub mod job_guard;
+pub mod paid_keys;
 pub mod reading;
 pub mod records;
 pub mod removal;

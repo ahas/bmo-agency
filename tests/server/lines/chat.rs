@@ -446,7 +446,8 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
   for said in [
     "is first looked for among the secrets the owner has\n  saved",
     "`ls \"$BMO_DATA_DIR\"/env`",
-    "`cut -s -d= -f1`",
+    "`bmo saved-keys <name>`",
+    "a job spends it only through a permit",
     "Hand the consumer the file's path",
     "never write it into the repository, a commit, a note, a report",
     "is handed it by name, through that tool's own argument",
