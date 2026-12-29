@@ -5410,7 +5410,8 @@ Launch adapters require an installed archive before opening included work. Refus
 
 ## The screen news
 
-- **A session that called `bmo/pc` is told what changed on the screen.** The hook after that call leaves the
+- **A session that called `bmo/pc` is told what changed on the screen,** by the tool itself, through the
+  toolbook or by `bmo use` in its shell. The hook after that call leaves the
   session watched in the place, and while it stands the hook after every call of the session asks `bmo/pc_news`
   and hands what it answers under "Screen news:", ahead of everything else it adds. A subagent's calls ask
   nothing. An answer of `watching` false, or a tool host with no such tool, ends the asking.

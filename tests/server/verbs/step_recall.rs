@@ -1061,6 +1061,28 @@ async fn after_a_pc_call_the_screen_news_is_handed_once_ahead_of_the_memories() 
 }
 
 #[tokio::test]
+async fn a_pc_call_through_the_shell_or_the_toolbook_begins_the_watching() {
+  let calls = [
+    ("Bash", json!({ "command": "bmo use bmo/pc --json '{}'" })),
+    ("mcp__toolbook__act", json!({ "tool": "bmo/pc", "arguments": {} })),
+    ("Bash", json!({ "command": "bmo use bmo/pc --describe" })),
+  ];
+  let mut asked = Vec::new();
+
+  for (tool, input) in calls {
+    let (place, stand) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let env = screen::env_in(stand.path());
+    let mut payload = screen::called("session-a", tool);
+
+    payload["tool_input"] = input;
+    handed_after(place.path(), &env, &payload).await;
+    asked.push(screen::asked(stand.path()).len());
+  }
+
+  assert_eq!(asked, [1, 1, 0]);
+}
+
+#[tokio::test]
 async fn a_tool_host_with_no_news_tool_is_asked_once() {
   let (place, stand) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
   let env = screen::env_in(stand.path());

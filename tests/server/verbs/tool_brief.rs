@@ -18,9 +18,15 @@ use tokio::process::Command;
 fn the_tool_a_call_names_is_its_namespace_and_name_and_through_the_toolbook_the_tool_it_names() {
   assert_eq!(tool_named(&json!({ "tool_name": "mcp__bmo__send" })).as_deref(), Some("bmo/send"));
   assert_eq!(
-    tool_named(&json!({ "tool_name": "mcp__toolbook__call", "tool_input": { "name": "voice/generate" } }))
+    tool_named(&json!({ "tool_name": "mcp__toolbook__call", "tool_input": { "tool": "voice/generate" } }))
       .as_deref(),
     Some("voice/generate")
+  );
+  assert_eq!(
+    tool_named(
+      &json!({ "tool_name": "mcp__toolbook__describe", "tool_input": { "tool": "voice/generate" } })
+    ),
+    None
   );
   assert_eq!(tool_named(&json!({ "tool_name": "Bash" })), None);
   assert_eq!(tool_named(&json!({ "tool_name": "mcp__toolbook__list", "tool_input": {} })), None);

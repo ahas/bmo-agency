@@ -41,8 +41,10 @@ pub fn tool_named(payload: &Value) -> Option<String> {
   let (server, tool) = rest.split_once("__")?;
 
   if server == "toolbook" {
+    // `describe` names a tool too, and calls none.
     return payload
-      .pointer("/tool_input/name")
+      .pointer("/tool_input/tool")
+      .filter(|_| tool == "call" || tool == "act")
       .and_then(Value::as_str)
       .filter(|name| name.contains('/'))
       .map(str::to_owned);

@@ -11,10 +11,12 @@ use serde::Deserialize;
 use serde_json::Value;
 use tokio::process::Command;
 
+use super::agent_status::as_written;
 use super::behind::{self, Read, session_of};
 use super::hook_text::{HookText, units};
 use super::step_recall::{holds_token, nothing_to_ask};
 use super::tool_brief::{READ_SECONDS, session_name, tool_named};
+use crate::command_reading::shell::{program_of, split, unquoted};
 use crate::door::place_run::read_run;
 
 /// The line the news is handed under.
@@ -128,13 +130,41 @@ pub(super) async fn read(
     return None;
   }
 
-  let answer: Told = serde_json::from_slice(&output.stdout).ok()?;
+  let Ok(answer) = serde_json::from_slice::<Told>(&output.stdout) else {
+    // The news counts as told, and its words stay out of the stream.
+    eprintln!("agent-status: {NEWS_TOOL} answered what did not read");
+    return None;
+  };
 
   if !answer.watching {
     let _ = std::fs::remove_file(watched);
   }
 
   answer.text.filter(|text| !text.trim().is_empty()).map(|text| told(&text))
+}
+
+// Whether the call was one of the PC tool, by the program's own tools or by `bmo use` in its shell.
+fn calls_pc(payload: &Value) -> bool {
+  if tool_named(payload).is_some_and(|tool| tool == PC_TOOL) {
+    return true;
+  }
+
+  let line = payload.pointer("/tool_input/command").and_then(Value::as_str);
+
+  line.is_some_and(|line| {
+    split(as_written(line))
+      .commands
+      .iter()
+      .filter_map(|command| program_of(&command.words))
+      .any(|run| {
+        let words: Vec<String> = run.args.iter().map(|arg| unquoted(arg)).collect();
+
+        run.program == "bmo"
+          && words.first().is_some_and(|word| word == "use")
+          && words.iter().any(|word| word == PC_TOOL)
+          && !words.iter().any(|word| word == "--describe")
+      })
+  })
 }
 
 /// What the hook after a call of the session's own does for its watching: a call of the PC tool begins it, and while
@@ -150,7 +180,7 @@ pub(super) async fn after_call(
 
   went_on(place, session);
 
-  if tool_named(payload).is_some_and(|tool| tool == PC_TOOL) {
+  if calls_pc(payload) {
     write(&state_file(place, session, "watched"), "");
   }
 
