@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -907,15 +908,37 @@ async fn people_a_full_hook_left_out_are_not_taken_as_told() {
 async fn memories_that_do_not_fit_beside_what_a_submit_already_adds_come_at_the_next_hook() {
   let talk = Talk::new();
   let memory = format!("- {}", "m".repeat(limit() - 100));
-  let notice =
-    prompt("<task-notification><task-id>a1</task-id><status>completed</status></task-notification>");
+  // What a notice's submit adds by itself: the line of a background command ended for memory.
+  let manager = "#!/bin/sh\ncase \"$*\" in *show*) printf 'Id=bmo-command-1f-toolu_grow.scope\\nResult=oom-kill\\n' ;; esac\n";
+
+  for (name, script) in [("systemctl", manager), ("journalctl", "#!/bin/sh\n")] {
+    let path = talk.root.path().join("bin").join(name);
+
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+  }
+
+  let record = talk.root.path().join("record.jsonl");
+  let ran = json!({ "type": "assistant", "message": { "content": [
+    { "type": "tool_use", "id": "toolu_grow", "name": "Bash", "input": { "command": "g".repeat(200) } },
+  ] } });
+
+  std::fs::write(&record, format!("{ran}\n")).unwrap();
+
+  let mut notice = prompt(
+    "<task-notification><task-id>a1</task-id><tool-use-id>toolu_grow</tool-use-id><status>failed</status>\
+     <summary>Background command \"grow\" failed with exit code 1</summary></task-notification>",
+  );
+
+  notice["transcript_path"] = json!(record);
 
   talk.says("memory", &memory);
   talk.release();
 
-  let marked = added(&talk.hook_as(&[], "submit", &notice).await);
+  let told = added(&talk.hook_as(&[], "submit", &notice).await);
 
-  assert!(!marked.is_empty() && !marked.contains(&memory) && units(&marked) <= limit(), "{marked}");
+  assert!(told.starts_with("command ended for memory:"), "{told}");
+  assert!(!told.contains(&memory) && units(&told) <= limit(), "{told}");
 
   // The brain has nothing new from here on.
   talk.says("memory", "");
