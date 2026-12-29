@@ -1003,7 +1003,7 @@ pub(super) async fn watch_run<W: Watch>(
 
         if let Some(why) = stands_still(&mut standstill, &stall_clock, tools.as_ref(), None, records, &now)
         {
-          if closed {
+          if closed || answer_in_hand(door.lines(), answer_from) {
             break;
           }
 
@@ -1092,8 +1092,8 @@ pub(super) async fn watch_run<W: Watch>(
       let records = door.lines().get(from..).unwrap_or_default();
 
       if let Some(why) = stands_still(&mut standstill, &stall_clock, tools.as_ref(), None, records, &now) {
-        // A send whose record closed keeps its answer, whatever herdr reads its pane as.
-        if closed {
+        // A send that has its answer keeps it, whatever herdr reads its pane as.
+        if closed || answer_in_hand(door.lines(), answer_from) {
           break;
         }
 

@@ -276,6 +276,9 @@ impl Stage {
             // Answered and at rest, with no line that closes the send.
             append(&record, &[said, open.clone()]);
             herdr.agent_status(pane, "idle");
+          } else if let Some(unrested) = answer.get("unrested") {
+            // Answered with no closing line, the pane still read as at work.
+            append(&record, &[said, unrested.clone()]);
           } else if answer.is_null() {
             // The words are taken and nothing is ever written after them.
             append(&record, &[said]);
@@ -620,6 +623,28 @@ async fn a_role_s_send_answered_with_no_closing_line_keeps_its_answer() {
   };
 
   let ended = stage.watched("worker-word:open", "--session-id", &session, &mut role).await;
+  let SurfaceEnding::Reply(reply) = ended else {
+    panic!("the answer is handed back: {ended:?}");
+  };
+
+  assert_eq!(reply.text, "found it");
+
+  playing.abort();
+  let _ = playing.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_s_send_whose_pane_reads_working_past_its_answer_keeps_the_answer() {
+  let stage = stage().await;
+  let playing = stage.played(json!({ "unrested": answered("found it") }));
+  let session = format!("road-unrested-{}", std::process::id());
+  let mut role = Still {
+    ends: true,
+    told: Arc::default(),
+    heard: stage.heard.clone(),
+  };
+
+  let ended = stage.watched("worker-word:unrested", "--session-id", &session, &mut role).await;
   let SurfaceEnding::Reply(reply) = ended else {
     panic!("the answer is handed back: {ended:?}");
   };
