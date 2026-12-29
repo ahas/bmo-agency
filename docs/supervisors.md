@@ -942,9 +942,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 - **Every supervisor is handed agency's own skills:** each folder of the release's `skills/` holding a `SKILL.md`,
   today `skills/bmo-agency`, how a supervisor files, launches, reviews, stops and closes queue work and what it does
-  on a notice that a job's background work has stalled or is failing. They are agency's, written beside its code
-  and changed with it; a skill of the skills repository's bundles reaches the roles that run a job, never a
-  supervisor.
+  on a notice that a job's background work has stalled or is failing, and `skills/bmo-drawing`, how a picture of a
+  subject whose looks are already settled is drawn from references with no part invented. They are agency's, written
+  beside its code and changed with it; a skill of the skills repository's bundles reaches the roles that run a job,
+  never a supervisor.
 - **The way they travel:** the chat line's carries name the sources `own` and `attached` (`docs/launch-lines.md`,
   「What a line carries」). Each launch of a supervisor's program places one plugin of its own under the agents
   root, `supervisor-skills/<supervisor>/plugin`, holding agency's own skills copied from the release, then the
@@ -956,7 +957,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   capability gives (「What each capability stands for」 above).
 - **On a road whose program is not Claude Code** — Codex, or OpenRouter and DeepSeek through dsh — no plugin is
   handed, and the skills reach that send by no file; the notice's next step and agency's standing line in every
-  agent's brain (`deploy/brain-holder.toml`) still carry its gist.
+  agent's brain (`deploy/brain-holder.toml`) still carry its gist. The gist of the drawing skill is carried by the
+  drawing tool's manual and its line in every agent's brain, which are bmo-paint's.
 - **Where a skill is put:** a skill meant for every supervisor is a folder of `skills/` in this repository, its
   `SKILL.md` opening on the `name` and `description` the program reads; it reaches every supervisor from the first
   launch after the release that carries it.

@@ -342,7 +342,7 @@ async fn an_attached_skill_reaches_its_own_agent_s_plugin_alone() {
     .unwrap()
     .unwrap();
 
-  assert_eq!(agency_server::lines::agent_plugin::held_in(&bare), ["bmo-agency"]);
+  assert_eq!(agency_server::lines::agent_plugin::held_in(&bare), ["bmo-agency", "bmo-drawing"]);
 }
 
 // "one attached under the name of an own skill is left out and said in the log": the release's text stands
@@ -673,7 +673,7 @@ async fn attached_skills_that_do_not_read_whole_are_none_placed() {
       .is_empty()
   );
   assert_eq!(plugin_of("coder-u40").await, bare, "the role's plugin alone");
-  assert_eq!(own_alone(ground).await, ["bmo-agency"], "agency's own skills alone");
+  assert_eq!(own_alone(ground).await, ["bmo-agency", "bmo-drawing"], "agency's own skills alone");
 
   // The attachments themselves do not read: none placed, and the launch goes on.
   stood.skill(ACCOUNT, "sort");
@@ -681,7 +681,7 @@ async fn attached_skills_that_do_not_read_whole_are_none_placed() {
     .await
     .unwrap();
   assert_eq!(plugin_of("coder-u40").await, bare);
-  assert_eq!(own_alone(ground).await, ["bmo-agency"], "agency's own skills alone");
+  assert_eq!(own_alone(ground).await, ["bmo-agency", "bmo-drawing"], "agency's own skills alone");
 }
 
 // The skills of forty-bmo's plugin.
@@ -901,7 +901,7 @@ async fn a_room_s_skills_stand_in_its_own_folder_and_leave_the_supervisor_s_as_i
   let room = plugin_in(ROOM_PLACE).await;
 
   assert!(room.ends_with(format!("room-skills/{ROOM_PLACE}/plugin")), "{}", room.display());
-  assert_eq!(held(&room), ["bmo-agency", "sweep"]);
+  assert_eq!(held(&room), ["bmo-agency", "bmo-drawing", "sweep"]);
   assert!(room.join(".claude-plugin/plugin.json").is_file());
   assert_eq!(plugin_in("forty-bmo").await, main);
   assert_eq!(held(&main), before);
@@ -909,14 +909,14 @@ async fn a_room_s_skills_stand_in_its_own_folder_and_leave_the_supervisor_s_as_i
 
   // A skill the account no longer holds drops out of the room's.
   std::fs::remove_dir_all(agency_server::skills::folder_of(stood.data(), ACCOUNT).join("sweep")).unwrap();
-  assert_eq!(held(&plugin_in(ROOM_PLACE).await), ["bmo-agency"]);
+  assert_eq!(held(&plugin_in(ROOM_PLACE).await), ["bmo-agency", "bmo-drawing"]);
 
   extensions_of_room(
     &stood,
     json!({ "skills": { "removed": [{ "name": "bmo-agency", "builtIn": true }] } }),
   )
   .await;
-  assert_eq!(held(&plugin_in(ROOM_PLACE).await), ["tidy"]);
+  assert_eq!(held(&plugin_in(ROOM_PLACE).await), ["bmo-drawing", "tidy"]);
 }
 
 #[tokio::test]
