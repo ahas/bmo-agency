@@ -44,6 +44,8 @@ pub struct Reasons {
   pub road: String,
   /// A reset of the session asked.
   pub reset: String,
+  /// The cache cooled on a session grown long, which is replaced unasked.
+  pub cold: String,
 }
 
 crate::part!(pub HANDOFF: Handoff = "handoff.toml");

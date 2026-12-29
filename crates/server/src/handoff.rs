@@ -61,6 +61,8 @@ pub enum Cause {
   Full,
   /// The session it had is gone.
   Other,
+  /// Its cache cooled on a session grown long: it is never asked, and its room is shown no line.
+  Cold,
 }
 
 impl Cause {
@@ -71,7 +73,7 @@ impl Cause {
       Self::Documents => "documents",
       Self::Road => "road",
       Self::Full => "full",
-      Self::Other => "other",
+      Self::Other | Self::Cold => "other",
     }
   }
 }
@@ -107,6 +109,10 @@ impl Asking<'_> {
 
     if !ask {
       body["ask"] = json!(false);
+    }
+
+    if self.cause == Cause::Cold {
+      body["line"] = json!(false);
     }
 
     body

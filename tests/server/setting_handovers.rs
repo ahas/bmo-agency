@@ -17,6 +17,7 @@ use axum::response::IntoResponse;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
+use crate::server::reopening::record;
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 use agency_server::Service;
@@ -26,11 +27,13 @@ use agency_server::lines::place::{Place, Program};
 use agency_server::places::{Ground, Places};
 use agency_server::seeds::deployment;
 use agency_server::supervisor_run::handoff::Why;
+use agency_server::supervisor_run::own_rooms::{mark, session_id};
 use agency_server::supervisor_run::replacement;
 use agency_server::supervisor_run::sessions;
 use agent_host::place::ResidentCommand;
 use agent_session::{Send, SendContext, SessionId, Sessions};
 use harness_providers::Machine;
+use harness_providers::claude_code::ClaudeCode;
 
 const AGENT: &str = "pal-chat";
 const CHAT: i64 = -7;
@@ -604,5 +607,97 @@ async fn the_one_session_across_rooms_is_asked_only_while_warm_or_where_a_person
     assert_eq!(heard[0]["body"]["ask"] == json!(false), !asks, "{at} {press}: {heard:?}");
     assert_eq!(replacement::skipped(scratch.db(), AGENT).await.unwrap(), !asks);
     assert!(agent_session(scratch.db(), AGENT).await.unwrap().is_none(), "the session is let go");
+  }
+}
+
+// The record of a supervisor's session on the machine's own login, its last answer `idle_ms` ago and long.
+fn long_record(home: &std::path::Path, session: &str, idle_ms: i64) -> i64 {
+  let roots = harness_machine::supervisor_prompt::Roots {
+    assets: home.to_path_buf(),
+    data: home.join("data"),
+  };
+  let cwd = harness_machine::supervisor_prompt::folder(&roots, AGENT);
+  let answered = agency_server::now_ms() - idle_ms;
+
+  record(
+    &ClaudeCode::records_under(&home.join(".claude"), &cwd, session).remove(0),
+    answered,
+    200_000,
+  );
+  answered
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cooled_long_session_across_rooms_is_replaced_unasked_with_no_room_line() {
+  let (scratch, home, sessions, heard) = across(1).await;
+
+  long_record(home.path(), "s-1", 2 * 3_600_000);
+  sessions.reopen_cooled().await;
+
+  let heard = heard.lock().unwrap().clone();
+
+  assert_eq!(heard.len(), 1, "{heard:?}");
+  assert_eq!(
+    (&heard[0]["body"]["ask"], &heard[0]["body"]["line"], &heard[0]["body"]["cause"]),
+    (&json!(false), &json!(false), &json!("other"))
+  );
+  assert!(replacement::skipped(scratch.db(), AGENT).await.unwrap());
+  assert!(agent_session(scratch.db(), AGENT).await.unwrap().is_none());
+  assert_eq!(replacement::owed(scratch.db(), AGENT).await.unwrap(), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cooled_debt_is_dropped_once_the_session_is_warm_and_gives_way_to_any_other() {
+  let (scratch, home, sessions, heard) = across(1).await;
+  let db = scratch.db();
+  let reasons = &policy::handoff::HANDOFF.reasons;
+
+  long_record(home.path(), "s-1", 0);
+  replacement::owe(db, AGENT, &reasons.cold).await.unwrap();
+
+  assert!(!sessions.settle_owed(AGENT).await);
+  assert_eq!(replacement::owed(db, AGENT).await.unwrap(), None);
+  assert_eq!(agent_session(db, AGENT).await.unwrap().as_deref(), Some("s-1"));
+  assert!(heard.lock().unwrap().is_empty());
+
+  replacement::owe(db, AGENT, &reasons.cold).await.unwrap();
+  replacement::owe(db, AGENT, &reasons.road).await.unwrap();
+  replacement::owe(db, AGENT, &reasons.cold).await.unwrap();
+
+  assert_eq!(replacement::owed(db, AGENT).await.unwrap().as_ref(), Some(&reasons.road));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cooled_long_rooms_session_opens_anew_marked_under_the_id_its_sends_go_by() {
+  for own in [false, true] {
+    let (heard, port) = bodies().await;
+    let room = room(&[
+      ("BMO_RECEIVER_URL", format!("http://127.0.0.1:{port}")),
+      ("BMO_RECEIVER_TOKEN", "receiver-token".to_owned()),
+    ])
+    .await;
+    let db = room.scratch.db();
+
+    if own {
+      mark(db, AGENT, CHAT, true).await.unwrap();
+    }
+
+    let answered = long_record(room._home.path(), "s-9", 2 * 3_600_000);
+
+    room_answered(&room, answered).await;
+    room.sessions.reopen_cooled().await;
+
+    let id = if own {
+      session_id(AGENT, &CHAT.to_string())
+    } else {
+      sessions::room_session_id(AGENT, CHAT)
+    };
+
+    assert_eq!(room.held().await.generation, 2, "{own}");
+    assert!(room.handoff_lines().await.is_empty(), "no handoff runs");
+    assert!(replacement::skipped(db, &id).await.unwrap(), "{own}");
+    assert_eq!(replacement::room_owed(db, AGENT, CHAT).await.unwrap(), None);
+    assert_eq!(heard.lock().unwrap().len(), 1);
+    assert_eq!(heard.lock().unwrap()[0]["body"]["line"], json!(false));
   }
 }

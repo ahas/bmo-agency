@@ -24,7 +24,7 @@ fn answer(at_ms: i64, tokens: i64) -> Value {
 
 // A record whose first request carried 20,000 tokens and whose last, answered at `last_ms`, carried `last`, a
 // subagent's far longer request after it.
-fn record(path: &Path, last_ms: i64, last: i64) {
+pub fn record(path: &Path, last_ms: i64, last: i64) {
   let mut aside = answer(last_ms, 500_000);
 
   aside["isSidechain"] = json!(true);

@@ -402,6 +402,28 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     });
   }
 
+  // The supervisors' cooled sessions opened anew while they are quiet, on a clock of its own, so a handoff send
+  // the other pass waits on leaves none cooling unseen (docs/sessions.md, 「Session replacement」).
+  if let Some(sessions) = front.sessions() {
+    tokio::spawn(async move {
+      every(
+        "supervisors' cooled sessions",
+        Duration::from_secs(KEEPALIVE.tick_seconds),
+        Duration::from_secs(KEEPALIVE.tick_seconds),
+        move || {
+          let sessions = sessions.clone();
+
+          async move {
+            sessions.reopen_cooled().await;
+
+            Ok::<(), String>(())
+          }
+        },
+      )
+      .await
+    });
+  }
+
   // The supervisors' nightly sleep, on a clock of its own whose passes do not wait on each other (docs/sleep.md).
   if let Some(sessions) = front.sessions() {
     let night = Arc::new(crate::sleep::Nightly {

@@ -289,7 +289,9 @@ statements below about either are kept for a rollback to the road a deployment l
   of it, `documents` for its prompt's documents moved, `road` for its road moved or a fresh session opened
   in place of one on another road, `full` for its window filled, `other` for a session that is gone — and
   `clean` for a clean reset (`docs/session-resets.md`), which has the session consolidate and write no
-  note, and whose fresh session opens on nothing and is no handoff lost.
+  note, and whose fresh session opens on nothing and is no handoff lost. A session replaced for its cooled
+  cache alone (「Session replacement」) is told with `ask` and `line` false and the cause `other`, so the
+  room shows no line.
 - **Every handover is told to the room.** The room shows one line as a supervisor's session is handed
   over or reset (the receiver's `docs/unified-bmo.md`, 「The room's line」), whichever way it went:
   - the ask above tells it for the one session across rooms, whether or not a program still stood to be
@@ -780,6 +782,16 @@ statements below about either are kept for a rollback to the road a deployment l
     ends, at the head of the room's next send, and otherwise at the server's start and on the keepalive
     clock, one picked up across a restart included; one whose room no longer holds the session it was
     owed on is let go, since that session was replaced already.
+- **A cooled session grown long is replaced while it is quiet,** unasked, so the next word does not read it
+  whole again: a pass of its own on the keepalive clock takes each supervisor's one session across rooms,
+  each session of a room with a program of its own and each room's session, and replaces those the
+  judgement of 「The warm/cold criterion」 opens anew. The next session opens as after any handoff skipped on
+  purpose, and the state answers `handoffSkipped` ahead of it.
+  - A session carrying a send, one whose standing program still runs a background task, one a reset waits
+    for and one that owes a replacement for another reason are left as they are.
+  - The debt is judged again as it is made, and dropped where the grounds no longer hold. It is never made
+    by a send, which goes on in the session it was composed for, and any other reason to replace stands
+    over it.
 - **A session going away is asked for its handoff before it is let go.** No summary of a session's
   conversation is made or kept for its successor: the successor opens on the note the old session
   wrote as it closed. A room's own session whose prompt moved, whose window filled, whose road moved or

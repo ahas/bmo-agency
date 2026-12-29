@@ -254,6 +254,8 @@ pub(super) fn cause_of(why: &str) -> Cause {
     Cause::Reset
   } else if why == HANDOFF.reasons.lost {
     Cause::Other
+  } else if why == HANDOFF.reasons.cold {
+    Cause::Cold
   } else {
     Cause::Road
   }

@@ -56,6 +56,8 @@ pub enum Why {
   Reset,
   /// A clean reset of the session was asked: it consolidates and writes no note (docs/session-resets.md).
   CleanReset,
+  /// The cache cooled on a session grown long, so a new one costs less; it is not asked for a note.
+  Cold,
 }
 
 impl Why {
@@ -68,6 +70,7 @@ impl Why {
       Self::Documents => &reasons.moved,
       Self::Road => &reasons.road,
       Self::Reset | Self::CleanReset => &reasons.reset,
+      Self::Cold => &reasons.cold,
     }
   }
 
@@ -86,6 +89,7 @@ impl Why {
       Self::Documents => crate::handoff::Cause::Documents,
       Self::Road => crate::handoff::Cause::Road,
       Self::Reset | Self::CleanReset => crate::handoff::Cause::Reset,
+      Self::Cold => crate::handoff::Cause::Cold,
     }
   }
 }
@@ -100,7 +104,7 @@ pub async fn told(ground: &Ground, agent: &str, chat_id: i64, why: Why) {
       .ok()
       .flatten()
       .and_then(|reset| reset.by),
-    Why::Limit | Why::Documents | Why::Road => None,
+    Why::Limit | Why::Documents | Why::Road | Why::Cold => None,
   };
   let reason = match why {
     Why::Limit => "the session's window filled",
@@ -108,6 +112,7 @@ pub async fn told(ground: &Ground, agent: &str, chat_id: i64, why: Why) {
     Why::Road => "the road its session went out on changed",
     Why::Reset => "a reset of its session was asked",
     Why::CleanReset => "a clean reset of its session was asked",
+    Why::Cold => why.reason(),
   };
   let asking = crate::handoff::Asking {
     reason,
@@ -274,6 +279,7 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
     Why::Road => fill_marks(&SUPERVISOR_RUNNER.log.handoff_road, &[("name", name)]),
     Why::Reset => fill_marks(&SUPERVISOR_RUNNER.log.handoff_reset, &[("name", name)]),
     Why::CleanReset => fill_marks(&SUPERVISOR_RUNNER.log.handoff_clean, &[("name", name)]),
+    Why::Cold => SUPERVISOR_RUNNER.log.handoff_cold.clone(),
   };
 
   log

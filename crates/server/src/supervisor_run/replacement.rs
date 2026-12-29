@@ -6,6 +6,7 @@
 //! Each is read off by what makes it while the session is quiet.
 
 use indexmap::IndexMap;
+use policy::handoff::HANDOFF;
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -40,9 +41,10 @@ pub async fn owed(db: &impl ConnectionTrait, agent: &str) -> Result<Option<Strin
   Ok(settings::get(db, &key(agent)).await?.filter(|why| !why.is_empty()))
 }
 
-/// The replacement written down as owed, with why; one owed already keeps its first reason.
+/// The replacement written down as owed, with why; one owed already keeps its first reason, unless that was
+/// the cooled cache alone, which is judged again before it is made and so gives way to any other.
 pub async fn owe(db: &impl ConnectionTrait, agent: &str, why: &str) -> Result<(), Refusal> {
-  if owed(db, agent).await?.is_some() {
+  if owed(db, agent).await?.is_some_and(|held| held != HANDOFF.reasons.cold) {
     return Ok(());
   }
 
@@ -259,7 +261,8 @@ pub async fn room_unasked(
 
 /// Whether the replacement a lane's next send makes, owed or reset, skips its handoff.
 pub async fn skips_next(db: &DatabaseConnection, lane: Lane<'_>) -> Result<bool, Refusal> {
-  let replaced = owed(db, &lane.session()).await?.is_some()
+  // A debt for the cooled cache alone is never made by a send, so it says nothing of the next one.
+  let replaced = owed(db, &lane.session()).await?.is_some_and(|why| why != HANDOFF.reasons.cold)
     || sessions::waiting_reset(db, lane.agent(), lane.reset_room()).await?.is_some();
 
   Ok(replaced && unasked(db, lane).await?)

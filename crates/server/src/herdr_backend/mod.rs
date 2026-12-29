@@ -259,6 +259,8 @@ pub struct HerdrSessions {
   outputs: Arc<Outputs>,
   // When each room's own program last carried a send, by its place's key, so one that stood idle is let go.
   own_used: Mutex<HashMap<String, Instant>>,
+  // The cooled sessions judged cheaper resumed, each by the answer it was judged on and when.
+  judged_resumed: Mutex<HashMap<String, (i64, i64)>>,
   // The context each room's and agent's session was left with by its last send that read one.
   left: Mutex<HashMap<SessionId, Context>>,
   // The runs cut because the slot their session was bound to was given back, each with the reason its end
@@ -348,6 +350,7 @@ impl HerdrSessions {
       deaf: Mutex::default(),
       outputs,
       own_used: Mutex::default(),
+      judged_resumed: Mutex::default(),
       left: Mutex::default(),
       cut: Mutex::default(),
       interrupted: Mutex::default(),
@@ -623,6 +626,10 @@ impl HerdrSessions {
   // The sends standing aside, put back once the session is lent no longer.
   fn parked(&self) -> std::sync::MutexGuard<'_, HashMap<SessionId, Vec<Running>>> {
     self.parked.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+  }
+
+  fn judged_resumed(&self) -> std::sync::MutexGuard<'_, HashMap<String, (i64, i64)>> {
+    self.judged_resumed.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
   }
 
   // Whether a session carries a run now.

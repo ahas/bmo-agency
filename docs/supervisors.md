@@ -765,6 +765,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
     cache by its own sends and is let go once idle, so no ping of one program ever lands in the other.
   - A program on a registration whose engine serves all of its runs at once waits for a seat at the gateway,
     and its send says so (`docs/api.md`, 「sessions」, `server-concurrency`).
+- **Its cooled session is not resumed once long:** it is replaced unasked while the room is quiet, and the
+  next send opens a new one (`sessions.md`, 「Session replacement」).
 - **A restart picks it up** as any supervisor send is: a send in flight is found by its session's id, which
   names its place.
 - **Removing the supervisor** waits on every program of it and takes every place of it away.

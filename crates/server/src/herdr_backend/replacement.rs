@@ -2,6 +2,9 @@
 //! settled ahead of the send that would meet it, and handed over.
 
 use super::*;
+use crate::door::place_run::last_stop_tasks;
+use crate::run_pickup::InFlight;
+use crate::worker_session::warmth;
 
 use crate::watches::background_work::running_tasks;
 
@@ -65,6 +68,12 @@ impl HerdrSessions {
     }
 
     let made = async {
+      // A send that met the debt goes on in its session: the receiver composed it for one that resumes.
+      if why == HANDOFF.reasons.cold && (except_run.is_some() || !self.lane_reopens(lane).await) {
+        crate::supervisor_run::replacement::settle(db, &key).await.map_err(store_fault)?;
+        return Ok(false);
+      }
+
       let held = lane.held(db).await.map_err(store_fault)?;
       let kept_session = held.is_some();
 
@@ -92,19 +101,21 @@ impl HerdrSessions {
         // carried goes back to the tool host, and the next send stands the road the row names now
         // (docs/supervisors.md, 「The program on an ended session」).
         let_go(ground, agent, &[held_session]).await;
-        // The line the run log carries names what made the session go.
-        let note = if why == HANDOFF.reasons.moved {
-          &SUPERVISOR_RUNNER.log.system_changed
-        } else {
-          &SUPERVISOR_RUNNER.log.road_changed
-        };
+        // The line the run log carries names what made the session go; a cooled one's handoff wrote its own.
+        if why != HANDOFF.reasons.cold {
+          let note = if why == HANDOFF.reasons.moved {
+            &SUPERVISOR_RUNNER.log.system_changed
+          } else {
+            &SUPERVISOR_RUNNER.log.road_changed
+          };
 
-        log.write(db, Line::note(note.clone())).await;
+          log.write(db, Line::note(note.clone())).await;
 
-        ground.events.publish(SystemPromptChanged {
-          session: key.clone(),
-          run: log.run().to_owned(),
-        });
+          ground.events.publish(SystemPromptChanged {
+            session: key.clone(),
+            run: log.run().to_owned(),
+          });
+        }
       } else {
         // The lane holds no session to end, but a program may still stand on the old one: a first send that
         // failed before its answer saved no session id, and its program is left standing there, resuming a
@@ -319,7 +330,7 @@ impl HerdrSessions {
     };
 
     match crate::supervisor_run::replacement::room_owed(db, agent, chat_id).await {
-      Ok(Some(owed)) if owed.session == harness.id => return true,
+      Ok(Some(owed)) if owed.session == harness.id && owed.why != Why::Cold => return true,
       Ok(_) => {}
       Err(why) => return said(why.detail),
     }
@@ -377,13 +388,25 @@ impl HerdrSessions {
   ) {
     let ground = self.ground();
     let db = &ground.db;
+
+    self.wait_room_settled(agent, chat_id).await;
+
     let Ok(Some(held)) = sessions::session(db, agent, chat_id).await else { return };
     let Some(harness) = held.harness.clone() else { return };
-    let owed = crate::supervisor_run::replacement::room_owed(db, agent, chat_id)
-      .await
-      .ok()
-      .flatten()
-      .is_some_and(|owed| owed.session == harness.id);
+    let owed = match crate::supervisor_run::replacement::room_owed(db, agent, chat_id).await {
+      // A debt for the cooled cache alone is never made by a send: the send goes on in its session.
+      Ok(Some(owed)) if owed.why == Why::Cold => {
+        if let Err(why) = crate::supervisor_run::replacement::settle_room(db, agent, chat_id).await {
+          eprintln!(
+            "supervisor {agent} in chat {chat_id}: the handover owed was not let go: {}",
+            why.detail
+          );
+        }
+
+        false
+      }
+      owed => owed.ok().flatten().is_some_and(|owed| owed.session == harness.id),
+    };
 
     if !owed {
       let why = if sessions::reset_waiting(db, agent, chat_id).await.unwrap_or(false) {
@@ -554,22 +577,206 @@ impl HerdrSessions {
     let kept = crate::run_pickup::in_flight(&db).await.unwrap_or_default();
 
     for (agent, chat_id) in owing {
-      let room = chat_id.to_string();
-      let sessions: Vec<SessionId> = [Scope::Room(room.clone()), Scope::OwnRoom(room)]
-        .iter()
-        .filter_map(|scope| id_of(&agent, scope))
-        .collect();
-      // A send of a linked room goes on this room's own session under the linked room's number.
-      let busy = sessions.iter().any(|session| self.session_run(session).is_some())
-        || kept.iter().any(|send| {
-          sessions.iter().any(|session| session.0 == send.session)
-            || (send.agent == agent && send.chat_id == Some(chat_id))
-        });
-
-      if !busy {
+      if !self.room_busy(&agent, chat_id, &kept) {
         self.settle_room(&agent, chat_id).await;
       }
     }
+  }
+
+  // Whether the room's session carries a send, one picked up across agency's restart included.
+  fn room_busy(&self, agent: &str, chat_id: i64, kept: &[InFlight]) -> bool {
+    let room = chat_id.to_string();
+    let sessions: Vec<SessionId> = [Scope::Room(room.clone()), Scope::OwnRoom(room)]
+      .iter()
+      .filter_map(|scope| id_of(agent, scope))
+      .collect();
+
+    // A send of a linked room goes on this room's own session under the linked room's number.
+    sessions.iter().any(|session| self.session_run(session).is_some())
+      || kept.iter().any(|send| {
+        sessions.iter().any(|session| session.0 == send.session)
+          || (send.agent == agent && send.chat_id == Some(chat_id))
+      })
+  }
+
+  /// Every supervisor's quiet session that costs less opened anew than resumed, its cache cooled and itself
+  /// grown long, replaced without being asked (docs/sessions.md, 「Session replacement」): ahead of the word
+  /// that would have read it whole again. A session in a send, one whose program still runs a background task,
+  /// one a reset waits for and one that owes a replacement for another reason are left as they are.
+  pub async fn reopen_cooled(&self) {
+    let db = &self.ground().db;
+    let kept = crate::run_pickup::in_flight(db).await.unwrap_or_default();
+
+    for agent in self.supervisors_of(crate::conversational::Scope::Agent).await {
+      let rooms = crate::supervisor_run::own_rooms::held_rooms(db, &agent).await;
+      let lanes = std::iter::once(Lane::Main(&agent)).chain(rooms.into_iter().map(|chat_id| Lane::Own {
+        agent: &agent,
+        chat_id,
+      }));
+
+      for lane in lanes {
+        self.reopen_lane(lane, &kept).await;
+      }
+    }
+
+    for agent in self.supervisors_of(crate::conversational::Scope::Room).await {
+      match sessions::sessions_of(db, &agent).await {
+        Ok(held) => {
+          for session in &held {
+            self.reopen_room(session, &kept).await;
+          }
+        }
+        Err(why) => {
+          eprintln!("supervisor {agent}: the sessions its rooms hold were not read: {}", why.detail)
+        }
+      }
+    }
+  }
+
+  async fn supervisors_of(&self, scope: crate::conversational::Scope) -> Vec<String> {
+    crate::conversational::agents_where(&self.ground().db, |settings| settings.scope == scope)
+      .await
+      .unwrap_or_else(|why| {
+        eprintln!("agency: the agents whose sessions may have cooled were not read: {}", why.detail);
+        vec![]
+      })
+  }
+
+  async fn reopen_lane(&self, lane: Lane<'_>, kept: &[InFlight]) {
+    let db = &self.ground().db;
+    let key = lane.session();
+    let session = SessionId(key.clone());
+
+    if self.session_run(&session).is_some()
+      || self.handing().contains(&session)
+      || kept.iter().any(|send| send.session == key)
+    {
+      return;
+    }
+
+    match crate::supervisor_run::replacement::owed(db, &key).await {
+      // One cut off before it was made, by a restart or a send, is judged again.
+      Ok(Some(why)) if why == HANDOFF.reasons.cold => {
+        self.settle_owed_on(lane, None).await;
+        return;
+      }
+      Ok(None) => {}
+      _ => return,
+    }
+
+    let Ok(Some(held)) = lane.held(db).await else { return };
+    let Some((mode, model)) = lane.last_answered(db).await else { return };
+    let Ok(answered_at) = lane.answered_at(db).await else { return };
+
+    if !self.worth_judging(&held, &mode, &model, answered_at) || self.rests_on_tasks(&lane.place()) {
+      return;
+    }
+
+    if !self.lane_reopens(lane).await {
+      self.remember_resumed(&held, answered_at);
+      return;
+    }
+
+    if let Err(why) = crate::supervisor_run::replacement::owe(db, &key, &HANDOFF.reasons.cold).await {
+      return eprintln!("{key}: the replacement its cooled cache calls for was not written down: {why}");
+    }
+
+    self.settle_owed_on(lane, None).await;
+  }
+
+  async fn reopen_room(&self, held: &RoomSession, kept: &[InFlight]) {
+    let db = &self.ground().db;
+    let (agent, chat_id) = (held.agent.as_str(), held.chat_id);
+    let Some(harness) = &held.harness else { return };
+
+    if self.room_busy(agent, chat_id, kept) {
+      return;
+    }
+
+    match crate::supervisor_run::replacement::room_owed(db, agent, chat_id).await {
+      Ok(Some(owed)) if owed.why == Why::Cold => return self.settle_room(agent, chat_id).await,
+      Ok(None) => {}
+      _ => return,
+    }
+
+    let Some((mode, model)) = harness.road.split_once("::") else { return };
+    let Ok(place) = crate::supervisor_run::own_rooms::room_place(db, agent, chat_id).await else {
+      return;
+    };
+    let Ok(answered_at) = sessions::answered_at(db, agent, chat_id).await else { return };
+
+    if !self.worth_judging(&harness.id, mode, model, answered_at) || self.rests_on_tasks(&place) {
+      return;
+    }
+
+    if !self.room_reopens(agent, chat_id, mode, model, &harness.id).await {
+      self.remember_resumed(&harness.id, answered_at);
+      return;
+    }
+
+    if self.owe_room_handover(held, Why::Cold).await {
+      self.settle_room(agent, chat_id).await;
+    }
+  }
+
+  // Whether the program standing in a place still runs a background task its last stop named.
+  fn rests_on_tasks(&self, place: &str) -> bool {
+    let place = crate::lines::place::Place::of(&self.ground().roots.data, place);
+
+    place.program_alive().is_some() && !last_stop_tasks(&place.path).is_empty()
+  }
+
+  // Whether a session's record is to be read now: its cache has cooled, and it was not judged to be resumed
+  // on this same answer within the lifetime past. A warm one is judged once it cools.
+  fn worth_judging(&self, session: &str, mode: &str, model: &str, answered_at: Option<i64>) -> bool {
+    let now = now_ms();
+    let judged = self.judged_resumed().get(session).copied();
+
+    crate::supervisor_run::replacement::cold(mode, model, answered_at, now)
+      && !judged.is_some_and(|(answer, at)| {
+        Some(answer) == answered_at && warmth::lifetime_ms(mode, model).is_some_and(|life| now - at < life)
+      })
+  }
+
+  fn remember_resumed(&self, session: &str, answered_at: Option<i64>) {
+    if let Some(answer) = answered_at {
+      self.judged_resumed().insert(session.to_owned(), (answer, now_ms()));
+    }
+  }
+
+  // Whether the session a lane holds is still cheaper opened anew, and no reset waits to say how it goes.
+  async fn lane_reopens(&self, lane: Lane<'_>) -> bool {
+    let db = &self.ground().db;
+    let Ok(None) = sessions::waiting_reset(db, lane.agent(), lane.reset_room()).await else {
+      return false;
+    };
+    let Ok(Some(held)) = lane.held(db).await else { return false };
+    let Some((mode, model)) = lane.last_answered(db).await else { return false };
+
+    self.reads_dearer(lane.agent(), &mode, &model, &held).await
+  }
+
+  async fn room_reopens(&self, agent: &str, chat_id: i64, mode: &str, model: &str, session: &str) -> bool {
+    let waiting = sessions::waiting_reset(&self.ground().db, agent, Some(chat_id)).await;
+
+    matches!(waiting, Ok(None)) && self.reads_dearer(agent, mode, model, session).await
+  }
+
+  // Whether resuming a supervisor's session costs more than opening a new one, by its own record.
+  async fn reads_dearer(&self, agent: &str, mode: &str, model: &str, session: &str) -> bool {
+    let ground = self.ground();
+    let roots = harness_machine::supervisor_prompt::Roots {
+      assets: ground.code_root(),
+      data: ground.roots.data.clone(),
+    };
+    let cwd = harness_machine::supervisor_prompt::folder(&roots, agent);
+
+    warmth::session_reopens(ground, mode, model, &cwd, session, now_ms())
+      .await
+      .unwrap_or_else(|why| {
+        eprintln!("supervisor {agent}: what its session {session} carries was not read: {}", why.detail);
+        false
+      })
   }
 
   /// A room session's owed handover made, read from where it was written down: the session writes its note in
@@ -645,23 +852,36 @@ impl HerdrSessions {
     };
 
     let why = due.why;
+
+    // A debt for the cooled cache alone holds only as long as its grounds do.
+    if why == Why::Cold {
+      let kept = crate::run_pickup::in_flight(&db).await.unwrap_or_default();
+
+      if self.room_busy(agent, chat_id, &kept)
+        || !self.room_reopens(agent, chat_id, due.provider.name(), &due.model, &due.session).await
+      {
+        return settled.await;
+      }
+    }
+
     // A session whose cache has cooled is not woken: its next generation opens with no note, on purpose.
-    let cold = matches!(why, Why::Documents | Why::Road | Why::Reset)
-      && crate::supervisor_run::replacement::room_unasked(
-        &db,
-        agent,
-        chat_id,
-        due.provider.name(),
-        &due.model,
-      )
-      .await
-      .unwrap_or_else(|why| {
-        eprintln!(
-          "supervisor {agent} in chat {chat_id}: whether its cache cooled was not read: {}",
-          why.detail
-        );
-        false
-      });
+    let cold = why == Why::Cold
+      || (matches!(why, Why::Documents | Why::Road | Why::Reset)
+        && crate::supervisor_run::replacement::room_unasked(
+          &db,
+          agent,
+          chat_id,
+          due.provider.name(),
+          &due.model,
+        )
+        .await
+        .unwrap_or_else(|why| {
+          eprintln!(
+            "supervisor {agent} in chat {chat_id}: whether its cache cooled was not read: {}",
+            why.detail
+          );
+          false
+        }));
 
     if !cold {
       hand_over(&ground, &hold, &speaker, chat_id, due).await;
@@ -681,7 +901,14 @@ impl HerdrSessions {
       // The generation opened without the note it was owed: the receiver opens its first send on what it
       // keeps of the room's answers (docs/sessions.md, 「A restart hands the session over」), unless the reset
       // it carries out is clean, whose generation opens on nothing.
-      let id = sessions::room_session_id(agent, chat_id);
+      // The state is read by the id the room's sends go by, which a program of the room's own names apart.
+      let own = crate::supervisor_run::own_rooms::place_key(agent, &chat_id.to_string());
+      let id = match crate::supervisor_run::own_rooms::room_place(&db, agent, chat_id).await {
+        Ok(place) if place == own => {
+          crate::supervisor_run::own_rooms::session_id(agent, &chat_id.to_string())
+        }
+        _ => sessions::room_session_id(agent, chat_id),
+      };
       let marked = match why {
         Why::CleanReset => Ok(()),
         _ if cold => crate::supervisor_run::replacement::skip(&db, &id, now_ms()).await,
@@ -696,6 +923,22 @@ impl HerdrSessions {
       }
 
       crate::supervisor_run::handoff::told(&ground, agent, chat_id, why).await;
+    }
+
+    if why == Why::Cold {
+      let mut log = RunLog::new(Target {
+        agent: agent.to_owned(),
+        kind: AgentKind::Unnamed,
+        run: format!("replacement-{}", now_ms()),
+        chat_id: Some(chat_id),
+        job_id: None,
+      });
+
+      log.write(&db, Line::note(SUPERVISOR_RUNNER.log.handoff_cold.clone())).await;
+      println!(
+        "supervisor {agent} in chat {chat_id}: its session was replaced outside any send ({})",
+        why.reason()
+      );
     }
 
     // The program stood on the session that went, so it ends with it (docs/supervisors.md, 「The program on an

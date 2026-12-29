@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use agent_host::identity::ProcessIdentity;
 use axum::Router;
 use axum::extract::Request;
 use axum::response::IntoResponse;
@@ -42,6 +43,7 @@ use agent_host::place::ResidentCommand;
 use agent_session::{FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions};
 use harness_providers::claude_code::ClaudeCode;
 
+use crate::server::reopening::record;
 use crate::support::access;
 use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::{empty_registry, seeded, signed_in};
@@ -639,6 +641,14 @@ async fn held_on_the_old_road(stand: &Stand, lane: Lane<'_>) {
   )
   .unwrap();
 
+  let record = old_record(stand);
+
+  std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+  std::fs::write(&record, "").unwrap();
+}
+
+// Where the old session's record stands.
+fn old_record(stand: &Stand) -> PathBuf {
   let folder = harness_machine::supervisor_prompt::folder(
     &harness_machine::supervisor_prompt::Roots {
       assets: stand.ground.code_root(),
@@ -646,11 +656,107 @@ async fn held_on_the_old_road(stand: &Stand, lane: Lane<'_>) {
     },
     AGENT,
   );
-  let record =
-    ClaudeCode::records_under(&stand._home.path().join("logins/main"), &folder, OLD_SESSION).swap_remove(0);
 
-  std::fs::create_dir_all(record.parent().unwrap()).unwrap();
-  std::fs::write(&record, "").unwrap();
+  ClaudeCode::records_under(&stand._home.path().join("logins/main"), &folder, OLD_SESSION).swap_remove(0)
+}
+
+// The room's lane holding a session that last answered two hours ago, its last request carrying `last` tokens.
+async fn held_cooled(stand: &Stand, lane: Lane<'_>, last: i64) {
+  let answered = now_ms() - 2 * 3_600_000;
+
+  held_on_the_old_road(stand, lane).await;
+  record(&old_record(stand), answered, last);
+  lane
+    .note_answer(stand.scratch.db(), "claude-code", Some("claude-sonnet-5"), None)
+    .await
+    .unwrap();
+  stand
+    .scratch
+    .run(r#"UPDATE "own_room_sessions" SET "answered_at" = $1"#, vec![answered.into()])
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cooled_long_room_is_opened_anew_while_quiet_and_its_next_word_goes_to_the_new_session() {
+  let (heard, port) = receiver().await;
+  let stand = stand(Some(port)).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+
+  held_cooled(&stand, lane, 200_000).await;
+  stand.sessions.reopen_cooled().await;
+
+  assert_eq!(
+    lane.held(stand.scratch.db()).await.unwrap(),
+    None,
+    "the session is let go before any word"
+  );
+  assert!(replacement::skipped(stand.scratch.db(), &lane.session()).await.unwrap());
+  assert_eq!(replacement::owed(stand.scratch.db(), &lane.session()).await.unwrap(), None);
+
+  let program = tokio::spawn(
+    OwnProgram {
+      herdr: stand.herdr.clone(),
+      place: Place::of(&stand.ground.roots.data, &lane.place()),
+      pane: stand.pane.clone(),
+    }
+    .run(),
+  );
+  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(send("hello")))
+    .await
+    .expect("the send ends")
+    .unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+  assert_ne!(lane.held(stand.scratch.db()).await.unwrap().as_deref(), Some(OLD_SESSION));
+  assert_eq!(heard.lock().unwrap().as_slice(), [lane.session()], "told once, by the pass");
+  program.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cooled_room_that_is_short_or_runs_a_background_task_keeps_its_session() {
+  for (last, task) in [(30_000, false), (200_000, true)] {
+    let (heard, port) = receiver().await;
+    let stand = stand(Some(port)).await;
+    let lane = Lane::Own {
+      agent: AGENT,
+      chat_id: CHAT,
+    };
+
+    held_cooled(&stand, lane, last).await;
+
+    let _program = task.then(|| {
+      let place = Place::of(&stand.ground.roots.data, &lane.place());
+      let process = tokio::process::Command::new("sleep").arg("60").kill_on_drop(true).spawn().unwrap();
+      let identity = ProcessIdentity::of(process.id().unwrap() as i32).unwrap();
+
+      std::fs::write(
+        place.path.join("running.json"),
+        json!({ "identity": "old-road", "pid": identity.pid, "birth": identity.birth, "loop": identity,
+                "starts": 1, "startedAt": now_ms(), "paneId": stand.pane, "recent": [] })
+        .to_string(),
+      )
+      .unwrap();
+      written(
+        &place.path.join("hooks.jsonl"),
+        &[json!({ "at": now_ms(), "kind": "stop",
+                  "payload": { "background_tasks": [{ "id": "b1", "type": "shell", "status": "running" }] } })],
+      );
+      process
+    });
+
+    stand.sessions.reopen_cooled().await;
+
+    assert_eq!(
+      lane.held(stand.scratch.db()).await.unwrap().as_deref(),
+      Some(OLD_SESSION),
+      "{last} {task}"
+    );
+    assert_eq!(replacement::owed(stand.scratch.db(), &lane.session()).await.unwrap(), None);
+    assert!(heard.lock().unwrap().is_empty(), "{last} {task}");
+  }
 }
 
 // A message arriving after the handoff's send ended, while the ask still stands, is no send of the handoff: it

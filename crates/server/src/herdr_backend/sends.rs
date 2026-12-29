@@ -57,22 +57,28 @@ impl HerdrSessions {
 
     // A session whose cache has cooled is not woken to write a note: its room is told and the next send opens
     // on what the receiver recorded (docs/sessions.md, 「A session gone cold is not asked」).
-    if matches!(asking.cause, Cause::Documents | Cause::Road | Cause::Reset) && !asking.clean {
-      let unasked = crate::supervisor_run::replacement::unasked(&ground.db, lane).await;
-
-      if unasked.unwrap_or_else(|why| {
-        eprintln!("{agent}: whether its cache cooled was not read: {}", why.detail);
-        false
-      }) {
-        crate::handoff::tell(ground.vars(), agent, asking).await;
-
-        if let Err(why) = crate::supervisor_run::replacement::skip(&ground.db, agent, now_ms()).await {
-          eprintln!("{agent}: the handoff it skipped was not written down: {}", why.detail);
-        }
-
-        log.write(&ground.db, Line::note(SUPERVISOR_RUNNER.log.handoff_cold.clone())).await;
-        return;
+    let cold = match asking.cause {
+      Cause::Cold => true,
+      Cause::Documents | Cause::Road | Cause::Reset if !asking.clean => {
+        crate::supervisor_run::replacement::unasked(&ground.db, lane)
+          .await
+          .unwrap_or_else(|why| {
+            eprintln!("{agent}: whether its cache cooled was not read: {}", why.detail);
+            false
+          })
       }
+      _ => false,
+    };
+
+    if cold {
+      crate::handoff::tell(ground.vars(), agent, asking).await;
+
+      if let Err(why) = crate::supervisor_run::replacement::skip(&ground.db, agent, now_ms()).await {
+        eprintln!("{agent}: the handoff it skipped was not written down: {}", why.detail);
+      }
+
+      log.write(&ground.db, Line::note(SUPERVISOR_RUNNER.log.handoff_cold.clone())).await;
+      return;
     }
 
     // Asks for the same session are paced, never skipped: one sooner than the pace after the last waits out the
