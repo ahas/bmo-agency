@@ -11,6 +11,7 @@ pub mod borrow;
 pub mod brief_pieces;
 pub mod claude_batch;
 pub mod claude_token;
+pub mod command_ended;
 pub mod crud;
 pub mod dev_servers;
 pub mod hand_tokens;

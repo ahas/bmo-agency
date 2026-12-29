@@ -29,6 +29,7 @@ use policy::shell_waits::SHELL_WAITS;
 use serde_json::{Value, json};
 
 use super::behind;
+use super::command_ended;
 use super::work_records::{self, UNRECORDED_EVENT, Unrecorded, Verdict};
 use super::{CONTROL_PORT, CONTROL_TOKEN, control_port, talk_guard};
 use crate::command_reading::alongside;
@@ -658,7 +659,8 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     // Before the recall, which returns early for a call that was interrupted.
     work_records::note_call(place, &payload, ground.now_ms);
 
-    let memories = super::step_recall::after_call(place, &payload, ground.env, behind).await;
+    let ended = command_ended::after_call(&payload, ground.env).await;
+    let memories = super::step_recall::after_call(place, &payload, ground.env, behind, ended).await;
 
     if talk_guard::answers(place, &payload) {
       note_call(place, talk_times::CALL, began, &payload, false);
@@ -690,10 +692,16 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     }
 
     // The notice's words reach the chat as the line `[agency]` tells; only what they call up is added here.
+    let ended = command_ended::at_notice(&payload, ground.env).await;
+    let beside = ended.as_deref().unwrap_or_default();
     let memories =
-      super::step_recall::at_prompt(place, &payload, ground.env, asked.behind.as_deref(), "").await;
+      super::step_recall::at_prompt(place, &payload, ground.env, asked.behind.as_deref(), beside).await;
+    let context: Vec<String> = ended.into_iter().chain(memories).collect();
 
-    return memories.map(|memories| submit_output(&memories)).into_iter().collect();
+    return (!context.is_empty())
+      .then(|| submit_output(&context.join("\n\n")))
+      .into_iter()
+      .collect();
   }
 
   if kind == "stop"
@@ -791,6 +799,11 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
   if notice {
     printed.push(notice_mark_output());
+
+    // Before the memories, which are sized by what stands here already.
+    if let Some(ended) = command_ended::at_notice(&payload, ground.env).await {
+      add_context(&mut printed, &ended);
+    }
   }
 
   if let Some((text, session)) = typed {

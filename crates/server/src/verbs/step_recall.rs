@@ -960,12 +960,18 @@ pub async fn after_call(
   payload: &Value,
   env: &BTreeMap<String, String>,
   behind: Option<&Path>,
+  ended: Option<String>,
 ) -> Option<String> {
   if payload.get("is_interrupt").and_then(Value::as_bool) == Some(true) {
     return None;
   }
 
   let mut context = HookText::default();
+
+  // What ended the session's command goes first, so the memories take the room it leaves.
+  if let Some(ended) = ended {
+    let _ = context.push(ended);
+  }
 
   // A subagent is handed what was left for it alone, and asks the brain nothing.
   if payload.get("agent_id").is_some() {

@@ -440,3 +440,31 @@ async fn without_sudo_the_system_manager_s_units_are_left_and_it_is_said_once() 
   assert_eq!(lines.len(), 1, "{lines:?}");
   assert_eq!(stand.run(&pass, Instant::now()).await, (vec![], vec![]));
 }
+
+/// clears a command's scope that failed longer ago than a shell is kept, and no fresh one, standing one or
+/// other unit
+#[tokio::test]
+async fn a_command_s_failed_scope_nobody_read_is_cleared_once_old() {
+  const NOW: u64 = 100_000_000_000;
+
+  let stand = Stand::new(600);
+  let shown = |id: &str, state: &str, minutes: u64| {
+    format!(
+      "Id={id}\nActiveState={state}\nInactiveEnterTimestampMonotonic={}\n",
+      NOW - minutes * 60_000_000
+    )
+  };
+  let units = [
+    shown("bmo-command-old.scope", "failed", 241),
+    shown("bmo-command-fresh.scope", "failed", 239),
+    shown("bmo-command-standing.scope", "active", 241),
+    shown("run-old.scope", "failed", 241),
+    shown("bmo-command-old.service", "failed", 241),
+  ];
+
+  fs::write(stand.bin("user"), units.join("\n")).unwrap();
+
+  let (calls, _) = stand.run(&stand.pass().clocked(|| NOW), Instant::now()).await;
+
+  assert_eq!(calls, ["systemctl --user reset-failed bmo-command-old.scope"]);
+}

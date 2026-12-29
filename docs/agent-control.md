@@ -4078,6 +4078,21 @@ them run a browser, and whose a place is.
   killer, and what it starts inherits that.
 - **The slice holds every command together** to the ceilings of herdr's unit, which the commands leave.
 
+### A session is told of a command ended for memory
+
+- **A session hears which command of its own was ended for memory and why,** in words of
+  `policy/background-memory.toml`: the command as written, the program the kernel chose, the limit met, and that
+  the same command can meet it again.
+- **It is looked for where a shell ended with 1 or 137,** the two a shell killed whole or one that saw its
+  program killed comes to: after a call in the foreground, at a background task's notice as it is submitted, and
+  after a call for a notice the program took in mid-turn.
+- **The manager's word decides it:** the command's scope answers `Result=oom-kill`, looked for up to two
+  seconds. The kernel's `oom-kill:` line then names the program and whether the command's own limit, the
+  commands' shared one or the machine's memory was met; where the account cannot read it, the session is told
+  only that the command was ended for memory.
+- **A failed scope is cleared as it is told,** and the memory pass clears one nobody read after the time a
+  shell left running is kept (`policy/run-groups.toml`).
+
 ### The background work's memory
 
 - **The work running in the background is capped in memory only while the machine is short of it,** so it slows

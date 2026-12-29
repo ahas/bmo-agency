@@ -5,15 +5,17 @@
 use std::collections::BTreeMap;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use harness_providers::Machine;
 use policy::background_memory::BACKGROUND_MEMORY;
 use policy::background_processors::BACKGROUND_PROCESSORS;
+use policy::run_groups::RUN_GROUPS;
 use procfs::FromRead as _;
 use tokio::sync::Mutex;
 
 use super::units::{Manager, Units, blocks, patterns};
+use crate::command_scope::is_command_scope;
 
 const MIB: u64 = 1024 * 1024;
 
@@ -229,6 +231,36 @@ pub fn listed(manager: Manager, shown: &str, spared: &[String]) -> Vec<Listed> {
   units
 }
 
+/// The commands' scopes of `shown` that failed longer ago than `kept`, `now` and the times shown being the
+/// monotonic clock's microseconds: ended for memory and read by nobody.
+pub fn stale_scopes(shown: &str, now: u64, kept: Duration) -> Vec<String> {
+  let kept = u64::try_from(kept.as_micros()).unwrap_or(u64::MAX);
+
+  blocks(shown)
+    .filter(|unit| unit.get("ActiveState") == Some(&"failed"))
+    .filter(|unit| {
+      unit
+        .get("InactiveEnterTimestampMonotonic")
+        .and_then(|at| at.parse::<u64>().ok())
+        .is_some_and(|at| now.saturating_sub(at) > kept)
+    })
+    .filter_map(|unit| unit.get("Id").filter(|name| is_command_scope(name)).map(|name| (*name).to_owned()))
+    .collect()
+}
+
+// The monotonic clock, as systemd stamps a unit's changes by it, in microseconds.
+fn monotonic() -> u64 {
+  let mut now = libc::timespec {
+    tv_sec: 0,
+    tv_nsec: 0,
+  };
+
+  // SAFETY: clock_gettime writes the one value it is handed.
+  unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &raw mut now) };
+
+  u64::try_from(now.tv_sec).unwrap_or(0) * 1_000_000 + u64::try_from(now.tv_nsec).unwrap_or(0) / 1000
+}
+
 /// What one pass keeps of a unit for the next.
 #[derive(Debug, Clone, Copy, Default)]
 struct Kept {
@@ -241,12 +273,15 @@ pub struct Pass {
   units: Units,
   cgroups: PathBuf,
   meminfo: PathBuf,
+  clock: fn() -> u64,
   kept: Mutex<BTreeMap<(Manager, String), Kept>>,
 }
 
 struct Reached {
   systemctl: PathBuf,
   listed: Vec<(Manager, Listed)>,
+  /// The commands' scopes to be cleared.
+  stale: Vec<String>,
   /// Whether both managers were read.
   whole: bool,
 }
@@ -259,8 +294,15 @@ impl Pass {
       units: Units::new(machine),
       cgroups,
       meminfo,
+      clock: monotonic,
       kept: Mutex::default(),
     }
+  }
+
+  /// The pass reading the monotonic clock's microseconds off `clock`.
+  #[must_use]
+  pub fn clocked(self, clock: fn() -> u64) -> Self {
+    Self { clock, ..self }
   }
 
   /// The pass of this machine.
@@ -282,6 +324,7 @@ impl Pass {
     let Some(reached) = self.reach(spared, &mut lines).await else { return lines };
 
     self.keep_unswapped(&reached, unswapped, &mut lines).await;
+    self.clear_stale(&reached, &mut lines).await;
 
     // The cap is on both managers' sum, and one of them unread would pass for a small one.
     if reached.whole {
@@ -305,14 +348,22 @@ impl Pass {
       "MemoryHigh",
       "MemorySwapMax",
       "DropInPaths",
+      "ActiveState",
+      "InactiveEnterTimestampMonotonic",
     ];
     let mut units = Vec::new();
     let mut whole = true;
+    let mut stale = Vec::new();
+    let kept = Duration::from_secs(RUN_GROUPS.kept_minutes.unsigned_abs() * 60);
 
     for (manager, types) in [(Manager::User, "--type=service,scope"), (Manager::System, "--type=service")] {
       match self.units.show(&systemctl, manager, types, &properties).await {
         Ok(shown) => {
           units.extend(listed(manager, &shown, spared).into_iter().map(|unit| (manager, unit)));
+
+          if manager == Manager::User {
+            stale = stale_scopes(&shown, (self.clock)(), kept);
+          }
         }
         Err(why) => {
           whole = false;
@@ -326,6 +377,7 @@ impl Pass {
     Some(Reached {
       systemctl,
       listed: units,
+      stale,
       whole,
     })
   }
@@ -351,6 +403,17 @@ impl Pass {
       if self.set(reached, *manager, &unit.name, &assignment, lines).await {
         lines.push(done);
       }
+    }
+  }
+
+  async fn clear_stale(&self, reached: &Reached, lines: &mut Vec<String>) {
+    if reached.stale.is_empty() {
+      return;
+    }
+
+    match self.units.reset_failed(&reached.systemctl, &reached.stale).await {
+      Ok(()) => lines.push(format!("cleared the failed scopes {}", reached.stale.join(", "))),
+      Err(why) => self.units.say_once(lines, format!("the failed scopes were not cleared: {why}")),
     }
   }
 

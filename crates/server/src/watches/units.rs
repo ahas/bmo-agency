@@ -141,6 +141,14 @@ impl Units {
     done.map(drop)
   }
 
+  /// The user manager's failed `units` cleared.
+  pub async fn reset_failed(&self, systemctl: &Path, units: &[String]) -> Result<(), String> {
+    let asked: Vec<&str> =
+      ["--user", "reset-failed"].into_iter().chain(units.iter().map(String::as_str)).collect();
+
+    answered(systemctl, &asked).await.map(drop)
+  }
+
   pub fn say_once(&self, lines: &mut Vec<String>, line: String) {
     if self.told.lock().unwrap_or_else(PoisonError::into_inner).insert(line.clone()) {
       lines.push(line);

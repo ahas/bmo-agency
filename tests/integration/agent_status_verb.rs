@@ -1863,3 +1863,106 @@ async fn a_turn_held_ten_times_is_let_go_and_agency_is_warned() {
   assert!(line.contains("helper") && line.contains("agency/stop_job"), "{line}");
   assert!(line.contains(&at(started_at)[..19]) && !line.contains('\n'), "{line}");
 }
+
+// A user manager holding the failed scope of each call named `toolu_<id>` of these until it is cleared, and a
+// kernel log saying what ended two of them.
+const MANAGER: &str = r#"#!/bin/sh
+here=${0%/*}
+case "$*" in
+  *reset-failed*) echo "$3" >> "$here/cleared" ;;
+  *show*)
+    for id in call notice queued; do
+      case "$3" in
+        *"toolu_$id.scope")
+          grep -qs "toolu_$id" "$here/cleared" ||
+            printf 'Id=bmo-command-1f-toolu_%s.scope\nResult=oom-kill\nActiveState=failed\n' "$id" ;;
+      esac
+    done ;;
+esac
+"#;
+
+const KERNEL_LOG: &str = r#"#!/bin/sh
+line() {
+  echo "oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/u/bmo-command.slice$1,task_memcg=/u/bmo-command.slice/bmo-command-1f-toolu_$2.scope,task=$3,pid=7"
+}
+line /bmo-command-1f-toolu_call.scope call python3
+line "" notice chrome
+"#;
+
+/// tells a session of a command of its own that was ended for memory, once: after the call, at a background
+/// task's notice and at a notice taken in mid-turn; a command that only ended with such a code hears nothing
+#[tokio::test]
+async fn a_command_ended_for_memory_is_told_once_and_an_ordinary_end_is_not() {
+  let mut hook = Hook::new();
+  let bin = tempfile::tempdir().unwrap();
+
+  for (name, script) in [("systemctl", MANAGER), ("journalctl", KERNEL_LOG)] {
+    executable(&bin.path().join(name), script);
+  }
+
+  hook.env.insert("PATH".into(), format!("{}:/usr/bin:/bin", bin.path().display()));
+
+  let failed = |id: &str, code: u8| {
+    json!({
+      "hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "tool_use_id": id,
+      "error": format!("Exit code {code}\nbefore"),
+      "tool_input": { "command": format!("{CLOSED_INPUT}\n./grow {id}") },
+    })
+  };
+  let context = |said: &[String]| {
+    let said: Value = serde_json::from_str(&said[0]).unwrap();
+
+    said["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_owned()
+  };
+
+  assert!(hook.call("recall", &[], &failed("toolu_plain", 137)).await.is_empty());
+
+  let said = hook.call("recall", &[], &failed("toolu_call", 1)).await;
+  let told = context(&said);
+
+  assert!(said[0].contains("PostToolUseFailure"), "{said:?}");
+  assert!(told.contains("its own limit of 4 GB") && told.contains("`python3`"), "{told}");
+  assert!(told.ends_with("Command: ./grow toolu_call"), "{told}");
+  assert!(hook.call("recall", &[], &failed("toolu_call", 1)).await.is_empty(), "told twice");
+
+  let notice = |id: &str| {
+    format!(
+      "<task-notification>\n<task-id>b-{id}</task-id>\n<tool-use-id>{id}</tool-use-id>\n\
+       <status>failed</status>\n<summary>Background command \"grow\" failed with exit code 1</summary>\n\
+       </task-notification>"
+    )
+  };
+  let record = transcript(
+    hook.place.path(),
+    &[json!({ "type": "assistant", "message": { "content": [
+      { "type": "tool_use", "id": "toolu_notice", "name": "Bash", "input": { "command": "bun grow" } },
+    ] } })],
+  );
+  let submitted = json!({ "session_id": "s", "transcript_path": record, "prompt": notice("toolu_notice") });
+  let told = context(&hook.call("submit", &["--carry-background"], &submitted).await);
+
+  assert!(told.contains("the limit they share") && told.contains("`chrome`"), "{told}");
+  assert!(told.ends_with("Command: bun grow"), "{told}");
+
+  let record = transcript(
+    hook.place.path(),
+    &[json!({ "type": "queue-operation", "operation": "enqueue", "content": notice("toolu_queued") })],
+  );
+  let next = json!({ "tool_name": "Read", "transcript_path": record, "tool_input": {} });
+  let told = context(&hook.call("recall", &[], &next).await);
+
+  assert!(told.starts_with("Your command was ended for memory, with every process"), "{told}");
+  assert!(hook.call("recall", &[], &next).await.is_empty(), "told twice");
+
+  // A memory that would fit alone is left out rather than pushing the words past the program's limit.
+  let block = "x".repeat(limit() - 100);
+  let answer = json!({ "block": block, "chosen": [], "recorded": true });
+
+  executable(&bin.path().join("bmo"), &format!("#!/bin/sh\nprintf '%s' '{answer}'\n"));
+  hook.env.insert("BMO_MCP_TOKEN".into(), "a-session-token".into());
+  std::fs::remove_file(bin.path().join("cleared")).unwrap();
+
+  let told = context(&hook.call("recall", &[], &failed("toolu_call", 1)).await);
+
+  assert!(told.contains("its own limit") && told.encode_utf16().count() <= limit(), "{told}");
+}

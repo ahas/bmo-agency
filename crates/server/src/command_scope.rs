@@ -1,12 +1,17 @@
 //! The scope of its own every shell command a session starts stands in (docs/agent-control.md, 「A command
 //! stands in a scope of its own」): the line the shell hook puts ahead of a command, and the verb that line
-//! runs, which asks the user's service manager for the scope around the command's shell.
+//! runs, which asks the user's service manager for the scope around the command's shell; and the reading of
+//! a scope that was ended for memory (「A session is told of a command ended for memory」).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use harness_machine::model_use::with_user_bus;
 use policy::background_memory::BACKGROUND_MEMORY;
+
+use crate::watches::units::blocks;
 
 /// The verb of agency's binary the shell hook's line runs.
 pub const VERB: &str = "command-scope";
@@ -22,16 +27,29 @@ const UNIT_MARK: &str = "bmo-command-";
 /// The start of the name of a run's own control group, its execution's id behind it.
 const EXECUTION_MARK: &str = "bmo-execution-";
 
+// The span between two looks at a scope the manager has not yet judged.
+const LOOK: Duration = Duration::from_millis(100);
+
 // Nothing the verb says or comes to reaches the command behind it, whose shell starts with a status of 0
 // even where the binary is gone.
 const DISCARDED: &str = " >/dev/null 2>&1 || :";
 
 const GIB: u64 = 1024 * 1024 * 1024;
 
+// Whether an id is one word of a unit's name.
+fn is_id(id: &str) -> bool {
+  !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
+
+/// Whether a unit is a command's scope.
+pub fn is_command_scope(unit: &str) -> bool {
+  unit.starts_with(UNIT_MARK) && unit.ends_with(".scope")
+}
+
 /// The line that runs the verb for the call `id` from the binary `program`; none for an id that could be read
 /// as anything but one word of a unit's name.
 pub fn line(program: &Path, id: &str) -> Option<String> {
-  if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-') {
+  if !is_id(id) {
     return None;
   }
 
@@ -61,6 +79,105 @@ pub fn unit(cgroup: &str, id: &str) -> String {
   let run = cgroup.lines().find_map(run_units).unwrap_or_else(|| UNIT_MARK.to_owned());
 
   format!("{run}{id}.scope")
+}
+
+/// Which ceiling a command ended for memory had met.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ceiling {
+  /// Its own scope's.
+  Own,
+  /// The one every command shares.
+  Shared,
+  /// The machine's memory.
+  Machine,
+}
+
+/// A command the manager ended for memory, with what the kernel's line about it says where it can be read:
+/// the program it chose and the ceiling met.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ended {
+  pub cause: Option<(String, Ceiling)>,
+}
+
+// What the kernel's last `oom-kill:` line of the scope `unit` says. Its fields are the kernel's own, which no
+// library reads.
+fn cause_of(log: &str, unit: &str) -> Option<(String, Ceiling)> {
+  let own = format!("/{unit}");
+  let fields = log.lines().rev().find_map(|line| {
+    let fields: BTreeMap<&str, &str> = line
+      .split_once("oom-kill:")?
+      .1
+      .split(',')
+      .filter_map(|field| field.split_once('='))
+      .collect();
+
+    fields.get("task_memcg").is_some_and(|group| group.ends_with(&own)).then_some(fields)
+  })?;
+  let ceiling = match fields.get("oom_memcg") {
+    Some(group) if group.ends_with(&own) => Ceiling::Own,
+    Some(group) if group.ends_with(SLICE) => Ceiling::Shared,
+    _ => Ceiling::Machine,
+  };
+
+  Some(((*fields.get("task")?).to_owned(), ceiling))
+}
+
+// Whether the control group says the kernel has killed nothing in it for memory.
+fn none_killed(group: &str) -> bool {
+  let events = Path::new("/sys/fs/cgroup").join(group.trim_start_matches('/')).join("memory.events");
+
+  std::fs::read_to_string(events).is_ok_and(|events| events.lines().any(|line| line == "oom_kill 0"))
+}
+
+// What a program of the machine printed, where it ran and ended with 0.
+async fn printed(program: &str, args: &[&str], env: &BTreeMap<String, String>) -> Option<String> {
+  let mut command = Command::new(program);
+
+  command.args(args).envs(env).stdin(Stdio::null()).stderr(Stdio::null());
+  with_user_bus(&mut command);
+
+  let mut command = tokio::process::Command::from(command);
+
+  command.kill_on_drop(true);
+
+  let done = tokio::time::timeout(Duration::from_secs(5), command.output()).await.ok()?.ok()?;
+
+  done.status.success().then(|| String::from_utf8_lossy(&done.stdout).into_owned())
+}
+
+/// The command of the call `id` where the manager ended its scope for memory, looked for up to `wait` while
+/// the scope has not been judged; its failed scope is cleared once read.
+pub async fn ended_for_memory(id: &str, env: &BTreeMap<String, String>, wait: Duration) -> Option<Ended> {
+  if !is_id(id) {
+    return None;
+  }
+
+  let pattern = format!("{UNIT_MARK}*{id}.scope");
+  let properties = "Id,Result,ActiveState,ControlGroup";
+  let asked = ["--user", "show", &pattern, "-p", properties];
+  let deadline = Instant::now() + wait;
+  let unit = loop {
+    let shown = printed("systemctl", &asked, env).await?;
+    let scope = blocks(&shown).find(|scope| scope.contains_key("Id"))?;
+
+    match (scope.get("Result"), scope.get("ActiveState")) {
+      (Some(&"oom-kill"), _) => break (*scope.get("Id")?).to_owned(),
+      (_, Some(&"inactive")) => return None,
+      // Processes a command left running keep its scope standing, and none of them was killed for memory.
+      _ if scope.get("ControlGroup").is_some_and(|group| none_killed(group)) => return None,
+      _ if Instant::now() >= deadline => return None,
+      _ => tokio::time::sleep(LOOK).await,
+    }
+  };
+  // The account may not read the kernel's log, and then the end is all there is to say.
+  // A kill is read soon after it happens, and a search of a long boot's whole log takes seconds.
+  let asked = ["-k", "-b", "--since=-1h", "-o", "cat", "-g", "oom-kill:"];
+  let log = printed("journalctl", &asked, env).await;
+  let cause = log.and_then(|log| cause_of(&log, &unit));
+
+  printed("systemctl", &["--user", "reset-failed", &unit], env).await;
+
+  Some(Ended { cause })
 }
 
 /// What the verb asks and reads, handed in so a test can stand in for the manager and the kernel.

@@ -19,6 +19,16 @@ pub struct BackgroundMemory {
   pub command_swap_gb: u64,
   pub command_move_ms: u64,
   pub command_poll_ms: u64,
+  pub command_ended: CommandEnded,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommandEnded {
+  pub own: String,
+  pub shared: String,
+  pub machine: String,
+  pub unread: String,
 }
 
 crate::part!(pub BACKGROUND_MEMORY: BackgroundMemory = "background-memory.toml");

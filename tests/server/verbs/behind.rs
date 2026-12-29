@@ -92,7 +92,7 @@ async fn a_subagent_s_call_is_handed_its_own_pieces_alone() {
   leave(place.path(), "s-a1", &piece("the subagent's", Rank::Later)).unwrap();
 
   let payload = json!({ "session_id": "s", "agent_id": "a1", "hook_event_name": "PostToolUse" });
-  let answer = after_call(place.path(), &payload, &BTreeMap::new(), None).await.unwrap();
+  let answer = after_call(place.path(), &payload, &BTreeMap::new(), None, None).await.unwrap();
   let answer: Value = serde_json::from_str(&answer).unwrap();
 
   assert_eq!(answer["hookSpecificOutput"]["additionalContext"], "the subagent's");
