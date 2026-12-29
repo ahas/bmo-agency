@@ -1,5 +1,5 @@
 //! A stand-in for the job service and the receiver in one, as the queue's notices reach them: items by their
-//! number, the queues, the leases that stand, the events past a cursor and the window's oldest, and every call
+//! number, the goals, the queues, the leases that stand, the events past a cursor and the window's oldest, and every call
 //! heard; the questions asked, each told as `question.created` and settled by a reply as the service writes it;
 //! the receiver answers each instruction with an id of its own and each account's private room it keeps; and the paths that fail while a test holds them
 //! failing, and the calls whose answer is lost after they landed; and the label values put to it, each key's taken.
@@ -30,6 +30,9 @@ pub struct Heard {
 #[derive(Default)]
 pub struct Held {
   pub items: BTreeMap<i64, Value>,
+  /// The goals by their id, each without its items: a read with `items=true` answers those whose `goal` label
+  /// names it.
+  pub goals: BTreeMap<String, Value>,
   pub queues: Vec<Value>,
   /// The leases that stand and are renewed; any other is gone.
   pub leases: BTreeSet<i64>,
@@ -406,7 +409,7 @@ fn query_of(uri: &Uri) -> BTreeMap<String, String> {
     .unwrap_or_default()
     .split('&')
     .filter_map(|pair| pair.split_once('='))
-    .map(|(key, value)| (key.to_owned(), value.replace("%2C", ",").replace("%2c", ",")))
+    .map(|(key, value)| (key.to_owned(), value.replace("%2C", ",").replace("%2c", ",").replace("%3D", "=")))
     .collect()
 }
 
@@ -575,9 +578,11 @@ fn respond(
         .get("ids")
         .map(|ids| ids.split(',').filter_map(|id| id.trim().parse().ok()).collect())
         .unwrap_or_default();
+      let labelled = query.get("label").and_then(|label| label.split_once('='));
       let items: Vec<Value> = held
         .items
         .values()
+        .filter(|item| labelled.is_none_or(|(key, value)| item["labels"][key] == value))
         .filter(|item| states.is_empty() || states.contains(&item["state"].as_str().unwrap_or_default()))
         .filter(|item| asked.is_empty() || asked.contains(&item["id"].as_i64().unwrap_or_default()))
         .cloned()
@@ -743,6 +748,22 @@ fn respond(
 
       match held.work_orders.get(&item) {
         Some(order) => axum::Json(order.clone()).into_response(),
+        None => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not_found" }))).into_response(),
+      }
+    }
+    ("GET", path) if path.starts_with("/goals/") => {
+      let id = path.trim_start_matches("/goals/");
+
+      match held.goals.get(id) {
+        Some(goal) => {
+          let mut goal = goal.clone();
+          let items: Vec<&Value> =
+            held.items.values().filter(|item| item["labels"]["goal"] == id).collect();
+
+          goal["id"] = json!(id);
+          goal["items"] = json!(items);
+          axum::Json(goal).into_response()
+        }
         None => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not_found" }))).into_response(),
       }
     }
