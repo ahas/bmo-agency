@@ -363,6 +363,8 @@ pub struct JobReview {
   pub live_checks_most: usize,
   /// How many characters one such check may hold.
   pub live_check_chars: usize,
+  /// How many result files one word that the work is done may name.
+  pub results_most: usize,
   /// How many parts one investigation may name.
   pub parts_most: usize,
   /// The share of the window less the answer ceiling a session may hold when a part's first send goes on in it.

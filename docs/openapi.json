@@ -8171,7 +8171,7 @@
         "tags": [
           "assignments"
         ],
-        "summary": "Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took or while a work check fails, with the words of each failed check. Asked with the control token or a unit's key, or with the job's own session token.",
+        "summary": "Say, from a running job, that the step its send works is done, naming the checks owed once the change is live and the files made for whoever asked: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took or while a work check fails, with the words of each failed check. Asked with the control token or a unit's key, or with the job's own session token.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -8210,7 +8210,8 @@
           "uncommitted",
           "checks-failed",
           "checks-unread",
-          "close-names-no-check"
+          "close-names-no-check",
+          "result-outside"
         ],
         "requestBody": {
           "required": true,
@@ -24804,6 +24805,14 @@
             "description": "Why its send last ended short, as a code: the engine's error kind (`rate_limit`, `overloaded`, ...), or\n`loop` for a job stopped for its loop; none where its sends ended as they should.",
             "default": null
           },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobResult"
+            },
+            "description": "The files its sends named as made for whoever asked for the work, each content once.",
+            "default": []
+          },
           "resumedFrom": {
             "type": [
               "integer",
@@ -24867,6 +24876,7 @@
           "jobStalled",
           "jobLooping",
           "endCause",
+          "results",
           "chosenBy",
           "review",
           "startedAt",
@@ -24955,6 +24965,22 @@
           "reason"
         ],
         "description": "JobRoad: one road a job's send went out on."
+      },
+      "JobResult": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sha256"
+        ],
+        "description": "A file a job left for whoever asked for the work, by what it holds: its name and its SHA-256 in lowercase hex."
       },
       "JobChoice": {
         "type": "string",
@@ -28362,13 +28388,22 @@
               "null"
             ],
             "description": "what blocks the work and the answer needed, where the send said only the supervisor can unblock it"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobResult"
+            },
+            "description": "the result files this word named",
+            "default": []
           }
         },
         "required": [
           "jobId",
           "heads",
           "liveChecks",
-          "parts"
+          "parts",
+          "results"
         ],
         "description": "The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, the checks\nowed once the change is live, and the parts the investigation named."
       },
@@ -28413,12 +28448,39 @@
             ],
             "format": "int64",
             "description": "the number, counted from 1, of the part this send carried out, where its work was handed one part of several"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResultFile"
+            },
+            "description": "the files this send made for whoever asked for the work"
           }
         },
         "required": [
           "runName"
         ],
         "description": "The body that says, from a running job, that the step its send works is done: the job named by the run it works\nin, the checks owed once the change is live, and the parts an investigation divided its work into."
+      },
+      "ResultFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "name",
+          "sha256"
+        ],
+        "description": "One result file as a word that work is done names it: where it stands on the job's machine, and what it holds."
       },
       "Borrowing": {
         "type": "object",
@@ -40580,6 +40642,16 @@
       },
       "RemovalWithheld": {
         "description": "removal-withheld",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ResultOutside": {
+        "description": "result-outside",
         "content": {
           "application/json": {
             "schema": {

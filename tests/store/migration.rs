@@ -12,7 +12,7 @@ use store::migration::{
   CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_OWNERS, CATALOGUE_PIECES, CATALOGUE_REGISTRY,
   CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS, DECLARATION_DECLARED_BY,
   DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE,
-  JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
+  JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESULTS, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
   JOB_REVIEW_NODES, JOB_REVIEW_PART_REPOSITORIES, JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN,
   JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD, LIVE_TALK_SESSION, LIVE_TALK_SETTINGS_ROOMS,
   MCP_SERVER_PLUGIN, MIGRATIONS_TABLE, Migrator, NEW_COMMIT_CHECK, NODE_OWNERS, OLD_REST_HOURS_GONE,
@@ -168,6 +168,8 @@ const SUPERVISOR_LIVE_SESSION_SQL: &str =
 const LIVE_TALK_SESSION_SQL: &str = include_str!("../../crates/store/src/migration/live_talk_session.sql");
 const REGISTERED_MODEL_RERANKER_SQL: &str =
   include_str!("../../crates/store/src/migration/registered_model_reranker.sql");
+
+const JOB_RESULTS_SQL: &str = include_str!("../../crates/store/src/migration/job_results.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -494,6 +496,7 @@ fn every_run() -> Vec<String> {
       WINDOW_FIGURE_AT.to_owned(),
       SUPERVISOR_CHOICES.to_owned(),
       SUPERVISOR_LIVE_REVIEW.to_owned(),
+      JOB_RESULTS.to_owned(),
     ])
     .collect()
 }
@@ -773,6 +776,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(WINDOW_FIGURE_AT_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_CHOICES_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_LIVE_REVIEW_SQL).await.unwrap();
+  laid.db().execute_unprepared(JOB_RESULTS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

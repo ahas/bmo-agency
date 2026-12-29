@@ -30,6 +30,7 @@ async fn server(told: Arc<Mutex<Vec<Value>>>) -> u16 {
             "liveChecks": asked.get("liveChecks").cloned().unwrap_or_else(|| json!([])),
             "parts": asked.get("parts").cloned().unwrap_or_else(|| json!([])),
             "blocked": asked.get("blocked"),
+            "results": asked.get("results").cloned().unwrap_or_else(|| json!([])),
           })),
         )
       }
@@ -162,4 +163,52 @@ async fn a_job_s_shell_in_a_standing_program_s_place_says_its_work_is_done_for_t
   assert_ne!(code, 0, "{said}");
   assert!(said.contains("not run inside one"), "{said}");
   assert_eq!(told.lock().unwrap().len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_file_is_named_by_what_it_holds_and_one_that_is_no_file_is_refused() {
+  let data = tempfile::tempdir().unwrap();
+  let made = tempfile::tempdir().unwrap();
+  let told = Arc::new(Mutex::new(Vec::new()));
+  let port = server(told.clone()).await;
+  let clip = made.path().join("clip.mp4");
+  let link = made.path().join("latest");
+
+  std::fs::write(&clip, "abc").unwrap();
+  std::os::unix::fs::symlink(&clip, &link).unwrap();
+
+  let say = |result: &std::path::Path| {
+    std::process::Command::new(binary::path("bmo-agency"))
+      .args(["job", "done", "--result"])
+      .arg(result)
+      .env("BMO_DATA_DIR", data.path())
+      .env("AGENCY_CONTROL_PORT", port.to_string())
+      .env("BMO_MCP_TOKEN", "a-job-token")
+      .env_remove("BMO_AGENT_PLACE")
+      .env("BMO_RUN_NAME", "job-7")
+      .env_remove("AGENCY_CONTROL_TOKEN")
+      .env_remove("AGENCY_CONTROL_TOKEN_FILE")
+      .stdin(std::process::Stdio::null())
+      .output()
+      .unwrap()
+  };
+  let ran = say(&link);
+  let said = String::from_utf8_lossy(&ran.stdout);
+  let sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+  assert!(ran.status.success(), "{said}{}", String::from_utf8_lossy(&ran.stderr));
+  assert!(said.contains("result kept: clip.mp4"), "{said}");
+  assert_eq!(
+    told.lock().unwrap()[0]["results"],
+    json!([{ "path": std::fs::canonicalize(&clip).unwrap(), "name": "clip.mp4", "sha256": sha256 }])
+  );
+
+  for wrong in [made.path().join("missing.png"), made.path().to_path_buf()] {
+    let ran = say(&wrong);
+    let said = String::from_utf8_lossy(&ran.stderr);
+
+    assert!(!ran.status.success() && said.contains("the result"), "{said}");
+  }
+
+  assert_eq!(told.lock().unwrap().len(), 1, "a refused result tells nothing");
 }

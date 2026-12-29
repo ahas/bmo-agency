@@ -294,7 +294,7 @@ pub(in crate::openapi) const ASSIGNMENTS: &[Operation] = &[
     path: "/work-done",
     id: "createWorkDone",
     tag: "assignments",
-    summary: "Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took or while a work check fails, with the words of each failed check. Asked with the control token or a unit's key, or with the job's own session token.",
+    summary: "Say, from a running job, that the step its send works is done, naming the checks owed once the change is live and the files made for whoever asked: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took or while a work check fails, with the words of each failed check. Asked with the control token or a unit's key, or with the job's own session token.",
     params: &[],
     body: Some("WorkDoneAsk"),
     answers: &[(201, Some("WorkDone"), false)],
@@ -306,6 +306,7 @@ pub(in crate::openapi) const ASSIGNMENTS: &[Operation] = &[
       "checks-failed",
       "checks-unread",
       "close-names-no-check",
+      "result-outside",
     ],
   },
   Operation {

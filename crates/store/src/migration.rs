@@ -105,6 +105,7 @@ mod m20280129_000002_agent_place_use;
 mod m20280130_000001_window_figure_at;
 mod m20280131_000001_supervisor_choices;
 mod m20280201_000001_supervisor_live_review;
+mod m20280202_000001_job_results;
 
 use bmo_app_store::adopt;
 use sea_orm::DatabaseConnection;
@@ -285,6 +286,8 @@ pub const WINDOW_FIGURE_AT: &str = m20280130_000001_window_figure_at::NAME;
 pub const SUPERVISOR_CHOICES: &str = m20280131_000001_supervisor_choices::NAME;
 /// The migration that keeps a supervisor's live talk review switch.
 pub const SUPERVISOR_LIVE_REVIEW: &str = m20280201_000001_supervisor_live_review::NAME;
+/// The migration that keeps the result files a job named.
+pub const JOB_RESULTS: &str = m20280202_000001_job_results::NAME;
 
 /// The migration that takes the store's removed tables, columns and names away.
 pub const TURN_GONE: &str = m20280105_000001_turn_gone::NAME;
@@ -670,6 +673,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280130_000001_window_figure_at::Migration),
       Box::new(m20280131_000001_supervisor_choices::Migration),
       Box::new(m20280201_000001_supervisor_live_review::Migration),
+      Box::new(m20280202_000001_job_results::Migration),
     ]
   }
 

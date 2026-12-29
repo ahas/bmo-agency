@@ -1985,7 +1985,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took or while a work check fails, with the words of each failed check. Asked with the control token or a unit's key, or with the job's own session token. */
+        /** Say, from a running job, that the step its send works is done, naming the checks owed once the change is live and the files made for whoever asked: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took or while a work check fails, with the words of each failed check. Asked with the control token or a unit's key, or with the job's own session token. */
         post: operations["createWorkDone"];
         delete?: never;
         options?: never;
@@ -6729,6 +6729,11 @@ export interface components {
              */
             endCause: string | null;
             /**
+             * @description The files its sends named as made for whoever asked for the work, each content once.
+             * @default []
+             */
+            results: components["schemas"]["JobResult"][];
+            /**
              * Format: int64
              * @description The job this one took up again from the stage it stood at; none for a job launched from its
              *     first stage.
@@ -6781,6 +6786,11 @@ export interface components {
             at: number;
             /** @description Why the road before it was left; none on the first. */
             reason: string | null;
+        };
+        /** @description A file a job left for whoever asked for the work, by what it holds: its name and its SHA-256 in lowercase hex. */
+        JobResult: {
+            name: string;
+            sha256: string;
         };
         /**
          * @description What chose a job's provider and model: its item's `model` label, its repository's pin or its role's
@@ -8175,6 +8185,11 @@ export interface components {
             parts: string[];
             /** @description what blocks the work and the answer needed, where the send said only the supervisor can unblock it */
             blocked?: string | null;
+            /**
+             * @description the result files this word named
+             * @default []
+             */
+            results: components["schemas"]["JobResult"][];
         };
         /**
          * @description The body that says, from a running job, that the step its send works is done: the job named by the run it works
@@ -8198,6 +8213,14 @@ export interface components {
              * @description the number, counted from 1, of the part this send carried out, where its work was handed one part of several
              */
             didPart?: number | null;
+            /** @description the files this send made for whoever asked for the work */
+            results?: components["schemas"]["ResultFile"][];
+        };
+        /** @description One result file as a word that work is done names it: where it stands on the job's machine, and what it holds. */
+        ResultFile: {
+            path: string;
+            name: string;
+            sha256: string;
         };
         /** @description A checkout lent to a job: the checkout's name, where it stands, and the assignment held in the job's name. */
         Borrowing: {
@@ -13223,6 +13246,15 @@ export interface components {
         };
         /** @description removal-withheld */
         RemovalWithheld: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description result-outside */
+        ResultOutside: {
             headers: {
                 [name: string]: unknown;
             };

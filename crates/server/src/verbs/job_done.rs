@@ -3,9 +3,12 @@
 //! working in this process's run, with the checks owed once the change is live. It asks with the control token where
 //! this process holds one, and with the job's session token otherwise, which is all a job's program is handed.
 
-use bmo_agency_client::{WorkDone, WorkDoneAsk};
+use std::path::{Path, PathBuf};
+
+use bmo_agency_client::{ResultFile, WorkDone, WorkDoneAsk};
 use policy::job_review::JOB_REVIEW;
 use reqwest::Method;
+use sha2::{Digest, Sha256};
 
 use super::{CONTROL_TOKEN, VerbError, control_call, control_or_run_token};
 use crate::lines::token::TOKEN_VARIABLE;
@@ -17,14 +20,40 @@ fn refused(why: impl std::fmt::Display) -> VerbError {
   }
 }
 
+// The file standing at `given`, links followed, named by what it holds.
+fn result_file(given: &Path) -> Result<ResultFile, VerbError> {
+  let unread =
+    |why: std::io::Error| refused(format!("the result {} could not be read: {why}", given.display()));
+  let path = std::fs::canonicalize(given).map_err(unread)?;
+
+  if !std::fs::metadata(&path).map_err(unread)?.is_file() {
+    return Err(refused(format!("the result {} is not a file", given.display())));
+  }
+
+  let mut hasher = Sha256::new();
+
+  std::io::copy(&mut std::fs::File::open(&path).map_err(unread)?, &mut hasher).map_err(unread)?;
+
+  let (Some(whole), Some(name)) = (path.to_str(), path.file_name().and_then(|name| name.to_str())) else {
+    return Err(refused(format!("the result {} has a path that is not text", given.display())));
+  };
+
+  Ok(ResultFile {
+    path: whole.to_owned(),
+    name: name.to_owned(),
+    sha256: format!("{:x}", hasher.finalize()),
+  })
+}
+
 /// The lines saying the word was kept: for which job, where each checkout stood, the checks owed once the change is
-/// live, and the parts the investigation named.
+/// live, the result files it named, and the parts the investigation named.
 pub async fn run(
   live_checks: Vec<String>,
   parts: Vec<String>,
   part_repositories: Vec<String>,
   blocked: Option<String>,
   did_part: Option<i64>,
+  results: Vec<PathBuf>,
 ) -> Result<Vec<String>, VerbError> {
   // A standing program keeps no run's own variables: the run standing in its place names the job's.
   let Some(run_name) = super::run_variable("BMO_RUN_NAME") else {
@@ -33,6 +62,7 @@ pub async fn run(
   let Some(token) = control_or_run_token() else {
     return Err(refused(format!("neither {CONTROL_TOKEN} nor {TOKEN_VARIABLE} is set in this process")));
   };
+  let results = results.iter().map(|given| result_file(given)).collect::<Result<Vec<_>, _>>()?;
   let ask = WorkDoneAsk {
     run_name,
     live_checks,
@@ -40,6 +70,7 @@ pub async fn run(
     part_repositories,
     blocked,
     did_part,
+    results,
   };
   let body = serde_json::to_value(&ask).map_err(refused)?;
   let (status, answered) = control_call(&token, Method::POST, "/work-done", Some(&body))
@@ -74,6 +105,10 @@ pub async fn run(
 
   for check in &said.live_checks {
     lines.push(format!("  owed once live: {check}"));
+  }
+
+  for result in &said.results {
+    lines.push(format!("  result kept: {} (sha256 {})", result.name, result.sha256));
   }
 
   match said.parts.as_slice() {

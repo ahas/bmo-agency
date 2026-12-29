@@ -172,7 +172,8 @@ none of another repository's.
     reason it waits where no road can answer, its state, outcome and report, where its review stands — its
     stages, the stage, round and check under way, its rejections, the owner's question its work waits on and
     whether it gave its checkout up meanwhile, the words its due check is told with and when it came due, and when
-    its present review wait began, was last told and was raised to the owner (`docs/job-review.md`) —, when the
+    its present review wait began, was last told and was raised to the owner (`docs/job-review.md`) —, the name and
+    SHA-256 of each file the job named as made for whoever asked for the work (`results`), when the
     wait it has not yet told its orderer of began, when its present wait began,
     was last told and was raised to the owner (`wait_since`, `wait_told_at`, `wait_raised_at`,
     `docs/agent-control.md`, 「A long wait is told again and raised」), whether the notice of its

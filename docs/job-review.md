@@ -493,6 +493,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   is not checked against the repository: a part that changes no file is done all the same and needs no commit.
   Where the send does not say it is done, the job does not go on to the next part or the verification; it stops
   at the part and is told to the supervisor as any send that did not say it.
+- **The word names the files made for whoever asked for the work,** `--result <path>` once for each: a picture, a
+  document, a video or another file the person who asked is to get. Each is kept on the job by its name and SHA-256
+  (`docs/api.md`, 「assignments and jobs」), so another service can tell by what a file holds that it is this work's
+  result. A file stands in a checkout the job holds or in the item's folder of its workbench, and a blocked word
+  names none.
 - **A blocked word says the step is not done.** `--blocked`, taken at every stage with no check and no part, runs
   no work check and asks the supervisor in its place («Stages», «The owner's word»).
 - **The word belongs to the send it was said in.** It is kept with where each checkout the job holds stood, and

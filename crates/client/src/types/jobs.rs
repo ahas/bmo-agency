@@ -935,6 +935,9 @@ pub struct Job {
   /// `loop` for a job stopped for its loop; none where its sends ended as they should.
   #[serde(default)]
   pub end_cause: Option<String>,
+  /// The files its sends named as made for whoever asked for the work, each content once.
+  #[serde(default)]
+  pub results: Vec<JobResult>,
   /// The job this one took up again from the stage it stood at; none for a job launched from its
   /// first stage.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1113,6 +1116,9 @@ pub struct WorkDoneAsk {
   /// the number, counted from 1, of the part this send carried out, where its work was handed one part of several
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub did_part: Option<i64>,
+  /// the files this send made for whoever asked for the work
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub results: Vec<ResultFile>,
 }
 
 /// The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, the checks
@@ -1129,6 +1135,26 @@ pub struct WorkDone {
   /// what blocks the work and the answer needed, where the send said only the supervisor can unblock it
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub blocked: Option<String>,
+  /// the result files this word named
+  #[serde(default)]
+  pub results: Vec<JobResult>,
+}
+
+/// A file a job left for whoever asked for the work, by what it holds: its name and its SHA-256 in lowercase hex.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobResult {
+  pub name: String,
+  pub sha256: String,
+}
+
+/// One result file as a word that work is done names it: where it stands on the job's machine, and what it holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultFile {
+  pub path: String,
+  pub name: String,
+  pub sha256: String,
 }
 
 /// The body that releases an assignment the harness will not run.
