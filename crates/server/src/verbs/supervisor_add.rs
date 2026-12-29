@@ -222,7 +222,7 @@ pub async fn greet(
   let (status, answer) =
     control_call_at(data_root, port, token, Method::POST, "/greeting-runs", Some(&body), Some(owner))
       .await
-    .map_err(|why| refused(format!("agency's server did not answer: {why}")))?;
+      .map_err(|why| refused(format!("agency's server did not answer: {why}")))?;
   let text = answer.as_ref().and_then(|answer| answer["text"].as_str());
 
   match text {
