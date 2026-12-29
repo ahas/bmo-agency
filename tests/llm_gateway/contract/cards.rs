@@ -19,6 +19,8 @@ struct Master {
   held: Vec<Value>,
   granted: bool,
   standing: bool,
+  /// Whether a second node's instance stands beside the first.
+  two: bool,
   refusing: bool,
 }
 
@@ -112,12 +114,15 @@ async fn master_standin(held: Vec<Value>) -> (String, Shared) {
     .route(
       "/cluster",
       get(|State(shared): State<Shared>| async move {
-        let standing = shared.lock().unwrap().standing;
-        let instances = if standing {
-          json!([{ "nodeName": "n3", "address": "http://[::1]:9/v1/chat/completions" }])
-        } else {
-          json!([])
+        let (standing, two) = {
+          let master = shared.lock().unwrap();
+          (master.standing, master.two)
         };
+        let instances: Vec<Value> = ["n3", "n4"]
+          .iter()
+          .take(if standing { 1 + usize::from(two) } else { 0 })
+          .map(|node| json!({ "nodeName": node, "address": "http://[::1]:9/v1/chat/completions" }))
+          .collect();
         axum::Json(json!({
           "services": [{ "serviceName": "arena", "tier": 2, "nodeNames": ["n3"], "instances": instances }],
           "nodes": [{ "name": "n3", "link": { "state": "connected" }, "cards": [{ "queue": [] }] }],
@@ -290,4 +295,30 @@ async fn a_request_naming_its_rank_and_pool_has_the_door_ask_them_on_a_line_of_t
     master.lock().unwrap().standing = true;
   };
   tokio::join!(plain, named, steer);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_card_engine_standing_on_two_nodes_is_asked_by_node_and_a_watch_request_is_lent_one() {
+  let (world, master) = carded_world(vec![]).await;
+  {
+    let mut master = master.lock().unwrap();
+    master.standing = true;
+    master.two = true;
+  }
+  world.serving_holding("flash@n4").await;
+  let asked = r#"{"model":"flash","messages":[]}"#;
+  let model_of = |body: &str| {
+    let sent: Value = serde_json::from_str(body).unwrap();
+    serde_json::from_str::<Value>(sent["body"].as_str().unwrap()).unwrap()["model"].clone()
+  };
+
+  let (status, headers, body) =
+    world.ask("POST", "/v1/chat/completions", &[("x-bmo-watch", "1")], asked).await;
+
+  assert_eq!((status, model_of(&body)), (200, json!("flash@n3")), "{body}");
+  assert_eq!(headers["x-bmo-beside"], "0");
+
+  let (_, _, body) = world.ask("POST", "/v1/chat/completions", &[], asked).await;
+
+  assert_eq!(model_of(&body), "flash@n4", "{body}");
 }

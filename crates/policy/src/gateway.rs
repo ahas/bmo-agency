@@ -16,6 +16,9 @@ pub struct Gateway {
   pub busy_again_seconds: u64,
   /// The longest such a request waits whatever time the engine names, in seconds.
   pub busy_most_seconds: u64,
+  /// How long the node lent to a registration's watch requests stays theirs after the last of them ends, in
+  /// seconds.
+  pub watch_keep_seconds: u64,
   /// How many times Claude Code tries a request on a registration again before it ends the send on the error.
   pub claude_retries: u64,
   /// How long a child asked to end is waited on before it is killed, in seconds.

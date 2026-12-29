@@ -10,12 +10,17 @@
 //! node waits for that node's seat; one naming the registration alone takes the free seat with the fewest
 //! requests in hand, the registration's order among equals.
 //!
-//! Every waiting request of every line is judged each time a count changes, and each that can go goes: the
-//! urgent ones in the order they came, then the background ones ([`BACKGROUND_HEADER`]) in theirs, so among its
-//! own kind a request is passed only by later ones taking a place it cannot use. A background request takes only
-//! a seat with no request in hand, or on a registration of no seat here goes only while it has none, and waits
-//! while an urgent one of its registration does. The waits keep no clock of their own. A request its engine
-//! answered busy gives its places back and stands at the end of its line again.
+//! Every waiting request of every line is judged in one order, the watch requests first, then the others and
+//! last the background ones ([`BACKGROUND_HEADER`]), each kind as it came: each time a count changes, each that
+//! can go goes, in that order. A background request takes only a seat with no request in hand and never the lent
+//! node, or on a registration of no seat here goes only while it has none, and waits while another of its
+//! registration does. The only clock a wait keeps is the lent node's (below). A request its engine answered busy
+//! gives its places back and stands at the end of its line again.
+//!
+//! A card service's addresses are the nodes the served table holds an entry `<name>@<node>` for. A watch request
+//! is lent a node of its registration: the others are sent to the rest, one pinned to the lent node too unless a
+//! program session asks it. The node is free again a short span
+//! after the last watch request ends, or once it is gone; a registration of one node lends none.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -23,6 +28,7 @@ use std::time::Duration;
 
 use store::registry::{RegisteredAddress, Registration};
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
 pub use policy::gateway::BACKGROUND_HEADER;
 
@@ -42,8 +48,55 @@ pub struct Address {
 pub struct Line {
   /// The registration's most runs at once, none where it holds no number.
   pub most: Option<usize>,
-  /// Its addresses in the registration's order; none for one naming a card service, whose door chooses its node.
+  /// Its addresses in the registration's order; for one naming a card service, the nodes the served table holds.
   pub addresses: Vec<Address>,
+  /// The card service it names, whose nodes its addresses are.
+  pub card: Option<String>,
+}
+
+/// What a request is told apart by in its line.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Asker {
+  /// A request of no program's session.
+  #[default]
+  Alone,
+  /// A program session's request, which stays on the node it pins.
+  Session,
+  /// A watch request, which is lent a node.
+  Watch,
+  /// A background request, which waits for an empty seat behind every other.
+  Background,
+}
+
+impl Asker {
+  // Its place in the order the waiting requests are judged.
+  fn rank(self) -> u8 {
+    match self {
+      Asker::Watch => 0,
+      Asker::Alone | Asker::Session => 1,
+      Asker::Background => 2,
+    }
+  }
+}
+
+// The nodes of a card registration the served table holds an entry for, each a seat of its service's there, since
+// one engine stands behind it whichever registration names it.
+fn card_addresses(registration: &str, service: &str, served: &BTreeSet<String>) -> Vec<Address> {
+  let entry = format!("{registration}@");
+
+  served
+    .iter()
+    .filter_map(|name| name.strip_prefix(&entry))
+    .map(|node| Address {
+      node: node.to_owned(),
+      seat: format!("card/{service}@{node}"),
+      most: None,
+    })
+    .collect()
+}
+
+fn lent_span() -> Duration {
+  Duration::from_secs(policy::gateway::GATEWAY.watch_keep_seconds)
 }
 
 // A most as the registry holds it: a whole number from 1, anything else none.
@@ -78,30 +131,50 @@ pub fn lines_of(registry: &[Registration]) -> HashMap<String, Line> {
           })
           .collect()
       };
+      let card = registration.card_service.clone();
 
       (
         registration.name.clone(),
         Line {
           most: most_of(registration.most_runs),
           addresses,
+          card,
         },
       )
     })
     .collect()
 }
 
-// What a request let in holds: the seat it took, if any, and the name it is sent under where its line chose
-// the node.
+// What a request let in holds: the seat it took, if any, the name it is sent under where its line chose the
+// node, the node it is lent where it watches, and how many others its seat had in hand.
+#[derive(Default)]
 struct Grant {
   seat: Option<String>,
   sent_as: Option<String>,
+  lent: Option<String>,
+  beside: Option<usize>,
+}
+
+// A registration's lending to its watch requests: the node while one is lent, how many of them are in hand, and
+// when the last one ended. The count outlives the node, so a request ending after its node went disturbs none.
+struct Lent {
+  node: Option<String>,
+  in_hand: usize,
+  ended: Instant,
+}
+
+impl Lent {
+  // When the node is free again, where nothing but time holds it.
+  fn free_at(&self) -> Option<Instant> {
+    (self.node.is_some() && self.in_hand == 0).then(|| self.ended + lent_span())
+  }
 }
 
 struct Waiter {
   registration: String,
   /// The node a request naming `<name>@<node>` is pinned to.
   pinned: Option<String>,
-  background: bool,
+  asker: Asker,
   /// Set once the request is let in, its places taken, until its caller picks it up.
   granted: Option<Grant>,
 }
@@ -109,108 +182,162 @@ struct Waiter {
 #[derive(Default)]
 struct Counts {
   /// Each registration's line as the registry last read; a name it leaves out stands on no registration.
+  registered: HashMap<String, Line>,
+  /// Every name the served table holds an entry under.
+  served: BTreeSet<String>,
+  /// The lines requests are judged by: the registry's, a card registration's addresses those served.
   lines: HashMap<String, Line>,
+  /// Each registration's lending to its watch requests.
+  lent: HashMap<String, Lent>,
   /// Each registration's requests in hand now.
   in_hand: HashMap<String, usize>,
   /// Each seat's requests in hand now, of every registration counted under it.
   seats_in_hand: HashMap<String, usize>,
-  /// Every waiting request by its ticket, the first come first.
-  waiting: BTreeMap<u64, Waiter>,
+  /// Every waiting request in the order it is judged: by its asker's rank, then by its ticket, the first come
+  /// first.
+  waiting: BTreeMap<Key, Waiter>,
   /// The ticket the next request to stand in a line takes.
   next_ticket: u64,
 }
+
+// A waiting request's place in that order: its asker's rank, then its ticket.
+type Key = (u8, u64);
 
 // Whether a waiting request can go now, with what it would take.
 fn fits(
   lines: &HashMap<String, Line>,
   in_hand: &HashMap<String, usize>,
   seats_in_hand: &HashMap<String, usize>,
+  lent: &HashMap<String, Lent>,
   waiter: &Waiter,
 ) -> Option<Grant> {
-  let free = Grant {
-    seat: None,
-    sent_as: None,
-  };
   // A registration gone from the registry while its request waited holds it back no longer.
   let Some(line) = lines.get(&waiter.registration) else {
-    return Some(free);
+    return Some(Grant::default());
   };
   let held = |seat: &str| seats_in_hand.get(seat).copied().unwrap_or_default();
+  let background = waiter.asker == Asker::Background;
   let room = |address: &&Address| {
-    let most = if waiter.background { 1 } else { address.most.unwrap_or(usize::MAX) };
+    let most = if background { 1 } else { address.most.unwrap_or(usize::MAX) };
 
     held(&address.seat) < most
   };
   let registered = in_hand.get(&waiter.registration).copied().unwrap_or_default();
-  let seatless = || (!waiter.background || registered == 0).then_some(free);
+  let seatless = || (!background || registered == 0).then(Grant::default);
 
   if registered >= line.most.unwrap_or(usize::MAX) {
     return None;
   }
+  let lent = lent.get(&waiter.registration).and_then(|lent| lent.node.as_deref());
+  let taking = |address: &Address| Grant {
+    seat: Some(address.seat.clone()),
+    beside: Some(held(&address.seat)),
+    ..Grant::default()
+  };
+
   match &waiter.pinned {
-    Some(node) => match line.addresses.iter().find(|address| &address.node == node) {
-      Some(address) => room(&address).then(|| Grant {
-        seat: Some(address.seat.clone()),
-        sent_as: None,
-      }),
-      // A node the line holds no address of, a card's among them, takes the registration's place alone.
-      None => seatless(),
-    },
+    // A request stays on the node it pins, but for one of no session or a background one pinned to the lent node.
+    Some(node) if !matches!(waiter.asker, Asker::Alone | Asker::Background) || lent != Some(node.as_str()) => {
+      match line.addresses.iter().find(|address| &address.node == node) {
+        Some(address) => room(&address).then(|| taking(address)),
+        // A node the line holds no address of takes the registration's place alone.
+        None => seatless(),
+      }
+    }
     None if line.addresses.is_empty() => seatless(),
-    None => {
-      let chosen = line.addresses.iter().filter(room).min_by_key(|address| held(&address.seat))?;
+    _ => {
+      let watching = waiter.asker == Asker::Watch;
+      let chosen = line
+        .addresses
+        .iter()
+        .filter(|address| lent.is_none_or(|lent| (address.node == lent) == watching))
+        .filter(room)
+        .min_by_key(|address| held(&address.seat))?;
+      let several = line.addresses.len() > 1;
 
       Some(Grant {
-        seat: Some(chosen.seat.clone()),
-        sent_as: (line.addresses.len() > 1).then(|| format!("{}@{}", waiter.registration, chosen.node)),
+        sent_as: several.then(|| format!("{}@{}", waiter.registration, chosen.node)),
+        lent: (watching && several).then(|| chosen.node.clone()),
+        ..taking(chosen)
       })
     }
   }
 }
 
 impl Counts {
-  // Every waiting request that can go now let in, the urgent ones before the background ones and each kind in
-  // the order they came, each taking its places before the next is judged.
-  fn admit(&mut self) {
-    self.admit_kind(false, &BTreeSet::new());
+  // The lines laid again over what the registry and the served table now hold; a lent node gone from its line,
+  // or left the only one, is lent no longer.
+  fn lay(&mut self) {
+    self.lines = self.registered.clone();
+    for (name, line) in &mut self.lines {
+      if let Some(service) = &line.card {
+        line.addresses = card_addresses(name, service, &self.served);
+      }
+    }
+    for (name, lent) in &mut self.lent {
+      let line = self.lines.get(name).filter(|line| line.addresses.len() > 1);
 
-    let urgent = self
-      .waiting
-      .values()
-      .filter(|waiter| !waiter.background && waiter.granted.is_none())
-      .map(|waiter| waiter.registration.clone())
-      .collect();
-
-    self.admit_kind(true, &urgent);
+      lent.node = lent
+        .node
+        .take()
+        .filter(|node| line.is_some_and(|line| line.addresses.iter().any(|address| &address.node == node)));
+    }
   }
 
-  fn admit_kind(&mut self, background: bool, held_back: &BTreeSet<String>) {
+  // Every waiting request that can go now let in, in their order, each taking its places before the next is
+  // judged; a background one waits while another of its registration does.
+  fn admit(&mut self) {
+    let now = Instant::now();
     let Counts {
       lines,
       in_hand,
       seats_in_hand,
+      lent,
       waiting,
       ..
     } = self;
 
-    let judged = waiting.values_mut().filter(|waiter| {
-      waiter.background == background
-        && waiter.granted.is_none()
-        && !held_back.contains(&waiter.registration)
-    });
+    for lent in lent.values_mut() {
+      if lent.free_at().is_some_and(|free_at| free_at <= now) {
+        lent.node = None;
+      }
+    }
 
-    for waiter in judged {
-      if let Some(grant) = fits(lines, in_hand, seats_in_hand, waiter) {
+    let mut held_back = BTreeSet::new();
+
+    for waiter in waiting.values_mut().filter(|waiter| waiter.granted.is_none()) {
+      let background = waiter.asker == Asker::Background;
+
+      if background && held_back.contains(&waiter.registration) {
+        continue;
+      }
+      if let Some(grant) = fits(lines, in_hand, seats_in_hand, lent, waiter) {
         *in_hand.entry(waiter.registration.clone()).or_default() += 1;
         if let Some(seat) = &grant.seat {
           *seats_in_hand.entry(seat.clone()).or_default() += 1;
         }
+        if let Some(node) = &grant.lent {
+          let lent = lent.entry(waiter.registration.clone()).or_insert(Lent {
+            node: None,
+            in_hand: 0,
+            ended: now,
+          });
+
+          lent.node = Some(node.clone());
+          lent.in_hand += 1;
+        }
         waiter.granted = Some(grant);
+      } else if !background {
+        held_back.insert(waiter.registration.clone());
       }
     }
   }
 
-  fn give_back(&mut self, registration: &str, seat: Option<&str>) {
+  fn give_back(&mut self, registration: &str, seat: Option<&str>, watched: bool) {
+    if watched && let Some(lent) = self.lent.get_mut(registration) {
+      lent.in_hand = lent.in_hand.saturating_sub(1);
+      lent.ended = Instant::now();
+    }
     if let Some(in_hand) = self.in_hand.get_mut(registration) {
       *in_hand = in_hand.saturating_sub(1);
     }
@@ -234,9 +361,17 @@ pub struct Pass {
   registration: String,
   seat: Option<String>,
   sent_as: Option<String>,
+  /// Whether it holds its registration's lent node.
+  watched: bool,
+  beside: Option<usize>,
 }
 
 impl Pass {
+  /// How many other requests its seat had in hand as it was let in, none where it took no seat.
+  pub fn beside(&self) -> Option<usize> {
+    self.beside
+  }
+
   /// The name the request is sent under, `<name>@<node>` of the node its line chose, where it named a
   /// registration of several addresses alone; none where it goes as it named itself.
   pub fn sent_as(&self) -> Option<&str> {
@@ -249,7 +384,7 @@ impl Drop for Pass {
     {
       let mut counts = self.lines.counts.lock().unwrap();
 
-      counts.give_back(&self.registration, self.seat.as_deref());
+      counts.give_back(&self.registration, self.seat.as_deref(), self.watched);
       counts.admit();
     }
     self.lines.freed.notify_waiters();
@@ -260,7 +395,7 @@ impl Drop for Pass {
 // for it and not picked up are given back.
 struct Waiting<'a> {
   lines: &'a Lines,
-  ticket: u64,
+  key: Key,
   let_in: bool,
 }
 
@@ -272,10 +407,10 @@ impl Drop for Waiting<'_> {
     {
       let mut counts = self.lines.counts.lock().unwrap();
 
-      if let Some(waiter) = counts.waiting.remove(&self.ticket)
+      if let Some(waiter) = counts.waiting.remove(&self.key)
         && let Some(grant) = waiter.granted
       {
-        counts.give_back(&waiter.registration, grant.seat.as_deref());
+        counts.give_back(&waiter.registration, grant.seat.as_deref(), grant.lent.is_some());
       }
       counts.admit();
     }
@@ -289,7 +424,20 @@ impl Lines {
     {
       let mut counts = self.counts.lock().unwrap();
 
-      counts.lines = lines;
+      counts.registered = lines;
+      counts.lay();
+      counts.admit();
+    }
+    self.freed.notify_waiters();
+  }
+
+  /// Every name the table now served holds an entry under.
+  pub fn serve(&self, names: BTreeSet<String>) {
+    {
+      let mut counts = self.counts.lock().unwrap();
+
+      counts.served = names;
+      counts.lay();
       counts.admit();
     }
     self.freed.notify_waiters();
@@ -310,34 +458,32 @@ impl Lines {
   /// A place for one request naming `model`, waited for until its registration and a seat have room, judged
   /// with every waiting request in the order they came; none at once where the name stands on no registration.
   pub async fn enter(self: &Arc<Self>, model: &str) -> Option<Pass> {
-    self.stand(model, false).await
+    self.enter_as(model, Asker::Alone).await
   }
 
-  /// As [`Lines::enter`], for a request that waits for an empty seat behind every urgent one.
-  pub async fn enter_background(self: &Arc<Self>, model: &str) -> Option<Pass> {
-    self.stand(model, true).await
-  }
-
-  async fn stand(self: &Arc<Self>, model: &str, background: bool) -> Option<Pass> {
+  /// `enter` for a request told apart by its asker.
+  pub async fn enter_as(self: &Arc<Self>, model: &str, asker: Asker) -> Option<Pass> {
     let mut waiting = {
       let mut counts = self.counts.lock().unwrap();
       let (registration, pinned) = Lines::line_of(&counts, model)?;
       let ticket = counts.next_ticket;
 
+      let key = (asker.rank(), ticket);
+
       counts.next_ticket += 1;
       counts.waiting.insert(
-        ticket,
+        key,
         Waiter {
           registration,
           pinned,
-          background,
+          asker,
           granted: None,
         },
       );
       counts.admit();
       Waiting {
         lines: self,
-        ticket,
+        key,
         let_in: false,
       }
     };
@@ -345,11 +491,13 @@ impl Lines {
     loop {
       // Asked to be told before the grant is read, so one made between the two is never missed.
       let freed = self.freed.notified();
-      {
+      let free_at = {
         let mut counts = self.counts.lock().unwrap();
 
-        if counts.waiting.get(&waiting.ticket).is_some_and(|waiter| waiter.granted.is_some()) {
-          let waiter = counts.waiting.remove(&waiting.ticket).expect("a granted request stands");
+        // A lent node free by time alone frees with nothing told.
+        counts.admit();
+        if counts.waiting.get(&waiting.key).is_some_and(|waiter| waiter.granted.is_some()) {
+          let waiter = counts.waiting.remove(&waiting.key).expect("a granted request stands");
           let grant = waiter.granted.expect("granted");
 
           waiting.let_in = true;
@@ -358,10 +506,24 @@ impl Lines {
             registration: waiter.registration,
             seat: grant.seat,
             sent_as: grant.sent_as,
+            watched: grant.lent.is_some(),
+            beside: grant.beside,
           });
         }
+        counts
+          .waiting
+          .get(&waiting.key)
+          .and_then(|waiter| counts.lent.get(&waiter.registration))
+          .and_then(Lent::free_at)
+      };
+
+      match free_at {
+        Some(free_at) => tokio::select! {
+          () = freed => {}
+          () = tokio::time::sleep_until(free_at) => {}
+        },
+        None => freed.await,
       }
-      freed.await;
     }
   }
 

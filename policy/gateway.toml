@@ -16,6 +16,10 @@ serve_seconds = 600
 # `retry-after` names, held to the most below, or, where it names none, for this many seconds.
 busy_again_seconds = 2
 busy_most_seconds = 60
+# How long the node lent to a registration's watch requests stays theirs after the last of them ends, in seconds:
+# longer than the gap between two looks, short enough that a watching gone leaves its card to the others
+# (docs/own-llm.md, 「The gateway」).
+watch_keep_seconds = 10
 # How many times Claude Code tries a request on a registration again, after a refused or dropped connection, a 408,
 # a 429 or a 5xx, before it ends the send on that error (docs/own-llm.md, 「How requests go」): few, so a road that
 # stopped answering ends a send within minutes rather than after the program's own hour of tries.

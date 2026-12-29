@@ -662,21 +662,35 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   `provider/<provider>@<label>`, since one engine stands behind it; a model's own address is its own seat,
   `<name>@<node>`. A request is sent once both its registration and a seat have room, taking a place in each,
   and gives both back when it ends:
-  - A request pinned to `<name>@<node>` waits for that node's seat alone.
+  - A request pinned to `<name>@<node>` waits for that node's seat alone, a node lent to the watching aside
+    (below).
   - A request naming the registration alone takes the free seat with the fewest requests in hand, the
     registration's order of its addresses among equals, and waits where every seat is full until the first
     one frees. On a registration of several addresses it is sent under `<name>@<node>` of the node chosen,
     its body's model rewritten, where the table serving holds that entry; a request its engine answered busy
     chooses again when it stands in its line again.
-  - The waiting requests of every line are judged each time a count changes, the urgent ones in the order they
-    came and then the background ones (below) in theirs, and each that can go goes, so among its own kind a
-    request is passed only by later ones taking a place it cannot use, and a pinned request on a full node holds
-    back no later one that a free node serves.
-  - A registration naming a card service has no seats at the front: its card door chooses the node.
+  - The waiting requests of every line are judged in one order, the watch requests first, then the others and
+    last the background ones (below), each kind as it came: each time a count changes, each that can go goes in
+    that order, so among its own kind a request is passed only by later ones taking a place it cannot use, and a
+    pinned request on a full node holds back no later one that a free node serves.
+  - A registration naming a card service has one address for each node the served table holds an entry
+    `<name>@<node>` for, counted as one seat of its service's there with no most of its own. Where its engine
+    stands nowhere it has none, and its card door chooses the node.
 - **A background request waits for an empty seat:** one carrying `x-bmo-background: 1` takes only a seat with
-  no request in hand, or, where its registration has no seat at the front, goes only while the registration has
-  none in hand. It goes after every urgent request that can, and waits while an urgent one of its registration
-  does.
+  no request in hand and never a lent node (below), or, where its registration has no seat at the front, goes
+  only while the registration has none in hand. It goes after every other request that can, and waits while
+  another of its registration does.
+- **A watch request is lent a node:** one carrying the `x-bmo-watch` header, which the front does not hand on,
+  and counted as a watch request whatever else it carries. On a registration of several addresses it goes to the
+  node lent to its registration's watch requests, lent the one with the fewest requests in hand where none is.
+  Every other request naming the registration alone goes to the other nodes, and so does one pinned to the lent
+  node that names no program session or is a background one; a session's stays. The node is free again once the
+  policy's span has passed with no watch request in hand (`policy/gateway.toml`, `watch_keep_seconds`), so a
+  watching gone does not hold a card, or once the table no longer holds it. A registration of one address lends
+  none: its watch requests only go first in the line.
+- **An answer says what its request waited on:** a request that stood in a line is answered with
+  `x-bmo-waited-ms`, how long it waited at the front, and, where it took a seat, `x-bmo-beside`, how many other
+  requests that seat had in hand as it was let in.
 - **A request its engine answers busy goes back into the line:** an answer of 429 to a model request on a
   registration is not handed to its caller. The request gives its place back, waits until a request in hand on
   any registration ends, or for the seconds the engine's `retry-after` names, held to the policy's most

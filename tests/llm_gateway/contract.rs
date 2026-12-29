@@ -773,3 +773,28 @@ fn cut_lines(world: &World) -> Vec<String> {
     .map(str::to_owned)
     .collect()
 }
+
+// A watch request's header stays at the gateway, and an answer says what it waited on in the line.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_says_what_its_request_waited_on_and_the_watch_header_goes_no_further() {
+  let world = World::new(PAIR).await.start().await;
+  world.serving(None).await;
+  let asked = r#"{"model":"pair-0-1","messages":[]}"#;
+  let waited = |headers: &hyper::HeaderMap| headers["x-bmo-waited-ms"].to_str().unwrap().parse::<u64>();
+
+  let (status, headers, body) =
+    world.ask("POST", "/v1/chat/completions", &[("x-bmo-watch", "1")], asked).await;
+
+  assert_eq!(status, 200, "{body}");
+  let sent: Value = serde_json::from_str(&body).unwrap();
+  assert!(sent["headers"].get("x-bmo-watch").is_none(), "{body}");
+  assert!(waited(&headers).is_ok());
+  assert_eq!(headers["x-bmo-beside"], "0");
+
+  let streamed = &[("x-standin-stream", "whole"), ("x-standin-count", "1")];
+  let (status, headers, body) = world.ask("POST", "/v1/chat/completions", streamed, asked).await;
+
+  assert_eq!(status, 200, "{body}");
+  assert!(waited(&headers).is_ok());
+  assert_eq!(headers["x-bmo-beside"], "0");
+}

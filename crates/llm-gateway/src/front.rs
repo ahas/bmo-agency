@@ -53,7 +53,7 @@ use tool_call::Control;
 
 use crate::costs::{Cost, Records};
 use crate::door::{Door, Seat};
-use crate::lines::{BACKGROUND_HEADER, Line, Lines, Pass};
+use crate::lines::{Asker, BACKGROUND_HEADER, Line, Lines, Pass};
 use crate::permits::{self, PAID_CALL_HEADER, Permit, Refused};
 use crate::seat_waits::SeatWaits;
 use crate::shapes::Shapes;
@@ -72,6 +72,14 @@ struct Caller {
   own_key: bool,
   permit: Option<(Permit, bool)>,
 }
+
+/// The header a watch request names itself by, which is not handed on.
+pub const WATCH_HEADER: &str = "x-bmo-watch";
+
+/// The headers an answer of a request that stood in a line carries: how long it waited there, in milliseconds,
+/// and how many other requests its node had in hand as it was let in.
+pub const WAITED_HEADER: &str = "x-bmo-waited-ms";
+pub const BESIDE_HEADER: &str = "x-bmo-beside";
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -415,8 +423,8 @@ impl Front {
     *self.card_services.lock().unwrap() = card_services;
   }
 
-  /// Every registration by its name, with its most runs at once as the registry now reads, none where it holds no
-  /// number: its requests stand in its line, and those beyond its most wait at the front until one in hand ends.
+  /// Every registration's line by its name as the registry now reads: its requests stand in it, and those beyond
+  /// its most or a seat's wait at the front until one in hand ends.
   pub fn know_lines(&self, registrations: HashMap<String, Line>) {
     self.lines.know(registrations);
   }
@@ -466,6 +474,7 @@ impl Front {
     self.held.lock().unwrap().starting = None;
     self.report();
     let child = started?;
+    let served = names.clone();
 
     let old = {
       let mut held = self.held.lock().unwrap();
@@ -482,6 +491,7 @@ impl Front {
       }
       old
     };
+    self.lines.serve(served);
     self.taken.send_modify(|taken| *taken += 1);
     if let Some(old) = old {
       self.stop_if_idle(&old).await;
@@ -642,14 +652,6 @@ impl Front {
     Bytes::from(serde_json::to_vec(&named).expect("a body read is written"))
   }
 
-  async fn enter_line(&self, model: &str, background: bool) -> Option<Pass> {
-    if background {
-      self.lines.enter_background(model).await
-    } else {
-      self.lines.enter(model).await
-    }
-  }
-
   /// The data root whose `env/agency.env` names agency's server, where questions for an agent are sent.
   pub fn reach_agency(&self, data_root: PathBuf) {
     let _ = self.agency.set(data_root);
@@ -737,7 +739,16 @@ impl Front {
       .get(SESSION_HEADER)
       .and_then(|named| named.to_str().ok())
       .map(str::to_owned);
-    let background = parts.headers.get(BACKGROUND_HEADER).is_some_and(|value| value == "1");
+    let asker = if parts.headers.contains_key(WATCH_HEADER) {
+      Asker::Watch
+    } else if parts.headers.get(BACKGROUND_HEADER).is_some_and(|value| value == "1") {
+      Asker::Background
+    } else if session.as_deref().is_some_and(|session| !session.is_empty()) {
+      Asker::Session
+    } else {
+      Asker::Alone
+    };
+    let mut waited = Duration::ZERO;
     if !own_key && !call_key_route(&parts.method, parts.uri.path()) {
       return gateway_key_only();
     }
@@ -791,19 +802,20 @@ impl Front {
       if CHAT_PATHS.contains(&parts.uri.path())
         && model.as_deref().is_some_and(|named| named.starts_with(AGENT_PREFIX))
       {
-        return self.ask_agency(bytes, background).await;
+        return self.ask_agency(bytes, asker == Asker::Background).await;
       }
       // A model request waits its turn in its registration's line and for a seat at one of its addresses, and
       // holds both places until its answer ends.
       let pass = match model.as_deref() {
         Some(named) if carding => {
-          let entered = self.enter_line(named, background);
+          let standing = Instant::now();
+          let entered = self.lines.enter_as(named, asker);
 
           tokio::pin!(entered);
 
           // A request that does not get its place at once is marked waiting under its session while it waits,
           // so the send behind it can say it waits on the server's concurrency.
-          match futures_util::FutureExt::now_or_never(&mut entered) {
+          let pass = match futures_util::FutureExt::now_or_never(&mut entered) {
             Some(pass) => pass,
             None => {
               let since = std::time::SystemTime::now()
@@ -816,7 +828,10 @@ impl Front {
 
               entered.await
             }
-          }
+          };
+
+          waited = standing.elapsed();
+          pass
         }
         _ => None,
       };
@@ -855,8 +870,8 @@ impl Front {
     let table = serving.table.clone();
 
     let (mut parts, body) = request.into_parts();
-    for name in UNPASSED {
-      parts.headers.remove(name);
+    for name in UNPASSED.iter().chain(&[WATCH_HEADER]) {
+      parts.headers.remove(*name);
     }
     // The payer is the front's to name, in place of any the caller sent, and a request on any other key goes on
     // under the gateway's own key, which LiteLLM's own check holds.
@@ -940,11 +955,13 @@ impl Front {
       let wait = busy_wait(answer.headers());
 
       drop((answer, connection, pass.take()));
+      let standing = Instant::now();
       self.lines.after_busy(wait).await;
       pass = match model.as_deref() {
-        Some(named) => self.enter_line(named, background).await,
+        Some(named) => self.lines.enter_as(named, asker).await,
         None => None,
       };
+      waited += standing.elapsed();
     };
 
     if let Some(call) = call {
@@ -954,6 +971,12 @@ impl Front {
     let (mut parts, body) = answer.into_parts();
     for name in UNPASSED.iter().chain(&["content-encoding"]) {
       parts.headers.remove(*name);
+    }
+    if let Some(pass) = &pass {
+      parts.headers.insert(WAITED_HEADER, HeaderValue::from(waited.as_millis() as u64));
+      if let Some(beside) = pass.beside() {
+        parts.headers.insert(BESIDE_HEADER, HeaderValue::from(beside));
+      }
     }
     if listing && payer != Payer::Platform {
       let listed = self.listed(payer, body).await;

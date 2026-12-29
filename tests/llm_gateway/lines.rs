@@ -2,17 +2,18 @@
 //! addresses' seats and the one a request is given, the order its waiting requests go in, and the wait of a
 //! request its engine answered busy.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::FutureExt;
-use llm_gateway::lines::{Address, Line, Lines, lines_of};
+use llm_gateway::lines::{Address, Asker, Line, Lines, Pass, lines_of};
 use store::registry::{RegisteredAddress, Registration};
 
 fn line(most: Option<usize>) -> Line {
   Line {
     most,
-    addresses: Vec::new(),
+    ..Line::default()
   }
 }
 
@@ -34,8 +35,8 @@ fn seated(name: &str, nodes: &[(&str, Option<usize>)]) -> HashMap<String, Line> 
   HashMap::from([(
     name.to_owned(),
     Line {
-      most: None,
       addresses,
+      ..Line::default()
     },
   )])
 }
@@ -148,7 +149,7 @@ async fn a_busy_request_waits_no_longer_than_a_request_in_hand_ending() {
   lines.know(most("flash", 2));
 
   let held = lines.enter("flash").now_or_never().flatten().expect("sent");
-  let mut waited = Box::pin(lines.after_busy(std::time::Duration::from_secs(3600)));
+  let mut waited = Box::pin(lines.after_busy(Duration::from_secs(3600)));
 
   assert!(waited.as_mut().now_or_never().is_none(), "it waits while nothing ends");
   drop(held);
@@ -245,7 +246,7 @@ async fn a_background_request_takes_only_an_empty_seat_and_goes_behind_the_urgen
   lines.know(known);
 
   let held = lines.enter("other").now_or_never().flatten().expect("sent at once");
-  let mut background = Box::pin(lines.enter_background("one"));
+  let mut background = Box::pin(lines.enter_as("one", Asker::Background));
 
   assert!(background.as_mut().now_or_never().is_none(), "the seat has room but is not empty");
 
@@ -269,8 +270,8 @@ async fn a_background_request_on_a_line_of_no_seat_waits_until_none_is_in_hand()
   lines.know(HashMap::from([("card".to_owned(), line(None))]));
 
   let held = lines.enter("card").now_or_never().flatten().expect("sent at once");
-  let mut background = Box::pin(lines.enter_background("card"));
-  let mut pinned = Box::pin(lines.enter_background("card@alpha"));
+  let mut background = Box::pin(lines.enter_as("card", Asker::Background));
+  let mut pinned = Box::pin(lines.enter_as("card@alpha", Asker::Background));
 
   assert!(background.as_mut().now_or_never().is_none());
   assert!(pinned.as_mut().now_or_never().is_none());
@@ -351,4 +352,137 @@ async fn a_providers_address_counts_its_requests_across_every_model_it_serves() 
   assert_eq!(lines.seat_in_hand("provider/box@gpu"), 1);
   drop(other);
   assert!(pinned.now_or_never().flatten().is_some());
+}
+
+// A card registration's line over a table serving it on the nodes given.
+fn carded(name: &str, nodes: &[&str]) -> Arc<Lines> {
+  let lines = Arc::new(Lines::default());
+  let mut registered = registration(name, Vec::new());
+
+  registered.card_service = Some("arena".into());
+  lines.know(lines_of(&[registered]));
+  lines.serve(served(name, nodes));
+  lines
+}
+
+fn served(name: &str, nodes: &[&str]) -> BTreeSet<String> {
+  nodes.iter().map(|node| format!("{name}@{node}")).chain([name.to_owned()]).collect()
+}
+
+fn sent(lines: &Arc<Lines>, model: &str, asker: Asker) -> Pass {
+  lines.enter_as(model, asker).now_or_never().flatten().expect("sent at once")
+}
+
+// A card registration's addresses are the nodes the served table holds, each counted on its own.
+#[tokio::test]
+async fn a_card_registrations_requests_go_to_the_served_node_with_the_fewest_in_hand() {
+  let lines = carded("flash", &["alpha", "bravo"]);
+  let first = sent(&lines, "flash", Asker::Alone);
+  let second = sent(&lines, "flash", Asker::Alone);
+
+  assert_eq!((first.sent_as(), second.sent_as()), (Some("flash@alpha"), Some("flash@bravo")));
+  assert_eq!(lines.seat_in_hand("card/arena@bravo"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_watch_request_is_lent_a_node_the_others_keep_off_until_ten_seconds_after_it_ends() {
+  let lines = carded("flash", &["alpha", "bravo"]);
+  let watch = sent(&lines, "flash", Asker::Watch);
+
+  assert_eq!(watch.sent_as(), Some("flash@alpha"));
+
+  let held = [
+    sent(&lines, "flash", Asker::Alone),
+    sent(&lines, "flash", Asker::Session),
+    sent(&lines, "flash@alpha", Asker::Alone),
+  ];
+
+  assert!(
+    held.iter().all(|pass| pass.sent_as() == Some("flash@bravo")),
+    "they keep off the lent node"
+  );
+
+  let stays = sent(&lines, "flash@alpha", Asker::Session);
+
+  assert_eq!((stays.sent_as(), stays.beside()), (None, Some(1)), "a session keeps the node it pins");
+  drop((watch, stays, held));
+  // A beat tells the same registry and table again.
+  lines.serve(served("flash", &["alpha", "bravo"]));
+  tokio::time::advance(Duration::from_secs(9)).await;
+  assert_eq!(sent(&lines, "flash", Asker::Alone).sent_as(), Some("flash@bravo"), "still lent");
+  tokio::time::advance(Duration::from_secs(1)).await;
+  assert_eq!(sent(&lines, "flash", Asker::Alone).sent_as(), Some("flash@alpha"), "free again");
+}
+
+#[tokio::test]
+async fn a_lent_node_gone_from_the_table_is_lent_no_longer() {
+  let lines = carded("flash", &["alpha", "bravo", "charlie"]);
+  let watch = sent(&lines, "flash", Asker::Watch);
+
+  lines.serve(served("flash", &["bravo", "charlie"]));
+
+  let again = sent(&lines, "flash", Asker::Watch);
+
+  assert_eq!(again.sent_as(), Some("flash@bravo"), "another node is lent");
+  drop(watch);
+  assert_eq!(sent(&lines, "flash", Asker::Alone).sent_as(), Some("flash@charlie"));
+}
+
+// With one node standing nothing is lent: a watch request only goes before the others that wait.
+#[tokio::test]
+async fn on_one_node_a_watch_request_only_goes_to_the_front_of_the_line() {
+  let lines = Arc::new(Lines::default());
+
+  lines.know(most("flash", 1));
+
+  let held = sent(&lines, "flash", Asker::Alone);
+  let mut other = Box::pin(lines.enter("flash"));
+  let mut watch = Box::pin(lines.enter_as("flash", Asker::Watch));
+
+  assert!(other.as_mut().now_or_never().is_none());
+  assert!(watch.as_mut().now_or_never().is_none());
+  drop(held);
+  assert!(other.as_mut().now_or_never().is_none(), "the later watch request goes first");
+
+  let watch = watch.now_or_never().flatten().expect("sent");
+
+  drop(watch);
+  assert!(other.now_or_never().flatten().is_some());
+}
+
+// A request waiting for nothing but the lent node goes once the span passes, with nothing else told.
+#[tokio::test(start_paused = true)]
+async fn a_request_waiting_for_the_lent_node_goes_once_the_span_passes() {
+  let lines = Arc::new(Lines::default());
+
+  lines.know(seated("pair", &[("alpha", None), ("bravo", Some(1))]));
+
+  drop(sent(&lines, "pair", Asker::Watch));
+
+  let _bravo = sent(&lines, "pair", Asker::Alone);
+  let asked = tokio::time::Instant::now();
+  let went = lines.enter("pair").await.expect("sent");
+
+  assert_eq!(went.sent_as(), Some("pair@alpha"));
+  assert_eq!(asked.elapsed().as_secs(), 10);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_background_request_does_not_take_the_lent_node_though_it_stands_empty() {
+  let lines = carded("flash", &["alpha", "bravo"]);
+
+  drop(sent(&lines, "flash", Asker::Watch));
+
+  let other = sent(&lines, "flash", Asker::Alone);
+  let mut background = Box::pin(lines.enter_as("flash", Asker::Background));
+  let mut pinned = Box::pin(lines.enter_as("flash@alpha", Asker::Background));
+
+  assert!(background.as_mut().now_or_never().is_none());
+  assert!(pinned.as_mut().now_or_never().is_none());
+  drop(other);
+
+  let went = background.now_or_never().flatten().expect("the other node is empty");
+
+  assert_eq!(went.sent_as(), Some("flash@bravo"));
+  assert!(pinned.as_mut().now_or_never().is_none(), "one background request on a node at a time");
 }
