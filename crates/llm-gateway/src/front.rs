@@ -132,8 +132,6 @@ pub struct Front {
   supply: Supply,
   /// Where each request's cost is written down.
   records: Records,
-  /// How long a call on a permit holding an amount waits for the cost of the one before it.
-  cost_wait: Duration,
   on_status: Box<dyn Fn(&Status) + Send + Sync>,
 }
 
@@ -371,7 +369,6 @@ impl Front {
     table_wait: Duration,
     supply: Supply,
     records: Records,
-    cost_wait: Duration,
     on_status: impl Fn(&Status) + Send + Sync + 'static,
   ) -> Arc<Front> {
     assert!(!key.is_empty(), "the gateway's key is never empty");
@@ -390,7 +387,6 @@ impl Front {
       shapes: Shapes::default(),
       supply,
       records,
-      cost_wait,
       on_status: Box::new(on_status),
     })
   }
@@ -808,7 +804,7 @@ impl Front {
     let mut body = resend.is_none().then_some(body);
     // Counted last, so a request refused for anything else uses no call of its permit.
     let call = match &permit {
-      Some(permit) => match permits::admit(self.records.db(), permit.id, self.cost_wait).await {
+      Some(permit) => match permits::admit(&self.records, permit.id).await {
         Ok(call) => {
           parts.headers.insert(PAID_CALL_HEADER, HeaderValue::from(call));
           Some(call)

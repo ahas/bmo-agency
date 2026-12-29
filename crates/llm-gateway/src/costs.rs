@@ -3,7 +3,7 @@
 //! permit's calls on (`permits`). A permit's call has its cost written on it in the same transaction as the row.
 //! A write that fails is logged and dropped.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde::Deserialize;
@@ -71,18 +71,24 @@ fn blank_is_none(value: Option<&str>) -> Option<String> {
 /// The connection the request records are written on.
 pub struct Records {
   db: DatabaseConnection,
+  /// How long a call on a permit holding an amount waits for the cost of the one before it.
+  cost_wait: Duration,
 }
 
 impl Records {
   /// Records on the store at the address, connecting only once the first is written.
-  pub fn new(address: &str) -> Result<Records, String> {
+  pub fn new(address: &str, cost_wait: Duration) -> Result<Records, String> {
     store::connect_lazy(address, store::pool(1))
-      .map(|db| Records { db })
+      .map(|db| Records { db, cost_wait })
       .map_err(|fault| format!("the store at its address cannot be connected to: {fault}"))
   }
 
   pub(crate) fn db(&self) -> &DatabaseConnection {
     &self.db
+  }
+
+  pub(crate) fn cost_wait(&self) -> Duration {
+    self.cost_wait
   }
 
   /// One request's cost written down, a failure logged and dropped.

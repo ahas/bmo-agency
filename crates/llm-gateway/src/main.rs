@@ -340,7 +340,7 @@ async fn main() -> ExitCode {
 
   let status_path = place.folder.join("status.json");
   // The request records and the permits' calls are written on a connection of their own.
-  let records = match Records::new(&store) {
+  let records = match Records::new(&store, cost_wait) {
     Ok(records) => records,
     Err(why) => {
       eprintln!("llm-gateway: {why}");
@@ -354,7 +354,6 @@ async fn main() -> ExitCode {
     table_wait,
     Supply::new(store.clone()).judging(units(&data_root)),
     records,
-    cost_wait,
     {
       let path = status_path.clone();
       move |status| write_status(&path, status)

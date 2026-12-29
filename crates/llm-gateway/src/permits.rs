@@ -14,6 +14,7 @@ use serde_json::Value;
 use sqlx::{Connection, Row};
 use store::{Fault, one, open_read, run};
 
+use crate::costs::Records;
 use crate::front::openai_error;
 use crate::streams::SESSION_HEADER;
 use crate::supply::digest;
@@ -218,9 +219,10 @@ async fn taken(db: &DatabaseConnection, permit: i64) -> Result<Result<Option<i64
   Ok(Ok(Some(call)))
 }
 
-/// A call counted against the permit, waiting at most `cost_wait` for the cost an amount is judged by.
-pub async fn admit(db: &DatabaseConnection, permit: i64, cost_wait: Duration) -> Result<i64, Refused> {
-  let until = Instant::now() + cost_wait;
+/// A call counted against the permit, waiting at most the records' span for the cost an amount is judged by.
+pub async fn admit(records: &Records, permit: i64) -> Result<i64, Refused> {
+  let db = records.db();
+  let until = Instant::now() + records.cost_wait();
 
   loop {
     match taken(db, permit).await {
