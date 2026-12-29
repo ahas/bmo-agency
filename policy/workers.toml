@@ -20,10 +20,10 @@ host_repository = "host-work"
 first_support_slot = 2
 
 # How many checkouts one job may hold at once, its own and those lent to it (docs/worker-slots.md, 「A
-# checkout lent to a job」). Every loan keeps that repository's checkout from the queue for as long as the job
-# runs, so the bound keeps one job from holding the machine's queues; it is set to hold the largest change
-# that reaches many repositories at once: a change of how the services find each other, made in every one of them.
-job_checkouts_most = 40
+# checkout lent to a job」). A job holds one checkout per repository. The bound is large enough to borrow all of
+# the platform's repositories at once with room for a few more, and stays below the count of registered
+# repositories, so no job holds every one of them.
+job_checkouts_most = 72
 
 # How often, in seconds, a launch or a borrowing waiting for a checkout to lend looks again where no change of
 # a job or an assignment woke it first: a hold some reads release without a word, such as a session's end.
