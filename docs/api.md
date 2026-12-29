@@ -1254,7 +1254,7 @@ names is kept for the session's state. A supervisor's and a room's session go ou
 and its row is where that road is changed. `holder` and `prefixChangeReason` are read back on the session wherever
 it is listed or read.
 
-A supervisor's and a room's session carry `handoffLost`, true from the moment agency opened the session or its
+A supervisor's and a room's session, one of an `own-room` scope too, carry `handoffLost`, true from the moment agency opened the session or its
 generation in place of one whose handoff was not had — the receiver's ask failed, or a room's handoff send
 failed or wrote no note — until a send of that session begun after it has answered, false otherwise. `handoffSkipped`
 is true beside it where the handoff was skipped on purpose, the session's cache having cooled, and both are true

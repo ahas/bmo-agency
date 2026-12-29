@@ -340,6 +340,43 @@ pub fn last_answered_ms(path: &Path) -> Option<i64> {
   last
 }
 
+/// What the requests of a record's main conversation carried: the tokens of the first and of the last, and when
+/// the last was answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Carried {
+  pub first_tokens: i64,
+  pub last_tokens: i64,
+  pub last_answered_ms: i64,
+}
+
+/// What a record's requests carried, none where the model never answered its main conversation.
+pub fn carried(path: &Path) -> Option<Carried> {
+  let mut held: Option<Carried> = None;
+
+  each_line(path, |_, record| {
+    if let Some(at) = stamp_ms(&record).filter(|_| model_answered(&record)) {
+      let tokens = request_tokens(&record);
+
+      held = Some(Carried {
+        first_tokens: held.map_or(tokens, |held| held.first_tokens),
+        last_tokens: tokens,
+        last_answered_ms: at,
+      });
+    }
+  });
+
+  held
+}
+
+// What the request a line answers carried: its input, whether read from the cache, written to it or neither.
+fn request_tokens(answer: &Value) -> i64 {
+  let usage = answer.pointer("/message/usage");
+
+  count(usage, "input_tokens")
+    + count(usage, "cache_read_input_tokens")
+    + count(usage, "cache_creation_input_tokens")
+}
+
 /// The line a program writes its running account into, by model, as its session changes or it ends.
 pub const COST_STATE: &str = "cost-state";
 
@@ -777,13 +814,7 @@ pub fn read_send(records: &[Value], from: usize) -> SendRead {
 
   // How much the model was holding on its last request of the send, which the fold's clock is read
   // against: the sum of what that request carried.
-  let context_tokens = last.map(|last| {
-    let usage = last.pointer("/message/usage");
-
-    count(usage, "input_tokens")
-      + count(usage, "cache_read_input_tokens")
-      + count(usage, "cache_creation_input_tokens")
-  });
+  let context_tokens = last.map(|last| request_tokens(last));
   let (live_tasks, workflows) = left_going(records, from);
 
   SendRead {

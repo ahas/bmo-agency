@@ -73,10 +73,11 @@ fn a_rewrite_names_the_first_cause_the_record_shows() {
   assert_eq!(why(written), "the listed tools changed (-Wait)");
 
   assert_eq!(verdict(vec![], soon, "a", 10).unwrap().why, "the record shows no cause");
-  assert_eq!(
-    verdict(vec![], "2026-12-28T11:30:00Z", "a", 10).unwrap().why,
-    "its last answer is past the cache lifetime"
-  );
+  let late = "2026-12-28T11:30:00Z";
+  let past = "its last answer is past the cache lifetime";
+
+  assert_eq!(verdict(vec![], late, "a", 10).unwrap().why, past);
+  assert_eq!(verdict(vec![shape("b", "one", &[("Bash", "runs")])], late, "b", 10).unwrap().why, past);
 }
 
 #[test]

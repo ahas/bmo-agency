@@ -50,6 +50,8 @@ pub struct ResidentRun {
   pub fold_ratio: f64,
   /// The tokens a send's first request may write to a session's cache again before the write is told.
   pub cache_rewrite_tokens: i64,
+  /// The tokens a session grew by past which a cold one is cheaper opened anew than resumed.
+  pub reopen_tokens: i64,
   /// How long a send picked up across agency's restart that no job holds may go from its start before it is
   /// cut.
   pub adopted_bound_minutes: u64,

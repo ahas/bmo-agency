@@ -138,10 +138,14 @@ fn rewrite(answer: &Value, path: &Path, provider: &str, read: i64, written: i64)
   })
 }
 
-// The first cause that holds: the tools listed, the system prompt, the tools' definitions or order, the cache's
-// age.
+// The first cause that holds: the cache's age, the tools listed, the system prompt, the tools' definitions or
+// order. A cache past its lifetime is written again whatever else changed.
 fn why(shapes: (Option<&Value>, Option<&Value>), expired: bool) -> String {
   let notes = &DOOR_WORDS.notes;
+
+  if expired {
+    return notes.cache_expired.clone();
+  }
 
   if let (Some(before), Some(now)) = shapes {
     let (held, listed) = (tool_names(before), tool_names(now));
@@ -164,7 +168,7 @@ fn why(shapes: (Option<&Value>, Option<&Value>), expired: bool) -> String {
     }
   }
 
-  if expired { notes.cache_expired.clone() } else { notes.rewrite_unknown.clone() }
+  notes.rewrite_unknown.clone()
 }
 
 fn tool_names(shape: &Value) -> BTreeSet<&str> {

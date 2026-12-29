@@ -126,8 +126,8 @@ about a message is not agency's: the judgement records belong to the units that 
   session, the run, the tokens the request read and wrote, how long after the session's last answer it went
   out, and why. It is judged on a send's first answer, of a session that had answered before with no compaction
   since, whose request wrote more than it read and more than `cache_rewrite_tokens`
-  (`policy/resident-run.toml`). The reason is the first the record shows: tools added or gone, a changed
-  system prompt, changed definitions or order of the tools, the cache past its lifetime, else none shown.
+  (`policy/resident-run.toml`). The reason is the first the record shows: the cache past its lifetime, tools
+  added or gone, a changed system prompt, changed definitions or order of the tools, else none shown.
 - **A room forgotten takes its lines with it,** but a job's: a job's sends are logged under its room
   and belong to the job, which outlives the room (`docs/api.md`, 「sessions」, forgetting a room).
 - **A room moved to another number leaves its lines under the old one** (`docs/api.md`, 「repositories,

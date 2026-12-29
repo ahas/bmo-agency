@@ -724,17 +724,18 @@ async fn folded(db: &sea_orm::DatabaseConnection, mut member: Value) -> Result<V
 
   // A room's or an agent's session on a program that carries its own sends compacts itself at that share.
   member["foldsItself"] = json!(conversational && crate::chat_stand_in::inbox_declared(&provider));
-  // A room's or an agent's session opened without the handoff it was owed says so until a send has answered on it
-  // (docs/sessions.md, 「A restart hands the session over」).
+  // A session of a supervisor or a room, one in a program of its own too, opened without the handoff it was owed
+  // says so until a send has answered on it (docs/sessions.md, 「A restart hands the session over」).
   // One its next send will skip says both already, so the caller composes that send on its record.
   let id = member["id"].as_str().unwrap_or_default().to_owned();
-  let lost = conversational && crate::supervisor_run::replacement::lost(db, &id).await?;
-  let coming = conversational && !lost && skips_next(db, &id).await?;
+  let handed_over = conversational || member["scope"] == "own-room";
+  let lost = handed_over && crate::supervisor_run::replacement::lost(db, &id).await?;
+  let coming = handed_over && !lost && skips_next(db, &id).await?;
   member["handoffLost"] = json!(lost || coming);
   member["handoffSkipped"] =
     json!(coming || (lost && crate::supervisor_run::replacement::skipped(db, &id).await?));
   // The replacement agency owes on the session and has yet to make, named by why.
-  member["replacementOwed"] = json!(if conversational {
+  member["replacementOwed"] = json!(if handed_over {
     crate::supervisor_run::replacement::owed(db, member["id"].as_str().unwrap_or_default()).await?
   } else {
     None

@@ -1068,6 +1068,40 @@ async fn a_roles_session_started_with_no_slot_goes_by_its_roles_name_on_its_seat
   );
 }
 
+// The session of a room with a program of its own says, as any session of a supervisor does, that it will open
+// without its handoff and what replacement it owes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_room_s_own_session_says_it_opens_without_a_handoff_and_what_it_owes() {
+  use agency_server::supervisor_run::own_rooms::session_id;
+  use agency_server::supervisor_run::replacement::{owe, skip};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let places =
+    Places::new(crate::support::grounds::seeded(scratch.db(), home.path()).await, Arc::default());
+  let front = Arc::new(
+    Front::new("secret".to_owned(), places.ground.clone())
+      .unwrap()
+      .with_places(places, None),
+  );
+
+  crate::support::rows::supervisor(scratch.db(), "supervisor-a", &[]).await;
+
+  let id = session_id("supervisor-a", "7");
+
+  skip(scratch.db(), &id, agency_server::now_ms()).await.unwrap();
+  owe(scratch.db(), &id, "the documents moved").await.unwrap();
+
+  let body = json!({ "scope": "own-room", "agentName": "supervisor-a", "roomId": 7 });
+  let state = front.posted("/sessions", &body).await.unwrap();
+
+  assert_eq!(state["id"], json!(id));
+  assert_eq!(state["handoffLost"], json!(true), "{state}");
+  assert_eq!(state["handoffSkipped"], json!(true), "{state}");
+  assert_eq!(state["replacementOwed"], json!("the documents moved"));
+  assert_eq!(state["foldsItself"], json!(false));
+}
+
 // A composed start stands as its body says, under the agent it names, at its effort and on no seat, and only the
 // control token's holder makes one.
 #[tokio::test(flavor = "multi_thread")]

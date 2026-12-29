@@ -104,6 +104,10 @@ fold_ratio = 0.85
 # write being told in the run's log and the server's (docs/run-records.md, 「Agent log」).
 cache_rewrite_tokens = 30000
 
+# The tokens a session's last request carries beyond its first one past which opening a new session is cheaper
+# than resuming it once its cache has cooled (docs/sessions.md, 「The warm/cold criterion」).
+reopen_tokens = 60000
+
 # How long a send picked up across agency's restart that no job holds may go from its start unanswered before it is cut
 # (docs/sessions.md, 「A restart hands the session over」): its caller went away with the process before, so
 # nothing else would ever end it. A job's send is held to the job's own bound (`tool-clock.toml`, `[send]`).
