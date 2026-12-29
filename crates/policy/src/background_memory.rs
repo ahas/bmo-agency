@@ -14,6 +14,7 @@ pub struct BackgroundMemory {
   pub refaults_per_second: u64,
   pub pressure_percent: u64,
   pub pass_seconds: u64,
+  pub hold_seconds: u64,
   pub unswapped_units: Vec<String>,
   pub command_memory_gb: u64,
   pub command_swap_gb: u64,

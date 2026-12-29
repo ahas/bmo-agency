@@ -22,6 +22,8 @@ pass_seconds = 5
 # Unit name patterns never swapped out, beside those the settings name; each matches a whole name, suffix
 # included.
 unswapped_units = ["postgresql@*.service"]
+# A command's scope pressing on its cap is raised only once it has held the cap this long.
+hold_seconds = 120
 # The ceiling of the scope one shell command stands in, in GiB of memory and of swap: past it that command is
 # ended and nothing else.
 command_memory_gb = 4

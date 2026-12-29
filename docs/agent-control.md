@@ -4104,8 +4104,9 @@ them run a browser, and whose a place is.
   system manager's transient services. A unit is spared where its name, or a part of its control group's path
   below the manager, matches a spared pattern; a unit holding a `MemoryHigh` of its own is left as it is. The
   cap is on their sum.
-- **A cap is set** as each such unit's `MemoryHigh`, at what the unit holds, once available memory is short and
-  the sum is over the cap; a unit too small to matter is left uncapped. It is lifted from every unit once enough
+- **A cap is set** as a unit's `MemoryHigh`, at what the unit holds, once available memory is short and the sum
+  is over the cap. Units are capped from the largest down, the sessions' own units last, until those capped and
+  never raised hold what the sum is over by; a unit too small to matter is left uncapped. It is lifted from every unit once enough
   memory is available, the sum falls well under the cap or the share is 100 or more, and from a unit since
   spared at once.
 - **While memory stays short and the sum over the cap,** one unit a pass gives memory back: the largest user
@@ -4114,6 +4115,8 @@ them run a browser, and whose a place is.
 - **A capped unit that is pressed,** its anonymous pages read back or its memory pressure over the policy's
   marks, is raised to twice the larger of its cap and what it holds, until the cap reaches the machine's memory,
   and gives nothing back until its cap is lifted. So the work's real use may pass the cap rather than crawl or die.
+  A command's scope is raised only once it has held its cap for the policy's `hold_seconds`, so the heaviest
+  command stands still first.
   A pass that cannot read one of the managers changes no cap.
 - **A cap of the pass's is told by its run-time drop-in** (`set-property --runtime`), so a server started again
   lifts what the one before it set. While no server runs, the caps stay as they stand.

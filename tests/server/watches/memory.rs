@@ -34,6 +34,7 @@ fn bound(name: &str, current: u64, cap: Option<u64>) -> Unit {
     refaults: Some(0.0),
     pressure: 0.0,
     raised: false,
+    capped_for: cap.map(|_| Duration::ZERO),
   }
 }
 
@@ -114,12 +115,46 @@ fn memory_is_taken_back_only_from_the_largest_user_unit_never_raised_and_already
   // A system unit's cap, which may never be set, does not put the taking off.
   let unset = Unit {
     manager: Manager::System,
-    ..bound("unset", 300, None)
+    ..bound("unset", 500, None)
   };
 
   assert_eq!(
-    ruled(&[unset, bound("next", 300, Some(300))], 100, 40),
-    each(&[("unset", Change::Cap(300 * MIB)), ("next", Change::TakeBack(128 * MIB)),])
+    ruled(&[unset, bound("next", 100, Some(100))], 100, 40),
+    each(&[("unset", Change::Cap(500 * MIB)), ("next", Change::TakeBack(128 * MIB)),])
+  );
+}
+
+/// caps one large command alone, the session's unit last, and no system unit's unset cap shields another
+#[test]
+fn the_heaviest_is_capped_first_and_only_until_what_is_over_is_held() {
+  let command = bound("bmo-command-a.scope", 300, None);
+  let other = bound("bmo-command-b.scope", 100, None);
+  let session = |current, cap| bound("herdr.service", current, cap);
+  let alone = each(&[("bmo-command-a.scope", Change::Cap(300 * MIB))]);
+
+  assert_eq!(ruled(&[other, session(200, None), command.clone()], 100, 40), alone);
+  assert_eq!(
+    ruled(&[session(500, None), bound("bmo-command-b.scope", 100, None)], 100, 40),
+    each(&[
+      ("bmo-command-b.scope", Change::Cap(100 * MIB)),
+      ("herdr.service", Change::Cap(500 * MIB))
+    ])
+  );
+
+  // A session capped already shields no command.
+  assert_eq!(ruled(&[session(200, Some(200)), command.clone()], 100, 40)[0], alone[0]);
+
+  let system = Unit {
+    manager: Manager::System,
+    ..bound("system.service", 500, None)
+  };
+
+  assert_eq!(
+    ruled(&[system, command], 100, 40),
+    each(&[
+      ("system.service", Change::Cap(500 * MIB)),
+      ("bmo-command-a.scope", Change::Cap(300 * MIB))
+    ])
   );
 }
 
@@ -439,6 +474,42 @@ async fn without_sudo_the_system_manager_s_units_are_left_and_it_is_said_once() 
   assert_eq!(calls, ["sudo"]);
   assert_eq!(lines.len(), 1, "{lines:?}");
   assert_eq!(stand.run(&pass, Instant::now()).await, (vec![], vec![]));
+}
+
+/// raises a pressed command only once it has held its cap for the policy's span, and another unit at once
+#[tokio::test]
+async fn a_pressed_command_is_raised_only_after_the_span() {
+  let stand = Stand::new(300);
+  let command = || Shown {
+    high: "524288000",
+    drop_ins: CAPPED,
+    ..Shown::in_slice("bmo-command-a.scope", "bmo.slice/bmo-command.slice")
+  };
+  let run = || Shown {
+    high: "524288000",
+    drop_ins: CAPPED,
+    ..Shown::in_slice("run-u1.scope", "app.slice")
+  };
+
+  for unit in [command(), run()] {
+    let pressure =
+      "some avg10=60.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n";
+
+    fs::write(stand.group(&unit).join("memory.pressure"), pressure).unwrap();
+  }
+
+  stand.shows(&[command(), run()], &[]);
+
+  let pass = stand.pass();
+  let start = Instant::now();
+  let raise = |unit| set_user(unit, "MemoryHigh=1000M");
+
+  assert_eq!(stand.run(&pass, start).await.0, [raise("run-u1.scope")]);
+  assert_eq!(stand.run(&pass, start + Duration::from_secs(119)).await.0, [raise("run-u1.scope")]);
+  assert_eq!(
+    stand.run(&pass, start + Duration::from_secs(120)).await.0,
+    [raise("bmo-command-a.scope"), raise("run-u1.scope")]
+  );
 }
 
 /// clears a command's scope that failed longer ago than a shell is kept, and no fresh one, standing one or

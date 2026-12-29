@@ -2,6 +2,7 @@
 //! raised, taken back from or let go, and the pass that carries it out and keeps the named services from being
 //! swapped out (docs/agent-control.md, 「The background work's memory」).
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -46,6 +47,8 @@ pub struct Unit {
   pub pressure: f64,
   /// Whether its cap was raised since it was set.
   pub raised: bool,
+  /// How long it has held its cap, none where it holds none.
+  pub capped_for: Option<Duration>,
 }
 
 /// The machine's memory, in bytes.
@@ -68,6 +71,54 @@ pub enum Change {
 fn pressed(unit: &Unit) -> bool {
   unit.refaults.is_some_and(|rate| rate >= BACKGROUND_MEMORY.refaults_per_second as f64)
     || unit.pressure >= BACKGROUND_MEMORY.pressure_percent as f64
+}
+
+// A command pressing on its cap is left held for a while, and raised then so that a sound one never stands still.
+fn held_back(unit: &Unit) -> bool {
+  let span = Duration::from_secs(BACKGROUND_MEMORY.hold_seconds);
+
+  is_command_scope(&unit.name) && unit.capped_for.is_none_or(|capped| capped < span)
+}
+
+// The units to cap, the largest first and the sessions' own last, until those capped and never raised hold
+// `over` together. A system unit's cap may never be set, so it counts only once it stands.
+fn heaviest<'a>(
+  bound: impl Iterator<Item = &'a Unit> + Clone,
+  floor: u64,
+  over: u64,
+) -> Vec<(&'a Unit, Change)> {
+  let session =
+    |unit: &Unit| unit.manager == Manager::User && BACKGROUND_PROCESSORS.session_units.contains(&unit.name);
+  let mut held = 0;
+  let mut capped = Vec::new();
+
+  for sessions in [false, true] {
+    let turn = bound.clone().filter(|unit| session(unit) == sessions);
+
+    held += turn
+      .clone()
+      .filter(|unit| unit.cap.is_some() && !unit.raised)
+      .map(|unit| unit.current)
+      .sum::<u64>();
+
+    let mut free: Vec<&Unit> = turn.filter(|unit| unit.cap.is_none() && unit.current >= floor).collect();
+
+    free.sort_by_key(|unit| Reverse(unit.current));
+
+    for unit in free {
+      if held >= over {
+        return capped;
+      }
+
+      if unit.manager == Manager::User {
+        held += unit.current;
+      }
+
+      capped.push((unit, Change::Cap(unit.current)));
+    }
+  }
+
+  capped
 }
 
 fn share_of(whole: u64, percent: u64) -> u64 {
@@ -94,7 +145,7 @@ pub fn changes(units: &[Unit], room: Room, percent: u64) -> Vec<(&Unit, Change)>
   }
 
   // A cap at the machine's whole memory holds nothing back, so pressure that stays raises it no further.
-  changes.extend(bound().filter(|unit| pressed(unit)).filter_map(|unit| {
+  changes.extend(bound().filter(|unit| pressed(unit) && !held_back(unit)).filter_map(|unit| {
     let held = unit.cap.filter(|&held| held < room.total)?;
 
     Some((unit, Change::Raise(held.max(unit.current).saturating_mul(2))))
@@ -105,10 +156,7 @@ pub fn changes(units: &[Unit], room: Room, percent: u64) -> Vec<(&Unit, Change)>
   }
 
   let floor = share_of(room.total, policy.floor_percent);
-  let capped: Vec<(&Unit, Change)> = bound()
-    .filter(|unit| unit.cap.is_none() && unit.current >= floor)
-    .map(|unit| (unit, Change::Cap(unit.current)))
-    .collect();
+  let capped = heaviest(bound(), floor, sum - cap);
 
   // A system unit's cap may never be set, and nothing is taken from one: only a user unit's puts the taking off.
   let caps_user = capped.iter().any(|(unit, _)| unit.manager == Manager::User);
@@ -266,6 +314,8 @@ fn monotonic() -> u64 {
 struct Kept {
   refaults: Option<(u64, Instant)>,
   raised: bool,
+  /// Since when it has been seen capped.
+  capped: Option<Instant>,
 }
 
 /// The pass over both of systemd's managers.
@@ -492,6 +542,7 @@ impl Pass {
 
     kept.refaults = count.map(|count| (count, now));
     kept.raised &= listed.cap.is_some();
+    kept.capped = listed.cap.map(|_| kept.capped.unwrap_or(now));
 
     Unit {
       manager,
@@ -502,6 +553,7 @@ impl Pass {
       refaults,
       pressure: group.map_or(0.0, |group| self.pressure(group)),
       raised: kept.raised,
+      capped_for: kept.capped.map(|since| now.duration_since(since)),
     }
   }
 
@@ -544,6 +596,7 @@ impl Pass {
         Change::Cap(bytes) => {
           if let Some(mib) = self.cap(reached, unit, bytes, lines).await {
             lines.push(format!("{} capped at {mib} MiB of memory", unit.name));
+            kept.entry(key).or_default().capped = Some(now);
           }
         }
         Change::Raise(bytes) => {
