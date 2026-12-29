@@ -52,15 +52,34 @@ async fn reviewed(
   let app = one(ground, company, id).await.map_err(said)?;
   let kept = app.version(version).ok_or_else(|| format!("the app {id} has no version {version}"))?;
   let inputs = review_inputs(&app.parts(kept), &kept.permissions, kept.memories.len(), &files);
-  let supervisor = &crate::translate::reviewer(ground, maker).await?;
-  let reports: Vec<(String, Result<String, String>)> = stream::iter(inputs)
-    .map(|(heading, input)| async move {
-      (heading, crate::translate::review_app(ground, supervisor, &input).await)
-    })
-    .buffered(REVIEWS_AT_ONCE)
-    .collect()
-    .await;
 
+  joined(reviews(ground, maker, inputs).await?)
+}
+
+/// Each item's review by its heading: the report, or why none came.
+pub(crate) type Reviews = Vec<(String, Result<String, String>)>;
+
+/// Each input reviewed on its own, a few at once, in the order handed; an error where no reviewer can be asked.
+pub(crate) async fn reviews(
+  ground: &Ground,
+  maker: Option<i64>,
+  inputs: Vec<(String, String)>,
+) -> Result<Reviews, String> {
+  let supervisor = &crate::translate::reviewer(ground, maker).await?;
+
+  Ok(
+    stream::iter(inputs)
+      .map(|(heading, input)| async move {
+        (heading, crate::translate::review_app(ground, supervisor, &input).await)
+      })
+      .buffered(REVIEWS_AT_ONCE)
+      .collect()
+      .await,
+  )
+}
+
+/// The reports as one, each under its heading where there are several; failed where any one was.
+pub(crate) fn joined(reports: Reviews) -> Result<String, String> {
   if let [(_, only)] = reports.as_slice() {
     return only.clone();
   }

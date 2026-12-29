@@ -88,6 +88,14 @@ pub enum Fault {
   /// Dependencies or pack members that name one another in a ring, so none could be placed first.
   DependencyCycle(String),
   NameTaken(String),
+  /// A repository's ref no longer stands on the commit its reader was shown.
+  Moved(String),
+  /// A repository the installation or a public list leaves out.
+  Blocked(String),
+  /// The review of a listed repository answered against installing it.
+  ReviewRefused(String),
+  /// No review of a listed repository came back, so nothing of it is installed.
+  Unreviewed(String),
   Skill(crate::skills::Fault),
   Locked(String),
   /// Nothing fills the speech slot, so no voice can be read to be shared.
@@ -160,6 +168,10 @@ impl From<Fault> for Refused {
       }
       Fault::DependencyCycle(why) => Refused::new(StatusCode::CONFLICT, why).with_code("dependency-cycle"),
       Fault::NameTaken(why) => Refused::new(StatusCode::CONFLICT, why).with_code("name-taken"),
+      Fault::Moved(why) => Refused::new(StatusCode::CONFLICT, why).with_code("repository-moved"),
+      Fault::Blocked(why) => Refused::new(StatusCode::FORBIDDEN, why).with_code("repository-blocked"),
+      Fault::ReviewRefused(why) => Refused::new(StatusCode::FORBIDDEN, why).with_code("review-refused"),
+      Fault::Unreviewed(why) => Refused::new(StatusCode::BAD_GATEWAY, why).with_code("review-unavailable"),
       Fault::Skill(fault) => fault.into(),
       Fault::Locked(why) => Refused::new(StatusCode::CONFLICT, why).with_code("locked"),
       Fault::NoSpeech => {

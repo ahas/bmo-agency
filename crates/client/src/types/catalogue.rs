@@ -100,6 +100,9 @@ pub struct CatalogueExtension {
   /// The members of a pack: other extensions installed with this one, each `<publisher>.<name>`.
   #[serde(default)]
   pub pack: Vec<String>,
+  /// Whether its maker marks it for adults.
+  #[serde(default)]
+  pub adult: bool,
   /// What it contributes, by contribution point: each a list of its bundle's paths.
   #[serde(default)]
   pub contributes: BTreeMap<String, Vec<String>>,
@@ -540,6 +543,9 @@ pub struct CatalogueShare {
 pub struct CatalogueGithub {
   /// `https://github.com/<owner>/<name>`, its `/tree/<ref>` part, or the short `<owner>/<name>@<ref>`.
   pub url: String,
+  /// The commit an install was shown, refused where the ref stands elsewhere now.
+  #[serde(default)]
+  pub commit: Option<String>,
   #[serde(default)]
   pub language: Option<String>,
 }

@@ -153,8 +153,8 @@ impl Route for InstallCatalogueGithub {
     let (account, company, ground) = asked_of(&call).await?;
     let asked: CatalogueGithub = body_of(&mut call).await?;
     let reader = catalogue::reader(&ground, &account, company).await?;
-    let installed =
-      catalogue_github::install(&ground, &reader, &asked.url, asked.language.as_deref()).await?;
+    let (language, shown) = (asked.language.as_deref(), asked.commit.as_deref());
+    let installed = catalogue_github::install(&ground, &reader, &asked.url, language, shown).await?;
 
     Ok(answer(StatusCode::OK, json(&installed)))
   }

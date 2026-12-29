@@ -54,7 +54,7 @@ async fn file(State(files): State<Files>, Path(host): Path<String>, asked: Heade
     .into_response()
 }
 
-fn plugin(repository: &str, kind: &str, stars: u64, adult: bool) -> Value {
+pub(crate) fn plugin(repository: &str, kind: &str, stars: u64, adult: bool) -> Value {
   let name = repository.split('/').next_back().unwrap();
 
   json!({
@@ -72,7 +72,7 @@ fn plugin(repository: &str, kind: &str, stars: u64, adult: bool) -> Value {
   })
 }
 
-fn list(plugins: Vec<Value>, blocked: Value) -> String {
+pub(crate) fn list(plugins: Vec<Value>, blocked: Value) -> String {
   json!({
     "format": 1,
     "title": "A list",

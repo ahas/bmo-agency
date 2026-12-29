@@ -177,6 +177,7 @@ pub(super) async fn builtins(
         engines: one.engines.clone(),
         dependencies: one.dependencies.clone(),
         pack: Vec::new(),
+        adult: false,
         contributes: one.contributes.clone(),
         about: one.about.clone(),
       }),

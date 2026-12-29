@@ -267,6 +267,8 @@ fn status_of(code: &str) -> u16 {
     | "agent-extensions-withheld"
     | "personal-local-ai-withheld"
     | "removal-withheld"
+    | "repository-blocked"
+    | "review-refused"
     | "declared-fixed"
     | "declaration-locked"
     | "own-roles-withheld"
@@ -320,7 +322,8 @@ fn status_of(code: &str) -> u16 {
     | "pipeline-in-use"
     | "work-check-exists"
     | "checks-failed"
-    | "place-use-off" => 409,
+    | "place-use-off"
+    | "repository-moved" => 409,
     "gone" | "run-ended" => 410,
     "too-large" => 413,
     "failed" | "checkout-not-made" | "members-unwritten" => 500,
@@ -328,7 +331,8 @@ fn status_of(code: &str) -> u16 {
     | "runner-unreached"
     | "pane-unread"
     | "job-service-unreached"
-    | "tool-host-unreached" => 502,
+    | "tool-host-unreached"
+    | "review-unavailable" => 502,
     "not-ready"
     | "no-login-open"
     | "no-word-road"

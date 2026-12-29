@@ -2953,7 +2953,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/text` | Set one locale's text, `locale`, `title` and `description`, or clear it with both null, for the owner. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/translate` | Fill each locale holding no text by the translator role, for the maker, the owner or a head of the maker's home unit. |
 | POST | `/catalogue/{ownerAccount}/github/preview` | Read an item of a GitHub repository and show it, keeping nothing: its kind, name, texts, publisher, icon, categories, what it contributes and asks for, the commit it would pin to, its README. |
-| POST | `/catalogue/{ownerAccount}/github/install` | Install an item of a GitHub repository: shared into the company's catalogue aimed at the account alone, offered at its home unit, installed, pinned to its commit and reviewed. |
+| POST | `/catalogue/{ownerAccount}/github/install` | Install an item of a GitHub repository: shared into the company's catalogue aimed at the account alone, offered at its home unit, installed, pinned to its commit (`commit`, where given, is the one shown) and reviewed; one a public list names is installed only past the review, and the answer waits it out. |
 | GET | `/catalogue/{ownerAccount}/public` | The plugins the public lists name (「The public plugin lists」). |
 | GET | `/catalogue/{ownerAccount}/registries` | The outside skill registries attached for the account: `items`, each `id`, `title` and `site`. |
 | GET | `/catalogue/{ownerAccount}/registries/{registry}/search` | A registry's skills for `q`, or its most downloaded ones for none, a page at a time by `cursor`. |
@@ -3035,6 +3035,10 @@ where the shell stands in an agent's program, else the owner.
   `forbidden`, and a locale outside the four is 400; installing a skill over one of the account's own of the same
   name is 409 `name-taken`; a share of a voice still being fetched or failed is 409 `voice-not-ready`, of a voice where nothing speaks 409 `no-speech`;
   and the personal apps' own refusals (「personal-apps」) stand as they are.
+- **A repository's refusals** (`docs/person-nodes.md`, 「Installing from a repository」): one that `catalogueIndexes`
+  or a list it names blocks is 403 `repository-blocked` at preview, install and update; an install naming a `commit`
+  its ref no longer stands on is 409 `repository-moved`; a listed one the review refuses is 403 `review-refused`,
+  and one no review came back for 502 `review-unavailable`.
 
 #### The public plugin lists
 

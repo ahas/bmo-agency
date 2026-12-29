@@ -642,8 +642,19 @@ reaches another company.
 - **An install is a share aimed at the installer alone:** the bundle is shared into their company's catalogue with
   them as its maker and its only target, offered to their company by the platform's own rule as every share is so
   their own copy may stand, installed for them
-  as any copy is, and reviewed by the reviewer as any shared version is. It reaches no other person of the company
+  as any copy is, and reviewed by the reviewer as any shared version is, before it is installed where a public list
+  names it. It reaches no other person of the company
   unless they share it further, and its install counts as theirs.
+- **A repository the installation or a public list blocks is read no further,** by its address or from a list
+  (`docs/api.md`, 「The public plugin lists」): no preview, install or update. A preview, install or update looks at the
+  lists due a look, the first time waiting for them.
+- **A repository a public list names is installed only past the review:** each item it holds is reviewed before
+  anything is kept, and every report must end on `Verdict: install`; where no report comes back, nothing is
+  installed. The reports are written onto the version. The copy is marked `listed`, and every update of it passes the
+  same review, listed still or not, as does an update of one listed since it was installed. A list that was never
+  read names nothing.
+- **An install names the commit it was shown,** and is refused where the ref stands elsewhere now; the ref is kept,
+  so an update is still told of.
 - **The copy is pinned to the commit it came from,** kept beside the store's own rows: the address, the ref, the
   commit, who installed it, when the repository was last looked at and what stands there now. Where the ref has moved
   past the pinned commit the store says so — the item's row and its notices tell of an update — and nothing moves by

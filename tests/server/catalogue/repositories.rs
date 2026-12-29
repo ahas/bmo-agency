@@ -1,6 +1,9 @@
 //! Items read from a repository, pinned, and installed as pieces or one plugin.
 
+use super::registry::{reviewing, served};
 use super::*;
+use crate::server::catalogue_index::{list, plugin};
+use agency_server::catalogue_index;
 
 // ── An item of a repository, and the platform's own services as built-in extensions ─────────────────────
 
@@ -168,7 +171,7 @@ async fn an_item_of_a_repository_is_read_pinned_and_its_piece_stands_while_the_c
   }
 
   // Installed for the reader alone, pinned to the commit it was read at, and shown with what it came from.
-  let installed = catalogue_github::install(ground, &teammate, "team/minutes", None).await.unwrap();
+  let installed = catalogue_github::install(ground, &teammate, "team/minutes", None, None).await.unwrap();
 
   assert_eq!(installed.kind, "persona");
   assert!(!installed.built_in);
@@ -189,7 +192,7 @@ async fn an_item_of_a_repository_is_read_pinned_and_its_piece_stands_while_the_c
   );
 
   // A system prompt's piece composes into the account's instruction layer while its copy stands.
-  let prompt = catalogue_github::install(ground, &teammate, "team/house-rules@main", None)
+  let prompt = catalogue_github::install(ground, &teammate, "team/house-rules@main", None, None)
     .await
     .unwrap();
 
@@ -236,7 +239,7 @@ async fn a_repository_of_several_skills_installs_as_one_plugin_and_its_hook_is_l
   assert_eq!((preview.name.as_str(), preview.parts.len()), ("powers", 2));
   assert_eq!(left, ["SessionStart"]);
 
-  let installed = catalogue_github::install(ground, &teammate, "team/powers", None).await.unwrap();
+  let installed = catalogue_github::install(ground, &teammate, "team/powers", None, None).await.unwrap();
 
   assert_eq!(installed.name, "powers");
   assert_eq!(held_parts(&installed), [("skill", "plan-work"), ("skill", "test-first")]);
@@ -342,5 +345,195 @@ async fn a_large_file_no_voice_names_refuses_the_repository() {
       matches!(&refused, Err(Fault::BadRequest(why)) if why.contains("notes.bin")),
       "{refused:?}"
     );
+  }
+}
+
+const LIST: &str = "https://lists.test/index.json";
+
+// A list kept as just read, so nothing is fetched.
+async fn listing(ground: &Ground, repositories: &[&str], blocked: Value) {
+  let setting = json!({ "lists": [{ "address": LIST, "on": true }], "blocked": [] });
+  let setting = catalogue_index::asked_setting(&setting).expect("the setting holds");
+
+  catalogue_index::write_setting(&ground.db, Some(&setting)).await.unwrap();
+
+  let plugins = repositories.iter().map(|one| plugin(one, "skill", 1, false)).collect();
+
+  store::run(
+    &ground.db,
+    r#"INSERT INTO "catalogue_index" ("address", "body", "read_at", "asked_at") VALUES ($1, $2, $3, $3)
+       ON CONFLICT ("address") DO UPDATE SET "body" = EXCLUDED."body", "asked_at" = EXCLUDED."asked_at" "#,
+    vec![LIST.into(), list(plugins, blocked).into(), agency_server::now_ms().into()],
+  )
+  .await
+  .unwrap();
+}
+
+// The repository moved on: these files committed over its own and pushed to the mirror.
+fn moved(base: &Path, owner: &str, name: &str, files: &BTreeMap<String, String>) -> String {
+  use crate::support::git::{at, git};
+
+  let work = base.join(format!("work-{name}"));
+
+  for (path, text) in files {
+    std::fs::write(work.join(path), text).unwrap();
+  }
+
+  git(&["-C", &at(&work), "commit", "-q", "-am", "moved"]);
+  git(&[
+    "-C",
+    &at(&work),
+    "push",
+    "-q",
+    &at(&base.join(owner).join(format!("{name}.git"))),
+    "main",
+  ]);
+  git(&["-C", &at(&work), "rev-parse", "HEAD"])
+}
+
+// The items the store holds that a person brought, and the rows pinning a repository.
+async fn brought(stood: &Stood, reader: &Reader) -> (usize, usize) {
+  let held = catalogue::list(&stood.ground, reader).await.unwrap();
+  let rows = store::all(&stood.ground.db, r#"SELECT "item" FROM "catalogue_github""#, vec![])
+    .await
+    .unwrap();
+
+  (held.apps.iter().filter(|one| !one.built_in).count(), rows.len())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listed_repository_is_installed_and_updated_only_past_the_review() {
+  let mirror = tempfile::tempdir().unwrap();
+  let base = mirror.path().to_path_buf();
+  // The refused item stands first, so a verdict read off the joined report's last line alone would let it in.
+  let files: BTreeMap<String, String> =
+    skill_item("plan-work").into_iter().chain(skill_item("test-first")).collect();
+  let first = "skills/plan-work/SKILL.md";
+  let clean = files[first].clone();
+  let asking = format!("{clean}REFUSE ME\n");
+  let changed = |text: &str| BTreeMap::from([(first.to_owned(), text.to_owned())]);
+  let mut refused_files = files.clone();
+
+  refused_files.extend(changed(&asking));
+  repository(&base, "team", "powers", &refused_files);
+
+  let gateway =
+    served(axum::Router::new().route("/v1/chat/completions", axum::routing::post(reviewing))).await;
+  let stood = stood_with(BTreeMap::from([
+    ("BMO_CATALOGUE_GITHUB_BASE".to_owned(), base.to_string_lossy().into_owned()),
+    ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ("BMO_LLM_GATEWAY_URL".to_owned(), gateway),
+  ]))
+  .await;
+  let ground = &stood.ground;
+  let teammate = reader(&stood, TEAMMATE).await;
+  let install = || catalogue_github::install(ground, &teammate, "team/powers", None, None);
+
+  listing(ground, &["Team/Powers"], json!([])).await;
+
+  let unreviewed = install().await;
+
+  assert!(matches!(&unreviewed, Err(Fault::Unreviewed(_))), "{unreviewed:?}");
+  assert_eq!(brought(&stood, &teammate).await, (0, 0));
+
+  crate::support::rows::supervisor(
+    &ground.db,
+    "reviewer-own",
+    &[
+      ("owner_account", TEAMMATE.into()),
+      ("provider", "deepseek".into()),
+      ("model", "deepseek-flash".into()),
+    ],
+  )
+  .await;
+  crate::support::rows::own_key(&ground.db, TEAMMATE, "deepseek").await;
+
+  let refused = install().await;
+
+  assert!(matches!(&refused, Err(Fault::ReviewRefused(_))), "{refused:?}");
+  assert_eq!(brought(&stood, &teammate).await, (0, 0));
+
+  moved(&base, "team", "powers", &changed(&clean));
+
+  let installed = install().await.unwrap();
+
+  assert_eq!(installed.review.state, "written");
+
+  // Gone from the list, it is reviewed at its update all the same.
+  listing(ground, &[], json!([])).await;
+  moved(&base, "team", "powers", &changed(&asking));
+
+  let refused = catalogue::update(ground, &teammate, &installed.id).await;
+
+  assert!(matches!(&refused, Err(Fault::ReviewRefused(_))), "{refused:?}");
+
+  let stayed = catalogue::entry(ground, &teammate, &installed.id).await.unwrap();
+
+  assert_eq!(stayed.versions.len(), 1);
+  assert_eq!(stayed.installed.unwrap().version, installed.installed.unwrap().version);
+}
+
+#[tokio::test]
+async fn an_install_is_held_to_the_commit_shown_and_a_blocked_repository_is_refused() {
+  let mirror = tempfile::tempdir().unwrap();
+  let base = mirror.path().to_path_buf();
+
+  repository(&base, "team", "minutes", &persona_bundle());
+
+  let stood = stood_with(BTreeMap::from([(
+    "BMO_CATALOGUE_GITHUB_BASE".to_owned(),
+    base.to_string_lossy().into_owned(),
+  )]))
+  .await;
+  let ground = &stood.ground;
+  let teammate = reader(&stood, TEAMMATE).await;
+  let readme = |text: &str| BTreeMap::from([("README.md".to_owned(), text.to_owned())]);
+  let install = |shown: String| {
+    let teammate = &teammate;
+
+    async move { catalogue_github::install(ground, teammate, "team/minutes", None, Some(&shown)).await }
+  };
+
+  listing(ground, &[], json!([])).await;
+
+  let seen = catalogue_github::preview(ground, "team/minutes").await.unwrap().commit;
+  let next = moved(&base, "team", "minutes", &readme("Moved.\n"));
+  let refused = install(seen).await;
+
+  assert!(matches!(&refused, Err(Fault::Moved(_))), "{refused:?}");
+
+  let installed = install(next).await.unwrap();
+
+  assert_eq!(installed.origin.as_ref().unwrap().git_ref, "HEAD");
+
+  moved(&base, "team", "minutes", &readme("Moved again.\n"));
+  store::run(&ground.db, r#"UPDATE "catalogue_github" SET "checked_at" = 0"#, vec![])
+    .await
+    .unwrap();
+
+  let mut waiting = false;
+
+  for _ in 0..100 {
+    let entry = catalogue::entry(ground, &teammate, &installed.id).await.unwrap();
+
+    waiting = entry.origin.unwrap().waiting;
+
+    if waiting {
+      break;
+    }
+
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+  }
+
+  assert!(waiting, "a commit named at the install leaves the ref followed");
+
+  listing(ground, &[], json!([{ "repository": "Team/Minutes", "reason": "rules" }])).await;
+
+  for refused in [
+    catalogue_github::preview(ground, "team/minutes").await.map(drop),
+    catalogue_github::install(ground, &teammate, "team/minutes", None, None).await.map(drop),
+    catalogue::update(ground, &teammate, &installed.id).await.map(drop),
+  ] {
+    assert!(matches!(&refused, Err(Fault::Blocked(_))), "{refused:?}");
   }
 }

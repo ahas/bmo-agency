@@ -538,8 +538,15 @@ impl Left {
   }
 }
 
-/// The page a search asks of the lists switched on, the lists due a look read again behind it.
-pub async fn search(ground: &Ground, asked: &Search) -> Result<CataloguePublicPage, String> {
+// One list switched on, as last read.
+struct Listing {
+  address: String,
+  kept: Held,
+  file: Option<Result<File, String>>,
+}
+
+// The lists switched on, those due a look read again, and what they and the installation leave out.
+async fn lists(ground: &Ground) -> Result<(Left, Vec<Listing>), String> {
   let setting = setting(&ground.db).await?;
   let addresses: Vec<&str> =
     setting.lists.iter().filter(|list| list.on).map(|list| list.address.as_str()).collect();
@@ -547,9 +554,7 @@ pub async fn search(ground: &Ground, asked: &Search) -> Result<CataloguePublicPa
   refresh(ground, &addresses).await?;
 
   let mut left = Left::default();
-  let mut found: BTreeMap<String, CataloguePublicPlugin> = BTreeMap::new();
-  let mut adult = BTreeSet::new();
-  let mut sources = Vec::new();
+  let mut listings = Vec::new();
 
   for named in &setting.blocked {
     left.leave(named);
@@ -558,8 +563,62 @@ pub async fn search(ground: &Ground, asked: &Search) -> Result<CataloguePublicPa
   for address in addresses {
     let kept = held(&ground.db, address).await?;
     let file = (!kept.body.is_empty()).then(|| File::read(&kept.body));
-    let mut source = CataloguePublicSource {
+
+    if let Some(Ok(file)) = &file {
+      for block in &file.blocked {
+        for named in block.repository.iter().chain(&block.owner) {
+          left.leave(named);
+        }
+      }
+    }
+
+    listings.push(Listing {
       address: address.to_owned(),
+      kept,
+      file,
+    });
+  }
+
+  Ok((left, listings))
+}
+
+/// What the lists and the installation say of one repository.
+pub struct Standing {
+  /// The installation or a list read leaves it out.
+  pub blocked: bool,
+  /// A list switched on names it.
+  pub listed: bool,
+}
+
+/// How `<owner>/<name>` stands with the lists switched on, those due a look read again first.
+pub async fn standing(ground: &Ground, repository: &str) -> Result<Standing, String> {
+  let (left, listings) = lists(ground).await?;
+  let listed = listings
+    .iter()
+    .filter_map(|list| list.file.as_ref()?.as_ref().ok())
+    .any(|file| file.plugins.iter().any(|one| one.repository.eq_ignore_ascii_case(repository)));
+
+  Ok(Standing {
+    blocked: left.holds(&repository.to_ascii_lowercase()),
+    listed,
+  })
+}
+
+/// The page a search asks of the lists switched on, the lists due a look read again behind it.
+pub async fn search(ground: &Ground, asked: &Search) -> Result<CataloguePublicPage, String> {
+  let (left, listings) = lists(ground).await?;
+  let mut found: BTreeMap<String, CataloguePublicPlugin> = BTreeMap::new();
+  let mut adult = BTreeSet::new();
+  let mut sources = Vec::new();
+
+  for Listing {
+    address,
+    kept,
+    file,
+  } in listings
+  {
+    let mut source = CataloguePublicSource {
+      address: address.clone(),
       title: None,
       site: None,
       report: None,
@@ -574,12 +633,6 @@ pub async fn search(ground: &Ground, asked: &Search) -> Result<CataloguePublicPa
         source.site = Some(file.site);
         source.report = Some(file.report);
         source.topic = Some(file.topic);
-
-        for block in file.blocked {
-          for named in block.repository.iter().chain(&block.owner) {
-            left.leave(named);
-          }
-        }
 
         for mut one in file.plugins {
           let key = one.repository.to_ascii_lowercase();

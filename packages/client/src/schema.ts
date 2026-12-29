@@ -11285,6 +11285,11 @@ export interface components {
              */
             pack: string[];
             /**
+             * @description Whether its maker marks it for adults.
+             * @default false
+             */
+            adult: boolean;
+            /**
              * @description What it contributes, by contribution point: each a list of its bundle's paths.
              * @default {}
              */
@@ -11558,6 +11563,11 @@ export interface components {
         CatalogueGithub: {
             /** @description `https://github.com/<owner>/<name>`, its `/tree/<ref>` part, or the short `<owner>/<name>@<ref>`. */
             url: string;
+            /**
+             * @description The commit an install was shown, refused where the ref stands elsewhere now.
+             * @default null
+             */
+            commit: string | null;
             /** @default null */
             language: string | null;
         };
@@ -13360,8 +13370,44 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description repository-blocked */
+        RepositoryBlocked: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description repository-moved */
+        RepositoryMoved: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description result-outside */
         ResultOutside: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description review-refused */
+        ReviewRefused: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description review-unavailable */
+        ReviewUnavailable: {
             headers: {
                 [name: string]: unknown;
             };

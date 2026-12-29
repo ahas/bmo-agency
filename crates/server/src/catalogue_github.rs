@@ -13,7 +13,8 @@ use bmo_agency_client::{CatalogueApp, CatalogueOrigin, CataloguePreview};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
-use crate::catalogue::{self, Fault, Reader};
+use crate::catalogue::{self, Asks, Fault, Part, Reader};
+use crate::catalogue_index::{self, Standing};
 use crate::personal_apps;
 use crate::places::Ground;
 
@@ -492,11 +493,62 @@ async fn read_of(
   Ok((files, commit, read))
 }
 
+// How the repository stands with the public lists; one they or the installation leave out is read no further.
+async fn admitted(ground: &Ground, source: &Source) -> Result<Standing, Fault> {
+  let repository = format!("{}/{}", source.owner, source.name);
+  let standing = catalogue_index::standing(ground, &repository).await.map_err(Fault::BadRequest)?;
+
+  if standing.blocked {
+    return Err(Fault::Blocked(format!("{repository} is blocked here, so nothing of it is installed")));
+  }
+
+  Ok(standing)
+}
+
+// The review a listed repository passes before anything of it is kept: each item on its own, every one ending on
+// install. Answers the report.
+async fn judged(
+  ground: &Ground,
+  reader: &Reader,
+  source: &Source,
+  files: &BTreeMap<String, String>,
+  read: &Value,
+) -> Result<String, Fault> {
+  let named = format!("{}/{}", source.owner, source.name);
+  let unread = |why: serde_json::Error| Fault::BadRequest(format!("the preview does not read: {why}"));
+  let parts: Vec<Part> = serde_json::from_value(read["parts"].clone()).map_err(unread)?;
+  let asks: Asks = serde_json::from_value(read["permissions"].clone()).map_err(unread)?;
+  let lessons = read["memories"].as_array().map_or(0, Vec::len);
+  let unreviewed =
+    |why: String| Fault::Unreviewed(format!("{named} was not reviewed, so it is not installed: {why}"));
+
+  // With no item named, the review would be handed none of the files.
+  if parts.is_empty() {
+    return Err(unreviewed("its preview names no item".to_owned()));
+  }
+
+  let inputs = catalogue::review_inputs(&parts, &asks, lessons, files);
+  let reports = catalogue::reviews(ground, Some(reader.person()), inputs).await.map_err(&unreviewed)?;
+  let every = reports
+    .iter()
+    .all(|(_, report)| report.as_ref().is_ok_and(|report| catalogue::review_installs(report)));
+  let report = catalogue::joined(reports).map_err(unreviewed)?;
+
+  if !every {
+    return Err(Fault::ReviewRefused(format!("the review refused {named}:\n{report}")));
+  }
+
+  Ok(report)
+}
+
 /// What the store shows before it installs anything: the item as its own manifest gives it, what it contributes and
 /// asks for, the publisher and icon, the commit it is pinned to, and its README where the repository carries one
 /// (docs/api.md, 「catalogue」).
 pub async fn preview(ground: &Ground, asked: &str) -> Result<CataloguePreview, Fault> {
   let source = parse(asked).map_err(Fault::BadRequest)?;
+
+  admitted(ground, &source).await?;
+
   let (files, commit, read) = read_of(ground, &source).await?;
 
   let one = json!({
@@ -597,15 +649,17 @@ pub(crate) async fn shared(
 
 /// The item of a repository installed for the reader: read, shared into their company's catalogue aimed at them
 /// alone and offered to that company by the platform's own rule as every share is, then installed, with what it came
-/// from pinned to its commit (docs/person-nodes.md, 「Installing from a repository」).
+/// from pinned to its commit (docs/person-nodes.md, 「Installing from a repository」). `shown` is the commit the
+/// reader was shown, refused where the ref stands elsewhere now. A repository a public list names is installed only
+/// past the review; any other is reviewed once installed.
 pub async fn install(
   ground: &std::sync::Arc<Ground>,
   reader: &Reader,
   asked: &str,
   language: Option<&str>,
+  shown: Option<&str>,
 ) -> Result<CatalogueApp, Fault> {
   let source = parse(asked).map_err(Fault::BadRequest)?;
-  let (files, commit, _) = read_of(ground, &source).await?;
   let language = language
     .map(str::trim)
     .filter(|one| !one.is_empty())
@@ -617,16 +671,65 @@ pub async fn install(
       catalogue::LOCALES.map(|(locale, _)| locale).join(", ")
     )));
   }
-  let version = source.version(&commit);
-  let (id, key) = shared(ground, reader, &files, &version, language, Some(&source.name)).await?;
 
-  stand(&ground.db, reader.company(), &id, &source, &commit, &reader.account()).await?;
+  if reader.member().is_none() {
+    return Err(Fault::Forbidden("the administrator installs no item of a company".to_owned()));
+  }
+
+  let standing = admitted(ground, &source).await?;
+  let (files, commit, read) = read_of(ground, &source).await?;
+
+  if shown.is_some_and(|shown| !shown.trim().eq_ignore_ascii_case(&commit)) {
+    return Err(Fault::Moved(format!(
+      "{}/{} has moved since it was shown: preview it again",
+      source.owner, source.name
+    )));
+  }
+
+  let version = source.version(&commit);
+  let (report, held) = if standing.listed {
+    let id = format!("{}-{}", reader.account(), read["name"].as_str().unwrap_or_default());
+    let held = catalogue::newest_of(ground, reader.company(), &id).await;
+
+    // A stranger's plugin of the same name would otherwise stand as a new version of the reader's own item.
+    if held.is_some() && !came_from(&ground.db, reader.company(), &id, &source).await? {
+      return Err(Fault::NameTaken(format!(
+        "you already have an item of this name, which {}/{} would overwrite",
+        source.owner, source.name
+      )));
+    }
+
+    let report = judged(ground, reader, &source, &files, &read).await?;
+    let hash = node_link::keeping::source_hash(&files);
+    let same = held
+      .filter(|held| !held.withdrawn && held.version == version && held.source_hash == hash)
+      .map(|held| (id, held.key));
+
+    (Some(report), same)
+  } else {
+    (None, None)
+  };
+  let (id, key) = match held {
+    Some(held) => held,
+    None => shared(ground, reader, &files, &version, language, Some(&source.name)).await?,
+  };
+
+  stand(&ground.db, reader.company(), &id, &source, &commit, &reader.account(), standing.listed).await?;
   catalogue::offer_to_company(ground, &key, reader.company(), reader.person()).await?;
+
+  if let Some(report) = &report {
+    let company = reader.company().to_string();
+
+    catalogue::write_review(ground, &company, &id, &version, "written", report).await;
+  }
 
   let installed = catalogue::install(ground, reader, &id).await;
 
   if installed.is_ok() {
-    catalogue::spawn_review(ground, reader.company(), Some(reader.person()), &id, &source.version(&commit));
+    if report.is_none() {
+      catalogue::spawn_review(ground, reader.company(), Some(reader.person()), &id, &version);
+    }
+
     catalogue::spawn_keep(ground, vec![reader.account()]);
   }
 
@@ -647,6 +750,7 @@ pub async fn share_newest(ground: &Ground, reader: &Reader, id: &str) -> Result<
     git_ref: (held.git_ref != DEFAULT_REF).then(|| held.git_ref.clone()),
     ..source
   };
+  let standing = admitted(ground, &source).await?;
   let (files, commit) = checkout(ground, &source).await?;
   let newest = looked(&held.repository, &held.git_ref, mirror(ground).as_deref())
     .await
@@ -672,12 +776,23 @@ pub async fn share_newest(ground: &Ground, reader: &Reader, id: &str) -> Result<
     return Err(Fault::BadRequest(format!("the repository now holds {now_named}, which is not {id}")));
   }
 
+  // What was once found in a public list is reviewed at every update, listed still or not.
+  let listed = held.listed || standing.listed;
+  let report = match listed {
+    true => Some(judged(ground, reader, &source, &files, &read).await?),
+    false => None,
+  };
   let language = catalogue::language_of(ground, reader.company(), id).await?;
+  let version = source.version(&commit);
 
-  shared(ground, reader, &files, &source.version(&commit), &language, Some(&source.name)).await?;
+  shared(ground, reader, &files, &version, &language, Some(&source.name)).await?;
+
+  if let Some(report) = &report {
+    catalogue::write_review(ground, &reader.company().to_string(), id, &version, "written", report).await;
+  }
 
   // The copy now stands on what was just shared, so the store stops telling of an update it has already made.
-  stand(&ground.db, reader.company(), id, &source, &commit, &held.installed_by).await?;
+  stand(&ground.db, reader.company(), id, &source, &commit, &held.installed_by, listed).await?;
   Ok(true)
 }
 
@@ -773,13 +888,14 @@ struct Held {
   upstream: String,
   waiting: bool,
   installed_by: String,
+  listed: bool,
 }
 
 // The row of one item of one company, where the store installed it from a repository.
 async fn row(db: &sea_orm::DatabaseConnection, company: i64, item: &str) -> Result<Option<Held>, Fault> {
   let rows = store::all(
     db,
-    r#"SELECT "company", "item", "repository", "git_ref", "commit", "checked_at", "upstream", "waiting", "account"
+    r#"SELECT "company", "item", "repository", "git_ref", "commit", "checked_at", "upstream", "waiting", "account", "listed"
        FROM "catalogue_github" WHERE "company" = $1 AND "item" = $2"#,
     vec![company.into(), item.into()],
   )
@@ -796,6 +912,8 @@ async fn row(db: &sea_orm::DatabaseConnection, company: i64, item: &str) -> Resu
     upstream: one.try_get::<String>("", "upstream").unwrap_or_default(),
     waiting: one.try_get::<i64>("", "waiting").unwrap_or(0) != 0,
     installed_by: one.try_get::<String>("", "account").unwrap_or_default(),
+    // Doubt reviews.
+    listed: one.try_get::<i64>("", "listed").unwrap_or(1) != 0,
   }))
 }
 
@@ -807,17 +925,20 @@ async fn stand(
   source: &Source,
   commit: &str,
   account: &str,
+  listed: bool,
 ) -> Result<(), Fault> {
   store::run(
     db,
     r#"INSERT INTO "catalogue_github"
-         ("company", "item", "repository", "git_ref", "commit", "account", "checked_at", "upstream", "waiting")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ("company", "item", "repository", "git_ref", "commit", "account", "checked_at", "upstream", "waiting",
+          "listed")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT ("company", "item")
        DO UPDATE SET "repository" = EXCLUDED."repository", "git_ref" = EXCLUDED."git_ref",
                      "commit" = EXCLUDED."commit", "account" = EXCLUDED."account",
                      "checked_at" = EXCLUDED."checked_at", "upstream" = EXCLUDED."upstream",
-                     "waiting" = EXCLUDED."waiting" "#,
+                     "waiting" = EXCLUDED."waiting",
+                     "listed" = GREATEST("catalogue_github"."listed", EXCLUDED."listed") "#,
     vec![
       company.into(),
       item.into(),
@@ -828,12 +949,29 @@ async fn stand(
       crate::now_ms().into(),
       commit.into(),
       0_i64.into(),
+      i64::from(listed).into(),
     ],
   )
   .await
   .map_err(|why| Fault::BadRequest(why.detail))?;
 
   Ok(())
+}
+
+// Whether the item of the store was installed from this repository.
+async fn came_from(
+  db: &sea_orm::DatabaseConnection,
+  company: i64,
+  item: &str,
+  source: &Source,
+) -> Result<bool, Fault> {
+  let repository = format!("https://{GITHUB}/{}/{}", source.owner, source.name);
+
+  Ok(
+    row(db, company, item)
+      .await?
+      .is_some_and(|held| held.repository.eq_ignore_ascii_case(&repository)),
+  )
 }
 
 // What the store last saw upstream of one install, and whether that makes an update wait.

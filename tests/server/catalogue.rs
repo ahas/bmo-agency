@@ -598,6 +598,8 @@ pub(crate) async fn stood_with(more: BTreeMap<String, String>) -> Stood {
     BTreeMap::from([(personal_apps::POCKET_VARIABLE.to_owned(), pocket.to_string_lossy().into_owned())]);
 
   variables.extend(relations.variables());
+  // A closed address, so no read of a repository reaches the default public list.
+  variables.insert("BMO_CATALOGUE_INDEX_BASE".to_owned(), "http://127.0.0.1:9".to_owned());
   variables.extend(more);
   let ground = seeded_with(scratch.db(), home.path(), &variables).await;
 

@@ -15857,7 +15857,8 @@
           "not-found",
           "app-refused",
           "access-unchecked",
-          "other-company"
+          "other-company",
+          "repository-blocked"
         ],
         "parameters": [
           {
@@ -15936,7 +15937,11 @@
           "personal-apps-withheld",
           "install-withheld",
           "name-taken",
-          "locked"
+          "locked",
+          "repository-moved",
+          "repository-blocked",
+          "review-refused",
+          "review-unavailable"
         ],
         "parameters": [
           {
@@ -16678,7 +16683,10 @@
           "rate-limited",
           "access-unchecked",
           "awaiting-approval",
-          "permission-withheld"
+          "permission-withheld",
+          "repository-blocked",
+          "review-refused",
+          "review-unavailable"
         ],
         "parameters": [
           {
@@ -37168,6 +37176,11 @@
             "description": "The members of a pack: other extensions installed with this one, each `<publisher>.<name>`.",
             "default": []
           },
+          "adult": {
+            "type": "boolean",
+            "description": "Whether its maker marks it for adults.",
+            "default": false
+          },
           "contributes": {
             "type": "object",
             "additionalProperties": {
@@ -37201,6 +37214,7 @@
           "engines",
           "dependencies",
           "pack",
+          "adult",
           "contributes",
           "about"
         ],
@@ -37836,6 +37850,14 @@
             "type": "string",
             "description": "`https://github.com/<owner>/<name>`, its `/tree/<ref>` part, or the short `<owner>/<name>@<ref>`."
           },
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The commit an install was shown, refused where the ref stands elsewhere now.",
+            "default": null
+          },
           "language": {
             "type": [
               "string",
@@ -37846,6 +37868,7 @@
         },
         "required": [
           "url",
+          "commit",
           "language"
         ],
         "description": "CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to\npin where the address names none, and the language its plain text is written in where the item names none."
@@ -41012,8 +41035,48 @@
           }
         }
       },
+      "RepositoryBlocked": {
+        "description": "repository-blocked",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RepositoryMoved": {
+        "description": "repository-moved",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "ResultOutside": {
         "description": "result-outside",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ReviewRefused": {
+        "description": "review-refused",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ReviewUnavailable": {
+        "description": "review-unavailable",
         "content": {
           "application/json": {
             "schema": {

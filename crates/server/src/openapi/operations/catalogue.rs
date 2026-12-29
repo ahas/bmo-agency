@@ -303,6 +303,7 @@ pub(in crate::openapi) const CATALOGUE: &[Operation] = &[
       "app-refused",
       "access-unchecked",
       "other-company",
+      "repository-blocked",
     ],
   },
   Operation {
@@ -328,6 +329,10 @@ pub(in crate::openapi) const CATALOGUE: &[Operation] = &[
       "install-withheld",
       "name-taken",
       "locked",
+      "repository-moved",
+      "repository-blocked",
+      "review-refused",
+      "review-unavailable",
     ],
   },
   Operation {
@@ -543,6 +548,9 @@ pub(in crate::openapi) const CATALOGUE: &[Operation] = &[
       "access-unchecked",
       "awaiting-approval",
       "permission-withheld",
+      "repository-blocked",
+      "review-refused",
+      "review-unavailable",
     ],
   },
   Operation {

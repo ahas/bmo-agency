@@ -64,7 +64,7 @@ async fn registry_file(
 }
 
 // The reviewer's model behind the gateway: it refuses an item whose files ask it to.
-async fn reviewing(axum::Json(body): axum::Json<Value>) -> axum::Json<Value> {
+pub(super) async fn reviewing(axum::Json(body): axum::Json<Value>) -> axum::Json<Value> {
   let verdict = if body.to_string().contains("REFUSE ME") { "refuse" } else { "install" };
 
   axum::Json(json!({
@@ -73,7 +73,7 @@ async fn reviewing(axum::Json(body): axum::Json<Value>) -> axum::Json<Value> {
   }))
 }
 
-async fn served(routes: axum::Router) -> String {
+pub(super) async fn served(routes: axum::Router) -> String {
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());
 
