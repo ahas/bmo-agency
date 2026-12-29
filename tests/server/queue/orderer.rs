@@ -5,7 +5,7 @@
 
 use agency_server::outbox::Receiver;
 use agency_server::queue::orderer::{
-  ordered_by_of, orderer_of_job, parent_of, room_of, JobService, Orderer,
+  JobService, Orderer, ordered_by_of, orderer_of_job, parent_of, room_of,
 };
 use policy::job_notices::JOB_NOTICES;
 use serde_json::json;
