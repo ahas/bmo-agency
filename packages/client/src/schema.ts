@@ -1127,7 +1127,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** File an item in the job service as a supervisor asks: the room the request names as the item's scope unless a queue's owner answers another, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once. */
+        /** File an item in the job service as a supervisor asks: the room it was asked in as the item's scope unless a queue's owner answers another, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once. */
         post: operations["createItemFilings"];
         delete?: never;
         options?: never;
@@ -6320,24 +6320,29 @@ export interface components {
         };
         /**
          * @description ItemFilingAsk: an item a supervisor files; the agent is the one its harness plugin was started for, and the
-         *     room whose words asked for it and the messages it answers are named by the calling program's own run record.
+         *     room of the turn that files and the messages it answers are named by the calling program's own run record.
          */
         ItemFilingAsk: {
             agentName: string;
             /**
              * Format: int64
-             * @description The room whose words asked for the item, read off the run standing in the place the calling program
-             *     stands in; none where its run answers no room.
+             * @description The room of the turn that files, read off the run standing in the place the calling program stands in; none
+             *     where its run answers no room.
              */
             room?: number | null;
+            /**
+             * Format: int64
+             * @description The room the item was asked in, where the call names it, as `FileItem`'s `askedIn` says.
+             */
+            askedIn?: number | null;
             /**
              * @description The messages the item was asked in, in the order the receiver numbered them: those the call names, else the
              *     one its run holds; empty where its run answers none.
              */
             messages?: number[];
             /**
-             * @description True where the model named the messages itself: each of them is then one the room holds, or the filing is
-             *     refused.
+             * @description True where the model named the messages itself: the room the item was asked in then holds each of them, or
+             *     the filing is refused.
              */
             named?: boolean;
             /** @description The id of the session that files, read off the calling program's run; none where it names none. */
@@ -12152,16 +12157,24 @@ export interface components {
              */
             conversation?: components["schemas"]["ConversationPiece"][];
             /**
-             * @description The numbers of the messages this item answers, as they stand at the head of each line you were given, or of
-             *     earlier messages of that room. Name them whenever your run holds more than one message; the item's
-             *     conversation is those messages and no other. Left out where the run holds one, which is then the one, unless
-             *     `answersNone` is true.
+             * @description The numbers of the messages this item answers, as they stand at the head of each line you were given, lines
+             *     from another room among them, or of earlier messages of such a room; one item's numbers are all of one room.
+             *     Name them whenever your run holds more than one message; the item's conversation is those messages and no
+             *     other. Left out where the run holds one, which is then the one, unless `answersNone` is true.
              */
             answering?: number[];
             /**
+             * Format: int64
+             * @description The number of the room the item was asked in, as a line's head shows it (`[chat:<number>]`). Name it only
+             *     where the numbers in `answering` stand in several rooms, or, with `answersNone`, where the item was asked for
+             *     in a room but by no numbered message, as in a live talk.
+             */
+            askedIn?: number | null;
+            /**
              * @description True where the item answers none of the messages your run holds, such as a request handed over from a live
              *     talk or a fault you found yourself: no message is added, however many the run holds. Name no `answering` with
-             *     it.
+             *     it. With no `askedIn` it is no room's request, so name `project` for a project's work that is in no
+             *     repository.
              */
             answersNone?: boolean;
             /** @description Set only where a filing was refused `already-filed` and this is other work than the item it named. */
@@ -13513,6 +13526,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description room-ambiguous */
+        RoomAmbiguous: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description room-bound */
         RoomBound: {
             headers: {
@@ -13783,6 +13805,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description unknown-message */
+        UnknownMessage: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description unknown-model */
         UnknownModel: {
             headers: {
@@ -13830,6 +13861,15 @@ export interface components {
         };
         /** @description unknown-role */
         UnknownRole: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description unknown-room */
+        UnknownRoom: {
             headers: {
                 [name: string]: unknown;
             };
@@ -16309,7 +16349,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["UnknownRepository"];
-            422: components["responses"]["AgentUnnamed"];
+            422: components["responses"]["UnknownMessage"];
             502: components["responses"]["UpstreamFailed"];
         };
     };

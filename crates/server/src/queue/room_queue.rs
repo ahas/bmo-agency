@@ -10,7 +10,10 @@ pub struct RoomQueue;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomQueueAsk {
-  pub room: i64,
+  /// The room the item was asked in; null where no room asked for it.
+  pub room: Option<i64>,
+  /// The room of the turn that files; null where its run answers no room.
+  pub turn_room: Option<i64>,
   pub account: Option<i64>,
   pub repository: Option<String>,
   pub repositories: Vec<String>,

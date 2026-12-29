@@ -3169,7 +3169,7 @@ where the shell stands in an agent's program, else the owner.
 | GET | `/jobs/{jobId}/carried` | `carried`, whether the job pipeline carries a send of the job now. |
 | POST | `/job-hooks` | Ask the job pipeline at one of its hook points, `point` with its `ask`; answered `answer`. Refused `not-found` for a point the pipeline does not answer and `service-unavailable` where the process holds no pipeline. |
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the send it works now, or kept for its next send. |
-| POST | `/item-filings` | File an item in the job service as a supervisor asks: its goal and where it says one its background, the messages the request names as the item's conversation, the room the request names as the item's `scope` unless a queue's owner answers a queue and scope of its own, the repository it names as its `assigneeName`, `ordered-by` its own name where it is a supervisor, the account its supervisor is filed under as its `account`, and raised as that person's own word, so it opens at once. |
+| POST | `/item-filings` | File an item in the job service as a supervisor asks: its goal and where it says one its background, the messages the request names as the item's conversation, the room it was asked in as the item's `scope` unless a queue's owner answers a queue and scope of its own, the repository it names as its `assigneeName`, `ordered-by` its own name where it is a supervisor, the account its supervisor is filed under as its `account`, and raised as that person's own word, so it opens at once. |
 | POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the messages the request names added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, as a supervisor asks. |
 | POST | `/job-moves` | Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, as a supervisor asks. |
@@ -3371,11 +3371,12 @@ service.
 
 - **The room and the messages a filing or a rewrite speaks of are read off the calling program's own run record.**
   `POST /item-filings` and `POST /item-rewrites` each take, beside the `agentName`, a `room` and `messages`: the room
-  whose words asked for the item and the numbers of the messages it answers, which the calling tool reads off the
+  of the turn that calls and the numbers of the messages the call answers, which the calling tool reads off the
   run standing in the place its program stands in, from the messages the run holds, those it started on and those
   pushed into it since: the ones the model names in `answering`, earlier messages of the room among them, else the
   run's one, or none where the call says `answersNone`. A filing also takes the `session` that files, read off that
-  run, `named`, true where the model named the messages itself, and `separate`, the filer's word that the work is
+  run, `named`, true where the model named the messages itself, `askedIn`, the room the model names as the one the
+  item was asked in, and `separate`, the filer's word that the work is
   other than what was filed already. A room's own program and the supervisor's main program each
   stand in a place of their own (`docs/supervisors.md`, 「A room with a program of its own」), so what one files
   speaks of its own room, and a run that answers no room carries neither. The stops, moves and reviews and a
@@ -3400,30 +3401,39 @@ service.
     carries no piece. Nothing writes an item's `brief` any more, and a filing naming one is refused 400 with the
     goal's name, so a filer on the old shape is told what to write rather than filing words no worker reads. What
     the goal is not is said once, in the steps: a goal holds no step, no file name and no repository;
+  - **the room an item was asked in is the one that holds its words,** not the room of the turn that files. Where
+    the filing names `messages` or `askedIn`, the receiver says which rooms hold them
+    (`GET /supervisors/{supervisorName}/asked-rooms`): one room is the room asked in; none is 422
+    `unknown-message`, or `unknown-room` for an `askedIn` with no message; several are 422 `room-ambiguous`,
+    naming them for `askedIn`; a receiver that is not there or does not answer is 502 `upstream-failed`. Each
+    refusal raises nothing. A filing naming neither was asked in no room, save that a supervisor bound to one
+    room files for that room;
   - **words agency could not read are said, and the filing goes on.** Where the request names no messages,
-    or the receiver names none or does not answer them, the item is raised with an empty conversation, the answer
+    or the receiver does not answer them, the item is raised with an empty conversation, the answer
     says why (`wordsRefused`) and shows the one piece the item was raised from — the filing itself, under the
     filing supervisor's name at the moment of the filing (`raisedFrom`) — so what stands behind the empty list is
     seen; none of that piece is written into the item. `conversation` answers the pieces as the item now holds them;
   - **a number the model named is one the room holds.** Where `named` is true and the receiver holds no such message
-    in the request's `room`, the call is refused 422 `unknown-message` and nothing is raised; a message the run held
+    in the room asked in, the call is refused 422 `unknown-message` and nothing is raised; a message the run held
     and the model did not name is passed over;
-  - **one request is filed once.** The route writes the labels `asked-messages`, the room and the message numbers as
-    `<room>:<number>,…` on an item of a room, and `asked-session`, the session that filed, and drops a caller's
+  - **one request is filed once.** The route writes the labels `asked-messages`, the room asked in and the message
+    numbers as `<room>:<number>,…` on an item of a room, and `asked-session`, the session that filed, and drops a caller's
     values of both. Under one lock held until the item is raised, it reads the unfinished items (`draft`, `open`,
     `leased`, `held`) the filing supervisor ordered and refuses 409 `already-filed`, naming the item's number and
     title, where one of the same room answers a message the request answers, or, for a request answering none, one
-    was filed for that room by another session within the last two hours. `separate` true files it all the same.
+    was filed for that room by another session within the last two hours; for a request asked in no room, one
+    another session filed within those two hours with the same `queueName` and `assigneeName`. `separate` true files it all the same.
     Items that cannot be read are 502 `upstream-failed`, nothing raised;
   - **an item placed in another room's queue carries no words of the room it was asked in.** Where the queue's
     owner answers `placed` (「Hook points」, `room-queue`), the messages named and a `conversation` handed over
     are neither read nor written, since the queue's readers need not be that room's: `wordsRefused` says why,
-    `placed` answers the owner's sentence, and the item carries the label `asked-in`, the room the request names.
+    `placed` answers the owner's sentence, and the item carries the label `asked-in`, the room asked in.
     Where the owner also answers `toldWhereAsked`, the item carries the label `told-in` with the same room, and is
     told there rather than in its queue's room. The filing route alone writes these labels, and a caller's values
     of them are dropped. `project`, a project's id or
-    `none`, chooses the queue's owner; an id on a filing that names no room is 400 `bad-request`;
-  - its `scope` is the room the request names, unless a queue's owner answers a queue and
+    `none`, chooses the queue's owner. An item asked in no room carries none of `asked-messages`, `asked-in` and
+    `told-in`;
+  - its `scope` is the room asked in, none where no room asked, unless a queue's owner answers a queue and
     scope of its own (「Hook points」, `room-queue`), which then stand in place of the call's `queueName` and the
     room;
   - `repository` names the repository the work is in, one the store holds (`GET /repositories`), and is
@@ -4285,15 +4295,16 @@ notice to a reader resuming too late (「events」 above), never published as an
   the supply outbox until they are taken. A capture may exceed its reservation, and one whose reservation the
   consumer let go at its expiry is taken as a charge of that amount.
 - **`room-queue`**: asked as an item is filed (「assignments and jobs」), after agency's own checks and before the
-  item is raised. Each ask is `{ "point": "room-queue", "ask": { "room", "account", "repository",
-  "repositories", "byRepository", "project", "boundRoom", "messages" } }`: `room` the chat id of the send's room, `account` the account the filing supervisor is filed
+  item is raised. Each ask is `{ "point": "room-queue", "ask": { "room", "turnRoom", "account", "repository",
+  "repositories", "byRepository", "project", "boundRoom", "messages" } }`: `room` the chat id of the room the item
+  was asked in, or null where no room asked, `turnRoom` that of the room of the turn that files, or null, `account` the account the filing supervisor is filed
   under or null, `repository` the one the item goes to or null, `repositories` those its label `repositories`
   names, `byRepository` true where the filer takes an answer chosen by those repositories for a room that is
   nobody's, `project` the owner the filing chose by its id, `none` for no owner's, or null, and `boundRoom` the one
   room the filing supervisor is bound to, or null, and `messages` the numbers of the messages the filing answers.
   The answer, read from `answer`, is
   `{ "queueName", "scope", "placed", "toldWhereAsked" }` where an owner's queue takes the item, `placed` the sentence telling the
-  filer where it went when the room asked in is not that queue's own, else null or left out, `toldWhereAsked`
+  filer where it went when the room asked in, if any, is not that queue's own, else null or left out, `toldWhereAsked`
   true where who asked cannot see the queue's room, else false or left out,
   `{ "code", "error", "next" }` where the owner refuses the filing, answered to the filer 422 under that `code`
   and `next`, or null where no owner's queue takes it. Nobody registered: null. Registered and not answering, or
@@ -4386,7 +4397,8 @@ as a failure. The jobs tool on a node answers the same way.
   line, the item's later news and questions being handled only in the room their notices come to. It and `rewrite_item` answer the messages their run holds,
   those it started on and those pushed into it since (`pushed.json` in the place); their `answering` names the
   ones the call answers, earlier messages of the room among them, which the filing checks, and left out it takes
-  the run's one message, and is refused where the run holds several. `answersNone` true says the call answers no
+  the run's one message, and is refused where the run holds several. `file_item`'s `askedIn` names the room the
+  item was asked in, sent beside the run's room. `answersNone` true says the call answers no
   message: none is sent, however many the run holds, and it is refused beside an `answering` that names one. A
   `rewrite_item` call whose one change is `removing`, naming no `answering`, is taken the same way, so the words
   asking for an entry to be taken out are not added to the item. A filing also carries the id of the run's session
@@ -4438,7 +4450,8 @@ with `GET /items/{itemId}` and the lease renewed, or, where the run carrying its
 item's `wait-reason` label merged with `PATCH /items`; as a
 job is written, its item's `GET /items/{itemId}/notes` is read for its handoff, and as a job's work moves to
 another session, `POST /items/{itemId}/notes` is handed the handoff the old session left; as an item is filed, the
-messages the filing names are read at the receiver's `GET /rooms/{roomId}/messages/{messageId}` and the item is raised
+receiver's `GET /supervisors/{supervisorName}/asked-rooms` says which room the filing was asked in, the messages the
+filing names are read at the receiver's `GET /rooms/{roomId}/messages/{messageId}` and the item is raised
 with the job service's `POST /items`; as a further instruction is put on an item filed already, the item's own
 words, the words that instruction was said in and the plan behind the work are saved in one ask of the job
 service's `POST /items/{itemId}/rewrites`; as a job's review puts

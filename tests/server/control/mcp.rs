@@ -338,6 +338,22 @@ async fn a_file_item_call_carries_the_room_and_messages_of_the_run_standing_in_t
   assert_eq!(asked[0]["project"], "none");
 }
 
+// A room the model names travels beside the run's own room, which it does not replace.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_item_call_naming_the_room_asked_in_carries_it_beside_the_turn_s_room() {
+  let (_, asked) = tool_through_the_plugin(
+    &[],
+    "/item-filings",
+    "file_item",
+    json!({ "title": "t", "goal": "g", "queueName": "q", "answersNone": true, "askedIn": -9 }),
+  )
+  .await;
+
+  assert_eq!(asked.len(), 1, "agency was asked the filing once");
+  assert_eq!((&asked[0]["askedIn"], &asked[0]["room"]), (&json!(-9), &json!(-7)));
+  assert!(asked[0].get("messages").is_none(), "{}", asked[0]);
+}
+
 // A run takes messages in after it started; each filing and each rewrite names the one it answers and carries
 // that one alone, however many the run holds.
 #[tokio::test(flavor = "multi_thread")]

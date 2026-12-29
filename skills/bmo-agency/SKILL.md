@@ -40,7 +40,7 @@ they are the operator's.
 
 | Tool | What it does | Arguments (required in bold) |
 |---|---|---|
-| `agency/file_item` | Files an item in the job service, with the messages your run answers as its conversation; it opens at once as filed. Name in `answering` the ones it answers, or set `answersNone` where it answers none. | **`title`**, **`goal`**, **`queueName`**, `answering`, `answersNone`, `background`, `conversation`, `repository`, `project`, `priority`, `assigneeName`, `requesterName`, `labels` |
+| `agency/file_item` | Files an item in the job service, with the messages your run answers as its conversation; it opens at once as filed. Name in `answering` the ones it answers, all of one room, or set `answersNone` where it answers none; `askedIn` names the room it was asked in where the numbers stand in several, or where no numbered message asked. | **`title`**, **`goal`**, **`queueName`**, `answering`, `answersNone`, `askedIn`, `background`, `conversation`, `repository`, `project`, `priority`, `assigneeName`, `requesterName`, `labels` |
 | `agency/rewrite_item` | Puts a further instruction on an item filed already: its words rewritten, the messages your run answers added to its conversation (none with `answersNone`) and the entries in `removing` (`{messageId, at?}`) taken out of it, in one save. | **`itemId`**, `answering`, `answersNone`, `removing`, `goal`, `background`, `conversation` |
 | `agency/stop_job` | Stops a starting, running or reviewing job. | **`reason`**, and exactly one of `jobId` or `itemId` |
 | `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`) |
@@ -73,7 +73,8 @@ they are the operator's.
    the room's conversation, so write what the work needs of it in `background`. Where several projects hold the
    repository, or only some of the work's repositories are in one, the filing is refused with what to do: name the
    project's id in `project`, or add the repository to it. `project` `none` files it in the common list as no
-   project's work; otherwise leave `project` out.
+   project's work; otherwise leave `project` out. A filing no room asked for (`answersNone` with no `askedIn`) is
+   placed by its repository or its `project` alone, so name `project` for a project's work in no repository.
    To place the item under a goal of its queue, put the goal's id in `labels.goal`. Read the ids with
    `project_goal`, naming `project` for a project's queue and leaving it out for a global one; leave the label
    out where no goal fits. It is not the item's own `goal` text.

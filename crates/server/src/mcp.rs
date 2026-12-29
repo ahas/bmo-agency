@@ -235,6 +235,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
           let ask = ItemFilingAsk {
             agent_name,
             room,
+            asked_in: item.asked_in,
             messages: messages?,
             named: !item.answering.is_empty(),
             session,

@@ -4610,7 +4610,7 @@
         "tags": [
           "assignments-and-jobs"
         ],
-        "summary": "File an item in the job service as a supervisor asks: the room the request names as the item's scope unless a queue's owner answers another, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once.",
+        "summary": "File an item in the job service as a supervisor asks: the room it was asked in as the item's scope unless a queue's owner answers another, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -4635,7 +4635,7 @@
             "$ref": "#/components/responses/UnknownRepository"
           },
           "422": {
-            "$ref": "#/components/responses/AgentUnnamed"
+            "$ref": "#/components/responses/UnknownMessage"
           },
           "502": {
             "$ref": "#/components/responses/UpstreamFailed"
@@ -4646,6 +4646,9 @@
           "bad-request",
           "forbidden",
           "unknown-repository",
+          "unknown-message",
+          "unknown-room",
+          "room-ambiguous",
           "agent-unnamed",
           "unknown-agent",
           "seat-refused",
@@ -24050,7 +24053,15 @@
               "null"
             ],
             "format": "int64",
-            "description": "The room whose words asked for the item, read off the run standing in the place the calling program\nstands in; none where its run answers no room."
+            "description": "The room of the turn that files, read off the run standing in the place the calling program stands in; none\nwhere its run answers no room."
+          },
+          "askedIn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The room the item was asked in, where the call names it, as `FileItem`'s `askedIn` says."
           },
           "messages": {
             "type": "array",
@@ -24062,7 +24073,7 @@
           },
           "named": {
             "type": "boolean",
-            "description": "True where the model named the messages itself: each of them is then one the room holds, or the filing is\nrefused."
+            "description": "True where the model named the messages itself: the room the item was asked in then holds each of them, or\nthe filing is refused."
           },
           "session": {
             "type": [
@@ -24154,7 +24165,7 @@
           "queueName",
           "labels"
         ],
-        "description": "ItemFilingAsk: an item a supervisor files; the agent is the one its harness plugin was started for, and the\nroom whose words asked for it and the messages it answers are named by the calling program's own run record."
+        "description": "ItemFilingAsk: an item a supervisor files; the agent is the one its harness plugin was started for, and the\nroom of the turn that files and the messages it answers are named by the calling program's own run record."
       },
       "ItemRewritten": {
         "type": "object",
@@ -39500,11 +39511,19 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "The numbers of the messages this item answers, as they stand at the head of each line you were given, or of\nearlier messages of that room. Name them whenever your run holds more than one message; the item's\nconversation is those messages and no other. Left out where the run holds one, which is then the one, unless\n`answersNone` is true."
+            "description": "The numbers of the messages this item answers, as they stand at the head of each line you were given, lines\nfrom another room among them, or of earlier messages of such a room; one item's numbers are all of one room.\nName them whenever your run holds more than one message; the item's conversation is those messages and no\nother. Left out where the run holds one, which is then the one, unless `answersNone` is true."
+          },
+          "askedIn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The number of the room the item was asked in, as a line's head shows it (`[chat:<number>]`). Name it only\nwhere the numbers in `answering` stand in several rooms, or, with `answersNone`, where the item was asked for\nin a room but by no numbered message, as in a live talk."
           },
           "answersNone": {
             "type": "boolean",
-            "description": "True where the item answers none of the messages your run holds, such as a request handed over from a live\ntalk or a fault you found yourself: no message is added, however many the run holds. Name no `answering` with\nit."
+            "description": "True where the item answers none of the messages your run holds, such as a request handed over from a live\ntalk or a fault you found yourself: no message is added, however many the run holds. Name no `answering` with\nit. With no `askedIn` it is no room's request, so name `project` for a project's work that is in no\nrepository."
           },
           "separate": {
             "type": "boolean",
@@ -41247,6 +41266,16 @@
           }
         }
       },
+      "RoomAmbiguous": {
+        "description": "room-ambiguous",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "RoomBound": {
         "description": "room-bound",
         "content": {
@@ -41547,6 +41576,16 @@
           }
         }
       },
+      "UnknownMessage": {
+        "description": "unknown-message",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "UnknownModel": {
         "description": "unknown-model",
         "content": {
@@ -41599,6 +41638,16 @@
       },
       "UnknownRole": {
         "description": "unknown-role",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnknownRoom": {
+        "description": "unknown-room",
         "content": {
           "application/json": {
             "schema": {
@@ -41699,7 +41748,7 @@
   "x-tools": [
     {
       "name": "file_item",
-      "description": "File an item in the job service, with the messages named in `answering` as the item's conversation, or with none where `answersNone` is true: it opens at once as filed. Where a queue's owner answers for the room, or for the project holding the repository, the item goes to that queue and scope, whatever `queueName` names; where it then says `placed`, tell the room that in one line; the item's later news and questions are handled only in the room their notices come to, never repeated in another. A refusal `already-filed` names the item that stands for this work: file again with `separate` only for other work.",
+      "description": "File an item in the job service, with the messages named in `answering` as the item's conversation, or with none where `answersNone` is true: it opens at once as filed. Where a queue's owner answers for the room the item was asked in, or for the project holding the repository, the item goes to that queue and scope, whatever `queueName` names; where it then says `placed`, tell the room that in one line; the item's later news and questions are handled only in the room their notices come to, never repeated in another. A refusal `already-filed` names the item that stands for this work: file again with `separate` only for other work.",
       "input": {
         "$ref": "#/components/schemas/FileItem"
       },

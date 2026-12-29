@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use credential::Credential;
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use policy::fill_marks;
 use policy::job_notices::JOB_NOTICES;
 use reqwest::StatusCode;
@@ -23,6 +24,11 @@ use crate::queue::orderer::Orderer;
 
 // What the key and the kind of the notice telling of an undelivered one begin with.
 const UNDELIVERED: &str = "notice-undelivered:";
+
+#[derive(Deserialize)]
+struct AskedRooms {
+  rooms: Vec<i64>,
+}
 
 /// What the receiver is called in what is said of it.
 pub const RECEIVER: &str = "receiver";
@@ -199,6 +205,50 @@ impl Receiver {
       .filter(|voice| !voice.is_empty())
       .map(str::to_owned)
       .ok_or_else(|| format!("the receiver's {route} names no voice"))
+  }
+
+  /// The rooms that hold every message of `messages` for `supervisor`, or with no message the room `within` where
+  /// it answers it (`GET /supervisors/{supervisorName}/asked-rooms`); `room` and `session` are the asking turn's.
+  /// An empty list is the receiver's answer that no room does, so anything but an answered list is the error.
+  pub async fn asked_rooms(
+    &self,
+    supervisor: &str,
+    messages: &[i64],
+    room: Option<i64>,
+    session: Option<&str>,
+    within: Option<i64>,
+  ) -> Result<Vec<i64>, String> {
+    let route = "GET /supervisors/{supervisorName}/asked-rooms";
+    let name = utf8_percent_encode(supervisor, NON_ALPHANUMERIC);
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    let numbers = messages.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+
+    query.append_pair("messages", &numbers);
+
+    if let Some(room) = room {
+      query.append_pair("room", &room.to_string());
+    }
+
+    if let Some(session) = session {
+      query.append_pair("session", session);
+    }
+
+    if let Some(within) = within {
+      query.append_pair("in", &within.to_string());
+    }
+
+    let answer = self.get(&format!("/supervisors/{name}/asked-rooms?{}", query.finish())).await?;
+    let status = answer.status();
+
+    if !status.is_success() {
+      return Err(format!("the receiver answered {} to {route}", status.as_u16()));
+    }
+
+    answer
+      .json::<AskedRooms>()
+      .await
+      .map(|asked| asked.rooms)
+      .map_err(|why| why.to_string())
   }
 
   /// One message of a room, as the receiver keeps it (`GET /rooms/{roomId}/messages/{messageId}`): none where it

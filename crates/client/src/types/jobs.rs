@@ -83,21 +83,24 @@ pub struct ConversationRemoval {
 }
 
 /// ItemFilingAsk: an item a supervisor files; the agent is the one its harness plugin was started for, and the
-/// room whose words asked for it and the messages it answers are named by the calling program's own run record.
+/// room of the turn that files and the messages it answers are named by the calling program's own run record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemFilingAsk {
   pub agent_name: String,
-  /// The room whose words asked for the item, read off the run standing in the place the calling program
-  /// stands in; none where its run answers no room.
+  /// The room of the turn that files, read off the run standing in the place the calling program stands in; none
+  /// where its run answers no room.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub room: Option<i64>,
+  /// The room the item was asked in, where the call names it, as `FileItem`'s `askedIn` says.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub asked_in: Option<i64>,
   /// The messages the item was asked in, in the order the receiver numbered them: those the call names, else the
   /// one its run holds; empty where its run answers none.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub messages: Vec<i64>,
-  /// True where the model named the messages itself: each of them is then one the room holds, or the filing is
-  /// refused.
+  /// True where the model named the messages itself: the room the item was asked in then holds each of them, or
+  /// the filing is refused.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub named: bool,
   /// The id of the session that files, read off the calling program's run; none where it names none.
@@ -168,15 +171,21 @@ pub struct FileItem {
   /// in a project's queue from another room carries none, so say in `background` what the work needs of them.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
-  /// The numbers of the messages this item answers, as they stand at the head of each line you were given, or of
-  /// earlier messages of that room. Name them whenever your run holds more than one message; the item's
-  /// conversation is those messages and no other. Left out where the run holds one, which is then the one, unless
-  /// `answersNone` is true.
+  /// The numbers of the messages this item answers, as they stand at the head of each line you were given, lines
+  /// from another room among them, or of earlier messages of such a room; one item's numbers are all of one room.
+  /// Name them whenever your run holds more than one message; the item's conversation is those messages and no
+  /// other. Left out where the run holds one, which is then the one, unless `answersNone` is true.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub answering: Vec<i64>,
+  /// The number of the room the item was asked in, as a line's head shows it (`[chat:<number>]`). Name it only
+  /// where the numbers in `answering` stand in several rooms, or, with `answersNone`, where the item was asked for
+  /// in a room but by no numbered message, as in a live talk.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub asked_in: Option<i64>,
   /// True where the item answers none of the messages your run holds, such as a request handed over from a live
   /// talk or a fault you found yourself: no message is added, however many the run holds. Name no `answering` with
-  /// it.
+  /// it. With no `askedIn` it is no room's request, so name `project` for a project's work that is in no
+  /// repository.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub answers_none: bool,
   /// Set only where a filing was refused `already-filed` and this is other work than the item it named.

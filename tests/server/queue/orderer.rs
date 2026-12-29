@@ -146,6 +146,10 @@ async fn a_room_bound_to_the_item_s_scope_is_marked_as_such() {
   let asked_job = orderer_of_job(&vars, &json!({ "id": 7, "itemId": 2, "roomId": -300 })).await;
   let told_job = orderer_of_job(&vars, &json!({ "id": 8, "itemId": 3, "roomId": -300 })).await;
 
+  peers.lock().unwrap().items.insert(4, item(4, "done", json!({})));
+
+  let roomless = orderer_of_job(&vars, &json!({ "id": 9, "itemId": 4, "roomId": -300 })).await;
+
   assert_eq!(
     (asked.room, asked.scope_room),
     (Some(-200), true),
@@ -171,6 +175,7 @@ async fn a_room_bound_to_the_item_s_scope_is_marked_as_such() {
     (Some(-300), false),
     "the room a job was launched for"
   );
+  assert_eq!(roomless.room, None, "an item of no room is not told where its job was launched");
 }
 
 #[tokio::test]
