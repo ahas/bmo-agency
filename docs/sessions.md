@@ -651,6 +651,8 @@ statements below about either are kept for a rollback to the road a deployment l
   measurement of its own. A provider that declares none, a registered model on this machine among them,
   leaves a kept session nothing to outlive: the next run of its key resumes it however long the wait before
   it, a job's wait for its road included.
+- **A cold session is cheaper opened anew than resumed** where its last request carries more than
+  `reopen_tokens` (`policy/resident-run.toml`) beyond its first, both read off its own record.
 - **The judgement itself,** the lifetime in milliseconds, the warm/cold line and a record's own life, is the
   `usage-windows` crate's, which is handed the declared lifetime and knows no provider.
 - **A kept session's record goes cold with its cache.** A record whose last answer is past the cache lifetime
