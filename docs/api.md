@@ -3323,7 +3323,8 @@ service.
   run standing in the place its program stands in, from the messages the run holds, those it started on and those
   pushed into it since: the ones the model names in `answering`, earlier messages of the room among them, else the
   run's one, or none where the call says `answersNone`. A filing also takes the `session` that files, read off that
-  run, and `separate`, the filer's word that the work is other than what was filed already. A room's own program and the supervisor's main program each
+  run, `named`, true where the model named the messages itself, and `separate`, the filer's word that the work is
+  other than what was filed already. A room's own program and the supervisor's main program each
   stand in a place of their own (`docs/supervisors.md`, 「A room with a program of its own」), so what one files
   speaks of its own room, and a run that answers no room carries neither. The stops, moves and reviews and a
   `POST /jobs` with `resume` ask nothing of what the program is handling now.
@@ -3352,6 +3353,16 @@ service.
     says why (`wordsRefused`) and shows the one piece the item was raised from — the filing itself, under the
     filing supervisor's name at the moment of the filing (`raisedFrom`) — so what stands behind the empty list is
     seen; none of that piece is written into the item. `conversation` answers the pieces as the item now holds them;
+  - **a number the model named is one the room holds.** Where `named` is true and the receiver holds no such message
+    in the request's `room`, the call is refused 422 `unknown-message` and nothing is raised; a message the run held
+    and the model did not name is passed over;
+  - **one request is filed once.** The route writes the labels `asked-messages`, the room and the message numbers as
+    `<room>:<number>,…` on an item of a room, and `asked-session`, the session that filed, and drops a caller's
+    values of both. Under one lock held until the item is raised, it reads the unfinished items (`draft`, `open`,
+    `leased`, `held`) the filing supervisor ordered and refuses 409 `already-filed`, naming the item's number and
+    title, where one of the same room answers a message the request answers, or, for a request answering none, one
+    was filed for that room by another session within the last two hours. `separate` true files it all the same.
+    Items that cannot be read are 502 `upstream-failed`, nothing raised;
   - **an item placed in another room's queue carries no words of the room it was asked in.** Where the queue's
     owner answers `placed` (「Hook points」, `room-queue`), the messages named and a `conversation` handed over
     are neither read nor written, since the queue's readers need not be that room's: `wordsRefused` says why,
@@ -3411,6 +3422,7 @@ service.
   stood, each `{messageId, at?}`, handed to the job service as named; and `named`, true where the model named the
   messages itself. A field the call leaves out stands as it stands, and a call naming
   no word of its own and no entry to take out is 400 `bad-request`, which would change nothing.
+  - **a number the model named is one the room holds,** as for a filing: 422 `unknown-message`, nothing saved;
   - **the words the instruction was said in are added as they were said.** Where the call names no conversation, the
     messages the request names are read as a filing reads them and stand behind the conversation that stood;
   - **a message the model did not name is added only from the item's own room.** Where `named` is not true, the

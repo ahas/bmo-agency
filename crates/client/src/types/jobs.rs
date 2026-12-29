@@ -96,6 +96,10 @@ pub struct ItemFilingAsk {
   /// one its run holds; empty where its run answers none.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub messages: Vec<i64>,
+  /// True where the model named the messages itself: each of them is then one the room holds, or the filing is
+  /// refused.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub named: bool,
   /// The id of the session that files, read off the calling program's run; none where it names none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub session: Option<String>,

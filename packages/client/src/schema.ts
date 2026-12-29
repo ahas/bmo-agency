@@ -6301,6 +6301,11 @@ export interface components {
              *     one its run holds; empty where its run answers none.
              */
             messages?: number[];
+            /**
+             * @description True where the model named the messages itself: each of them is then one the room holds, or the filing is
+             *     refused.
+             */
+            named?: boolean;
             /** @description The id of the session that files, read off the calling program's run; none where it names none. */
             session?: string | null;
             /** @description The filer says this is other work than what was filed already. */

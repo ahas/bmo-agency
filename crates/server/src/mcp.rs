@@ -236,6 +236,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
             agent_name,
             room,
             messages: messages?,
+            named: !item.answering.is_empty(),
             session,
             separate: item.separate,
             title: item.title,

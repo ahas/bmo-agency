@@ -23884,6 +23884,10 @@
             },
             "description": "The messages the item was asked in, in the order the receiver numbered them: those the call names, else the\none its run holds; empty where its run answers none."
           },
+          "named": {
+            "type": "boolean",
+            "description": "True where the model named the messages itself: each of them is then one the room holds, or the filing is\nrefused."
+          },
           "session": {
             "type": [
               "string",
