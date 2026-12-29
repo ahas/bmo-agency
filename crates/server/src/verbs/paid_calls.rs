@@ -12,7 +12,6 @@ use crate::places::Ground;
 
 // The longest word a job's question takes (bmo-job's ask words).
 const WORD_MOST: usize = 80;
-const MICROS: f64 = 1_000_000.0;
 
 /// What the verb was asked.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -52,10 +51,6 @@ fn limits(asked: &PaidCallsAsked) -> Result<(Option<i64>, Option<i64>), VerbErro
   }
 
   Ok((asked.calls, usd))
-}
-
-fn dollars(micros: i64) -> String {
-  format!("{:.4}", micros as f64 / MICROS)
 }
 
 fn limit_words(calls: i64, usd_micros: Option<i64>) -> String {

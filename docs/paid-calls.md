@@ -41,6 +41,13 @@ does not serve opens nothing; the supervisor is asked to add it.
 - A refusal is `401` `permit-ended`, `402` `permit-spent` or `permit-price-unknown`, `429`
   `permit-cost-unknown`, `403` `permit-route` or `permit-model`, or `400` `permit-field`.
 
+## In the report
+
+The job pipeline writes a "Paid calls" section under a job's report in the item's review record: a line for each
+granted permit of the job and of the jobs it was resumed from, with its model, key file, calls used of those
+allowed, the estimated cost, and how many calls have no known cost. A job with no granted permit has no section.
+Where the permits cannot be read the report goes without it, and the pipeline's log says why.
+
 ## Before a call
 
 A job's shell is refused a paid key used without a permit (`docs/live-claude-guard.md`, 「What it refuses of a

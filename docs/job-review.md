@@ -328,6 +328,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   plan it has settled, over all its reports and answers, holds steps. No check comes due, no instruction goes to the orderer, and no wait is written: the job goes on
   running while nobody is told of it. A plan never ends on a step that is not examined, so a stage running
   on always has a stage behind it to hand over.
+- **The paid calls ride the report.** A report written into the record to be examined, and the verifier's where
+  nothing is left to merge, carries the paid calls of the job and of every job it was resumed from above the
+  checks owed (`docs/paid-calls.md`, 「In the report」).
 - **The checks its word named ride the final report.** The checks owed once the change is live that the word
   running a stage on named are kept on the job with the run-on, each stage's latest whole word standing, and go
   under the job's final report — the close's report, or the verifier's where nothing is left to merge — which the

@@ -18,6 +18,9 @@ pub const KEY_FOLDER: &str = "llm-gateway-permits";
 
 const HOUR_MS: i64 = 3_600_000;
 
+/// Millionths of a dollar in a dollar.
+pub const MICROS: f64 = 1_000_000.0;
+
 /// Where a permit's key stands under the data root.
 pub fn key_path(data_root: &Path, permit: i64) -> PathBuf {
   data_root.join("env").join(KEY_FOLDER).join(format!("{permit}.key"))
@@ -212,6 +215,8 @@ pub struct Permit {
   pub spent_micros: i64,
   /// The answered calls whose price is unknown.
   pub unpriced: i64,
+  /// The calls whose cost has not come.
+  pub pending: i64,
 }
 
 /// Where a permit stands.
@@ -254,13 +259,17 @@ impl Permit {
       used: row.try_get("", "used")?,
       spent_micros: row.try_get("", "spent_micros")?,
       unpriced: row.try_get("", "unpriced")?,
+      pending: row.try_get("", "pending")?,
     })
   }
 }
 
 const PERMITS: &str = r#"SELECT p.*, COUNT(c."id") AS "used",
     COALESCE(SUM(c."cost_micros"), 0)::bigint AS "spent_micros",
-    COUNT(c."id") FILTER (WHERE c."cost_at" IS NOT NULL AND c."cost_micros" IS NULL) AS "unpriced"
+    COUNT(c."id") FILTER (WHERE c."cost_at" IS NOT NULL AND c."cost_micros" IS NULL AND c."status" IS NOT NULL)
+      AS "unpriced",
+    COUNT(c."id") FILTER (WHERE c."cost_at" IS NULL OR (c."cost_micros" IS NULL AND c."status" IS NULL))
+      AS "pending"
   FROM "paid_call_permits" p LEFT JOIN "paid_calls" c ON c."permit" = p."id""#;
 
 /// The permits of a run, or every one where none is named, oldest first.
@@ -274,6 +283,33 @@ pub async fn permits(db: &DatabaseConnection, run_name: Option<&str>) -> Result<
   .iter()
   .map(Permit::of)
   .collect()
+}
+
+/// The permits ever granted to any of `jobs`, oldest first.
+pub async fn granted_to(db: &DatabaseConnection, jobs: &[i64]) -> Result<Vec<Permit>, Fault> {
+  let mut granted = Vec::new();
+
+  for job in jobs {
+    let rows = all(
+      db,
+      &format!(r#"{PERMITS} WHERE p."job" = $1 AND p."granted_at" IS NOT NULL GROUP BY p."id""#),
+      vec![(*job).into()],
+    )
+    .await?;
+
+    for row in &rows {
+      granted.push(Permit::of(row)?);
+    }
+  }
+
+  granted.sort_by_key(|permit| permit.id);
+
+  Ok(granted)
+}
+
+/// Millionths of a dollar as a person reads them.
+pub fn dollars(micros: i64) -> String {
+  format!("{:.4}", micros as f64 / MICROS)
 }
 
 /// One permit by its number.

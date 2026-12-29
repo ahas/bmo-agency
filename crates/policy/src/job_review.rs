@@ -359,6 +359,16 @@ pub struct JobReview {
   /// The checks owed once the change is live, written under the final report in the job's record: `{checks}`, a
   /// line each.
   pub live_checks_told: String,
+  /// The paid calls made on the job's permits, written under its report in the job's record: `{permits}`, a
+  /// line each.
+  pub paid_calls_told: String,
+  /// One permit's line there: `{permit}`, `{model}`, `{key_file}`, `{used}`, `{calls}`, `{spent}`, `{limit}`
+  /// and `{unknown}`.
+  pub paid_call_one: String,
+  /// What that line says of a permit's money bound: `{usd}`.
+  pub paid_call_limit: String,
+  /// What that line says of calls with no known cost: `{calls}`.
+  pub paid_call_unknown: String,
   /// How many checks owed once the change is live one word that the work is done may name.
   pub live_checks_most: usize,
   /// How many characters one such check may hold.

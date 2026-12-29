@@ -244,6 +244,13 @@ self_handed_live = ", its send named checks owed once it is live: {checks}"
 # The checks owed once the change is live, written under the final report in the job's record, so whoever reads
 # the report there reads them: `{checks}`, a line each.
 live_checks_told = "\n\n## Checks owed once it is live\n\nThe worker named these with `bmo job done`:\n{checks}"
+# The paid calls made on the job's permits, written under its report in the job's record (docs/paid-calls.md,
+# 「In the report」): `{permits}`, a line for each permit that was granted. A line is `paid_call_one`, with
+# `paid_call_limit` where the permit bounds its money and `paid_call_unknown` where calls have no known cost.
+paid_calls_told = "\n\n## Paid calls\n\n{permits}"
+paid_call_one = "- Permit {permit}: {model} on `{key_file}`, {used} of {calls} calls, about ${spent}{limit}{unknown}"
+paid_call_limit = " of at most ${usd}"
+paid_call_unknown = "; the cost of {calls} of the calls is not known, so the sum leaves them out"
 # How many checks one word that the work is done may name, and how many characters each may hold.
 live_checks_most = 8
 live_check_chars = 600
