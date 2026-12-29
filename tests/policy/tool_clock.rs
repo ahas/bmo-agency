@@ -42,5 +42,8 @@ fn the_ask_on_a_resting_background_command_names_its_log() {
 
   assert!(silent.ask_log.contains("{log}") && silent.ask_log.contains("{counts}"));
   assert!(silent.ask_counts.contains("{passed}") && silent.ask_counts.contains("{failed}"));
-  assert!(TOOL_CLOCK.round.failing_words.contains("{lines}"));
+
+  for mark in ["{command}", "{failed}", "{passed}", "{log}"] {
+    assert!(TOOL_CLOCK.round.failing_words.contains(mark), "the failing words name {mark}");
+  }
 }

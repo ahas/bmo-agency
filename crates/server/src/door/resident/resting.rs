@@ -143,20 +143,14 @@ pub(super) async fn rest_watch<W: Watch>(
 
   while let Some(one) = resting.take_failing() {
     let counts = one.log.counts.unwrap_or_default();
-    let lines = resting_lines(&one.log.lines);
     let words = fill_marks(
-      if door.send.on_chat() {
-        &TOOL_CLOCK.chat.failing_words
-      } else {
-        &TOOL_CLOCK.round.failing_words
-      },
+      &TOOL_CLOCK.round.failing_words,
       &[
-        ("command", &one.command),
+        ("command", &crate::text::one_line(&one.command)),
         ("minutes", &one.minutes.max(1).to_string()),
         ("failed", &counts.failed.to_string()),
         ("passed", &counts.passed.to_string()),
         ("log", &one.log.path),
-        ("lines", &lines),
       ],
     );
 
@@ -176,15 +170,6 @@ pub(super) async fn rest_watch<W: Watch>(
 
     println!("{said}");
     door.watch.note(&said).await;
-  }
-}
-
-/// What a resting command's log holds for the words and notices that carry it: its last lines, or the line
-/// saying nothing could be read of it.
-pub(crate) fn resting_lines(lines: &[String]) -> String {
-  match lines.is_empty() {
-    true => policy::job_notices::JOB_NOTICES.stalled_no_lines.clone(),
-    false => lines.join("\n"),
   }
 }
 

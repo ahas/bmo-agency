@@ -137,9 +137,9 @@ impl InFlight {
     }
   }
 
-  /// The call clock the send is held to: the chat's, whose cuts are worded as lines, or the call clock's.
+  /// The call clock the send is held to.
   pub fn clock(&self) -> ToolClock {
-    if self.on_chat() { ToolClock::chat() } else { ToolClock::from(&TOOL_CLOCK.call) }
+    ToolClock::from(&TOOL_CLOCK.call)
   }
 }
 

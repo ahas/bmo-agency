@@ -206,10 +206,7 @@ async fn a_stop_with_its_background_work_running_is_answered_with_a_block_once_t
   let reason = block["reason"].as_str().unwrap();
 
   assert_eq!(block["decision"], "block");
-  assert!(reason.contains("b1 (dev server)"));
-  assert!(reason.contains("b3 (bun dev)"), "{reason}");
-  assert!(!reason.contains("b2"));
-  assert!(reason.contains("TaskStop") && reason.contains("end your send"), "{reason}");
+  assert_eq!(reason, "background held: b1 (dev server); b3 (bun dev), hold 1 of 1");
   assert!(read_run(hook.path()).unwrap().ended_at.is_none());
   assert_eq!(
     read_hooks(hook.path(), 0).iter().map(|hook| hook.kind.as_str()).collect::<Vec<_>>(),
@@ -1934,7 +1931,7 @@ async fn a_command_ended_for_memory_is_told_once_and_an_ordinary_end_is_not() {
     json!({
       "hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "tool_use_id": id,
       "error": format!("Exit code {code}\nbefore"),
-      "tool_input": { "command": format!("{CLOSED_INPUT}\n./grow {id}") },
+      "tool_input": { "command": format!("{CLOSED_INPUT}\n./grow\n  {id}") },
     })
   };
   let context = |said: &[String]| {
@@ -1949,8 +1946,7 @@ async fn a_command_ended_for_memory_is_told_once_and_an_ordinary_end_is_not() {
   let told = context(&said);
 
   assert!(said[0].contains("PostToolUseFailure"), "{said:?}");
-  assert!(told.contains("its own limit of 4 GB") && told.contains("`python3`"), "{told}");
-  assert!(told.ends_with("Command: ./grow toolu_call"), "{told}");
+  assert_eq!(told, "command ended for memory: own limit 4 GB + 2 GB swap, python3: ./grow toolu_call");
   assert!(hook.call("recall", &[], &failed("toolu_call", 1)).await.is_empty(), "told twice");
 
   let notice = |id: &str| {
@@ -1969,8 +1965,7 @@ async fn a_command_ended_for_memory_is_told_once_and_an_ordinary_end_is_not() {
   let submitted = json!({ "session_id": "s", "transcript_path": record, "prompt": notice("toolu_notice") });
   let told = context(&hook.call("submit", &["--carry-background"], &submitted).await);
 
-  assert!(told.contains("the limit they share") && told.contains("`chrome`"), "{told}");
-  assert!(told.ends_with("Command: bun grow"), "{told}");
+  assert_eq!(told, "command ended for memory: the limit all commands share, chrome: bun grow");
 
   let record = transcript(
     hook.place.path(),
@@ -1979,7 +1974,7 @@ async fn a_command_ended_for_memory_is_told_once_and_an_ordinary_end_is_not() {
   let next = json!({ "tool_name": "Read", "transcript_path": record, "tool_input": {} });
   let told = context(&hook.call("recall", &[], &next).await);
 
-  assert!(told.starts_with("Your command was ended for memory, with every process"), "{told}");
+  assert!(told.starts_with("command ended for memory: limit unread:"), "{told}");
   assert!(hook.call("recall", &[], &next).await.is_empty(), "told twice");
 
   // A memory that would fit alone is left out rather than pushing the words past the program's limit.
@@ -1992,7 +1987,7 @@ async fn a_command_ended_for_memory_is_told_once_and_an_ordinary_end_is_not() {
 
   let told = context(&hook.call("recall", &[], &failed("toolu_call", 1)).await);
 
-  assert!(told.contains("its own limit") && told.encode_utf16().count() <= limit(), "{told}");
+  assert!(told.contains("own limit") && told.encode_utf16().count() <= limit(), "{told}");
 }
 
 /// a send with screen news not yet told goes on with it once, and one with none leaves one call waiting

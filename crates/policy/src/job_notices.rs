@@ -195,8 +195,6 @@ pub struct JobNotices {
   pub stalled_call: String,
   /// What a stalled send waits on where no call runs.
   pub stalled_no_call: String,
-  /// The last lines a stalled call is told with where it has written none.
-  pub stalled_no_lines: String,
   /// One command a resting round waits on: `{tool}`, `{minutes}`, `{log}`, `{grew}` and `{counts}`.
   pub stalled_resting_call: String,
   /// One such command where no log of its own could be read: `{tool}` and `{minutes}`.

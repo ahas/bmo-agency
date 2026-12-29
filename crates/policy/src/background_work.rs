@@ -33,6 +33,8 @@ pub struct BackgroundWork {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BackgroundWords {
+  /// A held stop's words; `{tasks}`, `{n}` and `{limit}` are filled.
+  pub held: String,
   /// The wake once the work ended; `{id}`, `{status}`, `{description}`, `{output}` and `{cuts}` are filled.
   pub ended: String,
   /// The same for a task whose notice names no output file.

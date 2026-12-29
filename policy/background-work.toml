@@ -29,6 +29,9 @@ lines_bytes = 8388608
 output_call_chars = 200
 
 [words]
+# What a job's send is told where its stop is held over work still running, as one line: `{tasks}` names each task
+# by id and description, `{n}` which hold of `{limit}` this is. What to do is the worker's rules'.
+held = "background held: {tasks}, hold {n} of {limit}"
 # What the room's wake tells the supervisor, as one line, once background work it launched in the room ended:
 # `{id}` the task, `{status}` the word its notice ended on, `{description}` what it was launched as, `{output}` the
 # file its whole output stands in and `{cuts}` the clock's cuts on it or nothing. What it handed back is read from

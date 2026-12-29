@@ -36,7 +36,7 @@ command_poll_ms = 5
 # all commands share, as the machine ran out, or where the kernel's line about it cannot be read. `{command}`,
 # `{program}`, `{limit}` and `{swap}` are filled in.
 [command_ended]
-own = "Your command was ended for memory: it passed its own limit of {limit} GB of memory and {swap} GB of swap, and every process it had started was killed with it. The kernel chose the program `{program}`. The same command would meet the same limit again, so make it use less memory or split it before running it. Command: {command}"
-shared = "Your command was ended for memory: all sessions' commands together passed the limit they share, and every process it had started was killed with it. The kernel chose the program `{program}`. The same command can meet it again while the others hold as much. Command: {command}"
-machine = "Your command was ended for memory: the machine ran out of it, and every process the command had started was killed with it. The kernel chose the program `{program}`. The same command can meet it again. Command: {command}"
-unread = "Your command was ended for memory, with every process it had started. The same command can meet it again. Command: {command}"
+own = "command ended for memory: own limit {limit} GB + {swap} GB swap, {program}: {command}"
+shared = "command ended for memory: the limit all commands share, {program}: {command}"
+machine = "command ended for memory: the machine ran out, {program}: {command}"
+unread = "command ended for memory: limit unread: {command}"

@@ -139,8 +139,6 @@ pub struct Watched<'a> {
   pub cut: Option<String>,
   /// Where the answer's text goes while the send runs, for a reader of the session.
   pub shown: Option<OutputWatch<'a>>,
-  /// Whether the send is the chat line's, whose clock words are the one lines its page reads.
-  pub chat: bool,
   /// Whether the send is a role session's that no job holds, which is ended where it stands still.
   pub stalls: bool,
 }
@@ -218,11 +216,7 @@ impl Watch for Watched<'_> {
   }
 
   fn tool_clock(&self) -> Option<crate::door::tool_clock::ToolClock> {
-    Some(if self.chat {
-      crate::door::tool_clock::ToolClock::chat()
-    } else {
-      crate::door::tool_clock::ToolClock::from(&policy::tool_clock::TOOL_CLOCK.call)
-    })
+    Some(crate::door::tool_clock::ToolClock::from(&policy::tool_clock::TOOL_CLOCK.call))
   }
 
   // Kept as the send's waiting for its read and published as `session.changed`, as a card's wait is.
@@ -651,7 +645,6 @@ pub async fn run_send(
     bound: bound.map(|bound| (bound, carried.ms)),
     cut: None,
     shown,
-    chat: line == crate::lines::chat::LINE,
     stalls,
   };
   let resident = harness_providers::provider(provider)

@@ -811,14 +811,7 @@ pub(super) async fn watch_run<W: Watch>(
         }
 
         if takes_words_mid_send(&send.provider) {
-          let words = policy::fill_marks(
-            if send.on_chat() {
-              &TOOL_CLOCK.chat.repeat_words
-            } else {
-              &TOOL_CLOCK.stall.repeat_words
-            },
-            &[("count", &count.to_string())],
-          );
+          let words = policy::fill_marks(&TOOL_CLOCK.stall.repeat_words, &[("count", &count.to_string())]);
           let said = match door
             .type_notice(pane, Put::Notice.lead(send.on_chat()), &send.wrapped(&words))
             .await
@@ -1595,7 +1588,7 @@ pub(super) async fn watch_run<W: Watch>(
         }
         RestStep::Wake => {
           let woke = wake_line(&owed, ended);
-          let wake = door.send.spoken(&TOOL_CLOCK.round.wake_words, &TOOL_CLOCK.chat.wake_words);
+          let wake = door.send.wrapped(&TOOL_CLOCK.round.wake_words);
           let went_in = match door.push_word(pane, from, Put::Joined, &wake, None, None).await {
             Ok(_) => {
               let said = format!("{}: {woke}", send.name);

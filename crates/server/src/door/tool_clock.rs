@@ -134,20 +134,6 @@ impl From<&CallClock> for ToolClock {
   }
 }
 
-impl ToolClock {
-  /// The clock a chat's send is held to: the same bounds, and the words put into the send where a call is cut as the
-  /// one lines the chat page reads (`policy/tool-clock.toml`, `[chat]`).
-  pub fn chat() -> Self {
-    let words = &policy::tool_clock::TOOL_CLOCK.chat;
-    let mut clock = Self::from(&policy::tool_clock::TOOL_CLOCK.call);
-
-    clock.in_process_cut = words.in_process_cut.clone();
-    clock.silent.cut = words.cut.clone();
-    clock.silent.cut_background = words.cut_background.clone();
-    clock
-  }
-}
-
 /// One tool call as the record names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolUse {
@@ -629,7 +615,11 @@ impl Watch {
 
         answered.words = Some(policy::fill_marks(
           said,
-          &[("tool", &call.words()), ("seconds", &seconds.to_string()), ("why", why.trim())],
+          &[
+            ("tool", &call.words()),
+            ("seconds", &seconds.to_string()),
+            ("why", &crate::text::one_line(&why)),
+          ],
         ));
         answered
           .lines

@@ -160,7 +160,7 @@ fn words_that_are_more_than_a_notice_are_read_as_handed() {
   let handed = [
     words("a word handed over from outside"),
     words(&format!("{} \n\n{}", RESIDENT_RUN.joined_lead, TOOL_CLOCK.round.wake_words)),
-    words(&chat_line(&TOOL_CLOCK.chat.wake_words, 0)),
+    words(&chat_line(&TOOL_CLOCK.round.wake_words, 0)),
     words(&format!("{}\nand a person's line", chat_line(&DOOR_WORDS.chat.compacted, 0))),
   ];
 

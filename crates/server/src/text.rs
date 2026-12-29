@@ -18,6 +18,11 @@ pub fn within(text: &str, units: usize) -> &str {
   &text[..end]
 }
 
+/// A text as one line: every line break and run of spaces is one space.
+pub fn one_line(text: &str) -> String {
+  text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// A bound as the console writes a number, its thousands set apart.
 pub fn grouped(number: usize) -> String {
   let digits = number.to_string();

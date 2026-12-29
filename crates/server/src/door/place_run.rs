@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use policy::background_work::BACKGROUND_WORK;
 use policy::resident_run::RESIDENT_RUN;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -988,28 +989,26 @@ pub fn stop_hold(place: &Path, payload: &Value, limit: usize) -> Option<String> 
   let named = tasks
     .iter()
     .map(|(id, description)| {
+      let description = crate::text::one_line(description);
+
       if description.is_empty() {
         id.clone()
       } else {
-        format!("{id} ({})", crate::text::within(description, 120))
+        format!("{id} ({})", crate::text::within(&description, 120))
       }
     })
     .collect::<Vec<_>>()
     .join("; ");
-  let mut said = vec![
-    format!("Background work this session started is still running — {named}."),
-    "Stop with TaskStop each one that is a helper you no longer need, a dev server or a stand-in.".to_owned(),
-    "A run whose result you still need is left going: end your send without waiting on it, and its notice wakes you in this same job to read what it gave. Never wait on it in the foreground.".to_owned(),
-  ];
 
-  if open.held + 1 >= limit {
-    said.push(format!(
-      "This is hold {} of {limit}; the next stop is let through with the work still running.",
-      open.held + 1
-    ));
-  }
-
-  Some(said.join(" "))
+  Some(
+    BACKGROUND_WORK
+      .words
+      .held
+      .replace("{n}", &(open.held + 1).to_string())
+      .replace("{limit}", &limit.to_string())
+      // Last, so nothing inside a description is read as a mark.
+      .replace("{tasks}", &named),
+  )
 }
 
 /// The one line at the foot of the program's screen: what is going and since when, or since when the agent

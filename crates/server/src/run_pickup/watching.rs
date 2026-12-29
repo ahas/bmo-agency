@@ -228,14 +228,7 @@ async fn followed(
         if let (true, Some(herdr), Some(target)) =
           (takes_words_mid_send(provider), herdr, target.as_deref())
         {
-          let words = fill_marks(
-            if flight.on_chat() {
-              &TOOL_CLOCK.chat.repeat_words
-            } else {
-              &TOOL_CLOCK.stall.repeat_words
-            },
-            &[("count", &count.to_string())],
-          );
+          let words = fill_marks(&TOOL_CLOCK.stall.repeat_words, &[("count", &count.to_string())]);
           let _ =
             prompt_with_lead(herdr, target, Put::Notice.lead(flight.on_chat()), &flight.wrapped(&words))
               .await;
@@ -1012,20 +1005,14 @@ async fn rest_tools(
 
   while let Some(one) = resting.take_failing() {
     let counts = one.log.counts.unwrap_or_default();
-    let lines = crate::door::resident::resting_lines(&one.log.lines);
     let words = fill_marks(
-      if flight.on_chat() {
-        &TOOL_CLOCK.chat.failing_words
-      } else {
-        &TOOL_CLOCK.round.failing_words
-      },
+      &TOOL_CLOCK.round.failing_words,
       &[
-        ("command", &one.command),
+        ("command", &crate::text::one_line(&one.command)),
         ("minutes", &one.minutes.max(1).to_string()),
         ("failed", &counts.failed.to_string()),
         ("passed", &counts.passed.to_string()),
         ("log", &one.log.path),
-        ("lines", &lines),
       ],
     );
 

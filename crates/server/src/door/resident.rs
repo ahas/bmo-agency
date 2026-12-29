@@ -21,7 +21,7 @@ mod working;
 
 use door::*;
 pub use ending::*;
-pub(crate) use resting::*;
+use resting::*;
 pub use watch::*;
 pub use working::*;
 

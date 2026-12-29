@@ -589,14 +589,13 @@ fn agency_notice(record: &Value) -> bool {
 }
 
 fn chat_notice(line: &str) -> bool {
-  let chat = &TOOL_CLOCK.chat;
   let notices = [
     &DOOR_WORDS.chat.compacted,
-    &chat.in_process_cut,
-    &chat.cut,
-    &chat.cut_background,
-    &chat.repeat_words,
-    &chat.failing_words,
+    &TOOL_CLOCK.call.in_process_cut,
+    &TOOL_CLOCK.call.silent.cut,
+    &TOOL_CLOCK.call.silent.cut_background,
+    &TOOL_CLOCK.stall.repeat_words,
+    &TOOL_CLOCK.round.failing_words,
   ];
 
   chat_words(line).is_some_and(|words| {

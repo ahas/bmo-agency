@@ -41,7 +41,6 @@ async fn the_lines_a_send_leaves_are_labelled_with_its_own_provider() {
     bound: None,
     cut: None,
     shown: None,
-    chat: false,
     stalls: false,
   };
   let rollout = json!({ "type": "response_item", "payload": { "type": "message", "role": "assistant", "content": [{ "type": "output_text", "text": "done" }] } });
@@ -87,7 +86,6 @@ async fn the_text_a_send_writes_is_read_from_its_session_while_it_runs() {
       outputs: &outputs,
       session: &session,
     }),
-    chat: false,
     stalls: false,
   };
   let first = json!({ "type": "response_item", "payload": { "type": "message", "role": "assistant", "content": [{ "type": "output_text", "text": "first" }] } });
@@ -130,7 +128,6 @@ async fn a_pane_program_s_progress_and_answer_are_filed_as_their_lines() {
     bound: None,
     cut: None,
     shown: None,
-    chat: false,
     stalls: false,
   };
   let progress = json!({ "kind": "progress", "id": "send-1", "at": 1, "phase": "tool", "tool": "bash", "state": "in_progress" });
@@ -182,7 +179,6 @@ async fn a_run_past_its_sends_bound_is_told_to_stop() {
     bound: None,
     cut: None,
     shown: None,
-    chat: false,
     stalls: false,
   };
 

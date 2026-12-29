@@ -28,9 +28,10 @@ in_process_seconds = 300
 # its own, so a program that cannot take the words does not hold its item.
 in_process_grace_seconds = 120
 
-# The words put into the working send when a call with no process of its own is cut. `{tool}` is the
+# The words put into the working send when a call with no process of its own is cut, one line, as every line's
+# words here are: what each calls for is the reader's system prompt's. `{tool}` is the
 # call's tool and summary, `{seconds}` its age at the cut.
-in_process_cut = "The tool call {tool} did not complete: it was cut after {seconds} seconds with no process of its own and no answer. Nothing it would have returned is coming. Go on with the work without its result, and call a tool again only where the work cannot go on without one."
+in_process_cut = "call cut: {tool} after {seconds}s, no process of its own and no answer"
 
 # Why a job's send was cut at the bound after a cut call did not take the words. `{tool}` is the call and
 # `{seconds}` the grace it was given.
@@ -95,11 +96,11 @@ what_background_awaited = "Job#{item} silent {minutes}m since {awaited}: {tool},
 
 # The words put into the working send when the supervisor cuts such a call. `{tool}` is the call, `{seconds}`
 # its age at the cut and `{why}` the supervisor's reason.
-cut = "The tool call {tool} was cut on the supervisor's call after {seconds} seconds with no new output: {why}. Do not start the same wait again. Go on with the work without its result, and where the work cannot go on without it, say so in your report."
+cut = "call cut: {tool} after {seconds}s, no new output: {why}"
 
 # The words put into a program resting on the background command its round waits on when the supervisor cuts
 # that command: `{tool}`, `{seconds}` and `{why}` as above.
-cut_background = "Your background command {tool} was cut on the supervisor's call after {seconds} seconds with no new output: {why}. It is ended, so its notice will come or has come: read what it wrote and go on from there, and do not start the same wait again."
+cut_background = "call cut: background {tool} after {seconds}s, no new output: {why}"
 
 # What the ask about a resting command adds of the log its output really reaches: `{log}` and `{counts}`, the last
 # one filled from `ask_counts` where the runner prints counts and nothing where it does not.
@@ -138,7 +139,7 @@ kill_after_seconds = 900
 
 # The words put into a resting program at the first moment, telling it its background work ended and the send
 # its record owes has not been opened.
-wake_words = "Your session rests with a send its record still owes: the notice of your background work has not gone into a send of yours. Check that work yourself now — read what it wrote, or open the log it was writing — and go on from what you find, since it may have ended while its result never reached this session. Where you cannot read it, say in one line what you are waiting for, and end your send on that."
+wake_words = "background unread: its notice went into no send"
 
 # What the run log says where those words went in: {queued}, {owed}, {ended} as above and {seconds} the rest
 # they came after.
@@ -155,8 +156,8 @@ keep_warm_words = "Your background command is still running. Say in one line wha
 keep_warm_times = 4
 
 # The words put into a program resting on a background command whose own log keeps reporting failures, before
-# that run has ended: `{command}`, `{minutes}`, `{failed}`, `{passed}`, `{log}` and `{lines}`.
-failing_words = "Your background command {command} has run {minutes} minutes and its own log already counts {failed} failed and {passed} passed. Its last lines: {lines}. Do not wait on it in silence: open {log}, read what those failures have in common, and judge whether this run can still tell you anything. Where it cannot, stop it and go on another way; where it can, say in one line what you wait for and keep resting on it."
+# that run has ended: `{command}`, `{minutes}`, `{failed}`, `{passed}` and `{log}`.
+failing_words = "background failing: {command}, {minutes}m, {failed} failed, {passed} passed, log {log}"
 
 [stall]
 # A job's send that has made no progress for this long while it still works is told to its item's orderer as
@@ -204,17 +205,4 @@ repeat_say = 5
 # loop the words did not break is no work going on (the owner's word).
 repeat_stop = 20
 repeat_stop_why = "stopped: {count} of its tool calls were the same call answered the same, so it was looping."
-repeat_words = "{count} of your tool calls were the same call, each answered the same. Doing it again will not change the answer: read what it answered, then do something else, or say what blocks you."
-
-# The words put into a chat's working send where the clock acts on its calls, each in the one-line shape the chat
-# page reads under the session tag (policy/door-words.toml `[chat]`). `{tool}` is the call, `{seconds}` its age at the
-# cut, `{why}` the supervisor's reason, `{count}` how many alike calls ran in a row; a failing command's marks are
-# those of the job's words above. What each calls for is the page's.
-[chat]
-in_process_cut = "call cut: {tool} after {seconds}s, no process of its own and no answer"
-cut = "call cut: {tool} after {seconds}s, no new output: {why}"
-cut_background = "call cut: background {tool} after {seconds}s, no new output: {why}"
 repeat_words = "repeated call ×{count}"
-wake_words = "background unread: the notice of your background work has not gone into a send of yours"
-failing_words = "background failing: {command}, {minutes}m, {failed} failed, {passed} passed, log {log}"
-

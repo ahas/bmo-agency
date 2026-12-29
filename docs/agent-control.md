@@ -536,9 +536,9 @@ surface in the pane its run opens. The surface answers, in the provider's own te
       `background_tasks`, every task of the session with its id, type, status and description, a
       shell command left going reading `running` (measured on the worker's own records). A line whose
       place settings ask for the hold has its stop hook answer the first stop of a bot's run with a block
-      while any task reads `running`, naming each task: stop with `TaskStop` what is a helper no longer
-      needed — a dev server, a stand-in — and leave going a run whose result is still needed, ending the send without waiting on it. The next stop ends the send, and the round waits for the work left
-      running and takes its notice as a send of its own (「Words that arrive while a send is working」), so
+      while any task reads `running`: one line naming each task and which hold of how many it is
+      (`policy/background-work.toml`), and the worker's rules say what to do with it. The next stop ends
+      the send, and the round waits for the work left running and takes its notice as a send of its own (「Words that arrive while a send is working」), so
       a job never has to stay awake in the foreground to wait. A held stop is written into the place as a
       hold rather than a stop, so it neither closes the run nor counts as a send's end.
     - **A line can also hold a send's end while its final answer uses a banned word.** Where the
@@ -1770,8 +1770,8 @@ it names a job.
   as its MCP idle window (`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, named by the provider's policy): a call
   that sends no response and no progress notification for it is aborted inside the program, which hands
   the model a failed result and goes on. A call the program's own idle window does not cover is cut by
-  the door past the same bound: words are put into the working send saying the call did not complete and
-  to go on without its result, and the program ends the waiting call and hands the model a failed result.
+  the door past the same bound: a line is put into the working send saying the call was cut, and the program
+  ends the waiting call and hands the model a failed result.
   A program that does not take the words within the cut's grace is ended at a bound of its own: a job is
   marked stopped there as it is at its send's bound, so its item is released for a rerun, and a role's run
   ends stopped.
@@ -1883,8 +1883,11 @@ it names a job.
   A role session's send and a supervisor's send picked up are held to the call clock and the stop the same
   way, with no ask, as their live sends are (the bound of an adopted send is `docs/sessions.md`, 「A restart
   hands the session over」). The words put into a room's send picked up — a cut
-  call's, an alike call's, a resting command's cut or failing — are the chat's one lines (「The order for putting in one send and waiting for it to end」, a chat's words
-  are lines), a job's and a role's keep their sentences.
+  call's, an alike call's, a resting command's cut or failing — are the same one lines on every line, a chat's
+  tagged as its page reads them (「The order for putting in one send and waiting for it to end」, a chat's words
+  are lines).
+- **The clock's words name the fact alone,** one line each in `policy/tool-clock.toml`; what each calls for
+  stands once in the reader's system prompt.
 
 ### A send no job holds that stands still is ended
 
@@ -1988,8 +1991,9 @@ and a send picked up across a restart.
   such a round healthy while it prints nothing but failures. So what the log counts is weighed as a fact of its own.
   Once a command's log reports failures its orderer is told so as `job-run-failing`, kept while that send stands and
   let go as it ends: the job, its item and its worker, the command and how long it has run, which log says so and
-  when it last grew, its last lines and how many passed and failed. The resting program is put the same facts with
-  the ask to open that log, judge whether the run can still tell it anything, and stop it where it cannot. Neither
+  when it last grew, its last lines and how many passed and failed. The resting program is put one line with the
+  command, how long it has run, the counts and the log, and its rules say to open that log, judge whether the run
+  can still tell it anything, and stop it where it cannot. Neither
   the notice nor the words ends the run: the orderer's word, or the program's own, does. The notice says that step
   too, so its reader is not left to guess what the counts are for. One command is told once
   over a send however far its failures go on growing, and two commands of one job are told apart because the
@@ -3252,14 +3256,14 @@ The measured, fixed order.
    - **A chat's words are lines.** What the door puts into a chat's working send (a stop, a refusal of a command,
      a call the clock cut, an alike call repeated, background work unread or failing) and the compaction line its
      start hook adds each go in as one line `[session][time:MM-DD HH:MM]: <words>` from the chat keys of
-     `policy/door-words.toml` and `policy/tool-clock.toml`, a person's typed line the hook cannot compose as
+     `policy/door-words.toml` and the clock's lines of `policy/tool-clock.toml`, a person's typed line the hook cannot compose as
      `[typed][time:…]: <line>`, and another BMO's word as `[bmo:<sender>][time:…]: <words>`; the chat's page says
      what each calls for. Words that
      stand on several lines are joined into one, so each word is exactly one line, and none carries a lead, a
      sentence of a job's send or a `<<` marker. The moment is the deployment's fixed clock, UTC+9, whatever the
-     machine's zone. A send picked up across a restart is told the same: a room's send is held to the chat's call
-     clock and its words are worded from the chat keys. The words offered to a working send from outside are typed as their speaker
-     composed them, a room's lines among them, and are never wrapped again. A job's send keeps its sentences. A task's finished notice the chat line carries apart is told as the line
+     machine's zone. A job's send takes the clock's lines as they are, with no tag. A send picked up across a restart is told the same: a room's send is held to the call
+     clock, its words tagged the same way. The words offered to a working send from outside are typed as their speaker
+     composed them, a room's lines among them, and are never wrapped again. A task's finished notice the chat line carries apart is told as the line
      `[agency]` and is marked with nothing: the page says once what a `<task-notification>` is.
    - **What the lead grants follows whose words they are.** A job's and an upkeep send's lead says the
      paste is the owner's own words. A run apart's lead says the paste is the run's task. A room's round
@@ -4105,9 +4109,9 @@ them run a browser, and whose a place is.
 
 ### A session is told of a command ended for memory
 
-- **A session hears which command of its own was ended for memory and why,** in words of
-  `policy/background-memory.toml`: the command as written, the program the kernel chose, the limit met, and that
-  the same command can meet it again.
+- **A session hears which command of its own was ended for memory and why,** one line a command in words of
+  `policy/background-memory.toml`: the limit met, the program the kernel chose and the command as written, its
+  line breaks and runs of spaces one space. What to do about it stands in the reader's system prompt.
 - **It is looked for where a shell ended with 1 or 137,** the two a shell killed whole or one that saw its
   program killed comes to: after a call in the foreground, at a background task's notice as it is submitted, and
   after a call for a notice the program took in mid-turn.

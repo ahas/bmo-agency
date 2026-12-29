@@ -10,7 +10,6 @@ use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
 use agency_server::door::resident::{ResidentRun, Seat, Timings, chat_line};
 use agency_server::door::stand::Interrupt;
-use agency_server::door::tool_clock::ToolClock;
 use policy::door_words::DOOR_WORDS;
 use policy::fill_marks;
 use policy::resident_run::RESIDENT_RUN;
@@ -82,19 +81,6 @@ fn a_chat_takes_the_chat_key_of_a_word_and_a_job_keeps_its_own() {
   assert_eq!(job.wrapped("words as they are"), "words as they are");
 }
 
-/// a chat's call clock takes its cuts from the chat's own words, and a job's clock from the job's
-#[test]
-fn the_call_clock_of_a_chat_takes_its_own_cuts() {
-  let chat = ToolClock::chat();
-  let job = ToolClock::from(&TOOL_CLOCK.call);
-
-  assert_eq!(chat.in_process_cut, TOOL_CLOCK.chat.in_process_cut);
-  assert_eq!(chat.silent.cut, TOOL_CLOCK.chat.cut);
-  assert_eq!(chat.silent.cut_background, TOOL_CLOCK.chat.cut_background);
-  assert_eq!(job.in_process_cut, TOOL_CLOCK.call.in_process_cut);
-  assert_eq!(chat.stall_ms, job.stall_ms, "the bounds are the same");
-}
-
 // The sentence a job's send is told in, up to its first mark: what no word put into a chat's send may carry.
 fn lead_of(template: &str) -> &str {
   template.split('{').next().unwrap_or_default().trim()
@@ -133,24 +119,18 @@ fn no_word_put_into_a_chat_carries_a_lead_sentence_or_a_marker() {
   let said = [
     chat.spoken(&DOOR_WORDS.notes.compacted, &DOOR_WORDS.chat.compacted),
     chat.spoken(&policy::run_stop::RUN_STOP.instruction, &DOOR_WORDS.chat.stop),
-    chat.spoken(&TOOL_CLOCK.round.wake_words, &TOOL_CLOCK.chat.wake_words),
+    chat.wrapped(&TOOL_CLOCK.round.wake_words),
     chat.wrapped(&fill_marks(&DOOR_WORDS.chat.refused, &marks)),
-    chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.in_process_cut, &marks)),
-    chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.cut, &marks)),
-    chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.cut_background, &marks)),
-    chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.repeat_words, &marks)),
-    chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.failing_words, &marks)),
+    chat.wrapped(&fill_marks(&TOOL_CLOCK.call.in_process_cut, &marks)),
+    chat.wrapped(&fill_marks(&TOOL_CLOCK.call.silent.cut, &marks)),
+    chat.wrapped(&fill_marks(&TOOL_CLOCK.call.silent.cut_background, &marks)),
+    chat.wrapped(&fill_marks(&TOOL_CLOCK.stall.repeat_words, &marks)),
+    chat.wrapped(&fill_marks(&TOOL_CLOCK.round.failing_words, &marks)),
   ];
   let old = [
     lead_of(&RESIDENT_RUN.pasted_lead),
     lead_of(&DOOR_WORDS.notes.compacted),
     lead_of(&policy::run_stop::RUN_STOP.instruction),
-    lead_of(&TOOL_CLOCK.round.wake_words),
-    lead_of(&TOOL_CLOCK.round.failing_words),
-    lead_of(&TOOL_CLOCK.stall.repeat_words),
-    lead_of(&TOOL_CLOCK.call.in_process_cut),
-    lead_of(&TOOL_CLOCK.call.silent.cut),
-    lead_of(&TOOL_CLOCK.call.silent.cut_background),
   ];
 
   for line in &said {
