@@ -3367,7 +3367,9 @@ service.
     owner answers `placed` (「Hook points」, `room-queue`), the messages named and a `conversation` handed over
     are neither read nor written, since the queue's readers need not be that room's: `wordsRefused` says why,
     `placed` answers the owner's sentence, and the item carries the label `asked-in`, the room the request names.
-    The filing route alone writes that label, and a caller's value of it is dropped. `project`, a project's id or
+    Where the owner also answers `toldWhereAsked`, the item carries the label `told-in` with the same room, and is
+    told there rather than in its queue's room. The filing route alone writes these labels, and a caller's values
+    of them are dropped. `project`, a project's id or
     `none`, chooses the queue's owner; an id on a filing that names no room is 400 `bad-request`;
   - its `scope` is the room the request names, unless a queue's owner answers a queue and
     scope of its own (「Hook points」, `room-queue`), which then stand in place of the call's `queueName` and the
@@ -3616,7 +3618,7 @@ service.
   receiver keeps the instruction until a send takes it, so a chat session being replaced when the
   job ended loses nothing. The supervisor reads the report and relays the job's end in a few lines
   in that room, as its own manual says, the report itself staying whole on the item. The orderer is
-  the room the item was asked in, its `asked-in` label before its own room, else its parent's up the chain it was raised from, read from the job service
+  the room the item is told in, its `told-in` label before its own room, else its parent's up the chain it was raised from, read from the job service
   (`docs/agent-control.md`, 「An item's change is told to its orderer」); where the job service cannot
   be read or the chain finds no room, the job's own `roomId` from the launch, which is the room bound
   to the item's scope, its `roomId`, else the one the harness hands over as the item's `scope`; and where none is found, the owner's private room, which is the
@@ -4223,13 +4225,15 @@ notice to a reader resuming too late (「events」 above), never published as an
   consumer let go at its expiry is taken as a charge of that amount.
 - **`room-queue`**: asked as an item is filed (「assignments and jobs」), after agency's own checks and before the
   item is raised. Each ask is `{ "point": "room-queue", "ask": { "room", "account", "repository",
-  "repositories", "byRepository", "project", "boundRoom" } }`: `room` the chat id of the send's room, `account` the account the filing supervisor is filed
+  "repositories", "byRepository", "project", "boundRoom", "messages" } }`: `room` the chat id of the send's room, `account` the account the filing supervisor is filed
   under or null, `repository` the one the item goes to or null, `repositories` those its label `repositories`
   names, `byRepository` true where the filer takes an answer chosen by those repositories for a room that is
   nobody's, `project` the owner the filing chose by its id, `none` for no owner's, or null, and `boundRoom` the one
-  room the filing supervisor is bound to, or null. The answer, read from `answer`, is
-  `{ "queueName", "scope", "placed" }` where an owner's queue takes the item, `placed` the sentence telling the
-  filer where it went when the room asked in is not that queue's own, else null or left out,
+  room the filing supervisor is bound to, or null, and `messages` the numbers of the messages the filing answers.
+  The answer, read from `answer`, is
+  `{ "queueName", "scope", "placed", "toldWhereAsked" }` where an owner's queue takes the item, `placed` the sentence telling the
+  filer where it went when the room asked in is not that queue's own, else null or left out, `toldWhereAsked`
+  true where who asked cannot see the queue's room, else false or left out,
   `{ "code", "error", "next" }` where the owner refuses the filing, answered to the filer 422 under that `code`
   and `next`, or null where no owner's queue takes it. Nobody registered: null. Registered and not answering, or
   answering what does not read: the filing is refused 502 `upstream-failed` and nothing is raised.
@@ -4316,7 +4320,7 @@ as a failure. The jobs tool on a node answers the same way.
   repository the work is in, none for host work, and to file one change that reaches two or more repositories
   as one item, its repository the one it runs in, an umbrella where it has no home of its own, and its label
   `repositories` naming every repository it reaches, and that an answer's `placed` is told in the room in one
-  line. It and `rewrite_item` answer the messages their run holds,
+  line, the item's later news and questions being handled only in the room their notices come to. It and `rewrite_item` answer the messages their run holds,
   those it started on and those pushed into it since (`pushed.json` in the place); their `answering` names the
   ones the call answers, earlier messages of the room among them, which the filing checks, and left out it takes
   the run's one message, and is refused where the run holds several. `answersNone` true says the call answers no

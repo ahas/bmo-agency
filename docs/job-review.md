@@ -17,7 +17,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## The words
 
-- **The orderer** is the supervisor of the room the item's work was asked in, found as every queue notice finds
+- **The orderer** is the supervisor of the room the item is told in, found as every queue notice finds
   it (`docs/agent-control.md`, 「An item's change is told to its orderer」). It examines the job's work, unless the
   setting `orderer_examines` hands that to agency itself (「The checks」).
 - **A stage** is one step of the item's work order, in the order the steps stand. An item whose work order holds

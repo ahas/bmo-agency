@@ -135,14 +135,20 @@ async fn a_room_bound_to_the_item_s_scope_is_marked_as_such() {
   let launched = orderer_of_job(&vars, &json!({ "id": 6, "itemId": 99, "roomId": -300 })).await;
 
   let placed = json!({ "scope": "project:x", "roomId": -200, "labels": { "asked-in": "-400" } });
+  let unseen = json!({ "scope": "project:x", "roomId": -200, "labels": { "told-in": "-400" } });
   let asked = service.orderer_of(&placed).await.unwrap();
+  let told = service.orderer_of(&unseen).await.unwrap();
 
   peers.lock().unwrap().items.insert(2, item(2, "done", placed));
+  peers.lock().unwrap().items.insert(3, item(3, "done", unseen));
 
   let asked_job = orderer_of_job(&vars, &json!({ "id": 7, "itemId": 2, "roomId": -300 })).await;
+  let told_job = orderer_of_job(&vars, &json!({ "id": 8, "itemId": 3, "roomId": -300 })).await;
 
-  assert_eq!((asked.room, asked.scope_room), (Some(-400), false), "the room it was asked in");
-  assert_eq!((asked_job.room, asked_job.scope_room), (Some(-400), false), "its job's end too");
+  assert_eq!((asked.room, asked.scope_room), (Some(-200), true), "its own room, wherever it was asked");
+  assert_eq!((asked_job.room, asked_job.scope_room), (Some(-200), true), "its job's end too");
+  assert_eq!((told.room, told.scope_room), (Some(-400), false), "the room it is to be told in");
+  assert_eq!((told_job.room, told_job.scope_room), (Some(-400), false), "its job's end too");
   assert_eq!((own.room, own.scope_room), (Some(-200), true), "its own bound room");
   assert_eq!((parent.room, parent.scope_room), (Some(-200), true), "its parent's bound room");
   assert_eq!(

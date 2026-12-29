@@ -4663,9 +4663,9 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 - **The item's `requesterName` is the person the work was asked for, never its speaker**: it decides whether a
   move of the item was its orderer's own (「An item closed by somebody else is told to its orderer」), and a
   notice names no person as the one telling it.
-- **The orderer of an item** is the supervisor of the room the item was asked in, found in this order: the
-  room its `asked-in` label names, which the filing writes where the item stands in another room's queue; its
-  `roomId`, the room the job service keeps bound to the item's scope, else the room its `scope` names;
+- **The orderer of an item** is the supervisor of the room the item is told in, found in this order: the
+  room its `told-in` label names, which the filing writes where the item stands in another room's queue and who
+  asked cannot see that room; its `roomId`, the room the job service keeps bound to the item's scope, else the room its `scope` names;
   else, where the item was raised from another, that item's
   orderer, the parent read with the job service's `GET /items/{itemId}` — named by the item's `raisedBy`
   field where the job service answers one, else by its `raised-by` label — followed up the chain while each
@@ -4678,7 +4678,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   was launched for, spoken by the job's `orderedBy`, so none waits on that answer or is lost for it.
 - **A room bound to the item's scope is told alone.** Where the orderer's room is the `roomId` of the item it
   was found on, neither a failed or blocked end of its job nor a job's long wait or long review, nor a commit's long wait for its deployment, is copied to a private room.
-- **A job's end belongs to the account that ordered it.** Its report goes to the room its item was asked in, else
+- **A job's end belongs to the account that ordered it.** Its report goes to the room its item is told in, else
   to the private room the receiver names for the account owning the supervisor that ordered the item
   (`GET /accounts/{account}/private-room`); a job ordered by no supervisor of an account, or whose account the
   receiver names no room for, goes where the receiver places a notice naming no room.

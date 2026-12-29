@@ -20,6 +20,8 @@ pub struct RoomQueueAsk {
   pub project: Option<String>,
   /// The one room the filing supervisor is bound to; null for one bound to none.
   pub bound_room: Option<i64>,
+  /// The messages the filing answers.
+  pub messages: Vec<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -30,6 +32,9 @@ pub struct RoomPlace {
   /// The sentence telling the filer where the item went, given where the room asked in is not the queue's own.
   #[serde(default)]
   pub placed: Option<String>,
+  /// Whether who asked cannot see the queue's room, so the item is told in the room asked in.
+  #[serde(default)]
+  pub told_where_asked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

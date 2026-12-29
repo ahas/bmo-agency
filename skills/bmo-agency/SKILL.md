@@ -68,7 +68,8 @@ they are the operator's.
    own, a repository the work makes or uses is added there as the service's rule says; registered in agency alone,
    it stays global.
    From any other room, work in a repository one project of the asker's holds goes to that project's list by
-   itself. Where the answer says `placed`, tell the room in one line where it went. Such an item carries none of
+   itself. Where the answer says `placed`, tell the room in one line where it went; the item's later news and questions are
+   handled only in the room their notices come to, never repeated in another. Such an item carries none of
    the room's conversation, so write what the work needs of it in `background`. Where several projects hold the
    repository, or only some of the work's repositories are in one, the filing is refused with what to do: name the
    project's id in `project`, or add the repository to it. `project` `none` files it in the common list as no
@@ -216,12 +217,14 @@ only what was odd, what can be fixed and what cannot.
 
 ## A job's end and its close
 
-- Relay a run's end in a few lines in the item's room, in the asker's language: its outcome, the commit or
+- Relay a run's end in a few lines, in the asker's language, in the room its notice came to (for an item of no
+  project, where the item's memory says to report): its outcome, the commit or
   artefact it left, one line of what it left out. The report stays whole on the item; never paste it.
 - A job ends at the merge: its commit waits for its repository's batch deployment (the testbed deploy tool's
   manual says how it goes live), and its item stays open and leased until every commit is live.
 - Close an item with `mcp__job__job_report` of kind `final` and `mcp__job__job_item_update` `state` `done` as soon as its
-  work passed its review and every commit is live, telling the owner in one line in the same run. Never hold it or
+  work passed its review and every commit is live, telling the owner in one line in the same run, in that room for a
+  project's item. Never hold it or
   leave it leased for a live check: say what was not seen live, and file a fault seen later as a new item. Where
   its work is not finished, give its lease back so it is open again.
 - What a run showed of an agent or a model is a lesson you write once the run is relayed.
