@@ -89,24 +89,15 @@ fn is_shell(program: &str) -> bool {
   SHELLS.contains(&program) || matches!(program, "source" | "." | "eval")
 }
 
-// The script an interpreter or a shell is handed: its first plain word, or what its input is redirected from.
-fn script_word<'a>(run: &'a Run, segment: &'a Segment) -> Option<&'a String> {
-  let mut args = run.args.iter();
-
-  if matches!(run.program.as_str(), "uv" | "bun" | "deno") {
-    args.clone().next().filter(|first| *first == "run").and_then(|_| args.next());
-  }
-
-  for arg in args {
-    if INLINE.contains(&arg.as_str()) {
-      return None;
-    }
-    if arg != "-" && !arg.starts_with('-') {
-      return Some(arg);
-    }
-  }
-
-  segment.inputs.first()
+// The words that may name the script an interpreter or a shell is handed, before any code given inline, then what
+// its input is redirected from. The first that reads as a file is the script, as a runner's own words stand before it.
+fn script_words<'a>(run: &'a Run, segment: &'a Segment) -> impl Iterator<Item = &'a String> {
+  run
+    .args
+    .iter()
+    .take_while(|arg| !INLINE.contains(&arg.as_str()))
+    .filter(|arg| !arg.starts_with('-'))
+    .chain(&segment.inputs)
 }
 
 // A path with the home it is spelled under written out.
@@ -156,6 +147,9 @@ impl Judged {
         continue;
       };
       let program = run.program.as_str();
+
+      // What a run's input is redirected from reaches whatever the line calls with.
+      self.add(&segment.inputs.join(" "));
 
       if program == "cd" || program == "pushd" {
         standing.at = standing.after_cd(&run.args);
@@ -215,7 +209,8 @@ impl Judged {
     let fed = read.heredocs.iter().filter(|held| held.opener.contains(&run.word));
 
     if is_shell(program) {
-      match script_word(run, segment).and_then(script) {
+      self.add(&words);
+      match script_words(run, segment).find_map(script) {
         Some(text) => self.commands(&text, standing, depth + 1),
         None => {
           for held in fed {
@@ -225,7 +220,7 @@ impl Judged {
       }
     } else if is_interpreter(program) {
       self.code(&words);
-      if let Some(text) = script_word(run, segment).and_then(script) {
+      if let Some(text) = script_words(run, segment).find_map(script) {
         self.code(&text);
       }
       for held in fed {
@@ -235,7 +230,6 @@ impl Judged {
       self.code(&words);
     } else if CALLERS.contains(&program) {
       self.add(&words);
-      self.add(&segment.inputs.join(" "));
       for held in fed {
         self.add(&held.text);
       }
@@ -246,6 +240,7 @@ impl Judged {
       let first = text.lines().next().unwrap_or_default();
 
       if run.word.ends_with(".sh") || first.starts_with("#!") && first.ends_with("sh") {
+        self.add(&words);
         self.commands(&text, standing, depth + 1);
       } else if first.starts_with("#!") {
         self.add(&words);
