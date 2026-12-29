@@ -688,7 +688,9 @@ statements below about either are kept for a rollback to the road a deployment l
     login whose records home does not hold it: the session the job's last send answered on is asked one more send on its own road, at the effort it answered on, resumed by its id and never in its place a session of
     another run, with the handoff instruction (`policy/job-handoff.toml`), and the handoff is noted before
     the send goes on; the send of the review then opens a fresh session with the handoff ahead of what it
-    carries;
+    carries. A session that has cooled and grown long is not asked here or anywhere else below, since the ask
+    would write its whole cache again: the handoff is written from the job's record, said to be
+    `why.record_gone`;
   - **a part's session is too full to go on in, or the model refuses a send for its context's size**
     (`docs/job-review.md`, 「Parts」): the first send of a part leaves the session of the part before it where that
     session holds more than the policy's `part_room_share` of the room the model's window leaves after its answer
