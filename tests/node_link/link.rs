@@ -13,6 +13,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::support::common::executable;
+
 /// Waits, bounded, until the condition holds.
 fn wait_for(what: &str, mut holds: impl FnMut() -> bool) {
   for _ in 0..200 {
@@ -69,12 +71,10 @@ fn the_link_mirrors_both_ways_and_is_made_again_after_its_connection_drops() {
   // the connection.
   let ssh = dir.path().join("ssh");
 
-  fs::write(
+  executable(
     &ssh,
     "#!/bin/sh\necho $$ > \"$LINK_PID_FILE\"\nwhile [ \"$#\" -gt 0 ] && [ \"$1\" != tester@node ]; do shift; done\nshift\nexec sh -c \"exec $*\"\n",
-  )
-  .expect("ssh");
-  fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).expect("runnable");
+  );
 
   let spec = dir.path().join("link.json");
   let state = dir.path().join("state.json");
@@ -270,12 +270,10 @@ fn a_link_to_a_persons_pc_mirrors_and_carries_home_over_the_hubs_connect_program
   let hub_env = dir.path().join("hub.env");
 
   fs::write(&hub_env, "STAND_IN_PORT=1\nSTAND_IN_TOKEN=t\nSTAND_IN_KEY=k\n").expect("hub settings");
-  fs::write(
+  executable(
     &connect,
     "#!/bin/bash\n[ \"$1\" = connect ] || exit 2\n[ \"${STAND_IN_CREDENTIAL%%.*}\" = \"$2\" ] || exit 3\nexec 3<>/dev/tcp/127.0.0.2/$3\ncat <&3 &\ncat >&3\n",
-  )
-  .expect("connect");
-  fs::set_permissions(&connect, fs::Permissions::from_mode(0o755)).expect("runnable");
+  );
 
   let spec = dir.path().join("link.json");
   let state = dir.path().join("state.json");
@@ -417,8 +415,7 @@ fn a_link_to_a_node_of_this_machine_starts_its_far_end_under_its_own_words_with_
   let run_as = dir.path().join("run-as");
   let said = dir.path().join("run-as.said");
 
-  fs::write(&run_as, "#!/bin/sh\necho \"$@\" > \"$RUN_AS_SAID\"\nexec \"$@\"\n").expect("run-as");
-  fs::set_permissions(&run_as, fs::Permissions::from_mode(0o755)).expect("runnable");
+  executable(&run_as, "#!/bin/sh\necho \"$@\" > \"$RUN_AS_SAID\"\nexec \"$@\"\n");
 
   let spec = dir.path().join("link.json");
   let state = dir.path().join("state.json");
@@ -562,20 +559,15 @@ fn the_bridge_s_verbs_hold_from_the_next_call_and_across_the_link_killed_mid_cal
 
   fs::create_dir_all(bmo.parent().expect("bin")).expect("bin");
   // The CLI standing in: each call written down, and a held call standing on its input until it ends.
-  fs::write(
+  executable(
     &bmo,
-    format!(
+    &format!(
       "#!/bin/sh\necho \"$@\" >> {}\nif [ \"$2\" = --hold ]; then echo $$ > {}; exec cat > /dev/null; fi\n",
       ran.display(),
       held.display()
     ),
-  )
-  .expect("bmo");
-  fs::write(&ssh, "#!/bin/sh\nexit 1\n").expect("ssh");
-
-  for runnable in [&bmo, &ssh] {
-    fs::set_permissions(runnable, fs::Permissions::from_mode(0o755)).expect("runnable");
-  }
+  );
+  executable(&ssh, "#!/bin/sh\nexit 1\n");
 
   let spec = dir.path().join("link.json");
   let socket = dir.path().join("b.sock");
@@ -658,9 +650,7 @@ fn the_bridge_s_verbs_hold_from_the_next_call_and_across_the_link_killed_mid_cal
 fn silent_connect(dir: &Path) -> std::path::PathBuf {
   let connect = dir.join("hub-connect");
 
-  fs::write(&connect, "#!/bin/sh\necho start >>\"$CONNECT_STARTS\"\nexec cat 3>&1 >/dev/null\n")
-    .expect("connect");
-  fs::set_permissions(&connect, fs::Permissions::from_mode(0o755)).expect("runnable");
+  executable(&connect, "#!/bin/sh\necho start >>\"$CONNECT_STARTS\"\nexec cat 3>&1 >/dev/null\n");
   connect
 }
 
@@ -867,12 +857,10 @@ fn the_near_end_of_an_ssh_connection_beats_once_the_far_end_greets_it() {
   let ssh = dir.path().join("ssh");
   let said = dir.path().join("said");
 
-  fs::write(
+  executable(
     &ssh,
     "#!/bin/sh\necho '{\"t\":\"hello\",\"home\":\"/h\",\"pid\":1,\"path\":\"/bin\"}'\nexec cat 3>&1 >\"$NEAR_SAID\"\n",
-  )
-  .expect("ssh");
-  fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).expect("runnable");
+  );
 
   let spec = hub_spec(dir.path(), &ssh);
   let mut over_ssh = read_json(&spec).expect("spec");
@@ -905,14 +893,12 @@ fn the_near_end_of_an_ssh_connection_beats_once_the_far_end_greets_it() {
 fn returning_connect(dir: &Path) -> std::path::PathBuf {
   let connect = dir.join("hub-connect");
 
-  fs::write(
+  executable(
     &connect,
     "#!/bin/bash\nif [ -e \"$AGENT_AWAY\" ]; then\n  echo 'hub-connect connect: the hub \
      refused the stream (HTTP 409): no agent attached' >&2\n  exit 1\nfi\nexec 3<>/dev/tcp/127.0.0.2/$3\nexec 4<&0\ncat \
      <&4 >&3 &\ncat <&3\nkill $!\n",
-  )
-  .expect("connect");
-  fs::set_permissions(&connect, fs::Permissions::from_mode(0o755)).expect("runnable");
+  );
   connect
 }
 

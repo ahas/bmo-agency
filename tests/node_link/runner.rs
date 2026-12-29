@@ -6,13 +6,14 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+use crate::support::common::executable;
 
 /// Waits, bounded, until the condition holds.
 fn wait_for(what: &str, mut holds: impl FnMut() -> bool) {
@@ -37,13 +38,6 @@ impl Drop for Started {
   }
 }
 
-/// A runnable file written whole.
-fn runnable(path: &Path, text: &str) {
-  fs::create_dir_all(path.parent().unwrap()).unwrap();
-  fs::write(path, text).unwrap();
-  fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
-}
-
 /// A version of an owner's tool placed under the runner's root, the files given in it.
 fn placed_version(root: &Path, owner: &str, tool: &str, version: &str, files: &[(&str, &str)]) -> PathBuf {
   let dir = node_link::runner::version_dir(root, owner, tool, version);
@@ -51,7 +45,7 @@ fn placed_version(root: &Path, owner: &str, tool: &str, version: &str, files: &[
   fs::create_dir_all(&dir).unwrap();
 
   for (name, text) in files {
-    runnable(&dir.join(name), text);
+    executable(&dir.join(name), text);
   }
 
   dir
@@ -311,8 +305,8 @@ fn a_call_is_carried_to_the_pc_s_runner_and_ends_with_its_caller() {
   let pid_file = dir.path().join("tool.pid");
   let mirror_port = free_port();
 
-  runnable(&fake_bwrap, FAKE_BWRAP);
-  runnable(&connect, FAKE_CONNECT);
+  executable(&fake_bwrap, FAKE_BWRAP);
+  executable(&connect, FAKE_CONNECT);
   fs::write(&hub_env, "STAND_IN_PORT=1\nSTAND_IN_TOKEN=t\nSTAND_IN_KEY=k\n").unwrap();
   placed_version(
     &tools,
@@ -726,7 +720,7 @@ fn a_local_ai_on_the_pc_is_reached_from_here_through_the_link() {
   let served = local_ai_on_the_pc();
   let here = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
 
-  runnable(&connect, FAKE_CONNECT);
+  executable(&connect, FAKE_CONNECT);
   fs::write(&hub_env, "STAND_IN_PORT=1\nSTAND_IN_TOKEN=t\nSTAND_IN_KEY=k\n").unwrap();
   fs::create_dir_all(there.join("data").join("run")).unwrap();
 

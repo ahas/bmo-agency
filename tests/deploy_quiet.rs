@@ -2,10 +2,11 @@
 //! (docs/sessions.md, 「A restart hands the session over」): the release's own `bmo-agency quiet` is asked, and
 //! its code and what it printed are the quiet's, whatever the code. What the verb answers is its own test's.
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+use crate::support::common::executable;
 
 // How long the script, which runs one stand-in that ends at once, is given before it fails the test.
 const BOUND: Duration = Duration::from_secs(10);
@@ -18,12 +19,10 @@ fn quiet_over(lines: &[&str], code: i32) -> (i32, String) {
   std::fs::create_dir_all(&bin).unwrap();
   let verb = bin.join("bmo-agency");
   let printed: String = lines.iter().map(|line| format!("echo '{line}'\n")).collect();
-  std::fs::write(
+  executable(
     &verb,
-    format!("#!/bin/sh\n[ \"$1\" = quiet ] || {{ echo \"asked $*\"; exit 9; }}\n{printed}exit {code}\n"),
-  )
-  .unwrap();
-  std::fs::set_permissions(&verb, std::fs::Permissions::from_mode(0o755)).unwrap();
+    &format!("#!/bin/sh\n[ \"$1\" = quiet ] || {{ echo \"asked $*\"; exit 9; }}\n{printed}exit {code}\n"),
+  );
 
   run(release.path())
 }

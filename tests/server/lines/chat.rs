@@ -19,6 +19,7 @@ use policy::job_notices::JOB_NOTICES;
 
 use super::token::{PARAGRAPH, tool_host};
 use crate::support::bearers::{KEY, put_key};
+use crate::support::common::executable;
 use crate::support::plugged::{every_service, line_host, server_files};
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
@@ -764,7 +765,6 @@ impl Drop for Started {
 #[tokio::test]
 async fn the_job_server_a_supervisor_s_config_names_starts_and_answers_on_the_plugin_s_grammar() {
   use std::io::{BufRead, Write};
-  use std::os::unix::fs::PermissionsExt;
   use std::time::{Duration, Instant};
 
   let scratch = Scratch::new().await;
@@ -776,18 +776,16 @@ async fn the_job_server_a_supervisor_s_config_names_starts_and_answers_on_the_pl
   let plugin = home.path().join("bmo-job");
   let recorded = home.path().join("args");
   let token = home.path().join("token");
-  std::fs::write(
+  executable(
     &plugin,
-    format!(
+    &format!(
       "#!/bin/sh\nprintf '%s\\0' \"$@\" > '{}'\nprintf %s \"$BMO_JOB_TOKEN\" > '{}'\nIFS= read -r request\n\
        printf '%s\\n' '{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"serverInfo\":{{\"name\":\"job\"}}}}}}'\n\
        while IFS= read -r rest; do :; done\n",
       at(&recorded),
       at(&token),
     ),
-  )
-  .unwrap();
-  std::fs::set_permissions(&plugin, std::fs::Permissions::from_mode(0o755)).unwrap();
+  );
 
   let machine = Machine::with_env(
     [

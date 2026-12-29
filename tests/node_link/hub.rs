@@ -9,6 +9,8 @@ use axum::extract::{Query, State};
 use node_link::spec::HubVariables;
 use serde_json::{Value, json};
 
+use crate::support::common::executable;
+
 type Calls = Arc<Mutex<Vec<String>>>;
 
 // The scope a credential names, which stands ahead of its mac.
@@ -95,15 +97,12 @@ fn the_folders_the_placed_programs_work_in_are_made_on_the_node() {
 // "a run on the node asks the home bridge and ends as the run at home ended, its output and errors its own"
 #[tokio::test]
 async fn a_run_on_the_node_asks_the_home_bridge_and_ends_as_the_run_at_home_ended() {
-  use std::os::unix::fs::PermissionsExt;
-
   let dir = tempfile::tempdir().unwrap();
   let deploy = dir.path().join("deploy");
   let verbs = deploy.join("bin/bmo");
 
   std::fs::create_dir_all(verbs.parent().unwrap()).unwrap();
-  std::fs::write(&verbs, "#!/bin/sh\necho \"$@\"\ncat\necho said >&2\nexit 5\n").unwrap();
-  std::fs::set_permissions(&verbs, std::fs::Permissions::from_mode(0o755)).unwrap();
+  executable(&verbs, "#!/bin/sh\necho \"$@\"\ncat\necho said >&2\nexit 5\n");
 
   let socket = dir.path().join("bridge.sock");
   let listener = tokio::net::UnixListener::bind(&socket).unwrap();
@@ -141,15 +140,12 @@ async fn hook(socket: &std::path::Path, kind: &str, wait: Duration) -> i32 {
 // A call made while the server is restarting finds no socket yet and is carried once it stands.
 #[tokio::test]
 async fn a_call_waits_for_a_bridge_that_is_not_there_yet() {
-  use std::os::unix::fs::PermissionsExt;
-
   let dir = tempfile::tempdir().unwrap();
   let deploy = dir.path().join("deploy");
   let verbs = deploy.join("bin/bmo");
 
   std::fs::create_dir_all(verbs.parent().unwrap()).unwrap();
-  std::fs::write(&verbs, "#!/bin/sh\nexit 0\n").unwrap();
-  std::fs::set_permissions(&verbs, std::fs::Permissions::from_mode(0o755)).unwrap();
+  executable(&verbs, "#!/bin/sh\nexit 0\n");
 
   let socket = dir.path().join("bridge.sock");
   let bound = socket.clone();

@@ -6,12 +6,10 @@
 pub mod queue;
 
 pub use agency_testing::herdr;
+pub use agency_testing::program::executable;
 pub use agency_testing::service::service;
 
-use std::io::Write as _;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 pub use crate::support::scratch::Scratch;
 
@@ -19,29 +17,6 @@ pub use crate::support::scratch::Scratch;
 pub const OWNER: i64 = 42;
 /// A job's unit name.
 pub const UNIT: &str = "bmo-task-1";
-
-/// Writes `script` at `path` as a program a test runs at once, its folder made where missing.
-///
-/// A test binary runs its tests on many threads, and a process one of them starts holds a copy of every
-/// descriptor open at that moment until it execs; the kernel refuses to run a file still open for writing
-/// in any process ("Text file busy"). So the file is written by `tee`, a child of its own that starts
-/// nothing, and is marked runnable only once that child has ended.
-pub fn executable(path: &Path, script: &str) {
-  if let Some(folder) = path.parent() {
-    std::fs::create_dir_all(folder).unwrap();
-  }
-
-  let mut tee = Command::new("tee")
-    .arg(path)
-    .stdin(Stdio::piped())
-    .stdout(Stdio::null())
-    .spawn()
-    .expect("tee starts");
-
-  tee.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
-  assert!(tee.wait().unwrap().success(), "tee wrote {}", path.display());
-  std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-}
 
 /// A systemd stand-in written into a folder that is the whole of a machine's PATH: it answers
 /// `systemctl --user is-active` for each unit asked, `active` for a unit named on a line of `alive`

@@ -20,6 +20,8 @@ use bmo_gate_client::Entry;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt as _;
 
+use crate::support::common::executable;
+
 fn prompt(text: &str) -> Value {
   json!({ "session_id": "session-a", "cwd": "/trees/own", "prompt": text })
 }
@@ -333,8 +335,7 @@ impl Talk {
 
     std::fs::create_dir_all(&place).unwrap();
     std::fs::create_dir_all(fake.parent().unwrap()).unwrap();
-    std::fs::write(&fake, FAKE_BMO).unwrap();
-    std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    executable(&fake, FAKE_BMO);
 
     Self {
       root,

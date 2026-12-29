@@ -26,6 +26,7 @@ use node_link::spec::HubVariables;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::support::common::executable;
 use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 
@@ -227,8 +228,7 @@ async fn stand_hub_with(settings: &str) -> Stood {
   for (name, body) in [("systemd-run", SYSTEMD_RUN), ("systemctl", SYSTEMCTL)] {
     let file = shims.join(name);
 
-    std::fs::write(&file, body).unwrap();
-    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    executable(&file, body);
   }
 
   let token_file = scratch.path().join("hub.env");

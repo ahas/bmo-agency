@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use crate::support::agents::role_agent;
+use crate::support::common::executable;
 use crate::support::grounds::ground_with;
 use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
@@ -278,8 +279,7 @@ async fn a_chain_withholding_the_extensions_change_is_read_and_refuses_it() {
   // The tool host standing in, holding nothing, so the listing reads no machine's own.
   let pocket = home.path().join("fake-pocket");
 
-  std::fs::write(&pocket, "#!/bin/sh\necho '[]'\n").unwrap();
-  std::fs::set_permissions(&pocket, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+  executable(&pocket, "#!/bin/sh\necho '[]'\n");
 
   let vars = std::collections::BTreeMap::from([
     ("WEB_ADDRESS".to_owned(), address),

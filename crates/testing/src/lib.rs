@@ -13,6 +13,7 @@ pub mod git;
 pub mod grounds;
 pub mod herdr;
 pub mod peers;
+pub mod program;
 pub mod relations;
 pub mod rows;
 pub mod scratch;

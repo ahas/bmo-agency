@@ -1,9 +1,10 @@
 //! A model's use on its engine: the unit's line, the installer's log and the log's tail.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use harness_machine::model_use::*;
+
+use crate::support::common::executable;
 
 #[test]
 fn the_unit_runs_the_catalogue_verb_of_the_binary_on_the_choice_and_its_archive() {
@@ -63,8 +64,7 @@ fn source_with_installer(dir: &Path, body: &str) -> (PathBuf, PathBuf) {
 
   std::fs::create_dir_all(source.join("gate/training/tooling/scripts")).unwrap();
   std::fs::write(source.join("gate/training/tooling/scripts/test-llm-install.ts"), "").unwrap();
-  std::fs::write(&bun, format!("#!/bin/sh\n{body}\n")).unwrap();
-  std::fs::set_permissions(&bun, std::fs::Permissions::from_mode(0o755)).unwrap();
+  executable(&bun, &format!("#!/bin/sh\n{body}\n"));
 
   (source, bun)
 }

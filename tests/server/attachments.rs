@@ -10,7 +10,6 @@
 //! the test writes.
 
 use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use agency_server::apps;
@@ -26,6 +25,7 @@ use agency_server::role_agents::{Group, composed_as};
 use axum::http::StatusCode;
 use serde_json::json;
 
+use crate::support::common::executable;
 use crate::support::grounds::seeded_with;
 use crate::support::rows::room_settings;
 use crate::support::scratch::Scratch;
@@ -132,8 +132,7 @@ async fn stood() -> Stood {
   let home = tempfile::tempdir().unwrap();
   let pocket = home.path().join("fake-pocket");
 
-  std::fs::write(&pocket, POCKET).unwrap();
-  std::fs::set_permissions(&pocket, std::fs::Permissions::from_mode(0o755)).unwrap();
+  executable(&pocket, POCKET);
 
   let variables = BTreeMap::from([
     (personal_apps::POCKET_VARIABLE.to_owned(), pocket.to_string_lossy().into_owned()),

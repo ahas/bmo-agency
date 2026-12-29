@@ -7,11 +7,12 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use serde_json::{Value, json};
+
+use crate::support::common::executable;
 
 /// A process the test started, killed and waited on as the test ends.
 struct Started(Child);
@@ -52,8 +53,7 @@ impl Machine {
     let dir = tempfile::tempdir().unwrap();
     let bwrap = dir.path().join("fake-bwrap");
 
-    fs::write(&bwrap, FAKE_BWRAP).unwrap();
-    fs::set_permissions(&bwrap, fs::Permissions::from_mode(0o755)).unwrap();
+    executable(&bwrap, FAKE_BWRAP);
     Self { dir, bwrap }
   }
 

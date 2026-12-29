@@ -10,6 +10,8 @@ use node_link::spec::{Landing, Spec};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
+use crate::support::common::executable;
+
 #[test]
 fn a_landing_takes_no_path_out_of_itself() {
   assert_eq!(landed(Path::new("/l"), "a/b.json"), Some(PathBuf::from("/l/a/b.json")));
@@ -119,8 +121,6 @@ async fn the_bridge_runs_a_deploy_script_with_the_runs_own_variables() {
 // 「Who reaches a node」).
 #[tokio::test]
 async fn a_person_s_node_runs_the_verbs_its_spec_names_alone() {
-  use std::os::unix::fs::PermissionsExt;
-
   let dir = tempfile::tempdir().expect("dir");
   let deploy = dir.path().join("deploy");
   let ran = dir.path().join("ran");
@@ -128,8 +128,7 @@ async fn a_person_s_node_runs_the_verbs_its_spec_names_alone() {
 
   fs::create_dir_all(bmo.parent().unwrap()).expect("bin");
   fs::create_dir_all(deploy.join("scripts")).expect("scripts");
-  fs::write(&bmo, format!("#!/bin/sh\necho \"$@\" >> {}\n", ran.display())).expect("bmo");
-  fs::set_permissions(&bmo, fs::Permissions::from_mode(0o755)).expect("mode");
+  executable(&bmo, &format!("#!/bin/sh\necho \"$@\" >> {}\n", ran.display()));
   fs::write(deploy.join("scripts/echo.ts"), "console.log('ran');\n").expect("script");
 
   let socket = dir.path().join("bridge.sock");

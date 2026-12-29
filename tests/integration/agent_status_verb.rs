@@ -33,6 +33,8 @@ use policy::door_words::DOOR_WORDS;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
+use crate::support::common::executable;
+
 const SESSION: &str = "7b357775-bf0e-4e3a-8b77-823abe359a4d";
 
 // The wording document of the code tree a hook reads, holding one banned term a line can carry alone.
@@ -1183,8 +1185,6 @@ async fn a_call_s_hook_hands_on_what_the_brain_calls_up_and_nothing_for_an_empty
   let hook = Hook::new();
   let bin = tempfile::tempdir().unwrap();
   let answered = |block: &str| {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let answer = json!({ "block": block, "chosen": [] });
     let stand_in = bin.path().join("bmo");
     let asked = bin.path().join("asked");
@@ -1196,8 +1196,7 @@ async fn a_call_s_hook_hands_on_what_the_brain_calls_up_and_nothing_for_an_empty
       bin.path().join("key").display()
     );
 
-    std::fs::write(&stand_in, script).unwrap();
-    std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755)).unwrap();
+    executable(&stand_in, &script);
   };
   let called = |file: &str| {
     let payload = json!({ "session_id": "s", "hook_event_name": "PostToolUse", "tool_name": "Read",
@@ -1417,15 +1416,12 @@ struct Briefed {
 
 impl Briefed {
   fn new() -> Self {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let fake = tempfile::tempdir().unwrap();
     let stand_in = fake.path().join("bmo");
     let marks: Vec<String> = (0..2_500).map(|at| format!("mark{at:04};")).collect();
     let manual = format!("# Mail\n\n- {}", marks.join("\n- "));
 
-    std::fs::write(&stand_in, BRIEFING_BMO).unwrap();
-    std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755)).unwrap();
+    executable(&stand_in, BRIEFING_BMO);
     std::fs::write(fake.path().join("raw.json"), json!({ "manual": manual }).to_string()).unwrap();
     std::fs::write(fake.path().join("described"), format!("mail/read\n\nReads.\n\nManual:\n{manual}\n"))
       .unwrap();

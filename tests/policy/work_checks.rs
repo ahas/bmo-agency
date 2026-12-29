@@ -8,6 +8,8 @@ use policy::work_checks::*;
 use regex::Regex;
 use tempfile::TempDir;
 
+use crate::support::common::executable;
+
 // Two syllables of Hangul, built from their code points so no source line holds them.
 fn hangul() -> String {
   [0xd55c, 0xae00].iter().map(|code| char::from_u32(*code).unwrap()).collect()
@@ -178,9 +180,7 @@ fn fake_testbed(recorded: Option<&str>) -> TempDir {
   let dir = TempDir::new().unwrap();
   let script = dir.path().join("bmo-testbed");
 
-  std::fs::write(&script, "#!/bin/sh\nfor last; do :; done\n[ -f \"$(dirname \"$0\")/record-$last\" ]\n")
-    .unwrap();
-  Command::new("chmod").arg("755").arg(&script).status().unwrap();
+  executable(&script, "#!/bin/sh\nfor last; do :; done\n[ -f \"$(dirname \"$0\")/record-$last\" ]\n");
 
   if let Some(commit) = recorded {
     std::fs::write(dir.path().join(format!("record-{commit}")), "").unwrap();

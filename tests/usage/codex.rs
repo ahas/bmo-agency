@@ -3,7 +3,6 @@
 //! app-server asked otherwise, and a failed ask carrying what the program said and leaving the slot as it
 //! was.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,6 +11,7 @@ use serde_json::{Value, json};
 use usage_windows::codex::{CodexReader, SLOT, windows_of_answer, windows_of_rollout};
 use usage_windows::{Keeping, Reader, Window};
 
+use crate::support::common::executable;
 use crate::support::scratch::Scratch;
 
 // The moment the rollout's token count was written, and every other moment from it, in epoch
@@ -107,8 +107,7 @@ fn rollout(root: &Path) {
 fn program(dir: &Path, name: &str, script: &str) -> PathBuf {
   let path = dir.join(name);
 
-  std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-  std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+  executable(&path, &format!("#!/bin/sh\n{script}\n"));
   path
 }
 

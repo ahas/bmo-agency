@@ -26,6 +26,7 @@ use sqlx::postgres::PgConnection;
 use sqlx::{Connection, Executor, Row};
 use tokio::net::TcpStream;
 
+use crate::support::common::executable;
 use crate::support::scratch::Scratch;
 
 const GATEWAY_KEY: &str = "gateway-key-0123456789";
@@ -283,7 +284,7 @@ impl World {
     std::fs::create_dir_all(root.join("bin")).unwrap();
     std::fs::write(root.join("bin/standin.ts"), STANDIN).unwrap();
     let wrapper = format!("#!/bin/sh\nexec bun {} \"$@\"\n", root.join("bin/standin.ts").display());
-    private(&root.join("bin/litellm"), &wrapper, 0o755);
+    executable(&root.join("bin/litellm"), &wrapper);
     std::fs::write(root.join("children.log"), "").unwrap();
     let world = World {
       dir,
@@ -315,7 +316,7 @@ impl World {
     std::fs::write(self.root().join("bin/silent.py"), SILENT).unwrap();
     let wrapper =
       format!("#!/bin/sh\nexec python3 -I {} \"$@\"\n", self.root().join("bin/silent.py").display());
-    private(&self.root().join("bin/litellm"), &wrapper, 0o755);
+    executable(&self.root().join("bin/litellm"), &wrapper);
     self
   }
 

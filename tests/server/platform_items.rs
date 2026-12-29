@@ -4,7 +4,6 @@
 //! tool host stands in on a socket and on files the test writes.
 
 use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 
 use agency_server::control::{Front, router};
@@ -17,6 +16,7 @@ use serde_json::{Value, json};
 use tokio::net::{TcpListener, UnixListener};
 
 use crate::support::access::call;
+use crate::support::common::executable;
 use crate::support::grounds::seeded_with;
 use crate::support::relations::Stub as Relations;
 use crate::support::rows;
@@ -101,8 +101,7 @@ async fn stood_with(with_host: bool, with_kinds: bool, with_lines: bool) -> Stoo
   let socket = home.path().join("mcp-host.sock");
   let pocket = home.path().join("fake-pocket");
 
-  std::fs::write(&pocket, POCKET).unwrap();
-  std::fs::set_permissions(&pocket, std::fs::Permissions::from_mode(0o755)).unwrap();
+  executable(&pocket, POCKET);
 
   if with_host {
     tool_host(&socket, with_lines);

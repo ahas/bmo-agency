@@ -2,12 +2,12 @@
 //! before, a branch a close landed deleted as the checkout moves on, and the testbed's declared setup run where
 //! the repository names no setup script, its failing line alone failing the move.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use agency_server::places::checkouts::Installers;
 use agency_server::places::loan_branch::{drop_if_landed, put_on_branch, standing_branch};
 
+use crate::support::common::executable;
 use crate::support::git::{at, git};
 
 // A repository's base checkout following a bare remote, a support worktree of it detached at main, and a second
@@ -52,8 +52,7 @@ fn landed_elsewhere(repository: &Repository, message: &str) -> String {
 fn installers(home: &Path, code: i32) -> Installers {
   let testbed = home.join(format!("testbed-{code}"));
 
-  std::fs::write(&testbed, format!("#!/bin/sh\necho \"setup said $1\"\nexit {code}\n")).unwrap();
-  std::fs::set_permissions(&testbed, std::fs::Permissions::from_mode(0o755)).unwrap();
+  executable(&testbed, &format!("#!/bin/sh\necho \"setup said $1\"\nexit {code}\n"));
 
   Installers {
     bun: "bun".to_owned(),

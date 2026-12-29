@@ -5,6 +5,8 @@ use std::fs;
 use node_link::frame::{Identity, Pull};
 use node_link::serve::*;
 
+use crate::support::common::executable;
+
 #[test]
 fn a_tree_names_every_file_under_it() {
   let dir = tempfile::tempdir().expect("dir");
@@ -625,8 +627,7 @@ fn the_node_s_bmo_hands_its_whole_call_to_the_home_bridge_through_the_link_besid
   let link = bin.join("node-link");
 
   fs::create_dir_all(&bin).expect("bin");
-  fs::write(&link, "#!/bin/sh\nfor word in \"$@\"; do printf '[%s]' \"$word\"; done\n").expect("link");
-  fs::set_permissions(&link, fs::Permissions::from_mode(0o755)).expect("link mode");
+  executable(&link, "#!/bin/sh\nfor word in \"$@\"; do printf '[%s]' \"$word\"; done\n");
   fs::write(bin.join(VERBS_NAME), "stale").expect("an earlier bmo");
 
   let placed = place_verbs(&root).expect("placed");

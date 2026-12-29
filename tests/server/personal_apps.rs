@@ -6,7 +6,6 @@
 //! off refused.
 
 use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use agency_server::personal_apps;
@@ -14,6 +13,7 @@ use agency_server::personal_apps::Fault;
 use agency_server::places::Ground;
 use serde_json::{Value, json};
 
+use crate::support::common::executable;
 use crate::support::grounds::seeded_with;
 use crate::support::rows;
 use crate::support::scratch::Scratch;
@@ -121,8 +121,7 @@ async fn stood(more: &[(&str, &str)]) -> Stood {
   let home = tempfile::tempdir().unwrap();
   let pocket = home.path().join("fake-pocket");
 
-  std::fs::write(&pocket, POCKET).unwrap();
-  std::fs::set_permissions(&pocket, std::fs::Permissions::from_mode(0o755)).unwrap();
+  executable(&pocket, POCKET);
 
   let mut variables =
     BTreeMap::from([(personal_apps::POCKET_VARIABLE.to_owned(), pocket.to_string_lossy().into_owned())]);

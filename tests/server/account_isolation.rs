@@ -21,6 +21,8 @@ use agency_server::account_isolation::Isolation;
 use agency_server::verbs::work_node_isolated::IsolatedDoor;
 use agency_server::verbs::work_node_setup::SetupShell;
 
+use crate::support::common::executable;
+
 /// The account's user, taken away with its home and its firewall table however the test ends.
 struct MadeUser(String);
 
@@ -533,9 +535,7 @@ async fn an_isolation_node_s_link_runs_its_far_end_as_the_account_s_user_in_the_
 
   std::fs::create_dir_all(&place_here).expect("place");
   std::fs::create_dir_all(deploy.join("bin")).expect("cli");
-  std::fs::write(deploy.join("bin/bmo"), "#!/bin/sh\necho \"$1 ran as $(id -un)\"\n").expect("bmo");
-  std::fs::set_permissions(deploy.join("bin/bmo"), std::fs::Permissions::from_mode(0o755))
-    .expect("runnable");
+  executable(&deploy.join("bin/bmo"), "#!/bin/sh\necho \"$1 ran as $(id -un)\"\n");
 
   let spec = here.path().join("link.json");
   let state = here.path().join("state.json");

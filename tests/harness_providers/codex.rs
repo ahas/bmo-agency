@@ -7,6 +7,8 @@ use harness_providers::codex::*;
 use harness_providers::{Headline, Machine, Provider, Window};
 use serde_json::{Value, json};
 
+use crate::support::common::executable;
+
 fn private(path: &Path, text: &str) {
   std::fs::create_dir_all(path.parent().unwrap()).unwrap();
   std::fs::write(path, text).unwrap();
@@ -108,8 +110,10 @@ async fn the_cli_catalogue_is_read_for_the_chooser_that_declares_a_member() {
   let dir = tempfile::tempdir().unwrap();
   let program = dir.path().join("codex");
 
-  std::fs::write(&program, "#!/bin/sh\n[ \"$*\" = \"debug models --bundled\" ] || exit 2\necho '{\"models\":[{\"slug\":\"gpt-5.6-sol\"}]}'\n").unwrap();
-  std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+  executable(
+    &program,
+    "#!/bin/sh\n[ \"$*\" = \"debug models --bundled\" ] || exit 2\necho '{\"models\":[{\"slug\":\"gpt-5.6-sol\"}]}'\n",
+  );
 
   let machine = Machine::with_env([("PATH".to_owned(), dir.path().display().to_string())], dir.path());
 

@@ -13,7 +13,6 @@ mod texts;
 pub(crate) mod voices;
 
 use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -31,6 +30,7 @@ use bmo_agency_client::{
 };
 use serde_json::{Value, json};
 
+use crate::support::common::executable;
 use crate::support::grounds::{ground_with, seeded_with};
 use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
@@ -592,8 +592,7 @@ pub(crate) async fn stood_with(more: BTreeMap<String, String>) -> Stood {
   let home = tempfile::tempdir().unwrap();
   let pocket = home.path().join("fake-pocket");
 
-  std::fs::write(&pocket, POCKET).unwrap();
-  std::fs::set_permissions(&pocket, std::fs::Permissions::from_mode(0o755)).unwrap();
+  executable(&pocket, POCKET);
 
   let mut variables =
     BTreeMap::from([(personal_apps::POCKET_VARIABLE.to_owned(), pocket.to_string_lossy().into_owned())]);
