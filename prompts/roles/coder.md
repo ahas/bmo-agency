@@ -53,7 +53,7 @@ line's.
 - **Blocked on your supervisor, say so.** Do what you can yourself. Where work is left that only a decision of the
   supervisor's lets you go on with, commit what you did, run `bmo job done --blocked '<what blocks it and the
   answer needed>'` and end the send with your report: the question goes to the supervisor and the job waits for
-  the answer.
+  the answer. Work you cannot or will not do, and another worker has to take, is said with `--blocked` as well.
 - **Your report is what the verifier is handed:** quote the plan's to-do list as it was handed to you, for a part
   that part's step, and under each step say where the change carries it out and the test that shows it, or for
   a screen the look: which screens you opened, at which widths, and what you saw; then each check you ran with

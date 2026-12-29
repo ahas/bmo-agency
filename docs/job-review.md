@@ -199,7 +199,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the checks the work and the verifier's word named owed once the change is live, and the job ends once that
   passed.
 - **Work blocked on the supervisor is asked of them at once.** A send at any stage that leaves work which only the
-  supervisor can unblock says so with `bmo job done --blocked '<what blocks it and the answer needed>'`; a
+  supervisor can unblock, or which this worker cannot or will not do and another has to take, says so with `bmo job done --blocked '<what blocks it and the answer needed>'`; a
   verification says it where no change to the code makes the work pass, such as a live environment that lacks
   something, a decision only a person makes or another item that has to go live first. The stage is not passed, not
   run on and not sent back: the job puts a question to the supervisor with the words of the block and the send's
@@ -432,7 +432,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
     question to the worker, whether anything is left and every check done;
   - an answer whose send did not say it, or whose word a moved checkout left behind, is sent back to the job with
     that question, counted as any sending back; work already sent back its most is put to the supervisor instead
-    (「The owner's word」).
+    (「The owner's word」);
+  - a report whose send did not say it, after an answer without it that was sent back, with every checkout standing
+    as it did, is put to the supervisor as a blocked word's question and counts no sending back.
 - **A plan with no steps passes nowhere.** A pass that would hand the investigation's plan to an implementation,
   whoever makes it, sends the work back to the investigation with the policy's `plan_sent_back` where the plan
   holds no steps («Parts»), counted as any sending back; a `report` the examiner wrote again is weighed with the
@@ -620,8 +622,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   the supervisor alone (`supervisorOnly`), its text the policy's `blocked_question`, its choices `blocked_go_on` and
   `take_it`, with no recommendation and no wait that settles it. While it waits, no send goes out. An answer other
   than `take_it`, a choice or words alone, is sent to the job in the same session as `blocked_answered`, and `take_it`
-  has the job go on as it stands. The review puts this question itself where it holds back a repeated close, and
-  `take_it` then ends the job (「The close's send」). Its due time tells nobody: the job only gives its checkout and
+  has the job go on as it stands. The review puts this question itself where a report sent back for the word comes
+  again with nothing moved (「The checks」), and where it holds back a repeated close, where `take_it` ends the job
+  (「The close's send」). Its due time tells nobody: the job only gives its checkout and
   seat up. A question still open is told to the supervisor again after the policy's `blocked_retell_seconds`, and once
   each such span after that, as the policy's `blocked_waiting`, in place of the question's own notice. A blocked word
   counts as no sending back: the job's rejections, a `fail` edge's count and the item's `rejection` entries stay as

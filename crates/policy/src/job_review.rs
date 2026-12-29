@@ -318,6 +318,8 @@ pub struct JobReview {
   /// The `{why}` of that question where the review holds back a close it already handed over, with no work
   /// since: `{permitted}`.
   pub close_repeated: String,
+  /// The `{why}` of that question where a report sent back for the word came again with nothing moved.
+  pub stood_still: String,
   /// The choice of that question that has the job go on as the answer says.
   pub blocked_go_on: String,
   /// How long a blocked job's question stands before its supervisor is told of it again.
