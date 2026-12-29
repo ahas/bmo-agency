@@ -126,10 +126,11 @@ fn caught_up(lines: &[Value], payload: &Value) -> bool {
 // queued, one taken off the queue that opens a send after this one, or, read with notices joined, work put in
 // the background whose notice is still to come and opens a send of its own. The ends are counted by the hooks,
 // since the program writes its own end line after this hook may already have run. Read with notices apart,
-// a notice owes the round nothing, so only a word handed over and still queued keeps the run open. A word typed
-// and not yet written down owes a send too; its mark is read before the record, since it is taken back only once
-// the record holds the word. A node's record is a copy that may be behind: until it holds this end the run
-// stays open, since what the round owes cannot be read off it.
+// a notice owes the round nothing, so only a word handed over, still queued or taken off with its turn not
+// yet begun, keeps the run open. A word typed and not yet written down owes a send too; its mark is read
+// before the record, since it is taken back only once the record holds the word. A node's record is a copy
+// that may be behind: until it holds this end the run stays open, since what the round owes cannot be read
+// off it.
 fn round_owes_more(place: &Path, kind: &str, payload: &Value, at: i64, notices: Notices) -> bool {
   let Some(run) = read_run(place).filter(|run| ends_send(kind) && !run.person && run.ended_at.is_none())
   else {
@@ -151,7 +152,7 @@ fn round_owes_more(place: &Path, kind: &str, payload: &Value, at: i64, notices: 
   let owed = sends_owed(&lines, notices);
 
   if notices == Notices::Apart {
-    return owed.queued > 0;
+    return owed.queued > 0 || owed.turn_unbegun;
   }
 
   let ends = read_hooks(place, run.started_at).iter().filter(|hook| hook.ends_send()).count() as u64 + 1;

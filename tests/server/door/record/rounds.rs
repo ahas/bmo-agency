@@ -284,7 +284,8 @@ fn sends_owed_count_takings_off_words_taken_straight_and_words_pulled_back() {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_sends: 2
+      take_off_sends: 2,
+      turn_unbegun: false,
     }
   );
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
@@ -307,7 +308,8 @@ fn sends_owed_count_takings_off_words_taken_straight_and_words_pulled_back() {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_sends: 0
+      take_off_sends: 0,
+      turn_unbegun: false,
     }
   );
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
@@ -331,7 +333,8 @@ fn sends_owed_count_takings_off_words_taken_straight_and_words_pulled_back() {
       queued: 0,
       owed: 1,
       queued_notices: 0,
-      take_off_sends: 0
+      take_off_sends: 0,
+      turn_unbegun: false,
     }
   );
   assert_eq!(read_round(&pulled, Notices::Joined).state, RoundState::Ended);
@@ -441,7 +444,8 @@ fn a_notice_queued_twice_under_one_task_stands_queued_once() {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_sends: 1
+      take_off_sends: 1,
+      turn_unbegun: false,
     }
   );
   assert_eq!(read_round(&twice, Notices::Joined).state, RoundState::Ended);
@@ -480,7 +484,8 @@ fn entries_taken_off_together_owe_one_send_and_not_one_each() {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_sends: 1
+      take_off_sends: 1,
+      turn_unbegun: false,
     },
     "one taking off opened the send both notices answered"
   );
@@ -544,7 +549,8 @@ fn a_notice_taken_up_while_the_send_before_it_works_opens_a_send_of_its_own() {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_sends: 2
+      take_off_sends: 2,
+      turn_unbegun: false,
     },
     "the second notice went off the queue after the first notice's send had begun"
   );
@@ -570,7 +576,8 @@ fn a_notice_taken_up_while_the_send_before_it_works_opens_a_send_of_its_own() {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_sends: 2
+      take_off_sends: 2,
+      turn_unbegun: false,
     }
   );
   assert!(!send_coming(&answered, Notices::Joined));
@@ -601,7 +608,8 @@ fn words_taken_up_while_the_send_before_them_works_open_a_send_of_their_own() {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_sends: 2
+      take_off_sends: 2,
+      turn_unbegun: true,
     }
   );
   assert!(send_coming(&resting, Notices::Joined));
@@ -645,7 +653,8 @@ fn a_notice_answered_inside_a_send_opens_no_send_while_one_taken_off_the_queue_a
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_sends: 2
+      take_off_sends: 2,
+      turn_unbegun: false,
     },
     "the notice answered inside the send opened nothing, the one taken off the queue after it opens one"
   );
@@ -792,7 +801,8 @@ fn a_notice_taken_up_after_the_send_ended_keeps_the_round_open_till_its_own_send
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_sends: 1
+      take_off_sends: 1,
+      turn_unbegun: false,
     },
     "the notice gone off the queue opened the send the round owes"
   );
@@ -819,7 +829,8 @@ fn a_notice_taken_up_after_the_send_ended_keeps_the_round_open_till_its_own_send
       queued: 0,
       owed: 1,
       queued_notices: 0,
-      take_off_sends: 0
+      take_off_sends: 0,
+      turn_unbegun: false,
     }
   );
 }
@@ -848,7 +859,8 @@ fn a_notice_removed_at_rest_with_no_line_of_its_own_opens_no_send() {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_sends: 1
+      take_off_sends: 1,
+      turn_unbegun: false,
     },
     "only the notice that went into the conversation opened a send"
   );
@@ -900,7 +912,8 @@ fn a_notice_taken_up_while_the_send_works_opens_no_send_of_its_own() {
       queued: 0,
       owed: 1,
       queued_notices: 0,
-      take_off_sends: 0
+      take_off_sends: 0,
+      turn_unbegun: false,
     },
     "the notice was answered inside the send that was already working"
   );
@@ -932,7 +945,8 @@ fn a_notice_answered_before_the_send_s_last_words_owes_no_further_send() {
       queued: 0,
       owed: 1,
       queued_notices: 0,
-      take_off_sends: 0
+      take_off_sends: 0,
+      turn_unbegun: false,
     }
   );
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Ended);
@@ -959,7 +973,8 @@ fn a_compaction_between_the_send_s_end_and_the_notice_waking_it_owes_the_same_se
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_sends: 1
+      take_off_sends: 1,
+      turn_unbegun: false,
     }
   );
   assert!(send_coming(&waking, Notices::Joined));
@@ -992,7 +1007,8 @@ fn two_notices_waking_one_send_after_the_other_owe_a_send_each() {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_sends: 1
+      take_off_sends: 1,
+      turn_unbegun: false,
     }
   );
   assert_eq!(
@@ -1018,7 +1034,8 @@ fn two_notices_waking_one_send_after_the_other_owe_a_send_each() {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_sends: 2
+      take_off_sends: 2,
+      turn_unbegun: false,
     },
     "the second notice opened a send of its own after the first had ended"
   );
@@ -1235,4 +1252,68 @@ fn a_note_typed_at_rest_after_a_notice_s_send_keeps_the_round_going_through_a_st
   let after = [lines, vec![response("a", "noted"), end()]].concat();
 
   assert_eq!(read_round(&after, Notices::Joined).state, RoundState::Ended);
+}
+
+/// read with notices apart, a word taken off the queue holds the round past the end line of the send before
+/// it, until the word's own turn is written and ended
+#[test]
+fn a_word_taken_off_the_queue_keeps_the_round_open_until_its_turn_begins() {
+  let gap = vec![
+    words("the round"),
+    queued("enqueue", "more words"),
+    response("a", "first"),
+    queued("dequeue", ""),
+    end(),
+  ];
+
+  assert_eq!(read_round(&gap, Notices::Apart).state, RoundState::Working);
+  assert!(!rests_apart(&gap));
+
+  let answered = [gap, vec![words("more words"), response("b", "second"), end()]].concat();
+  let round = read_round(&answered, Notices::Apart);
+
+  assert_eq!((round.state, round.text.as_str()), (RoundState::Ended, "second"));
+  assert!(rests_apart(&answered));
+}
+
+/// the same after a word that cut into the send before it, which wrote no end line of its own
+#[test]
+fn a_word_taken_off_after_one_that_cut_in_keeps_the_round_open_too() {
+  let gap = vec![
+    words("the round"),
+    queued("enqueue", "a word cutting in"),
+    queued("dequeue", ""),
+    words("a word cutting in"),
+    queued("enqueue", "more words"),
+    response("a", "first"),
+    queued("dequeue", ""),
+    end(),
+  ];
+
+  assert_eq!(read_round(&gap, Notices::Apart).state, RoundState::Working);
+  assert!(!rests_apart(&gap));
+}
+
+/// a word whose line never comes holds the round no longer than the next send's end, and a notice taken up
+/// in its place lets it go at once
+#[test]
+fn a_word_whose_line_never_comes_is_given_up_at_the_next_send_s_end() {
+  let gap = vec![words("the round"), queued("enqueue", "more words"), queued("dequeue", ""), end()];
+  let summary =
+    json!({ "type": "user", "isCompactSummary": true, "message": { "content": "what was said so far" } });
+
+  assert_eq!(read_round(&gap, Notices::Apart).state, RoundState::Working);
+  assert_eq!(
+    read_round(&[gap.clone(), vec![summary]].concat(), Notices::Apart).state,
+    RoundState::Working
+  );
+
+  let ended = [gap.clone(), vec![end()]].concat();
+
+  assert_eq!(read_round(&ended, Notices::Apart).state, RoundState::Ended);
+  assert!(rests_apart(&ended));
+  assert_eq!(
+    read_round(&[gap, vec![words(NOTICE)]].concat(), Notices::Apart).state,
+    RoundState::Ended
+  );
 }

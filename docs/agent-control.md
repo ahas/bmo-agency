@@ -1249,7 +1249,9 @@ The owner's words:
     else.
   - Read with notices apart, a queued notice is no word handed over and one taken off the queue owes the
     round nothing, so the round is over once every word it handed over is taken and the send the last of
-    them went into has written its end; the sends the program opens on notices are not counted.
+    them went into has written its end; the sends the program opens on notices are not counted. A word taken off
+    the queue is not answered until the turn it opens has a line, which the program writes after the end line
+    of the send before it; a second end line gives that turn up.
   - So the wait for the owed end lines has a floor under it: where the program reads at rest on two
     looks in a row, its record unchanged between them and its last line of the conversation the end
     line of a send the round is done with — no notice standing queued, and no entry gone off its queue left

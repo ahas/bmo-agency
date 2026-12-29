@@ -1214,6 +1214,54 @@ async fn pushed(
   offer.answer
 }
 
+// A word the program took off its queue as the send before it ended has no line yet when that end line is
+// written: the send waits for the word's own turn and answers with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_taken_off_as_the_send_ends_is_answered_by_that_send() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = busy_stage("gap-58").await;
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let run = stage.send.name.clone();
+  let writing = tokio::spawn(async move {
+    comes_to("the prompt goes into the working program", || !herdr.prompts().is_empty()).await;
+    append(&record, &[handed("the work")]);
+
+    let word = pushed(&herdr, &run, "one more thing", vec![31]).await;
+
+    append(&record, &[queued("enqueue", "one more thing")]);
+    assert_eq!(word.await.unwrap(), AsideOutcome::Delivered);
+    append(&record, &[answer("First answer."), queued("dequeue", ""), send_end()]);
+    herdr.agent_status(&pane, "idle");
+
+    let looked = herdr.asked("session.snapshot");
+
+    // A send that ends here stops looking, so the wait gives up rather than failing the test by itself.
+    for _ in 0..100 {
+      if herdr.asked("session.snapshot") >= looked + 5 {
+        break;
+      }
+
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    herdr.agent_status(&pane, "working");
+    append(&record, &[handed("one more thing"), answer("Second answer."), send_end()]);
+    herdr.agent_status(&pane, "idle");
+  });
+
+  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  let Ending::Answered { reply, .. } = ended else {
+    panic!("the send answers: {ended:?}")
+  };
+
+  assert_eq!(reply.text, "Second answer.");
+}
+
 // A word pushed just before the send ends is queued by the program, whose end line and stop hook can come before
 // the queued line: the run stays open and the door waits for the word, so the next push goes in too.
 #[tokio::test(flavor = "multi_thread")]

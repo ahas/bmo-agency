@@ -144,6 +144,9 @@ pub struct Owed {
   /// read from part of its way through holds. `owed` counts the same sends, beside the ones words handed
   /// over opened straight as a prompt.
   pub take_off_sends: u64,
+  /// Whether words were taken off the queue and the turn they open has no line yet: the program writes the
+  /// end line of the send before it between the two. A second end line gives such a turn up.
+  pub turn_unbegun: bool,
 }
 
 /// One entry standing in the program's queue.
@@ -273,15 +276,22 @@ pub fn sends_owed(records: &[Value], notices: Notices) -> Owed {
   // The notices whose own line went into the main conversation since the last end line, by the task each
   // names: a notice gone off the queue at rest opens a send only where its line stands among them.
   let mut notice_lines: Vec<Entry> = Vec::new();
+  // The end lines read since words were taken off the queue whose turn has no line yet.
+  let mut unbegun: Option<u8> = None;
 
   for record in records {
     if is_send_end(record) {
+      unbegun = unbegun.filter(|ends| *ends == 0).map(|ends| ends + 1);
       // A send that had begun is over at this line, so it stands for none that follows.
       after_end = Some(opened && !begun);
       opened = false;
       begun = false;
       notice_lines.clear();
       continue;
+    }
+
+    if begins_turn(record) {
+      unbegun = None;
     }
 
     if let Some(line) = notice_line(record) {
@@ -341,6 +351,10 @@ pub fn sends_owed(records: &[Value], notices: Notices) -> Owed {
           continue;
         }
 
+        if gone == Some(Entry::Word) {
+          unbegun = Some(0);
+        }
+
         // A taking off of an entry the record never showed queued opens no send, which is what a record read
         // from part of its way through holds: the round is not left owing a send none is coming for.
         if gone.is_some() && (!opened || begun) {
@@ -364,7 +378,14 @@ pub fn sends_owed(records: &[Value], notices: Notices) -> Owed {
     owed: 1 + take_off_sends + prompt_sends,
     queued_notices,
     take_off_sends,
+    turn_unbegun: unbegun.is_some(),
   }
+}
+
+/// Whether a line is the first a turn writes: a send's own first line or words handed over. A compaction's
+/// summary is nobody's words and begins none.
+pub(super) fn begins_turn(record: &Value) -> bool {
+  !is_true(record, "isCompactSummary") && (opens_send(record) || handed_words(record))
 }
 
 // The notice a line of the main conversation went in as, under the task it names: the program writes a
@@ -489,7 +510,8 @@ pub fn at_round_end(records: &[Value], notices: Notices) -> bool {
 
 /// Whether the program's foreground is at rest, read off the record alone where a background task of its
 /// own keeps its screen reading as working: the last line of the conversation, notices queued or taken up
-/// inside a send passed over, is a send's end, and no word handed over still waits in its queue.
+/// inside a send passed over, is a send's end, and no word handed over still waits in its queue or, taken
+/// off it, for its turn to begin.
 pub fn rests_apart(records: &[Value]) -> bool {
   let last = records.iter().rev().find(|record| {
     is_send_end(record)
@@ -497,7 +519,9 @@ pub fn rests_apart(records: &[Value]) -> bool {
       || (kind(record) == Some("queue-operation") && !holds_notice(record))
   });
 
-  last.is_some_and(is_send_end) && sends_owed(records, Notices::Apart).queued == 0
+  let owed = sends_owed(records, Notices::Apart);
+
+  last.is_some_and(is_send_end) && owed.queued == 0 && !owed.turn_unbegun
 }
 
 /// Where a round of the program stands.
@@ -603,7 +627,12 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
   // A round read on every look of a send is read for its answers alone: what else a send's reading
   // gathers, its spend and the work it left going, is read once, at the send's end.
   let errored = last_answer(records).0.is_some_and(|last| is_true(last, "isApiErrorMessage"));
-  let Owed { queued, owed, .. } = sends_owed(records, notices);
+  let Owed {
+    queued,
+    owed,
+    turn_unbegun,
+    ..
+  } = sends_owed(records, notices);
   let mut ends: u64 = 0;
   let mut last_end: Option<usize> = None;
   let mut last_interrupt: Option<usize> = None;
@@ -662,17 +691,20 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
     _ => false,
   };
   // Read with notices apart, the round is over once the last words it handed over are answered: every word
-  // taken, and the send the last of them went into ended. Sends the program opened on its own are not counted.
-  // Read with notices joined, it also owes the send each subagent, workflow or shell it put in the background
-  // opens on its notice, so it is not over while one of them still goes.
+  // taken and its turn begun, and the send the last of them went into ended. Sends the program opened on
+  // its own are not counted. Read with notices joined, it also owes the send each subagent, workflow or
+  // shell it put in the background opens on its notice, so it is not over while one of them still goes.
   let ended = !interrupted
     && queued == 0
     && match notices {
       Notices::Joined => ends >= owed && !background_going(records),
-      Notices::Apart => records
-        .iter()
-        .rposition(handed_words)
-        .is_some_and(|at| records[at..].iter().any(is_send_end)),
+      Notices::Apart => {
+        !turn_unbegun
+          && records
+            .iter()
+            .rposition(handed_words)
+            .is_some_and(|at| records[at..].iter().any(is_send_end))
+      }
     };
 
   Round {

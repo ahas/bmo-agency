@@ -345,8 +345,8 @@ pub const COST_STATE: &str = "cost-state";
 
 /// How a line before a reader's floor is kept, by what a reading of the whole record still reads of it:
 /// whether the foreground rests and what stands queued ([`rests_apart`], [`ends_on_send_end`],
-/// [`send_coming`]) depend on every queue operation, the last line of the conversation and the last send's
-/// end, and a send's spend is measured from the last account line before it.
+/// [`send_coming`]) depend on every queue operation, the last line of the conversation, the last turn's
+/// first line and the last send's end, and a send's spend is measured from the last account line before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kept {
   /// Every such line, as its mark alone: a queue operation's operation, whether what it queued is a
@@ -364,10 +364,12 @@ pub enum Lasting {
   Talk,
   SendEnd,
   Account,
+  /// A turn's first line, which says a word taken off the queue has been taken up.
+  Opening,
 }
 
 impl Lasting {
-  const KINDS: usize = 3;
+  const KINDS: usize = 4;
 }
 
 impl Kept {
@@ -379,6 +381,7 @@ impl Kept {
     match kind(record) {
       Some("queue-operation") => Self::Mark,
       Some(COST_STATE) => Self::Last(Lasting::Account),
+      _ if rounds::begins_turn(record) => Self::Last(Lasting::Opening),
       Some("user" | "assistant") => Self::Last(Lasting::Talk),
       _ => Self::Not,
     }

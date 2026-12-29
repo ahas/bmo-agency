@@ -135,10 +135,11 @@ fn a_reader_from_the_end_holds_only_what_the_record_gained_and_what_a_whole_read
   assert_eq!(
     tail.held(),
     Held {
-      records: 4,
+      records: 5,
       raw_bytes: 0
     },
-    "before the floor: the last end, the account line, the queue operation and the last line of the conversation"
+    "before the floor: the last end, the account line, the queue operation, the last turn's first line and the \
+     last line of the conversation"
   );
 
   appended(&path, &[queue("dequeue"), response("new", "the send's answer"), account(130), end()]);
@@ -159,7 +160,22 @@ fn a_reader_from_the_end_holds_only_what_the_record_gained_and_what_a_whole_read
     sends_owed(records, Notices::Apart).queued,
     sends_owed(whole.look(), Notices::Apart).queued
   );
-  assert_eq!(tail.held().records, 8);
+  assert_eq!(tail.held().records, 9);
+}
+
+// A word taken off the queue and answered before the floor is not read as still waiting for its turn.
+#[test]
+fn a_reader_from_the_end_reads_a_word_answered_before_its_floor_as_answered() {
+  let dir = tempfile::tempdir().unwrap();
+  let path = dir.path().join("s.jsonl");
+
+  appended(&path, &[queue("enqueue"), queue("dequeue"), end()]);
+  appended(&path, &[words("the word"), response("a", "the answer"), end()]);
+
+  let mut tail = Tail::at_end(&path);
+  tail.look();
+
+  assert!(rests_apart(tail.lines()));
 }
 
 #[test]
@@ -205,8 +221,8 @@ fn a_raised_floor_lets_go_of_the_lines_before_it_and_a_filed_line_of_its_words_a
   tail.forget_before(27);
   assert_eq!(
     tail.held().records,
-    2 + 3,
-    "the last line of the conversation and the last end, then the last round"
+    3 + 3,
+    "the last turn's first line, the last answer and the last end, then the last round"
   );
   assert_eq!(read_send(tail.look(), 27).text, "x".repeat(2000));
 }
@@ -328,7 +344,10 @@ fn a_reader_from_a_line_found_a_line_at_a_time_holds_only_the_lines_from_there_a
 
   assert_eq!(begins, 900);
   assert_eq!(tail.count(), 901);
-  assert!(tail.held().records <= 2 + 1, "the last end before the send, and the send's own line");
+  assert!(
+    tail.held().records <= 3 + 1,
+    "the last end, turn's first line and answer before the send, and its line"
+  );
 
   for look in 0..200 {
     appended(&path, &[step(&format!("s{look}"))]);
@@ -338,7 +357,7 @@ fn a_reader_from_a_line_found_a_line_at_a_time_holds_only_the_lines_from_there_a
     assert_eq!(records.len(), 902 + look);
     assert!(prompted_since(records, begins));
     tail.forget_raw_before(902 + look);
-    assert!(tail.held().records <= 2 + 1 + look + 1);
+    assert!(tail.held().records <= 3 + 1 + look + 1);
     assert_eq!(tail.held().raw_bytes, 0);
   }
 }

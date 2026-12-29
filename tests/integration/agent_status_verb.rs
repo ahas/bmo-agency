@@ -376,6 +376,32 @@ async fn a_sends_end_leaves_the_bots_run_open_while_the_round_still_owes_a_send(
   assert!(read_run(hook.path()).unwrap().ended_at.is_some());
 }
 
+/// read with notices apart, a send's end leaves the run open while a word taken off the queue has no line
+/// yet
+#[tokio::test]
+async fn a_sends_end_leaves_a_chat_run_open_until_the_word_taken_off_has_its_turn() {
+  let hook = Hook::new();
+  let started = now() - 1_000;
+  let mut lines = vec![
+    json!({ "type": "user", "timestamp": at(started + 10), "message": { "content": "the work" } }),
+    json!({ "type": "queue-operation", "operation": "enqueue", "timestamp": at(started + 20) }),
+    json!({ "type": "queue-operation", "operation": "dequeue", "timestamp": at(started + 30) }),
+    json!({ "type": "system", "subtype": "turn_duration", "timestamp": at(started + 40) }),
+  ];
+  let record = transcript(hook.place.path(), &lines);
+  let stop = json!({ "session_id": "s1", "transcript_path": record });
+
+  begin_run(hook.path(), "chat:9", "chat", started, BTreeMap::new()).unwrap();
+  hook.call("stop", &["--carry-background"], &stop).await;
+  assert!(read_run(hook.path()).unwrap().ended_at.is_none());
+
+  lines
+    .push(json!({ "type": "user", "timestamp": at(started + 50), "message": { "content": "more words" } }));
+  transcript(hook.place.path(), &lines);
+  hook.call("stop", &["--carry-background"], &stop).await;
+  assert!(read_run(hook.path()).unwrap().ended_at.is_some());
+}
+
 /// a place on a node closes its run only on a copy of the record that has come as far as this end, and only where
 /// that copy leaves nothing owed
 #[tokio::test]
