@@ -389,7 +389,7 @@ const EXEMPT: &[Exempt] = &[
     file: "roads.toml",
     keys: &["job.fallback_blocked", "job.picked_up_waits"],
     rules: &[Long],
-    why: "why a job waits, read in its record",
+    why: "why a job's road failed it, kept in its log and told on to the run that goes on",
   },
   Exempt {
     file: "run-stop.toml",
@@ -425,13 +425,13 @@ const EXEMPT: &[Exempt] = &[
     file: "tool-clock.toml",
     keys: &["call.in_process_grace_cut"],
     rules: &[Long],
-    why: "why a send ended, kept as its outcome",
+    why: "why a job was stopped, kept on the job",
   },
   Exempt {
     file: "tool-clock.toml",
     keys: &["round.killed"],
     rules: &[Long, Sentences],
-    why: "why a send ended, kept as its outcome",
+    why: "a note in the run's log",
   },
   Exempt {
     file: "tool-clock.toml",
@@ -480,7 +480,7 @@ const EXEMPT: &[Exempt] = &[
     file: "worker-words.toml",
     keys: &["job.kept"],
     rules: &[Long],
-    why: "the answer to the orderer's one call",
+    why: "a line of the job's log under a word said to it, and the answer to that call",
   },
 ];
 

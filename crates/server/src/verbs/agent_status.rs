@@ -689,7 +689,7 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   let notices = if asked.carry_background { Notices::Apart } else { Notices::Joined };
   let notice = kind == "submit" && notice_submitted(&payload);
   // A background task's notice the program hands itself, on a line that carries its background apart: the
-  // program's own send, written down as such and marked as the harness's word.
+  // program's own send, written down as such.
   if notice && asked.carry_background {
     if let Err(why) = record_notice(place, &payload, ground.now_ms) {
       eprintln!("agent-status: {why}");

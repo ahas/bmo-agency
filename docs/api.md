@@ -3756,9 +3756,9 @@ service.
     `unknown-job`.
   - **A note added to the job's item while it runs is one of them.** Agency reads the job service's
     `note.created` events in its minute pass (`docs/agent-control.md`, 「An item's change is told to its
-    orderer」) and hands each note on the item of a job that runs to that job, behind a paragraph naming it a
-    note of the item, saying who added it and saying what it does not do: it widens no step of the plan the job
-    runs in, and the stage under way stands as it is (`policy/worker-words.toml`, `[job]`). A note the job's own send wrote, the job service's own record, a note the item held before the job launched (「assignments and
+    orderer」) and hands each note on the item of a job that runs to that job, behind a line naming it a
+    note of the item and saying who added it (`policy/worker-words.toml`, `[job]`); what a note does not widen
+    stands in the worker's rules. A note the job's own send wrote, the job service's own record, a note the item held before the job launched (「assignments and
     jobs」 above) and a handoff note, which the send that goes on opens with already (below), are left out.
   - **Each is kept on the job before it is offered,** in the store's `job_words`, so a word survives the send
     it was said into ending, a review between stages and agency's own restart.

@@ -118,7 +118,7 @@ adopted_cut = "cut at the {minutes}-minute bound of a send picked up after agenc
 
 # What a job's send whose program did not outlive agency's restart goes out again with, ahead of the send's own
 # words, on the session that program was working in (docs/sessions.md, 「A restart hands the session over」). The
-# session already holds the work done so far, so the words say the send goes on from there rather than anew.
+# session already holds the work done so far; going on from there stands in the worker's rules.
 resumed_words = "program restarted: the session goes on in a new program, the send's words follow again"
 
 # How long a program on a node may go without taking its send — come up, come to rest and take the words — counted

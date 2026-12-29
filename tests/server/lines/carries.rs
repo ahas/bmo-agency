@@ -126,6 +126,12 @@ fn every_opener_a_prompt_explains_opens_the_line_agency_says() {
   ];
 
   for (opener, line) in said {
+    // `answer owed` is the live talk's alone, which the chat's prompt tests look for.
+    assert!(
+      opener == "`answer owed: …`" || NOTICE_OPENERS.contains(&opener) || WORKER_OPENERS.contains(&opener),
+      "{opener} is looked for in no prompt"
+    );
+
     let stem = opener.trim_matches('`').split([':', '×', '…']).next().unwrap().trim_end();
 
     assert!(line.starts_with(stem), "{opener}: {line}");
@@ -349,6 +355,25 @@ async fn every_seeded_role_s_launch_is_what_its_line_carries_and_its_row_gives()
       "worker" => worker(&ground, &trees, &role.name, carries).await,
       "translate" => translate(&ground, &trees, &role.name, carries).await,
       other => panic!("{}: no launch of the line {other} is checked", role.name),
+    }
+  }
+}
+
+// Every line the policy declares either explains the lines the system puts in, is checked elsewhere, or
+// receives none, so a new line is placed here before it passes.
+#[test]
+fn every_line_is_placed_among_those_told_of_the_system_s_lines() {
+  for line in RUN_LINES.names() {
+    match line {
+      // The notices piece is among its carries.
+      "search" | "browse" | "plain" => {
+        assert!(RUN_LINES.carries(line).prompt.iter().any(|piece| piece == "notices"), "{line}");
+      }
+      // Told by its standing rules, looked for in each seeded role's launch; the chat's in its prompt tests.
+      "worker" | "chat" => {}
+      // A one-shot rendering with no tool, which receives none.
+      "gate" | "translate" => {}
+      other => panic!("{other}: say whether the line is told of the lines the system puts in"),
     }
   }
 }
