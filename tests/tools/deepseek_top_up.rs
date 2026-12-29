@@ -101,6 +101,7 @@ async fn route(State(stand): State<Stand>, method: Method, uri: Uri) -> (StatusC
       "researchSupervisor": null, "downgradeReturn": null,
       "deepseekCardSecret": stand.card_secret, "deepseekLoginSecret": stand.login_secret,
       "deployFlushMinutes": 60,
+      "catalogueIndexes": { "lists": [], "blocked": [] },
     });
 
     return (StatusCode::OK, Json(settings));
