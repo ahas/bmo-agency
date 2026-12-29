@@ -3052,7 +3052,7 @@ where the shell stands in an agent's program, else the owner.
 - **A repository several lists name is the first one's,** adult where any says so. One that any list read blocks, or
   the installation's `blocked`, is left out.
 - **Each file is kept as last read** (`catalogue_index`), so the search goes on while a list cannot be reached. A list
-  is looked at again only when someone searches: after six hours behind the answer, five minutes where it was never
+  is looked at again only when someone searches, or previews, installs or updates a repository's item: after six hours behind the answer, five minutes where it was never
   read, and waited for only the first time. The look sends the kept `ETag`, follows no redirect, takes at most 30
   seconds and 16 MiB unpacked, and a file that is not the format leaves the kept one standing.
 - **`sources`** holds each list read: `address`, which an item's `source` names, `title`, `site`, `report` and `topic`
