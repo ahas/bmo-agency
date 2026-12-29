@@ -15961,6 +15961,124 @@
         }
       }
     },
+    "/catalogue/{ownerAccount}/public": {
+      "get": {
+        "operationId": "searchCataloguePublic",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "The plugins the public lists name, searched, sorted and paged, with the lists they came from.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CataloguePublicPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "access-unchecked",
+          "other-company"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "company",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the company, for the administrator"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "words that must each stand in a name, title, description, repository or developer"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "a listing category; other for a plugin naming none"
+            }
+          },
+          {
+            "name": "contents",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "a kind of item the plugin holds"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "popular (by stars, the default), newest or name"
+            }
+          },
+          {
+            "name": "adult",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "whether plugins marked for adults are answered too"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the next page's cursor"
+            }
+          }
+        ]
+      }
+    },
     "/catalogue/{ownerAccount}/registries": {
       "get": {
         "operationId": "listCatalogueRegistries",
@@ -27962,6 +28080,10 @@
             },
             "description": "The unit name patterns never swapped out beside the policy's own.",
             "default": []
+          },
+          "catalogueIndexes": {
+            "$ref": "#/components/schemas/CatalogueIndexes",
+            "description": "The public plugin lists read and what is left out of them: the owner's, else the policy's."
           }
         },
         "required": [
@@ -27980,9 +28102,50 @@
           "backgroundProcessorPercent",
           "backgroundMemoryPercent",
           "backgroundSparedUnits",
-          "unswappedUnits"
+          "unswappedUnits",
+          "catalogueIndexes"
         ],
         "description": "Settings:"
+      },
+      "CatalogueIndexes": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueIndexList"
+            }
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "lists",
+          "blocked"
+        ],
+        "description": "CatalogueIndexes: the public plugin lists read, and the owners and `<owner>/<name>` repositories this\ninstallation leaves out of them."
+      },
+      "CatalogueIndexList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "on"
+        ],
+        "description": "CatalogueIndexList: a public plugin list an installation reads: a GitHub repository's address or an `https`\n`.json` address, and whether it is read."
       },
       "SettingsAsk": {
         "type": "object",
@@ -28031,6 +28194,9 @@
           },
           "unswappedUnits": {
             "description": "Unit name patterns never swapped out beside the policy's own, each matching a whole unit name: a list, or\nnull for none."
+          },
+          "catalogueIndexes": {
+            "description": "The public plugin lists, `{lists: [{address, on}], blocked: [...]}`, or null for the policy's."
           }
         },
         "description": "The body that changes agency's own switches."
@@ -37683,6 +37849,202 @@
           "language"
         ],
         "description": "CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to\npin where the address names none, and the language its plain text is written in where the item names none."
+      },
+      "CataloguePublicPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePublicPlugin"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePublicSource"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "nextCursor",
+          "sources"
+        ],
+        "description": "CataloguePublicPage: a page of the public plugins found, with how many there are and the next page's cursor."
+      },
+      "CataloguePublicPlugin": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The one item's kind, or `plugin` for several."
+          },
+          "titles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "descriptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "type": "string",
+            "description": "The locale a plain text was written in."
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "developer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "iconName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "kinds": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "description": "The count of its items by kind."
+          },
+          "stars": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "The commit's moment, RFC 3339."
+          },
+          "adult": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "repository",
+          "commit",
+          "name",
+          "kind",
+          "titles",
+          "descriptions",
+          "language",
+          "category",
+          "developer",
+          "iconName",
+          "kinds",
+          "stars",
+          "updatedAt",
+          "adult",
+          "source"
+        ],
+        "description": "CataloguePublicPlugin: one repository a public list names, as the list states it, with the address of the list it\ncame from. Its texts are the repository's own and are drawn as text alone."
+      },
+      "CataloguePublicSource": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "site": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "report": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The report form's address, which takes the reported repository as the query `repository`.",
+            "default": null
+          },
+          "topic": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "readAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "default": null
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "address",
+          "title",
+          "site",
+          "report",
+          "topic",
+          "readAt",
+          "failure"
+        ],
+        "description": "CataloguePublicSource: one list read: its address, what its file says of itself where one was ever read, when it\nwas last read in epoch milliseconds, and why the latest look failed."
       },
       "CatalogueRegistries": {
         "type": "object",

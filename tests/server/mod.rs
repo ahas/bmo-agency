@@ -202,6 +202,7 @@ mod order_run {
   mod places;
 }
 mod catalogue;
+mod catalogue_index;
 mod catalogue_registry;
 mod person_nodes;
 mod personal_apps;

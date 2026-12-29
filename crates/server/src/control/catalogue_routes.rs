@@ -17,6 +17,7 @@ use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::catalogue;
 use crate::catalogue_github;
+use crate::catalogue_index::{self, Search};
 use crate::catalogue_registry::{self, Registry};
 
 const OWN_CATALOGUE: &str = "The signed-in person acts on their own account's catalogue alone";
@@ -160,6 +161,26 @@ impl Route for InstallCatalogueGithub {
 }
 
 crate::moved!(InstallCatalogueGithub);
+
+/// `GET /catalogue/{ownerAccount}/public`: the plugins the public lists name, searched, sorted and paged.
+pub struct SearchCataloguePublic;
+
+impl Route for SearchCataloguePublic {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/catalogue/{ownerAccount}/public";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let (account, company, ground) = asked_of(&call).await?;
+    let asked = Search::read(|name| call.query(name))
+      .map_err(|(field, why)| Refused::new(StatusCode::BAD_REQUEST, why).with_field(field))?;
+    let _reader = catalogue::reader(&ground, &account, company).await?;
+    let found = catalogue_index::search(&ground, &asked).await.map_err(Refused::failed)?;
+
+    Ok(answer(StatusCode::OK, json(&found)))
+  }
+}
+
+crate::moved!(SearchCataloguePublic);
 
 /// `GET /catalogue/{ownerAccount}/registries`: the outside skill registries attached for the account.
 pub struct ListCatalogueRegistries;

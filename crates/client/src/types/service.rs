@@ -125,6 +125,8 @@ pub struct Settings {
   /// The unit name patterns never swapped out beside the policy's own.
   #[serde(default)]
   pub unswapped_units: Vec<String>,
+  /// The public plugin lists read and what is left out of them: the owner's, else the policy's.
+  pub catalogue_indexes: CatalogueIndexes,
 }
 
 /// PrefixCheckAsk:
@@ -268,6 +270,9 @@ pub struct SettingsAsk {
   /// null for none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub unswapped_units: Option<Value>,
+  /// The public plugin lists, `{lists: [{address, on}], blocked: [...]}`, or null for the policy's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub catalogue_indexes: Option<Value>,
 }
 
 /// GithubDeliveryTaken: a GitHub delivery taken, to be acted on after the answer.

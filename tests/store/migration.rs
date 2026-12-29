@@ -9,7 +9,7 @@ use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, ACCOUNT_REST_HOURS, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS,
   AGENT_FOLLOWS_SOURCE, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PLACE_USE,
   AGENT_PROJECT_USE, AGENT_PROVIDER_PROMPTS, AGENT_ROAD_IN_USE, BASELINE, BEFORE, BUILTIN_HOLDS,
-  CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_OWNERS, CATALOGUE_PIECES, CATALOGUE_REGISTRY,
+  CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_INDEX, CATALOGUE_OWNERS, CATALOGUE_PIECES, CATALOGUE_REGISTRY,
   CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS, DECLARATION_DECLARED_BY,
   DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE,
   JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESULTS, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
@@ -105,6 +105,7 @@ const AGENT_PLACE_USE_SQL: &str = include_str!("../../crates/store/src/migration
 const WINDOW_FIGURE_AT_SQL: &str = include_str!("../../crates/store/src/migration/window_figure_at.sql");
 const SUPERVISOR_LIVE_REVIEW_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_review.sql");
+const CATALOGUE_INDEX_SQL: &str = include_str!("../../crates/store/src/migration/catalogue_index.sql");
 const SUPERVISOR_CHOICES_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_choices.sql");
 const AGENT_FOLLOWS_SOURCE_SQL: &str =
@@ -497,6 +498,7 @@ fn every_run() -> Vec<String> {
       SUPERVISOR_CHOICES.to_owned(),
       SUPERVISOR_LIVE_REVIEW.to_owned(),
       JOB_RESULTS.to_owned(),
+      CATALOGUE_INDEX.to_owned(),
     ])
     .collect()
 }
@@ -777,6 +779,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(SUPERVISOR_CHOICES_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_LIVE_REVIEW_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_RESULTS_SQL).await.unwrap();
+  laid.db().execute_unprepared(CATALOGUE_INDEX_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

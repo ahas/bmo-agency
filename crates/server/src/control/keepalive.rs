@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use super::supervisor_routes::refuse_bound;
 use super::{Call, Refused, Route, answer};
+use crate::catalogue_index;
 use crate::chain_settings::{self, Standing};
 use crate::lines::token::research_supervisor;
 use crate::notice_settings::{self, NoticeSetting, UnitsSetting};
@@ -75,6 +76,9 @@ async fn view(ground: &Ground) -> Result<Value, Refused> {
   for setting in &notice_settings::ALL {
     switches[setting.field] = json!(setting.in_force(&ground.db).await);
   }
+
+  switches["catalogueIndexes"] =
+    json!(catalogue_index::setting(&ground.db).await.map_err(Refused::failed)?);
 
   Ok(switches)
 }
@@ -213,6 +217,24 @@ async fn change_units_setting(
   written.map_err(|why| Refused::failed(why.to_string()).with_field(setting.field))
 }
 
+// The public plugin lists written as asked: lists and blocks that hold, or null for the policy's.
+async fn change_catalogue_indexes(ground: &Ground, asked: &Value) -> Result<(), Refused> {
+  let field = "catalogueIndexes";
+  let written = match asked {
+    Value::Null => None,
+    _ => Some(catalogue_index::asked_setting(asked).ok_or_else(|| {
+      let refusal = "catalogueIndexes is at most ten lists, each a GitHub repository or an https .json address \
+                     named once and on or off, and blocked owners or <owner>/<name> repositories; or null.";
+
+      Refused::new(StatusCode::BAD_REQUEST, refusal).with_field(field)
+    })?),
+  };
+
+  catalogue_index::write_setting(&ground.db, written.as_ref())
+    .await
+    .map_err(|why| Refused::failed(why).with_field(field))
+}
+
 fn is_unit_pattern(text: &str) -> bool {
   !text.is_empty() && glob::Pattern::new(text).is_ok()
 }
@@ -222,7 +244,7 @@ fn is_unit_pattern(text: &str) -> bool {
 /// for none; the minutes between two flushes of the deploy queue, a positive whole number, or null for the
 /// policy's; the spared and the unswapped unit patterns, each a list, or null for none; and the subagent cap, the
 /// background work's processor and memory shares and each of the queue notices' spans and sizes, a whole number
-/// no smaller than its least, or null for its default. Each of the first four is written on the chain's platform link in the administrator's name, or into the
+/// no smaller than its least, or null for its default; and the public plugin lists, or null for the policy's. Each of the first four is written on the chain's platform link in the administrator's name, or into the
 /// settings row where no account service is named; each of the rest into its own settings row, the queue's standing
 /// then cut by them from the next notice. A switch the body leaves out stands as it is.
 pub struct SettingsWrite;
@@ -270,6 +292,10 @@ impl Route for SettingsWrite {
       if let Some(asked) = body.get(setting.field) {
         change_units_setting(&ground, setting, asked).await?;
       }
+    }
+
+    if let Some(asked) = body.get("catalogueIndexes") {
+      change_catalogue_indexes(&ground, asked).await?;
     }
 
     for setting in &notice_settings::ALL {

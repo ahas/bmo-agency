@@ -3621,6 +3621,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalogue/{ownerAccount}/public": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The plugins the public lists name, searched, sorted and paged, with the lists they came from. */
+        get: operations["searchCataloguePublic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalogue/{ownerAccount}/registries": {
         parameters: {
             query?: never;
@@ -7994,6 +8011,24 @@ export interface components {
              * @default []
              */
             unswappedUnits: string[];
+            /** @description The public plugin lists read and what is left out of them: the owner's, else the policy's. */
+            catalogueIndexes: components["schemas"]["CatalogueIndexes"];
+        };
+        /**
+         * @description CatalogueIndexes: the public plugin lists read, and the owners and `<owner>/<name>` repositories this
+         *     installation leaves out of them.
+         */
+        CatalogueIndexes: {
+            lists: components["schemas"]["CatalogueIndexList"][];
+            blocked: string[];
+        };
+        /**
+         * @description CatalogueIndexList: a public plugin list an installation reads: a GitHub repository's address or an `https`
+         *     `.json` address, and whether it is read.
+         */
+        CatalogueIndexList: {
+            address: string;
+            on: boolean;
         };
         /** @description The body that changes agency's own switches. */
         SettingsAsk: {
@@ -8039,6 +8074,8 @@ export interface components {
              *     null for none.
              */
             unswappedUnits?: unknown;
+            /** @description The public plugin lists, `{lists: [{address, on}], blocked: [...]}`, or null for the policy's. */
+            catalogueIndexes?: unknown;
         };
         /** @description WorkerDefinition: */
         WorkerDefinition: {
@@ -11523,6 +11560,76 @@ export interface components {
             url: string;
             /** @default null */
             language: string | null;
+        };
+        /** @description CataloguePublicPage: a page of the public plugins found, with how many there are and the next page's cursor. */
+        CataloguePublicPage: {
+            items: components["schemas"]["CataloguePublicPlugin"][];
+            /** Format: uint64 */
+            total: number;
+            /** @default null */
+            nextCursor: string | null;
+            sources: components["schemas"]["CataloguePublicSource"][];
+        };
+        /**
+         * @description CataloguePublicPlugin: one repository a public list names, as the list states it, with the address of the list it
+         *     came from. Its texts are the repository's own and are drawn as text alone.
+         */
+        CataloguePublicPlugin: {
+            repository: string;
+            commit: string;
+            name: string;
+            /** @description The one item's kind, or `plugin` for several. */
+            kind: string;
+            titles: {
+                [key: string]: string;
+            };
+            descriptions: {
+                [key: string]: string;
+            };
+            /** @description The locale a plain text was written in. */
+            language: string;
+            /** @default null */
+            category: string | null;
+            /** @default null */
+            developer: string | null;
+            /** @default null */
+            iconName: string | null;
+            /** @description The count of its items by kind. */
+            kinds: {
+                [key: string]: number;
+            };
+            /** Format: uint64 */
+            stars: number;
+            /** @description The commit's moment, RFC 3339. */
+            updatedAt: string;
+            adult: boolean;
+            /** @default  */
+            source: string;
+        };
+        /**
+         * @description CataloguePublicSource: one list read: its address, what its file says of itself where one was ever read, when it
+         *     was last read in epoch milliseconds, and why the latest look failed.
+         */
+        CataloguePublicSource: {
+            address: string;
+            /** @default null */
+            title: string | null;
+            /** @default null */
+            site: string | null;
+            /**
+             * @description The report form's address, which takes the reported repository as the query `repository`.
+             * @default null
+             */
+            report: string | null;
+            /** @default null */
+            topic: string | null;
+            /**
+             * Format: int64
+             * @default null
+             */
+            readAt: number | null;
+            /** @default null */
+            failure: string | null;
         };
         /** @description CatalogueRegistries: the registries attached to the store for a reader. */
         CatalogueRegistries: {
@@ -21906,6 +22013,41 @@ export interface operations {
             409: components["responses"]["NoRunner"];
             422: components["responses"]["AppRefused"];
             502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    searchCataloguePublic: {
+        parameters: {
+            query?: {
+                company?: string;
+                q?: string;
+                category?: string;
+                contents?: string;
+                sort?: string;
+                adult?: boolean;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CataloguePublicPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
         };
     };
     listCatalogueRegistries: {

@@ -2469,7 +2469,7 @@ new login the same way where it names neither, a name another account here holds
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/settings` | Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, the background work's processor and memory shares and spared units, and the unswapped units. |
+| GET | `/settings` | Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, the background work's processor and memory shares and spared units, the unswapped units, and the public plugin lists. |
 | PATCH | `/settings` | Change agency's switches. |
 
 - **These switches are agency's own settings rows**, read and written here; the read and the write ask
@@ -2521,6 +2521,13 @@ new login the same way where it names neither, a name another account here holds
 - **`unswappedUnits`** lists systemd unit name patterns never swapped out, adding to those
   `policy/background-memory.toml` names, which the read does not answer; the settings row `unswapped_units`, none
   where no row says any. `PATCH /settings` takes and refuses it as it does `backgroundSparedUnits`.
+- **`catalogueIndexes`** is the public plugin lists the installation reads and what it leaves out of them,
+  `{lists: [{address, on}], blocked: []}`, the settings row `catalogue_indexes`; `policy/catalogue.toml`'s where no row
+  says any. An `address` is a GitHub repository's, `https://github.com/<owner>/<name>`, whose list is read from its
+  Pages at `index.json`, or an `https` address ending in `.json`, with no user, port or fragment; at most ten, each
+  named once. `blocked` holds owners and `<owner>/<name>` repositories, compared with no regard to case.
+  `PATCH /settings` takes the whole value, or null to return to the policy's; anything else is refused 400 with
+  `field`.
 - **The queue notices' spans and sizes** (`docs/agent-control.md`, 「An item's change is told to its orderer」)
   stand at the platform alone, each a settings row of its own name in snake case, read from the store at each use,
   so a change holds from the next notice with no restart and no deployment. The read answers each as it is in
@@ -2947,6 +2954,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/translate` | Fill each locale holding no text by the translator role, for the maker, the owner or a head of the maker's home unit. |
 | POST | `/catalogue/{ownerAccount}/github/preview` | Read an item of a GitHub repository and show it, keeping nothing: its kind, name, texts, publisher, icon, categories, what it contributes and asks for, the commit it would pin to, its README. |
 | POST | `/catalogue/{ownerAccount}/github/install` | Install an item of a GitHub repository: shared into the company's catalogue aimed at the account alone, offered at its home unit, installed, pinned to its commit and reviewed. |
+| GET | `/catalogue/{ownerAccount}/public` | The plugins the public lists name (「The public plugin lists」). |
 | GET | `/catalogue/{ownerAccount}/registries` | The outside skill registries attached for the account: `items`, each `id`, `title` and `site`. |
 | GET | `/catalogue/{ownerAccount}/registries/{registry}/search` | A registry's skills for `q`, or its most downloaded ones for none, a page at a time by `cursor`. |
 | POST | `/catalogue/{ownerAccount}/registries/{registry}/preview` | Read a registry's skill, `publisher`, `slug` and optionally `version`, and show it with the source hash and the registry's verdict, keeping nothing. |
@@ -3027,6 +3035,25 @@ where the shell stands in an agent's program, else the owner.
   `forbidden`, and a locale outside the four is 400; installing a skill over one of the account's own of the same
   name is 409 `name-taken`; a share of a voice still being fetched or failed is 409 `voice-not-ready`, of a voice where nothing speaks 409 `no-speech`;
   and the personal apps' own refusals (「personal-apps」) stand as they are.
+
+#### The public plugin lists
+
+- **`GET /catalogue/{ownerAccount}/public`** searches the lists `catalogueIndexes` names (「settings」), each a file in
+  the tool host's public index format, and answers `items`, `total`, `nextCursor` and `sources`, 24 items a page.
+  `q`'s words must each stand in the name, a title or description of any locale, the repository or the developer;
+  `category` is a listing category, `other` also taking a plugin that names none; `contents` is one item kind;
+  `sort` is `popular` (by the repository's stars, the default), `newest` or `name`; `adult`, false by default,
+  answers the plugins marked for adults too; `cursor` is the page's before. A bad `sort`, `contents`, `adult` or
+  `cursor` is refused 400 with `field`.
+- **A repository several lists name is the first one's,** adult where any says so. One that any list read blocks, or
+  the installation's `blocked`, is left out.
+- **Each file is kept as last read** (`catalogue_index`), so the search goes on while a list cannot be reached. A list
+  is looked at again only when someone searches: after six hours behind the answer, five minutes where it was never
+  read, and waited for only the first time. The look sends the kept `ETag`, follows no redirect, takes at most 30
+  seconds and 16 MiB unpacked, and a file that is not the format leaves the kept one standing.
+- **`sources`** holds each list read: `address`, which an item's `source` names, `title`, `site`, `report` and `topic`
+  where a file was read, `readAt` and `failure`.
+- **`BMO_CATALOGUE_INDEX_BASE`** names another address the files are read at, each at `<base>/<host>/<path>`.
 
 ### personal-voices
 

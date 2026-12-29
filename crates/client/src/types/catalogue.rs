@@ -544,6 +544,86 @@ pub struct CatalogueGithub {
   pub language: Option<String>,
 }
 
+/// CatalogueIndexList: a public plugin list an installation reads: a GitHub repository's address or an `https`
+/// `.json` address, and whether it is read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogueIndexList {
+  pub address: String,
+  pub on: bool,
+}
+
+/// CatalogueIndexes: the public plugin lists read, and the owners and `<owner>/<name>` repositories this
+/// installation leaves out of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogueIndexes {
+  pub lists: Vec<CatalogueIndexList>,
+  pub blocked: Vec<String>,
+}
+
+/// CataloguePublicPlugin: one repository a public list names, as the list states it, with the address of the list it
+/// came from. Its texts are the repository's own and are drawn as text alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePublicPlugin {
+  pub repository: String,
+  pub commit: String,
+  pub name: String,
+  /// The one item's kind, or `plugin` for several.
+  pub kind: String,
+  pub titles: BTreeMap<String, String>,
+  pub descriptions: BTreeMap<String, String>,
+  /// The locale a plain text was written in.
+  pub language: String,
+  #[serde(default)]
+  pub category: Option<String>,
+  #[serde(default)]
+  pub developer: Option<String>,
+  #[serde(default)]
+  pub icon_name: Option<String>,
+  /// The count of its items by kind.
+  pub kinds: BTreeMap<String, u64>,
+  pub stars: u64,
+  /// The commit's moment, RFC 3339.
+  pub updated_at: String,
+  pub adult: bool,
+  #[serde(default)]
+  pub source: String,
+}
+
+/// CataloguePublicSource: one list read: its address, what its file says of itself where one was ever read, when it
+/// was last read in epoch milliseconds, and why the latest look failed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePublicSource {
+  pub address: String,
+  #[serde(default)]
+  pub title: Option<String>,
+  #[serde(default)]
+  pub site: Option<String>,
+  /// The report form's address, which takes the reported repository as the query `repository`.
+  #[serde(default)]
+  pub report: Option<String>,
+  #[serde(default)]
+  pub topic: Option<String>,
+  #[serde(default)]
+  pub read_at: Option<i64>,
+  #[serde(default)]
+  pub failure: Option<String>,
+}
+
+/// CataloguePublicPage: a page of the public plugins found, with how many there are and the next page's cursor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CataloguePublicPage {
+  pub items: Vec<CataloguePublicPlugin>,
+  pub total: u64,
+  #[serde(default)]
+  pub next_cursor: Option<String>,
+  pub sources: Vec<CataloguePublicSource>,
+}
+
 /// CatalogueRegistry: an outside skill registry the store is attached to: its id, its name and its site.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

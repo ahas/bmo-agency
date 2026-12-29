@@ -115,6 +115,65 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
     assert_eq!(switches[field], Value::Null);
   }
 
+  // The public plugin lists: the policy's one at first, the owner's once set, anything that does not hold refused,
+  // and null returning to the policy's.
+  let standing = get(port, token, "/settings").await.1["catalogueIndexes"].clone();
+
+  assert_eq!(standing["lists"].as_array().map(Vec::len), Some(1), "{standing}");
+  assert_eq!(
+    (&standing["lists"][0]["on"], &standing["blocked"]),
+    (&json!(true), &json!([])),
+    "{standing}"
+  );
+
+  let lists = json!({
+    "lists": [{ "address": "https://github.com/team/plugins", "on": false }],
+    "blocked": ["someone", "team/bad"],
+  });
+  let (status, switches) = patch(port, token, "/settings", json!({ "catalogueIndexes": lists })).await;
+
+  assert_eq!((status, &switches["catalogueIndexes"]), (200, &lists), "{switches}");
+
+  let one = |address: &str| json!({ "lists": [{ "address": address, "on": true }], "blocked": [] });
+  let twice = json!({ "blocked": [], "lists": [
+    { "address": "https://github.com/team/plugins", "on": true },
+    { "address": "https://team.github.io/Plugins/index.json", "on": false },
+  ] });
+  let many: Vec<Value> = (0..11)
+    .map(|n| json!({ "address": format!("https://lists.test/{n}.json"), "on": true }))
+    .collect();
+
+  // A user is written apart, so the address does not read as a mail address in a tracked file.
+  let user = "someone";
+
+  for wrong in [
+    one("http://lists.test/index.json"),
+    one("https://lists.test/index"),
+    one(&format!("https://{user}@lists.test/index.json")),
+    one("https://lists.test:8443/index.json"),
+    one("https://github.com/team"),
+    one("team/plugins"),
+    twice,
+    json!({ "lists": many, "blocked": [] }),
+    json!({ "lists": [], "blocked": ["a/b/c"] }),
+    json!({ "lists": [] }),
+  ] {
+    let body = json!({ "catalogueIndexes": wrong });
+    let (status, refused) = patch(port, token, "/settings", body).await;
+
+    assert_eq!(
+      (status, refused["field"].as_str()),
+      (400, Some("catalogueIndexes")),
+      "{wrong}: {refused}"
+    );
+  }
+
+  assert_eq!(get(port, token, "/settings").await.1["catalogueIndexes"], lists);
+
+  let (_, switches) = patch(port, token, "/settings", json!({ "catalogueIndexes": null })).await;
+
+  assert_eq!(switches["catalogueIndexes"], standing);
+
   // The minutes between two flushes of the deploy queue: the policy's at first, the owner's once set, anything but
   // a positive whole number refused by its field, and null returning to the policy's.
   let policy = policy::job_notices::JOB_NOTICES.deploy_flush_minutes;

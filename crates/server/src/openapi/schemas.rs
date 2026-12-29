@@ -43,6 +43,7 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "CatalogueText" => g.subschema_for::<CatalogueText>(),
     "CatalogueListingEdit" => g.subschema_for::<CatalogueListingEdit>(),
     "CatalogueGithub" => g.subschema_for::<CatalogueGithub>(),
+    "CataloguePublicPage" => g.subschema_for::<CataloguePublicPage>(),
     "CataloguePreview" => g.subschema_for::<CataloguePreview>(),
     "CatalogueRegistries" => g.subschema_for::<CatalogueRegistries>(),
     "CatalogueRegistryHits" => g.subschema_for::<CatalogueRegistryHits>(),

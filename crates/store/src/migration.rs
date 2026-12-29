@@ -106,6 +106,7 @@ mod m20280130_000001_window_figure_at;
 mod m20280131_000001_supervisor_choices;
 mod m20280201_000001_supervisor_live_review;
 mod m20280202_000001_job_results;
+mod m20280203_000001_catalogue_index;
 
 use bmo_app_store::adopt;
 use sea_orm::DatabaseConnection;
@@ -289,6 +290,9 @@ pub const SUPERVISOR_LIVE_REVIEW: &str = m20280201_000001_supervisor_live_review
 /// The migration that keeps the result files a job named.
 pub const JOB_RESULTS: &str = m20280202_000001_job_results::NAME;
 
+/// The migration that keeps the public plugin lists as last read.
+pub const CATALOGUE_INDEX: &str = m20280203_000001_catalogue_index::NAME;
+
 /// The migration that takes the store's removed tables, columns and names away.
 pub const TURN_GONE: &str = m20280105_000001_turn_gone::NAME;
 /// The migration that keeps the model a role agent's subagents run on.
@@ -357,7 +361,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 91] = [
+pub const OWN_TABLES: [&str; 92] = [
   "supervisors",
   "room_session_settings",
   "live_talk_settings_rooms",
@@ -438,6 +442,7 @@ pub const OWN_TABLES: [&str; 91] = [
   "catalogue_pieces",
   "catalogue_github",
   "catalogue_registry",
+  "catalogue_index",
   "catalogue_owners",
   "usage_sources",
   "relation_writes",
@@ -674,6 +679,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280131_000001_supervisor_choices::Migration),
       Box::new(m20280201_000001_supervisor_live_review::Migration),
       Box::new(m20280202_000001_job_results::Migration),
+      Box::new(m20280203_000001_catalogue_index::Migration),
     ]
   }
 
