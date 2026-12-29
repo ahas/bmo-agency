@@ -73,7 +73,8 @@ chrono = { version = "0.4.41", default-features = false, features = ["std"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.5.40", features = ["derive", "env", "string"] }
 dotenvy = "0.15.7"
-flate2 = "1.1"
+# 1.2 brings in a crate the consumer check cannot take.
+flate2 = ">=1.1, <1.2"
 futures-util = "0.3.34"
 glob = "0.3.4"
 http-body-util = "0.1.3"
