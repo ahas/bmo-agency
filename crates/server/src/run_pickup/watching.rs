@@ -503,11 +503,6 @@ async fn followed(
           flight,
           program,
           &shells,
-          following
-            .tail
-            .as_ref()
-            .and_then(|tail| tail.lines().get(following.begins..))
-            .unwrap_or_default(),
           resting,
           &mut RestTold {
             herdr,
@@ -515,6 +510,11 @@ async fn followed(
             log: &mut following.log,
             target: target.as_deref(),
             provider,
+            records: following
+              .tail
+              .as_ref()
+              .and_then(|tail| tail.lines().get(following.begins..))
+              .unwrap_or_default(),
           },
           now,
         )
@@ -924,6 +924,7 @@ struct RestTold<'a> {
   log: &'a mut RunLog,
   target: Option<&'a str>,
   provider: &'a str,
+  records: &'a [Value],
 }
 
 // The commands a picked-up round rests on read once, and what came of it carried out as a live round's are
@@ -935,7 +936,6 @@ async fn rest_tools(
   flight: &InFlight,
   program: i32,
   shells: &[RestCall],
-  records: &[Value],
   resting: &mut RestClock,
   told: &mut RestTold<'_>,
   now: i64,
@@ -986,7 +986,7 @@ async fn rest_tools(
   if !flight.on_chat()
     && takes_words_mid_send(told.provider)
     && let (Some(herdr), Some(target)) = (told.herdr, told.target)
-    && let Some(words) = resting.keep_warm(told.provider, &going, records, now)
+    && let Some(words) = resting.keep_warm(told.provider, &going, told.records, now)
   {
     let line =
       format!("{}: its cache is about to cool while it rests, so a line was put into it", flight.run);
