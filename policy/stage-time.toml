@@ -26,7 +26,7 @@ wait_words = ["bmo wait", "bmo-testbed wait"]
 uncounted_words = ["bmo job ask", "bmo job borrow"]
 # A check is one of `policy/job-checks.toml`'s `check_words`, one of these, or a merge.
 merge_words = ["bmo job close", "bmo-job job close"]
-more_check_words = ["bmo test"]
+more_check_words = ["bmo test", "bmo testbed"]
 
 # The notice, one line: `{job}`, `{item}`, `{stage}`, `{minutes}`, `{model}`, `{checks}`, `{queue}`, `{other}`,
 # `{step_waits}`, `{longest}` and `{running}`, the minutes in each. `{step_waits}` sums the waits of the stage's
