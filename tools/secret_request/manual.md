@@ -42,6 +42,10 @@ Give `kind` or `fields`, never both.
   saying the work waits for the console's saved line.
 - Not saved, and the console's address is not set: `No secret <name> is saved, and the console's address is not
   set ...`. Say that the console's address is not set in agency's settings, and ask for no value in its place.
+- A link, for a room or a unit, on a console address that names the server alone (`localhost`, a name ending in
+  `.localhost`, a loopback or unspecified address): the same answer, then `The link opens only in a browser on the
+  server itself, ...`. Send the link and say that with it, and that whoever runs the server must set
+  `BMO_CONSOLE_ADDRESS` to an address other devices reach.
 - Cannot be read: `Whether a secret <name> is saved cannot be read now: ...`. Say that it could not be checked, and
   ask for no value and send no link in its place.
 - Not saved, for a unit: `No secret <name> is saved in organisation unit <unit>'s space. Send this link where a head

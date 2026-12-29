@@ -246,6 +246,10 @@ here.
   It names no room, so it needs no room's send; and since a save there puts no line in any room, the answer says
   the work waits until the call, made again, answers the secret saved. Where the labels name no `company` the
   answer says the unit's place could not be named and writes no link.
+- **A console address that names the server alone** (`localhost`, a name ending in `.localhost`, a loopback or
+  unspecified address) still gets its link, for a room and for a unit. The answer adds that it opens only in a
+  browser on the server itself and that whoever runs the server must set `BMO_CONSOLE_ADDRESS` to an address other
+  devices reach.
 
 ## The worker ask
 

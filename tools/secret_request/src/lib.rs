@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use tool_call::secret_space::SecretSpace;
 use tool_call::{Answer, Handed, Run, Session};
+use url::{Host, Url};
 
 /// The entry the manifest declares.
 pub const NAMESPACE: &str = "bmo";
@@ -71,6 +72,29 @@ pub fn console_address(data_root: &Path, variable: impl Fn(&str) -> Option<Strin
     })
     .map(|address| address.trim().to_owned())
     .filter(|address| !address.is_empty())
+}
+
+// What follows a link on a console address that names this machine alone, else nothing.
+fn server_only(console: &str) -> &'static str {
+  let local = Url::parse(console).is_ok_and(|url| match url.host() {
+    Some(Host::Domain(name)) => {
+      let name = name.trim_end_matches('.');
+      name == "localhost" || name.ends_with(".localhost")
+    }
+    Some(Host::Ipv4(address)) => address.is_loopback() || address.is_unspecified(),
+    Some(Host::Ipv6(address)) => {
+      let address = address.to_canonical();
+      address.is_loopback() || address.is_unspecified()
+    }
+    None => false,
+  });
+
+  if local {
+    "\nThe link opens only in a browser on the server itself, because BMO_CONSOLE_ADDRESS names this machine alone: \
+     say so with it, and that whoever runs the server must set BMO_CONSOLE_ADDRESS to an address other devices reach."
+  } else {
+    ""
+  }
 }
 
 fn encoded(value: &str) -> String {
@@ -157,7 +181,8 @@ pub fn request_with(session: &Session, input: &RequestInput, console: Option<&st
 
   Answer::text(format!(
     "No secret {name} is saved. Send this link where the person it is for reads it: {link}\nThe work that needs it \
-     waits until the room carries the console's saved line for {name}."
+     waits until the room carries the console's saved line for {name}.{}",
+    server_only(console)
   ))
 }
 
@@ -204,12 +229,13 @@ fn unit_request(
     "{}/organization?company={company}&unit={unit}&tab=secrets",
     console.trim_end_matches('/')
   );
+  let note = server_only(console);
 
   Answer::text(format!(
     "No secret {name} is saved in organisation unit {unit}'s space. Send this link where a head of the unit reads \
      it: {link}\nSay with it that a head of the unit saves it there under the name {name}, {}, for {purpose}; it is \
      then saved at {}. A save there puts no line in any room, so the work that needs it waits until this call, made \
-     again, answers the secret saved.",
+     again, answers the secret saved.{note}",
     shape.words(),
     saved.display()
   ))

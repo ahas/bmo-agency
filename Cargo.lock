@@ -3840,6 +3840,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tool-call",
+ "url",
 ]
 
 [[package]]

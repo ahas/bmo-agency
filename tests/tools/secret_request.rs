@@ -316,6 +316,36 @@ fn a_bad_name_and_a_request_naming_kind_and_fields_are_refused() {
   assert!(both.contains("not both"), "{both}");
 }
 
+// "it still gives the link, and says it opens only on the server, for a room and for a unit"
+#[test]
+fn a_link_on_an_address_naming_the_server_alone_says_so() {
+  let data = tempfile::tempdir().unwrap();
+  let mut unit = session(data.path(), None, None);
+
+  unit.labels.unit = Some(12);
+  unit.labels.company = Some(3);
+  unit.labels.secrets = Some("units/12".to_owned());
+
+  let room = session(data.path(), None, Some("-1001"));
+  let addresses = [
+    ("http://127.0.0.1:3000/bmo/", "http://127.0.0.1:3000/bmo/", true),
+    ("http://localhost", "http://localhost/", true),
+    ("http://console.localhost", "http://console.localhost/", true),
+    ("http://[::1]/", "http://[::1]/", true),
+    ("http://0.0.0.0", "http://0.0.0.0/", true),
+    ("https://console.example", "https://console.example/", false),
+  ];
+
+  for (address, base, alone) in addresses {
+    for (asking, path) in [(&room, "rooms/-1001?secret="), (&unit, "organization?company=3")] {
+      let answer = text(&request_with(asking, &fields("mail-imap", &["USER"]), Some(address)));
+
+      assert!(answer.contains(&format!("{base}{path}")), "{address}: {answer}");
+      assert_eq!(answer.contains("only in a browser on the server itself"), alone, "{address}: {answer}");
+    }
+  }
+}
+
 #[test]
 fn the_console_address_is_the_variable_else_agency_s_settings() {
   let data = tempfile::tempdir().unwrap();
