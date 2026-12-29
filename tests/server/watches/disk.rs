@@ -198,16 +198,24 @@ impl Stand {
   }
 
   fn disk(&self, reads: u64, milliseconds: u64) {
-    let line = format!(" 259 0 nvme0n1 {reads} 0 0 {milliseconds} 0 0 0 0 0 0 0\n");
+    self.merging_disk(reads, 0, milliseconds);
+  }
+
+  fn merging_disk(&self, reads: u64, merged: u64, milliseconds: u64) {
+    let line = format!(" 259 0 nvme0n1 {reads} {merged} 0 {milliseconds} 0 0 0 0 0 0 0\n");
 
     fs::write(self.at("diskstats"), line).unwrap();
   }
 
   // The mapped device's line stands beside the disk's and counts the same bytes.
   fn used(&self, group: &str, written_mb: u64, swapped_mb: u64) {
+    self.used_reading(group, written_mb, swapped_mb, 0);
+  }
+
+  fn used_reading(&self, group: &str, written_mb: u64, swapped_mb: u64, reads: u64) {
     let folder = self.at("cgroups").join(group);
     let written = written_mb * MB;
-    let line = |number: &str| format!("{number} rbytes=0 wbytes={written} rios=0 wios=0\n");
+    let line = |number: &str| format!("{number} rbytes=0 wbytes={written} rios={reads} wios=0\n");
     let pages = swapped_mb * MB / procfs::page_size();
 
     fs::create_dir_all(&folder).unwrap();
@@ -355,4 +363,28 @@ async fn a_rotating_disk_is_said_once_and_left() {
   assert_eq!(calls, Vec::<String>::new());
   assert!(lines.iter().any(|line| line.contains("rotating disk")), "{lines:?}");
   assert_eq!(stand.pass(5).await, (vec![], vec![]));
+}
+
+// A writer counted by both passes, and a reader on a slow disk that only the second one sees.
+async fn capped_beside_a_new_reader(background_reads: u64, reads: u64, merged: u64) -> bool {
+  let stand = Stand::new(DELEGATED, "0\n");
+  let writer = shown("run-u1.service", "u1", None);
+
+  stand.shows("user", std::slice::from_ref(&writer));
+  stand.used("u1", 0, 0);
+  stand.pass(0).await;
+
+  stand.shows("user", &[writer, shown("run-u2.service", "u2", None)]);
+  stand.used("u1", 500, 0);
+  stand.used_reading("u2", 0, 0, background_reads);
+  stand.merging_disk(reads, merged, reads * 5);
+
+  !stand.pass(5).await.0.is_empty()
+}
+
+#[tokio::test]
+async fn only_reads_from_outside_the_background_bring_the_cap_on() {
+  assert!(!capped_beside_a_new_reader(1000, 1000, 0).await, "all its own, from a unit first seen");
+  assert!(capped_beside_a_new_reader(0, 1000, 0).await);
+  assert!(capped_beside_a_new_reader(900, 500, 500).await, "merged reads are reads a unit counts");
 }

@@ -4139,7 +4139,8 @@ them run a browser, and whose a place is.
 - **The units that write share it equally,** those writing 5 MB/s or more, or half of a smaller share they are
   already held to; the rest are let go. What a unit swaps out is not counted as its writing.
 - **The kernel counts a unit's disk use once asked,** so a unit not yet counted gets `IOAccounting=yes` and is
-  judged from the next pass.
+  judged from the next pass; until then nothing about the total changes, since its reads cannot be told from
+  the others'.
 - **A cap of the pass's is told by its run-time drop-in,** so a server started again takes the caps the one
   before left as the total and raises and lifts them as its own. While no server runs, the caps stay.
 - **It is at work only once the user managers are delegated `io`,** which the machine's administrator does;

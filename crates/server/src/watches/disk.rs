@@ -211,11 +211,18 @@ struct Counted {
   reads: u64,
 }
 
+/// The disk's read counters.
+#[derive(Debug, Clone, Copy)]
+struct Spindle {
+  reads: u64,
+  merged: u64,
+  milliseconds: u64,
+}
+
 #[derive(Default)]
 struct Kept {
   limit: Limit,
-  // The disk's reads and the milliseconds they took, with when they were read.
-  disk: Option<(u64, u64, Instant)>,
+  disk: Option<(Spindle, Instant)>,
   units: BTreeMap<(Manager, String), Counted>,
 }
 
@@ -426,11 +433,18 @@ impl Pass {
 
       return;
     };
-    let before = kept.disk.replace((stat.reads, stat.time_reading, now));
-    let seconds = before.map_or(0.0, |(_, _, at)| now.duration_since(at).as_secs_f64());
+    let read_now = Spindle {
+      reads: stat.reads,
+      merged: stat.merged,
+      milliseconds: stat.time_reading,
+    };
+    let before = kept.disk.replace((read_now, now));
+    let seconds = before.map_or(0.0, |(_, at)| now.duration_since(at).as_secs_f64());
     let mut counted = BTreeMap::new();
     let mut units = Vec::new();
     let mut background_reads = 0;
+    // Whether some unit's reads cannot be told from the others' until the next pass.
+    let mut uncounted = false;
 
     for unit in listed {
       if !unit.bound && unit.cap.is_none() {
@@ -441,11 +455,12 @@ impl Pass {
 
       // The kernel counts a unit's disk use only once something asks it to.
       if unit.bound && unit.group.is_some() && now_counted.is_none() && !unit.accounted {
-        self.account(systemctl, unit, lines).await;
+        uncounted |= self.account(systemctl, unit, lines).await;
       }
 
       let key = (unit.manager, unit.name.clone());
-      let since = now_counted.zip(kept.units.get(&key).copied()).filter(|_| seconds > 0.0);
+      let earlier = kept.units.get(&key).copied();
+      let since = now_counted.zip(earlier).filter(|_| seconds > 0.0);
       let write = since.map(|(after, before)| {
         let written = after.written.saturating_sub(before.written);
         let swapped = after.swapped.saturating_sub(before.swapped);
@@ -453,8 +468,10 @@ impl Pass {
         written.saturating_sub(swapped) as f64 / seconds
       });
 
+      // A unit first seen started its count since the pass before.
       if unit.bound {
-        background_reads += since.map_or(0, |(after, before)| after.reads.saturating_sub(before.reads));
+        background_reads += now_counted
+          .map_or(0, |after| after.reads.saturating_sub(earlier.map_or(0, |before| before.reads)));
       }
 
       counted.extend(now_counted.map(|counted| (key, counted)));
@@ -469,7 +486,7 @@ impl Pass {
 
     kept.units = counted;
 
-    let Some((reads, time, _)) = before.filter(|_| seconds > 0.0) else {
+    let Some((disk_before, _)) = before.filter(|_| seconds > 0.0) else {
       // The caps an earlier server left are taken on as the total, to be raised and lifted as its own.
       let held: u64 = units.iter().filter_map(|unit| unit.cap).sum();
 
@@ -478,16 +495,20 @@ impl Pass {
 
       return;
     };
-    let read = stat.reads.saturating_sub(reads);
+    let read = read_now.reads.saturating_sub(disk_before.reads);
+    // A control group counts its reads before the disk merges them, so the disk's are counted the same way.
+    let asked = read + read_now.merged.saturating_sub(disk_before.merged);
     let reading = Disk {
       read_ms: match read {
         0 => 0.0,
-        read => stat.time_reading.saturating_sub(time) as f64 / read as f64,
+        read => read_now.milliseconds.saturating_sub(disk_before.milliseconds) as f64 / read as f64,
       },
-      other_reads: read.saturating_sub(background_reads) as f64 / seconds,
+      other_reads: asked.saturating_sub(background_reads) as f64 / seconds,
     };
 
-    kept.limit = next(kept.limit, reading, now);
+    if !uncounted {
+      kept.limit = next(kept.limit, reading, now);
+    }
 
     for (unit, change) in changes(&units, kept.limit.total) {
       let cap = match change {
@@ -499,11 +520,12 @@ impl Pass {
     }
   }
 
-  async fn account(&self, systemctl: &Path, unit: &Listed, lines: &mut Vec<String>) {
+  // Whether the unit is to be counted from now on.
+  async fn account(&self, systemctl: &Path, unit: &Listed, lines: &mut Vec<String>) -> bool {
     self
       .units
       .assign(systemctl, unit.manager, &unit.name, "IOAccounting=yes", "disk writes", lines)
-      .await;
+      .await
   }
 
   // The unit's cap set, or lifted where there is none.
