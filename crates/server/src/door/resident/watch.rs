@@ -167,6 +167,11 @@ pub trait Watch {
     crate::door::stall::StallClock::policy()
   }
 
+  /// The count a program on this machine is held to before it takes the send: the policy's.
+  fn local_take(&self) -> LocalTake {
+    LocalTake::of_policy()
+  }
+
   /// What became of the send's progress as its call clock read it: a stall past the stall span, or a move after
   /// one. A caller that tells nobody of it lets it pass; one that does lets its notice go as the send ends.
   fn stalled(&mut self, _change: &crate::door::stall::StallChange) -> impl Future<Output = ()> + Send {

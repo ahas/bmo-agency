@@ -7,6 +7,7 @@ use std::time::Duration;
 use agency_server::door::endpoint::*;
 use agency_server::door::execution::Identity;
 use agency_server::door::liveness::{door_ending, keeping_endings};
+use agency_server::door::local_take::LocalTake;
 use agency_server::door::record::Reply;
 use agency_server::door::resident::{Ending, ResidentRun, Seat, Timings, Watch, put};
 use agency_server::door::stall::{StallChange, StallClock};
@@ -14,10 +15,13 @@ use agency_server::door::stand::Interrupt;
 use agency_server::door::surface::{Clocks, Run, SurfaceEnding, SurfaceSend, send};
 use agency_server::door::tool_clock::ToolClock;
 use agency_server::places::Ground;
+use agency_server::places::home::is_head;
 use agent_host::identity::ProcessIdentity;
 use agent_host::place::{Place, ResidentCommand};
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
+use policy::door_words::DOOR_WORDS;
+use policy::fill_marks;
 use policy::resident_run::RESIDENT_RUN;
 use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
@@ -78,6 +82,44 @@ impl Watch for Still {
   async fn stalled(&mut self, _change: &StallChange) {
     self.told.notify_one();
   }
+}
+
+// Signals as the door notes that it stands the program up again over words not taken, and first closes the
+// pane the program stands in where `closes` names one. `bound` shortens the program's take bound.
+struct Restanding {
+  noted: Arc<Notify>,
+  closes: Option<HerdrModel>,
+  bound: Option<Duration>,
+}
+
+impl Watch for Restanding {
+  async fn note(&mut self, text: &str) {
+    let why = &DOOR_WORDS.notes.not_taken;
+
+    if text != fill_marks(&DOOR_WORDS.notes.stand_again, &[("why", why)]) {
+      return;
+    }
+
+    if let Some(herdr) = &self.closes {
+      herdr.call("pane.close", json!({ "pane_id": head_pane(herdr).expect("the program's pane stands") }));
+    }
+
+    self.noted.notify_one();
+  }
+
+  fn local_take(&self) -> LocalTake {
+    self.bound.map_or_else(LocalTake::of_policy, LocalTake::new)
+  }
+}
+
+// The pane of the agent's head loop, the one its program stands in; a workspace's first pane is a shell until
+// the head is laid out in its place.
+fn head_pane(herdr: &HerdrModel) -> Option<String> {
+  herdr
+    .panes()
+    .into_iter()
+    .find(|pane| pane.command.as_deref().is_some_and(is_head))
+    .map(|pane| pane.id)
 }
 
 struct Stage {
@@ -173,7 +215,7 @@ impl Stage {
 
         if let Some(program) = place.program()
           && stood.as_ref() != Some(&program.identity)
-          && let Some(pane) = herdr.panes().first().map(|pane| pane.id.clone())
+          && let Some(pane) = head_pane(&herdr)
         {
           session = session_named(&program.command.args).unwrap().to_owned();
 
@@ -235,6 +277,43 @@ impl Stage {
         tokio::time::sleep(Duration::from_millis(50)).await;
       }
     })
+  }
+
+  // A job's send into the agent's standing program, on a new session.
+  fn resident(&self, session: &str) -> ResidentRun {
+    ResidentRun {
+      name: "bmo-job-1".into(),
+      title: "a job".into(),
+      seat: Seat::Standing(self.ground.home_of(AGENT, AGENT).unwrap()),
+      cwd: self.home.path().join("work").to_string_lossy().into_owned(),
+      command: ["claude-program", "--session-id", session].map(str::to_owned).to_vec(),
+      env: BTreeMap::from([
+        ("CLAUDE_CONFIG_DIR".to_owned(), self.config().to_string_lossy().into_owned()),
+        ("HOME".to_owned(), self.home.path().to_string_lossy().into_owned()),
+      ]),
+      prompt: "the work".into(),
+      session: session.to_owned(),
+      identity: Identity {
+        agent: None,
+        root: None,
+        parent: None,
+        role: None,
+        model: None,
+        effort: None,
+      },
+      line: "worker".into(),
+      provider: "claude-code".into(),
+      lead: RESIDENT_RUN.pasted_lead.clone(),
+      trusts_folder: true,
+      ends_what_it_starts: false,
+      clock: None,
+      interrupt: Interrupt::Keys(vec!["escape".into()]),
+      timings: Timings {
+        settle: Duration::ZERO,
+        poll: Duration::from_millis(30),
+        ..Timings::default()
+      },
+    }
   }
 
   // One send through the gateway's surface, on a command opening or resuming the session named.
@@ -337,41 +416,7 @@ async fn a_compaction_types_nothing_where_a_hook_hands_its_words_and_a_notice_go
   let stage = stage().await;
   let playing = stage.playing(answered("done"), Some(noted.clone()));
   let session = format!("road-compacted-{}", std::process::id());
-  let cwd = stage.home.path().join("work").to_string_lossy().into_owned();
-  let env = BTreeMap::from([
-    ("CLAUDE_CONFIG_DIR".to_owned(), stage.config().to_string_lossy().into_owned()),
-    ("HOME".to_owned(), stage.home.path().to_string_lossy().into_owned()),
-  ]);
-  let send = ResidentRun {
-    name: "bmo-job-1".into(),
-    title: "a job".into(),
-    seat: Seat::Standing(stage.ground.home_of(AGENT, AGENT).unwrap()),
-    cwd,
-    command: ["claude-program", "--session-id", &session].map(str::to_owned).to_vec(),
-    env,
-    prompt: "the work".into(),
-    session: session.clone(),
-    identity: Identity {
-      agent: None,
-      root: None,
-      parent: None,
-      role: None,
-      model: None,
-      effort: None,
-    },
-    line: "worker".into(),
-    provider: "claude-code".into(),
-    lead: RESIDENT_RUN.pasted_lead.clone(),
-    trusts_folder: true,
-    ends_what_it_starts: false,
-    clock: None,
-    interrupt: Interrupt::Keys(vec!["escape".into()]),
-    timings: Timings {
-      settle: Duration::ZERO,
-      poll: Duration::from_millis(30),
-      ..Timings::default()
-    },
-  };
+  let send = stage.resident(&session);
 
   let ending =
     tokio::time::timeout(Duration::from_secs(120), put(&stage.ground, &send, &mut Clocked(noted.clone())))
@@ -518,6 +563,74 @@ async fn a_role_s_send_answered_with_no_closing_line_keeps_its_answer() {
 
   assert_eq!(reply.text, "found it");
 
+  playing.abort();
+  let _ = playing.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pane_gone_while_the_program_is_stood_again_ends_the_send_vanished() {
+  let stage = stage().await;
+  let playing = stage.played(answered("done"));
+  let send = stage.resident(&format!("road-gone-{}", std::process::id()));
+  let mut watch = Restanding {
+    noted: Arc::default(),
+    closes: Some(stage.herdr.clone()),
+    bound: None,
+  };
+
+  stage.herdr.refuses_prompts();
+
+  let ending = tokio::time::timeout(Duration::from_secs(120), put(&stage.ground, &send, &mut watch))
+    .await
+    .expect("the send ends within its bound")
+    .expect("the send is put in and ended");
+
+  assert!(matches!(ending, Ending::Vanished { unready: true, .. }), "{ending:?}");
+  playing.abort();
+  let _ = playing.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_that_does_not_stand_again_ends_the_send_unsubmitted_on_its_bound() {
+  let stage = stage().await;
+  let playing = stage.played(answered("done"));
+  let session = format!("road-unstood-{}", std::process::id());
+  let send = stage.resident(&session);
+  let noted = Arc::new(Notify::new());
+  let mut watch = Restanding {
+    noted: noted.clone(),
+    closes: None,
+    bound: Some(Duration::from_secs(3)),
+  };
+  let cwd = stage.home.path().join("work");
+  let record = ClaudeCode::records_under(&stage.config(), &cwd, &session).swap_remove(0);
+
+  stage.herdr.refuses_prompts();
+
+  // The record gains lines until the program is stood again, so the bound cannot pass before that wait.
+  let writing = async {
+    loop {
+      append(&record, &[json!({ "type": "system", "subtype": "informational" })]);
+
+      tokio::select! {
+        () = noted.notified() => break,
+        () = tokio::time::sleep(Duration::from_millis(100)) => {}
+      }
+    }
+  };
+  let sending = tokio::time::timeout(Duration::from_secs(120), put(&stage.ground, &send, &mut watch));
+  let (ending, ()) = tokio::join!(sending, async {
+    tokio::time::timeout(Duration::from_secs(60), writing)
+      .await
+      .expect("the program is stood again");
+  });
+  let ending = ending.expect("the send ends within its bound").expect("the send is put in and ended");
+  let Ending::Unsubmitted { why, .. } = ending else {
+    panic!("the send is unsubmitted: {ending:?}")
+  };
+  let (before, after) = RESIDENT_RUN.local_take_cut.split_once("{seconds}").unwrap();
+
+  assert!(why.starts_with(before) && why.ends_with(after), "{why}");
   playing.abort();
   let _ = playing.await;
 }

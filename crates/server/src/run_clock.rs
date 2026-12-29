@@ -556,6 +556,10 @@ impl<W: Watch + Send> Watch for Asked<'_, W> {
     self.inner.stall_clock()
   }
 
+  fn local_take(&self) -> crate::door::local_take::LocalTake {
+    self.inner.local_take()
+  }
+
   fn cuts_on_stop(&self) -> bool {
     self.inner.cuts_on_stop()
   }

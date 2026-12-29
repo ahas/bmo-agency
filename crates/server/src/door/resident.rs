@@ -69,9 +69,7 @@ use super::record::{
   status_figures, taken_in, word_written_down, words_handed_over,
 };
 use super::stall::Standstill;
-use super::stand::{
-  Interrupt, end_program, interrupt_program, person_send_done, stand_resident, stood_again,
-};
+use super::stand::{Interrupt, end_program, interrupt_program, person_send_done, stand_resident};
 use super::tool_clock::{RestCall, RestClock};
 use super::word_timing::{self, WordTiming};
 use crate::control::claude_accounts;
@@ -500,7 +498,7 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     .map(|node| NodeTake::of_policy(&node));
 
   if door.node_take.is_none() {
-    door.local_take = Some(LocalTake::of_policy());
+    door.local_take = Some(door.watch.local_take());
   }
 
   // Begun before the window opens, so a reading of this send is none counted already.

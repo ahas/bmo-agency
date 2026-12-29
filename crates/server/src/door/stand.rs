@@ -377,34 +377,6 @@ async fn gone(place: &Place, running: &RunningProgram) {
   }
 }
 
-/// Whether a program ended for a reset stands again: its place's record naming a different process from
-/// the one just ended. The record is what says so, since a pane whose program is gone can still read as
-/// it did a moment before. Waited for until it does; a send cancelled while it waits stops here.
-pub async fn stood_again<F, Fut>(
-  place: &Place,
-  was: Option<&RunningProgram>,
-  every: Duration,
-  stop: F,
-) -> bool
-where
-  F: Fn() -> Fut,
-  Fut: Future<Output = bool>,
-{
-  loop {
-    if let Some(now) = place.running()
-      && was.is_none_or(|was| now.pid != was.pid || now.started_at != was.started_at)
-    {
-      return true;
-    }
-
-    if stop().await {
-      return false;
-    }
-
-    tokio::time::sleep(every).await;
-  }
-}
-
 /// When the send a person typed into the place's program began, while the program is still on it
 /// (docs/agent-control.md, 「A person's typed send, read」): the record holds that send open, the program the
 /// place recorded is alive and still the one recorded, and one look at its pane reads it working or waiting

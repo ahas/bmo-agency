@@ -414,7 +414,8 @@ side of a remote agent, the rotation, and what a dropped node does.
   record gaining no line is counted, and each new line of the record, which is a program at work, counts afresh.
   Past five minutes the program is ended and the send ends `unsubmitted` with the reason, which its caller reads
   as the send's failure. The bound is the resident send's policy, and the same words end the send at each of the
-  three places it waits before its words go in.
+  four places it waits before its words go in: for the program to come to rest, for a program stood again after
+  a reset, for the words to be seen taken, and as the pane opens on the program.
 - **A program on a node whose far end could not listen on a port it reaches home through is not waited on
   either.** Such a program can never reach the tool host, the gateway or the bridge, so while the link's state
   names a port its far end could not listen on (`docs/person-nodes.md`, 「The link over the hub」), the send's

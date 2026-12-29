@@ -3,6 +3,23 @@
 use super::*;
 use crate::door::cache_rewrite;
 
+// A program gone before it stands leaves no screen to read; the paths its command names that stand nowhere,
+// its folder among them, are said with it, so such an ending names a missing file where one is its cause.
+async fn gone_unready<W: Watch>(door: &mut Door<'_, W>, screen: String) -> Ending {
+  let missing = missing_paths(&door.send.command, &door.send.cwd);
+  let why = if missing.is_empty() {
+    DOOR_WORDS.screens.vanished.clone()
+  } else {
+    fill_marks(&DOOR_WORDS.screens.vanished_missing, &[("paths", &missing.join(", "))])
+  };
+  let screen = door.kept_screen(&why, screen).await;
+
+  Ending::Vanished {
+    screen,
+    unready: true,
+  }
+}
+
 // The workspace made and the run laid out alone in its tab, so no shell is left standing beside it to keep
 // the workspace up after the run; a workspace that ends up with nothing running in it, and a pane that
 // cannot be named, are closed rather than left behind with nobody to close them.
@@ -281,20 +298,7 @@ pub(super) async fn watch_run<W: Watch>(
     if ready == Look::Gone {
       *ending = End::Cancelled;
 
-      // A program gone before it stands leaves no screen to read; the paths its command names that stand nowhere,
-      // its folder among them, are said with it, so such an ending names a missing file where one is its cause.
-      let missing = missing_paths(&door.send.command, &door.send.cwd);
-      let why = if missing.is_empty() {
-        DOOR_WORDS.screens.vanished.clone()
-      } else {
-        fill_marks(&DOOR_WORDS.screens.vanished_missing, &[("paths", &missing.join(", "))])
-      };
-      let screen = door.kept_screen(&why, screen).await;
-
-      return Ok(Ending::Vanished {
-        screen,
-        unready: true,
-      });
+      return Ok(gone_unready(door, screen).await);
     }
 
     behind = ready.is("working");
@@ -325,8 +329,19 @@ pub(super) async fn watch_run<W: Watch>(
 
         let why = if untrusted { &DOOR_WORDS.notes.untrusted } else { &DOOR_WORDS.notes.not_ready };
 
-        if door.stand_again(pane, why).await {
-          continue;
+        match door.stand_again(pane, why).await {
+          Restood::Stood => continue,
+          Restood::Left => {}
+          Restood::Overdue(why) => {
+            *ending = End::Cancelled;
+
+            return Ok(door.take_cut(pane, why).await);
+          }
+          Restood::Gone => {
+            *ending = End::Cancelled;
+
+            return Ok(gone_unready(door, screen).await);
+          }
         }
       }
 
@@ -437,8 +452,19 @@ pub(super) async fn watch_run<W: Watch>(
       if !reset && fault.code != TOO_LARGE {
         reset = true;
 
-        if door.stand_again(pane, &DOOR_WORDS.notes.not_taken).await {
-          continue;
+        match door.stand_again(pane, &DOOR_WORDS.notes.not_taken).await {
+          Restood::Stood => continue,
+          Restood::Left => {}
+          Restood::Overdue(why) => {
+            *ending = End::Cancelled;
+
+            return Ok(door.take_cut(pane, why).await);
+          }
+          Restood::Gone => {
+            *ending = End::Cancelled;
+
+            return Ok(gone_unready(door, screen).await);
+          }
         }
       }
 

@@ -78,6 +78,17 @@ pub(super) enum Rest {
   Overdue(String),
 }
 
+// What the wait for a program ended for a reset came to.
+pub(super) enum Restood {
+  Stood,
+  // Nothing was stood and no bound was met: the send was cancelled, or has no standing program.
+  Left,
+  // The program's bound passed before it stood again, and why the send ends.
+  Overdue(String),
+  // The pane it was to stand in is gone.
+  Gone,
+}
+
 impl<W: Watch> Door<'_, W> {
   // The standing program's place whose run ends what it started: a place here, of a send whose caller
   // says so. A place on a node runs its processes there, out of this machine's reach.
@@ -638,13 +649,15 @@ impl<W: Watch> Door<'_, W> {
 
   // Bringing a wedged program back to rest: it is ended, its loop starts it again on the same session
   // with an empty input box, and the place is watched until the program standing is a different one,
-  // because until its record says so a prompt put in would go into the program just ended. A pane of the
-  // send's own has nothing standing to reset.
-  pub(super) async fn stand_again(&mut self, pane: &str, why: &str) -> bool {
-    let Some((place, home)) = &self.standing else { return false };
+  // because until its record says so a prompt put in would go into the program just ended. The record is
+  // what says so, since a pane whose program is gone can still read as it did a moment before. The wait
+  // ends on the program's take bound and on a pane herdr no longer lists. A pane of the send's own has
+  // nothing standing to reset.
+  pub(super) async fn stand_again(&mut self, pane: &str, why: &str) -> Restood {
+    let Some((place, home)) = &self.standing else { return Restood::Left };
 
     if self.cancelled().await {
-      return false;
+      return Restood::Left;
     }
 
     let was = place.running();
@@ -652,15 +665,27 @@ impl<W: Watch> Door<'_, W> {
     self.watch.note(&fill_marks(&DOOR_WORDS.notes.stand_again, &[("why", why)])).await;
     interrupt_program(place, home, pane, &Interrupt::EndProgram).await;
 
-    let ground = self.ground;
-    let names = [self.send.name.clone(), self.row.id().to_owned(), self.row.root().to_owned()];
+    loop {
+      if let Some(now) = self.standing.as_ref().and_then(|(place, _)| place.running())
+        && was.as_ref().is_none_or(|was| now.pid != was.pid || now.started_at != was.started_at)
+      {
+        return Restood::Stood;
+      }
 
-    stood_again(place, was.as_ref(), self.send.timings.poll, || async {
-      let names: Vec<&str> = names.iter().map(String::as_str).collect();
+      if self.cancelled().await {
+        return Restood::Left;
+      }
 
-      cancelled(&ground.db, &names).await.unwrap_or(false)
-    })
-    .await
+      if let Some(why) = self.take_overdue().await {
+        return Restood::Overdue(why);
+      }
+
+      if pane_listed(self.herdr, pane).await == Some(false) {
+        return Restood::Gone;
+      }
+
+      tokio::time::sleep(self.send.timings.poll).await;
+    }
   }
 
   // The keys answering a question on screen the line answers itself, and the note saying so: the

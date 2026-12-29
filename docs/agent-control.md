@@ -3450,7 +3450,9 @@ altogether.
   guessed from the screen.
 - **One reset and one retry per round, never a loop.** The same wedge met again after the reset is the
   round's end, reported as a failure that names what it could not do. A round cancelled or stopped
-  while the reset is under way ends as a stop, as any other round does.
+  while the reset is under way ends as a stop, as any other round does. The wait for the program to stand
+  again ends too once the program's take bound has passed (`docs/work-nodes.md`, 「When a node drops」), and at
+  once where its pane is gone.
 - **A send with no resident program is untouched by this.** Nothing of such a send outlives it and
   there is no standing program to reset, so it ends where it always did.
 
