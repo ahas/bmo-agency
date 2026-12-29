@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use agency_server::verbs::VerbError;
-use agency_server::verbs::supervisor_add::{AddArgs, Chosen, add, operator_token};
+use agency_server::verbs::supervisor_add::{AddArgs, Chosen, GreetArgs, add, greet, operator_token};
 use axum::Json;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use serde_json::{Value, json};
 
@@ -15,13 +15,18 @@ struct Peers {
   vars: BTreeMap<String, String>,
   data: tempfile::TempDir,
   added: Arc<Mutex<Vec<Value>>>,
+  greeted_for: Arc<Mutex<Vec<String>>>,
+  port: u16,
 }
 
-// One server standing for the account service, holding `administrators`, and the receiver, keeping what it is sent.
+// One server standing for the account service, holding `administrators`, the receiver and agency's own, keeping
+// what it is sent.
 async fn peers(administrators: &[i64]) -> Peers {
   let subjects: Vec<String> = administrators.iter().map(|user| format!("user:{user}")).collect();
   let added = Arc::new(Mutex::new(Vec::new()));
   let kept = added.clone();
+  let greeted_for = Arc::new(Mutex::new(Vec::new()));
+  let asked_for = greeted_for.clone();
   let app = axum::Router::new()
     .route(
       "/relations/subjects",
@@ -33,9 +38,19 @@ async fn peers(administrators: &[i64]) -> Peers {
         kept.lock().unwrap().push(body);
         (StatusCode::CREATED, Json(json!({})))
       }),
+    )
+    .route(
+      "/greeting-runs",
+      post(move |headers: HeaderMap| async move {
+        let person = headers.get("owner-key").and_then(|value| value.to_str().ok()).unwrap_or_default();
+
+        asked_for.lock().unwrap().push(person.to_owned());
+        Json(json!({ "text": "Hello." }))
+      }),
     );
   let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
+  let port = listener.local_addr().unwrap().port();
+  let address = format!("http://127.0.0.1:{port}");
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
@@ -55,7 +70,13 @@ async fn peers(administrators: &[i64]) -> Peers {
     .map(|(name, value)| (name.to_owned(), value.to_owned())),
   );
 
-  Peers { vars, data, added }
+  Peers {
+    vars,
+    data,
+    added,
+    greeted_for,
+    port,
+  }
 }
 
 fn asked() -> AddArgs {
@@ -103,6 +124,23 @@ async fn several_administrators_or_none_add_nothing_until_an_owner_is_named() {
     add(&named, peers.data.path(), &peers.vars).await.unwrap();
     assert_eq!(peers.added.lock().unwrap()[0]["ownerAccount"], 2);
   }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_greeting_is_asked_for_the_owner_named_else_the_one_administrator() {
+  let peers = peers(&[7]).await;
+
+  for owner in [None, Some(9)] {
+    let asked = GreetArgs {
+      chosen: asked().chosen,
+      language: "en".to_owned(),
+      owner,
+    };
+
+    greet(&asked, "control", peers.port, peers.data.path(), &peers.vars).await.unwrap();
+  }
+
+  assert_eq!(*peers.greeted_for.lock().unwrap(), ["7", "9"]);
 }
 
 #[test]

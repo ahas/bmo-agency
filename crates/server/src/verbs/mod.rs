@@ -416,6 +416,21 @@ pub async fn control_call(
 ) -> Result<(u16, Option<serde_json::Value>), ControlFault> {
   let port = control_port().map_err(ControlFault::Unported)?;
   let data_root = data_root().map_err(ControlFault::Unported)?;
+
+  control_call_at(&data_root, port, token, method, path, body, None).await
+}
+
+/// 「control_call」 on the server at `port` of the deployment under `data_root`, asked for `person` where one is
+/// named (docs/api.md, 「Who a caller acts for」).
+pub async fn control_call_at(
+  data_root: &Path,
+  port: u16,
+  token: &str,
+  method: reqwest::Method,
+  path: &str,
+  body: Option<&serde_json::Value>,
+  person: Option<i64>,
+) -> Result<(u16, Option<serde_json::Value>), ControlFault> {
   let own = format!("http://127.0.0.1:{port}");
   let mut call = crate::transport_road::client(&own).request(method, format!("{own}{path}"));
 
@@ -423,8 +438,12 @@ pub async fn control_call(
     call = call.json(body);
   }
 
+  if let Some(person) = person {
+    call = call.header("owner-key", person);
+  }
+
   let unanswered = |error| ControlFault::Unanswered { port, error };
-  let answer = server_credential(token, &data_root).send(call).await.map_err(unanswered)?;
+  let answer = server_credential(token, data_root).send(call).await.map_err(unanswered)?;
   let status = answer.status().as_u16();
 
   Ok((status, answer.json().await.ok()))

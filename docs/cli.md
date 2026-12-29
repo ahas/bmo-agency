@@ -58,8 +58,10 @@ machine.
   by the label. A name not given is the deployment's own, `AGENCY_AGENT_KEY`; an owner not named is the platform's one
   administrator, and where several stand, none does or the installation judges no accounts, `--owner` is asked for.
 - **`supervisor greet --label <label> --provider <provider> --model <model> [--effort <effort>] [--persona-file
-  <path>] [--language <language>]`** prints the one line such a supervisor would greet with, through `POST
-  /greeting-runs`, in `en` where no language is named; nothing is written.
+  <path>] [--language <language>] [--owner <account>]`** prints the one line such a supervisor would greet with,
+  through `POST /greeting-runs`, in `en` where no language is named; nothing is written. It is asked for the
+  account that would own the supervisor, so it goes out on that account's logins: the one `--owner` names, else the
+  platform's one administrator, `--owner` being asked for as `add` asks for it.
 - **Both work from a plain shell:** the control token, the receiver's address and token and the deployment's names are
   read in `env/agency.env` under the data root, the process's environment standing over them. A process holding a
   run's session token and no control token is refused.

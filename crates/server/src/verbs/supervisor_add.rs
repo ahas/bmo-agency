@@ -13,8 +13,8 @@ use tool_call::account_service::{AccountService, Mode};
 use tool_call::relations::Relations;
 
 use super::{
-  Answer, CONTROL_TOKEN, DATA_ROOT, DEPLOYMENT_SETTINGS, VerbError, control_call, control_token,
-  deployment_setting,
+  Answer, CONTROL_TOKEN, DATA_ROOT, DEPLOYMENT_SETTINGS, VerbError, control_call_at, control_port_in,
+  control_token, deployment_setting,
 };
 use crate::lines::token::TOKEN_VARIABLE;
 use crate::peers::named::{address, service_credential};
@@ -60,6 +60,9 @@ pub struct GreetArgs {
   /// The language it greets in.
   #[arg(long, default_value = "en")]
   pub language: String,
+  /// The account it greets as, whose logins it goes out on: the one platform administrator where none is named.
+  #[arg(long, value_name = "ACCOUNT")]
+  pub owner: Option<i64>,
 }
 
 /// The deployment's settings under `data_root`, this process's environment over them.
@@ -118,9 +121,13 @@ fn said(status: u16, answer: Option<&Value>) -> String {
     .map_or_else(|| format!("it answered {status}"), str::to_owned)
 }
 
-// The account a supervisor added with no owner named belongs to: the platform's one administrator.
-async fn sole_administrator(data_root: &Path, vars: &BTreeMap<String, String>) -> Result<i64, VerbError> {
-  let refused = |why: String| VerbError::Refused(format!("{ADD}: {why}"));
+// The account a verb stands for with no owner named: the platform's one administrator.
+async fn sole_administrator(
+  noun: &str,
+  data_root: &Path,
+  vars: &BTreeMap<String, String>,
+) -> Result<i64, VerbError> {
+  let refused = |why: String| VerbError::Refused(format!("{noun}: {why}"));
   let relations =
     Relations::new(AccountService::read(data_root, Mode::read(data_root), |name| vars.get(name).cloned()));
 
@@ -163,7 +170,7 @@ pub async fn add(
   };
   let owner = match asked.owner {
     Some(owner) => owner,
-    None => sole_administrator(data_root, vars).await?,
+    None => sole_administrator(ADD, data_root, vars).await?,
   };
   let name = match &asked.name {
     Some(name) => name.clone(),
@@ -194,15 +201,27 @@ pub async fn add(
   Ok(Answer::from(vec![format!("{ADD}: {name} is registered for account {owner}.")]))
 }
 
-/// The one line a supervisor made of what was chosen would greet with; nothing is written.
-pub async fn greet(asked: &GreetArgs, token: &str) -> Result<Answer, VerbError> {
+/// The one line a supervisor made of what was chosen would greet with, asked of agency's server at `port` for the
+/// account that would own it; nothing is written.
+pub async fn greet(
+  asked: &GreetArgs,
+  token: &str,
+  port: u16,
+  data_root: &Path,
+  vars: &BTreeMap<String, String>,
+) -> Result<Answer, VerbError> {
   let refused = |why: String| VerbError::Refused(format!("{GREET}: {why}"));
   let mut body = chosen(GREET, &asked.chosen)?;
 
   body["language"] = json!(asked.language);
 
-  let (status, answer) = control_call(token, Method::POST, "/greeting-runs", Some(&body))
-    .await
+  let owner = match asked.owner {
+    Some(owner) => owner,
+    None => sole_administrator(GREET, data_root, vars).await?,
+  };
+  let (status, answer) =
+    control_call_at(data_root, port, token, Method::POST, "/greeting-runs", Some(&body), Some(owner))
+      .await
     .map_err(|why| refused(format!("agency's server did not answer: {why}")))?;
   let text = answer.as_ref().and_then(|answer| answer["text"].as_str());
 
@@ -220,5 +239,8 @@ pub async fn run_add(data_root: &Path, asked: &AddArgs) -> Result<Answer, VerbEr
 
 /// `supervisor greet` as the shell runs it.
 pub async fn run_greet(data_root: &Path, asked: &GreetArgs) -> Result<Answer, VerbError> {
-  greet(asked, &operator(GREET, data_root)?).await
+  let token = operator(GREET, data_root)?;
+  let port = control_port_in(data_root).map_err(|why| VerbError::Refused(format!("{GREET}: {why}")))?;
+
+  greet(asked, &token, port, data_root, &settings(data_root)).await
 }
