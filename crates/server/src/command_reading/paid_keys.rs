@@ -130,7 +130,7 @@ impl Judged {
       read.commands.iter().map(|segment| program_of(&segment.words).map(unwrapped)).collect();
 
     // A line that runs nothing able to call spends nothing, whatever it names.
-    if !runs.iter().flatten().any(|run| calls(run)) {
+    if !runs.iter().flatten().any(calls) {
       return;
     }
 
