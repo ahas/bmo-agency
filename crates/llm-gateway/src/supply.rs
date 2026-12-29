@@ -222,6 +222,11 @@ impl Supply {
     }
   }
 
+  /// The store's address.
+  pub(crate) fn address(&self) -> &str {
+    &self.address
+  }
+
   /// The reading the beat made, in place of the last.
   pub fn know(&self, reading: Reading) {
     *self.held.lock().unwrap() = reading;

@@ -937,6 +937,8 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   store once before it is refused, so a key issued a moment ago is taken. A request on a call key is handed
   on under the gateway's own key, which LiteLLM's own check, standing behind, holds; one on the gateway's own
   key is handed on as it came.
+- **A permit's key** opens one paid model's request routes for a job, counted against its permit
+  (`docs/paid-calls.md`).
 - **A call key reaches the request routes and the model lists alone:** a request to any other route of
   LiteLLM's — making, changing or removing a model, a key, a team or a setting, its spend and its health
   reads — is refused 403 to a call key before it reaches the child, and stays the gateway's own key's.
@@ -955,7 +957,8 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   header names and the program's session its `x-claude-code-session-id` header names, and hands it to the front at `POST /gateway/costs` under the child's own key, at the address
   the launcher hands the child as `LLM_GATEWAY_FRONT`. The front writes one row of `gateway_requests` for it:
   when, the account or none for the platform, the model, the run name and the session or none, the input and
-  output tokens, and the cost in millionths of a US dollar, and answers 204, or 400 to a body that does not
+  output tokens, the cost in millionths of a US dollar and the permit where it went out on one (whose call the
+  cost is written on too, `docs/paid-calls.md`), and answers 204, or 400 to a body that does not
   read. A route under `/gateway/` takes no caller's key but the gateway's own,
   so no caller writes a record.
 - **How it stands:** the gateway's unit is linked into the user's systemd directory and enabled by

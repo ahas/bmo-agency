@@ -1,11 +1,15 @@
 //! What a request cost, as the costs hook hands it to the front (docs/own-llm.md, 「What a request costs」),
-//! written as one row of `gateway_requests` on a connection of its own: the only thing the launcher writes to
-//! the store, one row a statement. A write that fails is logged and dropped.
+//! written as one row of `gateway_requests` on a connection of its own, which the launcher also counts a
+//! permit's calls on (`permits`). A permit's call has its cost written on it in the same transaction as the row.
+//! A write that fails is logged and dropped.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use sea_orm::DatabaseConnection;
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde::Deserialize;
+use store::Fault;
+
+use crate::permits::{self, Priced};
 
 /// One request's cost as the hook names it.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -29,12 +33,30 @@ pub struct Cost {
   pub input_tokens: Option<i64>,
   #[serde(default)]
   pub output_tokens: Option<i64>,
+  /// The permit's call the front named it in `x-bmo-paid-call`.
+  #[serde(default)]
+  pub paid_call: Option<String>,
 }
 
 impl Cost {
   /// The account that pays, none for the platform.
   pub fn account(&self) -> Option<i64> {
     self.payer.as_deref().and_then(|payer| payer.trim().parse().ok())
+  }
+
+  // The permit's call it is, where it is one, with what is said of it.
+  fn paid(&self) -> Option<(i64, Priced)> {
+    let call = self.paid_call.as_deref()?.trim().parse().ok()?;
+    let used = [self.input_tokens, self.output_tokens].into_iter().flatten().any(|tokens| tokens > 0);
+    let priced = Priced {
+      micros: self.micros(),
+      // Judged on the cost as named, since a real one may round to no millionth.
+      unpriced: used && !self.cost_usd.is_some_and(|usd| usd > 0.0),
+      input_tokens: self.input_tokens,
+      output_tokens: self.output_tokens,
+    };
+
+    Some((call, priced))
   }
 
   /// The cost in millionths of a US dollar; nothing where none is named or it is no number.
@@ -60,25 +82,16 @@ impl Records {
       .map_err(|fault| format!("the store at its address cannot be connected to: {fault}"))
   }
 
+  pub(crate) fn db(&self) -> &DatabaseConnection {
+    &self.db
+  }
+
   /// One request's cost written down, a failure logged and dropped.
   pub async fn write(&self, cost: &Cost) {
-    let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as i64);
-    let written = store::run(
-      &self.db,
-      "INSERT INTO gateway_requests (at, account, model, run, session, input_tokens, output_tokens, \
-       cost_micros) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-      vec![
-        at.into(),
-        cost.account().into(),
-        blank_is_none(cost.model.as_deref()).unwrap_or_default().into(),
-        blank_is_none(cost.run.as_deref()).into(),
-        blank_is_none(cost.session.as_deref()).into(),
-        cost.input_tokens.into(),
-        cost.output_tokens.into(),
-        cost.micros().into(),
-      ],
-    )
-    .await;
+    let written = match cost.paid() {
+      Some((call, priced)) => self.write_paid(cost, call, &priced).await,
+      None => insert(&self.db, cost, None).await,
+    };
 
     if let Err(fault) = written {
       eprintln!(
@@ -87,4 +100,43 @@ impl Records {
       );
     }
   }
+
+  async fn write_paid(&self, cost: &Cost, call: i64, priced: &Priced) -> Result<(), Fault> {
+    let taken = self.db.begin().await?;
+    let permit = permits::priced(&taken, call, priced).await?;
+
+    insert(&taken, cost, permit).await?;
+    taken.commit().await?;
+
+    Ok(())
+  }
+}
+
+// The request's row, its permit named only where it has one, so an ordinary request is written as ever.
+async fn insert(db: &impl ConnectionTrait, cost: &Cost, permit: Option<i64>) -> Result<(), Fault> {
+  let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as i64);
+  let (column, place) = if permit.is_some() { (", permit", ", $9") } else { ("", "") };
+  let mut values = vec![
+    at.into(),
+    cost.account().into(),
+    blank_is_none(cost.model.as_deref()).unwrap_or_default().into(),
+    blank_is_none(cost.run.as_deref()).into(),
+    blank_is_none(cost.session.as_deref()).into(),
+    cost.input_tokens.into(),
+    cost.output_tokens.into(),
+    cost.micros().into(),
+  ];
+
+  values.extend(permit.map(Into::into));
+  store::run(
+    db,
+    &format!(
+      "INSERT INTO gateway_requests (at, account, model, run, session, input_tokens, output_tokens, \
+       cost_micros{column}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8{place})"
+    ),
+    values,
+  )
+  .await?;
+
+  Ok(())
 }

@@ -34,7 +34,15 @@ async fn through_litellm_a_runs_long_tools_reach_the_backend_and_each_requests_c
   let (port, seen) = echo_backend().await;
   let echo = format!(
     "INSERT INTO registered_models VALUES ('echo', 'Echo', 'echo-model', 32768, 4096, 0, 0, 3, 0);
-     INSERT INTO registered_model_addresses VALUES ('echo', 'local', 1, 'http://127.0.0.1:{port}/v1/chat/completions', NULL, 0, NULL);"
+     INSERT INTO registered_model_addresses VALUES ('echo', 'local', 1, 'http://127.0.0.1:{port}/v1/chat/completions', NULL, 0, NULL);
+     INSERT INTO registered_models VALUES ('owned', 'Owned', 'echo-model', 32768, 4096, 0, 0, 4, 0);
+     INSERT INTO registered_model_addresses VALUES ('owned', 'local', 1, 'http://127.0.0.1:{port}/v1/chat/completions', NULL, 0, NULL);
+     UPDATE registered_models SET owner_account = 7 WHERE name = 'owned';
+     INSERT INTO paid_call_permits
+       (run, job, item, account, key_file, model, purpose, calls, key_hash, asked_at, granted_at, expires_at)
+       VALUES ('run-b', 1, 2, 7, 'paid.key', 'owned', 'a test', 1, '{}', 1, 1, {});",
+    hex::encode(Sha256::digest(b"permit-key")),
+    i64::MAX
   );
   let world = World::new(&echo).await.on_litellm().start().await;
   world.serving_within(None, wait_bound()).await;
@@ -91,6 +99,21 @@ async fn through_litellm_a_runs_long_tools_reach_the_backend_and_each_requests_c
     recorded.iter().any(|row| row["run"].is_null() && row["model"] == "echo"),
     "{recorded:?}"
   );
+
+  // A permit's call is named to the hook, which hands its cost back under that number.
+  let owned = send.replacen(r#""model":"echo""#, r#""model":"owned""#, 1);
+  let permit = [("authorization", "Bearer permit-key"), ("content-type", "application/json")];
+  let (status, _, body) = world.ask("POST", "/v1/messages", &permit, &owned).await;
+  assert_eq!(status, 200, "{body}\n{}", world.said());
+  world.recorded_once(3).await;
+  let mut store = PgConnection::connect(&world.store.address()).await.unwrap();
+  let cost: i64 = sqlx::query("SELECT cost_micros FROM paid_calls")
+    .fetch_one(&mut store)
+    .await
+    .unwrap()
+    .get("cost_micros");
+  store.close().await.unwrap();
+  assert_eq!(cost, 12_300);
 }
 
 // A run's thinking budget is carried from its header into the request the backend reads, and a run naming

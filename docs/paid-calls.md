@@ -1,7 +1,7 @@
 # Paid calls
 
 A job spends a paid provider key only through a permit: a gateway key of its own, limited to one model, a number
-of calls and optionally an amount. The gateway accepting a permit's key, counting and stopping is not built yet.
+of calls and optionally an amount. The gateway counts its calls and stops them.
 
 ## Who is asked
 
@@ -25,3 +25,18 @@ does not serve opens nothing; the supervisor is asked to add it.
 - The key is written at the grant into `env/llm-gateway-permits/<permit>.key` under the data root, private to its
   owner; the store keeps its digest alone, and nothing prints it.
 - It stays open for the policy's hours from the grant. Its bounds and words are `policy/paid-calls.toml`.
+
+## At the gateway
+
+- A permit's key reaches the model request routes alone, for the permit's model alone, paid as its account. It
+  goes on without its query, its run and session, and LiteLLM's headers; a body that would reach past the permit
+  (the policy's `refused_fields`, an advisor tool) is refused.
+- Each call is counted as `paid_calls` under the permit's lock before it is sent. A call that fails or reaches
+  nothing counts and costs nothing.
+- Under an amount, one call goes at a time: the next waits for the cost of the one before, and is refused where
+  that does not come in the policy's span. A call that used tokens and was named no cost stops the permit. The
+  amount may be passed by the last call, since a cost is known once its answer ends.
+- The front alone names a call to the costs hook, in `x-bmo-paid-call`; the cost is written on the call and on
+  the `gateway_requests` row, which names the permit.
+- A refusal is `401` `permit-ended`, `402` `permit-spent` or `permit-price-unknown`, `429`
+  `permit-cost-unknown`, `403` `permit-route` or `permit-model`, or `400` `permit-field`.

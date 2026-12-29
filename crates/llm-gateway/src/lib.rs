@@ -10,6 +10,7 @@ pub mod door;
 pub mod front;
 pub mod keys;
 pub mod lines;
+pub mod permits;
 pub mod seat_waits;
 pub mod shapes;
 pub mod streams;

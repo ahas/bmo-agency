@@ -4,7 +4,7 @@ Every request that ends, answered or failed, is told to the front at `POST /gate
 own key, at the address the launcher hands the child as `LLM_GATEWAY_FRONT`: LiteLLM's cost of it in US
 dollars — the provider's own word where its answer's usage names a cost, else LiteLLM's — the model the caller named, its input and output tokens, the payer the front named it in
 `x-bmo-payer`, the run its `x-bmo-run` header names and the program's session its Claude Code session header
-names. The front writes one request record of it (docs/own-llm.md, 「What a request costs」).
+names, and the permit's call the front names in `x-bmo-paid-call`. The front writes one request record of it (docs/own-llm.md, 「What a request costs」).
 
 A request an advisor took part in is priced an iteration at a time, each at the model that ran it, since LiteLLM
 prices the sum of them all at the caller's model.
@@ -34,6 +34,7 @@ except ImportError:  # an earlier LiteLLM keeps it on the logging handler
 PAYER_HEADER = "x-bmo-payer"
 RUN_HEADER = "x-bmo-run"
 SESSION_HEADER = "x-claude-code-session-id"
+PAID_CALL_HEADER = "x-bmo-paid-call"
 # Where the front takes a cost, under its own address.
 COSTS_PATH = "/gateway/costs"
 # Where a streamed answer's iterations are kept for its cost: LiteLLM's rebuilt usage holds none.
@@ -157,6 +158,7 @@ def cost_of(kwargs: dict, response_obj) -> dict:
         "payer": header_value(headers, PAYER_HEADER),
         "run": header_value(headers, RUN_HEADER),
         "session": header_value(headers, SESSION_HEADER),
+        "paidCall": header_value(headers, PAID_CALL_HEADER),
         "model": model if isinstance(model, str) else None,
         "costUsd": cost if cost is not None else 0.0,
         "inputTokens": input_tokens,

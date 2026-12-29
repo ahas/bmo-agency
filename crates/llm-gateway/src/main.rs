@@ -297,6 +297,16 @@ async fn main() -> ExitCode {
     .filter(|ms| *ms > 0)
     .map_or(Duration::from_secs(policy::gateway::GATEWAY.drain_seconds), Duration::from_millis);
 
+  // How long a call on a permit holding an amount waits for the cost before it: the policy's span, unless a check
+  // names a shorter one.
+  let cost_wait = named("LLM_GATEWAY_COST_WAIT_MS")
+    .and_then(|ms| ms.parse().ok())
+    .filter(|ms| *ms > 0)
+    .map_or(
+      Duration::from_secs(policy::paid_calls::PAID_CALLS.cost_wait_seconds),
+      Duration::from_millis,
+    );
+
   // Its own key is the only door every request passes, so without it the gateway does not stand at all.
   // It is read once here: the key the front checks and the one each child is handed.
   let Some(gateway_key) = read_key(&env_dir, "llm-gateway.key").filter(|key| !key.is_empty()) else {
@@ -329,7 +339,7 @@ async fn main() -> ExitCode {
   place.clear_leftovers();
 
   let status_path = place.folder.join("status.json");
-  // The request records are written on a connection of their own, the one write the launcher makes.
+  // The request records and the permits' calls are written on a connection of their own.
   let records = match Records::new(&store) {
     Ok(records) => records,
     Err(why) => {
@@ -344,6 +354,7 @@ async fn main() -> ExitCode {
     table_wait,
     Supply::new(store.clone()).judging(units(&data_root)),
     records,
+    cost_wait,
     {
       let path = status_path.clone();
       move |status| write_status(&path, status)

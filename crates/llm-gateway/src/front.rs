@@ -14,7 +14,8 @@
 //!
 //! The front takes the gateway's own key, the platform's, a call key the store holds unrevoked, or the key of a
 //! unit the account service says holds `editor` on `agency/gateway:*`, which the platform pays for and which
-//! reaches what a call key's routes are and the names no one owns; it
+//! reaches what a call key's routes are and the names no one owns, or a permit's key, whose calls are counted
+//! against its permit (`permits`); it
 //! names the request's payer to the child; a call key reaches the request routes and the model lists alone,
 //! a request of its whose model cannot be read is refused, and its request goes on under the gateway's own
 //! key. A personal member answers its own person alone, a member or registration a person owns answers its
@@ -51,6 +52,7 @@ use tokio::task::JoinHandle;
 use crate::costs::{Cost, Records};
 use crate::door::{Door, Seat};
 use crate::lines::{Line, Lines, Pass};
+use crate::permits::{self, PAID_CALL_HEADER, Permit, Refused};
 use crate::seat_waits::SeatWaits;
 use crate::shapes::Shapes;
 use crate::streams::{SESSION_HEADER, Streams};
@@ -60,6 +62,14 @@ use harness_machine::card_master::Master;
 
 /// The header the front names a request's payer to the child in, in place of any the caller sent.
 pub const PAYER_HEADER: &str = "x-bmo-payer";
+
+// Who a request is from: its payer, whether it carries the gateway's own key, and the permit whose key it
+// carries, with whether that has ended.
+struct Caller {
+  payer: Payer,
+  own_key: bool,
+  permit: Option<(Permit, bool)>,
+}
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -122,6 +132,8 @@ pub struct Front {
   supply: Supply,
   /// Where each request's cost is written down.
   records: Records,
+  /// How long a call on a permit holding an amount waits for the cost of the one before it.
+  cost_wait: Duration,
   on_status: Box<dyn Fn(&Status) + Send + Sync>,
 }
 
@@ -269,7 +281,7 @@ fn bearer(headers: &header::HeaderMap) -> Option<&[u8]> {
 }
 
 // An error in the OpenAI shape, as LiteLLM's callers read one.
-fn openai_error(status: StatusCode, message: &str, kind: &str, code: &str) -> Response {
+pub(crate) fn openai_error(status: StatusCode, message: &str, kind: &str, code: &str) -> Response {
   let body = serde_json::json!({
     "error": { "message": message, "type": kind, "code": code }
   });
@@ -359,6 +371,7 @@ impl Front {
     table_wait: Duration,
     supply: Supply,
     records: Records,
+    cost_wait: Duration,
     on_status: impl Fn(&Status) + Send + Sync + 'static,
   ) -> Arc<Front> {
     assert!(!key.is_empty(), "the gateway's key is never empty");
@@ -377,6 +390,7 @@ impl Front {
       shapes: Shapes::default(),
       supply,
       records,
+      cost_wait,
       on_status: Box::new(on_status),
     })
   }
@@ -471,17 +485,37 @@ impl Front {
     Ok(())
   }
 
-  // Who pays for a request and whether it carries the gateway's own key: the platform on that key or on a unit's
-  // key that holds the gateway, the account a call key is, or none, which is refused.
-  async fn payer_of(&self, headers: &HeaderMap) -> Option<(Payer, bool)> {
+  // Who a request is from: the platform on the gateway's own key or on a unit's key that holds the gateway, the
+  // account a call key is, or the account of a permit's key; or none, which is refused.
+  async fn caller_of(&self, headers: &HeaderMap) -> Option<Caller> {
+    let caller = |payer, own_key, permit| {
+      Some(Caller {
+        payer,
+        own_key,
+        permit,
+      })
+    };
+
     if carries_key(headers, &self.key) {
-      return Some((Payer::Platform, true));
+      return caller(Payer::Platform, true, None);
     }
     let given = std::str::from_utf8(bearer(headers)?).ok().filter(|given| !given.is_empty())?;
     if let Some(account) = self.supply.account_of(given).await {
-      return Some((Payer::Account(account), false));
+      return caller(Payer::Account(account), false, None);
     }
-    self.supply.unit_holds(given).await.then_some((Payer::Platform, false))
+    // Before the units, so a permit's key is never handed to the account service.
+    match permits::of_key(self.supply.address(), given).await {
+      Ok(Some((permit, ended))) => {
+        return caller(Payer::Account(permit.account), false, Some((permit, ended)));
+      }
+      Ok(None) => {}
+      Err(fault) => eprintln!("llm-gateway: a permit's key could not be looked up: {fault}"),
+    }
+    if self.supply.unit_holds(given).await {
+      return caller(Payer::Platform, false, None);
+    }
+
+    None
   }
 
   // Why a request naming `model` is not sent, where it is not: a person's own member or registration under
@@ -606,15 +640,33 @@ impl Front {
   /// One request, refused without the key, else carried to the child serving now and its answer
   /// carried back as it comes.
   pub async fn handle(self: &Arc<Self>, request: Request) -> Response {
-    let Some((payer, own_key)) = self.payer_of(request.headers()).await else {
+    let Some(Caller {
+      payer,
+      own_key,
+      permit,
+    }) = self.caller_of(request.headers()).await
+    else {
       return refused();
+    };
+    let permit = match permit {
+      Some((_, true)) => return Refused::Ended.response(),
+      Some((permit, false)) => Some(permit),
+      None => None,
     };
     // A request that comes before the first table stands waits for it, so a restart of the gateway refuses
     // nothing that comes while its first child starts (docs/own-llm.md, 「The gateway」).
     if !self.stands() {
       self.until_standing().await;
     }
-    let (parts, body) = request.into_parts();
+    let (mut parts, body) = request.into_parts();
+    // The call's number is the front's to name, on any key.
+    parts.headers.remove(PAID_CALL_HEADER);
+    if permit.is_some() {
+      if parts.method != Method::POST || !MODEL_PATHS.contains(&parts.uri.path()) {
+        return Refused::Route.response();
+      }
+      permits::strip(&mut parts);
+    }
     let session = parts
       .headers
       .get(SESSION_HEADER)
@@ -665,6 +717,9 @@ impl Front {
       };
       if let Some(refusal) = withheld {
         return refusal;
+      }
+      if let Some(refused) = permit.as_ref().and_then(|permit| permit.refuses(model.as_deref(), &bytes)) {
+        return refused.response();
       }
       // A model request waits its turn in its registration's line and for a seat at one of its addresses, and
       // holds both places until its answer ends.
@@ -751,6 +806,17 @@ impl Front {
     let target = parts.uri.path_and_query().map_or("/", |at| at.as_str()).to_owned();
     parts.uri = target.parse().expect("a path and query read off a request");
     let mut body = resend.is_none().then_some(body);
+    // Counted last, so a request refused for anything else uses no call of its permit.
+    let call = match &permit {
+      Some(permit) => match permits::admit(self.records.db(), permit.id, self.cost_wait).await {
+        Ok(call) => {
+          parts.headers.insert(PAID_CALL_HEADER, HeaderValue::from(call));
+          Some(call)
+        }
+        Err(refused) => return refused.response(),
+      },
+      None => None,
+    };
 
     // A request on a registration its engine answers busy is not handed back: it gives its places back, waits
     // for a request in hand to end or for the engine's own word on when to ask again, stands at the end of its
@@ -784,6 +850,9 @@ impl Front {
         Ok(asked) => asked,
         Err(fault) => {
           drop(in_hand);
+          if let Some(call) = call {
+            permits::answered(self.records.db(), call, StatusCode::BAD_GATEWAY).await;
+          }
           return text(StatusCode::BAD_GATEWAY, format!("the gateway could not reach its table: {fault}"));
         }
       };
@@ -801,6 +870,10 @@ impl Front {
         None => None,
       };
     };
+
+    if let Some(call) = call {
+      permits::answered(self.records.db(), call, answer.status()).await;
+    }
 
     let (mut parts, body) = answer.into_parts();
     for name in UNPASSED.iter().chain(&["content-encoding"]) {

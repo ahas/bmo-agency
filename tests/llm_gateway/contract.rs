@@ -7,6 +7,7 @@
 mod call_keys;
 mod cards;
 mod litellm;
+mod permits;
 mod stalls;
 mod tables;
 
@@ -254,6 +255,8 @@ struct World {
   /// How long a request before any table waits for one, in place of the policy's, in milliseconds, where the test
   /// names one.
   table_wait_ms: Option<u64>,
+  /// How long a call waits for the cost of the one before it, in place of the policy's, in milliseconds.
+  cost_wait_ms: Option<u64>,
   /// How long a child asked to end is given to end before it is killed, in place of the policy's, in
   /// milliseconds, where the test names one.
   child_stop_ms: Option<u64>,
@@ -294,6 +297,7 @@ impl World {
       master: None,
       stall_ms: None,
       table_wait_ms: None,
+      cost_wait_ms: None,
       child_stop_ms: None,
       drain_ms: None,
       linked: false,
@@ -441,6 +445,7 @@ impl World {
       .env_remove("LLM_GATEWAY_TABLE_WAIT_MS")
       .env_remove("LLM_GATEWAY_CHILD_STOP_MS")
       .env_remove("LLM_GATEWAY_DRAIN_MS")
+      .env_remove("LLM_GATEWAY_COST_WAIT_MS")
       .env_remove("BMO_LLM_GATEWAY_MEMBERS");
     // The account service is the world's own stand-in, named in its env file, never the one the worker's environment
     // names.
@@ -450,6 +455,9 @@ impl World {
     }
     if let Some(ms) = self.table_wait_ms {
       command.env("LLM_GATEWAY_TABLE_WAIT_MS", ms.to_string());
+    }
+    if let Some(ms) = self.cost_wait_ms {
+      command.env("LLM_GATEWAY_COST_WAIT_MS", ms.to_string());
     }
     if let Some(ms) = self.child_stop_ms {
       command.env("LLM_GATEWAY_CHILD_STOP_MS", ms.to_string());

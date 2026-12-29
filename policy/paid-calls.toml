@@ -7,6 +7,15 @@ calls_most_for_usd = 100
 open_hours = 24
 # How long a request on a permit holding an amount waits for the cost of the one before it.
 cost_wait_seconds = 30
+# How often that wait looks again.
+cost_poll_millis = 100
+# The body fields by which a request would reach past its permit: LiteLLM's and a provider's fallbacks, retries,
+# several answers at once, a price of the caller's own and a request kept from the costs hook.
+refused_fields = [
+  "fallbacks", "context_window_fallbacks", "content_policy_fallbacks", "context_window_fallback_dict",
+  "num_retries", "max_retries", "models", "extra_body", "n", "no-log",
+  "input_cost_per_token", "output_cost_per_token", "input_cost_per_second", "output_cost_per_second",
+]
 # The most characters of a purpose, which the question to the supervisor carries whole.
 purpose_most = 160
 
@@ -52,3 +61,13 @@ state_open = "open"
 state_spent = "spent"
 state_expired = "expired"
 state_closed = "closed"
+
+[gateway]
+ended = "This permit is closed or past its time, so the call was not sent. Ask for a new one: bmo paid-calls --ask."
+spent = "This permit is used up, so the call was not sent. Ask for a new one: bmo paid-calls --ask."
+unpriced = "A call on this permit has no known price, so its amount cannot be kept and nothing more is sent."
+pending = "The cost of the call before this one on the permit is not known yet, so this one was not sent."
+route = "A permit's key reaches the model request routes alone."
+model = "This permit's key reaches the model it was granted for alone."
+field = "The request holds a field or a tool that would reach past its permit, so it was not sent."
+unread = "The permit could not be read, so the call was not sent."

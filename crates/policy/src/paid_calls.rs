@@ -7,8 +7,24 @@ pub struct PaidCalls {
   pub calls_most_for_usd: i64,
   pub open_hours: i64,
   pub cost_wait_seconds: u64,
+  pub cost_poll_millis: u64,
+  pub refused_fields: Vec<String>,
   pub purpose_most: usize,
   pub words: PaidCallsWords,
+  pub gateway: PermitGatewayWords,
+}
+
+/// What the gateway says as it refuses a call on a permit's key.
+#[derive(Debug, Deserialize)]
+pub struct PermitGatewayWords {
+  pub ended: String,
+  pub spent: String,
+  pub unpriced: String,
+  pub pending: String,
+  pub route: String,
+  pub model: String,
+  pub field: String,
+  pub unread: String,
 }
 
 #[derive(Debug, Deserialize)]
