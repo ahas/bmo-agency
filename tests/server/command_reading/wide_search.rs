@@ -52,7 +52,14 @@ fn a_walk_of_the_home_or_above_it_is_refused() {
 
 #[test]
 fn a_search_naming_no_path_is_judged_by_where_the_shell_stands() {
-  for command in ["rg foo", "rg -A 3 foo", "grep -rn foo", "du -sh *", "find -name x", "ps aux | grep -r foo"] {
+  for command in [
+    "rg foo",
+    "rg -A 3 foo",
+    "grep -rn foo",
+    "du -sh *",
+    "find -name x",
+    "ps aux | grep -r foo",
+  ] {
     assert!(refused(command, HOME), "{command}");
     assert!(!refused(command, "/home/tester/repo"), "{command}");
   }

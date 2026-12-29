@@ -336,7 +336,9 @@ pub fn search_refusal(command: &str, home: &str, cwd: Option<&str>) -> Option<St
 fn refusal_at(original: &str, mut standing: Standing, depth: usize) -> Option<String> {
   let split = shell::split(&expand_assigned(original));
   let inner = |text: &str, standing: &Standing| {
-    (depth < INNER_TEXT_DEPTH).then(|| refusal_at(text, standing.clone(), depth + 1)).flatten()
+    (depth < INNER_TEXT_DEPTH)
+      .then(|| refusal_at(text, standing.clone(), depth + 1))
+      .flatten()
   };
 
   for command in &split.commands {
@@ -389,7 +391,10 @@ fn searched(words: &[String], run: &Run, stdin_given: bool, standing: &Standing)
   let before = &words[..words.len() - run.args.len() - 1];
 
   // `command -v rg` asks where a program is and runs none.
-  if before.windows(2).any(|pair| pair[0] == "command" && (pair[1] == "-v" || pair[1] == "-V")) {
+  if before
+    .windows(2)
+    .any(|pair| pair[0] == "command" && (pair[1] == "-v" || pair[1] == "-V"))
+  {
     return None;
   }
 
