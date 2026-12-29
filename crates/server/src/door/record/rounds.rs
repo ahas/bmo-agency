@@ -460,13 +460,17 @@ pub(super) fn queue_mark(record: &Value) -> Value {
 /// one end line more than it holds goings off — the send its prompt opened was opened by none of them — while a
 /// send a going off opened is going the two stand equal. An entry the record never showed queued opens no send
 /// and holds nothing; where a word still stands queued beside it, the count is the one the rest rule passes
-/// over. Read with notices apart, a notice is no send the round owes.
+/// over. Read with notices apart, a notice is no send the round owes, and its send's end line stands among the
+/// ends though no going off counts it, so a word taken off whose turn has no line yet is a send coming
+/// whatever the counts read.
 pub fn send_coming(records: &[Value], notices: Notices) -> bool {
   let owed = sends_owed(records, notices);
   let ends = records.iter().filter(|record| is_send_end(record)).count() as u64;
   let queued_notice = notices == Notices::Joined && owed.queued_notices > 0;
 
-  queued_notice || (owed.queued == 0 && ends > 0 && ends <= owed.take_off_sends)
+  let unbegun = notices == Notices::Apart && owed.turn_unbegun;
+
+  queued_notice || unbegun || (owed.queued == 0 && ends > 0 && ends <= owed.take_off_sends)
 }
 
 /// Where the words given went into the record as a send's own first line, at or after `from`: the last such

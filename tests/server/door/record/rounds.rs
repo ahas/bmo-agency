@@ -1303,6 +1303,8 @@ fn a_word_whose_line_never_comes_is_given_up_at_the_next_send_s_end() {
     json!({ "type": "user", "isCompactSummary": true, "message": { "content": "what was said so far" } });
 
   assert_eq!(read_round(&gap, Notices::Apart).state, RoundState::Working);
+  // With nothing more written, the rest rule wakes the program over a send still coming.
+  assert!(send_coming(&gap, Notices::Apart));
   assert_eq!(
     read_round(&[gap.clone(), vec![summary]].concat(), Notices::Apart).state,
     RoundState::Working
@@ -1316,4 +1318,27 @@ fn a_word_whose_line_never_comes_is_given_up_at_the_next_send_s_end() {
     read_round(&[gap, vec![words(NOTICE)]].concat(), Notices::Apart).state,
     RoundState::Ended
   );
+}
+
+/// a notice's send inside the round writes an end line no taking off of words owes: the word taken off after
+/// it is still a send coming, so no rest reads the round as over in the gap or waits on it unbounded
+#[test]
+fn a_word_taken_off_after_a_notice_s_send_is_still_a_send_coming() {
+  let working = vec![
+    words("the round"),
+    queued("enqueue", NOTICE),
+    queued("enqueue", "more words"),
+    response("a", "first"),
+    end(),
+    queued("dequeue", ""),
+    words(NOTICE),
+    response("b", "noted"),
+  ];
+
+  for tail in [vec![end(), queued("dequeue", "")], vec![queued("dequeue", ""), end()]] {
+    let gap = [working.clone(), tail].concat();
+
+    assert!(send_coming(&gap, Notices::Apart));
+    assert!(!at_round_end(&gap, Notices::Apart));
+  }
 }
