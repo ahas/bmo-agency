@@ -4032,8 +4032,9 @@ the state names none.
 `goalWait` says why a merged commit of the item does not deploy yet where its goal holds it
 (`docs/agent-control.md`, 「The deploy queue is flushed every hour」): `goal`, the goal's id; `title`, its title;
 `repository`, the repository that waits; and `items`, the numbers of the items of that goal with work left on it.
-It is null where no commit of the item waits for a goal, and also where the goals could not be read, which is
-logged.
+Where several repositories of the item wait, it names the first in the order the change goes live. It is null
+where no commit of the item waits for a goal, while a deployment run carries one of the item's commits, and where
+the goals could not be read, which is logged.
 
 `state` is the one place the item is at, and the table reads in the order the judgement asks: whether the item
 has ended, whether it is carried by another item, whether it is set aside, whether it is still a draft, where
