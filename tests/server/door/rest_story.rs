@@ -353,6 +353,17 @@ fn a_rest_is_put_a_line_only_as_its_cache_is_about_to_cool_and_only_so_often() {
   );
 }
 
+#[tokio::test]
+async fn a_command_with_no_process_left_is_not_one_a_rest_is_kept_warm_for() {
+  let mut rest = RestClock::taken_up(resting_clock(), Resting::stall());
+  let calls = waited("gone");
+  let program = i32::try_from(std::process::id()).unwrap();
+
+  rest.look("job-41", program, &calls, false, agency_server::now_ms()).await;
+
+  assert!(rest.standing(&calls).is_empty());
+}
+
 /// One resting job in its order: the word goes in at rest while its run still lives, the silent run is handed to
 /// the ask road as a background command with the log its output really reaches, and the stop asked there is
 /// answered with the handoff of the send its words opened.
@@ -627,6 +638,13 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
   // 3. The stop asked there finds a send of its own: its words went into the resting program, and the handoff is
   // the answer of that send alone.
   let stop_words = writing.await.unwrap();
+  let kept_warm = herdr_model
+    .prompts()
+    .iter()
+    .filter(|(_, said)| said.contains(TOOL_CLOCK.round.keep_warm_words.as_str()))
+    .count();
+
+  assert_eq!(kept_warm, 1, "one line keeps the cache of a rest on a running command");
   let stopped_at = moment(&marks, "stop") - began;
   let (_, _, notes) = heard(&told);
   let Ending::Answered { reply, .. } = ended else {

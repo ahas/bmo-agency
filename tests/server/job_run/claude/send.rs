@@ -30,8 +30,8 @@ use agency_server::session_questions::Questions;
 use agency_server::worker_session::records;
 use agency_server::worker_session::records::{generation, note_carried, record};
 use agent_session::{
-  self as contract, Apart, Context, EngineError, JobMark, Mapping, Outcome, Resume, SessionId, Sessions,
-  Span, WentOut, WorkParts,
+  self as contract, Apart, Context, EngineError, JobMark, Mapping, Outcome, Resume, SendEnd, SessionId,
+  Sessions, Span, WentOut, WorkParts,
 };
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
@@ -652,7 +652,7 @@ impl Shows for Unshown {
 
 // Where a job's send ends whose session's command moved, its tools as they were, after its session's record was
 // last answered `idle_hours` ago carrying `grown` tokens past its first request.
-async fn moved_command_send(idle_hours: i64, grown: i64) -> Outcome {
+async fn moved_command_send(idle_hours: i64, grown: i64) -> SendEnd {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(&scratch, home.path()).await;
@@ -709,14 +709,18 @@ async fn moved_command_send(idle_hours: i64, grown: i64) -> Outcome {
   let prefix = opened.prefix.expect("the key the send went out under");
   let tools = prefix.split_once('.').unwrap().1;
 
-  send(Some(format!("another-command.{tools}"))).await.outcome
+  send(Some(format!("another-command.{tools}"))).await
 }
 
 // A job's session whose command moved is put back to be asked its handoff, unless asking would write a cooled
 // long conversation again: then the send goes on, on the words standing in for it.
 #[tokio::test]
 async fn a_moved_session_cooled_and_grown_long_is_not_put_back_to_be_asked() {
-  assert_eq!(moved_command_send(0, 100_000).await, Outcome::Reprepared, "warm");
-  assert_eq!(moved_command_send(2, 1_000).await, Outcome::Reprepared, "cold and short");
-  assert_ne!(moved_command_send(2, 100_000).await, Outcome::Reprepared, "cold and long");
+  assert_eq!(moved_command_send(0, 100_000).await.outcome, Outcome::Reprepared, "warm");
+  assert_eq!(moved_command_send(2, 1_000).await.outcome, Outcome::Reprepared, "cold and short");
+
+  let gone_on = moved_command_send(2, 100_000).await;
+
+  assert_ne!(gone_on.outcome, Outcome::Reprepared, "cold and long");
+  assert!(gone_on.prefix.is_some(), "the send went on past the putting back");
 }

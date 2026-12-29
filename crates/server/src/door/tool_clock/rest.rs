@@ -91,6 +91,8 @@ pub struct RestClock {
   // The commands whose runs came to their end while the round rested, to hand to the caller's record of the
   // job's checks.
   finished: VecDeque<FinishedRun>,
+  // The tasks whose processes the last reading of the tree found.
+  standing: HashSet<String>,
   warmed: Warmed,
 }
 
@@ -113,8 +115,15 @@ impl RestClock {
       told: HashSet::new(),
       failing: VecDeque::new(),
       finished: VecDeque::new(),
+      standing: HashSet::new(),
       warmed: Warmed::default(),
     }
+  }
+
+  /// Those of `calls` whose processes the last look found: a record names a command until its notice comes,
+  /// though its processes may be gone.
+  pub fn standing(&self, calls: &[RestCall]) -> Vec<RestCall> {
+    calls.iter().filter(|call| self.standing.contains(&call.task)).cloned().collect()
   }
 
   /// The words to put into the resting program to keep its cache while `calls` still run, none where its last
@@ -234,6 +243,8 @@ impl RestClock {
     let procs = scan();
     let mut lines = vec![];
 
+    self.standing.clear();
+
     for (used, handed) in uses.iter().zip(calls) {
       let Some(call) = self.watch.calls.get_mut(&used.id) else { continue };
       let owned = on_output(&procs, program, &handed.task);
@@ -243,6 +254,8 @@ impl RestClock {
       if owned.is_empty() {
         continue;
       }
+
+      self.standing.insert(handed.task.clone());
 
       cpu_read(call, &owned, now);
       read_activity(call, &owned, now, self.watch.clock.silent.window_ms);

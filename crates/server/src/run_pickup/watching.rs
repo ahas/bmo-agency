@@ -981,10 +981,12 @@ async fn rest_tools(
 
   rest_finished(ground, told.herdr, flight, resting, told.log, told.target, told.provider).await;
 
+  let going = resting.standing(shells);
+
   if !flight.on_chat()
     && takes_words_mid_send(told.provider)
     && let (Some(herdr), Some(target)) = (told.herdr, told.target)
-    && let Some(words) = resting.keep_warm(told.provider, shells, records, now)
+    && let Some(words) = resting.keep_warm(told.provider, &going, records, now)
   {
     let line =
       format!("{}: its cache is about to cool while it rests, so a line was put into it", flight.run);

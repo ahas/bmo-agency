@@ -123,8 +123,10 @@ pub(super) async fn rest_watch<W: Watch>(
 
   rest_finished(door, pane, name, from, resting).await;
 
+  let going = resting.standing(calls);
+
   if !door.send.on_chat()
-    && let Some(words) = resting.keep_warm(&door.send.provider, calls, door.lines(), now_ms())
+    && let Some(words) = resting.keep_warm(&door.send.provider, &going, door.lines(), now_ms())
   {
     let said = match door.push_word(pane, from, Put::Notice, words, None, None).await {
       Ok(_) => {
