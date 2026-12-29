@@ -1890,7 +1890,8 @@ send is only told, and a chat's and a conversation's are left alone.
   until it is whole. A program herdr gives no answer for is judged by the longer one. No send that moves is
   ended, however long it runs.
 - **The end** is the program interrupted and the send ended `stalled`; it goes down no other road. An answer
-  the record holds finished, with nothing of the round still going or coming, is handed back instead.
+  the record holds finished, with nothing of the round still going or coming, is handed back instead, whatever
+  state the pane reads.
 - **A send picked up across a restart** is judged the same. Calls it had in hand as it was taken up are
   counted from then, so their processes are sampled before they are judged. One whose program went away, or
   that no record names, ends `program-lost`. A stop's bound that cuts it hands back a finished answer too.

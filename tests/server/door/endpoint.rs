@@ -515,7 +515,8 @@ async fn the_error_the_program_wrote_is_the_send_s_error() {
 
   assert!(
     matches!(&ended, SurfaceEnding::Errored { error, .. } if error == "API Error: 529 Overloaded"),
-    "{ended:?}"
+    "{ended:?}\n{}",
+    stage.standing().await
   );
 }
 
@@ -585,7 +586,7 @@ async fn a_role_s_send_that_stands_still_ends_stalled_and_a_job_s_is_only_told()
   })
   .await;
 
-  assert!(matches!(ended, SurfaceEnding::Stalled(_)), "{ended:?}");
+  assert!(matches!(ended, SurfaceEnding::Stalled(_)), "{ended:?}\n{}", stage.standing().await);
   assert_eq!(kept, Some("stalled"));
   assert!(stage.herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")));
 
@@ -600,12 +601,13 @@ async fn a_role_s_send_that_stands_still_ends_stalled_and_a_job_s_is_only_told()
   let mut going = std::pin::pin!(going);
 
   tokio::select! {
-    ended = &mut going => panic!("the job's send goes on: {ended:?}"),
+    ended = &mut going => panic!("the job's send goes on: {ended:?}\n{}", stage.standing().await),
     () = told.notified() => {}
   }
 
   // Twice the span a role's send is ended at, and it still goes.
-  assert!(tokio::time::timeout(Duration::from_secs(2), &mut going).await.is_err());
+  let early = tokio::time::timeout(Duration::from_secs(2), &mut going).await;
+  assert!(early.is_err(), "the job's send goes on: {early:?}\n{}", stage.standing().await);
 
   playing.abort();
   let _ = playing.await;
@@ -624,7 +626,7 @@ async fn a_role_s_send_answered_with_no_closing_line_keeps_its_answer() {
 
   let ended = stage.watched("worker-word:open", "--session-id", &session, &mut role).await;
   let SurfaceEnding::Reply(reply) = ended else {
-    panic!("the answer is handed back: {ended:?}");
+    panic!("the answer is handed back: {ended:?}\n{}", stage.standing().await);
   };
 
   assert_eq!(reply.text, "found it");
@@ -646,7 +648,7 @@ async fn a_role_s_send_whose_pane_reads_working_past_its_answer_keeps_the_answer
 
   let ended = stage.watched("worker-word:unrested", "--session-id", &session, &mut role).await;
   let SurfaceEnding::Reply(reply) = ended else {
-    panic!("the answer is handed back: {ended:?}");
+    panic!("the answer is handed back: {ended:?}\n{}", stage.standing().await);
   };
 
   assert_eq!(reply.text, "found it");
@@ -674,7 +676,11 @@ async fn a_pane_gone_while_the_program_is_stood_again_ends_the_send_vanished() {
     .await
     .expect("the send is put in and ended");
 
-  assert!(matches!(ending, Ending::Vanished { unready: true, .. }), "{ending:?}");
+  assert!(
+    matches!(ending, Ending::Vanished { unready: true, .. }),
+    "{ending:?}\n{}",
+    stage.standing().await
+  );
   playing.abort();
   let _ = playing.await;
 }
@@ -718,11 +724,11 @@ async fn a_program_that_does_not_stand_again_ends_the_send_unsubmitted_on_its_bo
   };
   let ending = stage.bounded(sending).await.expect("the send is put in and ended");
   let Ending::Unsubmitted { why, .. } = ending else {
-    panic!("the send is unsubmitted: {ending:?}")
+    panic!("the send is unsubmitted: {ending:?}\n{}", stage.standing().await)
   };
   let (before, after) = RESIDENT_RUN.local_take_cut.split_once("{seconds}").unwrap();
 
-  assert!(why.starts_with(before) && why.ends_with(after), "{why}");
+  assert!(why.starts_with(before) && why.ends_with(after), "{why}\n{}", stage.standing().await);
   playing.abort();
   let _ = playing.await;
 }
