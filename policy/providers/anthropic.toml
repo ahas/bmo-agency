@@ -11,6 +11,9 @@ protocol = "anthropic"
 # Its engine is not the owner's own: what a session reads goes to the outside service.
 owners_engine = false
 
+# How its light models' names open, for a seat that wants a small one.
+light = ["claude-haiku"]
+
 # An organisation's key belongs to no one workspace, and every request on it names the workspace it is spent in:
 # the owner chooses it, or leaves the key's default (docs/provider-presence.md, 「A provider's workspace」).
 workspace_header = "anthropic-workspace-id"

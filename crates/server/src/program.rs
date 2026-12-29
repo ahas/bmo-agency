@@ -516,6 +516,16 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
     })
     .await
   });
+  let reviewed = ground.clone();
+
+  tokio::spawn(async move {
+    every("the reviewer's road", Duration::from_secs(60), Duration::from_secs(60), move || {
+      let ground = reviewed.clone();
+
+      async move { crate::reviewer_seat::give(&ground).await }
+    })
+    .await
+  });
   tokio::spawn(crate::order_run::clocks::keep_pool(ground.db.clone(), ground.events.clone()));
   tokio::spawn(crate::order_run::clocks::keep_card_demands(ground.clone()));
   tokio::spawn(crate::order_run::clocks::keep_leftovers(ground.clone()));

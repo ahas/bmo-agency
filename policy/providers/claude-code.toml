@@ -10,6 +10,9 @@ protocol = "anthropic"
 # Its engine is the owner's own: Claude Code on the owner's own logins.
 owners_engine = true
 
+# How its light models' names open, for a seat that wants a small one.
+light = ["claude-haiku"]
+
 [effort]
 # Every effort word a mapping of it may hold, in the order a screen shows them.
 words = ["low", "medium", "high", "xhigh", "max"]

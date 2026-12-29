@@ -112,6 +112,8 @@ pub struct Roles {
   pub translate: String,
   /// The role a text asked to be put into words said aloud runs as.
   pub aloud: String,
+  /// The role a memory's review is asked of where no agent is named.
+  pub review: String,
   /// The bundle that opens sending into a room.
   pub send: String,
   /// The bundles every supervisor's session record holds.

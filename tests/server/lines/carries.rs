@@ -293,7 +293,8 @@ async fn every_seeded_role_s_launch_is_what_its_line_carries_and_its_row_gives()
   let ground = ground(&scratch, &machine);
   let trees = Trees::of(&ground);
 
-  for role in &ROLES.roles {
+  // The reviewer lends its road alone and launches nothing (docs/agent-roles.md, 「The reviewer role」).
+  for role in ROLES.roles.iter().filter(|role| role.name != ROLES.review) {
     let carries = RUN_LINES.carries(&role.line);
 
     assert!(

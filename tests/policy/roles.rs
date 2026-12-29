@@ -1,4 +1,4 @@
-//! The roles policy (docs/agent-roles.md, 「The roles the policy seeds」): the ten seeded roles with their
+//! The roles policy (docs/agent-roles.md, 「The roles the policy seeds」): the eleven seeded roles with their
 //! lines, caps, sessions, descriptions, provider prompts and orders, the defaults nothing names, the
 //! supervisor bundles and the shape of a role's name.
 
@@ -8,7 +8,7 @@ use policy::roles::*;
 use regex::Regex;
 
 #[test]
-fn the_policy_seeds_the_ten_roles_in_the_order_a_screen_lists_them() {
+fn the_policy_seeds_the_eleven_roles_in_the_order_a_screen_lists_them() {
   let names: Vec<&str> = ROLES.roles.iter().map(|role| role.name.as_str()).collect();
 
   assert_eq!(
@@ -23,7 +23,8 @@ fn the_policy_seeds_the_ten_roles_in_the_order_a_screen_lists_them() {
       "seeker",
       "translator",
       "note-assistant",
-      "narrator"
+      "narrator",
+      "reviewer"
     ]
   );
 }
@@ -41,6 +42,7 @@ fn each_role_starts_with_the_agents_the_owner_decided() {
     ("translator", 1),
     ("note-assistant", 1),
     ("narrator", 1),
+    ("reviewer", 1),
   ] {
     assert!(caps.contains(&(name, cap)), "{name} starts with {cap} agents: {caps:?}");
   }
@@ -67,8 +69,8 @@ fn every_order_names_a_provider_once_and_every_role_names_its_line() {
 
   assert_eq!(
     follows,
-    ["coder", "scout", "verifier"],
-    "the roles whose road follows the supervisor that asks them"
+    ["coder", "scout", "verifier", "reviewer"],
+    "the roles the policy names no road for"
   );
 
   for role in &ROLES.roles {
@@ -106,7 +108,7 @@ fn only_the_coder_carries_a_provider_prompt_and_only_on_claude_code() {
 
 #[test]
 fn the_defaults_nothing_names_are_seeded_roles_and_each_bundle_a_role_gives_is_declared() {
-  for role in [&ROLES.job, &ROLES.translate, &ROLES.aloud] {
+  for role in [&ROLES.job, &ROLES.translate, &ROLES.aloud, &ROLES.review] {
     assert!(ROLES.holds(role), "{role} is seeded");
   }
 

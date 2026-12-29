@@ -17,7 +17,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **A bundle is a capability of the tool host** (`mcp-host.md`, 「Namespaces and capabilities」): a named set
   of tools a session is shown once its record holds it, and the right the tools' own refusals read.
 - **The workers, the coder, the scout, the verifier, the producer, the voyager, the seeker, the translator,
-  the note assistant and the narrator are roles alike.** Nothing tells one role from another
+  the note assistant, the narrator and the reviewer are roles alike.** Nothing tells one role from another
   but what its row says.
 
 ## What a role row holds
@@ -138,6 +138,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   | `translator` | Translator | translate | none | 1 | `translator.md` | none | policy | fresh |
   | `note-assistant` | Note assistant | plain | none | 1 | none | none | policy | fresh |
   | `narrator` | Narrator | translate | none | 1 | `narrator.md` | none | policy | fresh |
+  | `reviewer` | Reviewer | translate | none | 1 | none | none | policy | fresh |
 
   A prompt and a provider prompt named by file are files under `prompts/roles/`. A `policy` description is
   the sentence the role's declaration states.
@@ -290,6 +291,15 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **The narrator puts one text into the words it is said in,** asked as the translation purpose `aloud` on the
   translate line (`docs/api.md`, 「translations」). Its prompt, seeded from `prompts/roles/narrator.md`, is the
   whole of the run's instructions, the caller's note after it. It holds no bundle.
+
+## The reviewer role
+
+- **The reviewer is the agent a memory's review is asked of** where none is named, as the model `agent:reviewer`
+  (`docs/own-llm.md`, 「An agent answers as a model」). It lends its road alone.
+- **Its seat is given a road once.** It is seeded with none; each minute, until given, the seat takes the first
+  registered provider that can answer, of those that are the platform's or an administrator's, on the newest of
+  the models that provider declares light, and is filed under whose registration it is. From then on the seat is
+  the owner's to change.
 
 ## The note-assistant role
 

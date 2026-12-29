@@ -11,6 +11,8 @@ use crate::Refusal;
 use crate::job_run::claude::failure::AccountFailure;
 use crate::order::{Entry, Order};
 use crate::places::Ground;
+use crate::queue::settings;
+use crate::reviewer_seat;
 use crate::road::{self, Ask, BlockKind, Closed};
 use crate::role_agents::RoleAgent;
 use crate::supply::{Chosen, Source};
@@ -118,8 +120,8 @@ pub async fn answer(ground: &Ground, request: &Value, background: bool) -> Resul
   Err(road_closed(why))
 }
 
-// The agent a name reads as: the role agent of that name, else the first switched-on seat of the deployment's own
-// that the role of that name opens to a run naming none. A declaration takes no run.
+// The agent a name reads as: the role agent of that name, else the first switched-on seat of the platform's — no
+// one's or an administrator's — that the role of that name opens to a run naming none. A declaration takes no run.
 async fn agent_named(ground: &Ground, name: &str) -> Result<RoleAgent, Refusal> {
   let failed = |why: store::Fault| no_answer(why.detail);
   let unknown = || refusal(StatusCode::NOT_FOUND, "unknown-agent", format!("no agent is named {name}"));
@@ -134,10 +136,14 @@ async fn agent_named(ground: &Ground, name: &str) -> Result<RoleAgent, Refusal> 
   }
 
   let role = crate::agent_roles::named(&ground.db, name).await.map_err(failed)?.ok_or_else(unknown)?;
+  let given = settings::get(&ground.db, reviewer_seat::GIVEN)
+    .await
+    .map_err(|why| no_answer(why.detail))?;
   let own: Vec<RoleAgent> = role
     .agents
     .into_iter()
-    .filter(|agent| !agent.declared && agent.owner_account.is_none() && agent.owner_unit.is_none())
+    .filter(|agent| !agent.declared && agent.owner_unit.is_none())
+    .filter(|agent| agent.owner_account.is_none() || given.as_deref() == Some(agent.name.as_str()))
     .collect();
 
   if own.is_empty() {

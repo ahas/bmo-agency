@@ -77,6 +77,9 @@ pub struct Declared {
   /// Whether its engine is the owner's own, so what a session on it reads stays with the owner
   /// (docs/provider-presence.md); every provider declares it, none is left to a default.
   pub owners_engine: bool,
+  /// How its light models' names open, for a seat that wants a small model; none where it declares none.
+  #[serde(default)]
+  pub light: Vec<String>,
   /// The share of a model's window a session on it may fill before it is folded, where the fold-ratio
   /// table holds none for the session's tier (docs/sessions.md, 「Session compaction」); none leaves the
   /// general share `resident-run.toml` names.

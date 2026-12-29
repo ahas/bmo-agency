@@ -114,6 +114,7 @@ pub mod relations;
 pub mod relays;
 pub mod repositories;
 pub mod rest;
+pub mod reviewer_seat;
 pub mod road;
 pub mod rooms;
 pub mod run_acting;

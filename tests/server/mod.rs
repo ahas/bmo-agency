@@ -268,6 +268,7 @@ mod keepalive_agents;
 mod readiness;
 mod relations;
 mod rest;
+mod reviewer_seat;
 mod road;
 mod role_slots;
 mod room_bound_supervisors;

@@ -47,7 +47,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   // prompt its file's text.
   let (status, listing) = ask(reqwest::Method::GET, port, "/roles", None).await;
   assert_eq!(status, 200, "{listing}");
-  assert_eq!(listing["roles"].as_array().unwrap().len(), 10, "{listing}");
+  assert_eq!(listing["roles"].as_array().unwrap().len(), 11, "{listing}");
   assert_eq!(role(&listing, "worker").unwrap()["followsSupervisor"], false);
   assert_eq!(role(&listing, "worker").unwrap()["maxConcurrent"], 3);
   // A seeded role's agents are as many as its declared count, each on the road it declares, in their order.
@@ -138,16 +138,16 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   for body in [
     json!({ "name": "Not_Kebab", "label": "X", "bundles": [], "line": "worker" }),
     json!({ "name": "producer", "label": "X", "bundles": [], "line": "worker" }),
-    json!({ "name": "reviewer", "label": "", "bundles": [], "line": "worker" }),
-    json!({ "name": "reviewer", "label": "Reviewer", "line": "worker" }),
-    json!({ "name": "reviewer", "label": "Reviewer", "bundles": ["web.everything"], "line": "worker" }),
-    json!({ "name": "reviewer", "label": "Reviewer", "bundles": [], "line": "nowhere" }),
-    json!({ "name": "reviewer", "label": "Reviewer", "bundles": [], "line": "worker", "sessions": "keep" }),
-    json!({ "name": "reviewer", "label": "Reviewer", "bundles": [], "line": "worker", "foldRatio": 0.5 }),
-    json!({ "name": "reviewer", "label": "Reviewer", "bundles": [], "line": "worker",
+    json!({ "name": "auditor", "label": "", "bundles": [], "line": "worker" }),
+    json!({ "name": "auditor", "label": "Auditor", "line": "worker" }),
+    json!({ "name": "auditor", "label": "Auditor", "bundles": ["web.everything"], "line": "worker" }),
+    json!({ "name": "auditor", "label": "Auditor", "bundles": [], "line": "nowhere" }),
+    json!({ "name": "auditor", "label": "Auditor", "bundles": [], "line": "worker", "sessions": "keep" }),
+    json!({ "name": "auditor", "label": "Auditor", "bundles": [], "line": "worker", "foldRatio": 0.5 }),
+    json!({ "name": "auditor", "label": "Auditor", "bundles": [], "line": "worker",
       "providerPrompts": { "nowhere": "x" } }),
-    json!({ "name": "reviewer", "label": "Reviewer", "bundles": [], "line": "worker", "maxConcurrent": 1 }),
-    json!({ "name": "reviewer", "label": "Reviewer", "bundles": [], "line": "worker",
+    json!({ "name": "auditor", "label": "Auditor", "bundles": [], "line": "worker", "maxConcurrent": 1 }),
+    json!({ "name": "auditor", "label": "Auditor", "bundles": [], "line": "worker",
       "order": [{ "provider": "claude-code", "model": "claude-sonnet-4-6" }] }),
   ] {
     let (status, refused) = ask(reqwest::Method::POST, port, "/roles", Some(body.clone())).await;
@@ -155,7 +155,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     assert_eq!(status, 422, "{body}: {refused}");
     assert!(refused["error"].as_str().unwrap().ends_with('.'), "{refused}");
   }
-  assert_eq!(scratch.count(r#"SELECT count(*) FROM "roles""#, vec![]).await, 10);
+  assert_eq!(scratch.count(r#"SELECT count(*) FROM "roles""#, vec![]).await, 11);
 
   // A role added, its bundles once each: it holds no agent yet, so it carries no run.
   let (status, added) = ask(
@@ -163,8 +163,8 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     port,
     "/roles",
     Some(json!({
-      "name": "reviewer",
-      "label": "Reviewer",
+      "name": "auditor",
+      "label": "Auditor",
       "bundles": ["web.read", "queue.read", "web.read"],
       "line": "worker",
       "prompt": "Review what you are handed.",
@@ -178,7 +178,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   // A role moved in the roles' order lands at the position named, the others keeping their order; a position past
   // the last is refused naming the bounds.
   let (status, moved) =
-    ask(reqwest::Method::POST, port, "/roles/reviewer/move", Some(json!({ "to": 0 }))).await;
+    ask(reqwest::Method::POST, port, "/roles/auditor/move", Some(json!({ "to": 0 }))).await;
   assert_eq!(status, 200, "{moved}");
   let (_, listed) = ask(reqwest::Method::GET, port, "/roles", None).await;
   let order: Vec<&str> = listed["roles"]
@@ -187,18 +187,18 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     .iter()
     .map(|role| role["name"].as_str().unwrap())
     .collect();
-  assert_eq!(order[0], "reviewer", "{listed}");
-  assert_eq!(order.len(), 11);
+  assert_eq!(order[0], "auditor", "{listed}");
+  assert_eq!(order.len(), 12);
   let (status, refused) =
-    ask(reqwest::Method::POST, port, "/roles/reviewer/move", Some(json!({ "to": 11 }))).await;
+    ask(reqwest::Method::POST, port, "/roles/auditor/move", Some(json!({ "to": 12 }))).await;
   assert_eq!(status, 422, "{refused}");
-  assert!(refused["error"].as_str().unwrap().contains("0 to 10"), "{refused}");
+  assert!(refused["error"].as_str().unwrap().contains("0 to 11"), "{refused}");
 
   // A change names only what it changes.
   let (status, changed) = ask(
     reqwest::Method::PATCH,
     port,
-    "/roles/reviewer",
+    "/roles/auditor",
     Some(json!({ "label": "Checker of work", "prompt": null })),
   )
   .await;
@@ -222,7 +222,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, skilled) = ask(
     reqwest::Method::PATCH,
     port,
-    "/roles/reviewer",
+    "/roles/auditor",
     Some(json!({ "skills": [carried[1], carried[0], carried[1]] })),
   )
   .await;
@@ -233,7 +233,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (_, relabelled) = ask(
     reqwest::Method::PATCH,
     port,
-    "/roles/reviewer",
+    "/roles/auditor",
     Some(json!({ "description": "Checks work." })),
   )
   .await;
@@ -244,14 +244,14 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   );
 
   let (status, cleared) =
-    ask(reqwest::Method::PATCH, port, "/roles/reviewer", Some(json!({ "skills": null }))).await;
+    ask(reqwest::Method::PATCH, port, "/roles/auditor", Some(json!({ "skills": null }))).await;
   assert_eq!((status, &cleared["skills"]), (200, &Value::Null), "{cleared}");
 
   // A provider prompt is set by its provider and taken away as null, every other provider's left as it stands.
   let (status, prompted) = ask(
     reqwest::Method::PATCH,
     port,
-    "/roles/reviewer",
+    "/roles/auditor",
     Some(json!({ "providerPrompts": { "claude-code": "Open subagents.", "deepseek": "Search first." } })),
   )
   .await;
@@ -264,7 +264,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, prompted) = ask(
     reqwest::Method::PATCH,
     port,
-    "/roles/reviewer",
+    "/roles/auditor",
     Some(json!({ "providerPrompts": { "deepseek": null } })),
   )
   .await;
@@ -288,7 +288,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     json!({ "active": { "provider": "claude-code", "model": "claude-opus-5" } }),
     json!({ "order": [] }),
   ] {
-    let (status, _) = ask(reqwest::Method::PATCH, port, "/roles/reviewer", Some(body.clone())).await;
+    let (status, _) = ask(reqwest::Method::PATCH, port, "/roles/auditor", Some(body.clone())).await;
     assert_eq!(status, 422, "{body}");
   }
 
@@ -298,7 +298,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     reqwest::Method::POST,
     port,
     "/role-agents",
-    Some(json!({ "role": "reviewer", "provider": "claude-code", "model": "claude-sonnet-4-6", "effort": "high" })),
+    Some(json!({ "role": "auditor", "provider": "claude-code", "model": "claude-sonnet-4-6", "effort": "high" })),
   )
   .await;
   assert_eq!(status, 201, "{first}");
@@ -310,7 +310,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
       &first["followsSupervisor"],
       &first["carries"]
     ),
-    (&json!("reviewer-01"), &None, &json!(true), &json!(false), &json!(false)),
+    (&json!("auditor-01"), &None, &json!(true), &json!(false), &json!(false)),
     "{first}"
   );
 
@@ -320,7 +320,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, advised) = ask(
     reqwest::Method::PATCH,
     port,
-    "/role-agents/reviewer-01",
+    "/role-agents/auditor-01",
     Some(json!({ "advisor": "opus" })),
   )
   .await;
@@ -331,7 +331,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, said) = ask(
     reqwest::Method::PATCH,
     port,
-    "/role-agents/reviewer-01",
+    "/role-agents/auditor-01",
     Some(json!({ "advisor": "claude-haiku-4-5-20251001" })),
   )
   .await;
@@ -341,7 +341,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (_, moved) = ask(
     reqwest::Method::PATCH,
     port,
-    "/role-agents/reviewer-01",
+    "/role-agents/auditor-01",
     Some(json!({ "model": "claude-opus-4-6", "effort": "high" })),
   )
   .await;
@@ -353,7 +353,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, delegating) = ask(
     reqwest::Method::PATCH,
     port,
-    "/role-agents/reviewer-01",
+    "/role-agents/auditor-01",
     Some(json!({ "subagentModel": "haiku" })),
   )
   .await;
@@ -362,7 +362,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (_, remodelled) = ask(
     reqwest::Method::PATCH,
     port,
-    "/role-agents/reviewer-01",
+    "/role-agents/auditor-01",
     Some(json!({ "model": "claude-sonnet-4-6" })),
   )
   .await;
@@ -375,7 +375,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, gateway) = ask(
     reqwest::Method::PATCH,
     port,
-    "/role-agents/reviewer-01",
+    "/role-agents/auditor-01",
     Some(json!({ "provider": "deepseek", "model": "deepseek-flash", "effort": null, "subagentModel": "haiku" })),
   )
   .await;
@@ -385,7 +385,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, gateway) = ask(
     reqwest::Method::POST,
     port,
-    "/role-agents/reviewer-01/roads",
+    "/role-agents/auditor-01/roads",
     Some(json!({ "provider": "deepseek", "model": "deepseek-flash", "subagentModel": "haiku" })),
   )
   .await;
@@ -395,7 +395,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, left) = ask(
     reqwest::Method::PATCH,
     port,
-    "/role-agents/reviewer-01",
+    "/role-agents/auditor-01",
     Some(json!({ "provider": "deepseek", "model": "deepseek-flash", "effort": null })),
   )
   .await;
@@ -404,7 +404,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, back) = ask(
     reqwest::Method::PATCH,
     port,
-    "/role-agents/reviewer-01",
+    "/role-agents/auditor-01",
     Some(json!({ "provider": "claude-code", "model": "claude-opus-4-6", "effort": "high" })),
   )
   .await;
@@ -430,7 +430,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     reqwest::Method::POST,
     port,
     "/role-agents",
-    Some(json!({ "role": "reviewer", "name": "reviewer-local", "prompt": "Review as the local one." })),
+    Some(json!({ "role": "auditor", "name": "reviewer-local", "prompt": "Review as the local one." })),
   )
   .await;
   assert_eq!(status, 201, "{second}");
@@ -440,7 +440,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     "{second}"
   );
 
-  let (_, reviewer) = ask(reqwest::Method::GET, port, "/roles/reviewer", None).await;
+  let (_, reviewer) = ask(reqwest::Method::GET, port, "/roles/auditor", None).await;
 
   assert_eq!(reviewer["maxConcurrent"], 2, "{reviewer}");
   assert_eq!(reviewer["agents"].as_array().unwrap().len(), 2, "{reviewer}");
@@ -466,11 +466,11 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     "{off}"
   );
 
-  let (_, reviewer) = ask(reqwest::Method::GET, port, "/roles/reviewer", None).await;
+  let (_, reviewer) = ask(reqwest::Method::GET, port, "/roles/auditor", None).await;
 
   assert_eq!(reviewer["maxConcurrent"], 1, "{reviewer}");
 
-  let (_, listed) = ask(reqwest::Method::GET, port, "/role-agents?role=reviewer", None).await;
+  let (_, listed) = ask(reqwest::Method::GET, port, "/role-agents?role=auditor", None).await;
 
   assert_eq!(
     listed["items"]
@@ -479,24 +479,24 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
       .iter()
       .map(|agent| agent["name"].as_str().unwrap())
       .collect::<Vec<_>>(),
-    ["reviewer-01", "reviewer-local"]
+    ["auditor-01", "reviewer-local"]
   );
 
   // Each refusal writes nothing: a role nobody holds, a name taken, a road that is half named, a provider
   // agency does not carry, a bundle the policy does not declare, a skill no plugin of the release carries.
   for (body, refused) in [
     (json!({ "role": "nobody" }), 422),
-    (json!({ "role": "reviewer", "name": "reviewer-01" }), 409),
-    (json!({ "role": "reviewer", "name": "Not_Kebab" }), 422),
-    (json!({ "role": "reviewer", "provider": "claude-code" }), 422),
-    (json!({ "role": "reviewer", "provider": "nowhere", "model": "x" }), 422),
-    (json!({ "role": "reviewer", "bundles": ["web.nothing"] }), 422),
-    (json!({ "role": "reviewer", "skills": ["no-such-skill"] }), 422),
-    (json!({ "role": "reviewer", "sessions": "sometimes" }), 422),
-    (json!({ "role": "reviewer", "advisor": "opus" }), 422),
-    (json!({ "role": "reviewer", "subagentModel": "haiku" }), 422),
+    (json!({ "role": "auditor", "name": "auditor-01" }), 409),
+    (json!({ "role": "auditor", "name": "Not_Kebab" }), 422),
+    (json!({ "role": "auditor", "provider": "claude-code" }), 422),
+    (json!({ "role": "auditor", "provider": "nowhere", "model": "x" }), 422),
+    (json!({ "role": "auditor", "bundles": ["web.nothing"] }), 422),
+    (json!({ "role": "auditor", "skills": ["no-such-skill"] }), 422),
+    (json!({ "role": "auditor", "sessions": "sometimes" }), 422),
+    (json!({ "role": "auditor", "advisor": "opus" }), 422),
+    (json!({ "role": "auditor", "subagentModel": "haiku" }), 422),
     (
-      json!({ "role": "reviewer", "provider": "claude-code", "model": "claude-opus-5-5", "advisor": "claude-sonnet-5-5" }),
+      json!({ "role": "auditor", "provider": "claude-code", "model": "claude-opus-5-5", "advisor": "claude-sonnet-5-5" }),
       422,
     ),
   ] {
@@ -506,7 +506,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   }
   assert_eq!(
     scratch
-      .count(r#"SELECT count(*) FROM "role_agents" WHERE "role" = 'reviewer'"#, vec![])
+      .count(r#"SELECT count(*) FROM "role_agents" WHERE "role" = 'auditor'"#, vec![])
       .await,
     2
   );
@@ -531,14 +531,14 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, _) = ask(reqwest::Method::DELETE, port, "/roles/nobody", None).await;
   assert_eq!(status, 404);
 
-  let (status, _) = ask(reqwest::Method::DELETE, port, "/roles/reviewer", None).await;
+  let (status, _) = ask(reqwest::Method::DELETE, port, "/roles/auditor", None).await;
   assert_eq!(status, 204);
 
   let (_, listing) = ask(reqwest::Method::GET, port, "/roles", None).await;
-  assert!(role(&listing, "reviewer").is_none());
+  assert!(role(&listing, "auditor").is_none());
   assert_eq!(
     scratch
-      .count(r#"SELECT count(*) FROM "role_agents" WHERE "role" = 'reviewer'"#, vec![])
+      .count(r#"SELECT count(*) FROM "role_agents" WHERE "role" = 'auditor'"#, vec![])
       .await,
     0,
     "a role removed takes its agents with it"

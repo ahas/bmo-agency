@@ -1003,8 +1003,9 @@ A chat completion whose model is `agent:<name>` is one question for an agent. Th
 model name, so a person's call key is refused, and sends it on to agency's server (`docs/api.md`,
 「agent-answers」) without standing it in a line; a caller that goes ends the request there too.
 
-- **The name** is a role agent's; a name no agent holds is read as a role's, taken by its first switched-on seat of
-  the deployment's own.
+- **The name** is a role agent's; a name no agent holds is read as a role's, taken by its first switched-on seat that
+  is no one's, or the reviewer's given
+  seat (`docs/agent-roles.md`, 「The reviewer role」).
 - **The agent lends its roads alone,** the one in use first: no prompt, tool or seat of its role is taken. A road
   refused for a limit or for access is left for the next, the list walked once; any other failure ends the ask.
 - **On a gateway road** the request goes out as it came but for the model's name and the road's thinking

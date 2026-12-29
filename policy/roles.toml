@@ -4,6 +4,7 @@
 # job: the role a job runs as where its item names none (docs/repositories.md, 「A job」).
 # translate: the role a translation agency is asked for runs as (docs/agent-roles.md, 「The translator role」).
 # aloud: the role a text asked to be put into words said aloud runs as (docs/agent-roles.md, 「The narrator role」).
+# review: the role a memory's review is asked of where no agent is named (docs/agent-roles.md, 「The reviewer role」).
 # send: the bundle that opens sending into a room, which every guard of a send reads here.
 # supervisor: the bundles every supervisor's session record holds (docs/supervisors.md, 「The bundles a
 #   supervisor holds」).
@@ -29,6 +30,7 @@
 job = "worker"
 translate = "translator"
 aloud = "narrator"
+review = "reviewer"
 send = "room.send"
 supervisor = ["room.chat", "room.send", "web.read"]
 brain = ["room.chat", "gate.reference", "brain.lessons"]
@@ -211,3 +213,16 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = [{ provider = "claude-code", model = "claude-sonnet-5", effort = "low" }]
+
+# The reviewer: the agent the brain asks its reviews of (docs/agent-roles.md, 「The reviewer role」). Its order is
+# seeded empty, since which providers are registered is the deployment's; its seat is given a light model of the
+# first of them.
+[[roles]]
+name = "reviewer"
+label = "Reviewer"
+description = "Reviews the memories a brain recalls and judges which are worth sharing, answering one question at a time."
+line = "translate"
+agents = 1
+bundles = []
+sessions = "fresh"
+order = []

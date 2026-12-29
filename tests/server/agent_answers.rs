@@ -238,3 +238,21 @@ fn a_run_apart_is_asked_the_words_and_the_schema_and_no_picture() {
     None
   );
 }
+
+#[tokio::test]
+async fn the_seeded_reviewer_answers_on_the_road_it_is_given() {
+  let world = World::new(false).await;
+
+  agency_server::reviewer_seat::give(&world.ground).await.unwrap();
+
+  let answered = answer(
+    &world.ground,
+    &json!({ "model": "agent:reviewer", "messages": [{ "role": "user", "content": "?" }] }),
+    true,
+  )
+  .await
+  .map_err(|refusal| refusal.code)
+  .unwrap();
+
+  assert_eq!(answered["choices"][0]["message"]["content"], "from deepseek-flash");
+}
