@@ -38,6 +38,7 @@ use agency_server::verbs::run_slept;
 use agency_server::verbs::run_slept::SleptArgs;
 use agency_server::verbs::run_stop;
 use agency_server::verbs::run_stop::StopArgs;
+use agency_server::verbs::supervisor_add::{self, AddArgs, GreetArgs};
 use agency_server::verbs::supervisor_reset;
 use agency_server::verbs::supervisor_reset::ResetArgs;
 use agency_server::verbs::work_node;
@@ -85,6 +86,8 @@ pub const NOUNS: [&str; 32] = [
   "supervisor list\thome",
   "supervisor show\thome",
   "supervisor set\thome",
+  "supervisor add\thome",
+  "supervisor greet\thome",
   "run list\thome",
   "run say\thome",
   "run stop\thome",
@@ -576,13 +579,16 @@ enum SupervisorVerb {
   List,
   /// One supervisor whole.
   Show { name: String },
-  /// Change the fields named, `--set field=value` each, every other field left as it stands. A supervisor is added
-  /// and removed through the receiver, which keeps its room.
+  /// Change the fields named, `--set field=value` each, every other field left as it stands.
   Set {
     name: String,
     #[arg(long = "set", value_name = "FIELD=VALUE", required = true)]
     fields: Vec<String>,
   },
+  /// A supervisor added through the receiver, which makes its room. One is removed through the receiver too.
+  Add(AddArgs),
+  /// The one line a supervisor made of these choices would greet with; nothing is written.
+  Greet(GreetArgs),
   /// A supervisor's roads, changed one at a time (docs/cli.md, 「An agent's roads are changed one at a time」).
   Road {
     #[command(subcommand)]
@@ -945,6 +951,8 @@ async fn run(verb: Verb) -> ExitCode {
     }
     Verb::Supervisor { what } => ended(match what {
       SupervisorVerb::Reset(args) => supervisor_reset::reset(args).await,
+      SupervisorVerb::Add(asked) => supervisor_add::run_add(&data_root, &asked).await,
+      SupervisorVerb::Greet(asked) => supervisor_add::run_greet(&data_root, &asked).await,
       SupervisorVerb::Road { what } => crud::road(crud::SUPERVISORS, what.change()).await,
       SupervisorVerb::List => crud::run(crud::SUPERVISORS, crud::Step::List).await,
       SupervisorVerb::Show { name } => crud::run(crud::SUPERVISORS, crud::Step::Show(name)).await,

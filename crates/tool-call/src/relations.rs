@@ -166,6 +166,11 @@ struct Checked {
 }
 
 #[derive(Deserialize)]
+struct Holders {
+  subjects: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct CheckedAll {
   allowed: Vec<bool>,
 }
@@ -236,6 +241,19 @@ impl Relations {
   /// Whether a person stands as a platform administrator.
   pub async fn is_admin(&self, user: i64) -> Result<bool, Unanswered> {
     self.check(&Tuple::admin(user)).await
+  }
+
+  /// The platform's administrators, by account; none in standalone mode, which judges none.
+  pub async fn administrators(&self) -> Result<Vec<i64>, Unanswered> {
+    if !self.judges() {
+      return Ok(Vec::new());
+    }
+
+    let body = json!({ "object": PLATFORM, "relation": Relation::Admin.name() });
+    let answer = self.send(reqwest::Method::POST, "/relations/subjects", body).await?;
+    let held = serde_json::from_value::<Holders>(answer).map_err(unreadable)?;
+
+    Ok(held.subjects.iter().filter_map(|subject| subject.strip_prefix("user:")?.parse().ok()).collect())
   }
 
   /// Writes the tuple; writing one that stands already changes nothing, and standalone mode writes none.

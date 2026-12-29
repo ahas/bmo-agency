@@ -322,6 +322,7 @@ mod verbs {
   mod session_key;
   mod shared_login;
   mod step_recall;
+  mod supervisor_add;
   mod talk_guard;
   mod tool_brief;
   mod work_node_setup;

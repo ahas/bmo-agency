@@ -40,6 +40,7 @@ pub mod run_stop;
 pub mod saved_keys;
 pub mod session_key;
 pub mod step_recall;
+pub mod supervisor_add;
 pub mod supervisor_reset;
 pub mod talk_guard;
 pub mod tool_brief;

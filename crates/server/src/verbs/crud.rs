@@ -51,8 +51,8 @@ pub const REPOSITORIES: Collection = Collection {
   run_steps: &["list", "show", "set"],
 };
 
-/// The supervisors' agency halves: read and changed here; one is added and removed through the receiver, which
-/// keeps its room.
+/// The supervisors' agency halves: read and changed here; one is added (`supervisor_add`) and removed through the
+/// receiver, which keeps its room.
 pub const SUPERVISORS: Collection = Collection {
   noun: "supervisor",
   path: "/supervisors",

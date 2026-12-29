@@ -36,6 +36,8 @@ const NOUNS: [&str; 32] = [
   "supervisor list\thome",
   "supervisor show\thome",
   "supervisor set\thome",
+  "supervisor add\thome",
+  "supervisor greet\thome",
   "run list\thome",
   "run say\thome",
   "run stop\thome",

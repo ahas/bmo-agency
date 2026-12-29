@@ -71,8 +71,10 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 - Both variables stand in the data root's `env/agency.env`. A verb whose environment names no port reads the
   port there, under the data root `BMO_DATA_DIR` names: a job's own program is handed neither variable
   (`docs/agent-control.md`, 「A run apart is handed the launcher's `HOME` by name」), and a verb it runs reaches
-  the server on the deployment's port all the same. Of the verbs `bmo-agency quiet` alone reads the token there,
-  the deployment's own verb, as do the hosted tools and the agent host's own calls; a job asks with its session token instead (above). A program agency starts that
+  the server on the deployment's port all the same. Of the verbs `bmo-agency quiet`, the
+  deployment's own, reads the token there, and so do `supervisor add` and `supervisor greet` in a process holding no
+  run's session token (`docs/cli.md`, 「A supervisor added from the shell」), as do the hosted tools and the agent
+  host's own calls; a job asks with its session token instead (above). A program agency starts that
   holds the token is handed it as the file it stands in, `AGENCY_CONTROL_TOKEN_FILE` (`docs/agent-control.md`,
   「A token is handed as the file it stands in」), and every reader of the token reads that file where the
   variable is not set.
@@ -4373,6 +4375,8 @@ input, so `bmo` finds it from any directory.
 | `dev-pane` | `<checkout>` | the checkout's dev-server pane, and the store |
 | `run-group` | `<run> --record <file> -- <program…>`, the launcher a run's pane starts on; not a verb a person runs | the machine's control groups and proc files, and the run's record |
 | `supervisor reset` | `<supervisor>`, `--conversation`, `--person`, `--dry-run`, `--alone <rooms>` and `--shared <rooms>` | the service's `/supervisors/{supervisorName}/resets` route |
+| `supervisor add` | `[<name>]`, `--label`, `--provider`, `--model`, `--effort`, `--persona-file` and `--owner` (`docs/cli.md`, 「A supervisor added from the shell」) | the receiver's `POST /supervisors`, and the account service's `POST /relations/subjects` where no owner is named |
+| `supervisor greet` | `--label`, `--provider`, `--model`, `--effort`, `--persona-file` and `--language` | the service's `/greeting-runs` route |
 | `claude batch` | `--model`, `--effort`, `--config-dir`, `--system-file` and `--title`, with the batch on standard input; the run lasts until it ends | the provider's program on this machine |
 | `live-claude` | `--purpose <what it measures and why>`, or `--list` | the store's run ledger |
 | `paid-calls` | `--ask`, `--grant <permit>`, `--close <permit>` or `--list` (`docs/paid-calls.md`) | the store, the gateway's members and the data root's `env/` |
@@ -4535,7 +4539,8 @@ resource's kind, `GET /chain/kinds/{key}/links/unit:<id>` in the person's name a
 platform administrator, are the account service's relations (`docs/account-isolation.md`, 「Relations」), asked on
 the service's own token as a call or a run is judged: `POST /relations/check` with `subject`, `relation` and
 `object`, answered `allowed`, and `POST /relations/checks` with `checks`, a list of them, answered `allowed`, a list
-in the order asked; a platform administrator is one answered true for `admin` on `platform:root`. The owner
+in the order asked; a platform administrator is one answered true for `admin` on `platform:root`, and `supervisor add` naming no
+owner asks `POST /relations/subjects` with that relation and object for the `user:<id>` who hold it. The owner
 relations of the rows agency files under an account or a unit are written with `PUT /relations` and removed with
 `DELETE /relations`, each one tuple and idempotent, after each change a route made, on a beat and as the server
 starts. The authority is asked, as a record is issued for a person's account and as a resident program's send begins, for the
@@ -4585,6 +4590,9 @@ mail service the DeepSeek top-up asks, while DeepSeek's sign-in waits on a code 
 asked」). It reaches the service filling the
 `web/mail` slot under agency's key, acting for the owner key `BMO_MAIL_OWNER` names, else the mail unit's
 `accounts.administrator` in `env/mail.toml` under the data root, with the role `administrator`.
+
+- **A supervisor added from the shell** is the receiver's `POST /supervisors` (`docs/cli.md`), asked under agency's
+  key with no `Owner-Key`.
 
 - **Whom a call to the receiver acts for.** Every receiver route above, the instructions, the handoffs and the kept
   lines, is the deployment's own delivery to the agent or room it names, made under agency's key, the receiver's

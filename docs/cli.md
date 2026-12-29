@@ -20,7 +20,8 @@ machine.
 - **The nouns that take it:** `role` (`/roles`) takes all five and `move <name> <to>`, which moves a role to a
   position in the roles' order, counted from 0; `role-agent` (a role's seats, `/role-agents`) takes all five; `repository` takes all
   five, its `add` keeping its own `--path`, `--label` and `--umbrella`; `supervisor` takes `list`, `show` and `set`,
-  a supervisor being added and removed through the receiver, which keeps its room; `model` keeps its own steps of
+  a supervisor being added (「A supervisor added from the shell」) and removed through the receiver, which keeps its
+  room; `model` keeps its own steps of
   the same names (`docs/model-catalogue.md`).
 - **`node person` takes all five on an account's node records** (`docs/person-nodes.md`, 「Working an account's
   records」), each record keyed by its account and its node, so `show`, `add`, `set` and `remove` name both:
@@ -49,3 +50,16 @@ machine.
   the control token.
 - **A refusal says the route's words and the step past it:** a name the collection does not hold points to `list`, a
   name taken to `set`, a field out of shape to `show`, which shows a row's fields as they stand.
+
+## A supervisor added from the shell
+
+- **`supervisor add [<name>] --label <label> --provider <provider> --model <model> [--effort <effort>]
+  [--persona-file <path>] [--owner <account>]`** adds one through the receiver's `POST /supervisors`, its room named
+  by the label. A name not given is the deployment's own, `AGENCY_AGENT_KEY`; an owner not named is the platform's one
+  administrator, and where several stand, none does or the installation judges no accounts, `--owner` is asked for.
+- **`supervisor greet --label <label> --provider <provider> --model <model> [--effort <effort>] [--persona-file
+  <path>] [--language <language>]`** prints the one line such a supervisor would greet with, through `POST
+  /greeting-runs`, in `en` where no language is named; nothing is written.
+- **Both work from a plain shell:** the control token, the receiver's address and token and the deployment's names are
+  read in `env/agency.env` under the data root, the process's environment standing over them. A process holding a
+  run's session token and no control token is refused.
