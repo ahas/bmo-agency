@@ -310,6 +310,7 @@ mod verbs {
   mod named_people;
   mod node_pane;
   mod node_service;
+  mod paid_calls;
   mod quiet;
   mod reload;
   mod session_key;

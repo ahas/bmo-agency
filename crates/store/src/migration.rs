@@ -107,6 +107,7 @@ mod m20280131_000001_supervisor_choices;
 mod m20280201_000001_supervisor_live_review;
 mod m20280202_000001_job_results;
 mod m20280203_000001_catalogue_index;
+mod m20280204_000001_paid_call_permits;
 
 use bmo_app_store::adopt;
 use sea_orm::DatabaseConnection;
@@ -293,6 +294,9 @@ pub const JOB_RESULTS: &str = m20280202_000001_job_results::NAME;
 /// The migration that keeps the public plugin lists as last read.
 pub const CATALOGUE_INDEX: &str = m20280203_000001_catalogue_index::NAME;
 
+/// The migration that lays the permits of the paid calls.
+pub const PAID_CALL_PERMITS: &str = m20280204_000001_paid_call_permits::NAME;
+
 /// The migration that takes the store's removed tables, columns and names away.
 pub const TURN_GONE: &str = m20280105_000001_turn_gone::NAME;
 /// The migration that keeps the model a role agent's subagents run on.
@@ -361,7 +365,9 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 92] = [
+pub const OWN_TABLES: [&str; 94] = [
+  "paid_call_permits",
+  "paid_calls",
   "supervisors",
   "room_session_settings",
   "live_talk_settings_rooms",
@@ -680,6 +686,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280201_000001_supervisor_live_review::Migration),
       Box::new(m20280202_000001_job_results::Migration),
       Box::new(m20280203_000001_catalogue_index::Migration),
+      Box::new(m20280204_000001_paid_call_permits::Migration),
     ]
   }
 

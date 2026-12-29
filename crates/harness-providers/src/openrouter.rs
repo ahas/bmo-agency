@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use harness_machine::members::Member;
 use policy::providers::Declared;
 use policy::providers::openrouter::OPENROUTER;
 use serde::Serialize;
@@ -27,7 +28,11 @@ const FREE_SUFFIX: &str = ":free";
 // `free` is false, or that leaves `free` out and names no free model id.
 impl OffersBalance for OpenRouter {
   fn spent_closes(&self, machine: &Machine, model: &str) -> bool {
-    !member::free(machine, self.name(), model, |member| member.model.ends_with(FREE_SUFFIX))
+    !member::free(machine, self.name(), model, |member| self.unstated_free(member))
+  }
+
+  fn unstated_free(&self, member: &Member) -> bool {
+    member.model.ends_with(FREE_SUFFIX)
   }
 
   fn declared(&self) -> &'static policy::providers::Balance {

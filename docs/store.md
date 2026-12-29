@@ -90,9 +90,10 @@ none of another repository's.
   - what people bring and what they spend (`docs/supply.md`): `personal_supply`, one row a person's or an
     organisation unit's own key for a gateway road — the person or the unit, one of them, the road, the secret's name, its place, on/off, when it was added and when
     it was found refused; `gateway_call_keys`, one row an account's call key — the account, the key's SHA-256
-    digest, when it was issued and when it was revoked; `gateway_requests`, one row a request the gateway
+    digest, when it was issued and when it was revoked; `paid_call_permits` and `paid_calls`, a job's permits for
+    calls on a paid key and the calls sent on them (`docs/paid-calls.md`); `gateway_requests`, one row a request the gateway
     carried — when, the account or none, the model, the run name and the program's session or none, its input
-    and output tokens and its cost in millionths of a US dollar; `supply_reservations`, one row a reservation of a run on organisation supply — the run, the step it was opened at, the account, the source, the unit whose
+    and output tokens, its cost in millionths of a US dollar and the paid-call permit it went out on or none; `supply_reservations`, one row a reservation of a run on organisation supply — the run, the step it was opened at, the account, the source, the unit whose
     supply it is for organisation supply, the consumer's reservation, its amount and the amount it was opened at, what it has covered,
     when it expires, the step last used on it and its state, `open`, `captured` or `released`; and
     `supply_settlements`, the supply outbox, one row an ask owed to the supply hook keyed by its idempotency

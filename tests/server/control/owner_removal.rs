@@ -271,6 +271,18 @@ async fn three_owners(scratch: &Scratch, data: &Path) {
     .await;
   scratch
     .run(
+      r#"INSERT INTO "paid_call_permits" ("id", "run", "job", "item", "account", "key_file", "model", "purpose", "calls", "asked_at")
+         OVERRIDING SYSTEM VALUE VALUES (1, 'r7', 1, 1, 7, 'k', 'm', 'p', 1, 1), (2, 'r8', 2, 2, 8, 'k', 'm', 'p', 1, 1)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(r#"INSERT INTO "paid_calls" ("permit", "sent_at") VALUES (1, 1), (2, 1)"#, vec![])
+    .await;
+  written(&data.join("env/llm-gateway-permits/1.key"), "k7\n");
+  written(&data.join("env/llm-gateway-permits/2.key"), "k8\n");
+  scratch
+    .run(
       r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('7', 'u7pc', false, 1), ('8', 'u8pc', false, 1)"#,
       vec![],
     )
@@ -318,6 +330,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("supply-reservations", 2),
     ("call-keys", 1),
     ("gateway-requests", 2),
+    ("paid-call-permits", 1),
     ("person-nodes", 1),
     ("workplaces", 2),
     ("isolation-users", 0),
@@ -358,6 +371,8 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("supply_reservations", r#""account" = 7"#),
     ("gateway_call_keys", r#""account" = 7"#),
     ("gateway_requests", r#""account" = 7"#),
+    ("paid_call_permits", r#""account" = 7"#),
+    ("paid_calls", r#""permit" = 1"#),
     ("person_nodes", r#""owner_account" = '7'"#),
     ("node_workplaces", r#""node" IN ('account-7', 'u7pc')"#),
     ("settings", r#""key" IN ('rest_until:seven', 'model_rest:seven:opus')"#),
@@ -371,7 +386,13 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     );
   }
 
-  for gone in ["agency/skills/7", "env/llm-gateway-calls/7.key", "nodes/account-7", "nodes/u7pc"] {
+  for gone in [
+    "agency/skills/7",
+    "env/llm-gateway-calls/7.key",
+    "env/llm-gateway-permits/1.key",
+    "nodes/account-7",
+    "nodes/u7pc",
+  ] {
     assert!(!data.join(gone).exists(), "{gone} is gone");
   }
 
@@ -407,6 +428,8 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("supply_reservations", r#""account" IN (8, 9)"#, 3),
     ("gateway_call_keys", r#""account" = 8"#, 1),
     ("gateway_requests", r#""account" = 8 OR "account" IS NULL"#, 2),
+    ("paid_call_permits", r#""account" = 8"#, 1),
+    ("paid_calls", r#""permit" = 2"#, 1),
     ("person_nodes", r#""owner_account" = '8'"#, 1),
     ("node_workplaces", r#""node" IN ('account-8', 'u8pc')"#, 2),
     ("settings", r#""key" IN ('model_rest:seventh:opus', 'rest_until:eight')"#, 2),

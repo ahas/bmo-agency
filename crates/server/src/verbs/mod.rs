@@ -24,6 +24,7 @@ pub mod models;
 pub mod named_people;
 pub mod node_pane;
 pub mod overtime;
+pub mod paid_calls;
 pub mod person_node;
 pub mod process_memory;
 pub mod quiet;

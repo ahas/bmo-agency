@@ -59,6 +59,15 @@ pub fn free(machine: &Machine, road: &str, name: &str, unstated: impl FnOnce(&Me
     .is_some_and(|member| member.free.unwrap_or_else(|| unstated(&member)))
 }
 
+/// Whether a member costs nothing: its own `free` where it says, else what its provider reads off it.
+pub fn costs_nothing(member: &Member) -> bool {
+  member.free.unwrap_or_else(|| {
+    crate::provider(&member.provider)
+      .and_then(|provider| provider.balance())
+      .is_some_and(|balance| balance.unstated_free(member))
+  })
+}
+
 /// Why a road cannot answer on this machine now, or nothing where it can: the gateway's key file, at least
 /// one member of the road, and each member's own key file, all private and not empty.
 pub fn missing(machine: &Machine, road: &str, code: &str, text: &str) -> Option<Reason> {

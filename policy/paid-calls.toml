@@ -1,0 +1,54 @@
+# A job's calls on a paid key, permitted and counted (docs/paid-calls.md). Each `{name}` is filled in with what it
+# names.
+
+# The most calls of a permit that states an amount alone: a call whose price is unknown cannot be stopped by money.
+calls_most_for_usd = 100
+# How long a granted permit stays open.
+open_hours = 24
+# How long a request on a permit holding an amount waits for the cost of the one before it.
+cost_wait_seconds = 30
+# The most characters of a purpose, which the question to the supervisor carries whole.
+purpose_most = 160
+
+[words]
+usage = "usage: bmo-agency paid-calls --ask --model <name> [--calls N] [--usd X] --purpose '<why>' | --grant <permit> [--calls N] [--usd X] | --close <permit> | --list"
+not_a_job = "paid-calls: --ask is run from a job's own shell; this process is not a job's."
+grant_in_job = "paid-calls: a job does not open its own permit. Ask with bmo job ask; the supervisor runs bmo paid-calls --grant {permit} outside the job."
+no_job = "paid-calls: no job was opened for the run {run}."
+no_account = "paid-calls: this job names no agent of an account, so no key is its to use."
+limit = "paid-calls: say how far the permit reaches with --calls N, --usd X or both, each above zero."
+purpose = "paid-calls: say what the calls are for with --purpose: one line of at most {most} characters, no word over {word} characters."
+long_name = "paid-calls: the key file or the model name is too long for a question ({name})."
+free = "paid-calls: {model} costs nothing here, so no permit is needed: call it on the gateway with the job's account's call key."
+not_yours = "paid-calls: {model} is not a paid model of this job's account, so no permit can reach it. The paid ones: {models}"
+not_served = "paid-calls: the gateway serves no model named {model}, so nothing was opened. Ask the supervisor to add it: bmo job ask --item {item} --question {question} --why {why} --option {add} --option {own} --recommend 2"
+not_served_question = "The job needs a paid call on {model}, which the gateway does not serve. Which way does the work go?"
+not_served_why = "Only the supervisor adds a model to the gateway."
+not_served_add = "Add the model {model} to the gateway, then the job asks for a permit"
+asked = "paid-calls: request {permit} written; no key exists until the supervisor grants it. Ask now with:"
+question = """Request {permit} for paid model calls.
+Key file: env/{key_file}
+Model: {model}
+Limit: {limit}
+Purpose: {purpose}"""
+why = "Only the supervisor opens a permit for a paid key."
+option_grant = "Open the permit by running bmo paid-calls --grant {permit}"
+option_own = "Run the work on an own-node model, with no paid call"
+limit_calls = "at most {calls} calls"
+limit_usd = "at most {calls} calls and about USD {usd}"
+unknown = "paid-calls: there is no permit {permit}."
+not_this_job = "paid-calls: permit {permit} is not this job's."
+already_granted = "paid-calls: permit {permit} was granted already."
+closed_already = "paid-calls: permit {permit} is closed."
+granted = "paid-calls: permit {permit} is open until {until}: {model}, {limit}. Its key stands in {file}; the gateway is at {gateway}."
+closed = "paid-calls: permit {permit} is closed and its key file removed."
+none = "paid-calls: there is no permit."
+listed = "#{permit} {state} — {model} on env/{key_file}, {used} of {limit}, about USD {spent}{unpriced} — {purpose}"
+listed_unpriced = " ({count} of unknown price)"
+listed_waiting = "  not yet granted; the supervisor runs: bmo paid-calls --grant {permit}"
+listed_open = "  key file {file}, gateway {gateway}, until {until}"
+state_waiting = "waiting"
+state_open = "open"
+state_spent = "spent"
+state_expired = "expired"
+state_closed = "closed"

@@ -8,6 +8,7 @@ use policy::providers::Balance as Declared;
 use serde_json::Value;
 
 use crate::Machine;
+use harness_machine::members::Member;
 
 /// What an account has left, as its provider's answer states it.
 #[derive(Clone, Debug, PartialEq)]
@@ -60,6 +61,11 @@ pub trait OffersBalance: Sync {
     let _ = (machine, model);
 
     true
+  }
+
+  /// Whether a member of this provider that leaves `free` out costs nothing.
+  fn unstated_free(&self, _member: &Member) -> bool {
+    false
   }
 
   /// The request allowance the second address's answer states, or none.

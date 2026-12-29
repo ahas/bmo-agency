@@ -22,7 +22,7 @@ pub fn digest(key: &str) -> String {
   hex::encode(Sha256::digest(key.trim().as_bytes()))
 }
 
-fn written(at: &Path, key: &str) -> Result<(), Fault> {
+pub(crate) fn written(at: &Path, key: &str) -> Result<(), Fault> {
   let folder = at.parent().expect("a call key's path stands in a folder");
 
   std::fs::create_dir_all(folder).map_err(|why| Fault::new(format!("{}: {why}", folder.display())))?;

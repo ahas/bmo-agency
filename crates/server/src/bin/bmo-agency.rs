@@ -24,6 +24,7 @@ use agency_server::verbs::models;
 use agency_server::verbs::models::ModelsArgs;
 use agency_server::verbs::overtime;
 use agency_server::verbs::overtime::OvertimeAsked;
+use agency_server::verbs::paid_calls::{Caller, PaidCallsAsked};
 use agency_server::verbs::person_node;
 use agency_server::verbs::person_node::PersonNodeVerb;
 use agency_server::verbs::process_memory;
@@ -43,7 +44,7 @@ use agency_server::verbs::work_node;
 use agency_server::verbs::work_node::WorkNodeVerb;
 use agency_server::verbs::{
   Answer, VerbError, agent_status, borrow, claude_token, code_tree, crud, deploy_link, job_done, job_guard,
-  live_claude, node_pane, repository,
+  live_claude, node_pane, paid_calls, repository,
 };
 use agent_host::supervise::OWN_PROGRAM;
 use bmo_agency_client::AgencyClient;
@@ -55,7 +56,7 @@ use rmcp::transport::stdio;
 /// The nouns `bmo` dispatches to this command, one a line as `nouns` prints them, each marked `home` after
 /// a tab where its commands act on the operations machine (bmo-cli's `docs/api.md`, 「The nouns a unit
 /// declares」; `docs/api.md`, 「The command」).
-pub const NOUNS: [&str; 30] = [
+pub const NOUNS: [&str; 31] = [
   "agent\thome",
   "agents\thome",
   "agent status\thome",
@@ -74,6 +75,7 @@ pub const NOUNS: [&str; 30] = [
   "supervisor reset\thome",
   "claude batch",
   "live-claude",
+  "paid-calls\thome",
   "job borrow\thome",
   "job done\thome",
   "repository\thome",
@@ -159,6 +161,25 @@ enum Verb {
     purpose: Option<String>,
     #[arg(long)]
     list: bool,
+  },
+  /// A job's calls on a paid key: asked for by the job, granted by the supervisor, closed or listed.
+  PaidCalls {
+    #[arg(long)]
+    ask: bool,
+    #[arg(long)]
+    grant: Option<i64>,
+    #[arg(long)]
+    close: Option<i64>,
+    #[arg(long)]
+    list: bool,
+    #[arg(long, allow_hyphen_values = true)]
+    model: Option<String>,
+    #[arg(long, allow_hyphen_values = true)]
+    calls: Option<i64>,
+    #[arg(long, allow_hyphen_values = true)]
+    usd: Option<f64>,
+    #[arg(long, allow_hyphen_values = true)]
+    purpose: Option<String>,
   },
   /// A job's own hold on another repository's checkout.
   Job {
@@ -799,6 +820,29 @@ async fn run(verb: Verb) -> ExitCode {
       ended(Ok(agent_status::agent_status(&asked, &input, &ground).await.into()))
     }
     Verb::LiveClaude { purpose, list } => ended(live_claude_run(&data_root, purpose, list).await),
+    Verb::PaidCalls {
+      ask,
+      grant,
+      close,
+      list,
+      model,
+      calls,
+      usd,
+      purpose,
+    } => {
+      let asked = PaidCallsAsked {
+        ask,
+        grant,
+        close,
+        list,
+        model,
+        calls,
+        usd,
+        purpose,
+      };
+
+      ended(paid_calls_run(&data_root, &asked).await)
+    }
     Verb::Job {
       what: JobVerb::Borrow { repository, wait },
     } => ended(borrow::run(&repository, wait).await.map(Answer::from)),
@@ -979,6 +1023,18 @@ async fn live_claude_run(
   live_claude::open(&db, &run, purpose.as_deref().unwrap_or_default(), agency_server::now_ms())
     .await
     .map(Answer::from)
+}
+
+async fn paid_calls_run(data_root: &std::path::Path, asked: &PaidCallsAsked) -> Result<Answer, VerbError> {
+  let ground = agency_server::verbs::ground(data_root).await?;
+  // A job whose run is not named is still a job, so it grants nothing and sees no other run's permit.
+  let caller = if live_claude::inside_job() {
+    Caller::Job(live_claude::job_run().unwrap_or_default())
+  } else {
+    Caller::Outside
+  };
+
+  paid_calls::paid_calls(&ground, &caller, asked, agency_server::now_ms()).await
 }
 
 async fn token(data_root: &std::path::Path, account: &str, paste: bool) -> Result<Answer, VerbError> {

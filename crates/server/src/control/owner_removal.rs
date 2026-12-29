@@ -29,7 +29,7 @@ const REMOVED_BY: &str = "owner-removal";
 const GIVEN_BACK: &str = "its account was removed for good";
 
 /// The kinds an account's count and removal answer, every one always present.
-pub const ACCOUNT_KINDS: [&str; 18] = [
+pub const ACCOUNT_KINDS: [&str; 19] = [
   "supervisors",
   "slot-requests",
   "role-agents",
@@ -45,6 +45,7 @@ pub const ACCOUNT_KINDS: [&str; 18] = [
   "supply-reservations",
   "call-keys",
   "gateway-requests",
+  "paid-call-permits",
   "person-nodes",
   "workplaces",
   "isolation-users",
@@ -270,6 +271,7 @@ async fn account_counts(ground: &Ground, reach: Reach, account: i64) -> Result<T
     ("supply-reservations", "supply_reservations", "account", false),
     ("call-keys", "gateway_call_keys", "account", false),
     ("gateway-requests", "gateway_requests", "account", false),
+    ("paid-call-permits", "paid_call_permits", "account", false),
     ("person-nodes", "person_nodes", "owner_account", true),
   ] {
     let value: sea_orm::Value = if textual { text.clone().into() } else { account.into() };
@@ -583,6 +585,11 @@ impl Removal {
       "gateway-requests",
       run(&db, r#"DELETE FROM "gateway_requests" WHERE "account" = $1"#, vec![account.into()]).await?
         as i64,
+    );
+
+    removed.add(
+      "paid-call-permits",
+      crate::paid_calls::remove_account(&db, &ground.roots.data, account).await? as i64,
     );
 
     // Its nodes: the PC its record names where it is the account's alone, its record, and its isolation node.
