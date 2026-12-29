@@ -21,7 +21,7 @@ use tokio::sync::Notify;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::{Front, router};
-use agency_server::door::place_run::read_run;
+use agency_server::door::place_run::{BackgroundLine, Launch, background_file, read_run};
 use agency_server::herdr_backend::{HerdrSessions, SessionChanged, id_of, scope_of};
 use agency_server::lines::chat::{ChatLaunch, RoomContext, chat_run};
 use agency_server::lines::place::{Place, Program};
@@ -716,6 +716,26 @@ async fn a_cooled_long_room_is_opened_anew_while_quiet_and_its_next_word_goes_to
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_cooled_debt_a_send_meets_is_dropped_and_the_send_keeps_the_session() {
+  let (heard, port) = receiver().await;
+  let stand = stand(Some(port)).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+
+  held_cooled(&stand, lane, 200_000).await;
+  replacement::owe(stand.scratch.db(), &lane.session(), &policy::handoff::HANDOFF.reasons.cold)
+    .await
+    .unwrap();
+
+  assert!(!stand.sessions.settle_owed_on(lane, Some("run")).await);
+  assert_eq!(lane.held(stand.scratch.db()).await.unwrap().as_deref(), Some(OLD_SESSION));
+  assert_eq!(replacement::owed(stand.scratch.db(), &lane.session()).await.unwrap(), None);
+  assert!(heard.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_cooled_room_that_is_short_or_runs_a_background_task_keeps_its_session() {
   for (last, task) in [(30_000, false), (200_000, true)] {
     let (heard, port) = receiver().await;
@@ -739,11 +759,25 @@ async fn a_cooled_room_that_is_short_or_runs_a_background_task_keeps_its_session
         .to_string(),
       )
       .unwrap();
-      written(
-        &place.path.join("hooks.jsonl"),
-        &[json!({ "at": now_ms(), "kind": "stop",
-                  "payload": { "background_tasks": [{ "id": "b1", "type": "shell", "status": "running" }] } })],
-      );
+      let launch = BackgroundLine::Launched(Launch {
+        // Later than the program's start, so the one standing is the one that launched it.
+        at: now_ms() + 1_000,
+        task: "b1".into(),
+        kind: "shell".into(),
+        description: "the tests".into(),
+        command: None,
+        room: None,
+        agent: None,
+        run: None,
+        session: None,
+        transcript: None,
+      });
+
+      std::fs::write(
+        background_file(&place.path),
+        format!("{}\n", serde_json::to_string(&launch).unwrap()),
+      )
+      .unwrap();
       process
     });
 

@@ -776,7 +776,7 @@ statements below about either are kept for a rollback to the road a deployment l
     new prompt's hash and a restart would otherwise forget the debt. The one session across rooms owes
     its replacement under the agent (`handoff_owed:<agent>`); a room's own session owes its handover under
     the agent and the room (`room_handoff_owed:<agent>:<room>`, `docs/store.md`), with why — its
-    documents, its road or a reset — and what its handoff send goes out on: the supervisor, the provider,
+    documents, its road, a reset or its cooled cache — and what its handoff send goes out on: the supervisor, the provider,
     model and system prompt the session was last sent, the generation's settings, the session and its
     place. A room's handover is made at once where the room carries no send, once the send running there
     ends, at the head of the room's next send, and otherwise at the server's start and on the keepalive

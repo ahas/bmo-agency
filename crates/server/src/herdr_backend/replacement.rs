@@ -2,11 +2,9 @@
 //! settled ahead of the send that would meet it, and handed over.
 
 use super::*;
-use crate::door::place_run::last_stop_tasks;
 use crate::run_pickup::InFlight;
-use crate::worker_session::warmth;
-
 use crate::watches::background_work::running_tasks;
+use crate::worker_session::warmth;
 
 impl HerdrSessions {
   // Held while a send of `agent` must wait: a replacement of its session being made outside any send.
@@ -70,7 +68,13 @@ impl HerdrSessions {
     let made = async {
       // A send that met the debt goes on in its session: the receiver composed it for one that resumes.
       if why == HANDOFF.reasons.cold && (except_run.is_some() || !self.lane_reopens(lane).await) {
-        crate::supervisor_run::replacement::settle(db, &key).await.map_err(store_fault)?;
+        // Read again: another reason may have been written over the debt while its record was read.
+        if crate::supervisor_run::replacement::owed(db, &key).await.map_err(store_fault)?.as_ref()
+          == Some(&why)
+        {
+          crate::supervisor_run::replacement::settle(db, &key).await.map_err(store_fault)?;
+        }
+
         return Ok(false);
       }
 
@@ -719,11 +723,9 @@ impl HerdrSessions {
     }
   }
 
-  // Whether the program standing in a place still runs a background task its last stop named.
+  // Whether the program standing in a place still runs a background task.
   fn rests_on_tasks(&self, place: &str) -> bool {
-    let place = crate::lines::place::Place::of(&self.ground().roots.data, place);
-
-    place.program_alive().is_some() && !last_stop_tasks(&place.path).is_empty()
+    !running_tasks(&crate::lines::place::Place::of(&self.ground().roots.data, place)).is_empty()
   }
 
   // Whether a session's record is to be read now: its cache has cooled, and it was not judged to be resumed
@@ -860,7 +862,14 @@ impl HerdrSessions {
       if self.room_busy(agent, chat_id, &kept)
         || !self.room_reopens(agent, chat_id, due.provider.name(), &due.model, &due.session).await
       {
-        return settled.await;
+        // Another reason may have been written over the debt meanwhile, which a later pass makes.
+        let now_owed = crate::supervisor_run::replacement::room_owed(&db, agent, chat_id).await;
+
+        if matches!(now_owed, Ok(Some(owed)) if owed.why == Why::Cold) {
+          settled.await;
+        }
+
+        return;
       }
     }
 
