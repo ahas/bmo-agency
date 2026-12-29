@@ -415,6 +415,14 @@ async fn a_watch_request_is_lent_a_node_the_others_keep_off_until_ten_seconds_af
 }
 
 #[tokio::test]
+async fn a_watch_request_naming_its_node_is_lent_it() {
+  let lines = carded("flash", &["alpha", "bravo"]);
+  let _watch = sent(&lines, "flash@bravo", Asker::Watch);
+
+  assert_eq!(sent(&lines, "flash@bravo", Asker::Alone).sent_as(), Some("flash@alpha"));
+}
+
+#[tokio::test]
 async fn a_lent_node_gone_from_the_table_is_lent_no_longer() {
   let lines = carded("flash", &["alpha", "bravo", "charlie"]);
   let watch = sent(&lines, "flash", Asker::Watch);

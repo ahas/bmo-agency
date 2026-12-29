@@ -235,25 +235,30 @@ fn fits(
     ..Grant::default()
   };
 
+  let watching = waiter.asker == Asker::Watch;
+  let several = line.addresses.len() > 1;
+
   match &waiter.pinned {
     // A request stays on the node it pins, but for one of no session or a background one pinned to the lent node.
     Some(node) if !matches!(waiter.asker, Asker::Alone | Asker::Background) || lent != Some(node.as_str()) => {
       match line.addresses.iter().find(|address| &address.node == node) {
-        Some(address) => room(&address).then(|| taking(address)),
+        // A watch request pinning a node is lent it, where no other node is lent.
+        Some(address) => room(&address).then(|| Grant {
+          lent: (watching && several && lent.is_none_or(|lent| lent == node)).then(|| node.clone()),
+          ..taking(address)
+        }),
         // A node the line holds no address of takes the registration's place alone.
         None => seatless(),
       }
     }
     None if line.addresses.is_empty() => seatless(),
     _ => {
-      let watching = waiter.asker == Asker::Watch;
       let chosen = line
         .addresses
         .iter()
         .filter(|address| lent.is_none_or(|lent| (address.node == lent) == watching))
         .filter(room)
         .min_by_key(|address| held(&address.seat))?;
-      let several = line.addresses.len() > 1;
 
       Some(Grant {
         sent_as: several.then(|| format!("{}@{}", waiter.registration, chosen.node)),
@@ -372,8 +377,9 @@ impl Pass {
     self.beside
   }
 
-  /// The name the request is sent under, `<name>@<node>` of the node its line chose, where it named a
-  /// registration of several addresses alone; none where it goes as it named itself.
+  /// The name the request is sent under, `<name>@<node>` of the node its line chose: where it named a
+  /// registration of several addresses alone, or was moved off the lent node; none where it goes as it named
+  /// itself.
   pub fn sent_as(&self) -> Option<&str> {
     self.sent_as.as_deref()
   }
@@ -456,7 +462,7 @@ impl Lines {
   }
 
   /// A place for one request naming `model`, waited for until its registration and a seat have room, judged
-  /// with every waiting request in the order they came; none at once where the name stands on no registration.
+  /// with every waiting request in their one order; none at once where the name stands on no registration.
   pub async fn enter(self: &Arc<Self>, model: &str) -> Option<Pass> {
     self.enter_as(model, Asker::Alone).await
   }

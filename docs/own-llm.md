@@ -682,7 +682,8 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   another of its registration does.
 - **A watch request is lent a node:** one carrying the `x-bmo-watch` header, which the front does not hand on,
   and counted as a watch request whatever else it carries. On a registration of several addresses it goes to the
-  node lent to its registration's watch requests, lent the one with the fewest requests in hand where none is.
+  node lent to its registration's watch requests, lent the one with the fewest requests in hand where none is;
+  one naming a node goes there, and is lent it where none is.
   Every other request naming the registration alone goes to the other nodes, and so does one pinned to the lent
   node that names no program session or is a background one; a session's stays. The node is free again once the
   policy's span has passed with no watch request in hand (`policy/gateway.toml`, `watch_keep_seconds`), so a
