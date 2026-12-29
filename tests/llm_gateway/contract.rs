@@ -447,6 +447,11 @@ impl World {
       .env_remove("LLM_GATEWAY_DRAIN_MS")
       .env_remove("LLM_GATEWAY_COST_WAIT_MS")
       .env_remove("BMO_LLM_GATEWAY_MEMBERS");
+    // Agency's server is the test's own, named in the world's env file.
+    command
+      .env_remove("AGENCY_CONTROL_PORT")
+      .env_remove("AGENCY_CONTROL_TOKEN")
+      .env_remove("AGENCY_CONTROL_TOKEN_FILE");
     // The account service is the world's own stand-in, named in its env file, never the one the worker's environment
     // names.
     command.env_remove("WEB_ADDRESS").env_remove("WEB_TOKEN").env_remove("WEB_TOKEN_FILE");

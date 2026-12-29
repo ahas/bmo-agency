@@ -2143,6 +2143,17 @@ notice that holds nothing is withdrawn.
   where the road answered with nothing or failed otherwise, naming why. A translation none of whose role's agents has
   quota left waits, as every run does (`docs/provider-order.md`, 「Whether a road can answer」).
 
+### agent-answers
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/agent-answers` | One OpenAI chat completion whose `model` is `agent:<name>`, answered by that agent; 200 with a chat completion, else an error in the OpenAI shape. |
+
+- **A caller asks the gateway, not this route:** the gateway's front sends such a request on here
+  (`docs/own-llm.md`, 「An agent answers as a model」). `x-bmo-background: 1` marks it background work.
+- **The refusals:** 400 `bad-request` or `text-only` (a picture asked of a road on Claude Code), 404
+  `unknown-agent`, 409 `agent-off` or `no-road`, 503 `road-closed`, 502 `no-answer`.
+
 ### accounts, rest and usage
 
 | Method | Path | Does |

@@ -359,6 +359,7 @@ async fn main() -> ExitCode {
       move |status| write_status(&path, status)
     },
   );
+  front.reach_agency(data_root.clone());
   println!("llm-gateway: a streamed answer silent for {}ms is cut", stall.as_millis());
   println!("llm-gateway: serving on http://127.0.0.1:{port}");
   write_status(&status_path, &front.status());

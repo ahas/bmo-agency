@@ -24,8 +24,7 @@ use std::time::Duration;
 use store::registry::{RegisteredAddress, Registration};
 use tokio::sync::Notify;
 
-/// The header a request names itself background work by, with the value `1`.
-pub const BACKGROUND_HEADER: &str = "x-bmo-background";
+pub use policy::gateway::BACKGROUND_HEADER;
 
 /// One address of a registration as its line counts it.
 #[derive(Clone, Debug, PartialEq, Eq)]

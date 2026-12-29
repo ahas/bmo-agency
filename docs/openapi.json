@@ -212,6 +212,9 @@
       "name": "pull-request-reviews"
     },
     {
+      "name": "agent-answers"
+    },
+    {
       "name": "translations"
     },
     {
@@ -9200,6 +9203,52 @@
           "unauthorized",
           "bad-signature",
           "no-webhook-secret"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          }
+        }
+      }
+    },
+    "/agent-answers": {
+      "post": {
+        "operationId": "createAgentAnswers",
+        "tags": [
+          "agent-answers"
+        ],
+        "summary": "One OpenAI chat completion answered by the agent its model `agent:<name>` names, on its roads.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "422": {
+            "$ref": "#/components/responses/TextOnly"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "text-only",
+          "unknown-agent",
+          "agent-off",
+          "no-road",
+          "road-closed",
+          "no-answer"
         ],
         "requestBody": {
           "required": true,
@@ -40078,6 +40127,16 @@
           }
         }
       },
+      "AgentOff": {
+        "description": "agent-off",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "AgentUnnamed": {
         "description": "agent-unnamed",
         "content": {
@@ -40668,6 +40727,16 @@
           }
         }
       },
+      "NoRoad": {
+        "description": "no-road",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "NoRun": {
         "description": "no-run",
         "content": {
@@ -41138,6 +41207,16 @@
           }
         }
       },
+      "RoadClosed": {
+        "description": "road-closed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "RoadNotSupplied": {
         "description": "road-not-supplied",
         "content": {
@@ -41320,6 +41399,16 @@
       },
       "SuppliedAgent": {
         "description": "supplied-agent",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TextOnly": {
+        "description": "text-only",
         "content": {
           "application/json": {
             "schema": {

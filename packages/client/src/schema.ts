@@ -2204,6 +2204,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One OpenAI chat completion answered by the agent its model `agent:<name>` names, on its roads. */
+        post: operations["createAgentAnswers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/translation-runs": {
         parameters: {
             query?: never;
@@ -12488,6 +12505,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description agent-off */
+        AgentOff: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description agent-unnamed */
         AgentUnnamed: {
             headers: {
@@ -13019,6 +13045,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description no-road */
+        NoRoad: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description no-run */
         NoRun: {
             headers: {
@@ -13442,6 +13477,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description road-closed */
+        RoadClosed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description road-not-supplied */
         RoadNotSupplied: {
             headers: {
@@ -13606,6 +13650,15 @@ export interface components {
         };
         /** @description supplied-agent */
         SuppliedAgent: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description text-only */
+        TextOnly: {
             headers: {
                 [name: string]: unknown;
             };
@@ -18721,6 +18774,33 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["BadSignature"];
+        };
+    };
+    createAgentAnswers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["TextOnly"];
         };
     };
     createTranslationRuns: {

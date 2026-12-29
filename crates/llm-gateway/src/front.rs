@@ -27,6 +27,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -48,6 +49,7 @@ use sha2::{Digest, Sha256};
 use tokio::net::TcpStream;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
+use tool_call::Control;
 
 use crate::costs::{Cost, Records};
 use crate::door::{Door, Seat};
@@ -116,6 +118,8 @@ pub struct Front {
   owners: Mutex<BTreeMap<String, Owner>>,
   /// Each registration naming a card service, with the service, as the registry last read says.
   card_services: Mutex<HashMap<String, String>>,
+  /// The data root naming agency's server, where the launcher gave one.
+  agency: OnceLock<PathBuf>,
   /// Each registration holding a most runs at once, with the requests on it in hand and waiting.
   lines: Arc<Lines>,
   /// How long a streamed answer may send no byte before it is cut.
@@ -134,6 +138,10 @@ pub struct Front {
   records: Records,
   on_status: Box<dyn Fn(&Status) + Send + Sync>,
 }
+
+// The paths a chat completion comes on, and what a model name asking an agent opens with.
+const CHAT_PATHS: [&str; 2] = ["/v1/chat/completions", "/chat/completions"];
+const AGENT_PREFIX: &str = "agent:";
 
 // The paths a model request comes on, whose body names its model: chat completions, the embeddings route, the
 // rerank route and the Messages route.
@@ -379,6 +387,7 @@ impl Front {
       door: door.map(OnceLock::from).unwrap_or_default(),
       owners: Mutex::new(BTreeMap::new()),
       card_services: Mutex::new(HashMap::new()),
+      agency: OnceLock::new(),
       lines: Arc::new(Lines::default()),
       stall,
       table_wait,
@@ -641,6 +650,58 @@ impl Front {
     }
   }
 
+  /// The data root whose `env/agency.env` names agency's server, where questions for an agent are sent.
+  pub fn reach_agency(&self, data_root: PathBuf) {
+    let _ = self.agency.set(data_root);
+  }
+
+  // One question for an agent sent on to agency's server, its answer and its refusals handed back as they came in
+  // the OpenAI shape. A caller that goes drops this, and the request to agency with it. Agency refusing the
+  // gateway's own credential is no refusal of the caller's.
+  async fn ask_agency(&self, question: Bytes, background: bool) -> Response {
+    let unanswered = |why: &str| openai_error(StatusCode::BAD_GATEWAY, why, "api_error", "no-answer");
+    let Some(data_root) = self.agency.get() else {
+      return unanswered("the gateway reaches no agency server");
+    };
+    let control = match Control::read(data_root, |name| std::env::var(name).ok()) {
+      Ok(control) => control,
+      Err(why) => return unanswered(&why),
+    };
+    let mut asked = reqwest::Client::new()
+      .post(format!("{}/agent-answers", control.base()))
+      .header(header::CONTENT_TYPE, "application/json")
+      .body(question);
+
+    if background {
+      asked = asked.header(BACKGROUND_HEADER, "1");
+    }
+
+    let answered = match control.send(asked).await {
+      Ok(answered) => answered,
+      Err(why) => return unanswered(&format!("agency could not be asked: {why}")),
+    };
+    let status = answered.status();
+    let body = match answered.bytes().await {
+      Ok(body) => body,
+      Err(why) => return unanswered(&format!("agency's answer could not be read: {why}")),
+    };
+    let said: Value = serde_json::from_slice(&body).unwrap_or_default();
+
+    if status.is_success() || said["error"].is_object() {
+      return (status, [(header::CONTENT_TYPE, "application/json")], body).into_response();
+    }
+    if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+      return unanswered("agency refused the gateway's own call");
+    }
+
+    openai_error(
+      status,
+      said["error"].as_str().unwrap_or("agency gave no answer"),
+      "api_error",
+      said["code"].as_str().unwrap_or("no-answer"),
+    )
+  }
+
   /// One request, refused without the key, else carried to the child serving now and its answer
   /// carried back as it comes.
   pub async fn handle(self: &Arc<Self>, request: Request) -> Response {
@@ -725,6 +786,12 @@ impl Front {
       }
       if let Some(refused) = permit.as_ref().and_then(|permit| permit.refuses(model.as_deref(), &bytes)) {
         return refused.response();
+      }
+      // A question for an agent is agency's to answer, on the agent's own road, and stands in no line of its own.
+      if CHAT_PATHS.contains(&parts.uri.path())
+        && model.as_deref().is_some_and(|named| named.starts_with(AGENT_PREFIX))
+      {
+        return self.ask_agency(bytes, background).await;
       }
       // A model request waits its turn in its registration's line and for a seat at one of its addresses, and
       // holds both places until its answer ends.

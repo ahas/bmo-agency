@@ -1503,6 +1503,12 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["github", "deliveries"]).json(body)).await
   }
 
+  /// `POST /agent-answers`: One OpenAI chat completion answered by the agent its model `agent:<name>` names,
+  /// on its roads.
+  pub async fn create_agent_answers(&self, body: &serde_json::Value) -> Answer<serde_json::Value> {
+    self.answered(self.request(Method::POST, &["agent-answers"]).json(body)).await
+  }
+
   /// `POST /translation-runs`: Translate one text on the translator runner's road, answered whole.
   pub async fn create_translation_runs(&self, body: &TranslationRunAsk) -> Answer<TranslationRun> {
     self.answered(self.request(Method::POST, &["translation-runs"]).json(body)).await

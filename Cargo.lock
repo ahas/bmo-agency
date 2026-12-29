@@ -2463,6 +2463,7 @@ dependencies = [
  "percent-encoding",
  "policy",
  "procfs",
+ "reqwest",
  "sea-orm",
  "serde",
  "serde_json",

@@ -578,3 +578,104 @@ async fn a_unit_s_key_reaches_the_names_no_one_owns_and_the_request_routes_alone
 
   assert_refused(ask(&bearer("key-other"), "/v1/chat/completions", "single").await);
 }
+
+/// Every question agency's stand-in was sent, with its bearer and its background header.
+type Sent = std::sync::Arc<std::sync::Mutex<Vec<(Value, String, Option<String>)>>>;
+
+// Told when the stand-in's unanswered request is let go of.
+struct LetGo(std::sync::Arc<tokio::sync::Notify>);
+
+impl Drop for LetGo {
+  fn drop(&mut self) {
+    self.0.notify_one();
+  }
+}
+
+// Agency's server standing in: it answers `agent:reader`, holds `agent:slow` unanswered and knows no other.
+async fn agency(
+  axum::extract::State((sent, gone)): axum::extract::State<(Sent, std::sync::Arc<tokio::sync::Notify>)>,
+  headers: axum::http::HeaderMap,
+  axum::Json(body): axum::Json<Value>,
+) -> (axum::http::StatusCode, axum::Json<Value>) {
+  let header = |name: &str| headers.get(name).map(|value| value.to_str().unwrap().to_owned());
+  let model = body["model"].clone();
+
+  sent.lock().unwrap().push((
+    body,
+    header("authorization").unwrap_or_default(),
+    header("x-bmo-background"),
+  ));
+  if model == "agent:slow" {
+    let _held = LetGo(gone);
+
+    std::future::pending::<()>().await;
+  }
+  if model == "agent:reader" {
+    return (axum::http::StatusCode::OK, axum::Json(json!({ "choices": [] })));
+  }
+
+  (
+    axum::http::StatusCode::NOT_FOUND,
+    axum::Json(json!({ "error": { "message": "no agent", "type": "api_error", "code": "unknown-agent" } })),
+  )
+}
+
+#[tokio::test]
+async fn a_question_for_an_agent_goes_to_agency_for_a_unit_s_key_and_not_for_a_person_s() {
+  let sent: Sent = Default::default();
+  let gone = std::sync::Arc::new(tokio::sync::Notify::new());
+  let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+  let app = axum::Router::new()
+    .route("/callers/check", axum::routing::post(unit_keys))
+    .route("/agent-answers", axum::routing::post(agency))
+    .with_state((sent.clone(), gone.clone()));
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let world = World::new(&format!("{PAIR}{}", call_key(7, "call-key-seven", false))).await;
+  private(
+    &world.root().join("data/env/web.env"),
+    &format!("WEB_ADDRESS=http://127.0.0.1:{port}\nWEB_TOKEN=token\n"),
+    0o600,
+  );
+  private(
+    &world.root().join("data/env/agency.env"),
+    &format!("AGENCY_CONTROL_PORT={port}\nAGENCY_CONTROL_TOKEN=agency-token\n"),
+    0o600,
+  );
+  let world = world.start().await;
+  world.serving(None).await;
+
+  let unit = bearer("key-unit");
+  let question = r#"{"model":"agent:reader","messages":[]}"#;
+  let headers = [("authorization", unit.as_str()), ("x-bmo-background", "1")];
+  let (status, _, body) = world.ask("POST", "/v1/chat/completions", &headers, question).await;
+  assert_eq!((status, body.as_str()), (200, r#"{"choices":[]}"#));
+  assert_eq!(
+    *sent.lock().unwrap(),
+    [(serde_json::from_str(question).unwrap(), bearer("agency-token"), Some("1".to_owned()))]
+  );
+
+  let unknown = world
+    .ask(
+      "POST",
+      "/v1/chat/completions",
+      &[("authorization", &unit)],
+      r#"{"model":"agent:nobody"}"#,
+    )
+    .await;
+  assert_openai_error(unknown, 404, "unknown-agent");
+
+  let seven = bearer("call-key-seven");
+  let (status, _, body) =
+    world.ask("POST", "/v1/chat/completions", &[("authorization", &seven)], question).await;
+  assert_eq!(status, 402, "{body}");
+  assert_eq!(sent.lock().unwrap().len(), 2, "a person's question goes no further");
+
+  let slow = world.open("POST", "/v1/chat/completions", &[], r#"{"model":"agent:slow"}"#);
+  let left = tokio::time::timeout(Duration::from_millis(500), slow).await;
+  assert!(left.is_err(), "the caller goes with no answer");
+  tokio::time::timeout(Duration::from_secs(5), gone.notified())
+    .await
+    .expect("the request to agency ends with its caller");
+}

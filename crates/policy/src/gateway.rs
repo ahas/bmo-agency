@@ -34,3 +34,6 @@ pub struct Gateway {
 }
 
 crate::part!(pub GATEWAY: Gateway = "gateway.toml");
+
+/// The header a request names itself background work by, with the value `1`.
+pub const BACKGROUND_HEADER: &str = "x-bmo-background";

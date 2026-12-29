@@ -997,6 +997,22 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   launcher reads the hooks from the tree it was started by, which for its unit is the deploy link, so a
   deployment that leaves the launcher running still brings it the hooks of the release it made live.
 
+### An agent answers as a model
+
+A chat completion whose model is `agent:<name>` is one question for an agent. The front judges its key as for any
+model name, so a person's call key is refused, and sends it on to agency's server (`docs/api.md`,
+「agent-answers」) without standing it in a line; a caller that goes ends the request there too.
+
+- **The name** is a role agent's; a name no agent holds is read as a role's, taken by its first switched-on seat of
+  the deployment's own.
+- **The agent lends its roads alone,** the one in use first: no prompt, tool or seat of its role is taken. A road
+  refused for a limit or for access is left for the next, the list walked once; any other failure ends the ask.
+- **On a gateway road** the request goes out as it came but for the model's name and the road's thinking
+  setting. An agent an account owns goes out under its call key, on the account's own key's member where the model
+  is a member that is not theirs already, and no organisation supply is taken; one of no account goes out under the
+  gateway's key.
+- **On Claude Code** it is one run with no tool, a schema asked for said in the system prompt, words alone.
+
 ### Role files
 
 - **What a role file is:** an instance of an engine that saves and restores its conversation state —

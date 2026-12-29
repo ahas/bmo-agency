@@ -133,25 +133,30 @@ impl Purpose {
 /// What a run on the translate runner is for: a translation for its purpose, or a shared app's review
 /// (docs/launch-lines.md, 「The app review」), each under its role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Work {
+pub(crate) enum Work {
   Translation(Purpose),
   Review,
+  /// An agent's answer to one question (`crate::agent_answers`).
+  Answer,
 }
 
 impl Work {
-  fn word(self) -> &'static str {
+  pub(crate) fn word(self) -> &'static str {
     match self {
       Self::Translation(purpose) => purpose.word(),
       Self::Review => "app-review",
+      Self::Answer => ANSWER,
     }
   }
 
   // The role a run of the work holds: its purpose's for a translation; none for a review, which goes out as its
-  // supervisor under a role no store holds, so it opens a fresh session and is seated on no agent.
-  fn role(self) -> &'static str {
+  // supervisor under a role no store holds, so it opens a fresh session and is seated on no agent, and an answer
+  // does the same.
+  pub(crate) fn role(self) -> &'static str {
     match self {
       Self::Translation(purpose) => purpose.role(),
       Self::Review => REVIEW,
+      Self::Answer => ANSWER,
     }
   }
 
@@ -159,13 +164,16 @@ impl Work {
   fn agent(self) -> &'static str {
     match self {
       Self::Translation(purpose) => purpose.role(),
-      Self::Review => AGENT,
+      Self::Review | Self::Answer => AGENT,
     }
   }
 }
 
 /// The name a review's run holds in place of a role, which no store holds.
 const REVIEW: &str = "app-review";
+
+// The name an agent's answer runs apart under, which no store holds either.
+const ANSWER: &str = "agent-answer";
 
 /// The review's system prompt, a file of the platform's prompts.
 const REVIEW_PROMPT: &str = "prompts/platform/app-review.md";
@@ -244,6 +252,7 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
       input,
     )
     .await
+    .map_err(|failure| failure.message())
   } else {
     Err(format!("{} carries no review", taken.provider))
   };
@@ -412,6 +421,7 @@ pub async fn translate(
       &input,
     )
     .await
+    .map_err(|failure| failure.message())
   } else {
     Err(format!("{} carries no translation", taken.provider))
   }
@@ -450,10 +460,8 @@ pub fn gateway_request(registration: &str, system: &str, input: &str) -> Value {
   request
 }
 
-// One translation through the gateway with its record kept (docs/run-records.md, 「The run ledger」): a run of
-// the translator role opened as the request goes out and closed as it ends, with what the gateway counted, and
-// its log lines — the start, a note of the purpose, the language and the characters in and back, and the end.
-// None of the text is written down, and a record that cannot be kept is said and never fails the translation.
+// One translation through the gateway with its record kept: a note of the purpose, the language and the
+// characters in and back. None of the text is written down.
 async fn recorded(
   ground: &Ground,
   (work, language): (Work, &str),
@@ -461,77 +469,112 @@ async fn recorded(
   system: &str,
   input: &str,
 ) -> Result<String, String> {
-  let db = &ground.db;
-  let at = crate::now_ms();
-  let unit = format!("{KEY}:{at}:{}", RECORDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-  let _going = Going::new(&unit);
-  let ledger = run_ledger::start(
-    ground,
-    &run_ledger::Opening {
-      agent: work.role().to_owned(),
-      kind: AgentKind::Role,
-      chat_id: None,
-      work_unit: unit.clone(),
-      depth: 0,
-      cap_ms: None,
-      started_at: at,
-      started_by: None,
-      search_id: None,
-      round: None,
-      message_id: None,
-      title: None,
-      stage: None,
-      carried: false,
-    },
-  )
-  .await
-  .map_err(|why| eprintln!("{unit}: the translation could not be written to the ledger: {}", why.detail))
-  .ok();
-  let mut log = RunLog::new(Target {
-    agent: work.role().to_owned(),
-    kind: AgentKind::Role,
-    run: unit.clone(),
-    chat_id: None,
-    job_id: None,
-  });
-
-  log.apart_started(db, &taken.provider, &taken.model).await;
-
+  let record = Record::open(ground, work.role(), taken).await;
   let answered = match taken.provider == crate::control::registry::PROVIDER {
     true => on_registry(ground, &taken.model, system, input).await,
     false => on_gateway(ground, &taken.model, system, input).await,
   };
   let back = answered.as_ref().map_or(0, |(text, _)| text.chars().count());
+  let note = format!(
+    "{} · {} · {} characters in, {back} back",
+    work.word(),
+    language.trim(),
+    input.chars().count()
+  );
 
-  log
-    .write(
-      db,
-      Line::note(format!(
-        "{} · {} · {} characters in, {back} back",
-        work.word(),
-        language.trim(),
-        input.chars().count()
-      )),
+  record
+    .close(
+      ground,
+      &taken.provider,
+      note,
+      answered.as_ref().map(|(_, spent)| *spent).map_err(String::as_str),
     )
     .await;
-  log
-    .apart_ended(db, &taken.provider, answered.as_ref().map(|_| "").map_err(String::as_str))
-    .await;
 
-  if let Some(id) = ledger {
-    let closing = run_ledger::Closing {
-      finished_at: crate::now_ms(),
-      outcome: if answered.is_ok() { "answered" } else { "failed" }.to_owned(),
-      context_tokens: None,
-      spent: answered.as_ref().ok().and_then(|(_, spent)| *spent),
-    };
+  answered.map(|(text, _)| text)
+}
 
-    if let Err(run_ledger::NotClosed::Store(why)) = run_ledger::end(ground, id, &closing).await {
-      eprintln!("{unit}: the translation could not be closed in the ledger: {}", why.detail);
+/// The record of one request on the translate line through the gateway (docs/run-records.md, 「The run ledger」): a
+/// run opened as the request goes out and closed as it ends, with what the gateway counted, and its log lines —
+/// the start, a note and the end. A record that cannot be kept is said and never fails the request, and a run
+/// whose record is let go unclosed is closed by the sweep.
+pub(crate) struct Record {
+  unit: String,
+  ledger: Option<i64>,
+  log: RunLog,
+  _going: Going,
+}
+
+impl Record {
+  pub(crate) async fn open(ground: &Ground, agent: &str, taken: &road::Road) -> Self {
+    let at = crate::now_ms();
+    let unit = format!("{KEY}:{at}:{}", RECORDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let going = Going::new(&unit);
+    let ledger = run_ledger::start(
+      ground,
+      &run_ledger::Opening {
+        agent: agent.to_owned(),
+        kind: AgentKind::Role,
+        chat_id: None,
+        work_unit: unit.clone(),
+        depth: 0,
+        cap_ms: None,
+        started_at: at,
+        started_by: None,
+        search_id: None,
+        round: None,
+        message_id: None,
+        title: None,
+        stage: None,
+        carried: false,
+      },
+    )
+    .await
+    .map_err(|why| eprintln!("{unit}: the run could not be written to the ledger: {}", why.detail))
+    .ok();
+    let mut log = RunLog::new(Target {
+      agent: agent.to_owned(),
+      kind: AgentKind::Role,
+      run: unit.clone(),
+      chat_id: None,
+      job_id: None,
+    });
+
+    log.apart_started(&ground.db, &taken.provider, &taken.model).await;
+
+    Self {
+      unit,
+      ledger,
+      log,
+      _going: going,
     }
   }
 
-  answered.map(|(text, _)| text)
+  pub(crate) async fn close(
+    mut self,
+    ground: &Ground,
+    provider: &str,
+    note: String,
+    outcome: Result<Option<run_ledger::Spent>, &str>,
+  ) {
+    let db = &ground.db;
+
+    self.log.write(db, Line::note(note)).await;
+    self.log.apart_ended(db, provider, outcome.map(|_| "")).await;
+
+    if let Some(id) = self.ledger {
+      let closing = run_ledger::Closing {
+        finished_at: crate::now_ms(),
+        outcome: if outcome.is_ok() { "answered" } else { "failed" }.to_owned(),
+        context_tokens: None,
+        spent: outcome.ok().flatten(),
+      };
+
+      if let Err(run_ledger::NotClosed::Store(why)) = run_ledger::end(ground, id, &closing).await {
+        eprintln!("{}: the run could not be closed in the ledger: {}", self.unit, why.detail);
+      }
+    }
+  }
 }
 
 // One translation on the registry's provider: on a registration naming a card service, the card every
@@ -540,7 +583,7 @@ async fn recorded(
 /// Whether a road's provider serves its models on agency's model gateway, the registry's and every member road's
 /// alike, so a request with no tools goes out there by the model's name (docs/providers.md, 「Where it is
 /// changed」: every line stands on every provider).
-fn on_the_gateway(provider: &str) -> bool {
+pub(crate) fn on_the_gateway(provider: &str) -> bool {
   provider == crate::control::registry::PROVIDER
     || harness_providers::provider(provider).is_some_and(|found| found.models_on_gateway())
 }
@@ -580,18 +623,9 @@ async fn on_gateway(
   system: &str,
   input: &str,
 ) -> Result<(String, Option<run_ledger::Spent>), String> {
-  let machine = ground.machine();
-  let url = harness_machine::gateway::url(machine.var("BMO_LLM_GATEWAY_URL"));
-  let key = std::fs::read_to_string(Registered::key_file(&machine)).unwrap_or_default();
-  let answer = crate::transport_road::client(&url)
-    .post(format!("{url}/v1/chat/completions"))
-    .bearer_auth(key.trim())
-    .json(&gateway_request(registration, system, input))
-    .send()
-    .await
-    .map_err(|why| format!("the gateway: {why}"))?;
-  let status = answer.status();
-  let body: Value = answer.json().await.map_err(|why| format!("the gateway's answer: {why}"))?;
+  let key = std::fs::read_to_string(Registered::key_file(&ground.machine())).unwrap_or_default();
+  let (status, body) =
+    completion(ground, &key, false, &gateway_request(registration, system, input)).await?;
 
   if !status.is_success() {
     return Err(format!("the gateway answered {}: {}", status.as_u16(), body["error"]));
@@ -606,6 +640,32 @@ async fn on_gateway(
     .ok_or_else(|| "the gateway answered no words".to_owned())?;
 
   Ok((text, spent_of(&body)))
+}
+
+/// One chat completion asked of the model gateway under `key`, as background work where `background` says:
+/// its status and its body as they came.
+pub(crate) async fn completion(
+  ground: &Ground,
+  key: &str,
+  background: bool,
+  request: &Value,
+) -> Result<(reqwest::StatusCode, Value), String> {
+  let machine = ground.machine();
+  let url = harness_machine::gateway::url(machine.var("BMO_LLM_GATEWAY_URL"));
+  let mut asked = crate::transport_road::client(&url)
+    .post(format!("{url}/v1/chat/completions"))
+    .bearer_auth(key.trim())
+    .json(request);
+
+  if background {
+    asked = asked.header(policy::gateway::BACKGROUND_HEADER, "1");
+  }
+
+  let answer = asked.send().await.map_err(|why| format!("the gateway: {why}"))?;
+  let status = answer.status();
+  let body = answer.json().await.map_err(|why| format!("the gateway's answer: {why}"))?;
+
+  Ok((status, body))
 }
 
 /// What a gateway's answer counts of its request: the prompt's tokens and the answer's, none where it counts
@@ -716,7 +776,7 @@ impl Attempt<String> for OnLogin<'_> {
 // A run apart on Claude Code, on the accounts its road names, else those the key's walk offers its person, at the
 // effort and with the advisor of the translator agent whose road it took. A translation holds no seat of its role
 // (docs/role-agents.md, 「Which agent a run takes」): it goes out as the agent its road was taken from.
-async fn apart_on_claude(
+pub(crate) async fn apart_on_claude(
   ground: &Ground,
   trees: &Trees,
   work: Work,
@@ -724,7 +784,7 @@ async fn apart_on_claude(
   (user, accounts): (Carrying, &[String]),
   (system, noted): (&str, bool),
   input: &str,
-) -> Result<String, String> {
+) -> Result<String, Failure> {
   let provider = crate::lines::runner::PROVIDER;
   let effort = effort_of(
     ground,
@@ -735,13 +795,13 @@ async fn apart_on_claude(
     None,
   )
   .await
-  .map_err(|why| why.detail)?
+  .map_err(|why| Failure::error(why.detail))?
   .unwrap_or_default();
   // A noted run reads a file of its own, since runs out at once carry different notes; the others share one
   // that stays, which a kept session's later ping reads again.
   let shared = format!("{LINE}-{}", work.word());
   let name = if noted { format!("{shared}-{}", new_session()) } else { shared };
-  let system = system_prompt_file(trees, &name, system).map_err(|why| why.detail)?;
+  let system = system_prompt_file(trees, &name, system).map_err(|why| Failure::error(why.detail))?;
   let _own = noted.then(|| OwnFile(system.clone()));
   let mut attempt = OnLogin {
     ground,
@@ -763,10 +823,9 @@ async fn apart_on_claude(
     user,
     &mut attempt,
   )
-  .await
-  .map_err(|failure| failure.message())?;
+  .await?;
 
   Some(text)
     .filter(|text| !text.is_empty())
-    .ok_or_else(|| "the run answered no words".to_owned())
+    .ok_or_else(|| Failure::error("the run answered no words".to_owned()))
 }

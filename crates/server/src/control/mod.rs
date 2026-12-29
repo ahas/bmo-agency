@@ -3,6 +3,7 @@
 //! agency's ground, with the store it keeps.
 
 mod account_routes;
+pub mod agent_answers;
 mod agent_roles;
 mod agent_sampling;
 mod asides;
