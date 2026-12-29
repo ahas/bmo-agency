@@ -369,6 +369,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **A job's run:** the role its item names, `worker` where it names none (`docs/repositories.md`, 「A job」);
   an item whose work changes a repository's code names `coder` (「The coder role」).
 - **A worker ask:** `worker` (`docs/tools.md`, 「The worker ask」).
+- **A question asked of an agent as a model** (`docs/own-llm.md`, 「An agent answers as a model」): the role its name
+  reads as, `reviewer` for a memory's review; it opens no session.
 - **A session a caller starts:** the role the start names (`docs/api.md`, 「sessions」): the research unit
   names `voyager` or `seeker`, a translation's caller `translator`, or
   `narrator` for a text asked aloud, the note unit `note-assistant`.

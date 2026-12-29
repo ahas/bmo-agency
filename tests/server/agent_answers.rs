@@ -60,6 +60,8 @@ impl World {
     let scratch = Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
     let data = home.path().join("data");
+
+    crate::support::grounds::standalone(&data);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let asked: Asked = Arc::default();
@@ -255,4 +257,24 @@ async fn the_seeded_reviewer_answers_on_the_road_it_is_given() {
   .unwrap();
 
   assert_eq!(answered["choices"][0]["message"]["content"], "from deepseek-flash");
+}
+
+#[tokio::test]
+async fn a_reviewer_given_a_person_s_own_key_answers_on_that_key() {
+  let world = World::new(false).await;
+  let person = crate::support::supply::PERSON;
+
+  crate::support::supply::personal_key(world.scratch.db(), "deepseek").await;
+  agency_server::reviewer_seat::give(&world.ground).await.unwrap();
+
+  answer(
+    &world.ground,
+    &json!({ "model": "agent:reviewer", "messages": [{ "role": "user", "content": "?" }] }),
+    true,
+  )
+  .await
+  .map_err(|refusal| refusal.code)
+  .unwrap();
+
+  assert_eq!(world.asked.lock().unwrap()[0].0["model"], format!("deepseek-flash@u{person}"));
 }

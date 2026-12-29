@@ -7,6 +7,9 @@ label = "Codex"
 # Its engine is not the owner's own: what a session reads goes to the outside service.
 owners_engine = false
 
+# How its light models' names open, for a seat that wants a small one.
+light = ["gpt-5.6-luna"]
+
 [effort]
 # Every effort word a mapping of it may hold.
 words = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]

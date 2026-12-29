@@ -2,6 +2,7 @@
 //! the first registered provider that can answer, and is the person's to change from then on.
 
 use policy::roles::ROLES;
+use sea_orm::TransactionTrait;
 use store::all;
 
 use crate::control::claude_accounts::{Carrying, Judging, walk_for_user};
@@ -55,19 +56,34 @@ pub async fn give(ground: &Ground) -> Result<(), String> {
       continue;
     };
 
-    // Asked again: a person may have set a road or removed the seat while the providers were asked.
-    let now = role_agents::named(&ground.db, &agent.name).await.map_err(|why| why.detail)?;
-
-    if now.is_none_or(|seat| !seat.roads().is_empty()) {
-      return Ok(());
-    }
-
-    role_agents::write(&ground.db, &agent).await.map_err(|why| why.detail)?;
-
-    return settings::set(&ground.db, GIVEN, &agent.name).await.map_err(|why| why.detail);
+    return keep(ground, &agent).await;
   }
 
   Ok(())
+}
+
+// The road and its mark written together, on the seat as it stands now: a person may have changed it while the
+// providers were asked.
+async fn keep(ground: &Ground, road: &RoleAgent) -> Result<(), String> {
+  let failed = |why: sea_orm::DbErr| why.to_string();
+  let txn = ground.db.begin().await.map_err(failed)?;
+  let now = role_agents::named(&txn, &road.name).await.map_err(|why| why.detail)?;
+
+  let Some(seat) = now.filter(|seat| seat.roads().is_empty()) else {
+    return Ok(());
+  };
+  let agent = RoleAgent {
+    provider: road.provider.clone(),
+    model: road.model.clone(),
+    effort: road.effort.clone(),
+    thinking: road.thinking.clone(),
+    owner_account: road.owner_account,
+    ..seat
+  };
+
+  role_agents::write(&txn, &agent).await.map_err(|why| why.detail)?;
+  settings::set(&txn, GIVEN, &agent.name).await.map_err(|why| why.detail)?;
+  txn.commit().await.map_err(failed)
 }
 
 // Every registration a road may stand on, the first registered first; a provider the deployment itself holds the
