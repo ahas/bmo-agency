@@ -3407,7 +3407,8 @@ service.
     `unknown-message`, or `unknown-room` for an `askedIn` with no message; several are 422 `room-ambiguous`,
     naming them for `askedIn`; a receiver that is not there or does not answer is 502 `upstream-failed`. Each
     refusal raises nothing. A filing naming neither was asked in no room, save that a supervisor bound to one
-    room files for that room;
+    room files for that room. A filing asked in no room that names no repository and no `project`, from a turn
+    whose room's owner has a queue, is 422 `project-unnamed`, naming `project`;
   - **words agency could not read are said, and the filing goes on.** Where the request names no messages,
     or the receiver does not answer them, the item is raised with an empty conversation, the answer
     says why (`wordsRefused`) and shows the one piece the item was raised from — the filing itself, under the
