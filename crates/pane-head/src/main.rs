@@ -15,7 +15,8 @@ use std::time::Duration;
 
 use agent_host::ask::{Answer, Request, ask};
 use agent_host::layout::{Layout, name_component};
-use agent_host::place::STDERR_VARIABLE;
+use agent_host::place::{SCOPE_VARIABLE, STDERR_VARIABLE};
+use agent_host::scope::PaneScope;
 
 /// The one exit the pane's loop does not start the head again on.
 const HEAD_STOPPED: u8 = 3;
@@ -68,6 +69,11 @@ fn error_stream(env: &mut BTreeMap<String, String>) -> Option<File> {
   let path = env.remove(STDERR_VARIABLE).filter(|path| !path.is_empty())?;
 
   OpenOptions::new().create(true).append(true).mode(0o600).open(path).ok()
+}
+
+/// The scope a command names for its program, none where it names none or what it names does not read.
+fn pane_scope(env: &mut BTreeMap<String, String>) -> Option<PaneScope> {
+  PaneScope::read(&env.remove(SCOPE_VARIABLE)?)
 }
 
 /// What a start that failed says, naming the executable and the path it was looked for on.
@@ -208,6 +214,7 @@ fn main() -> ExitCode {
 
       let mut env = program_environment(env);
       let errors = error_stream(&mut env);
+      let scope = pane_scope(&mut env);
       let path = env.get("PATH").cloned().unwrap_or_default();
       let mut command = Command::new(program);
 
@@ -215,6 +222,11 @@ fn main() -> ExitCode {
 
       if let Some(errors) = errors {
         command.stderr(errors);
+      }
+
+      // Last before the exec, so the program and everything it starts stand in the scope from their first moment.
+      if let Some(scope) = scope {
+        scope.enter(std::process::id());
       }
 
       let why = command.exec();

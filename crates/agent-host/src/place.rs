@@ -15,6 +15,10 @@ use crate::layout::name_component;
 /// the program's error stream there as it starts it and hands the program its environment without it.
 pub const STDERR_VARIABLE: &str = "BMO_PANE_STDERR";
 
+/// The variable a command names the scope of its own its program starts in, a `scope::PaneScope` as JSON: the
+/// head moves itself there before it becomes the program and hands the program its environment without it.
+pub const SCOPE_VARIABLE: &str = "BMO_PANE_SCOPE";
+
 /// A command as the launcher hands it to a pane.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentCommand {

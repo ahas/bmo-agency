@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
@@ -14,6 +15,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use agent_host::ask::{Answer, Asks, Request, ask, listen};
 use agent_host::identity::ProcessIdentity;
 use agent_host::layout::Layout;
+use agent_host::scope::{PaneScope, Property};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -362,6 +364,59 @@ fn a_program_whose_command_names_an_error_file_writes_its_error_stream_there_and
   assert!(String::from_utf8_lossy(&ended.stderr).is_empty(), "{ended:?}");
   assert_eq!(fs::read_to_string(&said).unwrap(), "unnamed\n");
   assert_eq!(fs::read_to_string(&errors).unwrap(), "an earlier start\nthe cause\n");
+}
+
+// The program's scope is asked for around the head's own process, before it becomes the program; a manager
+// that refuses or stays silent leaves the program starting where it stands.
+#[test]
+fn a_program_named_a_scope_starts_in_it_or_where_it_stands_in_time() {
+  for (answer, wait_ms) in [("exit 0", 100), ("exit 1", 60_000), ("exec sleep 60", 100)] {
+    let root = Root::new();
+    let dir = root.data.path();
+    let (asked, said, busctl) = (dir.join("asked"), dir.join("said"), dir.join("busctl"));
+    let script = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > {}\n{answer}\n", asked.display());
+
+    fs::write(&busctl, script).unwrap();
+    fs::set_permissions(&busctl, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(dir.join("bus"), "").unwrap();
+
+    let scope = PaneScope {
+      prefix: "a-scope-".to_owned(),
+      properties: vec![Property::number("CPUWeight", 300), Property::word("Slice", "app.slice")],
+      wait_ms,
+      poll_ms: 5,
+    };
+    let path = std::env::var("PATH").unwrap();
+    let echo = format!("echo ${{BMO_PANE_SCOPE:-unnamed}} > {}", said.display());
+
+    root.program(
+      "chat",
+      &echo,
+      json!({ "command": { "args": [SH, "-c", echo], "cwd": dir, "env": { "PATH": path, "BMO_PANE_SCOPE": scope.written() } } }),
+    );
+
+    let ended = root.run(
+      "chat",
+      "p1",
+      &[
+        ("PATH", &format!("{}:{path}", dir.display())),
+        ("XDG_RUNTIME_DIR", dir.to_str().unwrap()),
+      ],
+    );
+
+    assert!(ended.status.success(), "{answer}: {ended:?}");
+    assert_eq!(fs::read_to_string(&said).unwrap(), "unnamed\n", "{answer}");
+
+    let asked = fs::read_to_string(&asked).unwrap();
+    let words: Vec<&str> = asked.lines().collect();
+    let pid = root.read("chat", "running.json")["pid"].to_string();
+    let after = |name: &str| words[words.iter().position(|word| *word == name).unwrap() + 2];
+
+    assert!(words.contains(&format!("a-scope-{pid}.scope").as_str()), "{asked}");
+    assert_eq!(words[words.iter().position(|word| *word == "PIDs").unwrap() + 3], pid);
+    assert_eq!(after("CPUWeight"), "300");
+    assert_eq!(after("Slice"), "app.slice");
+  }
 }
 
 #[test]

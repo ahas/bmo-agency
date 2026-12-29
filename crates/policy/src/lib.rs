@@ -63,6 +63,7 @@ pub mod stage_time;
 pub mod supervisor_runner;
 pub mod supervisors;
 pub mod supply;
+pub mod talk_scope;
 pub mod tiers;
 pub mod tool_clock;
 pub mod verb_words;

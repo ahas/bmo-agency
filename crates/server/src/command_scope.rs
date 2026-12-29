@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use agent_host::scope::{self, Property, UserManager};
 use harness_machine::model_use::with_user_bus;
 use policy::background_memory::BACKGROUND_MEMORY;
 
@@ -193,16 +194,10 @@ pub struct Manager {
 impl Manager {
   /// This machine's, for the user this process runs as.
   pub fn here() -> Self {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty()).map_or_else(
-      // SAFETY: getuid reads the process's own user and cannot fail.
-      || PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })),
-      PathBuf::from,
-    );
-
     Self {
       busctl: "busctl".into(),
       proc: "/proc".into(),
-      runtime,
+      runtime: scope::runtime_dir(),
       wait: Duration::from_millis(BACKGROUND_MEMORY.command_move_ms),
     }
   }
@@ -215,92 +210,29 @@ impl Manager {
     // A score that cannot be raised leaves the command as the kernel would have judged it anyway.
     let _ = std::fs::write(process.join("oom_score_adj"), "1000");
 
-    if !self.runtime.join("bus").exists() && !self.runtime.join("systemd/private").exists() {
-      return;
-    }
-
-    let cgroup = || std::fs::read_to_string(process.join("cgroup")).unwrap_or_default();
-    let unit = unit(&cgroup(), id);
-    let deadline = Instant::now() + self.wait;
+    let cgroup = std::fs::read_to_string(process.join("cgroup")).unwrap_or_default();
+    let manager = UserManager {
+      busctl: &self.busctl,
+      proc: &self.proc,
+      runtime: &self.runtime,
+    };
     let pause = Duration::from_millis(BACKGROUND_MEMORY.command_poll_ms);
 
-    if !self.ask(&start_call(&unit, pid, description), deadline, pause) {
-      return;
-    }
-
-    // The manager answers before the move is carried out.
-    let scope = format!("/{unit}");
-
-    while !cgroup().lines().any(|line| line.ends_with(&scope)) && Instant::now() < deadline {
-      std::thread::sleep(pause);
-    }
-  }
-
-  // Whether the manager took the call before the deadline; a call still unanswered then is ended.
-  fn ask(&self, call: &[String], deadline: Instant, pause: Duration) -> bool {
-    let mut command = Command::new(&self.busctl);
-
-    command
-      .args(call)
-      .env("XDG_RUNTIME_DIR", &self.runtime)
-      .stdin(Stdio::null())
-      .stdout(Stdio::null())
-      .stderr(Stdio::null());
-
-    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|address| address == "disabled:") {
-      command.env_remove("DBUS_SESSION_BUS_ADDRESS");
-    }
-
-    let Ok(mut child) = command.spawn() else { return false };
-
-    loop {
-      match child.try_wait() {
-        Ok(Some(status)) => return status.success(),
-        Ok(None) if Instant::now() < deadline => std::thread::sleep(pause),
-        _ => {
-          let _ = child.kill();
-          let _ = child.wait();
-
-          return false;
-        }
-      }
-    }
+    manager.enter(pid, &unit(&cgroup, id), &properties(description), self.wait, pause);
   }
 }
 
-// The manager's own call that starts a scope around a process already running.
-fn start_call(unit: &str, pid: u32, description: &str) -> Vec<String> {
-  let properties = [
-    ("MemoryMax", "t", (BACKGROUND_MEMORY.command_memory_gb * GIB).to_string()),
-    ("MemorySwapMax", "t", (BACKGROUND_MEMORY.command_swap_gb * GIB).to_string()),
-    ("OOMPolicy", "s", "kill".to_owned()),
-    ("Slice", "s", SLICE.to_owned()),
+// A command's limits and where its scope stands.
+fn properties(description: &str) -> [Property; 6] {
+  [
+    Property::number("MemoryMax", BACKGROUND_MEMORY.command_memory_gb * GIB),
+    Property::number("MemorySwapMax", BACKGROUND_MEMORY.command_swap_gb * GIB),
+    Property::word("OOMPolicy", "kill"),
+    Property::word("Slice", SLICE),
     // A scope that failed stays, so what ended it can still be read.
-    ("CollectMode", "s", "inactive".to_owned()),
-    ("Description", "s", description.to_owned()),
-  ];
-  let mut call: Vec<String> = [
-    "--user",
-    "call",
-    "org.freedesktop.systemd1",
-    "/org/freedesktop/systemd1",
-    "org.freedesktop.systemd1.Manager",
-    "StartTransientUnit",
-    "ssa(sv)a(sa(sv))",
+    Property::word("CollectMode", "inactive"),
+    Property::word("Description", description),
   ]
-  .map(str::to_owned)
-  .to_vec();
-
-  call.extend([unit.to_owned(), "fail".to_owned(), (properties.len() + 1).to_string()]);
-  call.extend(["PIDs", "au", "1"].map(str::to_owned));
-  call.push(pid.to_string());
-
-  for (name, kind, value) in properties {
-    call.extend([name.to_owned(), kind.to_owned(), value]);
-  }
-
-  call.push("0".to_owned());
-  call
 }
 
 /// The verb: the shell that ran it moved into its command's scope, described by the run's name and the

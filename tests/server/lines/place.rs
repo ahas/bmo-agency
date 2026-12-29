@@ -4,8 +4,10 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use agency_server::lines::place::*;
+use agency_server::watches::links::mark_place_on;
 use agent_host::identity::ProcessIdentity;
-use agent_host::place::ResidentCommand;
+use agent_host::place::{ResidentCommand, SCOPE_VARIABLE};
+use agent_host::scope::PaneScope;
 use harness_providers::Machine;
 use serde_json::{Map, Value, json};
 
@@ -153,6 +155,31 @@ fn a_command_opening_its_session_is_compared_by_the_form_that_resumes_it() {
   assert!(!program.command.env.contains_key("BMO_RUN_ROOM"));
   assert_eq!(program.opened, Some(Some(PathBuf::from("/fixture/home/.claude/projects/-w/s1.jsonl"))));
   assert_eq!(resumed.opened, Some(None));
+}
+
+// A live talk's program on this machine starts in a scope of its own, started again in it too.
+#[test]
+fn a_live_talk_s_program_on_this_machine_alone_is_handed_a_scope_of_its_own() {
+  let machine = Machine::with_env([("HOME".to_owned(), "/fixture/home".to_owned())], "/data");
+  let dir = tempfile::tempdir().unwrap();
+  let opening = ["claude".to_owned(), "--session-id".to_owned(), "s1".to_owned()];
+  let handed = |name: &str, node: Option<&str>| {
+    let place = dir.path().join(name);
+
+    mark_place_on(&place, node, "/w").unwrap();
+
+    let program = resident_of(&machine, &place, "/w", &opening, &BTreeMap::new(), "s1");
+    let scope = |command: &ResidentCommand| command.env.get(SCOPE_VARIABLE).cloned();
+
+    assert_eq!(scope(&program.command), scope(program.restart.as_ref().unwrap()), "{name}");
+    scope(&program.command).and_then(|written| PaneScope::read(&written))
+  };
+
+  assert_eq!(handed("live--100_agent", None).unwrap().prefix, "bmo-talk-");
+  assert_eq!(handed("live--101_agent", Some("a-node")), None);
+  assert_eq!(handed("own--100_agent", None), None);
+  assert_eq!(handed("agent", None), None);
+  assert_eq!(handed("worker", None), None);
 }
 
 /// a standing program whose road took an advisor is another program, started again on the session it stood on

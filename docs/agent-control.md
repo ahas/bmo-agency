@@ -4061,7 +4061,8 @@ them run a browser, and whose a place is.
 - **Bound are** the sessions' units, every top-level slice of the user manager but those the policy leaves,
   every transient service and scope of the user manager and every transient service of the system manager, save
   the units the policy and `backgroundSparedUnits` spare. The policy spares a person's own programs: the
-  desktop's app and snap scopes and the panes of tmux. A command's scope is not bound by itself, since it takes
+  desktop's app and snap scopes and the panes of tmux; and the scopes of live talks' programs (「A live talk's
+  program stands in a scope of its own」). A command's scope is not bound by itself, since it takes
   the processors of the slice it stands in; its memory is counted and capped like any other transient unit's.
 - **A pass every five seconds** sets `AllowedCPUs` for the run of the machine on each unit that holds another
   value, so work detached from its session is bound too. It stops and restarts nothing.
@@ -5393,6 +5394,17 @@ Launch adapters require an installed archive before opening included work. Refus
 - **The start after a compaction hands the rules itself.** It asks by the room, the people and the words the
   session last stood on and adds the answer behind the words to read again, under the limit; in a live talk's
   place as a room newly heard is, with the people.
+
+## A live talk's program stands in a scope of its own
+
+- **A person waits on a live talk's answer,** so its program does not stand in herdr's unit, which shares the
+  background work's processors and memory cap with every other program.
+- **The program of a live talk's place on this machine is handed `BMO_PANE_SCOPE`,** and its pane head moves
+  itself into a transient scope of `app.slice` just before it becomes the program, so the hooks and tool
+  servers the program starts stand there too. A command of its shell tool still takes a scope of its own.
+- **The scope is spared** from the background work's processors, memory cap and disk cap, and its numbers are
+  `policy/talk-scope.toml`'s: a heavy processor weight, no swap, a memory ceiling of its own.
+- **A head that gets no scope in the policy's wait** starts the program where it stands.
 
 ## A live talk's program is looked at every tenth of a second
 

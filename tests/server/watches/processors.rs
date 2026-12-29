@@ -95,6 +95,7 @@ fn sessions_top_slices_and_detached_work_are_bound_and_the_services_are_not() {
     unit("app-com.google.Chrome-7.scope", "yes", "app.slice", ""),
     unit("snap.firefox.firefox-7.scope", "yes", "app.slice", ""),
     unit("tmux-spawn-7.scope", "yes", "app.slice", ""),
+    unit("bmo-talk-7.scope", "yes", "app.slice", ""),
   ];
   let share = halves();
   let expected: Vec<(String, Processors)> =

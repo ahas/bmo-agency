@@ -10,7 +10,8 @@ session_units = ["herdr.service", "bmo-agent-host.service"]
 # The user manager's top-level slices left unbound; every other one is bound.
 unbound_slices = ["app.slice", "session.slice"]
 # Unit name patterns never bound, beside those the settings name; each matches a whole name, suffix included.
-# The desktop's apps and a terminal opened in tmux are the person's own programs, not background work.
+# The desktop's apps and a terminal opened in tmux are the person's own programs, not background work, and a
+# person waits on a live talk's program (talk-scope.toml).
 spared_units = [
   "init.scope",
   "bmo-node-link-*",
@@ -18,4 +19,5 @@ spared_units = [
   "app-*.scope",
   "snap.*.scope",
   "tmux-spawn-*.scope",
+  "bmo-talk-*.scope",
 ]

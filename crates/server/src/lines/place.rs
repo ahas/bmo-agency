@@ -9,11 +9,13 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use agent_host::identity::ProcessIdentity;
 use agent_host::layout::name_component;
-use agent_host::place::{ResidentCommand, RunningProgram};
+use agent_host::place::{ResidentCommand, RunningProgram, SCOPE_VARIABLE};
+use agent_host::scope::{PaneScope, Property};
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use policy::background_work::BACKGROUND_WORK;
 use policy::run_lines::RUN_LINES;
+use policy::talk_scope::TALK_SCOPE;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -24,6 +26,7 @@ use super::fault;
 use crate::Refusal;
 use crate::command_reading::job_guard::FILE_WRITERS;
 use crate::notice_settings;
+use crate::supervisor_run::own_rooms::live_place_room;
 use crate::watches::links::place_node;
 
 /// The variable a resident program names its place in.
@@ -290,16 +293,7 @@ pub fn write_place_settings(
     stop_flags.push(HOLD_UNRECORDED);
   }
 
-  let live: &[&str] = if place
-    .file_name()
-    .and_then(|name| name.to_str())
-    .and_then(crate::supervisor_run::own_rooms::live_place_room)
-    .is_some()
-  {
-    &[LIVE_TALK]
-  } else {
-    &[]
-  };
+  let live: &[&str] = if is_live_talk(place) { &[LIVE_TALK] } else { &[] };
   let mut submit_flags = live.to_vec();
 
   if holds.carry_background {
@@ -670,6 +664,31 @@ pub fn login_file_of(env: &BTreeMap<String, String>) -> Option<PathBuf> {
     .map(|dir| crate::places::trust::config_file(Path::new(dir)))
 }
 
+// Whether a place is the one a live talk's own program stands in.
+fn is_live_talk(place: &Path) -> bool {
+  place.file_name().and_then(|name| name.to_str()).and_then(live_place_room).is_some()
+}
+
+// The scope a live talk's program starts in, as its head reads it.
+fn talk_scope() -> String {
+  const GIB: u64 = 1024 * 1024 * 1024;
+  let policy = &*TALK_SCOPE;
+
+  PaneScope {
+    prefix: policy.prefix.clone(),
+    properties: vec![
+      Property::number("CPUWeight", policy.cpu_weight),
+      Property::number("MemoryMax", policy.memory_max_gb * GIB),
+      Property::number("MemorySwapMax", policy.memory_swap_max_gb * GIB),
+      Property::word("OOMPolicy", &policy.oom_policy),
+      Property::word("Slice", &policy.slice),
+    ],
+    wait_ms: policy.wait_ms,
+    poll_ms: policy.poll_ms,
+  }
+  .written()
+}
+
 /// The program a standing agent's command makes: its environment without the run's own variables and
 /// with the place it answers to, compared by the form that resumes its session, and the record whose
 /// existence says the session it opens is open.
@@ -688,6 +707,10 @@ pub fn resident_of(
     .collect();
 
   env.insert(PLACE_VARIABLE.to_owned(), place.to_string_lossy().into_owned());
+
+  if is_live_talk(place) && place_node(place).is_none() {
+    env.insert(SCOPE_VARIABLE.to_owned(), talk_scope());
+  }
 
   let restart = resumed_command(args, session);
   let opened = args.iter().any(|arg| arg == "--session-id").then(|| {

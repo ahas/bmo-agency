@@ -9,6 +9,7 @@ pub mod identity;
 pub mod layout;
 pub mod place;
 pub mod policy;
+pub mod scope;
 pub mod signals;
 pub mod supervise;
 pub mod trust;
