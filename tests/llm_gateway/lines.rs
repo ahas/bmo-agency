@@ -233,6 +233,61 @@ async fn a_request_pinned_to_a_full_node_holds_back_no_request_a_free_node_serve
   assert!(pinned.now_or_never().flatten().is_some(), "it goes once its node frees");
 }
 
+// A background request goes only to an empty seat, a seat another registration holds included, and behind an
+// urgent one that came after it.
+#[tokio::test]
+async fn a_background_request_takes_only_an_empty_seat_and_goes_behind_the_urgent() {
+  let lines = Arc::new(Lines::default());
+  let mut known = seated("one", &[("alpha", Some(2))]);
+  let shared = known["one"].clone();
+
+  known.insert("other".to_owned(), shared);
+  lines.know(known);
+
+  let held = lines.enter("other").now_or_never().flatten().expect("sent at once");
+  let mut background = Box::pin(lines.enter_background("one"));
+
+  assert!(background.as_mut().now_or_never().is_none(), "the seat has room but is not empty");
+
+  let urgent = lines.enter("one").now_or_never().flatten().expect("an urgent one takes the room");
+  let mut next = Box::pin(lines.enter("one"));
+
+  assert!(next.as_mut().now_or_never().is_none(), "the seat is full");
+  drop(held);
+
+  let next = next.now_or_never().flatten().expect("the later urgent one goes first");
+
+  assert!(background.as_mut().now_or_never().is_none());
+  drop((urgent, next));
+  assert!(background.now_or_never().flatten().is_some(), "it goes once the seat is empty");
+}
+
+#[tokio::test]
+async fn a_background_request_on_a_line_of_no_seat_waits_until_none_is_in_hand() {
+  let lines = Arc::new(Lines::default());
+
+  lines.know(HashMap::from([("card".to_owned(), line(None))]));
+
+  let held = lines.enter("card").now_or_never().flatten().expect("sent at once");
+  let mut background = Box::pin(lines.enter_background("card"));
+  let mut pinned = Box::pin(lines.enter_background("card@alpha"));
+
+  assert!(background.as_mut().now_or_never().is_none());
+  assert!(pinned.as_mut().now_or_never().is_none());
+
+  let urgent = lines.enter("card").now_or_never().flatten().expect("an urgent one goes at once");
+
+  drop(held);
+  assert!(background.as_mut().now_or_never().is_none(), "one is still in hand");
+  drop(urgent);
+
+  let went = background.now_or_never().flatten().expect("it goes once none is in hand");
+
+  assert!(pinned.as_mut().now_or_never().is_none(), "one background request at a time");
+  drop(went);
+  assert!(pinned.now_or_never().flatten().is_some());
+}
+
 fn registration(name: &str, addresses: Vec<RegisteredAddress>) -> Registration {
   Registration {
     name: name.into(),

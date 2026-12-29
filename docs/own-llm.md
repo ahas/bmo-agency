@@ -668,10 +668,15 @@ A reranker is an engine that scores documents against a query, such as a cross-e
     one frees. On a registration of several addresses it is sent under `<name>@<node>` of the node chosen,
     its body's model rewritten, where the table serving holds that entry; a request its engine answered busy
     chooses again when it stands in its line again.
-  - The waiting requests of every line are judged in the one order they came: each time a count changes, each
-    that can go goes in that order, so a request is passed only by later ones taking a place it cannot use,
-    and a pinned request on a full node holds back no later one that a free node serves.
+  - The waiting requests of every line are judged each time a count changes, the urgent ones in the order they
+    came and then the background ones (below) in theirs, and each that can go goes, so among its own kind a
+    request is passed only by later ones taking a place it cannot use, and a pinned request on a full node holds
+    back no later one that a free node serves.
   - A registration naming a card service has no seats at the front: its card door chooses the node.
+- **A background request waits for an empty seat:** one carrying `x-bmo-background: 1` takes only a seat with
+  no request in hand, or, where its registration has no seat at the front, goes only while the registration has
+  none in hand. It goes after every urgent request that can, and waits while an urgent one of its registration
+  does.
 - **A request its engine answers busy goes back into the line:** an answer of 429 to a model request on a
   registration is not handed to its caller. The request gives its place back, waits until a request in hand on
   any registration ends, or for the seconds the engine's `retry-after` names, held to the policy's most

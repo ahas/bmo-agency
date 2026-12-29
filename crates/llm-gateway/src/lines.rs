@@ -10,17 +10,22 @@
 //! node waits for that node's seat; one naming the registration alone takes the free seat with the fewest
 //! requests in hand, the registration's order among equals.
 //!
-//! Every waiting request of every line is judged in the one order they came: each time a count changes, each
-//! that can go goes, in that order, so a request is passed only by later ones taking a place it cannot use. The
-//! waits keep no clock of their own. A request its engine answered busy gives its places back and stands at the
-//! end of its line again.
+//! Every waiting request of every line is judged each time a count changes, and each that can go goes: the
+//! urgent ones in the order they came, then the background ones ([`BACKGROUND_HEADER`]) in theirs, so among its
+//! own kind a request is passed only by later ones taking a place it cannot use. A background request takes only
+//! a seat with no request in hand, or on a registration of no seat here goes only while it has none, and waits
+//! while an urgent one of its registration does. The waits keep no clock of their own. A request its engine
+//! answered busy gives its places back and stands at the end of its line again.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use store::registry::{RegisteredAddress, Registration};
 use tokio::sync::Notify;
+
+/// The header a request names itself background work by, with the value `1`.
+pub const BACKGROUND_HEADER: &str = "x-bmo-background";
 
 /// One address of a registration as its line counts it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,6 +102,7 @@ struct Waiter {
   registration: String,
   /// The node a request naming `<name>@<node>` is pinned to.
   pinned: Option<String>,
+  background: bool,
   /// Set once the request is let in, its places taken, until its caller picks it up.
   granted: Option<Grant>,
 }
@@ -131,9 +137,15 @@ fn fits(
     return Some(free);
   };
   let held = |seat: &str| seats_in_hand.get(seat).copied().unwrap_or_default();
-  let room = |address: &&Address| held(&address.seat) < address.most.unwrap_or(usize::MAX);
+  let room = |address: &&Address| {
+    let most = if waiter.background { 1 } else { address.most.unwrap_or(usize::MAX) };
 
-  if in_hand.get(&waiter.registration).copied().unwrap_or_default() >= line.most.unwrap_or(usize::MAX) {
+    held(&address.seat) < most
+  };
+  let registered = in_hand.get(&waiter.registration).copied().unwrap_or_default();
+  let seatless = || (!waiter.background || registered == 0).then_some(free);
+
+  if registered >= line.most.unwrap_or(usize::MAX) {
     return None;
   }
   match &waiter.pinned {
@@ -143,9 +155,9 @@ fn fits(
         sent_as: None,
       }),
       // A node the line holds no address of, a card's among them, takes the registration's place alone.
-      None => Some(free),
+      None => seatless(),
     },
-    None if line.addresses.is_empty() => Some(free),
+    None if line.addresses.is_empty() => seatless(),
     None => {
       let chosen = line.addresses.iter().filter(room).min_by_key(|address| held(&address.seat))?;
 
@@ -158,9 +170,22 @@ fn fits(
 }
 
 impl Counts {
-  // Every waiting request that can go now let in, in the order they came, each taking its places before the
-  // next is judged.
+  // Every waiting request that can go now let in, the urgent ones before the background ones and each kind in
+  // the order they came, each taking its places before the next is judged.
   fn admit(&mut self) {
+    self.admit_kind(false, &BTreeSet::new());
+
+    let urgent = self
+      .waiting
+      .values()
+      .filter(|waiter| !waiter.background && waiter.granted.is_none())
+      .map(|waiter| waiter.registration.clone())
+      .collect();
+
+    self.admit_kind(true, &urgent);
+  }
+
+  fn admit_kind(&mut self, background: bool, held_back: &BTreeSet<String>) {
     let Counts {
       lines,
       in_hand,
@@ -169,7 +194,13 @@ impl Counts {
       ..
     } = self;
 
-    for waiter in waiting.values_mut().filter(|waiter| waiter.granted.is_none()) {
+    let judged = waiting.values_mut().filter(|waiter| {
+      waiter.background == background
+        && waiter.granted.is_none()
+        && !held_back.contains(&waiter.registration)
+    });
+
+    for waiter in judged {
       if let Some(grant) = fits(lines, in_hand, seats_in_hand, waiter) {
         *in_hand.entry(waiter.registration.clone()).or_default() += 1;
         if let Some(seat) = &grant.seat {
@@ -280,6 +311,15 @@ impl Lines {
   /// A place for one request naming `model`, waited for until its registration and a seat have room, judged
   /// with every waiting request in the order they came; none at once where the name stands on no registration.
   pub async fn enter(self: &Arc<Self>, model: &str) -> Option<Pass> {
+    self.stand(model, false).await
+  }
+
+  /// As [`Lines::enter`], for a request that waits for an empty seat behind every urgent one.
+  pub async fn enter_background(self: &Arc<Self>, model: &str) -> Option<Pass> {
+    self.stand(model, true).await
+  }
+
+  async fn stand(self: &Arc<Self>, model: &str, background: bool) -> Option<Pass> {
     let mut waiting = {
       let mut counts = self.counts.lock().unwrap();
       let (registration, pinned) = Lines::line_of(&counts, model)?;
@@ -291,6 +331,7 @@ impl Lines {
         Waiter {
           registration,
           pinned,
+          background,
           granted: None,
         },
       );

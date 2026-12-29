@@ -51,7 +51,7 @@ use tokio::task::JoinHandle;
 
 use crate::costs::{Cost, Records};
 use crate::door::{Door, Seat};
-use crate::lines::{Line, Lines, Pass};
+use crate::lines::{BACKGROUND_HEADER, Line, Lines, Pass};
 use crate::permits::{self, PAID_CALL_HEADER, Permit, Refused};
 use crate::seat_waits::SeatWaits;
 use crate::shapes::Shapes;
@@ -633,6 +633,14 @@ impl Front {
     Bytes::from(serde_json::to_vec(&named).expect("a body read is written"))
   }
 
+  async fn enter_line(&self, model: &str, background: bool) -> Option<Pass> {
+    if background {
+      self.lines.enter_background(model).await
+    } else {
+      self.lines.enter(model).await
+    }
+  }
+
   /// One request, refused without the key, else carried to the child serving now and its answer
   /// carried back as it comes.
   pub async fn handle(self: &Arc<Self>, request: Request) -> Response {
@@ -668,6 +676,7 @@ impl Front {
       .get(SESSION_HEADER)
       .and_then(|named| named.to_str().ok())
       .map(str::to_owned);
+    let background = parts.headers.get(BACKGROUND_HEADER).is_some_and(|value| value == "1");
     if !own_key && !call_key_route(&parts.method, parts.uri.path()) {
       return gateway_key_only();
     }
@@ -721,7 +730,7 @@ impl Front {
       // holds both places until its answer ends.
       let pass = match model.as_deref() {
         Some(named) if carding => {
-          let entered = self.lines.enter(named);
+          let entered = self.enter_line(named, background);
 
           tokio::pin!(entered);
 
@@ -866,7 +875,7 @@ impl Front {
       drop((answer, connection, pass.take()));
       self.lines.after_busy(wait).await;
       pass = match model.as_deref() {
-        Some(named) => self.lines.enter(named).await,
+        Some(named) => self.enter_line(named, background).await,
         None => None,
       };
     };
