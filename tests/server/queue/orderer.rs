@@ -5,7 +5,7 @@
 
 use agency_server::outbox::Receiver;
 use agency_server::queue::orderer::{
-  JobService, Orderer, ordered_by_of, orderer_of_job, parent_of, room_of,
+  ordered_by_of, orderer_of_job, parent_of, room_of, JobService, Orderer,
 };
 use policy::job_notices::JOB_NOTICES;
 use serde_json::json;
@@ -145,7 +145,11 @@ async fn a_room_bound_to_the_item_s_scope_is_marked_as_such() {
   let asked_job = orderer_of_job(&vars, &json!({ "id": 7, "itemId": 2, "roomId": -300 })).await;
   let told_job = orderer_of_job(&vars, &json!({ "id": 8, "itemId": 3, "roomId": -300 })).await;
 
-  assert_eq!((asked.room, asked.scope_room), (Some(-200), true), "its own room, wherever it was asked");
+  assert_eq!(
+    (asked.room, asked.scope_room),
+    (Some(-200), true),
+    "its own room, wherever it was asked"
+  );
   assert_eq!((asked_job.room, asked_job.scope_room), (Some(-200), true), "its job's end too");
   assert_eq!((told.room, told.scope_room), (Some(-400), false), "the room it is to be told in");
   assert_eq!((told_job.room, told_job.scope_room), (Some(-400), false), "its job's end too");
