@@ -26,6 +26,7 @@ pub mod fallback;
 pub mod fault;
 mod gateway_members;
 pub mod github_deliveries;
+pub mod greeting_runs;
 pub mod harness;
 mod health;
 mod hook_routes;

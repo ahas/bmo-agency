@@ -2238,6 +2238,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/greeting-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One sentence a supervisor about to be registered would greet with, on the road and persona named. */
+        post: operations["createGreetingRuns"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supervisors": {
         parameters: {
             query?: never;
@@ -8450,6 +8467,24 @@ export interface components {
             source: string;
             target?: string | null;
         };
+        /** @description GreetingRun: the greeting as it was said, with the road it went out on. */
+        GreetingRun: {
+            text: string;
+            provider: string;
+            model: string;
+        };
+        /**
+         * @description GreetingRunAsk: the greeting of a supervisor about to be registered: the name it is shown by, its road, its
+         *     persona where it has one and the language to say it in.
+         */
+        GreetingRunAsk: {
+            label: string;
+            provider: string;
+            model: string;
+            effort?: string | null;
+            persona?: string | null;
+            language: string;
+        };
         /** @description SupervisorList: every supervisor. */
         SupervisorList: {
             items: components["schemas"]["Supervisor"][];
@@ -8735,6 +8770,8 @@ export interface components {
             ownerAccount?: number | null;
             /** Format: double */
             foldRatio?: number | null;
+            /** @description The persona it starts with, as its settings keep it; none where it has none. */
+            persona?: string | null;
         };
         /** @description SupervisorRoomList: the rooms a supervisor's sends went into, the latest first. */
         SupervisorRoomList: {
@@ -18881,6 +18918,35 @@ export interface operations {
             503: components["responses"]["NoLoginOpen"];
         };
     };
+    createGreetingRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GreetingRunAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GreetingRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["NoAnswer"];
+            503: components["responses"]["NoLoginOpen"];
+        };
+    };
     listSupervisors: {
         parameters: {
             query?: {
@@ -18929,6 +18995,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["NameTaken"];
             422: components["responses"]["UnitHoldsNoSeat"];
         };

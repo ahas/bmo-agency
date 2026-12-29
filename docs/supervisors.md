@@ -530,7 +530,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   (`docs/own-llm.md`, 「The keys」). Its records keep every app but the MCP servers its holder is not attached to
   (`docs/tools.md`, 「The apps a person reaches」).
 - **The mark is the platform's word alone:** the platform's own call or a platform administrator's sets it with
-  `PATCH /supervisors/{name}` naming `servesPlatform` (`docs/api.md`, 「supervisors」), and no seed sets it. A
+  `PATCH /supervisors/{name}` naming `servesPlatform`, or registers the supervisor under the deployment's agent
+  name, which writes it marked (`docs/api.md`, 「supervisors」); no seed sets it. A
   platform administrator's authority is a grant and never this mark: a supervisor of such an account the mark does
   not name is placed and limited as any person's.
 
@@ -1205,15 +1206,14 @@ rule to.
 
 ### A fresh brain's starting lessons
 
-- **The install's first chat agent starts with the lessons agency ships,** `deploy/first-lessons.json`: general
+- **The deployment's first chat agent starts with the lessons agency ships,** `deploy/first-lessons.json`: general
   rules for situations a supervisor meets — how it reports, researches, draws, queues work and tunes models —
   written for any owner, with nothing of one owner's machines, people or projects. Each is a `rule`
   memory with its words and the situation node that calls it, labelled `source` `seed`, about no room and no person.
-- **They are written once, by the install, and only into an empty brain.** The install's `first-lessons`
-  after-step, run once the first chat agent is registered and its brain made, finds that brain as agency does,
-  by the agent's key among the brains of the kind `agent`, and writes each lesson through the brain's own
-  `POST /brains/{brainId}/learnings` where the brain holds no memory of any status. A brain that already holds one,
-  kept from an earlier install or written since, is left as it is, and so is every brain of a supervisor added
-  later. No brain deployed means nothing is written.
+- **They are written once, as that agent is registered, and only into an empty brain.** Where `POST /supervisors`
+  registers the deployment's agent name and the brain made a brain for it, agency writes each lesson through the
+  brain's own `POST /brains/{brainId}/learnings` behind the answer, only where the brain holds no memory of any
+  status. A failure is logged and the registration stands. A brain kept from an earlier registration is left as
+  it is, and so is every brain of another supervisor.
 - **What the owner teaches later is the brain's own:** the lessons are rows like any other, confirmed,
   replaced or closed as the supervisor's discipline says; nothing writes them again.

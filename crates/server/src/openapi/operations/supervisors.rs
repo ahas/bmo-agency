@@ -32,7 +32,7 @@ pub(in crate::openapi) const SUPERVISORS: &[Operation] = &[
     params: &[],
     body: Some("SupervisorAsk"),
     answers: &[(201, Some("SupervisorRegistered"), false)],
-    codes: &["bad-request", "name-taken", "unit-holds-no-seat"],
+    codes: &["bad-request", "forbidden", "name-taken", "unit-holds-no-seat"],
   },
   Operation {
     method: "GET",

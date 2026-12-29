@@ -442,6 +442,11 @@
   thinking off. No other provider carries the line. The answer is the translation whole. A translation
   through the gateway leaves a run of its role and its log lines (`docs/run-records.md`, 「The run
   ledger」), as a run apart on Claude Code leaves its own.
+- **The greeting**: the sentence a supervisor about to be registered would greet with, asked through
+  `POST /greeting-runs` (`docs/api.md`, 「greetings」), goes out on the same runner and its key on the one road the
+  ask names, on the logins of the person asking, under no role and with no supervisor behind it, so nothing is
+  kept of its road. Its system prompt is `prompts/platform/greeting.md` and, where the ask names a persona, that
+  persona under the header a supervisor's prompt carries it under; its input is the name and the language.
 - **The app review**: the review of each item a shared plugin holds (`docs/person-nodes.md`, 「Shared apps」) goes out as a translation
   does, on the same runner and its key, as a supervisor: the maker's own, the first of theirs by name, else the
   research supervisor in force for the maker; on the first of that supervisor's roads the line carries that can

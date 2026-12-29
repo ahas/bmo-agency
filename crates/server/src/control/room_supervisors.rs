@@ -557,6 +557,7 @@ impl Route for Create {
         road: &road,
         fold_ratio: None,
         bound_room: Some(room),
+        serves_platform: false,
       },
     )
     .await?;

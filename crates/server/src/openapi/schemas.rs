@@ -287,6 +287,8 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "TranslationRunAsk" => g.subschema_for::<TranslationRunAsk>(),
     "TranslationTerm" => g.subschema_for::<TranslationTerm>(),
     "TranslationRun" => g.subschema_for::<TranslationRun>(),
+    "GreetingRunAsk" => g.subschema_for::<GreetingRunAsk>(),
+    "GreetingRun" => g.subschema_for::<GreetingRun>(),
     "JobInstruction" => g.subschema_for::<JobInstruction>(),
     "SessionWork" => g.subschema_for::<SessionWork>(),
     "SessionLoads" => g.subschema_for::<SessionLoads>(),

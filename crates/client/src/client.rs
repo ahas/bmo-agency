@@ -1514,6 +1514,12 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["translation-runs"]).json(body)).await
   }
 
+  /// `POST /greeting-runs`: One sentence a supervisor about to be registered would greet with, on the road and
+  /// persona named.
+  pub async fn create_greeting_runs(&self, body: &GreetingRunAsk) -> Answer<GreetingRun> {
+    self.answered(self.request(Method::POST, &["greeting-runs"]).json(body)).await
+  }
+
   /// `GET /jobs/{jobId}`: One job and the tokens its model has spent.
   pub async fn read_jobs_by_job_id(&self, job_id: i64) -> Answer<Job> {
     self.answered(self.request(Method::GET, &["jobs", &job_id.to_string()])).await

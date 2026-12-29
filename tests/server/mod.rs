@@ -89,6 +89,7 @@ mod control {
   mod events_publish;
   mod executions;
   mod fallback;
+  mod first_supervisor;
   mod front;
   mod gate_kinds;
   mod gateway_members;

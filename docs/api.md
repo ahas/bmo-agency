@@ -419,7 +419,10 @@ performs.
   refused 400 `owner-required`; and
   `foldRatio`, the first provider's declared default where none is given. The row is written as one added
   on the console is: the `room` scope, the `pieces` shape, warmed on its road's provider, the brain folder
-  `agents/<name>`, and no prompt folder.
+  `agents/<name>`, and no prompt folder. `persona`, where given, is stored as its settings keep it, judged as a
+  settings save judges it. A registration under the deployment's agent name (`AGENCY_AGENT_KEY`) is the platform's
+  own call's or the administrator's alone, any other caller refused 403 `forbidden`, and is written serving the
+  platform (`docs/supervisors.md`, 「Serving the platform」).
 - **A supervisor added on the console is added through the receiver,** which owns the rooms it answers: the
   console asks the receiver, the receiver writes the console's room, the supervisor's number there and the
   room's `supervisors` list, and asks `POST /supervisors` for the supervisor's half. Agency holds no room's
@@ -2153,6 +2156,19 @@ notice that holds nothing is withdrawn.
   (`docs/own-llm.md`, 「An agent answers as a model」). `x-bmo-background: 1` marks it background work.
 - **The refusals:** 400 `bad-request` or `text-only` (a picture asked of a road on Claude Code), 404
   `unknown-agent`, 409 `agent-off` or `no-road`, 503 `road-closed`, 502 `no-answer`.
+
+### greetings
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/greeting-runs` | One sentence a supervisor about to be registered would greet with: `label`, `provider`, `model`, an optional `effort` and `persona`, and `language`; answers 200 with `text` and the `provider` and `model` it went out on. |
+
+- **The platform's own call or the administrator's alone,** any other caller refused 403 `forbidden`. A road on
+  a provider that holds logins walks those of the person the call names, so a call naming none finds none there.
+- **Nothing of a supervisor is written:** no registration, room or brain (`docs/launch-lines.md`, 「The greeting」).
+- **Refusals:** 400 `bad-request` with `field` for a missing name or language, a persona longer than a settings
+  save takes or a road as a registration refuses it; 503 `no-login-open` where no road can answer; 502
+  `no-answer` where the road answered with nothing or failed.
 
 ### accounts, rest and usage
 

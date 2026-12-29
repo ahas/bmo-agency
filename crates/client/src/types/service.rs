@@ -366,3 +366,27 @@ pub struct CardPool {
   pub key: String,
   pub cards: u32,
 }
+
+/// GreetingRunAsk: the greeting of a supervisor about to be registered: the name it is shown by, its road, its
+/// persona where it has one and the language to say it in.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GreetingRunAsk {
+  pub label: String,
+  pub provider: String,
+  pub model: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub effort: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub persona: Option<String>,
+  pub language: String,
+}
+
+/// GreetingRun: the greeting as it was said, with the road it went out on.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GreetingRun {
+  pub text: String,
+  pub provider: String,
+  pub model: String,
+}

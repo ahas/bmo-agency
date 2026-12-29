@@ -9,13 +9,14 @@ use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use bmo_agency_client::BrainBirth;
 use policy::control_words::CONTROL_WORDS;
+use policy::deployment::DEPLOYMENT;
 use policy::fill_marks;
 use policy::roles::ROLES;
 use policy::supervisors::SUPERVISORS;
 use regex::Regex;
-use sea_orm::{ConnectionTrait, DatabaseConnection};
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde_json::{Value, json};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use store::run;
 
 use super::agent_sampling;
@@ -24,10 +25,11 @@ use super::role_agents::{queue_told, queue_told_on};
 use super::sessions::asked_by;
 use super::supervisor_removal::{Left, remove};
 use super::supervisor_reset::{reset_whole, rooms_named, to_its_end};
-use super::supervisor_settings::Settings;
+use super::supervisor_settings::{Settings, written_in};
 use super::{Call, Refused, Route, answer, set_setting, setting};
 use crate::access::Acting;
 use crate::conversational::Settings as Conversation;
+use crate::lines::plugged;
 use crate::now_ms;
 use crate::order::{self, Entry};
 use crate::peers::brain::{Brain, Made};
@@ -657,6 +659,7 @@ pub(super) struct Added<'a> {
   pub(super) fold_ratio: Option<f64>,
   /// The one room it is of, none for a supervisor of any.
   pub(super) bound_room: Option<i64>,
+  pub(super) serves_platform: bool,
 }
 
 pub(super) async fn insert<C: ConnectionTrait>(db: &C, added: Added<'_>) -> Result<(), Refused> {
@@ -669,8 +672,8 @@ pub(super) async fn insert<C: ConnectionTrait>(db: &C, added: Added<'_>) -> Resu
     db,
     r#"INSERT INTO "supervisors" ("name", "label", "owner_account", "icon", "brain_folder", "session_scope",
          "prompt_shape", "repository", "provider", "model", "effort", "thinking", "answer_tokens", "warming",
-         "fold_ratio", "created_at", "updated_at", "advisor", "thinking_budget", "bound_room_id")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $17, $18, $19)"#,
+         "fold_ratio", "created_at", "updated_at", "advisor", "thinking_budget", "bound_room_id", "serves_platform")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $17, $18, $19, $20)"#,
     vec![
       name.into(),
       added.label.into(),
@@ -691,6 +694,7 @@ pub(super) async fn insert<C: ConnectionTrait>(db: &C, added: Added<'_>) -> Resu
       road.advisor.clone().into(),
       road.thinking_budget.into(),
       added.bound_room.into(),
+      i64::from(added.serves_platform).into(),
     ],
   )
   .await?;
@@ -760,6 +764,19 @@ impl Route for SupervisorCreate {
     // A supervisor is filed under an account the caller reaches, else under the caller's own; the deployment's own
     // call, which is no person's, names it (docs/api.md, 「supervisors」).
     let acting = Acting::of(&call).await?;
+    // The deployment's own name makes the supervisor that serves the platform (docs/supervisors.md, 「Serving the platform」).
+    let platform = name == DEPLOYMENT.agent_key;
+
+    if platform && !acting.with_platform(call.ground()).await? {
+      return Err(
+        Refused::new(
+          StatusCode::FORBIDDEN,
+          format!("Only a platform administrator registers the supervisor {name}."),
+        )
+        .with_code("forbidden"),
+      );
+    }
+
     let owner = acting
       .files_under(call.ground(), named, &format!("the supervisor {name}"))
       .await?
@@ -775,8 +792,10 @@ impl Route for SupervisorCreate {
     let repository = repository_of(call.store(), &body).await?.flatten();
     let fold_ratio = fold_ratio_of(&body)?;
 
+    let written = call.store().begin().await?;
+
     insert(
-      call.store(),
+      &written,
       Added {
         name: &name,
         label: &label,
@@ -786,9 +805,21 @@ impl Route for SupervisorCreate {
         road: &road,
         fold_ratio,
         bound_room: None,
+        serves_platform: platform,
       },
     )
     .await?;
+
+    if let Some(persona) = body.get("persona").filter(|persona| !persona.is_null()) {
+      let settings = json!({ "agent": name, "persona": persona });
+      let lines = plugged::current(call.ground()).await;
+
+      if let Err(fault) = written_in(&written, &lines, &settings, &asked_by(&body)).await {
+        return fault.answer();
+      }
+    }
+
+    written.commit().await?;
     queue_told(&call);
 
     let supervisor = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
@@ -799,6 +830,10 @@ impl Route for SupervisorCreate {
     // 「Shared apps」); a brain made beside others of the account is given them by the brain itself.
     if let Some(account) = crate::catalogue::kept_on_birth(brain, owner) {
       crate::catalogue::spawn_keep(&call.shared_ground(), vec![account]);
+    }
+
+    if platform && brain == BrainBirth::Made {
+      teach(call.shared_ground(), name.clone());
     }
 
     eprintln!("agency: the supervisor {name} was registered");
@@ -826,6 +861,16 @@ async fn born(brain: &dyn Brain, supervisor: &Supervisor, label: &str) -> BrainB
       BrainBirth::Failed
     }
   }
+}
+
+// The shipped starting lessons written behind the answer, so a registration does not wait on each of them
+// (docs/supervisors.md, 「A fresh brain's starting lessons」).
+fn teach(ground: Arc<Ground>, name: String) {
+  tokio::spawn(async move {
+    if let Err(fault) = ground.peers.brain.first_lessons(&name).await {
+      eprintln!("agency: the supervisor {name} was registered without its starting lessons: {fault}");
+    }
+  });
 }
 
 /// `PATCH /supervisors/{supervisorName}`: the fields the body names changed, each judged as the registration

@@ -218,6 +218,9 @@
       "name": "translations"
     },
     {
+      "name": "greetings"
+    },
+    {
       "name": "supervisors"
     },
     {
@@ -9317,6 +9320,59 @@
         }
       }
     },
+    "/greeting-runs": {
+      "post": {
+        "operationId": "createGreetingRuns",
+        "tags": [
+          "greetings"
+        ],
+        "summary": "One sentence a supervisor about to be registered would greet with, on the road and persona named.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GreetingRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/NoLoginOpen"
+          },
+          "422": {
+            "$ref": "#/components/responses/NoAnswer"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "no-login-open",
+          "no-answer"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GreetingRunAsk"
+              }
+            }
+          }
+        }
+      }
+    },
     "/supervisors": {
       "get": {
         "operationId": "listSupervisors",
@@ -9386,6 +9442,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "409": {
             "$ref": "#/components/responses/NameTaken"
           },
@@ -9396,6 +9455,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "forbidden",
           "name-taken",
           "unit-holds-no-seat"
         ],
@@ -29211,6 +29271,62 @@
         ],
         "description": "TranslationTerm: a word of a part to translate and how the translation writes it: `source` as the text\nwrites it, and `target`, the source itself where none is named."
       },
+      "GreetingRun": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "provider",
+          "model"
+        ],
+        "description": "GreetingRun: the greeting as it was said, with the road it went out on."
+      },
+      "GreetingRunAsk": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "provider",
+          "model",
+          "language"
+        ],
+        "description": "GreetingRunAsk: the greeting of a supervisor about to be registered: the name it is shown by, its road, its\npersona where it has one and the language to say it in."
+      },
       "SupervisorList": {
         "type": "object",
         "properties": {
@@ -29849,6 +29965,13 @@
               "null"
             ],
             "format": "double"
+          },
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The persona it starts with, as its settings keep it; none where it has none."
           }
         },
         "required": [

@@ -453,6 +453,9 @@ pub struct SupervisorAsk {
   pub owner_account: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub fold_ratio: Option<f64>,
+  /// The persona it starts with, as its settings keep it; none where it has none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub persona: Option<String>,
 }
 
 /// SupervisorRegistered: a supervisor registered, and what became of its brain.

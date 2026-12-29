@@ -1,8 +1,10 @@
 //! The translate runner (docs/launch-lines.md, 「Translate runner」): one text translated on the road the road
 //! resolution answers for the `translate` key — one request through the model gateway on the registry's
 //! provider, a run apart on Claude Code — under the translator role's prompt and the instructions of the
-//! purpose asked. A text asked `aloud` goes out on the same road under the narrator role's prompt alone.
+//! purpose asked. A text asked `aloud` goes out on the same road under the narrator role's prompt alone. A
+//! shared app's review and a new supervisor's greeting are runs on the same line under no role.
 
+use policy::chat_line::CHAT_LINE;
 use policy::roles::ROLES;
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -21,7 +23,7 @@ use crate::job_run::claude::walk::{Attempt, Walking, on_accounts};
 use crate::lines::claude::{ApartRun, Command, Runs, apart_args, command_env};
 use crate::lines::worker::{effort_of, rulebook, system_prompt_file};
 use crate::lines::{Trees, read_required, role_prompt};
-use crate::order::Entry;
+use crate::order::{Entry, Order};
 use crate::places::Ground;
 use crate::road::{self, Ask};
 use crate::run_ledger;
@@ -130,14 +132,15 @@ impl Purpose {
   }
 }
 
-/// What a run on the translate runner is for: a translation for its purpose, or a shared app's review
-/// (docs/launch-lines.md, 「The app review」), each under its role.
+/// What a run on the translate runner is for: a translation for its purpose under its role, or, under none, a
+/// shared app's review (docs/launch-lines.md, 「The app review」) or a new supervisor's greeting (「The greeting」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Work {
   Translation(Purpose),
   Review,
   /// An agent's answer to one question (`crate::agent_answers`).
   Answer,
+  Greeting,
 }
 
 impl Work {
@@ -146,25 +149,27 @@ impl Work {
       Self::Translation(purpose) => purpose.word(),
       Self::Review => "app-review",
       Self::Answer => ANSWER,
+      Self::Greeting => GREETING,
     }
   }
 
-  // The role a run of the work holds: its purpose's for a translation; none for a review, which goes out as its
-  // supervisor under a role no store holds, so it opens a fresh session and is seated on no agent, and an answer
-  // does the same.
+  // The role a run of the work holds: its purpose's for a translation; none for a review or a greeting, which go
+  // out under a name no store holds, so each opens a fresh session and is seated on no agent, and an answer does
+  // the same.
   pub(crate) fn role(self) -> &'static str {
     match self {
       Self::Translation(purpose) => purpose.role(),
       Self::Review => REVIEW,
       Self::Answer => ANSWER,
+      Self::Greeting => GREETING,
     }
   }
 
-  // The agent a run apart is filed under: a translation's role, and the translator's folder's for a review.
+  // The agent a run apart is filed under: a translation's role, and the translator's folder's for the others.
   fn agent(self) -> &'static str {
     match self {
       Self::Translation(purpose) => purpose.role(),
-      Self::Review | Self::Answer => AGENT,
+      Self::Review | Self::Answer | Self::Greeting => AGENT,
     }
   }
 }
@@ -177,6 +182,12 @@ const ANSWER: &str = "agent-answer";
 
 /// The review's system prompt, a file of the platform's prompts.
 const REVIEW_PROMPT: &str = "prompts/platform/app-review.md";
+
+/// The name a greeting's run holds in place of a role, which no store holds.
+const GREETING: &str = "greeting";
+
+/// The greeting's system prompt, a file of the platform's prompts.
+const GREETING_PROMPT: &str = "prompts/platform/greeting.md";
 
 /// The supervisor a shared item's review goes out as (docs/launch-lines.md, 「The app review」): the maker's own, the
 /// first of theirs by name, else the research supervisor in force for them; none where neither stands.
@@ -262,6 +273,74 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
   }
 
   answer
+}
+
+/// What a greeting is said with.
+pub struct Greeting<'a> {
+  pub label: &'a str,
+  pub language: &'a str,
+  pub persona: Option<&'a str>,
+}
+
+/// A greeting's system prompt: the platform's greeting prompt, then the persona under the header a supervisor's
+/// prompt carries it under, where there is one.
+pub fn greeting_prompt(trees: &Trees, persona: Option<&str>) -> Result<String, String> {
+  let prompt = read_required(&trees.code.join(GREETING_PROMPT)).map_err(|why| why.detail)?;
+
+  Ok(match persona {
+    Some(persona) => format!("{}\n\n{}\n\n{persona}", prompt.trim(), CHAT_LINE.persona.header),
+    None => prompt.trim().to_owned(),
+  })
+}
+
+/// One sentence greeting `user` on the road named (docs/launch-lines.md, 「The greeting」): no supervisor stands
+/// behind it, so nothing is kept of its road and no fact is told of it.
+pub async fn greet(
+  ground: &Ground,
+  user: Carrying,
+  greeting: Greeting<'_>,
+  road: Entry,
+) -> Result<Translated, Refused> {
+  let order = Order {
+    entries: vec![road],
+    forced: None,
+  };
+  let resolution = road::resolve(ground, &Ask::of(road::Row::Role(GREETING), LINE, &order).carrying(user))
+    .await
+    .map_err(Refused::NoAnswer)?;
+  let Some(taken) = resolution.road().cloned() else {
+    return Err(Refused::Closed(resolution.sentence()));
+  };
+  let trees = Trees::of(ground);
+  let system = greeting_prompt(&trees, greeting.persona).map_err(Refused::NoAnswer)?;
+  let input = format!("Your name: {}\nLanguage: {}", greeting.label, greeting.language);
+  let answer = if on_the_gateway(&taken.provider) {
+    recorded(ground, (Work::Greeting, greeting.language), &taken, &system, &input).await
+  } else if taken.provider == crate::lines::runner::PROVIDER {
+    let entry = resolution.taken().map(|step| &step.entry);
+    let walked = resolution.walked_accounts();
+
+    // Its system prompt carries this one persona, so it reads a file of its own.
+    apart_on_claude(
+      ground,
+      &trees,
+      Work::Greeting,
+      (&taken.model, entry),
+      (user, &walked),
+      (&system, true),
+      &input,
+    )
+    .await
+  } else {
+    Err(format!("{} carries no greeting", taken.provider))
+  }
+  .map_err(Refused::NoAnswer)?;
+
+  Ok(Translated {
+    text: answer,
+    provider: taken.provider,
+    model: taken.model,
+  })
 }
 
 /// A translation's system prompt: the translator role's prompt, where the store's role carries one, then the

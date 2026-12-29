@@ -156,6 +156,17 @@ const GATE_KINDS_AND_TRANSLATIONS: &[Operation] = &[
     answers: &[(200, Some("TranslationRun"), false)],
     codes: &["bad-request", "no-login-open", "too-large", "no-answer"],
   },
+  Operation {
+    method: "POST",
+    path: "/greeting-runs",
+    id: "createGreetingRuns",
+    tag: "greetings",
+    summary: "One sentence a supervisor about to be registered would greet with, on the road and persona named.",
+    params: &[],
+    body: Some("GreetingRunAsk"),
+    answers: &[(200, Some("GreetingRun"), false)],
+    codes: &["bad-request", "forbidden", "no-login-open", "no-answer"],
+  },
 ];
 
 /// Every operation in groups, in the order the document lists them.

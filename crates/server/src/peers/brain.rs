@@ -8,13 +8,50 @@ use std::sync::Arc;
 
 use bmo_brain_client::{
   Brain as BrainMember, BrainClient, BrainKind, BrainsQuery, ClientFailure, ConsolidationQuery,
-  Declaration, DeclaredMemory, HolderReach, MemoriesQuery, NewBrain, NewMemory, PersonaQuery, RecallHealth,
-  SubjectsQuery, Tending,
+  Declaration, DeclaredMemory, HolderReach, Learning, MemoriesQuery, NewBrain, NewMemory, PersonaQuery,
+  RecallHealth, SubjectsQuery, Tending,
 };
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::{Asking, Keyed, PeerAddress, PeerFault, Refusal, Variables, keyed_call};
+
+// The lessons the deployment's first chat agent starts with (docs/supervisors.md, 「A fresh brain's starting lessons」).
+const FIRST_LESSONS: &str = include_str!("../../../../deploy/first-lessons.json");
+
+#[derive(Deserialize)]
+struct Lessons {
+  lessons: Vec<Lesson>,
+}
+
+#[derive(Deserialize)]
+struct Lesson {
+  text: String,
+  situations: Vec<String>,
+}
+
+fn first_lessons() -> Result<Vec<Learning>, serde_json::Error> {
+  serde_json::from_str::<Lessons>(FIRST_LESSONS)?
+    .lessons
+    .into_iter()
+    .map(|lesson| {
+      let situations: Vec<Value> = lesson
+        .situations
+        .iter()
+        .map(|text| serde_json::json!({ "text": text, "new": true }))
+        .collect();
+
+      serde_json::from_value(serde_json::json!({
+        "type": "rule",
+        "text": lesson.text,
+        "situations": situations,
+        "source": "own",
+        "labels": { "source": "seed" },
+        "actorName": "install",
+      }))
+    })
+    .collect()
+}
 
 /// Where the deployment names the brain.
 pub const ADDRESS: Variables = Variables {
@@ -93,6 +130,10 @@ pub trait Brain: Send + Sync {
   /// deployed.
   fn make_unlisted<'a>(&'a self, _agent: &'a str, _name: &'a str, _owner: Option<i64>) -> Asking<'a, Made> {
     Box::pin(async { Ok(Made::Undeployed) })
+  }
+  /// The shipped starting lessons written into the agent's brain, only where it holds no memory at all.
+  fn first_lessons<'a>(&'a self, _agent: &'a str) -> Asking<'a, ()> {
+    Box::pin(async { Ok(()) })
   }
   /// The agent's brain let go whole, once nothing writes there.
   fn forget<'a>(&'a self, agent: &'a str) -> Asking<'a, ()>;
@@ -239,6 +280,37 @@ impl PublishedBrain {
     let page = keyed_call!(self.client, client => client.brains(&query)).await.map_err(fault)?;
 
     Ok(page.items.into_iter().next())
+  }
+
+  async fn taught(&self, agent: &str) -> Result<(), PeerFault> {
+    let Some(brain) = self.find(agent).await? else {
+      return Ok(());
+    };
+    let any = MemoriesQuery {
+      limit: Some(1),
+      record: Some(false),
+      ..MemoriesQuery::default()
+    };
+    let held = keyed_call!(self.client, client => client.memories(brain.id, &any))
+      .await
+      .map_err(fault)?;
+
+    if !held.items.is_empty() {
+      return Ok(());
+    }
+
+    let lessons = first_lessons().map_err(|why| PeerFault::Malformed {
+      peer: PEER,
+      detail: format!("the shipped lessons: {why}"),
+    })?;
+
+    for lesson in lessons {
+      keyed_call!(self.client, client => client.learn(brain.id, &lesson))
+        .await
+        .map_err(fault)?;
+    }
+
+    Ok(())
   }
 
   /// The agent's brain found and, where asked, let go: how many brains went, none where it has none.
@@ -454,6 +526,10 @@ impl Brain for PublishedBrain {
 
   fn make_unlisted<'a>(&'a self, agent: &'a str, name: &'a str, owner: Option<i64>) -> Asking<'a, Made> {
     Box::pin(async move { self.made(agent, name, owner, Some(false)).await })
+  }
+
+  fn first_lessons<'a>(&'a self, agent: &'a str) -> Asking<'a, ()> {
+    Box::pin(async move { self.taught(agent).await })
   }
 
   fn forget<'a>(&'a self, agent: &'a str) -> Asking<'a, ()> {
