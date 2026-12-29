@@ -46,7 +46,7 @@ fn words(ended: &Ended, command: &str) -> String {
     .replace("{swap}", &policy.command_swap_gb.to_string())
     .replace("{program}", program)
     // Last, so nothing inside the command is read as a mark.
-    .replace("{command}", &crate::text::within(command, COMMAND_CHARS))
+    .replace("{command}", crate::text::within(command, COMMAND_CHARS))
 }
 
 // The command of the call `id`, as the session's record holds it.
