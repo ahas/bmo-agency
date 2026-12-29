@@ -410,6 +410,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   hour where its provider declares no lifetime), the road and login are those it opened on, what its prefix is
   composed of has not changed and its window is under the fold ratio. Otherwise what was kept is cleared and a
   new session opens. The start answers which (`resumed`).
+- **A send takes the launch composed ahead of it.** A start and each answered send of a supervisor with one
+  session across its rooms compose the next send's launch, so a setting or a tool limit changed mid-talk may
+  reach the talk one send late.
 - **A send stays on the road its session opened on.** Only the send that opens it goes out on the supervisor's
   road where the chosen one does not answer. A send of a session no start made ready is refused.
 - **It takes no part in the supervisor's replacement, handoff, reset asks, fold or cache warming.** A program idle

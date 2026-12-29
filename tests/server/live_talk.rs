@@ -292,6 +292,33 @@ async fn a_room_s_settings_changed_in_a_talk_leave_it_in_its_session_and_reach_t
   assert!(!started(&stand).await, "the next talk opens on the new settings");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tool_limit_set_mid_talk_reaches_the_program_by_the_second_send_after_it() {
+  let stand = stand(None).await;
+
+  played(&stand);
+  started(&stand).await;
+  answered(&stand).await;
+  stand
+    .scratch
+    .run(
+      r#"INSERT INTO "supervisor_settings" ("agent", "tools_allowed") VALUES ($1, '["room.chat"]')"#,
+      vec![AGENT.into()],
+    )
+    .await;
+  answered(&stand).await;
+  answered(&stand).await;
+
+  let args = Place::of(&stand.ground.roots.data, &lane().place())
+    .program()
+    .expect("the talk's program stands")
+    .command
+    .args;
+  let denied = args.windows(2).find(|pair| pair[0] == "--disallowedTools").map(|pair| &pair[1]);
+
+  assert!(denied.is_some_and(|denied| denied.split(',').any(|tool| tool == "Bash")), "{args:?}");
+}
+
 // A talk in a linked room is told the room it is linked to, and reads that room's model and instructions until a
 // start names it no more.
 #[tokio::test(flavor = "multi_thread")]

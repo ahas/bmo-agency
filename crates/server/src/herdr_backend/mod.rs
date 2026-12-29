@@ -34,6 +34,7 @@ pub use seating::*;
 
 mod folds;
 mod live;
+mod live_ready;
 mod replacement;
 mod sends;
 
@@ -249,6 +250,8 @@ pub struct HerdrSessions {
   numbered: AtomicU64,
   // The questions the sessions' runs stand on, put to their callers.
   questions: Questions,
+  // What each live talk's session holds composed for its next send.
+  live_ready: Mutex<HashMap<SessionId, live_ready::Slot>>,
   // The sessions whose send going now hears no words pushed into it.
   deaf: Mutex<HashSet<SessionId>>,
   // What each session's sends wrote of their answers, shared with the pickup of the sends a process before
@@ -341,6 +344,7 @@ impl HerdrSessions {
       conversations: Mutex::default(),
       numbered: AtomicU64::new(1),
       questions: Questions::default(),
+      live_ready: Mutex::default(),
       deaf: Mutex::default(),
       outputs,
       own_used: Mutex::default(),

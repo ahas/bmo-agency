@@ -3,6 +3,7 @@
 //! session while its cache is warm and nothing it was opened on has changed, and a send stays on the road the
 //! session opened on; only the send that opens it may go out on the supervisor's road in place of the one chosen.
 
+use super::live_ready::named_model;
 use super::*;
 
 use crate::door::resident::takes_words_mid_send;
@@ -69,6 +70,7 @@ impl HerdrSessions {
       && kept.opened.as_ref().is_some_and(|opened| opened.road == road)
       && kept.launch_key.as_deref() == Some(key.as_str())
       && kept.context_share.is_none_or(|share| share < pinned.supervisor.fold_ratio);
+    let first = road.clone();
 
     if !resumed {
       self.live_clear(agent, chat_id).await?;
@@ -78,6 +80,12 @@ impl HerdrSessions {
       };
 
       opened_on(&ground.db, lane, &opened, &key).await.map_err(store_fault)?;
+    }
+
+    if self.keeps_one(agent).await {
+      let (number, _) = self.take_prepared(&session);
+
+      self.prepare_live(agent, chat_id, first, None, number).await;
     }
 
     Ok(resumed)
@@ -341,17 +349,19 @@ impl HerdrSessions {
     let Some(room) = &context.room else {
       return Err(NoAnswer::Failed(format!("{agent}: a send across rooms names the room it answers")));
     };
-    // On the supervisor's own provider and model the launch is its row's, its effort and advisor with it.
-    let named = pinned
-      .supervisor
-      .road()
-      .is_none_or(|own| (own.provider.as_str(), own.model.as_str()) != (&road.provider, &road.model))
-      .then_some(road.model.as_str());
+    let named = named_model(pinned, road);
     let (place, session) = (lane.place(), lane.session());
     let launch = launch_on(agent, &place, &session, room, context, held, named, None);
-    let line_run = crate::lines::chat::chat_run(ground, &ground.machine(), &launch, prompt, false)
-      .await
-      .map_err(failed)?;
+    let (number, made) = self.take_prepared(&SessionId(session.clone()));
+    let fits = made.filter(|made| {
+      made.road == *road && made.named.as_deref() == named && made.base_persona == context.base_persona
+    });
+    let line_run = match fits {
+      Some(made) => made.for_send(&launch, prompt),
+      None => crate::lines::chat::chat_run(ground, &ground.machine(), &launch, prompt, false)
+        .await
+        .map_err(failed)?,
+    };
 
     lane.mark_system(&ground.db, &line_run.system_hash).await.map_err(failed)?;
 
@@ -361,6 +371,12 @@ impl HerdrSessions {
       Some(reply) => reply,
       None => self.run_composed(log, &place, &line_run, &context.answers, began, shown).await?,
     };
+
+    let base_persona = context.base_persona.clone();
+
+    self
+      .prepare_live(agent, lane.reset_room().unwrap_or_default(), road.clone(), base_persona, number)
+      .await;
 
     Ok((reply, None))
   }
@@ -435,6 +451,8 @@ impl HerdrSessions {
     let ground = self.ground();
     let lane = Lane::Live { agent, chat_id };
     let place = lane.place();
+
+    self.drop_prepared(&SessionId(lane.session()));
 
     // Killed and waited on: a program only asked to end is still alive when it is looked for below.
     let taken = crate::supervisor_run::run::take_down_in(ground, &place, &Release::Killed, |_| true).await;
