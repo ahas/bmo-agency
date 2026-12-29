@@ -31,6 +31,8 @@ These bind a job that edits, commits and closes, beside the standing rules.
 ## Code and tests
 
 - **Read the `bmo-code-clean` skill before writing code and `bmo-code-test-writing` before writing tests.**
+- **A test run whose result changes over time keeps what a video of it is drawn from,** such as positions or
+  frames per time step, for failed runs too, or makes the video during the run.
 - **Copy every `notice:` line of the check into the report as it stands,** and say under it what was done about
   it or why it was left.
 
