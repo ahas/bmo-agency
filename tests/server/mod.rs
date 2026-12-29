@@ -42,6 +42,7 @@ mod command_reading {
   mod shell;
   mod unread;
   mod waits;
+  mod wide_search;
   mod writes;
 }
 

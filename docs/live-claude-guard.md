@@ -360,6 +360,22 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **Nothing opens it.** The refusal names the program and the word it was read in, and says how to read the
   file's keys.
 
+## A search over the whole machine is refused
+
+- **Whom it holds:** a job's program and a supervisor's.
+- **Why:** a walk of the home or of the whole machine reads so much from the disk that other sessions' reads,
+  the memory recalled before an answer among them, stop finishing in time.
+- **What it refuses:** `find`, `fd`, `rg`, a recursive `grep`, `du`, `tree`, `ls -R` and a recursive or tree
+  view of `eza`, pointed at the home, a folder above it, or a `*` standing directly in one of those. A search
+  naming no path is judged by the folder the shell stands in. It follows `cd`, the variables the command
+  assigns, substitutions, `bash -c` and `eval`.
+- **What it lets through:** a named folder below the home or outside its line, a walk limited to a depth of
+  three or less, a path whose value the text does not give, and an `rg` or `grep` that reads its input. A depth
+  given to `du` only shortens what it prints, so it lets nothing through.
+- **What it does not read:** a script file, and where a subshell's `cd` ends: the folder it went to is taken
+  to hold for the rest of the line.
+- **Nothing opens it.** The refusal says what to ask instead.
+
 ## A supervisor never writes into a deploy tree
 
 - **Why:** a repository goes live through the testbed's deployment, asked with the hosted deploy tool once its

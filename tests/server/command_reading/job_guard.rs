@@ -615,6 +615,15 @@ async fn a_command_that_would_print_a_saved_value_is_refused_without_asking_the_
   );
 }
 
+#[tokio::test]
+async fn a_search_over_the_whole_machine_is_refused_to_a_job_and_a_supervisor() {
+  for refuses in [JOB, SUPERVISOR] {
+    let why = refused(answered("grep -rn x ~/", refuses, &Stand::default()).await);
+
+    assert!(why.contains("rg --files"), "{why}");
+  }
+}
+
 // A job working in one checkout of `web`, its send carrying out the given part.
 fn looking(part: Option<(u32, u32)>) -> Stand {
   Stand {

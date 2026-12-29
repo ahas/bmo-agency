@@ -18,6 +18,7 @@ pub mod shell;
 pub mod testbed;
 pub mod unread;
 pub mod waits;
+pub mod wide_search;
 pub mod writes;
 
 use std::time::Duration;

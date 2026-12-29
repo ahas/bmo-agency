@@ -1,7 +1,7 @@
 //! The job guard: what agency's shell hook refuses of a shell command on a line whose programs are jobs'
 //! (docs/live-claude-guard.md). It refuses, in this order, what no opening lets through — Claude Code in
 //! print mode, a removal the CLI would stop on, a shell habit that stalls a job, a command that prints a
-//! saved value, a change to the statement document the job's item does not open, a write into another
+//! saved value, a search over the whole machine, a change to the statement document the job's item does not open, a write into another
 //! worker's checkout, a write of a file an umbrella's folder tracks — then a heavy command
 //! started outside the testbed, then a command that starts Claude Code, writes into its session records, forks
 //! a session or puts words into a pane, unless the job has opened the live-Claude guard for itself, in which
@@ -29,6 +29,7 @@ use super::reviewed::Review;
 use super::saved_values::print_refusal;
 use super::testbed::{Classified, testbed_refusal};
 use super::unread::unread_refusal;
+use super::wide_search::search_refusal;
 use super::writes::{
   Checkouts, DeployTree, Standing, deploy_command_write, deploy_file_write, foreign_command_write,
   foreign_file_write, foreign_refusal, may_write, sealed_command_write, sealed_file_write, sealed_refusal,
@@ -228,7 +229,7 @@ pub fn deploy_refusal(tree: &DeployTree, why: &str) -> String {
 }
 
 /// Why a supervisor's shell command or file tool's call may not run as asked, or nothing: a command the CLI
-/// would stop on a confirmation before, a write into a deploy tree of a repository agency holds, or a change
+/// would stop on a confirmation before, a search over the whole machine, a write into a deploy tree of a repository agency holds, or a change
 /// through git there. Nothing opens it.
 pub async fn supervisor_refusal(
   command: Option<&str>,
@@ -237,9 +238,11 @@ pub async fn supervisor_refusal(
   cwd: Option<&str>,
   ground: &impl JobGround,
 ) -> Option<String> {
-  if let Some(refused) =
-    command.and_then(|command| removal_refusal(command).or_else(|| unread_refusal(command)))
-  {
+  if let Some(refused) = command.and_then(|command| {
+    removal_refusal(command)
+      .or_else(|| unread_refusal(command))
+      .or_else(|| search_refusal(command, home, cwd))
+  }) {
     return Some(refused);
   }
 
@@ -280,6 +283,7 @@ pub async fn job_refusal(
     .or_else(|| removal_refusal(command))
     .or_else(|| habit_refusal(command, call))
     .or_else(|| print_refusal(command, home, cwd))
+    .or_else(|| search_refusal(command, home, cwd))
   {
     return Some(refused);
   }
