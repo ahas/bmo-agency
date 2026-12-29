@@ -44,7 +44,7 @@ pub struct Search;
 /// The browse runner: the browser's tools and the web.
 pub struct Browse;
 
-/// The plain runner: the instructions handed in as the whole of what its run is told, and nothing to reach.
+/// The plain runner: its run is told the notices piece and the instructions handed in, and reaches nothing.
 pub struct Plain;
 
 /// A runner line's run as composed, less its prompt, which is put into its program (docs/agents.md, 「Runs
@@ -255,8 +255,7 @@ pub fn is_runner_line(name: &str) -> bool {
 }
 
 /// A runner line's run with the instructions a thrown-away session's caller handed in whole (docs/api.md,
-/// 「sessions」): those instructions as one system prompt, behind the platform's harness opening where the line
-/// opens on it, written under a name its text gives so two runs handed the same instructions read one prefix;
+/// 「sessions」): those instructions as one system prompt, behind the pieces its line's carries name before them, written under a name its text gives so two runs handed the same instructions read one prefix;
 /// the line's standing MCP configuration, the tools it allows, whether its program keeps its own commands and
 /// its agent's own thinking; on the model, effort and tier given.
 pub async fn given_run(

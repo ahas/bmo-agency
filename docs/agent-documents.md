@@ -56,7 +56,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   opening in its whole system prompt
   (`docs/launch-lines.md`) — so a session pays for it once rather than on every send;
   `worker/result-languages.md`, the result-language piece, filled with the languages a registration names
-  and carried right after the standing rules by a run on such a registration alone (`docs/own-llm.md`, 「A
+  and carried after the standing rules and the notices piece by a run on such a registration alone (`docs/own-llm.md`, 「A
   run on the worker line is composed as on Claude」); and `handoff.md` in
   a repository's prompt folder, the instruction a run there writes its own handoff note by, where the
   repository holds one. A repository's definition route answers all three (`docs/api.md`,

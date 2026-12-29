@@ -297,8 +297,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   worked for the person asking — rewritten, translated, summarized, continued or answered over — and handed back
   in the note's own line grammar for the person to place.
 - **Its line is the plain line, and it carries no prompt:** the note unit starts each session naming the
-  instructions it opens on, `systemPrompt`, and those instructions are the whole of the run's system prompt — no
-  harness opening, no persona and nothing of the platform's (`docs/launch-lines.md`, 「Plain runner」). Its runs
+  instructions it opens on, `systemPrompt`, and the run's system prompt is the notices piece and those instructions
+  — no harness opening and no persona (`docs/launch-lines.md`, 「Plain runner」). Its runs
   are shown no tool and no MCP server and read no CLAUDE.md, memory, setting or skill, so a run reads the passage
   it is handed and nothing else (`docs/api.md`, 「sessions」). It holds no bundle.
 - **Its runs stand under the person's account.** The note unit asks its slot under the person's own supervisor,

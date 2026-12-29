@@ -1397,7 +1397,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   registration's name, window and answer ceiling (「How requests go」 above), beside the
   effort word and the records home every run on a registration has; **and the languages it writes
   results in,** where the registration names some: the line's rules carry the result-language piece,
-  `prompts/agents/worker/result-languages.md`, filled with that list, right after the standing rules, so
+  `prompts/agents/worker/result-languages.md`, filled with that list, after the standing rules and the notices piece, so
   a session on the registration holds it in its prefix. The piece says that where the brief names a
   result language outside the list, every result written for a person is written in English, and that
   the person reads it in their own language through the translation shown beside it
