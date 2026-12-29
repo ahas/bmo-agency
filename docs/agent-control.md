@@ -4249,9 +4249,9 @@ them run a browser, and whose a place is.
   「A stage moved to another seat」).
 - **A seat promised to a moved stage asks for nothing.** A live job whose current stage names an agent that holds
   no active slot request of the job's own promises that seat; until the job is let in on it the queue's take asks
-  no item and no other job's stage of that seat, whatever its place or role. The promise is read from the job's
-  kept stage seats and active request, so it holds across a restart of agency (`docs/job-review.md`, 「A stage
-  moved to another seat」).
+  no item and no other job's stage of that seat, whatever its place or role. A job whose review is
+  parked, and a job held waiting for a road or a supply, is promised no seat. The promise is read from what the job
+  keeps, so it holds across a restart of agency (`docs/job-review.md`, 「A stage moved to another seat」).
 - **The ask is a question of the job service, put in the seat's name.** `askerName` is the seat, `itemId` the
   item, `addressee` the supervisor and `supervisorOnly` true, so it never stands before a person; it carries
   the two choices `start` and `wait`, and no recommendation, because whether the work may start is the

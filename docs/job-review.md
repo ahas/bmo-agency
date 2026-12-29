@@ -64,9 +64,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **A send the review asks for runs the job again:** the job is `running` while it goes and `reviewing` once it
   has answered, as many times as the review asks. A failed verification writes the job `running` as the
   orderer's rejection does, so a job that waits for a seat or a checkout for the work it was sent back reads as
-  that wait and never as a review; and a parked review that waits to take its checkout again stands under a
-  `checkout` hold naming the repository. A send that ends in anything but an answer — failed, blocked,
-  stopped, cut — ends the job as any job's send ends it, its review left as it stood.
+  that wait and never as a review; and a parked review that waits to go on stands under a `seat` hold while no
+  agent is free for it, or a `checkout` hold naming the repository while its checkout is taken. A send that ends
+  in anything but an answer — failed, blocked, stopped, cut — ends the job as any job's send ends it, its review left as it stood.
 - **The job keeps where its review stands,** read on every read of the job (`docs/api.md`, 「assignments and
   jobs」): its stages, the stage under way and how many there are, the round, the check due now — kept while a
   question of it is out, and none while a work send runs or its examination already passed —, how many times
@@ -461,7 +461,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   («The states of a job under review»), and its orderer told `job-review-held` to hand the send it waits on, or
   settle why none can be. The time it was last told and whether it was raised are kept on the job, so a restart
   tells neither again early, and both are cleared once a send goes out, an owner's question is put, the review is
-  parked or the job ends. A job whose review was so parked takes its checkout and its seat again when its next send is handed («The owner's word»).
+  parked or the job ends. A job whose review was so parked takes a seat, on the same agent or another of its role,
+  and its checkout again when its next send is handed («The owner's word»).
 
 ## The worker's word that the work is done
 
@@ -667,12 +668,27 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 - **The owner's settling answer is written as the round's ruling** and told to the orderer as the check due, with
   the owner's words; the orderer then sends the work back, folding the owner's word into the rework, or passes
   it.
-- **A job that gave its seat up takes its checkout again before its next send:** the same checkout, held for
-  the job as a launch holds one, since the job's session and its commits stand there; then a checkout of every repository it kept a loan of, chosen and waited for as its
-  launch took them, the send's words opening with where each now stands (`docs/worker-slots.md`, 「Loans across
-  a job's review」); and its agent's seat, asked in the line for that agent and waited for however long that
-  takes, since the review's move asked for that send. A job stopped while it waits for any of them goes no
-  further.
+- **A job that gave its seat up takes a seat and its checkout again before its next send.** This holds for both
+  pauses that park a review. The seat is settled first and looked at again before each try for the checkout, so no
+  checkout is held while the job waits for a seat:
+  - The agent the job ran on takes the send where it is free: it takes one more run and is promised to no job.
+  - Where that agent is at other work, a stage that names it moves to a free agent of the same role, picked and
+    written as a gone seat's stage is (「A stage moved to another seat」), with a line in the job's log.
+  - Where no agent of the role is free, the job waits under a `seat` hold and takes whichever frees first, the one
+    it ran on included.
+  - A stage naming an agent other than the one the job ran on, as after a supervisor's move, keeps that agent,
+    and the send waits in that agent's line. A stage naming no agent asks for a free seat of its role as its send
+    begins.
+  - A job at no stage whose agent is at other work drops the agent from its row, and the line gives it a free
+    seat of its role.
+  - A stage moved during the wait is followed to its new seat. Only a stop ends the wait.
+- **The checkout follows the seat:** the same checkout, held for the job as a launch holds one, since the job's
+  session and its commits stand there; then a checkout of every repository it kept a loan of, chosen and waited for
+  as its launch took them, the send's words opening with where each now stands (`docs/worker-slots.md`, 「Loans
+  across a job's review」). The send then asks the line for its agent's seat and waits however long that takes,
+  since the review's move asked for that send. It continues the job's work as any send of the review does, on the
+  same session or on its handoff (「The sends the review asks for」).
+- **A fork's branches take only the checkout this way,** each asking a seat of its own.
 
 ## The owner's pass
 
@@ -747,8 +763,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   seat that is free and whose road answers then, which the job writes on its row for that stage. The rest go out
   on the seat the job holds, asking for no slot of its own, so the job's next stage, question or rework runs on
   its agent before any other job waiting for that agent starts; each goes out on the job's road as
-  `docs/cache-fallback.md` resolves it. A job its review paused, its seat given back (「The owner's word」 above),
-  asks for a slot of its role again, as its first send asked it.
+  `docs/cache-fallback.md` resolves it. A job its review paused, its seat given back,
+  takes a seat again as 「The owner's word」 says.
 - **What each send is told is the policy's** (`policy/job-review.toml`): the words the review hands over, said
   to be the review's, and what the send ends with — the answer to the question, or the report of the rework or
   of the stage. A question or rework sent to the investigation closes with `plan_again`, which has it write the
@@ -760,9 +776,10 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 
 ## A stage moved to another seat
 
-- **A supervisor moves a stage on its own judgement, and a stage moves by itself only where its seat is gone.**
-  `POST /job-moves` (`docs/api.md`, 「assignments and jobs」) rewrites the seat a stage names, as a launch judges it;
-  no failure of a seat, wait or road does. A seat is gone where the agent a stage or a branch names leaves the
+- **A supervisor moves a stage on its own judgement. A stage moves by itself only where its seat is gone, or where
+  a parked job's next send finds the agent it ran on at other work** (「The owner's word」). `POST /job-moves`
+  (`docs/api.md`, 「assignments and jobs」) rewrites the seat a stage names, as a launch judges it; no failure of a
+  seat, wait or road does. A seat is gone where the agent a stage or a branch names leaves the
   register or is switched off and the job holds no active slot request on it: the stage then moves, as that move
   does, to the first agent of the node's role that stands where the job's checkout stands, takes one more run and
   is promised to no other job, and the job is never ended for it. Where none is free the stage's agent and model
@@ -794,9 +811,10 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   carries, is moved by the seat alone, and its send is asked on the new seat when it goes out.
 - **A seat a stage was moved to is promised to that job.** A live job whose current stage's seat names an agent
   that holds no active slot request of the job's own promises that seat, and the queue's take asks no free seat of
-  the agent's name about any item or any other job's stage while the promise stands. The promise is read from the
-  job's kept stage seats and its active request alone, so it holds across a restart of agency, and it ends as the
-  job is let in on that seat, when its active request names it.
+  the agent's name about any item or any other job's stage while the promise stands. A job whose review is parked,
+  and a job held waiting for a road or a supply, gave its seat back and is promised none. The promise is read from
+  what the job keeps (its stage seats, active request, parked mark and hold), so it holds across a restart of
+  agency. It ends as the job is let in on that seat, when its active request names it.
 - **A wait for a gone seat is left.** A job's send that waits in the line of an agent, or for a road or a supply,
   and finds its agent gone is marked moved and handed back as a send whose stage moved is, so the stage settles on
   another seat of its role; a branch's send gives its ask back and is asked again on the seat its stage settles on.
