@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use agency_server::door::endpoint::*;
 use agency_server::door::execution::Identity;
-use agency_server::door::liveness::{door_ending, keeping_endings};
+use agency_server::door::liveness::{door_ending, found_of, keeping_endings, left_open, place_found};
 use agency_server::door::local_take::LocalTake;
 use agency_server::door::record::Reply;
 use agency_server::door::resident::{Ending, ResidentRun, Seat, Timings, Watch, put};
@@ -14,6 +14,7 @@ use agency_server::door::stall::{StallChange, StallClock};
 use agency_server::door::stand::Interrupt;
 use agency_server::door::surface::{Clocks, Run, SurfaceEnding, SurfaceSend, send};
 use agency_server::door::tool_clock::ToolClock;
+use agency_server::lines::place::Place as LinePlace;
 use agency_server::places::Ground;
 use agency_server::places::home::is_head;
 use agent_host::identity::ProcessIdentity;
@@ -26,6 +27,7 @@ use policy::resident_run::RESIDENT_RUN;
 use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
+use tokio::task::AbortHandle;
 
 use super::stop_rest::Program;
 use crate::server::lines::token::issuing_host;
@@ -35,15 +37,28 @@ use crate::support::common::herdr::HerdrModel;
 
 const AGENT: &str = "tester-road";
 
-struct Quiet;
+// The notes the door told the watches of a stage's sends, in order.
+type Heard = Arc<Mutex<Vec<String>>>;
 
-impl Watch for Quiet {}
+fn hear(heard: &Heard, text: &str) {
+  heard.lock().unwrap().push(text.to_owned());
+}
+
+struct Quiet(Heard);
+
+impl Watch for Quiet {
+  async fn note(&mut self, text: &str) {
+    hear(&self.0, text);
+  }
+}
 
 // Signals once the door has noted that the send's session was compacted.
-struct Clocked(Arc<Notify>);
+struct Clocked(Arc<Notify>, Heard);
 
 impl Watch for Clocked {
   async fn note(&mut self, text: &str) {
+    hear(&self.1, text);
+
     if text.contains("was compacted") {
       self.0.notify_one();
     }
@@ -59,9 +74,14 @@ impl Watch for Clocked {
 struct Still {
   ends: bool,
   told: Arc<Notify>,
+  heard: Heard,
 }
 
 impl Watch for Still {
+  async fn note(&mut self, text: &str) {
+    hear(&self.heard, text);
+  }
+
   fn ends_stalled(&self) -> bool {
     self.ends
   }
@@ -90,10 +110,13 @@ struct Restanding {
   noted: Arc<Notify>,
   closes: Option<HerdrModel>,
   bound: Option<Duration>,
+  heard: Heard,
 }
 
 impl Watch for Restanding {
   async fn note(&mut self, text: &str) {
+    hear(&self.heard, text);
+
     let why = &DOOR_WORDS.notes.not_taken;
 
     if text != fill_marks(&DOOR_WORDS.notes.stand_again, &[("why", why)]) {
@@ -127,6 +150,8 @@ struct Stage {
   home: tempfile::TempDir,
   ground: Ground,
   herdr: HerdrModel,
+  heard: Heard,
+  player: OnceLock<AbortHandle>,
 }
 
 async fn stage() -> Stage {
@@ -167,6 +192,8 @@ async fn stage() -> Stage {
     home,
     ground,
     herdr,
+    heard: Heard::default(),
+    player: OnceLock::new(),
   }
 }
 
@@ -204,7 +231,7 @@ impl Stage {
     let (herdr, config, cwd) = (self.herdr.clone(), self.config(), self.home.path().join("work"));
     let place = Place::named(&self.ground.roots.data, AGENT);
 
-    tokio::spawn(async move {
+    let playing = tokio::spawn(async move {
       let mut programs: Vec<Program> = Vec::new();
       let mut stood = None;
       let mut session = String::new();
@@ -276,7 +303,37 @@ impl Stage {
 
         tokio::time::sleep(Duration::from_millis(50)).await;
       }
-    })
+    });
+
+    self.player.set(playing.abort_handle()).expect("one program is played on a stage");
+    playing
+  }
+
+  // What `sending` comes to. Past its bound the test fails on where the send stands, read while it still does.
+  async fn bounded<T>(&self, sending: impl Future<Output = T>) -> T {
+    let mut sending = Box::pin(sending);
+
+    match tokio::time::timeout(Duration::from_secs(120), &mut sending).await {
+      Ok(ended) => ended,
+      Err(_) => panic!("the send did not end within its bound\n{}", self.standing().await),
+    }
+  }
+
+  async fn standing(&self) -> String {
+    let left = left_open(&self.ground.db)
+      .await
+      .map(|rows| rows.iter().map(found_of).collect::<Vec<_>>());
+    let place = place_found(&LinePlace::of(&self.ground.roots.data, AGENT));
+
+    format!(
+      "notes: {:#?}\nsends left open: {left:#?}\nplace: {place}\npanes: {:#?}\nwords put in: {:?}\n\
+       keys pressed: {:?}\nfake program over: {:?}",
+      self.heard.lock().unwrap(),
+      self.herdr.panes(),
+      self.herdr.prompts(),
+      self.herdr.keys(),
+      self.player.get().map(AbortHandle::is_finished),
+    )
   }
 
   // A job's send into the agent's standing program, on a new session.
@@ -318,7 +375,7 @@ impl Stage {
 
   // One send through the gateway's surface, on a command opening or resuming the session named.
   async fn send(&self, name: &str, flag: &str, session: &str) -> SurfaceEnding {
-    self.watched(name, flag, session, &mut Quiet).await
+    self.watched(name, flag, session, &mut Quiet(self.heard.clone())).await
   }
 
   async fn watched<W: Watch>(&self, name: &str, flag: &str, session: &str, watch: &mut W) -> SurfaceEnding {
@@ -355,9 +412,9 @@ impl Stage {
       },
     };
 
-    tokio::time::timeout(Duration::from_secs(120), send(&self.ground, "registered", &asked, watch))
+    self
+      .bounded(send(&self.ground, "registered", &asked, watch))
       .await
-      .expect("the send ends within its bound")
       .expect("the send is put in and ended")
   }
 }
@@ -418,11 +475,11 @@ async fn a_compaction_types_nothing_where_a_hook_hands_its_words_and_a_notice_go
   let session = format!("road-compacted-{}", std::process::id());
   let send = stage.resident(&session);
 
-  let ending =
-    tokio::time::timeout(Duration::from_secs(120), put(&stage.ground, &send, &mut Clocked(noted.clone())))
-      .await
-      .expect("the send ends within its bound")
-      .expect("the send is put in and ended");
+  let mut watch = Clocked(noted.clone(), stage.heard.clone());
+  let ending = stage
+    .bounded(put(&stage.ground, &send, &mut watch))
+    .await
+    .expect("the send is put in and ended");
   let Ending::Answered { reply, .. } = ending else { panic!("the send is answered") };
 
   assert_eq!(reply.text, "done");
@@ -512,6 +569,7 @@ async fn a_role_s_send_that_stands_still_ends_stalled_and_a_job_s_is_only_told()
   let mut role = Still {
     ends: true,
     told: Arc::default(),
+    heard: stage.heard.clone(),
   };
 
   let (ended, kept) = keeping_endings(async {
@@ -529,6 +587,7 @@ async fn a_role_s_send_that_stands_still_ends_stalled_and_a_job_s_is_only_told()
   let mut job = Still {
     ends: false,
     told: told.clone(),
+    heard: stage.heard.clone(),
   };
   let job_session = format!("road-held-{}", std::process::id());
   let going = stage.watched("worker-word:held", "--resume", &job_session, &mut job);
@@ -554,6 +613,7 @@ async fn a_role_s_send_answered_with_no_closing_line_keeps_its_answer() {
   let mut role = Still {
     ends: true,
     told: Arc::default(),
+    heard: stage.heard.clone(),
   };
 
   let ended = stage.watched("worker-word:open", "--session-id", &session, &mut role).await;
@@ -576,13 +636,14 @@ async fn a_pane_gone_while_the_program_is_stood_again_ends_the_send_vanished() {
     noted: Arc::default(),
     closes: Some(stage.herdr.clone()),
     bound: None,
+    heard: stage.heard.clone(),
   };
 
   stage.herdr.refuses_prompts();
 
-  let ending = tokio::time::timeout(Duration::from_secs(120), put(&stage.ground, &send, &mut watch))
+  let ending = stage
+    .bounded(put(&stage.ground, &send, &mut watch))
     .await
-    .expect("the send ends within its bound")
     .expect("the send is put in and ended");
 
   assert!(matches!(ending, Ending::Vanished { unready: true, .. }), "{ending:?}");
@@ -601,6 +662,7 @@ async fn a_program_that_does_not_stand_again_ends_the_send_unsubmitted_on_its_bo
     noted: noted.clone(),
     closes: None,
     bound: Some(Duration::from_secs(3)),
+    heard: stage.heard.clone(),
   };
   let cwd = stage.home.path().join("work");
   let record = ClaudeCode::records_under(&stage.config(), &cwd, &session).swap_remove(0);
@@ -617,14 +679,16 @@ async fn a_program_that_does_not_stand_again_ends_the_send_unsubmitted_on_its_bo
         () = tokio::time::sleep(Duration::from_millis(100)) => {}
       }
     }
+
+    std::future::pending().await
   };
-  let sending = tokio::time::timeout(Duration::from_secs(120), put(&stage.ground, &send, &mut watch));
-  let (ending, ()) = tokio::join!(sending, async {
-    tokio::time::timeout(Duration::from_secs(60), writing)
-      .await
-      .expect("the program is stood again");
-  });
-  let ending = ending.expect("the send ends within its bound").expect("the send is put in and ended");
+  let sending = async {
+    tokio::select! {
+      ending = put(&stage.ground, &send, &mut watch) => ending,
+      never = writing => never,
+    }
+  };
+  let ending = stage.bounded(sending).await.expect("the send is put in and ended");
   let Ending::Unsubmitted { why, .. } = ending else {
     panic!("the send is unsubmitted: {ending:?}")
   };
