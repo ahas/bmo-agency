@@ -43,15 +43,17 @@ fn entry(namespace: &str, name: &str, capability: &str, more: Value) -> Value {
   entry
 }
 
-fn tool_host(socket: &std::path::Path) {
+// With `lines`, the host also says what each line takes from the placed tools, and serves a `web` namespace.
+fn tool_host(socket: &std::path::Path, lines: bool) {
   let listener = UnixListener::bind(socket).unwrap();
   let app = axum::Router::new()
     .route(
       "/namespaces",
-      get(|| async {
+      get(move || async move {
         let namespace = |name: &str| json!({ "name": name, "facts": {}, "toolCount": 2 });
-
-        let items = ["agency", "bmo", "worker"].map(namespace);
+        let served = ["agency", "bmo", "worker", "web"];
+        let items: Vec<Value> =
+          served[..if lines { 4 } else { 3 }].iter().map(|name| namespace(name)).collect();
 
         axum::Json(json!({ "items": items, "more": false }))
       }),
@@ -65,6 +67,7 @@ fn tool_host(socket: &std::path::Path) {
             entry("bmo", "drive_list", "room.tools", json!({ "app": "drive" })),
             entry("bmo", "todo_show", "room.tools", json!({ "bundles": ["web.read"] })),
           ],
+          "web" => vec![entry("web", "web_fetch", "node.exec", json!({}))],
           _ => vec![
             entry("worker", "site_read", "web.sites", json!({})),
             entry("worker", "todo_show", "queue.read", json!({})),
@@ -74,6 +77,8 @@ fn tool_host(socket: &std::path::Path) {
         axum::Json(json!({ "items": items, "more": false }))
       }),
     );
+
+  let app = if lines { app.merge(crate::support::plugged::routes()) } else { app };
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 }
@@ -86,6 +91,10 @@ struct Stood {
 }
 
 async fn stood(with_host: bool, with_kinds: bool) -> Stood {
+  stood_with(with_host, with_kinds, false).await
+}
+
+async fn stood_with(with_host: bool, with_kinds: bool, with_lines: bool) -> Stood {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let home = tempfile::tempdir().unwrap();
@@ -96,7 +105,7 @@ async fn stood(with_host: bool, with_kinds: bool) -> Stood {
   std::fs::set_permissions(&pocket, std::fs::Permissions::from_mode(0o755)).unwrap();
 
   if with_host {
-    tool_host(&socket);
+    tool_host(&socket, with_lines);
   }
 
   let chain = axum::Router::new()
@@ -275,6 +284,24 @@ async fn a_role_an_account_owns_is_no_user_even_to_its_owner() {
 
   assert_eq!(status, 200, "{answer}");
   assert!(!users(&answer, "bmo/todo_show").contains(&"role:coder".to_owned()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_and_an_agent_holding_a_plugged_in_tool_are_its_users() {
+  let stood = stood_with(true, true, true).await;
+  let (status, answer) = listed(&stood).await;
+
+  assert_eq!(status, 200, "{answer}");
+  assert!(users(&answer, "web/web_fetch").contains(&"role:worker".to_owned()), "{answer}");
+
+  stood
+    ._scratch
+    .run(r#"UPDATE "roles" SET "owner_account" = 40 WHERE "name" = 'coder'"#, vec![])
+    .await;
+
+  let (_, answer) = listed(&stood).await;
+
+  assert!(users(&answer, "web/web_fetch").contains(&"agent:coder-u40".to_owned()), "{answer}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

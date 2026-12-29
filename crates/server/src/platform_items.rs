@@ -154,6 +154,7 @@ async fn users(ground: &Ground, reach: &mut Reach<'_>, account: Option<i64>) -> 
   let mut found = Vec::new();
   let mut supervisors = Supervisors::default();
   let relations = crate::relations::of(ground);
+  let lines = crate::lines::plugged::current(ground).await;
 
   for supervisor in supervisors::every(&ground.db).await? {
     let (capabilities, namespaces) =
@@ -212,14 +213,14 @@ async fn users(ground: &Ground, reach: &mut Reach<'_>, account: Option<i64>) -> 
       true => names(&builtins::role_skills(ground, &role.name, account).await?),
       false => BTreeSet::new(),
     };
-    let mut capabilities = names(RUN_LINES.capabilities(&role.line));
+    let mut capabilities = names(&lines.capabilities(&role.line));
 
     capabilities.extend(role.bundles_for(account).iter().cloned());
     found.push(User {
       kind: ROLE,
       name: role.name.clone(),
       label: Some(role.label.clone()),
-      namespaces: names(RUN_LINES.namespaces(&role.line)),
+      namespaces: names(&lines.namespaces(&role.line)),
       capabilities,
       apps_off: apps.of(ground, account).await?,
       release_skills,
@@ -235,7 +236,7 @@ async fn users(ground: &Ground, reach: &mut Reach<'_>, account: Option<i64>) -> 
       continue;
     }
 
-    let mut capabilities = names(RUN_LINES.capabilities(&role.line));
+    let mut capabilities = names(&lines.capabilities(&role.line));
 
     capabilities.extend(
       agent
@@ -256,7 +257,7 @@ async fn users(ground: &Ground, reach: &mut Reach<'_>, account: Option<i64>) -> 
       role: Some(agent.role),
       name: agent.name,
       label: agent.label,
-      namespaces: names(RUN_LINES.namespaces(&role.line)),
+      namespaces: names(&lines.namespaces(&role.line)),
       capabilities,
       apps_off,
       release_skills: built.skills.into_iter().filter(|skill| skill.on).map(|skill| skill.name).collect(),
