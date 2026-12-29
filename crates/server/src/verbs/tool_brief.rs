@@ -17,11 +17,14 @@ use super::behind::{self, Left, Read, Waiting};
 use super::brief_pieces;
 use super::handed;
 use super::hook_text::{self, Brief, HookText, Rank, units};
-use super::step_recall::nothing_to_ask;
+use super::step_recall::{append_line, nothing_to_ask};
 use crate::places::locks::hold_waiting;
 
 // How long either read may take before the call goes on without it.
 pub(super) const READ_SECONDS: u64 = 5;
+
+/// The file under the data root a line is added to for each lesson read that failed.
+pub const CUT_FILE: &str = "agency/brief-cuts";
 
 // How many lessons a brief carries.
 const LESSONS: u32 = 3;
@@ -116,14 +119,23 @@ pub(super) async fn printed(command: &mut Command) -> Option<String> {
 /// What a call of `tool` run as `command` gave: a refusal that says there is nothing to read is told apart from
 /// a call that was not answered.
 pub async fn reading(command: &mut Command, tool: &str) -> Reading<String> {
+  answer_of(command, tool).await.unwrap_or(Reading::Unread)
+}
+
+// What a call gave, else why it was not answered: `timeout`, `unrun` or the exit status.
+async fn answer_of(command: &mut Command, tool: &str) -> Result<Reading<String>, String> {
   let run = command.kill_on_drop(true).output();
 
   match tokio::time::timeout(Duration::from_secs(READ_SECONDS), run).await {
+    Err(_) => Err("timeout".to_owned()),
+    Ok(Err(_)) => Err("unrun".to_owned()),
     Ok(Ok(output)) if output.status.success() => {
-      Reading::Got(String::from_utf8_lossy(&output.stdout).into_owned())
+      Ok(Reading::Got(String::from_utf8_lossy(&output.stdout).into_owned()))
     }
-    Ok(Ok(output)) if nothing_to_ask(&String::from_utf8_lossy(&output.stderr), tool) => Reading::Nothing,
-    _ => Reading::Unread,
+    Ok(Ok(output)) if nothing_to_ask(&String::from_utf8_lossy(&output.stderr), tool) => {
+      Ok(Reading::Nothing)
+    }
+    Ok(Ok(output)) => Err(output.status.to_string()),
   }
 }
 
@@ -326,34 +338,49 @@ pub fn situation_of(tool: &str, payload: &Value) -> String {
 }
 
 // The brain's active tips and checks whose situation the call meets, one a line.
-async fn lessons_of(situation: &str) -> Reading<Vec<String>> {
+async fn lessons_of(situation: &str, env: &BTreeMap<String, String>) -> Reading<Vec<String>> {
   let asked = json!({ "situation": situation, "type": "tip,check", "status": "active", "limit": LESSONS })
     .to_string();
   let mut listing = Command::new("bmo");
 
   listing.args(["use", "bmo/brain_list", "--json", &asked]);
+  lessons_read(&mut listing, env).await
+}
 
-  match reading(&mut listing, "bmo/brain_list").await {
-    Reading::Got(answer) => Reading::Got(lessons_in(&answer)),
-    Reading::Nothing => Reading::Nothing,
-    Reading::Unread => Reading::Unread,
-  }
+/// The lessons `command`, a `bmo/brain_list` call, gives. A read that failed or printed no listing is left as a
+/// line naming its cause in `CUT_FILE`, never what was printed or asked.
+pub async fn lessons_read(command: &mut Command, env: &BTreeMap<String, String>) -> Reading<Vec<String>> {
+  let cause = match answer_of(command, "bmo/brain_list").await {
+    Ok(Reading::Got(answer)) => match lessons_in(&answer) {
+      Some(lessons) => return Reading::Got(lessons),
+      None => "unreadable".to_owned(),
+    },
+    Ok(_) => return Reading::Nothing,
+    Err(cause) => cause,
+  };
+
+  append_line(env, CUT_FILE, &format!("{} bmo/brain_list {cause}\n", crate::now_ms()));
+
+  Reading::Unread
 }
 
 /// The lessons a `bmo/brain_list` answer holds, as `bmo use` prints it: the brain's own `memories` first, then the
 /// platform's shared ones under its `base`, each a line and three in all; none where it reads as no such answer.
-pub fn lessons_in(printed: &str) -> Vec<String> {
-  let Ok(answer) = serde_json::from_str::<Value>(printed) else { return vec![] };
+pub fn lessons_in(printed: &str) -> Option<Vec<String>> {
+  let answer = serde_json::from_str::<Value>(printed).ok()?;
+  let own = answer.get("memories")?.as_array()?;
+  let base = answer.get("base").and_then(Value::as_array);
 
-  ["memories", "base"]
-    .iter()
-    .filter_map(|group| answer.get(*group).and_then(Value::as_array))
-    .flatten()
-    .filter_map(|row| row.get("text").and_then(Value::as_str))
-    .filter(|text| !text.trim().is_empty())
-    .map(|text| format!("- {}", text.trim()))
-    .take(LESSONS as usize)
-    .collect()
+  Some(
+    own
+      .iter()
+      .chain(base.into_iter().flatten())
+      .filter_map(|row| row.get("text").and_then(Value::as_str))
+      .filter(|text| !text.trim().is_empty())
+      .map(|text| format!("- {}", text.trim()))
+      .take(LESSONS as usize)
+      .collect(),
+  )
 }
 
 // How long after a reading began it is taken to be under way, and one that fell short is not made again.
@@ -639,7 +666,7 @@ pub fn leave_parts(place: &Path, payload: &Value, parts: Parts) {
 
 /// Reads what of a call's brief its recipient was not handed yet and leaves it in the pile; whether it now has
 /// all of it.
-pub(super) async fn read_and_leave(place: &Path, payload: &Value) -> bool {
+pub(super) async fn read_and_leave(place: &Path, payload: &Value, env: &BTreeMap<String, String>) -> bool {
   let Some(tool) = tool_named(payload) else { return true };
   let recipient = behind::recipient(payload);
   let marks = briefed(place, &recipient);
@@ -655,7 +682,7 @@ pub(super) async fn read_and_leave(place: &Path, payload: &Value) -> bool {
       if marks.contains(&lessons_mark(&tool)) {
         Reading::Unread
       } else {
-        lessons_of(&situation).await
+        lessons_of(&situation, env).await
       }
     }
   );
@@ -698,7 +725,7 @@ pub async fn brief(
       match claim(place, &recipient, &tool) {
         Claim::UnderWay => {}
         Claim::First if waits => {
-          if read_and_leave(place, payload).await {
+          if read_and_leave(place, payload, env).await {
             release(place, payload);
           }
         }

@@ -2,12 +2,14 @@
 //! by, the text a describe printed, the lessons a brain reading holds, what is left of it in the place, in what order and
 //! once, and nothing marked of a part that was not read.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use agency_server::verbs::behind::{collect, collect_later};
 use agency_server::verbs::hook_text::{HookText, limit, units};
 use agency_server::verbs::tool_brief::{
-  Parts, Reading, ToolText, described_text, leave_parts, lessons_in, reading, situation_of, tool_named,
+  Parts, Reading, ToolText, described_text, leave_parts, lessons_in, lessons_read, reading, situation_of,
+  tool_named,
 };
 use serde_json::{Value, json};
 use tokio::process::Command;
@@ -59,12 +61,15 @@ fn a_reading_s_lessons_are_the_brain_s_own_then_the_base_s_three_in_all() {
   })
   .to_string();
 
-  assert_eq!(lessons_in(&printed), ["- Own first.", "- Shared second.", "- Shared third."]);
+  assert_eq!(lessons_in(&printed).unwrap(), ["- Own first.", "- Shared second.", "- Shared third."]);
   assert_eq!(
-    lessons_in(&json!({ "memories": [], "base": [row("Only shared.")] }).to_string()),
+    lessons_in(&json!({ "memories": [], "base": [row("Only shared.")] }).to_string()).unwrap(),
     ["- Only shared."]
   );
-  assert!(lessons_in("the agent \"worker\" has no brain").is_empty());
+
+  for unread in ["the agent \"worker\" has no brain", "[]", "{\"memories\": 1}", "{\"error\": \"x\"}"] {
+    assert_eq!(lessons_in(unread), None, "{unread}");
+  }
 }
 
 #[test]
@@ -314,6 +319,45 @@ async fn a_refusal_that_leaves_nothing_to_read_is_told_from_a_call_not_answered(
   assert_eq!(read(refusing("the run works for no chat agent")).await, Reading::Nothing);
   assert_eq!(read(refusing("the brain did not answer")).await, Reading::Unread);
   assert_eq!(read(Command::new("/nonexistent/bmo")).await, Reading::Unread);
+}
+
+#[tokio::test]
+async fn a_lesson_read_that_failed_leaves_its_cause_and_one_that_found_nothing_leaves_no_line() {
+  let data = tempfile::tempdir().unwrap();
+  let env = BTreeMap::from([("BMO_DATA_DIR".to_owned(), data.path().display().to_string())]);
+  let shell = |script: &str| {
+    let mut command = Command::new("sh");
+
+    command.args(["-c", script]);
+    command
+  };
+  let read = |mut command: Command| {
+    let env = &env;
+
+    async move { lessons_read(&mut command, env).await }
+  };
+  let cuts = data.path().join("agency/brief-cuts");
+
+  let none = shell("echo '{\"memories\": []}'");
+  let no_brain = shell("echo 'the run works for no chat agent' >&2; exit 1");
+
+  assert_eq!(read(none).await, Reading::Got(vec![]));
+  assert_eq!(read(no_brain).await, Reading::Nothing);
+  assert!(!cuts.exists());
+
+  assert_eq!(read(shell("echo 'secret words' >&2; exit 3")).await, Reading::Unread);
+  assert_eq!(read(shell("echo 'secret words'")).await, Reading::Unread);
+  assert_eq!(read(Command::new("/nonexistent/bmo")).await, Reading::Unread);
+
+  let text = std::fs::read_to_string(&cuts).unwrap();
+  let causes: Vec<&str> = text.lines().map(|line| line.split_once(' ').unwrap().1).collect();
+
+  assert_eq!(
+    causes,
+    ["bmo/brain_list exit status: 3", "bmo/brain_list unreadable", "bmo/brain_list unrun"],
+    "{text}"
+  );
+  assert!(!text.contains("secret"), "{text}");
 }
 
 #[test]

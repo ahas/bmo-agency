@@ -505,23 +505,25 @@ fn holds_token(env: &BTreeMap<String, String>) -> bool {
 
 // Leaves the time, the cause and a size alone, never the words asked by or what `bmo` printed.
 pub(super) fn left_cut(env: &BTreeMap<String, String>, cause: &str, chars: usize) {
+  let now = crate::now_ms();
+
+  append_line(env, CUT_FILE, &format!("{now} {cause}\n"));
+  append_line(env, LOST_FILE, &format!("{now} {cause} {chars}\n"));
+}
+
+// A line added to a file under the data root the environment names.
+pub(super) fn append_line(env: &BTreeMap<String, String>, name: &str, line: &str) {
   let Ok(root) = super::data_root_in(|name| env.get(name).map(std::ffi::OsString::from)) else {
     return;
   };
-  let now = crate::now_ms();
+  let file = root.join(name);
 
-  for (name, line) in
-    [(CUT_FILE, format!("{now} {cause}\n")), (LOST_FILE, format!("{now} {cause} {chars}\n"))]
-  {
-    let file = root.join(name);
+  if let Some(folder) = file.parent() {
+    let _ = std::fs::create_dir_all(folder);
+  }
 
-    if let Some(folder) = file.parent() {
-      let _ = std::fs::create_dir_all(folder);
-    }
-
-    if let Ok(mut kept) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
-      let _ = kept.write_all(line.as_bytes());
-    }
+  if let Ok(mut kept) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+    let _ = kept.write_all(line.as_bytes());
   }
 }
 

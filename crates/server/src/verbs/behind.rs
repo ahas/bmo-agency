@@ -297,7 +297,7 @@ pub async fn run(place: &Path, input: &str, env: &BTreeMap<String, String>) {
       }
     }
     Read::Brief(payload) => {
-      if tool_brief::read_and_leave(place, &payload).await {
+      if tool_brief::read_and_leave(place, &payload, env).await {
         tool_brief::release(place, &payload);
       }
     }

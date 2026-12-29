@@ -5233,6 +5233,10 @@ Launch adapters require an installed archive before opening included work. Refus
 - **A part is marked only once it is stored in the place,** in `tool-briefs/<session>.txt`: `tool:<name>` for the
   tool's own words with its books, `lessons:<name>`, and each book's name. A refusal saying there is nothing to
   read (no such tool, no brain) counts as read. A read that timed out or failed is not marked.
+- **A lesson read that failed is recorded** as a line `<epoch ms> bmo/brain_list <cause>` in `agency/brief-cuts`
+  under the data root, the cause `timeout`, `unrun`, the exit status, or `unreadable` for output that holds no
+  `memories` list, which is read again like any other failure. Neither what was printed nor the words asked by
+  stands in it, and an agent with no brain leaves no line.
 - **The first reading is waited for, a later one never is.** A call claims the reading in
   `tool-briefs/<session>.<tool>.asking`, and the claim goes once all of the brief was read. While it stands, no
   second read is started for a minute; a call after that reads what is missing in a process of its own, in any
