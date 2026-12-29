@@ -6,11 +6,13 @@
 use std::path::Path;
 
 use harness_providers::provider;
+use policy::pool_warm::POOL_WARM;
 use policy::resident_run::RESIDENT_RUN;
+use serde_json::Value;
 
 use crate::Refusal;
 use crate::control::claude_accounts::login_homes;
-use crate::door::record::{Carried, carried};
+use crate::door::record::{Carried, carried, model_answered, stamp_ms};
 use crate::lines::fault;
 use crate::places::Ground;
 
@@ -31,6 +33,18 @@ pub fn lifetime_ms(mode: &str, model: &str) -> Option<i64> {
 /// declared.
 pub fn set_aside_lifetime_ms(mode: &str, model: &str) -> i64 {
   usage_windows::lifetime::set_aside_lifetime_ms(declared_minutes(mode, model))
+}
+
+/// When the last answer `records` hold was given, where at `now_ms` its cache is inside the last minutes before
+/// it cools: a line put in then is read from the cache and keeps it. None where the cache is not that old or has
+/// cooled, or the answer's model declares no lifetime.
+pub fn cooling(mode: &str, records: &[Value], now_ms: i64) -> Option<i64> {
+  let answer = records.iter().rev().find(|record| model_answered(record))?;
+  let at = stamp_ms(answer)?;
+  let lifetime = lifetime_ms(mode, answer.pointer("/message/model")?.as_str()?)?;
+  let due = now_ms - at >= lifetime - POOL_WARM.margin_minutes * 60_000;
+
+  (due && warm(at, now_ms, lifetime)).then_some(at)
 }
 
 /// Whether a new session costs less at `now_ms` than resuming the one `record` keeps: its last answer is past

@@ -15,6 +15,7 @@
 //! stands under another command than its own, nothing goes in and the send goes back to its runner, so that
 //! session is handed over first.
 
+use std::path::Path;
 use std::time::Duration;
 
 use agent_session::{
@@ -46,6 +47,7 @@ use crate::lines::runner::{RunnerRun, given_run};
 use crate::lines::standing::session_ttl_ms;
 use crate::lines::worker::{LINE, WorkerRun, effort_of, role_run, worker_run};
 use crate::notice_settings;
+use crate::now_ms;
 use crate::places::branch::{self, BranchRun};
 use crate::places::home::Home;
 use crate::places::{Ground, locks};
@@ -59,6 +61,7 @@ use crate::run_log::{AgentKind, RunLog, Target};
 use crate::session_questions::{Questions, SendQuestion};
 use crate::worker_session::held;
 use crate::worker_session::records;
+use crate::worker_session::warmth::session_reopens;
 use crate::worker_session::{Composed, PROVIDER, compose_at, evidence};
 use policy::door_words::DOOR_WORDS;
 use policy::providers::claude_code::CLAUDE_CODE;
@@ -943,19 +946,28 @@ impl Attempting<'_, '_> {
 
     // The session its caller names, opened under another command than this send's, is put back to the caller
     // before anything goes in: its prefix moved, and the caller asks it for its handoff first. Where the tools
-    // moved, asking it would write its whole cache again, so the words standing in for it go out (docs/sessions.md,
-    // 「The handoff a job's session leaves」). A send naming a session of its own or asking a fresh one goes
-    // nowhere near the session the start named, so it is put back for none of that one's prefix.
+    // moved, or the session has cooled and grown long, asking it would write its whole cache again, so the words
+    // standing in for it go out (docs/sessions.md, 「The handoff a job's session leaves」). A send naming a
+    // session of its own or asking a fresh one goes nowhere near the session the start named, so it is put back for none of that one's prefix.
     if matches!(work.resume, contract::Resume::Auto)
-      && apart.resume.is_some()
+      && let Some(named) = apart.resume.as_deref()
       && let Some(held) = apart.resume_prefix.as_ref()
       && *held != prefix
     {
-      if apart.resume_else.is_none() || !crate::apart_sessions::tools_moved(held, &prefix) {
+      if apart.resume_else.is_none() {
         return Ok(Settled::Back(None));
       }
 
-      passed_over = Some(DOOR_WORDS.notes.tools_moved.as_str());
+      passed_over = Some(if crate::apart_sessions::tools_moved(held, &prefix) {
+        DOOR_WORDS.notes.tools_moved.as_str()
+      } else if session_reopens(ground, PROVIDER, &line.model, Path::new(&command.cwd), named, now_ms())
+        .await
+        .map_err(refused)?
+      {
+        DOOR_WORDS.notes.cache_expired.as_str()
+      } else {
+        return Ok(Settled::Back(None));
+      });
     }
 
     self.beside.prefix = Some(prefix);

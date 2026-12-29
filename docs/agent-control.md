@@ -1974,6 +1974,12 @@ and a send picked up across a restart.
   holds, or with its last output lines where none of it could be read. It is a notice, never a cut. A stall the send's own clock told before the rest began is not told twice: the rest takes up that telling, and the first
   progress after it lets the notice go. Where a command of the round stands under an ask, a keep or
   a wait on the job's own question, the supervisor already holds that wait, so no stall is told.
+- **A resting program's cache is kept while its command runs.** Where the model's last answer is within the pool's
+  margin (`policy/pool-warm.toml`) of the cache lifetime its provider declares and not yet past it, the program is
+  put one line (`[round]` `keep_warm_words`) to say what it waits for and go on resting, so the command's notice
+  does not come to a conversation that must be written to the cache again. One rest is put it at most
+  `keep_warm_times`, and a rest on none of the commands counted over counts anew. No chat send is put it, and
+  nothing is put to a provider that declares no lifetime or to one that takes no words mid-send.
 - **A run whose own log keeps failing is told before it ends.** A job resting on a run that counts failures is no
   stalled round and never looks one: its log grows, its tree burns processor time, and every reading above calls
   such a round healthy while it prints nothing but failures. So what the log counts is weighed as a fact of its own.

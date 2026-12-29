@@ -515,17 +515,22 @@ fn a_sends_word_judges_the_start_and_the_agent() {
   assert!(!goes.takes_kept && goes.keeps_after);
 }
 
-// The record of `session` holding one model answer given `ago_minutes` back, then the line the program itself
-// writes as it is taken up again.
-fn answered_record(ground: &Ground, command: &Command, session: &str, ago_minutes: i64) {
+// The record of `session` holding a first answer and one given `ago_minutes` back whose request carried `grown`
+// tokens more, then the line the program itself writes as it is taken up again.
+fn answered_record(ground: &Ground, command: &Command, session: &str, ago_minutes: i64, grown: i64) {
   let stamp =
     |ago: i64| chrono::DateTime::from_timestamp_millis(now_ms() - ago * 60_000).unwrap().to_rfc3339();
-  let line = |ago: i64, model: &str| json!({ "type": "assistant", "requestId": "req", "timestamp": stamp(ago), "message": { "model": model } });
+  let line = |ago: i64, model: &str, tokens: i64| json!({ "type": "assistant", "requestId": "req", "timestamp": stamp(ago), "message": { "model": model, "usage": { "input_tokens": tokens } } });
 
   stand_record(ground, command, session);
   std::fs::write(
     apart::record_of(ground, command, session),
-    format!("{}\n{}\n", line(ago_minutes, "claude-sonnet-5"), line(0, "<synthetic>")),
+    format!(
+      "{}\n{}\n{}\n",
+      line(ago_minutes + 1, "claude-sonnet-5", 20_000),
+      line(ago_minutes, "claude-sonnet-5", 20_000 + grown),
+      line(0, "<synthetic>", 0)
+    ),
   )
   .unwrap();
 }
@@ -547,8 +552,8 @@ async fn later_send(
   (later.session, later.prompt)
 }
 
-// A job's session is resumed only while its cache can be read: one whose last answer is past the cache lifetime,
-// however lately its program wrote into it, or whose tools moved, gives way to the words standing in for it.
+// A job's session whose tools moved, or whose last answer is past the cache lifetime, however lately its program
+// wrote into it, and that has grown long, gives way to the words standing in for it; a short one is resumed.
 #[tokio::test]
 async fn a_session_whose_cache_cannot_be_read_gives_way_to_the_words_standing_in_for_it() {
   let scratch = Scratch::new().await;
@@ -565,12 +570,15 @@ async fn a_session_whose_cache_cannot_be_read_gives_way_to_the_words_standing_in
   composed_as(RUN_SEAT.to_owned(), async {
     let carry = Some("the handoff");
 
-    answered_record(&ground, &command, "s-job", 1);
+    answered_record(&ground, &command, "s-job", 1, 100_000);
     assert_eq!(later_send(&ground, home.path(), carry, None, Resume::Auto).await, resumed);
     assert_eq!(later_send(&ground, home.path(), carry, Some("moved"), Resume::Auto).await, handed_on);
     assert_eq!(later_send(&ground, home.path(), None, Some("moved"), Resume::Auto).await, resumed);
 
-    answered_record(&ground, &command, "s-job", 90);
+    answered_record(&ground, &command, "s-job", 90, 1_000);
+    assert_eq!(later_send(&ground, home.path(), carry, None, Resume::Auto).await, resumed);
+
+    answered_record(&ground, &command, "s-job", 90, 100_000);
     assert_eq!(later_send(&ground, home.path(), carry, None, Resume::Auto).await, handed_on);
     assert_eq!(later_send(&ground, home.path(), None, None, Resume::Auto).await, resumed);
 

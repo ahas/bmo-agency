@@ -605,9 +605,11 @@ statements below about either are kept for a rollback to the road a deployment l
   「sessions」): the program's own session an earlier send answered on, which the caller read off that send's
   end and holds itself. Its sends resume it while its record stands under the login the send goes out on,
   whatever the agent's `sessions` setting. Where the start gives `continuesElse`, the words that carry what the
-  named session held, a send on Claude Code's own road opens a new session on them instead where the record is gone or the cache cannot be
-  read: the model's last answer in the record is past the provider's cache lifetime, however lately the program
-  itself wrote into it, or the tools part of the key moved. The run log and the server's log say why. A start
+  named session held, a send on Claude Code's own road opens a new session on them instead where the record is
+  gone, the tools part of the key moved, or the session has cooled and grown long: the model's last answer in the
+  record is past the provider's cache lifetime, however lately the program itself wrote into it, and its last
+  request carries more than `reopen_tokens` (`policy/resident-run.toml`) beyond its first. A cooled session that
+  is still short is resumed. The run log and the server's log say why. A start
   giving none resumes the session while its record stands. Agency keeps no record of such a session: the
   caller's naming is the whole of its continuity, so one agent may carry many such sessions, each continued by
   whoever named it.
@@ -680,7 +682,7 @@ statements below about either are kept for a rollback to the road a deployment l
     opened on moved: the role's prompt, its bundles, its skills, its tools and MCP servers, its thinking or
     any other word of its command, read off the command key its last send went out under, which the send's
     line puts back to the runner before anything goes in; on Claude Code's own road a session whose tools part
-    moved, or that is past its cache lifetime under an unmoved key, is not asked where the start gives
+    moved, or that has cooled and grown long under an unmoved tools part, is not asked where the start gives
     `continuesElse`, since the ask would write the whole cache again: the send goes out on those words in a new
     session — or the session's record is gone, as it is under a
     login whose records home does not hold it: the session the job's last send answered on is asked one more send on its own road, at the effort it answered on, resumed by its id and never in its place a session of

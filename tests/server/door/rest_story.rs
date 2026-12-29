@@ -28,7 +28,9 @@ use agency_server::door::looks::GoneConfirm;
 use agency_server::door::resident::{AsideOutcome, Ending, ResidentRun, Seat, Timings, Watch, put};
 use agency_server::door::stall::StallClock;
 use agency_server::door::stand::Interrupt;
-use agency_server::door::tool_clock::{CallVerdict, SilentCall, SilentClock, ToolClock, task_processes};
+use agency_server::door::tool_clock::{
+  CallVerdict, RestCall, RestClock, SilentCall, SilentClock, ToolClock, task_processes,
+};
 use agency_server::places::Ground;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
@@ -238,6 +240,12 @@ impl Watch for Resting {
   // The round's stall is no part of this story: its span stands past the test, so only the silent command is
   // ever told.
   fn stall_clock(&self) -> StallClock {
+    Self::stall()
+  }
+}
+
+impl Resting {
+  fn stall() -> StallClock {
     StallClock {
       after_ms: i64::MAX / 4,
       end_at_rest_ms: i64::MAX / 4,
@@ -294,6 +302,55 @@ async fn until_said(herdr: &HerdrModel, mut awaited: impl FnMut(&str) -> bool) -
   }
 
   panic!("the awaited words were never put into the pane")
+}
+
+// A command the rest was handed, and a record whose one answer was given `idle_minutes` before `now`.
+fn waited(task: &str) -> Vec<RestCall> {
+  vec![RestCall {
+    task: task.to_owned(),
+    command: "cargo test".to_owned(),
+    description: None,
+    started_at: None,
+  }]
+}
+
+fn idle_since(now: i64, idle_minutes: i64) -> Vec<Value> {
+  let mut last = answer("Waiting on the run.", now - idle_minutes * 60_000);
+
+  last["requestId"] = json!("req-1");
+
+  vec![last, send_end(now)]
+}
+
+#[test]
+fn a_rest_is_put_a_line_only_as_its_cache_is_about_to_cool_and_only_so_often() {
+  let now = agency_server::now_ms();
+  let stall = Resting::stall();
+  let mut rest = RestClock::taken_up(resting_clock(), stall.clone());
+  let calls = waited(TASK);
+  let mut put = |calls: &[RestCall], idle: i64, at: i64| {
+    rest.keep_warm("claude-code", calls, &idle_since(at, idle), at).is_some()
+  };
+
+  assert!(!put(&calls, 54, now), "not yet due");
+  assert!(!put(&calls, 61, now), "already cooled");
+  assert!(!put(&[], 56, now), "no command runs");
+  assert!(put(&calls, 56, now));
+  assert!(!put(&calls, 56, now), "the same answer is followed once");
+
+  for round in 1..i64::from(TOOL_CLOCK.round.keep_warm_times) {
+    assert!(put(&calls, 56, now + round * 3_600_000), "round {round}");
+  }
+
+  assert!(!put(&calls, 56, now + 10 * 3_600_000), "the rest has had its count");
+  assert!(
+    put(&waited("another"), 56, now + 11 * 3_600_000),
+    "a rest on other commands counts anew"
+  );
+  assert!(
+    rest.keep_warm("deepseek", &calls, &idle_since(now, 56), now).is_none(),
+    "a provider declaring no lifetime"
+  );
 }
 
 /// One resting job in its order: the word goes in at rest while its run still lives, the silent run is handed to
@@ -433,7 +490,11 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
 
     append(&record_for_writer, &[handed("the work", began + 1_000)]);
     append(&record_for_writer, &background(began, &output_for_writer.to_string_lossy()));
-    append(&record_for_writer, &[answer(BEFORE, began + 1_001), send_end(began + 1_002)]);
+    // The send's last answer stands five minutes short of its cache lifetime, so the rest is due its one line.
+    let mut before = answer(BEFORE, began - 56 * 60_000);
+
+    before["requestId"] = json!("req-1");
+    append(&record_for_writer, &[before, send_end(began + 1_002)]);
     herdr_for_writer.agent_status(&pane, "idle");
     resting_for_writer.store(true, Ordering::SeqCst);
 

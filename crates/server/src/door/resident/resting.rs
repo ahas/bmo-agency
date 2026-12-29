@@ -123,6 +123,22 @@ pub(super) async fn rest_watch<W: Watch>(
 
   rest_finished(door, pane, name, from, resting).await;
 
+  if !door.send.on_chat()
+    && let Some(words) = resting.keep_warm(&door.send.provider, calls, door.lines(), now_ms())
+  {
+    let said = match door.push_word(pane, from, Put::Notice, words, None, None).await {
+      Ok(_) => {
+        format!("{name}: its cache is about to cool while it rests, so a line was put into the program")
+      }
+      Err(fault) => {
+        format!("{name}: the line keeping its cache did not go in: {}: {}", fault.code, fault.message)
+      }
+    };
+
+    println!("{said}");
+    door.watch.note(&said).await;
+  }
+
   while let Some(one) = resting.take_failing() {
     let counts = one.log.counts.unwrap_or_default();
     let lines = resting_lines(&one.log.lines);

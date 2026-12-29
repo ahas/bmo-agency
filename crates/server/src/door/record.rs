@@ -309,7 +309,7 @@ pub fn stamped_since(record: &Value, since: i64) -> bool {
   stamp_ms(record).is_some_and(|at| at >= since)
 }
 
-pub(super) fn stamp_ms(record: &Value) -> Option<i64> {
+pub(crate) fn stamp_ms(record: &Value) -> Option<i64> {
   record
     .get("timestamp")
     .and_then(Value::as_str)

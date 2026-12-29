@@ -111,6 +111,10 @@ pub struct RoundClock {
   pub woke: String,
   /// What the run log says where the session was ended for not answering them; the marks of `woke`.
   pub killed: String,
+  /// The words put into a program resting on its background command just before its cache cools.
+  pub keep_warm_words: String,
+  /// How many times one rest is put them.
+  pub keep_warm_times: u32,
   /// The words put into a program resting on a background command whose log keeps reporting failures;
   /// `{command}`, `{minutes}`, `{failed}`, `{passed}`, `{log}` and `{lines}` are filled.
   pub failing_words: String,

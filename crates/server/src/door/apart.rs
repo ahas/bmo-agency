@@ -19,7 +19,7 @@ use policy::run_lines::RUN_LINES;
 use super::execution::{Identity, execution_root, own_unit};
 use super::guard::launch_refusal;
 use super::place_run::{begin_run, run_variables};
-use super::record::{Reply, Tail, compacted_since, last_answered_ms};
+use super::record::{Reply, Tail, compacted_since};
 use super::resident::{Ending, OwnPlace, Quiet, ResidentRun, Seat, Timings, Watch, put};
 use super::surface::interrupt_of;
 use crate::apart_sessions;
@@ -35,7 +35,7 @@ use crate::places::Ground;
 use crate::places::trust::{config_file, ready_config};
 use crate::worker_session::fold::FOLD_WORD;
 use crate::worker_session::told::SessionFolded;
-use crate::worker_session::warmth::{lifetime_ms, warm};
+use crate::worker_session::warmth::reopens;
 use store::Fault;
 
 // How long a run's tool session may stand if nothing takes its token back.
@@ -205,15 +205,8 @@ pub async fn session_key(
   Ok(apart_sessions::key(line, command, &records_home(ground, command), &shown, &bundles))
 }
 
-// Whether a session's last answer is past the cache lifetime its provider declares, so its conversation would be
-// written to the cache again. A record holding no answer has no such cache.
-fn cache_passed(apart: &Apart<'_>, record: &Path) -> bool {
-  lifetime_ms(apart.provider, &apart.model)
-    .is_some_and(|lifetime| last_answered_ms(record).is_some_and(|at| !warm(at, now_ms(), lifetime)))
-}
-
 // Why a named session is not resumed: its record is gone or, where words stand in for it, its cache cannot be
-// read.
+// read or a new session costs less than writing its cooled conversation again.
 fn why_not_resumed(
   apart: &Apart<'_>,
   record: &Path,
@@ -228,14 +221,17 @@ fn why_not_resumed(
     return None;
   }
 
-  cache_lost.or_else(|| cache_passed(apart, record).then_some(DOOR_WORDS.notes.cache_expired.as_str()))
+  cache_lost.or_else(|| {
+    reopens(apart.provider, &apart.model, record, now_ms())
+      .then_some(DOOR_WORDS.notes.cache_expired.as_str())
+  })
 }
 
 /// Settle the session a run goes on, written into its command and its `session`, and give back the key its
 /// answer would be kept under, where its role keeps sessions at its folder: a session the send named, or the
 /// start named where the send asks nothing of its own, while its record stands; the words that answer for a
-/// session the start named whose record is gone or whose cache cannot be read; the valid session kept for the key where no session is
-/// named and none is refused; and where the send asked fresh, none of these and no key at all, so the run
+/// session the start named whose record is gone, whose cache cannot be read or which costs less opened anew;
+/// the valid session kept for the key where no session is named and none is refused; and where the send asked fresh, none of these and no key at all, so the run
 /// takes no kept session and leaves no session a later run of that key resumes (docs/sessions.md, 「A role's
 /// session」).
 pub async fn opens(ground: &Ground, apart: &mut Apart<'_>) -> Option<apart_sessions::SessionKey> {

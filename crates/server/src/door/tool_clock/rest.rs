@@ -34,6 +34,7 @@ use super::{
   read_activity, scan, work_progress,
 };
 use crate::run_waits::LogFacts;
+use crate::worker_session::warmth;
 
 /// One command a resting round waits on, as its record names it: the task the program runs it under, the
 /// command it runs, and the moment the call that moved it into the background was made, none where the
@@ -90,6 +91,16 @@ pub struct RestClock {
   // The commands whose runs came to their end while the round rested, to hand to the caller's record of the
   // job's checks.
   finished: VecDeque<FinishedRun>,
+  warmed: Warmed,
+}
+
+// What this rest has been put to keep its cache: the commands it was counted over, how many times, and the answer
+// the last one followed, so one cooling answer is followed once.
+#[derive(Debug, Default)]
+struct Warmed {
+  tasks: HashSet<String>,
+  times: u32,
+  after: i64,
 }
 
 impl RestClock {
@@ -102,7 +113,40 @@ impl RestClock {
       told: HashSet::new(),
       failing: VecDeque::new(),
       finished: VecDeque::new(),
+      warmed: Warmed::default(),
     }
+  }
+
+  /// The words to put into the resting program to keep its cache while `calls` still run, none where its last
+  /// answer in `records` is not about to cool or this rest has had its count of them. A rest on none of the
+  /// commands counted over is a new one.
+  pub fn keep_warm(
+    &mut self,
+    provider: &str,
+    calls: &[RestCall],
+    records: &[Value],
+    now: i64,
+  ) -> Option<&'static str> {
+    if calls.is_empty() {
+      return None;
+    }
+
+    let answered = warmth::cooling(provider, records, now)?;
+
+    if !calls.iter().any(|call| self.warmed.tasks.contains(&call.task)) {
+      self.warmed.times = 0;
+    }
+
+    self.warmed.tasks = calls.iter().map(|call| call.task.clone()).collect();
+
+    if answered == self.warmed.after || self.warmed.times >= TOOL_CLOCK.round.keep_warm_times {
+      return None;
+    }
+
+    self.warmed.after = answered;
+    self.warmed.times += 1;
+
+    Some(&TOOL_CLOCK.round.keep_warm_words)
   }
 
   /// The round's record read at `now`, so its last progress is the moment its last line says rather than the

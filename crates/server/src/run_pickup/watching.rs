@@ -503,6 +503,11 @@ async fn followed(
           flight,
           program,
           &shells,
+          following
+            .tail
+            .as_ref()
+            .and_then(|tail| tail.lines().get(following.begins..))
+            .unwrap_or_default(),
           resting,
           &mut RestTold {
             herdr,
@@ -930,6 +935,7 @@ async fn rest_tools(
   flight: &InFlight,
   program: i32,
   shells: &[RestCall],
+  records: &[Value],
   resting: &mut RestClock,
   told: &mut RestTold<'_>,
   now: i64,
@@ -974,6 +980,20 @@ async fn rest_tools(
   }
 
   rest_finished(ground, told.herdr, flight, resting, told.log, told.target, told.provider).await;
+
+  if !flight.on_chat()
+    && takes_words_mid_send(told.provider)
+    && let (Some(herdr), Some(target)) = (told.herdr, told.target)
+    && let Some(words) = resting.keep_warm(told.provider, shells, records, now)
+  {
+    let line =
+      format!("{}: its cache is about to cool while it rests, so a line was put into it", flight.run);
+
+    println!("{line}");
+    told.log.write(&ground.db, Line::note(&line)).await;
+
+    let _ = prompt_with_lead(herdr, target, Put::Notice.lead(false), words).await;
+  }
 
   while let Some(one) = resting.take_failing() {
     let counts = one.log.counts.unwrap_or_default();

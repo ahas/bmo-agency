@@ -21,21 +21,26 @@ use agency_server::door::tool_clock::ToolClock;
 use agency_server::herdr_backend::{HerdrSessions, carried_of};
 use agency_server::job_run::claude::failure::{AccountFailure, Failure, RunEnding};
 use agency_server::job_run::claude::send::{
-  Beside, RUN_AGENT, Settled, TASK_LOCKED, compacts, ended, failure_of, noted, with_work, work_clocks,
+  Beside, RUN_AGENT, Settled, Shows, TASK_LOCKED, WorkAsked, carry, compacts, ended, failure_of, noted,
+  with_work, work_clocks,
 };
 use agency_server::places::{Ground, Places};
 use agency_server::seeds::deployment;
+use agency_server::session_questions::Questions;
 use agency_server::worker_session::records;
 use agency_server::worker_session::records::{generation, note_carried, record};
 use agent_session::{
-  self as contract, Context, EngineError, JobMark, Mapping, Outcome, Resume, SessionId, Sessions, Span,
-  WentOut, WorkParts,
+  self as contract, Apart, Context, EngineError, JobMark, Mapping, Outcome, Resume, SessionId, Sessions,
+  Span, WentOut, WorkParts,
 };
 use harness_providers::Machine;
+use harness_providers::claude_code::ClaudeCode;
 use policy::providers::claude_code::CLAUDE_CODE;
 use policy::tool_clock::TOOL_CLOCK;
 use serde_json::json;
 
+use crate::server::reopening::record as answered_record;
+use crate::support::grounds::signed_in;
 use crate::support::scratch::Scratch;
 
 fn work(resume: Resume) -> WorkParts {
@@ -635,4 +640,83 @@ async fn a_workers_state_names_the_provider_its_pin_stands_on() {
 
   assert_eq!(state.provider, "openrouter", "a pinned worker stands on the provider it is pinned to");
   assert_eq!(state.model, "opus", "its model is still the one its session answered on");
+}
+
+struct Unshown;
+
+impl Shows for Unshown {
+  fn went_out(&self, _: &WentOut) {}
+
+  fn wrote(&self, _: &[String]) {}
+}
+
+// Where a job's send ends whose session's command moved, its tools as they were, after its session's record was
+// last answered `idle_hours` ago carrying `grown` tokens past its first request.
+async fn moved_command_send(idle_hours: i64, grown: i64) -> Outcome {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground_on(&scratch, home.path()).await;
+  let cwd = home.path().join("worker-a");
+  let config = home.path().join(".claude");
+
+  signed_in(&config);
+  std::fs::create_dir_all(&cwd).unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path",
+                                         "added_at", "owner_account")
+         VALUES ('own', 'own', 7, 1, 'directory', $1, 0, 1)"#,
+      vec![config.to_string_lossy().into_owned().into()],
+    )
+    .await;
+  answered_record(
+    &ClaudeCode::records_under(&config, &cwd, "s-job").swap_remove(0),
+    agency_server::now_ms() - idle_hours * 3_600_000,
+    20_000 + grown,
+  );
+
+  let questions = Questions::default();
+  let session = SessionId("worker-a@1".into());
+  let send = async |resume_prefix: Option<String>| {
+    let apart = Apart {
+      model: "claude-sonnet-5".into(),
+      cwd: cwd.to_string_lossy().into_owned(),
+      provider: "claude-code".into(),
+      resume: resume_prefix.is_some().then(|| "s-job".into()),
+      resume_else: resume_prefix.is_some().then(|| "the handoff".into()),
+      resume_prefix,
+      ..Apart::default()
+    };
+    let work = WorkParts {
+      cwd: apart.cwd.clone(),
+      user: Some("1".into()),
+      ..work(Resume::Auto)
+    };
+    let asked = WorkAsked {
+      ground: &ground,
+      agent: "worker-a",
+      apart: &apart,
+      work: &work,
+      job: None,
+      prompt: "build",
+      session: &session,
+      questions: &questions,
+    };
+
+    carry(&asked, &Unshown).await.unwrap()
+  };
+  let opened = send(None).await;
+  let prefix = opened.prefix.expect("the key the send went out under");
+  let tools = prefix.split_once('.').unwrap().1;
+
+  send(Some(format!("another-command.{tools}"))).await.outcome
+}
+
+// A job's session whose command moved is put back to be asked its handoff, unless asking would write a cooled
+// long conversation again: then the send goes on, on the words standing in for it.
+#[tokio::test]
+async fn a_moved_session_cooled_and_grown_long_is_not_put_back_to_be_asked() {
+  assert_eq!(moved_command_send(0, 100_000).await, Outcome::Reprepared, "warm");
+  assert_eq!(moved_command_send(2, 1_000).await, Outcome::Reprepared, "cold and short");
+  assert_ne!(moved_command_send(2, 100_000).await, Outcome::Reprepared, "cold and long");
 }

@@ -1140,14 +1140,16 @@ prompt. Beside them its road is checked, and the start may name the rest below:
   session cannot be resumed; each a text that is not empty, refused 400 otherwise, and `continuesElse` refused
   400 without `continues`. The named session is resumed while its record stands under the login the send goes
   out on, whatever the agent's `sessions` setting; where it does not stand, or, on Claude Code's own road, where the
-  start gives `continuesElse` and the session's cache cannot be read, the send opens a new session on those words, or on its
+  start gives `continuesElse` and the session's cache cannot be read or the session has cooled and grown long, the send
+  opens a new session on those words, or on its
   own prompt where the start named none
   (`docs/sessions.md`, 「A role's session」). A send's own `resume` word stands over it: where a send names a
   session of its own or asks a fresh one, `continues` and the `continuesElse` that answers for it hold the sends that name nothing (below).
 - **`continuesPrefix`:** the key of the command the session `continues` names last went out under, a text that is not
   empty, refused 400 without `continues`: a send whose own command stands under another key is put back to its
   caller before anything goes in, its prefix having moved under the session, save, on Claude Code's own road, one
-  whose tools moved and whose start gives `continuesElse`, which goes out on those words in a new session (`docs/sessions.md`, 「The handoff
+  whose tools moved, or that has cooled and grown long, and whose start gives `continuesElse`, which goes out on those words
+  in a new session (`docs/sessions.md`, 「The handoff
   a job's session leaves」).
 - **`fresh`:** true where a start naming no session opens a new one rather than the one its agent kept, as a job's
   first send does; false where it names none, and refused 400 where it is no boolean.
