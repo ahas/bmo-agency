@@ -443,6 +443,7 @@ fn answered(words: &str) -> Value {
     "id": "m-1", "model": "qwen-test", "role": "assistant",
     "content": [{ "type": "text", "text": words }],
     "usage": { "input_tokens": 5, "output_tokens": 2 },
+    "stop_reason": "end_turn",
   }})
 }
 
@@ -652,6 +653,28 @@ async fn a_role_s_send_whose_pane_reads_working_past_its_answer_keeps_the_answer
   };
 
   assert_eq!(reply.text, "found it");
+
+  playing.abort();
+  let _ = playing.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_s_send_whose_pane_reads_working_past_words_of_an_open_turn_ends_stalled() {
+  let stage = stage().await;
+  let mut said = answered("let me look");
+  said["message"]["stop_reason"] = json!("tool_use");
+  let playing = stage.played(json!({ "unrested": said }));
+  let session = format!("road-midturn-{}", std::process::id());
+  let mut role = Still {
+    ends: true,
+    told: Arc::default(),
+    heard: stage.heard.clone(),
+  };
+
+  let ended = stage.watched("worker-word:midturn", "--session-id", &session, &mut role).await;
+
+  assert!(matches!(ended, SurfaceEnding::Stalled(_)), "{ended:?}\n{}", stage.standing().await);
+  assert!(stage.herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")));
 
   playing.abort();
   let _ = playing.await;

@@ -213,16 +213,29 @@ fn stands_still(
 // it still goes, and its model's last line is words alone.
 fn answer_in_hand(records: &[Value], from: usize) -> bool {
   let lines = records.get(from..).unwrap_or_default();
-  let last = lines
-    .iter()
-    .rev()
-    .find(|line| line["type"] == "assistant" && line["isSidechain"] != true);
-  let words = last.and_then(|line| line["message"]["content"].as_array()).is_some_and(|blocks| {
-    blocks.iter().any(|block| block["type"] == "text")
-      && blocks.iter().all(|block| block["type"] != "tool_use")
-  });
+  let words =
+    last_said(lines)
+      .and_then(|line| line["message"]["content"].as_array())
+      .is_some_and(|blocks| {
+        blocks.iter().any(|block| block["type"] == "text")
+          && blocks.iter().all(|block| block["type"] != "tool_use")
+      });
 
   words && crate::door::tool_clock::tool_uses(records, from).is_empty() && !background_going(lines)
+}
+
+// Whether that answer's turn is closed too, as a send still watched at work needs it: words written before a
+// call read the same until the call's line comes.
+fn answer_closed(records: &[Value], from: usize) -> bool {
+  answer_in_hand(records, from)
+    && last_said(&records[from..]).is_some_and(|line| line["message"]["stop_reason"] == "end_turn")
+}
+
+fn last_said(lines: &[Value]) -> Option<&Value> {
+  lines
+    .iter()
+    .rev()
+    .find(|line| line["type"] == "assistant" && line["isSidechain"] != true)
 }
 
 // The record and the processes of its open calls read for the stall clock, in a wait that holds no call to the
@@ -1003,7 +1016,7 @@ pub(super) async fn watch_run<W: Watch>(
 
         if let Some(why) = stands_still(&mut standstill, &stall_clock, tools.as_ref(), None, records, &now)
         {
-          if closed || answer_in_hand(door.lines(), answer_from) {
+          if closed || answer_closed(door.lines(), answer_from) {
             break;
           }
 
@@ -1092,8 +1105,8 @@ pub(super) async fn watch_run<W: Watch>(
       let records = door.lines().get(from..).unwrap_or_default();
 
       if let Some(why) = stands_still(&mut standstill, &stall_clock, tools.as_ref(), None, records, &now) {
-        // A send that has its answer keeps it, whatever herdr reads its pane as.
-        if closed || answer_in_hand(door.lines(), answer_from) {
+        // A send whose turn closed keeps its answer, whatever herdr reads its pane as.
+        if closed || answer_closed(door.lines(), answer_from) {
           break;
         }
 
