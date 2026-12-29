@@ -814,7 +814,7 @@ pub fn read_send(records: &[Value], from: usize) -> SendRead {
 
   // How much the model was holding on its last request of the send, which the fold's clock is read
   // against: the sum of what that request carried.
-  let context_tokens = last.map(|last| request_tokens(last));
+  let context_tokens = last.map(request_tokens);
   let (live_tasks, workflows) = left_going(records, from);
 
   SendRead {
