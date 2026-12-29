@@ -19,10 +19,16 @@ import litellm
 
 from litellm.integrations.custom_logger import CustomLogger
 from litellm.llms.anthropic.chat.transformation import AnthropicConfig
-from litellm.proxy.pass_through_endpoints.llm_provider_handlers.anthropic_passthrough_logging_handler import (
-    AnthropicPassthroughLoggingHandler,
-)
 from litellm.proxy.pass_through_endpoints.streaming_handler import PassThroughStreamingHandler
+
+try:
+    from litellm.llms.anthropic.messages.stream_assembly import extract_sse_data
+except ImportError:  # an earlier LiteLLM keeps it on the logging handler
+    from litellm.proxy.pass_through_endpoints.llm_provider_handlers.anthropic_passthrough_logging_handler import (
+        AnthropicPassthroughLoggingHandler,
+    )
+
+    extract_sse_data = AnthropicPassthroughLoggingHandler._extract_sse_data
 
 # The headers a request is told by: its payer, as the front names it, its run and its program's session.
 PAYER_HEADER = "x-bmo-payer"
@@ -99,7 +105,7 @@ def takes_advice(request: dict) -> bool:
 def streamed_iterations(chunks: list):
     """The iterations the last usage of a Messages stream names, or None."""
     for line in reversed(PassThroughStreamingHandler._convert_raw_bytes_to_str_lines(chunks)):
-        event = AnthropicPassthroughLoggingHandler._extract_sse_data(line)
+        event = extract_sse_data(line)
         if isinstance(event, dict) and event.get("type") == "message_delta":
             return (event.get("usage") or {}).get("iterations")
     return None
