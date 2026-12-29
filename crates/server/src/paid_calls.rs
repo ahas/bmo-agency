@@ -266,10 +266,8 @@ impl Permit {
 
 const PERMITS: &str = r#"SELECT p.*, COUNT(c."id") AS "used",
     COALESCE(SUM(c."cost_micros"), 0)::bigint AS "spent_micros",
-    COUNT(c."id") FILTER (WHERE c."cost_at" IS NOT NULL AND c."cost_micros" IS NULL AND c."status" IS NOT NULL)
-      AS "unpriced",
-    COUNT(c."id") FILTER (WHERE c."cost_at" IS NULL OR (c."cost_micros" IS NULL AND c."status" IS NULL))
-      AS "pending"
+    COUNT(c."id") FILTER (WHERE c."cost_at" IS NOT NULL AND c."cost_micros" IS NULL) AS "unpriced",
+    COUNT(c."id") FILTER (WHERE c."cost_at" IS NULL) AS "pending"
   FROM "paid_call_permits" p LEFT JOIN "paid_calls" c ON c."permit" = p."id""#;
 
 /// The permits of a run, or every one where none is named, oldest first.
