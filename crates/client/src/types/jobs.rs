@@ -215,7 +215,9 @@ pub struct FileItem {
   pub requester_name: Option<String>,
   /// Labels of the filer's own, each a string. `plan-from`, the number of an item whose finished investigation
   /// settled this work's cause, places and tests, has this item take that report as its plan and start at the
-  /// implementation; `found` then says which part of the report is this work.
+  /// implementation; `found` then says which part of the report is this work. `goal`, a queue goal's id, not the
+  /// text of `goal`, places the item under that goal: read the ids with `project_goal`, naming `project` for a
+  /// project's queue and leaving it out for a global one, and leave the label out where no goal fits.
   #[serde(default)]
   pub labels: std::collections::BTreeMap<String, String>,
 }

@@ -74,6 +74,9 @@ they are the operator's.
    repository, or only some of the work's repositories are in one, the filing is refused with what to do: name the
    project's id in `project`, or add the repository to it. `project` `none` files it in the common list as no
    project's work; otherwise leave `project` out.
+   To place the item under a goal of its queue, put the goal's id in `labels.goal`. Read the ids with
+   `project_goal`, naming `project` for a project's queue and leaving it out for a global one; leave the label
+   out where no goal fits. It is not the item's own `goal` text.
 3. The item says three things of itself, and nothing of how the work is done.
    - `goal`: what the work is to reach, in the language the person who asked wrote in, and his own words where his
      wording is itself the requirement. It holds no file name, no repository and no procedure, and it is short enough to read at a glance, since every word agency hands the job opens with it.

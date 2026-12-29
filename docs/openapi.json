@@ -39015,7 +39015,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Labels of the filer's own, each a string. `plan-from`, the number of an item whose finished investigation\nsettled this work's cause, places and tests, has this item take that report as its plan and start at the\nimplementation; `found` then says which part of the report is this work.",
+            "description": "Labels of the filer's own, each a string. `plan-from`, the number of an item whose finished investigation\nsettled this work's cause, places and tests, has this item take that report as its plan and start at the\nimplementation; `found` then says which part of the report is this work. `goal`, a queue goal's id, not the\ntext of `goal`, places the item under that goal: read the ids with `project_goal`, naming `project` for a\nproject's queue and leaving it out for a global one, and leave the label out where no goal fits.",
             "default": {}
           }
         },
