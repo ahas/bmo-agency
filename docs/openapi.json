@@ -4649,6 +4649,7 @@
           "unknown-message",
           "unknown-room",
           "room-ambiguous",
+          "project-unnamed",
           "agent-unnamed",
           "unknown-agent",
           "seat-refused",
@@ -41128,6 +41129,16 @@
       },
       "PrivateAddress": {
         "description": "private-address",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ProjectUnnamed": {
+        "description": "project-unnamed",
         "content": {
           "application/json": {
             "schema": {

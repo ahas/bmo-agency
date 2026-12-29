@@ -19,6 +19,7 @@ pub(in crate::openapi) const ITEM_FILINGS: &[Operation] = &[
       "unknown-message",
       "unknown-room",
       "room-ambiguous",
+      "project-unnamed",
       "agent-unnamed",
       "unknown-agent",
       "seat-refused",

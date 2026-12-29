@@ -13409,6 +13409,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description project-unnamed */
+        ProjectUnnamed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description provider-name-taken */
         ProviderNameTaken: {
             headers: {
