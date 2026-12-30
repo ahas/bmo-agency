@@ -11,6 +11,9 @@ protocol = "anthropic"
 # Its engine is not the owner's own: what a session reads goes to the outside service.
 owners_engine = false
 
+# Whether what is asked of it leaves for a hosted service.
+hosted = true
+
 # How its light models' names open, for a seat that wants a small one.
 light = ["claude-haiku"]
 # How its main models' names open, for a seat that does the work itself.

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::support::grounds::deployment;
 use agency_server::Service;
-use agency_server::agent_answers::{Marks, Picture, Reply, Said, answer, said};
+use agency_server::agent_answers::{Marks, Picture, Reply, Said, answer, said, standing};
 use agency_server::config::Config;
 use agency_server::places::Ground;
 use axum::Json;
@@ -55,7 +55,11 @@ async fn completed(
 ) -> Response {
   let model = body["model"].as_str().unwrap().to_owned();
   let streams = body["stream"] == true;
-  let flash = if model == "deepseek-flash" { gateway.flash } else { Flash::Answers };
+  let flash = if model.split('@').next() == Some("deepseek-flash") {
+    gateway.flash
+  } else {
+    Flash::Answers
+  };
 
   gateway.asked.lock().unwrap().push((body, headers));
 
@@ -364,6 +368,94 @@ async fn a_question_for_the_owner_s_engines_goes_to_no_other_provider() {
   assert!(world.asked.lock().unwrap().is_empty());
 }
 
+// The readiness route's word for the translator: the provider it would answer on, or the refusal's code.
+async fn ready_on(ground: &Ground, marks: Marks) -> String {
+  match standing(ground, "translator-01", marks).await {
+    Ok((provider, _)) => provider,
+    Err(refused) => format!("{}: {}", refused.code, refused.detail),
+  }
+}
+
+const OWN: Marks = Marks {
+  background: false,
+  watch: false,
+  own_engine: true,
+};
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_kept_off_hosted_services_passes_over_claude_code() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+  let app = axum::Router::new().route("/v1/chat/completions", post(completed)).with_state(Gateway {
+    asked: Asked::default(),
+    flash: Flash::Fails,
+    held: Arc::default(),
+  });
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let order = r#"[{"provider":"claude-code","model":"claude-opus-5-5"}]"#;
+  let (herdr, ground, login) = on_claude_code(&scratch, home.path(), order, Some(base)).await;
+
+  crate::support::grounds::deepseek_road(home.path());
+  scratch
+    .run(
+      r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens",
+           "thinking", "walked", "added_at", "keeps_research", "card_service", "role_files")
+         VALUES ('deepseek-flash', 'own', 'served', 32768, 2048, 0, 0, 1, 0, 'gguf', 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'registered', "model" = 'deepseek-flash',
+           "fallbacks" = '[{"provider":"claude-code","model":"claude-sonnet-5-5"}]'
+         WHERE "role" = 'translator'"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(ready_on(&ground, OWN).await, "registered");
+  assert_eq!(ready_on(&ground, Marks::default()).await, "registered");
+
+  let request = json!({ "model": "agent:translator-01", "messages": [{ "role": "user", "content": "?" }] });
+  let Err(refused) = answer(&ground, &request, OWN).await else { panic!("answered") };
+
+  assert_eq!(refused.code, "no-answer");
+  assert!(refused.detail.contains("the engine fell over"), "{}", refused.detail);
+  assert!(herdr.prompts().is_empty(), "nothing left for a hosted service");
+
+  let played = tokio::spawn(answers_in_pane(herdr.clone(), login, "from claude"));
+  let answered =
+    tokio::time::timeout(std::time::Duration::from_secs(60), answer(&ground, &request, Marks::default()))
+      .await
+      .expect("the answer comes within its bound")
+      .map_err(|refusal| refusal.detail)
+      .unwrap();
+
+  drop(played.await.unwrap());
+
+  let Reply::Whole(answered) = answered.reply else { panic!("a stream") };
+
+  assert_eq!(answered["choices"][0]["message"]["content"], "from claude");
+
+  // With no road of the deployment's own, both routes refuse the marked question and take the other.
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'claude-code', "model" = 'claude-opus-5-5', "fallbacks" = '[]'
+         WHERE "role" = 'translator'"#,
+      vec![],
+    )
+    .await;
+
+  assert!(ready_on(&ground, OWN).await.starts_with("no-road:"));
+  assert_eq!(ready_on(&ground, Marks::default()).await, "claude-code");
+  let Err(refused) = answer(&ground, &request, OWN).await else { panic!("answered") };
+  assert_eq!(refused.code, "no-road");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_owned_agent_goes_out_on_its_owner_s_call_key_and_own_member() {
   let world = World::new(Flash::Answers).await;
@@ -449,6 +541,7 @@ async fn on_claude_code(
   scratch: &Scratch,
   home: &std::path::Path,
   order: &str,
+  gateway: Option<String>,
 ) -> (HerdrModel, Arc<Ground>, std::path::PathBuf) {
   let db = scratch.db();
   let login = home.join("work-login");
@@ -466,7 +559,11 @@ async fn on_claude_code(
   crate::support::common::executable(&bin.join("claude"), "#!/bin/sh\nexit 0\n");
 
   let path = format!("{}:/usr/bin:/bin", bin.display());
-  let (herdr, ground) = ground_over_herdr(scratch, home, "translator", vec![("PATH".to_owned(), path)]);
+  let mut env = vec![("PATH".to_owned(), path)];
+
+  env.extend(gateway.map(|url| ("BMO_LLM_GATEWAY_URL".to_owned(), url)));
+
+  let (herdr, ground) = ground_over_herdr(scratch, home, "translator", env);
   let ground = Arc::new(ground);
 
   store::seed::settle(db, &deployment(&ground.machine())).await.unwrap();
@@ -492,7 +589,7 @@ async fn a_picture_on_claude_code_is_read_from_a_folder_the_run_alone_works_in_a
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let order = r#"[{"provider":"claude-code","model":"claude-opus-5-5"}]"#;
-  let (herdr, ground, login) = on_claude_code(&scratch, home.path(), order).await;
+  let (herdr, ground, login) = on_claude_code(&scratch, home.path(), order, None).await;
 
   let played = {
     let (herdr, login) = (herdr.clone(), login);
@@ -544,7 +641,7 @@ async fn a_request_claude_code_refuses_for_itself_ends_the_ask() {
     let scratch = Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
     let order = r#"[{"provider":"claude-code","model":"claude-opus-5-5"}]"#;
-    let (herdr, ground, login) = on_claude_code(&scratch, home.path(), order).await;
+    let (herdr, ground, login) = on_claude_code(&scratch, home.path(), order, None).await;
 
     scratch
       .run(

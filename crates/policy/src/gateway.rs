@@ -43,8 +43,8 @@ pub const BACKGROUND_HEADER: &str = "x-bmo-background";
 /// The header a watch request names itself by, which is not handed on to an engine.
 pub const WATCH_HEADER: &str = "x-bmo-watch";
 
-/// The header a question for an agent asks by, with the value `1`, that only providers whose engine is the
-/// owner's own answer it (docs/own-llm.md, 「An agent answers as a model」).
+/// The header a question for an agent asks by, with the value `1`, that no provider whose road leaves for a
+/// hosted service answers it (docs/own-llm.md, 「An agent answers as a model」).
 pub const OWN_ENGINE_HEADER: &str = "x-bmo-own-engine";
 
 /// The headers an answer of a request that stood in a line carries: how long it waited there, in milliseconds,

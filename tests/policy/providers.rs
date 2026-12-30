@@ -56,6 +56,7 @@ fn the_longest_model_start_wins_and_an_unnamed_model_reads_nothing() {
     "label": "Test road",
     "lines": ["chat"],
     "owners_engine": false,
+    "hosted": true,
     "effort": { "words": ["low"], "none_held": true, "launch": "either" },
     "reads": [
       { "model": "example", "media": ["image"] },

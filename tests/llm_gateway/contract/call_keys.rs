@@ -593,7 +593,14 @@ impl Drop for LetGo {
 
 async fn standing_answerer(
   axum::extract::Path(name): axum::extract::Path<String>,
+  headers: axum::http::HeaderMap,
 ) -> (axum::http::StatusCode, axum::Json<Value>) {
+  if name == "reader" && headers.contains_key("x-bmo-own-engine") {
+    return (
+      axum::http::StatusCode::OK,
+      axum::Json(json!({ "id": "agent:reader", "model": "own-0-1" })),
+    );
+  }
   if name == "reader" {
     return (
       axum::http::StatusCode::OK,
@@ -687,6 +694,9 @@ async fn a_question_for_an_agent_goes_to_agency_for_a_unit_s_key_and_not_for_a_p
   let described = world.ask("GET", "/v1/models/agent:reader", &[("authorization", &unit)], "").await;
   assert_eq!(described.0, 200, "{}", described.2);
   assert!(described.2.contains("pair-0-1"), "{}", described.2);
+  let marked = [("authorization", unit.as_str()), ("x-bmo-own-engine", "1")];
+  let own = world.ask("GET", "/v1/models/agent:reader", &marked, "").await;
+  assert!(own.2.contains("own-0-1"), "{}", own.2);
   let resting = world.ask("GET", "/v1/models/agent:resting", &[("authorization", &unit)], "").await;
   assert_openai_error(resting, 409, "function-off");
 

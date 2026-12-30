@@ -10,6 +10,9 @@ protocol = "anthropic"
 # Its engine is the owner's own: Claude Code on the owner's own logins.
 owners_engine = true
 
+# Whether what is asked of it leaves for a hosted service.
+hosted = true
+
 # How its light models' names open, for a seat that wants a small one.
 light = ["claude-haiku"]
 # How its main models' names open, for a seat that does the work itself.

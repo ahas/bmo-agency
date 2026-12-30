@@ -2175,7 +2175,8 @@ notice that holds nothing is withdrawn.
 - **A caller asks the gateway, not these routes:** the gateway's front sends a chat completion on to the first and
   `GET /v1/models/agent:<name>` to the second (`docs/own-llm.md`, 「An agent answers as a model」).
 - **The headers:** `x-bmo-background: 1` marks the question background work, `x-bmo-watch` a watch of a screen,
-  and `x-bmo-own-engine` keeps it to providers whose declaration says their engine is the owner's own. An answer
+  and `x-bmo-own-engine` keeps it off every provider whose declaration says what is asked leaves for a hosted
+  service, on both routes, so the second never answers ready for a question the first would refuse for it. An answer
   off a gateway road carries the `x-bmo-waited-ms` and `x-bmo-beside` the gateway said of it.
 - **The refusals:** 400 `bad-request` or `text-only` (on Claude Code, anything but words and `data:` pictures),
   404 `unknown-agent`, 409 `agent-off`, `no-road` or `function-off`, 503 `road-closed`, 502 `no-answer`.

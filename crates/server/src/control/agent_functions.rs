@@ -30,7 +30,9 @@ async fn view(ground: &Ground, function: &Function) -> Result<Value, Refused> {
     Some(told) => crate::agent_answers::listed(ground, function, told)
       .await
       .map(|roads| roads.into_iter().next().map(|road| (road.provider, road.model))),
-    None => crate::agent_answers::standing(ground, &function.name).await.map(Some),
+    None => crate::agent_answers::standing(ground, &function.name, Default::default())
+      .await
+      .map(Some),
   };
   let (taken, code, why) = match standing {
     Ok(taken) => (taken, None, None),

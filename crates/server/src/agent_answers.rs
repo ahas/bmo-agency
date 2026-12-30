@@ -47,7 +47,7 @@ fn road_closed(why: impl Into<String>) -> Refusal {
 }
 
 /// What the caller's headers say of a question: that it is background work, that it is a watch of a screen, and
-/// that only engines of the owner's own may answer it.
+/// with `own_engine` that only the deployment's own engines may answer it, no hosted service.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Marks {
   pub background: bool,
@@ -181,9 +181,9 @@ async fn asked(ground: &Arc<Ground>, name: &str, request: &Value, marks: Marks) 
 }
 
 /// The provider and model the agent a name reads as would answer on now, or why none would.
-pub async fn standing(ground: &Ground, name: &str) -> Result<(String, String), Refusal> {
+pub async fn standing(ground: &Ground, name: &str, marks: Marks) -> Result<(String, String), Refusal> {
   let going = async {
-    let (agent, order) = roads_of(ground, name, Marks::default()).await?;
+    let (agent, order) = roads_of(ground, name, marks).await?;
     let resolution = resolved(ground, &agent, &order, &[]).await?;
 
     resolution
@@ -220,12 +220,12 @@ async fn roads_of(ground: &Ground, name: &str, marks: Marks) -> Result<(RoleAgen
 
   if marks.own_engine {
     entries.retain(|entry| {
-      harness_providers::provider(&entry.provider).is_some_and(|found| found.declared().owners_engine)
+      harness_providers::provider(&entry.provider).is_some_and(|found| !found.declared().hosted)
     });
   }
 
   if entries.is_empty() {
-    let which = if marks.own_engine { " on an engine of the owner's own" } else { "" };
+    let which = if marks.own_engine { " that keeps what is asked off a hosted service" } else { "" };
 
     return Err(refusal(
       StatusCode::CONFLICT,

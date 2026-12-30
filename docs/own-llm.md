@@ -1034,7 +1034,7 @@ model name, so a person's call key is refused, and sends it on to agency's serve
   `Read` its one tool, and the folder goes as the run ends. A run that holds no picture has no tool.
 - **A streamed answer** is passed on as it comes; Claude Code's goes as one piece once it is whole.
 - **`GET /v1/models/agent:<name>`** answers the provider and model that would take a question now, or why none
-  would.
+  would, under the same marks as the question.
 
 ### Role files
 

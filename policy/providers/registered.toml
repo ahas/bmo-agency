@@ -10,6 +10,9 @@ protocol = "openai"
 # Its engine is the owner's own: the registry's registrations, the engines the owner registers.
 owners_engine = true
 
+# Whether what is asked of it leaves for a hosted service.
+hosted = false
+
 [effort]
 # Every effort word a mapping of it may hold: whether the registration thinks.
 words = ["thinking", "no-thinking"]

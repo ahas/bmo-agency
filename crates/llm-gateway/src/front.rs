@@ -654,22 +654,15 @@ impl Front {
   // the OpenAI shape, a streamed answer as it comes. A caller that goes drops this, and the request to agency with
   // it.
   async fn ask_agency(&self, question: Bytes, asked: &HeaderMap) -> Response {
-    let marks: Vec<_> = [BACKGROUND_HEADER, WATCH_HEADER, OWN_ENGINE_HEADER]
-      .into_iter()
-      .filter_map(|name| Some((name, asked.get(name)?.clone())))
-      .collect();
+    let marks = marks(asked);
     let answered = self
       .call_agency(|http, base| {
-        let mut request = http
+        let request = http
           .post(format!("{base}/agent-answers"))
           .header(header::CONTENT_TYPE, "application/json")
           .body(question);
 
-        for (name, value) in marks {
-          request = request.header(name, value);
-        }
-
-        request
+        marked(request, marks)
       })
       .await;
 
@@ -681,9 +674,12 @@ impl Front {
 
   // What agency says of the agent a model name asks: the provider and model that would answer now, or why none
   // would.
-  async fn describe_agent(&self, name: &str) -> Response {
+  async fn describe_agent(&self, name: &str, asked: &HeaderMap) -> Response {
     let segment = percent_encoding::utf8_percent_encode(name, percent_encoding::NON_ALPHANUMERIC);
-    let answered = self.call_agency(|http, base| http.get(format!("{base}/agent-answers/{segment}"))).await;
+    let marks = marks(asked);
+    let answered = self
+      .call_agency(|http, base| marked(http.get(format!("{base}/agent-answers/{segment}")), marks))
+      .await;
 
     match answered {
       Ok(answered) => relayed(answered).await,
@@ -767,7 +763,7 @@ impl Front {
       return not_yours();
     }
     if let Some(name) = described.as_ref().and_then(|model| model.strip_prefix(AGENT_PREFIX)) {
-      return self.describe_agent(name).await;
+      return self.describe_agent(name, &parts.headers).await;
     }
     // A model request's body is read whole for the model it names, which a card is asked by and a cut
     // stream is told by.
@@ -1093,6 +1089,21 @@ impl Front {
     });
     Ok(Body::from(serde_json::to_vec(&listed).expect("a list read is written")))
   }
+}
+
+// The headers of a question's marks, sent on to agency with it.
+fn marks(asked: &HeaderMap) -> Vec<(&'static str, HeaderValue)> {
+  [BACKGROUND_HEADER, WATCH_HEADER, OWN_ENGINE_HEADER]
+    .into_iter()
+    .filter_map(|name| Some((name, asked.get(name)?.clone())))
+    .collect()
+}
+
+fn marked(
+  request: reqwest::RequestBuilder,
+  marks: Vec<(&'static str, HeaderValue)>,
+) -> reqwest::RequestBuilder {
+  marks.into_iter().fold(request, |request, (name, value)| request.header(name, value))
 }
 
 fn unanswered(why: &str) -> Response {
