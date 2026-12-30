@@ -18971,6 +18971,11 @@
             "description": "Why agency owes a replacement of a supervisor's session and makes it itself, or none where it owes none.",
             "default": null
           },
+          "unopened": {
+            "type": "boolean",
+            "description": "Whether no send has yet opened the harness session of a supervisor's or a room's session.",
+            "default": false
+          },
           "runGoing": {
             "type": [
               "string",
@@ -18999,6 +19004,7 @@
           "handoffLost",
           "handoffSkipped",
           "replacementOwed",
+          "unopened",
           "runGoing"
         ],
         "description": "Session:"

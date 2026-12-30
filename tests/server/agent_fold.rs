@@ -23,7 +23,7 @@ use crate::support::resident::{ground_over_herdr, read_working, record_of, room_
 use crate::support::rows::supervisor;
 use crate::support::waits::within;
 
-const AGENT: &str = "chat-agent";
+pub(crate) const AGENT: &str = "chat-agent";
 
 // What the program played here does with the fold word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +58,8 @@ struct Played {
   compact: Arc<Mutex<Compact>>,
   stands: Arc<AtomicUsize>,
   held_send: Arc<Mutex<bool>>,
+  // Whether the next words end in the program's failure rather than an answer.
+  fails: Arc<Mutex<bool>>,
 }
 
 impl Played {
@@ -84,6 +86,12 @@ impl Played {
     }
 
     read_working(&self.herdr).await;
+
+    if *self.fails.lock().unwrap() {
+      self.hooked("failure", json!({ "error": "unknown" }));
+      self.herdr.agent_status(&self.pane, "idle");
+      return;
+    }
 
     let session = record.file_stem().unwrap().to_string_lossy().into_owned();
 
@@ -191,21 +199,27 @@ impl Played {
   }
 }
 
-struct Stand {
-  scratch: Scratch,
+pub(crate) struct Stand {
+  pub(crate) scratch: Scratch,
   ground: Arc<Ground>,
-  sessions: Arc<HerdrSessions>,
-  herdr: HerdrModel,
-  place: Place,
+  pub(crate) sessions: Arc<HerdrSessions>,
+  pub(crate) herdr: HerdrModel,
+  pub(crate) place: Place,
   compact: Arc<Mutex<Compact>>,
   stands: Arc<AtomicUsize>,
   held_send: Arc<Mutex<bool>>,
-  session: SessionId,
+  pub(crate) fails: Arc<Mutex<bool>>,
+  pub(crate) session: SessionId,
   _home: tempfile::TempDir,
 }
 
 impl Stand {
   async fn up() -> Self {
+    Self::up_with(Scope::Agent, vec![]).await
+  }
+
+  /// The supervisor stood with sessions of `scope`, its machine holding `env` beside its own.
+  pub(crate) async fn up_with(scope: Scope, env: Vec<(String, String)>) -> Self {
     let scratch = Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
     let line = seeded(scratch.db(), home.path()).await;
@@ -222,16 +236,19 @@ impl Stand {
         ("provider", "deepseek".into()),
         ("model", "deepseek-flash".into()),
         ("serves_platform", 1i64.into()),
+        ("session_scope", if scope == Scope::Agent { "agent" } else { "room" }.into()),
+        ("prompt_shape", "pieces".into()),
       ],
     )
     .await;
 
-    let (herdr, ground) = ground_over_herdr(&scratch, home.path(), AGENT, vec![]);
+    let (herdr, ground) = ground_over_herdr(&scratch, home.path(), AGENT, env);
     let place = Place::of(&ground.roots.data, AGENT);
     let (_, pane) = herdr.workspace("played", Value::Null, None);
     let compact = Arc::new(Mutex::new(Compact::Folds));
     let stands = Arc::new(AtomicUsize::new(0));
     let held_send = Arc::new(Mutex::new(false));
+    let fails = Arc::new(Mutex::new(false));
 
     herdr.agent_status(&pane, "idle");
     std::fs::create_dir_all(&place.path).unwrap();
@@ -243,6 +260,7 @@ impl Stand {
         compact: compact.clone(),
         stands: stands.clone(),
         held_send: held_send.clone(),
+        fails: fails.clone(),
       }
       .run(),
     );
@@ -253,7 +271,7 @@ impl Stand {
     let session = sessions
       .start(Start {
         agent: AGENT.into(),
-        scope: Scope::Agent,
+        scope,
       })
       .await
       .unwrap()
@@ -268,12 +286,13 @@ impl Stand {
       compact,
       stands,
       held_send,
+      fails,
       session,
       _home: home,
     }
   }
 
-  fn send(&self) -> Send {
+  pub(crate) fn send(&self) -> Send {
     room_send(&self.session)
   }
 

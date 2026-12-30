@@ -4446,6 +4446,11 @@ export interface components {
              */
             replacementOwed: string | null;
             /**
+             * @description Whether no send has yet opened the harness session of a supervisor's or a room's session.
+             * @default false
+             */
+            unopened: boolean;
+            /**
              * @description The run the session carries as this member is read, none while it carries none. A listing does not say it.
              * @default null
              */

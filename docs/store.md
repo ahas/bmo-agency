@@ -221,6 +221,8 @@ none of another repository's.
     is gone」); a row ended a week ago goes as a send's next row is opened;
   - when each held session last answered: `answered_at`, epoch milliseconds, on `supervisors`,
     `own_room_sessions` and `room_sessions`, empty where no session is held;
+  - the system prompt each supervisor's harness session opened on: `session_prompts`, one row a session by the
+    name agency knows it by (`docs/supervisors.md`, 「A changed system prompt」);
   - the supervisors' room sessions and settings: `room_sessions`, `own_room_sessions`, the
     session a supervisor of the agent scope holds in a room with a program of its own (`docs/supervisors.md`, 「A
     room with a program of its own」),

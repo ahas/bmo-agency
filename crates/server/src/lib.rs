@@ -46,6 +46,7 @@ pub mod supervisor_run {
   pub mod handoff;
   pub mod overtaken;
   pub mod own_rooms;
+  pub mod prompt_change;
   pub mod replacement;
   pub mod reset;
   pub mod room_settings;

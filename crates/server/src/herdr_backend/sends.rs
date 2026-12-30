@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::lines::place::{Place, stood_by};
+use crate::supervisor_run::prompt_change::{self, Change};
 
 impl HerdrSessions {
   // The handoff asked for where a chat-line send is about to open a fresh session in place of one the agent
@@ -221,45 +222,30 @@ impl HerdrSessions {
     }
 
     let hash = format!("{:x}", Sha256::digest(system.as_bytes()));
-    let moved = sessions::prompt_moved(session.harness.is_some(), session.system_hash.as_deref(), &hash);
+    let held = session.harness.as_ref().map(|harness| harness.id.clone());
+    // Kept under one name whether the room keeps a program of its own or not, since its session moves with it.
+    let prompt_key = sessions::room_session_id(agent, chat_id);
+    let opened = match &held {
+      Some(harness) => prompt_change::opened(&db, &prompt_key, harness).await.map_err(store_fault)?,
+      None => None,
+    };
+    let change = prompt_change::judge(
+      held.is_some(),
+      opened.as_deref(),
+      session.system_hash.as_deref(),
+      &system,
+      &hash,
+      began,
+    );
 
     drop(keeping);
 
-    if moved {
-      // The documents the session's prompt is composed from moved: this send goes on in the session as it
-      // stands, sent the prompt as it now is, and the handover is owed, made once the send has ended
-      // (docs/supervisors.md, 「A session in each room」; docs/sessions.md, 「Session replacement」).
-      let due = Due {
-        provider,
-        model: model.clone(),
-        system: system.clone(),
-        generation: generation_of(&settings),
-        session: session.harness.as_ref().map(|harness| harness.id.clone()).unwrap_or_default(),
-        placement: session.harness.as_ref().and_then(|harness| harness.placement.clone()),
-        ratio: 1.0,
-        why: Why::Documents,
-      };
+    note_change(&mut log, &db, &change).await;
 
-      let owed = crate::supervisor_run::replacement::RoomOwed::of(&pinned.speaker, &due);
-
-      if let Err(why) = crate::supervisor_run::replacement::owe_room(&db, agent, chat_id, &owed).await {
-        eprintln!(
-          "supervisor {agent} in chat {chat_id}: the handover owed was not written down: {}",
-          why.detail
-        );
-      }
-
-      log.write(&db, Line::note(SUPERVISOR_RUNNER.log.system_moved_owed.clone())).await;
-    }
-
-    let changed =
-      moved || (session.system_hash.is_some() && session.system_hash.as_deref() != Some(hash.as_str()));
-
-    if session.system_hash.as_deref() != Some(hash.as_str()) {
-      session = sessions::mark_system(&db, agent, chat_id, &hash).await.map_err(store_fault)?;
-    }
-
-    if changed {
+    // A new generation on a prompt that moved, or a session about to be replaced for it, is one that changed.
+    if change.owes()
+      || (held.is_none() && session.system_hash.as_deref().is_some_and(|recorded| recorded != hash))
+    {
       log.write(&db, Line::note(SUPERVISOR_RUNNER.log.system_changed.clone())).await;
 
       if let Some(session) = id_of(agent, &scope) {
@@ -280,26 +266,6 @@ impl HerdrSessions {
 
     let started = Instant::now();
 
-    // A fresh generation in place of one the supervisor's program still stands on asks for its handoff first;
-    // a prompt that moved already wrote one above.
-    if !moved {
-      self
-        .handed_off(
-          &mut log,
-          Lane::Main(agent),
-          session.harness.is_some(),
-          false,
-          Asking {
-            reason: &HANDOFF.reasons.replaced,
-            room: Some(chat_id),
-            cause: Cause::Road,
-            clean: false,
-            by: None,
-          },
-        )
-        .await;
-    }
-
     let mut asked = self
       .room_run(
         &mut log,
@@ -311,7 +277,7 @@ impl HerdrSessions {
         &session,
         spoken,
         &system,
-        &prompt,
+        &change.ahead_of(&prompt),
         &generation,
         guarded,
         true,
@@ -378,6 +344,44 @@ impl HerdrSessions {
         return Ok(self.send_failed(&mut log, road, no).await);
       }
     };
+
+    // Written only once the session has answered, so a send that failed tells its change again.
+    let answered = reply.session_id.as_str();
+
+    if held.as_deref() == Some(answered) {
+      if change.owes() {
+        let due = Due {
+          provider,
+          model: model.clone(),
+          system: system.clone(),
+          generation: generation.clone(),
+          session: answered.to_owned(),
+          placement: placement.clone(),
+          ratio: 1.0,
+          why: Why::Documents,
+        };
+        let owed = crate::supervisor_run::replacement::RoomOwed::of(&pinned.speaker, &due);
+
+        if let Err(why) = crate::supervisor_run::replacement::owe_room(&db, agent, chat_id, &owed).await {
+          eprintln!(
+            "supervisor {agent} in chat {chat_id}: the handover owed was not written down: {}",
+            why.detail
+          );
+        }
+      }
+    } else if !answered.is_empty() {
+      prompt_change::keep_opened(&db, agent, &prompt_key, answered, &system)
+        .await
+        .map_err(store_fault)?;
+    }
+
+    if reply.compacted
+      && prompt_change::opened(&db, &prompt_key, answered).await.map_err(store_fault)?.is_some()
+    {
+      sessions::unmark_system(&db, agent, chat_id).await.map_err(store_fault)?;
+    } else {
+      sessions::mark_system(&db, agent, chat_id, &hash).await.map_err(store_fault)?;
+    }
 
     ground.events.publish(RoadWalked::of(
       spoken,
@@ -716,22 +720,29 @@ impl HerdrSessions {
       Err(why) => return Ok(Came::Failed(why.detail, None)),
     };
     let hash = line_run.system_hash.clone();
-    let recorded = lane.system_hash(&db).await.map_err(store_fault)?;
-    // The receiver's handoff send is one more send of the session whose prompt moved: it reads the prompt the
-    // session holds, so it is no second move.
-    let moved = !handoff && sessions::prompt_moved(held.is_some(), recorded.as_deref(), &hash);
+    // The text as composed, read before a later send composes over the file.
+    let system = std::fs::read_to_string(&line_run.system_path).map_err(|why| {
+      fault(FaultKind::Refused, format!("{agent}: its composed system prompt was not read: {why}"))
+    })?;
+    // The receiver's handoff send is one more send of the session, which is told nothing: it writes a note.
+    let change = if handoff {
+      Change::Nothing
+    } else {
+      let opened = match &held {
+        Some(harness) => prompt_change::opened(&db, &lane.session(), harness).await.map_err(store_fault)?,
+        None => None,
+      };
+      let told = lane.system_hash(&db).await.map_err(store_fault)?;
 
-    if moved {
-      // The documents the prompt is composed from moved under a session the agent already had: this send goes
-      // on in that session, sent the prompt as it now is, and the replacement is owed, made once the send has
-      // ended and the agent is quiet (docs/sessions.md, 「Session replacement」).
-      crate::supervisor_run::replacement::owe(&db, &lane.session(), &HANDOFF.reasons.moved)
-        .await
-        .map_err(store_fault)?;
-      log.write(&db, Line::note(SUPERVISOR_RUNNER.log.system_moved_owed.clone())).await;
-    }
+      prompt_change::judge(held.is_some(), opened.as_deref(), told.as_deref(), &system, &hash, began)
+    };
 
-    lane.mark_system(&db, &hash).await.map_err(store_fault)?;
+    note_change(&mut log, &db, &change).await;
+
+    let told_prompt = change.ahead_of(prompt);
+    let mut line_run = line_run;
+
+    line_run.prompt.clone_from(&told_prompt);
 
     let asked = match crate::on_heap(|| {
       road_send(
@@ -756,33 +767,13 @@ impl HerdrSessions {
         };
         let claude_model = handoff_model.or(walked.as_deref());
 
-        // A fresh session in place of one the agent's program still stands on asks for its handoff first.
-        if !moved {
-          crate::on_heap(|| {
-            self.handed_off(
-              &mut log,
-              lane,
-              held.is_some(),
-              false,
-              Asking {
-                reason: &HANDOFF.reasons.replaced,
-                room: None,
-                cause: Cause::Road,
-                clean: false,
-                by: None,
-              },
-            )
-          })
-          .await;
-        }
-
         let mut asked = crate::on_heap(|| {
           self.agent_run(
             &mut log,
             lane,
             room,
             context,
-            prompt,
+            &told_prompt,
             claude_held.clone(),
             claude_model,
             began,
@@ -858,8 +849,31 @@ impl HerdrSessions {
     ));
     self.record_usage_on(lane, &reply, run).await;
 
-    if !reply.session_id.is_empty() {
-      lane.keep(&db, Some((&reply.session_id, room.chat_id))).await.map_err(store_fault)?;
+    // Written only once the session has answered, so a send that failed tells its change again.
+    let answered = reply.session_id.as_str();
+    let resumed = held.as_deref() == Some(answered);
+
+    if !answered.is_empty() {
+      lane.keep(&db, Some((answered, room.chat_id))).await.map_err(store_fault)?;
+
+      if !resumed {
+        prompt_change::keep_opened(&db, agent, &lane.session(), answered, &system)
+          .await
+          .map_err(store_fault)?;
+      }
+    }
+
+    if resumed && change.owes() {
+      crate::supervisor_run::replacement::owe(&db, &lane.session(), &HANDOFF.reasons.moved)
+        .await
+        .map_err(store_fault)?;
+    }
+
+    let tells_again =
+      reply.compacted && prompt_change::compacted(&db, lane, answered).await.map_err(store_fault)?;
+
+    if !handoff && !tells_again {
+      lane.mark_system(&db, &hash).await.map_err(store_fault)?;
     }
 
     log
@@ -1428,5 +1442,18 @@ impl HerdrSessions {
         Ok(Came::Failed(reason, engine))
       }
     }
+  }
+}
+
+// The run's log told what its send does about a moved system prompt.
+async fn note_change(log: &mut RunLog, db: &sea_orm::DatabaseConnection, change: &Change) {
+  let lines = &SUPERVISOR_RUNNER.log;
+
+  if matches!(change, Change::Tell { .. }) {
+    log.write(db, Line::note(lines.system_moved_told.clone())).await;
+  }
+
+  if change.owes() {
+    log.write(db, Line::note(lines.system_moved_owed.clone())).await;
   }
 }

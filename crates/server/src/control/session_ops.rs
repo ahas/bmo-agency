@@ -723,7 +723,8 @@ async fn folded(db: &sea_orm::DatabaseConnection, mut member: Value) -> Result<V
   let conversational = matches!(member["scope"].as_str(), Some("agent" | "room"));
 
   // A room's or an agent's session on a program that carries its own sends compacts itself at that share.
-  member["foldsItself"] = json!(conversational && crate::chat_stand_in::inbox_declared(&provider));
+  let inbox = crate::chat_stand_in::inbox_declared(&provider);
+  member["foldsItself"] = json!(conversational && inbox);
   // A session of a supervisor or a room, one in a program of its own too, opened without the handoff it was owed
   // says so until a send has answered on it (docs/sessions.md, 「A restart hands the session over」).
   // One its next send will skip says both already, so the caller composes that send on its record.
@@ -734,6 +735,8 @@ async fn folded(db: &sea_orm::DatabaseConnection, mut member: Value) -> Result<V
   member["handoffLost"] = json!(lost || coming);
   member["handoffSkipped"] =
     json!(coming || (lost && crate::supervisor_run::replacement::skipped(db, &id).await?));
+  // A program carrying its own sends holds no session id, so it is never told as unopened.
+  member["unopened"] = json!(handed_over && !inbox && !opened(db, &id).await?);
   // The replacement agency owes on the session and has yet to make, named by why.
   member["replacementOwed"] = json!(if handed_over {
     crate::supervisor_run::replacement::owed(db, member["id"].as_str().unwrap_or_default()).await?
@@ -742,6 +745,32 @@ async fn folded(db: &sea_orm::DatabaseConnection, mut member: Value) -> Result<V
   });
 
   Ok(member)
+}
+
+// Whether a send has opened a harness session under a supervisor's session id that it still holds.
+async fn opened(db: &sea_orm::DatabaseConnection, id: &str) -> Result<bool, Refused> {
+  let (agent, scope) = scope_of(&SessionId(id.to_owned()));
+  let room = match &scope {
+    Scope::Agent => return Ok(crate::herdr_backend::agent_session(db, &agent).await?.is_some()),
+    Scope::Room(room) | Scope::OwnRoom(room) => room,
+    _ => return Ok(false),
+  };
+  let Ok(chat_id) = room.parse() else { return Ok(false) };
+  // A room's own program keeps its session on the agent scope's row or the room's, by its supervisor's scope.
+  let lane = Lane::Own {
+    agent: &agent,
+    chat_id,
+  };
+
+  if matches!(scope, Scope::OwnRoom(_)) && lane.held(db).await?.is_some() {
+    return Ok(true);
+  }
+
+  Ok(
+    crate::supervisor_run::sessions::session(db, &agent, chat_id)
+      .await?
+      .is_some_and(|session| session.harness.is_some()),
+  )
 }
 
 // Whether the next send of a session across rooms replaces it without asking for its handoff.

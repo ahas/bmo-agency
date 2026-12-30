@@ -43,6 +43,7 @@ bmo-app-attach.workspace = true
 bmo-pocket-client.workspace = true
 brush-parser.workspace = true
 shlex.workspace = true
+similar.workspace = true
 usage-windows = { path = "../usage-windows" }
 credential.workspace = true
 chrono = { workspace = true, features = ["clock"] }

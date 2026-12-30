@@ -1125,7 +1125,7 @@ async fn a_composed_start_stands_as_its_body_says_and_is_the_control_token_holde
     "model": "deepseek-flash", "place": "/checkouts/composed", "generation": 1, "holder": null,
     "prefixChangeReason": null, "options": {}, "context": null, "runGoing": null, "foldRatio": null,
     "supervisor": null, "role": null, "foldsItself": false, "handoffLost": false, "handoffSkipped": false,
-    "replacementOwed": null,
+    "replacementOwed": null, "unopened": false,
   });
 
   assert_eq!(started, expected);

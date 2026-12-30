@@ -321,6 +321,21 @@ impl Lane<'_> {
     }
   }
 
+  /// The lane's session holds its telling of a moved prompt no more, so the next send tells it again.
+  pub async fn unmark_system(&self, db: &DatabaseConnection) -> Result<(), Refusal> {
+    match self {
+      Self::Main(agent) => run(
+        db,
+        r#"UPDATE "supervisors" SET "system_hash" = NULL WHERE "name" = $1"#,
+        vec![(*agent).into()],
+      )
+      .await
+      .map(drop)
+      .map_err(Refusal::from),
+      Self::Own { .. } | Self::Live { .. } => self.write(db, "system_hash", None).await,
+    }
+  }
+
   /// The road the lane's last answer went out on.
   pub async fn note_answer(
     &self,

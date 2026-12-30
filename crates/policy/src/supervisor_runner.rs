@@ -31,6 +31,7 @@ pub struct Log {
   pub answered: String,
   pub cleared: String,
   pub system_changed: String,
+  pub system_moved_told: String,
   pub system_moved_owed: String,
   pub road_changed: String,
   pub carried: String,

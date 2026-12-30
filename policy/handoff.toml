@@ -12,17 +12,23 @@ again_seconds = 60
 # How often agency looks again whether an asynchronous call asked under a replaced supervisor program's tool
 # record still runs, before it takes that record back.
 calls_look_seconds = 30
+# A session is told what moved in its system prompt at the head of its next send; past this many characters of
+# difference it is told and also owes a replacement.
+told_chars = 40000
 
 # The line a room's own session is sent before a fresh one replaces it: the handoff note asked for, or a clean
 # reset's, which writes none. `{why}` is one of the reasons below.
 [lines]
 note = "consolidate, then your handoff note: {why}"
 clean = "consolidate, then answer none: {why}"
+# A moved system prompt told to the session holding it: the lines that differ from the prompt it opened on
+# follow `changed`.
+changed = "your instructions changed: a - line below is withdrawn, a + line now holds."
+restored = "the change told to your instructions holds no longer."
 
 [reasons]
 full = "its window is nearly full"
 lost = "the kept session is gone: the program no longer holds it"
-replaced = "a fresh session replaces the one the agent had"
 moved = "the documents the session's prompt is composed from changed"
 road = "the road its session went out on changed"
 reset = "a reset of its session was asked"

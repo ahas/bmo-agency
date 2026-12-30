@@ -92,6 +92,9 @@ pub struct Session {
   /// Why agency owes a replacement of a supervisor's session and makes it itself, or none where it owes none.
   #[serde(default)]
   pub replacement_owed: Option<String>,
+  /// Whether no send has yet opened the harness session of a supervisor's or a room's session.
+  #[serde(default)]
+  pub unopened: bool,
   /// The run the session carries as this member is read, none while it carries none. A listing does not say it.
   #[serde(default)]
   pub run_going: Option<String>,

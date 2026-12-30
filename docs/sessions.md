@@ -361,9 +361,8 @@ statements below about either are kept for a rollback to the road a deployment l
   provider session in its store (`room_sessions`). See `unified-bmo.md`.
 - **Agency names what moved; the consumer holding the rooms tells them.** Agency's reload verb sorts
   the files it is given by their place:
-  - a document that is part of a chat session's system prompt is not announced: the next send composes the prompt afresh, and a session whose composed prompt differs
-    from the one it was last sent hands itself over (`docs/supervisors.md`, 「A session in each
-    room」);
+  - a document that is part of a chat session's system prompt is not announced: the next send composes the
+    prompt afresh and tells the session what differs (`docs/supervisors.md`, 「A changed system prompt」);
   - a document a chat send carries is neither marked nor announced: the next send carries its text;
   - every other document is handed to the running server (`POST /document-moves`), which publishes
     `document-move.created` with the paths and whether the notice is due at once (`docs/api.md`); the verb
@@ -380,9 +379,8 @@ statements below about either are kept for a rollback to the road a deployment l
 - A document that ships with the code — a rulebook under `prompts/rules/`, an agent document under
   `prompts/agents/`, or the platform's harness opening `prompts/harness.md`, which is part of the chat
   session's system prompt and of a role's prefix — is read out of the deploy tree: the next send of every
-  supervisor composes its prompt from the tree as it now stands, and a session whose composed prompt
-  differs from the one it was last sent hands itself over (`docs/supervisors.md`, 「A session in each
-  room」). The reload verb refuses such a document from a checkout, since the tree a checkout reads is not
+  supervisor composes its prompt from the tree as it now stands, and a session is told what differs from
+  the prompt it opened on (`docs/supervisors.md`, 「A changed system prompt」). The reload verb refuses such a document from a checkout, since the tree a checkout reads is not
   the one the service runs (`deploy.md`, 「What goes live with the documents」).
 - Agency holds no lore and keeps no persona of its own. The base persona a chat session's system prompt
   ends with is the base layer of the agent's own brain, the layer named `persona`, rendered by the brain
@@ -757,23 +755,19 @@ statements below about either are kept for a rollback to the road a deployment l
   start, or its provider's cache lifetime passed. A full session on a provider that hands a full
   session over by a note is replaced at its compaction mark (「Session compaction」,
   `docs/supervisors.md`, 「Its limit」).
-- **A replacement never stands between a question and its answer.** Agency compares the SHA-256 of
-  the system prompt it composes with the hash the session keeps from its last send — a room's session
-  row, or the supervisor's row where one session serves every room — at the head of a send and on
-  its own, outside any send. A session whose prompt moved owes a replacement; one whose prompt did not
-  is resumed; one whose prompt was never recorded owes one once, since what it read cannot be known.
-  - **A send that finds the prompt moved goes on in the session the agent holds,** sent the prompt as
-    it now is, and writes the replacement down as owed: the person asking waits for no handoff. The
-    session's one cache miss on that send is the same read a fresh session would make.
+- **A replacement never stands between a question and its answer.** A moved system prompt is told to the
+  session in its next send (`docs/supervisors.md`, 「A changed system prompt」) and owes a replacement only
+  where the prompt the session opened on is not known or the difference is too long to tell.
+  - **That send goes on in the session the agent holds,** and writes the replacement down as owed once it
+    has answered: the person asking waits for no handoff.
   - **An owed replacement is made while the agent is quiet,** never under a send: the moment the send
-    that found it ends and no other send of the agent runs, when a reload of its prompt's documents is
-    told, when the server starts after a deployment, and on the keepalive clock as a catch-all. The old
+    that found it ends and no other send of the agent runs, when the server starts after a deployment, and
+    on the keepalive clock as a catch-all. The old
     session is asked for its handoff then, let go, and the next send opens a fresh session on the
     note, as below. A send that arrives while the replacement is being made waits for it and then
     opens on the fresh session.
-  - **Which sessions owe one is read off the documents, not waited for:** agency composes the agent's
-    system prompt on its own, so a deployment that moved a document is found at the server's start
-    and settled before anyone asks.
+  - **A moved document alone replaces nothing while the agent is quiet:** no prompt is composed outside a
+    send to find one.
   - **A road move writes what every session across rooms owes before it replaces the first,** so a send
     arriving meanwhile finds its own session owed.
   - **What is owed is written down, never held in memory alone,** since the session already records the
@@ -798,7 +792,7 @@ statements below about either are kept for a rollback to the road a deployment l
     over it.
 - **A session going away is asked for its handoff before it is let go.** No summary of a session's
   conversation is made or kept for its successor: the successor opens on the note the old session
-  wrote as it closed. A room's own session whose prompt moved, whose window filled, whose road moved or
+  wrote as it closed. A room's own session owing a handover for its prompt, whose window filled, whose road moved or
   whose reset was asked writes that note in one more send agency asks of it before the new generation
   opens. The one session across rooms is
   asked through the receiver's `POST /handoffs/{sessionId}`, while agency still names the session and

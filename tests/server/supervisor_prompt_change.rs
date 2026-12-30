@@ -1,11 +1,12 @@
-//! A supervisor's session when the documents its prompt is composed from move (docs/supervisors.md, 「A
-//! session in each room」): the next send is composed from the new documents, the session hands itself over
-//! and the room's sends and logs stay whole, and a supervisor whose documents did not change keeps its
-//! session.
+//! A supervisor's session when the documents its prompt is composed from move (docs/supervisors.md, 「A changed
+//! system prompt」): its next send tells it what differs, a replacement is owed only where that cannot be told,
+//! and no handoff is asked of a session no send has opened.
 
 use harness_machine::app_guidance::Guidance;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::Request;
@@ -14,19 +15,21 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 
+use crate::server::agent_fold::{AGENT, Stand};
 use crate::support::grounds::deployment;
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
+use crate::support::waits::within;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::herdr_backend::{HerdrSessions, agent_session};
 use agency_server::lines::Trees;
 use agency_server::lines::chat::{ChatDocuments, chat_system};
 use agency_server::places::{Ground, Places};
+use agency_server::supervisor_run::prompt_change::{self, Change, judge};
 use agency_server::supervisor_run::sessions;
-use agency_server::supervisor_run::sessions::prompt_moved;
-use agent_session::{RoomBlock, Send, SendContext, SessionId, Sessions};
+use agent_session::{Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions};
 use harness_providers::Machine;
 use policy::chat_line::TalkDuty;
 
@@ -155,18 +158,272 @@ fn a_supervisor_whose_documents_did_not_move_keeps_its_prompt() {
   assert!(after.contains("the chat's page, moved"), "{after}");
 }
 
+fn judged(held: bool, opened: Option<&str>, told: Option<&str>, system: &str) -> Change {
+  judge(held, opened, told, system, &hash(system), 0)
+}
+
+fn note(change: Change) -> (String, bool) {
+  match change {
+    Change::Tell { note, owe } => (note, owe),
+    other => panic!("nothing is told: {other:?}"),
+  }
+}
+
 #[test]
-fn a_prompt_that_moved_hands_over_a_held_session_and_one_that_did_not_keeps_it() {
-  // A session the agent already had, whose prompt was recorded.
-  assert!(prompt_moved(true, Some("old"), "new"), "a changed prompt hands the session over");
-  assert!(
-    !prompt_moved(true, Some("new"), "new"),
-    "a prompt that did not change keeps the session"
+fn a_moved_prompt_is_told_to_a_held_session_and_owes_a_replacement_only_where_it_cannot_be() {
+  let lines = &policy::handoff::HANDOFF.lines;
+
+  assert_eq!(judged(false, None, None, "new"), Change::Nothing, "no session held");
+  assert_eq!(judged(true, Some("old"), Some(&hash("new")), "new"), Change::Nothing, "told already");
+  assert_eq!(judged(true, Some("same"), None, "same"), Change::Nothing, "it opened on this one");
+  assert_eq!(
+    judged(true, None, Some(&hash("old")), "new"),
+    Change::Owe,
+    "the opening prompt is unknown"
   );
-  // A session with no recorded prompt may have read anything, so it hands over once.
-  assert!(prompt_moved(true, None, "new"), "an unrecorded prompt hands over once");
-  // A generation with no session yet has nothing to fold.
-  assert!(!prompt_moved(false, Some("old"), "new"), "a fresh generation keeps its own way");
+
+  let (told, owe) = note(judged(true, Some("old line\n"), None, "new line\n"));
+
+  assert!(told.contains("-old line") && told.contains("+new line") && !owe, "{told}");
+
+  let long = "x".repeat(policy::handoff::HANDOFF.told_chars);
+
+  assert!(note(judged(true, Some("old"), None, &long)).1, "too long to stand in for a new session");
+
+  let (back, owe) = note(judged(true, Some("opening"), Some(&hash("changed")), "opening"));
+
+  assert!(back.contains(&lines.restored) && !owe, "{back}");
+}
+
+#[test]
+fn moves_made_while_a_session_was_quiet_are_all_told_at_once() {
+  let opening = "one\ntwo\nthree\n";
+  // The first move was told; a second follows it before the next send.
+  let told = hash("ONE\ntwo\nthree\n");
+  let (note, _) = note(judged(true, Some(opening), Some(&told), "ONE\ntwo\nTHREE\n"));
+
+  assert!(note.contains("+ONE") && note.contains("+THREE"), "{note}");
+}
+
+async fn column(stand: &Stand, sql: &str) -> Option<String> {
+  store::all(stand.scratch.db(), sql, vec![])
+    .await
+    .unwrap()
+    .first()
+    .and_then(|row| row.try_get::<Option<String>>("", "value").ok().flatten())
+}
+
+const TOLD: &str = r#"SELECT "system_hash" AS "value" FROM "supervisors""#;
+const OPENED: &str = r#"SELECT "system" AS "value" FROM "session_prompts""#;
+
+const OPENED_BEFORE: &str =
+  r#"UPDATE "session_prompts" SET "system" = "system" || E'\na line since withdrawn\n'"#;
+
+// The session made to have opened on another prompt than the one composed now.
+async fn moved(stand: &Stand) {
+  stand.scratch.run(OPENED_BEFORE, vec![]).await;
+  stand
+    .scratch
+    .run(r#"UPDATE "supervisors" SET "system_hash" = 'the old hash'"#, vec![])
+    .await;
+}
+
+// One send ended, and the words that went into the program.
+async fn sent(stand: &Stand) -> (Outcome, String) {
+  let ended = tokio::time::timeout(Duration::from_secs(60), stand.sessions.send(stand.send()))
+    .await
+    .expect("the send ends")
+    .unwrap();
+
+  (ended.outcome, stand.herdr.prompts().last().expect("words went in").1.clone())
+}
+
+fn owed_of(stand: &Stand) -> impl Future<Output = Option<String>> {
+  let db = stand.scratch.db().clone();
+
+  async move { agency_server::supervisor_run::replacement::owed(&db, AGENT).await.unwrap() }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moved_prompt_goes_into_the_next_send_until_one_answers_and_owes_nothing() {
+  let stand = Stand::up_with(Scope::Agent, vec![]).await;
+
+  assert_eq!(sent(&stand).await.0, Outcome::Answered);
+
+  assert!(column(&stand, OPENED).await.is_some(), "the opening prompt is written down");
+
+  let told = column(&stand, TOLD).await;
+
+  moved(&stand).await;
+  *stand.fails.lock().unwrap() = true;
+
+  let (outcome, words) = sent(&stand).await;
+
+  assert_eq!(outcome, Outcome::Failed);
+  assert!(words.starts_with("[session]") && words.contains("-a line since withdrawn"), "{words}");
+  assert_eq!(
+    column(&stand, TOLD).await.as_deref(),
+    Some("the old hash"),
+    "a failed send told nothing"
+  );
+  *stand.fails.lock().unwrap() = false;
+
+  let (outcome, words) = sent(&stand).await;
+
+  assert_eq!(outcome, Outcome::Answered);
+  assert!(words.starts_with("[session]"), "{words}");
+  assert_eq!(column(&stand, TOLD).await, told, "it has been told the prompt it opened on again");
+  assert_eq!(owed_of(&stand).await, None);
+  assert!(!sent(&stand).await.1.contains("[session]"), "told once");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_whose_opening_prompt_is_unknown_is_replaced_once() {
+  let stand = Stand::up_with(Scope::Agent, vec![]).await;
+
+  sent(&stand).await;
+  stand.scratch.run(r#"DELETE FROM "session_prompts""#, vec![]).await;
+  stand
+    .scratch
+    .run(r#"UPDATE "supervisors" SET "system_hash" = 'the old hash'"#, vec![])
+    .await;
+
+  assert!(!sent(&stand).await.1.contains("[session]"), "nothing to tell against");
+  within("the owed replacement", async {
+    while agent_session(stand.scratch.db(), AGENT).await.unwrap().is_some() {
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await;
+  sent(&stand).await;
+  assert_eq!(owed_of(&stand).await, None);
+  assert!(column(&stand, OPENED).await.is_some(), "the new session's opening prompt is known");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rooms_session_is_told_of_a_moved_prompt_in_its_next_send() {
+  let stand = Stand::up_with(Scope::Room("-5".into()), vec![]).await;
+
+  assert_eq!(sent(&stand).await.0, Outcome::Answered);
+  stand.scratch.run(OPENED_BEFORE, vec![]).await;
+  stand
+    .scratch
+    .run(r#"UPDATE "room_sessions" SET "system_hash" = 'the old hash'"#, vec![])
+    .await;
+
+  let (outcome, words) = sent(&stand).await;
+
+  assert_eq!(outcome, Outcome::Answered);
+  assert!(words.starts_with("[session]"), "{words}");
+  assert_eq!(
+    agency_server::supervisor_run::replacement::room_owed(stand.scratch.db(), AGENT, -5)
+      .await
+      .unwrap(),
+    None
+  );
+  assert!(!sent(&stand).await.1.contains("[session]"), "told once");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_that_finds_its_program_standing_with_no_session_asks_no_handoff() {
+  let (asked, port) = handoffs().await;
+  let stand = Stand::up_with(
+    Scope::Agent,
+    vec![
+      ("BMO_RECEIVER_URL".into(), format!("http://127.0.0.1:{port}")),
+      ("BMO_RECEIVER_TOKEN".into(), "receiver-token".into()),
+    ],
+  )
+  .await;
+
+  sent(&stand).await;
+  assert!(stand.place.program_alive().is_some());
+  agency_server::herdr_backend::keep_agent_session(stand.scratch.db(), AGENT, None)
+    .await
+    .unwrap();
+  sent(&stand).await;
+  assert_eq!(asked.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_compaction_takes_back_the_telling_only_where_the_opening_prompt_is_known() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let lane = agency_server::supervisor_run::own_rooms::Lane::Main("chat-agent");
+
+  supervisor(db, "chat-agent", &[("system_hash", "told".into())]).await;
+  assert!(!prompt_change::compacted(db, lane, "s-1").await.unwrap());
+  assert_eq!(sessions::agent_system_hash(db, "chat-agent").await.unwrap().as_deref(), Some("told"));
+
+  prompt_change::keep_opened(db, "chat-agent", "chat-agent", "s-1", "opening")
+    .await
+    .unwrap();
+  assert!(prompt_change::compacted(db, lane, "s-1").await.unwrap());
+  assert_eq!(sessions::agent_system_hash(db, "chat-agent").await.unwrap(), None);
+}
+
+// A receiver counting the handoffs it is asked for.
+async fn handoffs() -> (Arc<AtomicUsize>, u16) {
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+  let asked = Arc::new(AtomicUsize::new(0));
+  let kept = asked.clone();
+  let app = Router::new().fallback(move |request: Request| {
+    let kept = kept.clone();
+
+    async move {
+      if request.uri().path().starts_with("/handoffs/") {
+        kept.fetch_add(1, Ordering::SeqCst);
+      }
+
+      axum::Json(json!({ "sender": 7, "senders": [7] }))
+    }
+  });
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  (asked, port)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_road_moved_under_sessions_no_send_has_opened_asks_nothing_and_keeps_the_note() {
+  let (asked, port) = handoffs().await;
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), home.path().to_string_lossy().into_owned()),
+      ("PATH".to_owned(), "/nowhere".to_owned()),
+      ("BMO_RECEIVER_URL".to_owned(), format!("http://127.0.0.1:{port}")),
+      ("BMO_RECEIVER_TOKEN".to_owned(), "receiver-token".to_owned()),
+    ],
+    home.path().join("data"),
+  );
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+  supervisor(scratch.db(), "across", &[]).await;
+  supervisor(scratch.db(), "rooms", &[("session_scope", "room".into())]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "opened_at", "handoff_note")
+         VALUES ('rooms', -7, 2, 1, 'the note waiting')"#,
+      vec![],
+    )
+    .await;
+
+  let variables: HashMap<String, String> = HashMap::new();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let held = HerdrSessions::new(Places::new(Ground::new(&service, &machine, None), Arc::default()));
+
+  held.replaced_road("across").await;
+  held.road_moved("rooms").await;
+
+  assert_eq!(asked.load(Ordering::SeqCst), 0);
+
+  let room = sessions::session(scratch.db(), "rooms", -7).await.unwrap().unwrap();
+
+  assert_eq!((room.generation, room.handoff.as_deref()), (2, Some("the note waiting")));
 }
 
 #[tokio::test]
@@ -275,7 +532,7 @@ type Seen = Arc<Mutex<Vec<(bool, bool, Option<String>)>>>;
 // another, so a send of the handoff that asked for a handoff of its own would wait on the very ask it answers
 // (docs/sessions.md, 「A restart hands the session over」).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_prompt_that_moved_is_settled_outside_any_send_while_the_session_stands_and_the_handoff_send_is_let_in()
+async fn a_quiet_pass_leaves_a_moved_prompt_alone_and_makes_an_owed_replacement_letting_the_handoff_send_in()
  {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -363,10 +620,17 @@ async fn a_prompt_that_moved_is_settled_outside_any_send_while_the_session_stand
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-  // No send asks for the handoff: the pass that runs while the agent is quiet finds the prompt its session was
-  // sent with moved, owes the replacement and makes it, asking the receiver while agency still names the
-  // session (docs/sessions.md, 「Session replacement」).
-  tokio::time::timeout(std::time::Duration::from_secs(30), sessions.settle_pass())
+  // The prompt the session was sent with has moved, which alone replaces nothing.
+  sessions.settle_pass().await;
+  assert!(seen.lock().unwrap().is_empty());
+  assert_eq!(agent_session(scratch.db(), agent).await.unwrap().as_deref(), Some("s-1"));
+
+  // One owed is made while the agent is quiet, the receiver asked while agency still names the session
+  // (docs/sessions.md, 「Session replacement」).
+  agency_server::supervisor_run::replacement::owe(scratch.db(), agent, "the documents moved")
+    .await
+    .unwrap();
+  tokio::time::timeout(Duration::from_secs(30), sessions.settle_pass())
     .await
     .expect("no send of the handoff asks for a handoff of its own, so the replacement ends");
 
@@ -460,6 +724,38 @@ async fn a_session_s_state_names_the_replacement_agency_owes_until_it_is_settled
   };
 
   assert_eq!(owed().await, Value::Null);
+
+  // A room's session is readable before any send has opened it.
+  let room: Value =
+    post("/sessions", json!({ "agentName": "supervisor-a", "scope": "own-room", "roomId": -7 }))
+      .send()
+      .await
+      .unwrap()
+      .json()
+      .await
+      .unwrap();
+  let room_id = room["id"].as_str().unwrap_or_else(|| panic!("no session: {room}")).to_owned();
+
+  assert_eq!(room["unopened"], json!(true), "{room}");
+  scratch
+    .run(
+      r#"INSERT INTO "own_room_sessions" ("session", "agent", "chat_id", "session_id") VALUES ($1, 'supervisor-a', -7, 's-7')"#,
+      vec![room_id.clone().into()],
+    )
+    .await;
+
+  let state: Value = client
+    .get(format!("{base}/sessions/{room_id}"))
+    .bearer_auth(token)
+    .send()
+    .await
+    .unwrap()
+    .json()
+    .await
+    .unwrap();
+
+  assert_eq!(state["unopened"], json!(false), "{state}");
+
   owe(scratch.db(), &id, "the documents moved").await.unwrap();
   assert_eq!(owed().await, json!("the documents moved"));
   settle(scratch.db(), &id).await.unwrap();

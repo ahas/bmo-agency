@@ -41,7 +41,7 @@ async fn a_running_server_opens_a_conversation_on_a_named_road_and_switches_both
     "holder": null, "prefixChangeReason": null,
     "options": { "provider": "openrouter", "model": "deepseek/deepseek-chat", "cwd": "/tmp/run-a" },
     "context": null, "runGoing": null, "foldRatio": 0.85, "supervisor": "chat-agent", "role": null,
-    "foldsItself": false, "handoffLost": false, "handoffSkipped": false, "replacementOwed": null,
+    "foldsItself": false, "handoffLost": false, "handoffSkipped": false, "replacementOwed": null, "unopened": false,
   });
 
   assert_eq!(started, expected);

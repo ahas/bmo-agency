@@ -430,12 +430,6 @@ const EXEMPT: &[Exempt] = &[
   },
   Exempt {
     file: "supervisor-runner.toml",
-    keys: &["log.system_moved_owed"],
-    rules: &[Long],
-    why: "a note in the run's log",
-  },
-  Exempt {
-    file: "supervisor-runner.toml",
     keys: &["cut.notice"],
     rules: &[Sentences],
     why: "the line the room is told",

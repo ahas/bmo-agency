@@ -504,17 +504,16 @@ impl HerdrSessions {
     }
   }
 
-  /// A pass over every conversational agent: one whose session owes a replacement, or holds a prompt that has
-  /// moved under it, is replaced while it is quiet, and every room whose own session owes a handover is handed
-  /// over while it carries no send. Run at the server's start, when documents are reloaded, and on the
-  /// keepalive clock, so a moved document is settled before anyone asks.
+  /// A pass over every conversational agent: one whose session owes a replacement is replaced while it is quiet,
+  /// and every room whose own session owes a handover is handed over while it carries no send. Run at the
+  /// server's start and on the keepalive clock. A moved document owes nothing here: the session's next send is
+  /// told of it (docs/supervisors.md, 「A changed system prompt」).
   pub async fn settle_pass(&self) {
     crate::on_heap(|| self.clear_cooled_live()).await;
     self.release_idle_own().await;
     self.settle_rooms().await;
 
-    let ground = self.ground();
-    let db = &ground.db;
+    let db = &self.ground().db;
     let agents = match crate::conversational::agents_where(db, |settings| {
       matches!(settings.scope, crate::conversational::Scope::Agent)
     })
@@ -530,39 +529,6 @@ impl HerdrSessions {
     };
 
     for agent in agents {
-      let owed = crate::supervisor_run::replacement::owed(db, &agent).await.ok().flatten().is_some();
-
-      if !owed {
-        let held = match agent_session(db, &agent).await {
-          Ok(held) => held,
-          Err(_) => continue,
-        };
-
-        if held.is_none() || self.session_run(&SessionId(agent.clone())).is_some() {
-          continue;
-        }
-
-        let trees = Trees::of(ground);
-        let composed =
-          match crate::lines::chat::composed_system(ground, &trees, &agent, &agent, None, None).await {
-            Ok(composed) => composed,
-            Err(why) => {
-              eprintln!(
-                "{agent}: its system prompt was not composed to tell whether it moved: {}",
-                why.detail
-              );
-              continue;
-            }
-          };
-        let recorded = sessions::agent_system_hash(db, &agent).await.ok().flatten();
-
-        if !sessions::prompt_moved(true, recorded.as_deref(), &composed.hash) {
-          continue;
-        }
-
-        let _ = crate::supervisor_run::replacement::owe(db, &agent, &HANDOFF.reasons.moved).await;
-      }
-
       self.settle_owed(&agent).await;
     }
   }

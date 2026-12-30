@@ -1271,6 +1271,10 @@ ahead of a send that will skip it. The receiver opens
 that first send on what it keeps of the session's answers (`docs/sessions.md`, 「A restart hands the session
 over」).
 
+A supervisor's and a room's session, one of an `own-room` scope too, carry `unopened`, true while no send has
+opened the harness session under them: one never used, or one replaced that no send has reached since. It is
+false on a provider whose program carries its own sends, which keeps no session id.
+
 A supervisor's session, a room's of an `own-room` scope too, carries `replacementOwed`, the reason agency owes a replacement of it and makes it itself, or
 null where it owes none; the debt stands until the replacement is made (`docs/sessions.md`, 「Session
 replacement」).

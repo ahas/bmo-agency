@@ -1,7 +1,7 @@
 //! The replacement a supervisor's session owes (docs/sessions.md, 「Session replacement」), written down so a
-//! restart forgets none of it. The agent's one session across rooms owes one where a send found the session's
-//! prompt moved, its road moved or a document reload named the agent, the word kept being why, for the journal; a
-//! room's own session owes its handover where its prompt, its road moved or a reset of it was asked, kept with why
+//! restart forgets none of it. The agent's one session across rooms owes one where a send could not tell the
+//! session its moved prompt or its road moved, the word kept being why, for the journal; a
+//! room's own session owes its handover for the same, or where a reset of it was asked, kept with why
 //! and what the handoff send goes out on.
 //! Each is read off by what makes it while the session is quiet.
 

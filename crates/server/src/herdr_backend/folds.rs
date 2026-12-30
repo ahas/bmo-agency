@@ -231,6 +231,7 @@ impl HerdrSessions {
     match came {
       Ok(_) => {
         println!("compact {agent} {held}: compacted");
+        tell_prompt_again(ground, lane, &held).await;
         told(ground);
         self.forget_left(session);
 
@@ -239,6 +240,7 @@ impl HerdrSessions {
       Err(no) => {
         // Only a fold whose end could not be read may have reached the session.
         if matches!(no, NoAnswer::Failed(_) | NoAnswer::Cut(_) | NoAnswer::Stalled(_)) {
+          tell_prompt_again(ground, lane, &held).await;
           told(ground);
         }
 
@@ -249,5 +251,12 @@ impl HerdrSessions {
         Err(fault(FaultKind::Refused, format!("{session} could not be folded: {reason}")))
       }
     }
+  }
+}
+
+// What a send told of a moved prompt is folded away with the session's detail.
+async fn tell_prompt_again(ground: &Ground, lane: Lane<'_>, harness: &str) {
+  if let Err(why) = crate::supervisor_run::prompt_change::compacted(&ground.db, lane, harness).await {
+    eprintln!("{}: its moved prompt is not told again: {}", lane.session(), why.detail);
   }
 }

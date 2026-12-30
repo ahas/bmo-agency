@@ -559,21 +559,22 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   other room (「A room with a program of its own」 below).
 - **The system prompt is handed to the harness as a file,** composed for each send (「What a send is
   given」 below). It is the same bytes from one send to the next until what it is composed of changes.
-- **A changed system prompt hands the session over,** since the program standing in the pane read the old
+- **A changed system prompt is told to the session,** since the program standing in the pane read the old
   prompt when it started and a resume keeps it:
-  - whether it changed is read off the prompt actually sent: the SHA-256 of the system prompt against
-    the hash the session keeps from its last send — a room's session row, or the supervisor's row where
-    one session serves every room;
-  - a room's own session writes its handoff note in one more send, as it does at its handoff mark
-    (「Its limit」 below), and the generation that opens holds the note ahead of the send's words;
-  - the one session across rooms is asked through the receiver while agency still names it, and the
-    receiver's next send opens with the note the standing program wrote;
-  - the handover is owed, not made under the send that found it: that send goes on in the session the
-    agent holds, sent the new prompt, and the handover is made once the send has ended and the agent
-    is quiet (`sessions.md`, 「Session replacement」); the next send is composed from the new documents,
-    and the conversation goes on from the note;
-  - a supervisor whose documents did not change keeps its session, its hash still matching;
-  - a session whose prompt was never recorded hands over once, since what it read cannot be known;
+  - the prompt each harness session opened on is written down as its first send answers (`session_prompts`,
+    `docs/store.md`);
+  - whether it changed is read off the prompt actually composed: its SHA-256 against the hash of the prompt the
+    session was last told of — a room's session row, or the supervisor's row where one session serves every
+    room. The hash is written once a send has answered, so a send that failed tells its change again;
+  - the next send of the session opens on one `[session]` line and the lines that differ from the opening
+    prompt, which hold over it, so any number of moves while the session is quiet is told once; where the
+    prompt is again the opening one after a change was told, the line says that change holds no longer;
+  - a program that compacted the session has the change told again;
+  - a handover is owed only where the opening prompt is not known or the difference is past `told_chars`
+    (`policy/handoff.toml`): the send goes on in the session, and the handover is made once it has ended
+    (`sessions.md`, 「Session replacement」);
+  - the receiver's handoff send is told nothing, and a send that only tells publishes no
+    `system-prompt-changed`;
   - the send's log carries a line saying the system prompt changed, which the console shows.
 - **A cold session is not asked** where its documents, a model or a saved setting replace it: the next
   generation opens with no note (`sessions.md`, 「A restart hands the session over」).
@@ -591,7 +592,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - no session held in the room yet;
   - a reset of the session asked for in the room and not yet carried out, after the handover that carries
     it out (「Clearing it」 below);
-  - a prompt whose documents moved since its last send (「A changed system prompt」 above);
+  - a handover owed for its prompt (「A changed system prompt」 above);
   - the held one opened on another provider or model than its road names now, or on a place
     its registration no longer has, after its handover;
   - the held one no longer there to resume: its program keeps no record of it, which the send says in
@@ -709,7 +710,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - a send its guard cut short, for the session the cut ended (「A send that goes nowhere」 below);
   - a reset of a room's session carried out, for the session that room held, once its handover is made
     (「Clearing it」 above);
-  - a session its road moved or its prompt's documents moved, replaced outside a send (「Session replacement」
+  - a session its road moved or a prompt replacement was owed on, replaced outside a send (「Session replacement」
     in `docs/sessions.md`): the handoff is asked first where one is had, then the session goes and its program
     with it, and the next send stands the road the row names now;
   - a reset of the supervisor's conversation, for whatever session it stands on, every one of them the

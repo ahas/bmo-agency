@@ -20,12 +20,13 @@ use crate::places::home::Home;
 /// The tables keyed by the agent alone whose rows a removal takes after the reset: its settings, its base
 /// prompt choice, the asks of its session resets, the sessions its rooms' own lanes keep and what rooms keep
 /// over its settings.
-const AGENT_TABLES: [&str; 7] = [
+const AGENT_TABLES: [&str; 8] = [
   "supervisor_settings",
   "agent_base_prompts",
   "session_resets",
   "supervisor_sleep",
   "own_room_sessions",
+  "session_prompts",
   "room_session_settings",
   "live_talk_settings_rooms",
 ];

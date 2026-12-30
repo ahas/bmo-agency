@@ -106,6 +106,7 @@ serde_json = { version = "1.0.138", features = ["preserve_order"] }
 serde_norway = "0.9.42"
 shlex = "2.0.1"
 sha2 = "0.10.9"
+similar = "2.7.0"
 jsonschema = { version = "0.58.6", default-features = false }
 sqlx = { version = "0.8.6", default-features = false, features = ["any", "postgres", "runtime-tokio"] }
 sse-stream = "0.2.6"

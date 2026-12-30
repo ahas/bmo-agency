@@ -7,6 +7,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use store::migration::AGENT_FUNCTIONS;
 use store::migration::PAID_CALL_PERMITS;
+use store::migration::SESSION_PROMPTS;
 use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, ACCOUNT_REST_HOURS, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS,
   AGENT_FOLLOWS_SOURCE, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PLACE_USE,
@@ -105,6 +106,7 @@ const PIPELINES_SQL: &str = include_str!("../../crates/store/src/migration/pipel
 const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_project_use.sql");
 const AGENT_PLACE_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_place_use.sql");
 const WINDOW_FIGURE_AT_SQL: &str = include_str!("../../crates/store/src/migration/window_figure_at.sql");
+const SESSION_PROMPTS_SQL: &str = include_str!("../../crates/store/src/migration/session_prompts.sql");
 const PAID_CALL_PERMITS_SQL: &str = include_str!("../../crates/store/src/migration/paid_call_permits.sql");
 const SUPERVISOR_LIVE_FORWARDNESS_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_forwardness.sql");
@@ -510,6 +512,7 @@ fn every_run() -> Vec<String> {
       JOB_OVERRUNS.to_owned(),
       AGENT_FUNCTIONS.to_owned(),
       SUPERVISOR_LIVE_FORWARDNESS.to_owned(),
+      SESSION_PROMPTS.to_owned(),
     ])
     .collect()
 }
@@ -811,6 +814,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(PAID_CALL_PERMITS_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_OVERRUNS_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_LIVE_FORWARDNESS_SQL).await.unwrap();
+  laid.db().execute_unprepared(SESSION_PROMPTS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

@@ -228,11 +228,16 @@ pub async fn mark_agent_system(db: &impl ConnectionTrait, agent: &str, hash: &st
   .map_err(Refusal::from)
 }
 
-/// Whether a session the agent already had reads a prompt that moved: it holds a session, and the prompt
-/// composed for this send is not the one its last send was sent with. A session whose prompt was never
-/// recorded hands over once, since what it read cannot be known.
-pub fn prompt_moved(held: bool, recorded: Option<&str>, hash: &str) -> bool {
-  held && recorded != Some(hash)
+/// The room's session holds its telling of a moved prompt no more, so the next send tells it again.
+pub async fn unmark_system(db: &DatabaseConnection, agent: &str, chat_id: i64) -> Result<(), Refusal> {
+  run(
+    db,
+    "UPDATE room_sessions SET system_hash = NULL WHERE agent = $1 AND chat_id = $2",
+    vec![agent.into(), chat_id.into()],
+  )
+  .await
+  .map(drop)
+  .map_err(Refusal::from)
 }
 
 /// What runs on the words not yet taken have spent so far, written as a run goes so a restart keeps it.

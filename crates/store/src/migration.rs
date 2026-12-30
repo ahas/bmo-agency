@@ -111,6 +111,7 @@ mod m20280204_000001_paid_call_permits;
 mod m20280205_000001_job_overruns;
 mod m20280206_000001_agent_functions;
 mod m20280206_000002_supervisor_live_forwardness;
+mod m20280207_000001_session_prompts;
 
 use bmo_app_store::adopt;
 use sea_orm::DatabaseConnection;
@@ -304,6 +305,9 @@ pub const CATALOGUE_INDEX: &str = m20280203_000001_catalogue_index::NAME;
 /// The migration that keeps what a store holding agents runs on as it stood when features came to have agents.
 pub const AGENT_FUNCTIONS: &str = m20280206_000001_agent_functions::NAME;
 
+/// The migration that keeps the system prompt each supervisor's session opened on.
+pub const SESSION_PROMPTS: &str = m20280207_000001_session_prompts::NAME;
+
 /// The migration that lays the permits of the paid calls.
 pub const PAID_CALL_PERMITS: &str = m20280204_000001_paid_call_permits::NAME;
 
@@ -375,7 +379,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 96] = [
+pub const OWN_TABLES: [&str; 97] = [
   "paid_call_permits",
   "paid_calls",
   "supervisors",
@@ -432,6 +436,7 @@ pub const OWN_TABLES: [&str; 96] = [
   "clock_asks",
   "room_sessions",
   "own_room_sessions",
+  "session_prompts",
   "supervisor_settings",
   "supervisor_accounts",
   "supervisor_sleep",
@@ -702,6 +707,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280205_000001_job_overruns::Migration),
       Box::new(m20280206_000001_agent_functions::Migration),
       Box::new(m20280206_000002_supervisor_live_forwardness::Migration),
+      Box::new(m20280207_000001_session_prompts::Migration),
     ]
   }
 
