@@ -4,7 +4,7 @@
 
 use sea_orm_migration::prelude::*;
 
-pub const NAME: &str = "m20280205_000001_agent_functions";
+pub const NAME: &str = "m20280206_000001_agent_functions";
 
 pub struct Migration;
 
