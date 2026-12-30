@@ -98,7 +98,7 @@ async fn how_forward_it_is_in_a_talk_of_several_reads_as_asked_until_saved_and_t
   for refused in [json!("always"), json!(true)] {
     assert_eq!(
       save(json!({ "liveForwardness": refused })).await.unwrap_err(),
-      r#"How forward it is in a talk of several is null, "asked", "pauses" or "free"."#
+      r#"The participation level in a talk of several is null, "asked", "pauses" or "free"."#
     );
   }
 }
