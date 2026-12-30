@@ -24,15 +24,15 @@ fn owed(place: &Path) -> Option<i64> {
 }
 
 // Kept in a place that stands alone: a session that never had a program owes nothing.
-fn owe(place: &Path, at: i64) {
-  if place.is_dir()
-    && let Err(why) = agent_host::disk::publish_bytes(
-      &place.join(REST_FILE),
-      serde_json::json!({ "at": at }).to_string().as_bytes(),
-    )
-  {
-    eprintln!("{}: what its program is owed was not written: {why}", place.display());
+fn owe(place: &Path, at: i64) -> std::io::Result<()> {
+  if !place.is_dir() {
+    return Ok(());
   }
+
+  agent_host::disk::publish_bytes(
+    &place.join(REST_FILE),
+    serde_json::json!({ "at": at }).to_string().as_bytes(),
+  )
 }
 
 /// A rest asked of a place's program taken back.
@@ -103,9 +103,8 @@ impl HerdrSessions {
       return Err(fault(FaultKind::Busy, format!("{session} is in a run")));
     }
 
-    owe(&self.ground().roots.place(&program_place(&agent, &scope)), now_ms());
-
-    Ok(())
+    owe(&self.ground().roots.place(&program_place(&agent, &scope)), now_ms())
+      .map_err(|why| fault(FaultKind::Refused, format!("the rest of {session} was not written: {why}")))
   }
 
   /// Every room's own and live talk's program that has carried no send for its idle span, or whose rest is due,
@@ -175,8 +174,10 @@ impl HerdrSessions {
     if self.close_screen(key).await {
       withdraw(&place.path);
       used().remove(key);
-    } else if asked.is_none() {
-      owe(&place.path, CLOSE_OWED);
+    } else if asked.is_none()
+      && let Err(why) = owe(&place.path, CLOSE_OWED)
+    {
+      eprintln!("{}: the workspace left to close was not written down: {why}", place.path.display());
     }
   }
 

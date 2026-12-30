@@ -645,6 +645,9 @@ async fn an_isolated_talk_s_end_takes_its_screen_and_mark_off_the_node_once_the_
   let spec = stand.ground.roots.data.join("nodes").join(&on.node).join("link-spec.json");
 
   started(&stand).await;
+  // A pass between a talk's start and its first words leaves it standing.
+  stand.sessions.clear_cooled_live().await;
+  assert_eq!(place_node(&place.path).as_deref(), Some(on.node.as_str()));
   answered(&stand).await;
   assert_eq!(screens(&on.herdr, &key), 1);
 
