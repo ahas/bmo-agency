@@ -157,8 +157,10 @@ pub async fn recall(
     .await
     .map_err(|_| Fault::Unchecked)?;
 
-    if !answered.ok() {
-      return Err(Fault::Unchecked);
+    match answered.status {
+      status if (200..300).contains(&status) => {}
+      403 => return Err(Fault::Forbidden(format!("the person does not write {link}"))),
+      _ => return Err(Fault::Unchecked),
     }
   }
 

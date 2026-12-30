@@ -16279,7 +16279,8 @@
           "picture-unreadable",
           "picture-too-large",
           "picture-too-many",
-          "picture-missing"
+          "picture-missing",
+          "recalled"
         ],
         "parameters": [
           {
@@ -16437,7 +16438,8 @@
           "picture-unreadable",
           "picture-too-large",
           "picture-too-many",
-          "picture-missing"
+          "picture-missing",
+          "recalled"
         ],
         "parameters": [
           {
@@ -16933,7 +16935,8 @@
           "picture-unreadable",
           "picture-too-large",
           "picture-too-many",
-          "picture-missing"
+          "picture-missing",
+          "recalled"
         ],
         "parameters": [
           {
@@ -17252,7 +17255,8 @@
           "picture-unreadable",
           "picture-too-large",
           "picture-too-many",
-          "picture-missing"
+          "picture-missing",
+          "recalled"
         ],
         "parameters": [
           {
@@ -42378,6 +42382,16 @@
       },
       "RateLimited": {
         "description": "rate-limited",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Recalled": {
+        "description": "recalled",
         "content": {
           "application/json": {
             "schema": {

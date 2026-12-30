@@ -105,6 +105,8 @@ pub enum Fault {
   VoiceNotReady(String),
   SpeechFailed(String),
   Forbidden(String),
+  /// The platform took the app back from the maker's company, so no share offers it again.
+  Recalled(String),
   BadRequest(String),
   /// An outside registry refused the call for now, said with its `Retry-After`.
   RateLimited(String),
@@ -201,6 +203,7 @@ impl From<Fault> for Refused {
       }
       Fault::SpeechFailed(why) => Refused::new(StatusCode::BAD_GATEWAY, why).with_code("upstream-failed"),
       Fault::Forbidden(why) => Refused::new(StatusCode::FORBIDDEN, why).with_code("forbidden"),
+      Fault::Recalled(why) => Refused::new(StatusCode::CONFLICT, why).with_code("recalled"),
       Fault::BadRequest(why) => Refused::new(StatusCode::BAD_REQUEST, why),
       Fault::RateLimited(why) => Refused::new(StatusCode::TOO_MANY_REQUESTS, why).with_code("rate-limited"),
       Fault::Picture(code, why) => Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code(code),
@@ -361,8 +364,8 @@ pub(crate) async fn file_owner(ground: &Ground, company: i64, id: &str, owner: &
 }
 
 // The app offered to its maker's company alone: the platform's rule naming the company, written in the maker's
-// name, whom the account service lets write that one rule as they share their app, so no other company's people
-// are offered it.
+// name. The account service takes that one rule from agency where the maker does not write the platform, and
+// refuses it for an app recalled there.
 pub(crate) async fn offer_to_company(
   ground: &Ground,
   key: &str,
@@ -380,5 +383,14 @@ pub(crate) async fn offer_to_company(
   .await
   .map_err(|_| Fault::Unchecked)?;
 
-  if written.ok() { Ok(()) } else { Err(Fault::Unchecked) }
+  match written.status {
+    status if (200..300).contains(&status) => Ok(()),
+    403 => Err(Fault::Forbidden(format!(
+      "the account service lets nobody offer {key} in this person's name"
+    ))),
+    409 => Err(Fault::Recalled(format!(
+      "the app {key} was recalled: an administrator alone offers it again"
+    ))),
+    _ => Err(Fault::Unchecked),
+  }
 }

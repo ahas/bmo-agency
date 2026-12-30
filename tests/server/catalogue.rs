@@ -379,6 +379,8 @@ struct Chain {
   links: Arc<Mutex<BTreeMap<(String, String), Value>>>,
   locks: Arc<Mutex<BTreeMap<(String, String), String>>>,
   rules: Arc<Mutex<BTreeMap<String, Value>>>,
+  // The status every write of a platform rule is answered with, where a test sets one.
+  rules_answer: Arc<Mutex<Option<StatusCode>>>,
 }
 
 fn units_of(person: i64) -> Vec<i64> {
@@ -435,9 +437,46 @@ impl Chain {
     }
   }
 
-  // Whether the caller writes the link: the head of unit 40 its link, and a person their own.
+  // Whether the caller writes the link: the administrator the platform, the head of unit 40 its link, and a
+  // person their own.
   fn writes(&self, caller: i64, link: &str) -> bool {
-    link == format!("person:{caller}") || (caller == HEAD && link == "unit:40")
+    link == format!("person:{caller}")
+      || (caller == HEAD && link == "unit:40")
+      || (caller.to_string() == ADMINISTRATOR && link == "platform")
+  }
+
+  // The one platform rule taken from a person who does not write the platform, offering an app they share to
+  // their own company, unless it was recalled there.
+  fn offer(&self, caller: i64, key: &str, rules: &Value) -> (StatusCode, &'static str) {
+    let company = units_of(caller)[0];
+    let name = key
+      .strip_prefix(&format!("app.shared-{company}-{caller}-"))
+      .and_then(|rest| rest.strip_suffix(".offered"));
+    let offer = json!({ "who": format!("unit:{company}"), "value": true });
+
+    if !name.is_some_and(|name| !name.is_empty() && !name.contains('.'))
+      || rules.as_array().map(Vec::as_slice) != Some(std::slice::from_ref(&offer))
+    {
+      return (StatusCode::FORBIDDEN, "forbidden");
+    }
+
+    let mut held = self.rules.lock().unwrap();
+    let mut standing = held.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+    let recalled = match standing.iter().find(|rule| rule["who"] == offer["who"]) {
+      Some(rule) if rule["value"] == true => return (StatusCode::OK, "written"),
+      Some(_) => true,
+      None => {
+        self.said(key, "platform") == Some(json!(false)) || self.locked_above(key, &path_of(&[], None))
+      }
+    };
+
+    if recalled {
+      return (StatusCode::CONFLICT, "recalled");
+    }
+
+    standing.push(offer);
+    held.insert(key.to_owned(), Value::Array(standing));
+    (StatusCode::OK, "written")
   }
 }
 
@@ -527,15 +566,19 @@ fn account_service(chain: Chain) -> axum::Router {
     .route(
       "/chain/kinds/{key}/links/platform/rules",
       put(|State(chain): State<Chain>, UrlPath(key): UrlPath<String>, headers: HeaderMap, axum::Json(body): axum::Json<Value>| async move {
-        // The platform's administrator writes any rule; a person writes the offer of an app they share alone.
-        let offer = key.starts_with("app.") && key.ends_with(".offered");
-
-        if caller(&headers).to_string() != ADMINISTRATOR && !(offer && caller(&headers) != 0) {
-          return (StatusCode::FORBIDDEN, axum::Json(json!({ "code": "forbidden" })));
+        if let Some(status) = *chain.rules_answer.lock().unwrap() {
+          return (status, axum::Json(json!({})));
         }
 
-        chain.rules.lock().unwrap().insert(key, body["rules"].clone());
-        (StatusCode::OK, axum::Json(json!({})))
+        let caller = caller(&headers);
+        let (status, code) = if caller.to_string() == ADMINISTRATOR {
+          chain.rules.lock().unwrap().insert(key, body["rules"].clone());
+          (StatusCode::OK, "written")
+        } else {
+          chain.offer(caller, &key, &body["rules"])
+        };
+
+        (status, axum::Json(json!({ "code": code })))
       }),
     )
     .route(

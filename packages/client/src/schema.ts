@@ -13911,6 +13911,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description recalled */
+        Recalled: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description removal-withheld */
         RemovalWithheld: {
             headers: {

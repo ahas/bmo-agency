@@ -448,3 +448,53 @@ async fn a_listing_is_set_by_the_owner_alone_with_no_new_version() {
     Err(Fault::Forbidden(_))
   ));
 }
+
+#[tokio::test]
+async fn an_app_recalled_at_the_platform_is_offered_again_by_no_share_of_its_maker() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+  let maker = reader(&stood, MAKER).await;
+  let key = "app.shared-3-17-tidy-notes.offered";
+
+  skills_at_home(&stood, MAKER, &["tidy-notes"]).await;
+
+  let shared = share(ground, &maker, "tidy-notes", &[], (Some("skill"), None)).await.unwrap();
+  let administrator = catalogue::reader(ground, ADMINISTRATOR, Some(3)).await.unwrap();
+
+  // The account service's refusal of the administrator's own write is said as one.
+  *stood.chain.rules_answer.lock().unwrap() = Some(StatusCode::FORBIDDEN);
+  assert!(matches!(
+    catalogue::recall(ground, &administrator, &shared.id, None).await,
+    Err(Fault::Forbidden(_))
+  ));
+  *stood.chain.rules_answer.lock().unwrap() = None;
+  catalogue::recall(ground, &administrator, &shared.id, None).await.unwrap();
+
+  assert!(matches!(
+    share(ground, &maker, "tidy-notes", &[], (Some("skill"), None)).await,
+    Err(Fault::Recalled(_))
+  ));
+  assert_eq!(stood.chain.rules.lock().unwrap().get(key), Some(&json!([])));
+  assert_eq!(stood.chain.said(key, "platform"), Some(json!(false)));
+}
+
+#[tokio::test]
+async fn a_refused_offer_is_told_apart_from_one_that_could_not_be_made() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+  let maker = reader(&stood, MAKER).await;
+
+  skills_at_home(&stood, MAKER, &["tidy-notes"]).await;
+
+  *stood.chain.rules_answer.lock().unwrap() = Some(StatusCode::FORBIDDEN);
+  assert!(matches!(
+    share(ground, &maker, "tidy-notes", &[], (Some("skill"), None)).await,
+    Err(Fault::Forbidden(_))
+  ));
+
+  *stood.chain.rules_answer.lock().unwrap() = Some(StatusCode::SERVICE_UNAVAILABLE);
+  assert!(matches!(
+    share(ground, &maker, "tidy-notes", &[], (Some("skill"), None)).await,
+    Err(Fault::Unchecked)
+  ));
+}

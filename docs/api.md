@@ -3137,6 +3137,8 @@ where the shell stands in an agent's program, else the owner.
   the account does not head is 403 `forbidden`; text or a translation asked by anyone the route does not name is 403
   `forbidden`, and a locale outside the four is 400; installing a skill over one of the account's own of the same
   name is 409 `name-taken`; a share of a voice still being fetched or failed is 409 `voice-not-ready`, of a voice where nothing speaks 409 `no-speech`;
+  a share, a repository or registry install, or an update that would offer again an app recalled at
+  the platform is 409 `recalled`, and one whose offer the account service refuses the person 403 `forbidden`;
   and the personal apps' own refusals (「personal-apps」) stand as they are.
 - **A repository's refusals** (`docs/person-nodes.md`, 「Installing from a repository」): one that `catalogueIndexes`
   or a list it names blocks is 403 `repository-blocked` at preview, install and update; an install naming a `commit`

@@ -388,7 +388,8 @@ fn status_of(code: &str) -> u16 {
     | "work-check-exists"
     | "checks-failed"
     | "place-use-off"
-    | "repository-moved" => 409,
+    | "repository-moved"
+    | "recalled" => 409,
     "gone" | "run-ended" => 410,
     "too-large" => 413,
     "failed" | "checkout-not-made" | "members-unwritten" => 500,

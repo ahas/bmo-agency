@@ -554,7 +554,8 @@ reaches another company.
   the catalogue with `bmo-pocket catalogue share`, naming the maker's language, which records its hash and kind and
   declares the app on the chain, neither offered nor on; a skill's source is read from the skills at home
   (「Skills at home」); agency then offers it to the maker's company alone, the platform's rule naming the company written
-  as the platform's administrator, the platform link's one writer, so nobody of another company is offered it. The
+  in the maker's name, so nobody of another company is offered it. Where the maker does not write the platform, the
+  account service takes that one rule through agency's relation, and refuses it for an app recalled there. The
   review is asked once it is kept.
 - **The review report** is written as a supervisor, the maker's own or else the research supervisor in force for them
   (`docs/launch-lines.md`, 「The app review」), a run apart of one send on that supervisor's road, the way a translation goes out (`docs/launch-lines.md`, 「Translate runner」): its

@@ -307,6 +307,7 @@ pub(in crate::openapi) const CATALOGUE: &[Operation] = &[
       "picture-too-large",
       "picture-too-many",
       "picture-missing",
+      "recalled",
     ],
   },
   Operation {
@@ -363,6 +364,7 @@ pub(in crate::openapi) const CATALOGUE: &[Operation] = &[
       "picture-too-large",
       "picture-too-many",
       "picture-missing",
+      "recalled",
     ],
   },
   Operation {
@@ -537,6 +539,7 @@ pub(in crate::openapi) const CATALOGUE: &[Operation] = &[
       "picture-too-large",
       "picture-too-many",
       "picture-missing",
+      "recalled",
     ],
   },
   Operation {
@@ -611,6 +614,7 @@ pub(in crate::openapi) const CATALOGUE: &[Operation] = &[
       "picture-too-large",
       "picture-too-many",
       "picture-missing",
+      "recalled",
     ],
   },
   Operation {
