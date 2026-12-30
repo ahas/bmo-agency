@@ -1262,6 +1262,18 @@ impl<W: Watch> Door<'_, W> {
     word_timing::note_taken(&mut self.timed, records);
   }
 
+  // Puts behind the prompt every word that came for the run while the send was prepared.
+  pub(super) fn gather(&self, listening: &aside::Listening, prompt: &mut String) {
+    for gathered in listening.gather() {
+      if let Some((place, _)) = &self.standing {
+        let _ = note_pushed(&place.path, listening.run(), &gathered.answers);
+      }
+
+      prompt.push_str("\n\n");
+      prompt.push_str(&gathered.words);
+    }
+  }
+
   // One word this run is owed, put into its program and answered with what became of it: the offer that
   // waited for the run, else the next word its watch is owed. Where the send's work stands refused, the offer
   // is answered refused and the reason comes back, for the caller to end the send with it.

@@ -1064,8 +1064,9 @@ The owner's words:
   it to the run the session's send is carrying; the door takes it at its next look at the program, working or
   resting, only where the send's provider declares that it takes words mid-send, and answers what became of it.
   - **A live talk's session takes offers while its send is prepared,** before any door listens, where every road
-    the send may take reads words mid-send. They stand for the door's first look, which comes after the send's
-    prompt has gone in, and those still standing as the send lets go with no door listening are answered refused.
+    the send may take reads words mid-send. An offer made before the send's prompt has gone in is answered
+    delivered at once, and the door puts its words behind the prompt, so they are read in the send's first turn;
+    a send that fails leaves them to the consumer, as every word it put into that send.
   - **A look that cannot put an offer in answers it as it reads the program:** waiting where the send stands
     on a person's answer, refused where it does not. What is not taken stays where it belongs — a room's batch
     back in its buffer, a job's word kept on the job — and is offered again to the next look that can take it,

@@ -11,7 +11,9 @@ use agency_server::places::locks::{agent_lock_path, try_hold};
 use agency_server::rooms::forget;
 use agency_server::supervisor_run::own_rooms::Lane;
 use agency_server::watches::links::place_node;
-use agent_session::{FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions, Start};
+use agent_session::{
+  Aside, FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions, Start,
+};
 
 use crate::server::own_rooms::{AGENT, CHAT, OwnProgram, Stand, stand};
 use crate::support::common::herdr::HerdrModel;
@@ -179,6 +181,37 @@ async fn a_talk_goes_on_in_its_session_while_warm_and_opens_anew_once_cooled_or_
     2,
     "a waiting reset is left for the working session"
   );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn words_pushed_while_a_talk_s_program_comes_up_go_in_with_its_first_prompt() {
+  let stand = stand(None).await;
+
+  started(&stand).await;
+
+  let sessions = stand.sessions.clone();
+  let send = tokio::spawn(async move { sessions.send(said("hello")).await });
+  let session = SessionId(lane().session());
+
+  // No program stands until it is played below, so the prompt cannot have gone in.
+  tokio::time::timeout(Duration::from_secs(30), async {
+    while !matches!(
+      stand.sessions.push(&session, "said meanwhile", &[], &[7], false).await,
+      Ok(Aside::Delivered)
+    ) {
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("the send takes the words");
+  played(&stand);
+  send.await.unwrap().unwrap();
+
+  let prompts = stand.herdr.prompts();
+  let (_, first) = prompts.first().expect("the prompt went in");
+
+  assert!(first.contains("hello") && first.contains("said meanwhile"), "{prompts:?}");
+  assert_eq!(prompts.len(), 1, "{prompts:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

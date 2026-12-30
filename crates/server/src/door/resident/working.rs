@@ -334,6 +334,9 @@ pub(super) async fn watch_run<W: Watch>(
   // Words offered to the run from outside it, taken while its send works, where its provider takes them.
   let listening = takes_words_mid_send(&send.provider).then(|| aside::listen(&send.name));
 
+  // The send's own words and, behind them, those that came while its program was coming up.
+  let mut typed = send.prompt.clone();
+
   door.save().await;
 
   // One reset and one retry per send, never a loop.
@@ -456,8 +459,12 @@ pub(super) async fn watch_run<W: Watch>(
       return Ok(Ending::Blocked { screen });
     }
 
+    if let Some(listening) = &listening {
+      door.gather(listening, &mut typed);
+    }
+
     let sent = if send.prompt.starts_with('/') {
-      prompt(door.herdr, pane, &send.prompt).await
+      prompt(door.herdr, pane, &typed).await
     } else if door.standing.is_some() {
       // A resident program's send is typed behind the line naming the run. A chat round's lead is nothing and
       // so is its head: the lines it pastes are all it is handed.
@@ -468,13 +475,13 @@ pub(super) async fn watch_run<W: Watch>(
       };
 
       if behind {
-        door.type_behind(pane, from, &lead, &send.prompt).await
+        door.type_behind(pane, from, &lead, &typed).await
       } else {
-        door.put_words(pane, from, from, &lead, &send.prompt).await
+        door.put_words(pane, from, from, &lead, &typed).await
       }
     } else {
       // A pane of the send's own runs nothing else, so its first line needs no name of the run.
-      prompt_with_lead(door.herdr, pane, &send.lead, &send.prompt).await
+      prompt_with_lead(door.herdr, pane, &send.lead, &typed).await
     };
 
     if let Err(fault) = sent {

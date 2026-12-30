@@ -1,7 +1,8 @@
 //! Words offered to a run's working send from outside it (docs/agent-control.md, 「Words that arrive while a
 //! send is working」): a session's push offers them under the run its send carries, the door takes them at its
 //! next look at the working program while it listens for them, and the push is answered with what became of
-//! them. A send that holds offers while it is prepared has them stand for the door to come. The words a run took
+//! them. Words offered to a send that holds them while it is prepared are answered delivered at once, and the
+//! door puts them behind the send's prompt. The words a run took
 //! are kept for any later run of the same send until its session lets the run go. The offers stand for as long
 //! as the process does, under the run's name. Each word typed into the program is noted with where its record
 //! stood, so what the program has queued and not read is told by place.
@@ -46,6 +47,9 @@ pub struct Typing(u64);
 struct Run {
   listening: bool,
   holding: bool,
+  // Whether the send's prompt has yet to go in, so what is offered goes in with it.
+  gathering: bool,
+  gathered: Vec<Gathered>,
   offered: VecDeque<Offered>,
   took: Vec<String>,
   typed: Vec<Typed>,
@@ -84,6 +88,12 @@ fn asides() -> MutexGuard<'static, Asides> {
   ASIDES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Words that came for a run before its prompt went in, and the room messages they carry.
+pub struct Gathered {
+  pub words: String,
+  pub answers: Vec<i64>,
+}
+
 /// A run's send holding offers while it is prepared, before its door listens; what still stands as it lets go
 /// with no door listening is answered refused.
 pub struct Holding {
@@ -92,7 +102,11 @@ pub struct Holding {
 
 /// The send of a run starting to hold offers for its door.
 pub fn hold(run: &str) -> Holding {
-  asides().runs.entry(run.to_owned()).or_default().holding = true;
+  let mut asides = asides();
+  let held = asides.runs.entry(run.to_owned()).or_default();
+
+  held.holding = true;
+  held.gathering = true;
 
   Holding {
     run: run.to_owned(),
@@ -105,6 +119,8 @@ impl Drop for Holding {
     let Some(run) = asides.runs.get_mut(&self.run) else { return };
 
     run.holding = false;
+    run.gathering = false;
+    run.gathered.clear();
 
     if !run.listening {
       run.refuse_offered();
@@ -145,6 +161,20 @@ impl Listening {
   /// The run this door listens for.
   pub fn run(&self) -> &str {
     &self.run
+  }
+
+  /// Every word that came for the run before its prompt went in, kept for a later run of the send; what is
+  /// offered from now on is the door's to type.
+  pub fn gather(&self) -> Vec<Gathered> {
+    let mut asides = asides();
+    let Some(run) = asides.runs.get_mut(&self.run) else { return Vec::new() };
+
+    run.gathering = false;
+
+    let gathered = std::mem::take(&mut run.gathered);
+
+    run.took.extend(gathered.iter().map(|one| one.words.clone()));
+    gathered
   }
 
   /// The offer standing first for the run, taken.
@@ -238,6 +268,16 @@ pub fn offer(run: &str, words: &str, answers: Vec<i64>, now: bool) -> Option<Off
   let mut asides = asides();
   let held = asides.runs.get_mut(run).filter(|held| held.listening || held.holding)?;
   let (answer, answered) = oneshot::channel();
+
+  if held.gathering {
+    held.gathered.push(Gathered {
+      words: words.to_owned(),
+      answers,
+    });
+    let _ = answer.send(AsideOutcome::Delivered);
+
+    return Some(Offer { answer: answered });
+  }
 
   held.offered.push_back(Offered {
     words: words.to_owned(),

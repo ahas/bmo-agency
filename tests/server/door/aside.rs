@@ -46,37 +46,26 @@ async fn an_offer_no_look_took_stands_until_the_door_stops_and_is_refused_then()
 }
 
 #[tokio::test]
-async fn an_offer_made_while_the_send_is_prepared_waits_for_its_door() {
+async fn words_offered_before_the_prompt_goes_in_are_answered_at_once_and_go_in_with_it() {
   let holding = aside::hold("aside-prepared");
-  let early = aside::offer("aside-prepared", "early", vec![], false).unwrap();
-
-  assert!(!aside::listens("aside-prepared"));
-
   let listening = aside::listen("aside-prepared");
-  let taken = listening.take().unwrap();
 
-  assert_eq!(taken.words, "early");
-  listening.said(taken, AsideOutcome::Delivered);
-  assert_eq!(early.answer.await.unwrap(), AsideOutcome::Delivered);
+  for words in ["first", "second"] {
+    let offer = aside::offer("aside-prepared", words, vec![], false).unwrap();
 
-  drop(listening);
+    assert_eq!(offer.answer.await.unwrap(), AsideOutcome::Delivered);
+  }
 
-  let between = aside::offer("aside-prepared", "between doors", vec![], false).unwrap();
-  let again = aside::listen("aside-prepared");
+  let gathered: Vec<String> = listening.gather().into_iter().map(|one| one.words).collect();
 
-  assert_eq!(again.take().map(|offered| offered.words).as_deref(), Some("between doors"));
-  drop((again, between, holding));
-}
+  assert_eq!(gathered, ["first", "second"]);
+  assert_eq!(aside::carried("aside-prepared", "the send"), "the send\n\nfirst\n\nsecond");
 
-#[tokio::test]
-async fn an_offer_no_door_came_for_is_refused_as_the_send_lets_go() {
-  let holding = aside::hold("aside-no-door");
-  let offer = aside::offer("aside-no-door", "words", vec![], false).unwrap();
+  // Once the prompt is in, an offer is the door's to type.
+  let later = aside::offer("aside-prepared", "later", vec![], false).unwrap();
 
-  drop(holding);
-
-  assert_eq!(offer.answer.await.unwrap(), AsideOutcome::Refused);
-  assert!(aside::offer("aside-no-door", "later", vec![], false).is_none());
+  assert_eq!(listening.take().map(|offered| offered.words).as_deref(), Some("later"));
+  drop((later, listening, holding));
 }
 
 #[test]
