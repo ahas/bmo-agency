@@ -331,6 +331,7 @@ pub async fn greet(
       &input,
     )
     .await
+    .map_err(|failure| failure.message())
   } else {
     Err(format!("{} carries no greeting", taken.provider))
   }
