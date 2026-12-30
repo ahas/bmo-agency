@@ -37,9 +37,9 @@ pub fn until<T>(
 }
 
 /// `until` for what is asked on the test's runtime.
-pub async fn until_async<T>(
+pub async fn until_async<T, F: Future<Output = Option<T>>>(
   what: &str,
-  mut holds: impl AsyncFnMut() -> Option<T>,
+  mut holds: impl FnMut() -> F,
   mut gone: impl FnMut() -> Option<String>,
   state: impl FnOnce() -> String,
 ) -> T {

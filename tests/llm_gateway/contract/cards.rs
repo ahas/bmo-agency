@@ -251,12 +251,13 @@ async fn a_request_whose_caller_leaves_while_its_card_waits_gives_the_demand_bac
   let (world, master) = carded_world(vec![]).await;
   world.serving(None).await;
 
-  let left = tokio::time::timeout(
-    Duration::from_millis(800),
-    world.ask("POST", "/v1/chat/completions", &[], r#"{"model":"flash"}"#),
-  )
-  .await;
-  assert!(left.is_err(), "the request was answered with no card granted");
+  // The caller leaves once the door has asked for its card: the call is dropped as the wait for the ask ends.
+  tokio::select! {
+    answered = world.ask("POST", "/v1/chat/completions", &[], r#"{"model":"flash"}"#) => {
+      panic!("the request was answered with no card granted: {answered:?}")
+    }
+    () = until("the door to ask its demand", || !master.lock().unwrap().asked.is_empty()) => {}
+  }
   until("the waiting demand to be given back", || master.lock().unwrap().given_back == [1_001]).await;
 }
 

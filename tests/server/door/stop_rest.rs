@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use agency_server::control::claude_accounts::accounts;
 use agency_server::door::aside;
@@ -39,11 +39,13 @@ use policy::resident_run::RESIDENT_RUN;
 use policy::run_stop::RUN_STOP;
 use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
+use tokio::task::JoinHandle;
 
 use crate::support::common;
 use crate::support::common::Scratch;
 use crate::support::common::herdr::HerdrModel;
 use crate::support::shell::Shelled;
+use crate::support::wait;
 
 // A program of the test's own, in a process group of its own, so every process it starts goes with it.
 pub(super) struct Program {
@@ -260,15 +262,7 @@ async fn a_live_talk_s_words_are_each_timed_until_the_program_takes_them() {
     };
     let told = &told;
     let lines = |count: usize| async move {
-      for _ in 0..600 {
-        if told.lock().unwrap().len() >= count {
-          return;
-        }
-
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
-
-      panic!("{count} lines are told: {:?}", told.lock().unwrap());
+      comes_to(&format!("{count} lines are told"), || told.lock().unwrap().len() >= count).await;
     };
 
     comes_to("the send's prompt goes in", || !herdr.prompts().is_empty()).await;
@@ -308,15 +302,12 @@ async fn a_live_talk_s_words_are_each_timed_until_the_program_takes_them() {
   });
 
   let mut watch = timing.clone();
-  let ended = tokio::time::timeout(
-    Duration::from_secs(30),
+  let (ended, ()) = played(
     agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+    writing,
+    || seen(&stage.herdr, &stage.record, &timing.0),
   )
-  .await
-  .expect("the send ends within its bound")
-  .expect("the send is put in and ended");
-
-  writing.await.unwrap();
+  .await;
 
   assert!(matches!(ended, Ending::Answered { .. }), "{ended:?}");
 
@@ -369,15 +360,12 @@ async fn a_live_talk_s_prompt_is_timed_with_the_submit_hook_told_after_it() {
   });
 
   let mut watch = timing.clone();
-  tokio::time::timeout(
-    Duration::from_secs(30),
+  played(
     agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+    writing,
+    || seen(&stage.herdr, &stage.record, &timing.0),
   )
-  .await
-  .expect("the send ends within its bound")
-  .expect("the send is put in and ended");
-
-  writing.await.unwrap();
+  .await;
 
   let lines = timing.0.lock().unwrap().clone();
 
@@ -436,15 +424,13 @@ async fn a_live_talk_s_words_are_pasted_once_and_entered_until_taken() {
   });
 
   let mut watch = Timing::default();
-  tokio::time::timeout(
-    Duration::from_secs(30),
+  let told = watch.0.clone();
+  played(
     agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+    writing,
+    || seen(&stage.herdr, &stage.record, &told),
   )
-  .await
-  .expect("the send ends within its bound")
-  .expect("the send is put in and ended");
-
-  writing.await.unwrap();
+  .await;
 }
 
 // A made-up screen holding the program's empty input box, and one asking to sign in.
@@ -496,15 +482,13 @@ async fn a_live_talk_s_words_go_into_a_program_herdr_reads_unknown() {
   });
 
   let mut watch = Timing::default();
-  tokio::time::timeout(
-    Duration::from_secs(30),
+  let told = watch.0.clone();
+  played(
     agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+    writing,
+    || seen(&stage.herdr, &stage.record, &told),
   )
-  .await
-  .expect("the send ends within its bound")
-  .expect("the send is put in and ended");
-
-  writing.await.unwrap();
+  .await;
 }
 
 // Nothing is pasted or entered at a sign-in screen; once the box shows the prompt goes in, and it is not counted as
@@ -543,15 +527,12 @@ async fn a_live_talk_s_prompt_waits_for_the_input_box_and_is_entered_until_the_r
   });
 
   let mut watch = notes.clone();
-  tokio::time::timeout(
-    Duration::from_secs(30),
+  played(
     agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+    writing,
+    || seen(&stage.herdr, &stage.record, &notes.0),
   )
-  .await
-  .expect("the send ends within its bound")
-  .expect("the send is put in and ended");
-
-  writing.await.unwrap();
+  .await;
 }
 
 // The caller of a send, keeping what the door notes.
@@ -586,15 +567,13 @@ async fn a_rest_shorter_than_the_settling_time_does_not_end_the_send() {
   });
 
   let mut watch = Timing::default();
-  tokio::time::timeout(
-    Duration::from_secs(30),
+  let told = watch.0.clone();
+  let (_, rested) = played(
     agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+    resting,
+    || seen(&stage.herdr, &stage.record, &told),
   )
-  .await
-  .expect("the send ends within its bound")
-  .expect("the send is put in and ended");
-
-  let rested = resting.await.unwrap();
+  .await;
 
   assert!(rested.elapsed() >= settle, "{:?}", rested.elapsed());
 }
@@ -768,36 +747,26 @@ async fn standing_stage_running(agent: &str, name: &str, script: &str) -> Standi
 // The pane the door opened for the send, found by the send's command, read idle until the prompt goes in and
 // then working: what the program does once it has taken the prompt.
 async fn prompt_taken(herdr: &HerdrModel, command: &[String]) -> String {
-  let mut pane = None;
-
-  for _ in 0..400 {
-    pane = herdr
-      .panes()
-      .into_iter()
-      .find(|pane| pane.command.as_deref() == Some(command))
-      .map(|pane| pane.id);
-
-    if pane.is_some() {
-      break;
-    }
-
-    tokio::time::sleep(Duration::from_millis(10)).await;
-  }
-
-  let pane = pane.expect("the door's pane");
+  let pane = door_pane(herdr, command).await;
 
   herdr.agent_status(&pane, "idle");
-
-  for _ in 0..400 {
-    if !herdr.prompts().is_empty() {
-      break;
-    }
-
-    tokio::time::sleep(Duration::from_millis(10)).await;
-  }
-
+  comes_to("the send's prompt goes in", || !herdr.prompts().is_empty()).await;
   herdr.agent_status(&pane, "working");
   pane
+}
+
+async fn door_pane(herdr: &HerdrModel, command: &[String]) -> String {
+  wait::until_async(
+    "the door's pane",
+    || {
+      let found = herdr.panes().into_iter().find(|pane| pane.command.as_deref() == Some(command));
+
+      std::future::ready(found.map(|pane| pane.id))
+    },
+    || None,
+    || format!("panes opened for none of {command:?}"),
+  )
+  .await
 }
 
 // The send's first work: the prompt taken, a check left running in the background, the send ended, and the
@@ -822,15 +791,15 @@ async fn cut_read(db: &sea_orm::DatabaseConnection, run: &str) {
 
   let key = format!("run_cut:{run}");
 
-  for _ in 0..600 {
-    if agency_server::queue::settings::get(db, &key).await.unwrap().is_none() {
-      return;
-    }
+  let asked = &key;
 
-    tokio::time::sleep(Duration::from_millis(10)).await;
-  }
-
-  panic!("the door reads the cut asked of {run}");
+  wait::until_async(
+    &format!("the door to read the cut asked of {run}"),
+    || async move { agency_server::queue::settings::get(db, asked).await.unwrap().is_none().then_some(()) },
+    || None,
+    String::new,
+  )
+  .await;
 }
 
 // A job's send put into a pane whose program leaves a check running in its own background and comes to rest on
@@ -850,37 +819,25 @@ async fn a_job_stopped_while_its_program_rests_ends_stopped_and_wakes_no_send() 
   let record_for_writer = record.clone();
   let command_for_writer = send.command.clone();
   let asked_for_writer = asked.clone();
+  let run = send.name.clone();
   let writing = tokio::spawn(async move {
     let pane = prompt_taken(&herdr_for_writer, &command_for_writer).await;
 
     rests_on_its_check(&herdr_for_writer, &record_for_writer, &pane).await;
 
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    comes_to("the round rests", || agency_server::run_waits::parked().contains(&run)).await;
     asked_for_writer.store(true, Ordering::SeqCst);
   });
 
-  let checking = record.clone();
   let kept = notes.clone();
-  let ended = tokio::time::timeout(Duration::from_secs(30), async {
-    let mut watch = Stopping {
-      notes: notes.clone(),
-      asked: asked.clone(),
-    };
-
-    agency_server::door::resident::put(ground, send, &mut watch).await
+  let mut watch = Stopping {
+    notes: notes.clone(),
+    asked: asked.clone(),
+  };
+  let (ended, ()) = played(agency_server::door::resident::put(ground, send, &mut watch), writing, || {
+    seen(&stage.herdr, &record, &kept)
   })
-  .await
-  .unwrap_or_else(|_| {
-    panic!(
-      "the send ends within its bound; notes: {:?}; writer finished: {}; record:\n{}",
-      kept.lock().unwrap(),
-      writing.is_finished(),
-      std::fs::read_to_string(&checking).unwrap_or_default()
-    )
-  })
-  .expect("the send is put in and ended");
-
-  writing.await.unwrap();
+  .await;
 
   assert!(matches!(ended, Ending::Stopped { .. }), "the resting job ends stopped: {ended:?}");
   assert_eq!(
@@ -901,31 +858,83 @@ async fn a_job_stopped_while_its_program_rests_ends_stopped_and_wakes_no_send() 
   );
 }
 
-// The send put in with a watch no stop is raised on, ended within its bound, on either seat's stage.
-async fn put_unstopped(
+// The send put in with a watch no stop is raised on, while `writing` plays its program, on either seat's stage.
+async fn put_unstopped<T>(
   ground: &Ground,
   send: &ResidentRun,
+  herdr: &HerdrModel,
   record: &Path,
   notes: &Arc<Mutex<Vec<String>>>,
-) -> Ending {
+  writing: JoinHandle<T>,
+) -> (Ending, T) {
   let mut watch = Stopping {
     notes: notes.clone(),
     asked: Arc::new(AtomicBool::new(false)),
   };
 
-  tokio::time::timeout(
-    Duration::from_secs(30),
-    agency_server::door::resident::put(ground, send, &mut watch),
-  )
+  played(agency_server::door::resident::put(ground, send, &mut watch), writing, || {
+    seen(herdr, record, notes)
+  })
   .await
-  .unwrap_or_else(|_| {
+}
+
+// The send put in while `writing` plays its program: how it ended, with what the writer handed back. A writer
+// that panics fails the test at once rather than leaving the put to wait for it, and a send or a writer that
+// never ends fails past the waits' bound; either says what was `seen`.
+async fn played<T, E: std::fmt::Debug>(
+  put: impl Future<Output = Result<Ending, E>>,
+  mut writing: JoinHandle<T>,
+  seen: impl Fn() -> String,
+) -> (Ending, T) {
+  let joined = |done: Result<T, tokio::task::JoinError>| {
+    done.unwrap_or_else(|failed| {
+      eprintln!("{}", seen());
+      std::panic::resume_unwind(failed.into_panic())
+    })
+  };
+  let both = async {
+    let mut put = std::pin::pin!(put);
+    let mut wrote = None;
+    let ended = loop {
+      tokio::select! {
+        ended = &mut put => break ended,
+        done = &mut writing, if wrote.is_none() => wrote = Some(joined(done)),
+      }
+    };
+    let ended = ended.expect("the send is put in and ended");
+
+    eprintln!("the send ended: {ended:?}");
+
+    let wrote = match wrote {
+      Some(wrote) => wrote,
+      None => joined(writing.await),
+    };
+
+    (ended, wrote)
+  };
+
+  tokio::time::timeout(wait::NEVER, both).await.unwrap_or_else(|_| {
     panic!(
-      "the send ends within its bound; notes: {:?}; record:\n{}",
-      notes.lock().unwrap(),
-      std::fs::read_to_string(record).unwrap_or_default()
+      "the send and its writer did not end in {:?}
+{}",
+      wait::NEVER,
+      seen()
     )
   })
-  .expect("the send is put in and ended")
+}
+
+// What a failed send or writer is told by: what the watch was told, what herdr was typed and the record.
+fn seen(herdr: &HerdrModel, record: &Path, told: &dyn std::fmt::Debug) -> String {
+  format!(
+    "told: {told:?}
+prompts: {:?}
+keys: {:?}
+record:
+{}",
+    herdr.prompts(),
+    herdr.keys(),
+    std::fs::read_to_string(record).unwrap_or_default()
+  )
 }
 
 // "an interrupt of a job resting on its round keeps its session: no stop's words, no key, the round waits on"
@@ -944,7 +953,7 @@ async fn an_interrupt_of_a_job_resting_on_its_round_keeps_its_session_and_the_ro
     rests_on_its_check(&herdr, &record, &pane).await;
 
     // The round waits on that check, and the interrupt comes while the program rests.
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    comes_to("the round rests", || agency_server::run_waits::parked().contains(&run)).await;
     cut_read(&db, &run).await;
 
     let after_cut = (herdr.prompts().len(), herdr.keys().len());
@@ -966,8 +975,8 @@ async fn an_interrupt_of_a_job_resting_on_its_round_keeps_its_session_and_the_ro
     after_cut
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-  let (prompts, keys) = writing.await.unwrap();
+  let (ended, (prompts, keys)) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   assert_eq!(prompts, 1, "no stop's words go into the resting program: {:?}", stage.herdr.prompts());
   assert_eq!(keys, 0, "no key is typed into the resting program: {:?}", stage.herdr.keys());
@@ -1005,50 +1014,31 @@ async fn a_job_stopped_while_it_works_is_cut_at_once_with_the_surface_interrupt(
   let asked_for_writer = asked.clone();
   let herdr_for_writer = herdr.clone();
   let writing = tokio::spawn(async move {
-    for _ in 0..600 {
-      if !herdr_for_writer.prompts().is_empty() {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    comes_to("the send's prompt goes in", || !herdr_for_writer.prompts().is_empty()).await;
 
     herdr_for_writer.agent_status(&pane, "working");
     append(&record, &[handed("the work"), answer("Reading the code first.")]);
     tokio::time::sleep(Duration::from_millis(200)).await;
     asked_for_writer.store(true, Ordering::SeqCst);
 
-    for _ in 0..600 {
-      if herdr_for_writer.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")) {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    comes_to("the interrupt's key", || {
+      herdr_for_writer.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape"))
+    })
+    .await;
 
     herdr_for_writer.agent_status(&pane, "idle");
   });
 
-  let kept = notes.clone();
-  let ended = tokio::time::timeout(Duration::from_secs(30), async {
-    let mut watch = Stopping {
-      notes: notes.clone(),
-      asked: asked.clone(),
-    };
-
-    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch).await
-  })
-  .await
-  .unwrap_or_else(|_| {
-    panic!(
-      "the send ends within its bound; notes: {:?}; writer finished: {}",
-      kept.lock().unwrap(),
-      writing.is_finished()
-    )
-  })
-  .expect("the send is put in and ended");
-
-  writing.await.unwrap();
+  let mut watch = Stopping {
+    notes: notes.clone(),
+    asked: asked.clone(),
+  };
+  let (ended, ()) = played(
+    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+    writing,
+    || seen(&stage.herdr, &stage.record, &notes),
+  )
+  .await;
 
   assert!(matches!(ended, Ending::Stopped { .. }), "the working job ends stopped: {ended:?}");
   assert!(
@@ -1071,22 +1061,15 @@ async fn a_job_stopped_after_its_answer_was_written_hands_that_answer_back() {
   let db = stage.ground.db.clone();
   let cancel = format!("{EXECUTION_CANCEL_PREFIX}{}", stage.send.name);
   let writing = tokio::spawn(async move {
-    for _ in 0..600 {
-      if !herdr.prompts().is_empty() {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    comes_to("the send's prompt goes in", || !herdr.prompts().is_empty()).await;
 
     herdr.agent_status(&pane, "working");
     append(&record, &[handed("the work"), answer("Where the next run picks up."), send_end()]);
     agency_server::queue::settings::set(&db, &cancel, "1").await.unwrap();
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   let Ending::Answered { reply, .. } = ended else {
     panic!("the finished answer is handed back, not {ended:?}");
@@ -1110,26 +1093,25 @@ async fn a_job_stopped_over_a_running_shell_keeps_it_and_kills_its_program() {
   let record = stage.record.clone();
   let command = stage.send.command.clone();
   let asked_for_writer = asked.clone();
+  let run = stage.send.name.clone();
   let writing = tokio::spawn(async move {
     let pane = prompt_taken(&herdr, &command).await;
 
     rests_on_its_check(&herdr, &record, &pane).await;
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    comes_to("the round rests", || agency_server::run_waits::parked().contains(&run)).await;
     asked_for_writer.store(true, Ordering::SeqCst);
   });
   let mut watch = Stopping {
     notes: Arc::new(Mutex::new(Vec::new())),
     asked,
   };
-  let ended = tokio::time::timeout(
-    Duration::from_secs(30),
+  let noted = watch.notes.clone();
+  let (ended, ()) = played(
     agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+    writing,
+    || seen(&stage.herdr, &stage.record, &noted),
   )
-  .await
-  .expect("the send ends within its bound")
-  .expect("the send is put in and ended");
-
-  writing.await.unwrap();
+  .await;
 
   assert!(matches!(ended, Ending::Stopped { .. }), "the resting job ends stopped: {ended:?}");
   assert!(!shelled.program.alive(), "the send's program still runs");
@@ -1205,9 +1187,8 @@ async fn a_job_send_answered_in_its_own_pane_over_a_running_shell_keeps_it_and_i
     assert!(program.alive(), "the program is killed before its status line has priced the send");
     total(&hooks, 1.5);
   });
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   let Ending::Answered { reply, .. } = ended else {
     panic!("the interrupted send answers: {ended:?}")
@@ -1224,17 +1205,9 @@ async fn a_job_send_answered_in_its_own_pane_over_a_running_shell_keeps_it_and_i
   assert_eq!(tasks, ["bcheck1"]);
 }
 
-// A condition the door or the stand-in comes to, waited on within a bound.
+// A condition the door or the stand-in comes to, waited for.
 async fn comes_to(what: &str, held: impl Fn() -> bool) {
-  for _ in 0..600 {
-    if held() {
-      return;
-    }
-
-    tokio::time::sleep(Duration::from_millis(10)).await;
-  }
-
-  panic!("{what}");
+  wait::until_async(what, || std::future::ready(held().then_some(())), || None, String::new).await;
 }
 
 // Words offered to the send and typed into its program, their outcome still to be answered.
@@ -1264,6 +1237,8 @@ async fn a_word_taken_off_as_the_send_ends_is_answered_by_that_send() {
   let record = stage.record.clone();
   let pane = stage.pane.clone();
   let run = stage.send.name.clone();
+  let over = Arc::new(AtomicBool::new(false));
+  let ended_already = over.clone();
   let writing = tokio::spawn(async move {
     comes_to("the prompt goes into the working program", || !herdr.prompts().is_empty()).await;
     append(&record, &[handed("the work")]);
@@ -1275,25 +1250,30 @@ async fn a_word_taken_off_as_the_send_ends_is_answered_by_that_send() {
     append(&record, &[answer("First answer."), queued("dequeue", ""), send_end()]);
     herdr.agent_status(&pane, "idle");
 
-    let looked = herdr.asked("session.snapshot");
+    let looked = herdr.asked("agent.list");
 
-    // A send that ends here stops looking, so the wait gives up rather than failing the test by itself.
-    for _ in 0..100 {
-      if herdr.asked("session.snapshot") >= looked + 5 {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    // A send that ends here stops looking, so its end is waited for as well as the looks.
+    comes_to("five more looks or the send's end", || {
+      herdr.asked("agent.list") >= looked + 5 || ended_already.load(Ordering::SeqCst)
+    })
+    .await;
 
     herdr.agent_status(&pane, "working");
     append(&record, &[handed("one more thing"), answer("Second answer."), send_end()]);
     herdr.agent_status(&pane, "idle");
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+  let mut watch = Stopping {
+    notes: notes.clone(),
+    asked: Arc::new(AtomicBool::new(false)),
+  };
+  let put = async {
+    let ended = agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch).await;
 
-  writing.await.unwrap();
+    over.store(true, Ordering::SeqCst);
+    ended
+  };
+  let (ended, ()) = played(put, writing, || seen(&stage.herdr, &stage.record, &notes)).await;
 
   let Ending::Answered { reply, .. } = ended else {
     panic!("the send answers: {ended:?}")
@@ -1366,9 +1346,8 @@ async fn a_word_pushed_as_the_send_ends_holds_the_run_open_until_the_record_hold
     herdr.agent_status(&pane, "idle");
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   let Ending::Answered { reply, .. } = ended else {
     panic!("the send answers: {ended:?}")
@@ -1422,9 +1401,8 @@ async fn a_send_to_a_working_program_goes_in_at_once_and_answers_with_what_follo
     herdr.agent_status(&pane, "idle");
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   let Ending::Answered { reply, .. } = ended else {
     panic!("the send answers: {ended:?}")
@@ -1439,7 +1417,9 @@ async fn a_send_to_a_working_program_goes_in_at_once_and_answers_with_what_follo
 async fn a_word_asked_to_be_read_at_once_is_pressed_on_into_the_working_program() {
   let notes = Arc::new(Mutex::new(Vec::new()));
   let mut stage = busy_stage("busy-now").await;
-  stage.send.timings.poll = Duration::from_secs(2);
+  // No look comes by the pace within the test: each one past the first is an offer's doing.
+  stage.send.timings.poll = Duration::from_secs(3600);
+  stage.herdr.writes_words_into(&stage.pane, &stage.record);
   let herdr = stage.herdr.clone();
   let record = stage.record.clone();
   let pane = stage.pane.clone();
@@ -1454,25 +1434,16 @@ async fn a_word_asked_to_be_read_at_once_is_pressed_on_into_the_working_program(
     };
 
     comes_to("the prompt goes into the working program", || !herdr.prompts().is_empty()).await;
-    append(&record, &[queued("enqueue", "the work")]);
     append(&record, &absorbed("the work"));
-    comes_to("the door listens", || aside::listens(&run)).await;
 
     let typed = pushed(&herdr, &run, "typed words", vec![]).await;
 
-    append(&record, &[queued("enqueue", "typed words")]);
     assert_eq!(typed.await.unwrap(), AsideOutcome::Delivered);
     assert_eq!(pressed(), 0, "a word asking nothing is left queued");
     append(&record, &absorbed("typed words"));
-    tokio::time::sleep(Duration::from_millis(200)).await;
 
-    let before = herdr.prompts().len();
-    let offered = tokio::time::Instant::now();
     let spoken = aside::offer(&run, "spoken words", vec![], true).expect("the door listens");
 
-    comes_to("the spoken words are typed", || herdr.prompts().len() > before).await;
-    assert!(offered.elapsed() < Duration::from_secs(1), "the offer cut the wait short");
-    append(&record, &[queued("enqueue", "spoken words")]);
     assert_eq!(spoken.answer.await.unwrap(), AsideOutcome::Delivered);
     assert_eq!(pressed(), 1, "pressed on: {:?}", herdr.keys());
 
@@ -1481,11 +1452,12 @@ async fn a_word_asked_to_be_read_at_once_is_pressed_on_into_the_working_program(
       &[queued("dequeue", ""), handed("spoken words"), answer("All taken in."), send_end()],
     );
     herdr.agent_status(&pane, "idle");
+    // One more word has the door look, and it reads the send ended.
+    drop(aside::offer(&run, "nothing more", vec![], false).expect("the door listens"));
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   assert!(matches!(ended, Ending::Answered { .. }), "the send answers: {ended:?}");
 }
@@ -1518,9 +1490,8 @@ async fn a_prompt_still_queued_as_the_programs_own_work_ends_holds_the_send() {
     herdr.agent_status(&pane, "idle");
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   let Ending::Answered { reply, .. } = ended else {
     panic!("the send answers: {ended:?}")
@@ -1544,9 +1515,8 @@ async fn a_prompt_pulled_off_the_queue_of_a_resting_program_ends_the_send_silent
     herdr.agent_status(&pane, "idle");
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   assert!(matches!(ended, Ending::Silent { .. }), "{ended:?}");
 }
@@ -1567,13 +1537,10 @@ async fn an_interrupt_of_a_jobs_working_send_cuts_it_and_puts_no_stop_words_in()
     append(&record, &[handed("the work"), answer("Reading the code first.")]);
     cut_read(&db, &run).await;
 
-    for _ in 0..600 {
-      if herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")) {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    comes_to("the interrupt's key", || {
+      herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape"))
+    })
+    .await;
 
     // The program takes the key as a person's escape: the send is written interrupted and it rests.
     append(
@@ -1584,9 +1551,8 @@ async fn an_interrupt_of_a_jobs_working_send_cuts_it_and_puts_no_stop_words_in()
     herdr.agent_status(&pane, "idle");
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   assert!(
     stage.herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")),
@@ -1612,23 +1578,7 @@ async fn a_pane_gone_before_its_program_stands_ends_the_send_unready() {
   let herdr_model = stage.herdr.clone();
   let command = stage.send.command.clone();
   let ending = tokio::spawn(async move {
-    let mut pane = None;
-
-    for _ in 0..400 {
-      pane = herdr_model
-        .panes()
-        .into_iter()
-        .find(|pane| pane.command.as_deref() == Some(command.as_slice()))
-        .map(|pane| pane.id);
-
-      if pane.is_some() {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-
-    let pane = pane.expect("the door's pane");
+    let pane = door_pane(&herdr_model, &command).await;
 
     // herdr reads an agent in another pane, so it answers the lists, and none yet in this one, whose program is
     // still drawing itself when its pane goes away.
@@ -1636,9 +1586,8 @@ async fn a_pane_gone_before_its_program_stands_ends_the_send_unready() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     herdr_model.call("pane.close", json!({ "pane_id": pane }));
   });
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  ending.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, ending).await;
 
   assert!(matches!(ended, Ending::Vanished { unready: true, .. }), "{ended:?}");
   assert!(stage.herdr.prompts().is_empty(), "no word of the send went in");
@@ -1686,31 +1635,14 @@ async fn a_pane_gone_before_its_program_stands_says_the_paths_its_command_names_
   let herdr_model = stage.herdr.clone();
   let command = stage.send.command.clone();
   let ending = tokio::spawn(async move {
-    let mut pane = None;
-
-    for _ in 0..400 {
-      pane = herdr_model
-        .panes()
-        .into_iter()
-        .find(|pane| pane.command.as_deref() == Some(command.as_slice()))
-        .map(|pane| pane.id);
-
-      if pane.is_some() {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-
-    let pane = pane.expect("the door's pane");
+    let pane = door_pane(&herdr_model, &command).await;
 
     herdr_model.agent_status("another-pane", "idle");
     tokio::time::sleep(Duration::from_millis(200)).await;
     herdr_model.call("pane.close", json!({ "pane_id": pane }));
   });
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  ending.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, ending).await;
 
   assert!(matches!(ended, Ending::Vanished { unready: true, .. }), "{ended:?}");
 
@@ -1814,14 +1746,13 @@ async fn a_job_send_in_its_own_pane_fails_on_the_hook_of_its_hooks_place() {
     record_call(&hooks_path, "status", &reading, agency_server::now_ms(), false, Some(&login)).unwrap();
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
   let slot = usage_windows::Slot {
     mode: "claude-code",
     account: "carried",
   };
   let kept = stage.ground.windows.read(slot).await.unwrap().windows;
-
-  writing.await.unwrap();
 
   assert_eq!(kept.iter().map(|kept| kept.window.utilization).collect::<Vec<_>>(), [1.0]);
 
@@ -1835,10 +1766,12 @@ async fn a_job_send_in_its_own_pane_fails_on_the_hook_of_its_hooks_place() {
 }
 
 // An answered send in a pane of its own on a token account, its program's one status reading made `after` the
-// send's end where one is given: how long the answer took from that end, and the windows kept.
-async fn answered_on_a_token(name: &str, after: Option<Duration>) -> (Duration, Vec<f64>) {
+// send's end where one is given: the windows kept.
+async fn answered_on_a_token(name: &str, after: Option<Duration>) -> Vec<f64> {
   let notes = Arc::new(Mutex::new(Vec::new()));
   let mut stage = stage(name).await;
+  // The longer bound on a reading is set past the test's own, so only the short one lets an answer through.
+  stage.ground = stage.ground.with_status_after(Duration::from_secs(3600));
   let place = tempfile::tempdir().unwrap();
   let file = place.path().join("held.token");
   let db = stage.ground.db.clone();
@@ -1874,8 +1807,6 @@ async fn answered_on_a_token(name: &str, after: Option<Duration>) -> (Duration, 
     herdr.agent_status(&pane, "working");
     append(&record, &[handed("the work"), answer("Done."), send_end()].map(stamped));
 
-    let ended = Instant::now();
-
     herdr.agent_status(&pane, "idle");
 
     if let Some(after) = after {
@@ -1886,13 +1817,10 @@ async fn answered_on_a_token(name: &str, after: Option<Duration>) -> (Duration, 
 
       record_call(&path, "status", &reading, agency_server::now_ms(), false, Some(&login)).unwrap();
     }
-
-    ended
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-  let answered = Instant::now();
-  let took = answered - writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
   let slot = usage_windows::Slot {
     mode: "claude-code",
     account: "held",
@@ -1901,22 +1829,22 @@ async fn answered_on_a_token(name: &str, after: Option<Duration>) -> (Duration, 
 
   assert!(matches!(ended, Ending::Answered { .. }), "{ended:?}");
 
-  (took, kept.iter().map(|kept| kept.window.utilization).collect())
+  kept.iter().map(|kept| kept.window.utilization).collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_answered_send_on_a_token_account_keeps_a_reading_made_after_its_answer() {
-  let (_, kept) = answered_on_a_token("token-47", Some(Duration::from_millis(500))).await;
+  let kept = answered_on_a_token("token-47", Some(Duration::from_millis(500))).await;
 
   assert_eq!(kept, [0.3]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_answer_on_a_token_account_is_not_held_for_long_by_a_reading_that_never_comes() {
-  let (took, kept) = answered_on_a_token("token-48", None).await;
+  assert!(RESIDENT_RUN.apart_reading_ms < RESIDENT_RUN.status_after_ms / 2);
 
-  println!("the answer came {took:?} after the send's end");
-  assert!(took < Duration::from_millis(RESIDENT_RUN.status_after_ms / 2), "{took:?}");
+  let kept = answered_on_a_token("token-48", None).await;
+
   assert!(kept.is_empty());
 }
 
@@ -1939,13 +1867,7 @@ async fn a_standing_send_ended_on_the_limit_menu_is_errored_and_the_menu_closed(
     let place = place.path.clone();
 
     tokio::spawn(async move {
-      for _ in 0..600 {
-        if !herdr.prompts().is_empty() {
-          break;
-        }
-
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
+      comes_to("the send's prompt goes in", || !herdr.prompts().is_empty()).await;
 
       herdr.agent_status(&pane, "working");
       append(&record, &[handed("the work"), limit_error(), taken_notice()]);
@@ -1966,9 +1888,8 @@ async fn a_standing_send_ended_on_the_limit_menu_is_errored_and_the_menu_closed(
     })
   };
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   let Ending::Errored { error, kind } = ended else {
     panic!("the send ends on the failure its place reported, not {ended:?}");
@@ -2000,13 +1921,7 @@ async fn a_standing_send_resting_on_its_record_error_ends_errored_without_the_ho
     let pane = pane.clone();
 
     tokio::spawn(async move {
-      for _ in 0..600 {
-        if !herdr.prompts().is_empty() {
-          break;
-        }
-
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
+      comes_to("the send's prompt goes in", || !herdr.prompts().is_empty()).await;
 
       herdr.agent_status(&pane, "working");
       append(&record, &[handed("the work"), limit_error(), taken_notice()]);
@@ -2016,9 +1931,8 @@ async fn a_standing_send_resting_on_its_record_error_ends_errored_without_the_ho
     })
   };
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   let Ending::Errored { error, kind } = ended else {
     panic!("the send ends on the error its record rests on, not {ended:?}");
@@ -2055,9 +1969,8 @@ async fn a_send_the_rounds_notice_opened_ending_at_the_limit_menu_closes_it() {
     herdr.agent_status(&pane, "blocked");
   });
 
-  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-
-  writing.await.unwrap();
+  let (ended, ()) =
+    put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 
   let Ending::Errored { kind, .. } = ended else {
     panic!("the round ends on the limit its second send met, not {ended:?}");
@@ -2120,14 +2033,14 @@ async fn a_round_standing_blocked_is_told_as_stalled_once_and_typed_into_by_noth
   let asked = Arc::new(AtomicBool::new(false));
   let stage = standing_stage("blocked-49").await;
   let (herdr, record, pane) = (stage.herdr.clone(), stage.record.clone(), stage.pane.clone());
-  let (seen, stop) = (told.clone(), asked.clone());
+  let (seen_told, stop) = (told.clone(), asked.clone());
   let writing = tokio::spawn(async move {
     comes_to("the prompt goes in", || !herdr.prompts().is_empty()).await;
     herdr.agent_status(&pane, "working");
     rests_on_its_check(&herdr, &record, &pane).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     herdr.agent_status(&pane, "blocked");
-    comes_to("the stall is told", || !seen.lock().unwrap().is_empty()).await;
+    comes_to("the stall is told", || !seen_told.lock().unwrap().is_empty()).await;
     // Many looks past the telling, for a second one to come.
     tokio::time::sleep(Duration::from_millis(500)).await;
     stop.store(true, Ordering::SeqCst);
@@ -2137,14 +2050,12 @@ async fn a_round_standing_blocked_is_told_as_stalled_once_and_typed_into_by_noth
     asked,
   };
 
-  tokio::time::timeout(
-    Duration::from_secs(30),
+  played(
     agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+    writing,
+    || seen(&stage.herdr, &stage.record, &told),
   )
-  .await
-  .expect("the send ends within its bound")
-  .expect("the send is put in and ended");
-  writing.await.unwrap();
+  .await;
 
   assert_eq!(told.lock().unwrap().len(), 1, "one stall is told");
   assert!(stage.herdr.keys().is_empty(), "no key is typed: {:?}", stage.herdr.keys());
@@ -2251,6 +2162,5 @@ async fn a_command_of_a_woken_program_is_read_while_the_round_waits() {
     herdr.agent_status(&pane, "idle");
   });
 
-  put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
-  writing.await.unwrap();
+  put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
 }
