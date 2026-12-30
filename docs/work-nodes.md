@@ -175,6 +175,10 @@ side of a remote agent, the rotation, and what a dropped node does.
   with — that hands its whole call to the home bridge (`node-link home bin/bmo`). A supervisor's `bmo use`, a
   hook's status reading and every other verb so run here under the bridge's rules, and a verb the node may not
   ask for is refused by the bridge with why. A `bmo` installed into the account's own tools stands ahead of it.
+- **The pass over ended sessions' temporary folders** (`docs/sessions.md`, 「A session's temporary folders」) is
+  asked over the link: the far end runs it over its own user's folders, one at a time, and the near end writes
+  the answer into the node's folder as `session-temps.json`. A far end that does not know the request passes it
+  over and keeps its session.
 - **The far end makes sure of what stands on the node** whether a link holds it or not: the agent host
   of the node's data root, which the heads there ask, and the herdr session, each started apart from
   the connection where it does not stand.

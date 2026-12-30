@@ -4,6 +4,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
+use session_temps::{Report, Rules};
 
 /// One file or tree the far end watches and sends back.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -106,6 +107,12 @@ pub enum Frame {
     birth: Option<String>,
     signal: i32,
   },
+  /// The pass over the temporary folders of ended sessions asked of the far end, which runs it over its own
+  /// user's folders (docs/sessions.md, 「A session's temporary folders」). `asked` is the near end's moment in
+  /// milliseconds, by which the answer is told apart.
+  SweepTemps { asked: i64, rules: Rules },
+  /// What that pass came to.
+  SweptTemps { asked: i64, report: Report },
   /// The near end of an SSH connection saying it is there, so its far end ends itself once it no longer hears it.
   Beat,
   /// The far end's answer to anything it could not do, said once.

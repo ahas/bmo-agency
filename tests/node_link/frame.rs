@@ -27,3 +27,31 @@ fn a_watch_from_an_end_that_numbers_no_list_reads_as_holding_nothing() {
     })
   );
 }
+
+#[test]
+fn the_temporary_folders_request_and_answer_read_back_as_written() {
+  let request = Frame::SweepTemps {
+    asked: 7,
+    rules: session_temps::Rules {
+      keep_secs: 9,
+      large_bytes: 10,
+      keep: vec!["a".into()],
+    },
+  };
+  let answer = Frame::SweptTemps {
+    asked: 7,
+    report: session_temps::Report {
+      held: Some(session_temps::Held::KeepListEmpty),
+      large: vec![session_temps::Large {
+        path: "/t/s/000000000001".into(),
+        bytes: 11,
+        kept: Some(session_temps::Why::Held),
+      }],
+      ..Default::default()
+    },
+  };
+
+  for frame in [request, answer] {
+    assert_eq!(Frame::read(&frame.line()), Some(frame));
+  }
+}

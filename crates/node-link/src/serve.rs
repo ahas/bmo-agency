@@ -12,9 +12,10 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Deserialize;
+use session_temps::{Report, Rules, Running as Processes, programs_temp_root, sweep, temp_base};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
@@ -785,6 +786,11 @@ async fn session(
       continue;
     }
 
+    if let Frame::SweepTemps { asked, rules } = frame {
+      sweep_apart(asked, rules, send.downgrade());
+      continue;
+    }
+
     if let Err(said) = take(frame, &asked, &keeping) {
       let _ = send.send(Frame::Trouble { said });
     }
@@ -806,6 +812,30 @@ async fn session(
   }
 
   let _ = writer.await;
+}
+
+// The pass the near end asked for, on a thread of its own so the session goes on: its report answered on the
+// session that asked, where that still stands. The session's end waits for neither.
+fn sweep_apart(asked: i64, rules: Rules, send: mpsc::WeakUnboundedSender<Frame>) {
+  std::thread::spawn(move || {
+    if let Some(report) = sweep_alone(&rules)
+      && let Some(send) = send.upgrade()
+    {
+      let _ = send.send(Frame::SweptTemps { asked, report });
+    }
+  });
+}
+
+// One pass at a time over this user's folders, whichever far end was asked: none where one is under way.
+fn sweep_alone(rules: &Rules) -> Option<Report> {
+  let root = match fs::File::open(programs_temp_root()) {
+    Ok(root) => root,
+    Err(error) => return (error.kind() == std::io::ErrorKind::NotFound).then(Report::default),
+  };
+
+  root.try_lock().ok()?;
+
+  Some(sweep(&temp_base(), rules, SystemTime::now(), Processes::read))
 }
 
 // Each connection to a unix socket here joined to a fresh connection to the unix socket `socket`.

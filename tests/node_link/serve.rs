@@ -651,3 +651,42 @@ fn the_node_s_bmo_hands_its_whole_call_to_the_home_bridge_through_the_link_besid
     "no half-written script is left beside it"
   );
 }
+
+// A far end skips a frame it does not know, as one older than a new frame does, and keeps its session.
+#[test]
+fn a_frame_the_far_end_does_not_know_is_passed_over_and_the_session_goes_on() {
+  use std::io::{Read, Write};
+  use std::process::{Command, Stdio};
+
+  use node_link::frame::{Frame, encode};
+
+  let dir = tempfile::tempdir().unwrap();
+  let written = dir.path().join("after");
+  let mut far = Command::new(crate::support::binary::path("node-link"))
+    .args(["serve", "--root"])
+    .arg(dir.path())
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .spawn()
+    .unwrap();
+  let mut near = far.stdin.take().unwrap();
+  let put = Frame::Put {
+    pull: None,
+    path: written.to_str().unwrap().into(),
+    data: encode(b"x"),
+    mode: None,
+    list: None,
+  };
+
+  near.write_all(b"{\"t\":\"no-such-frame\",\"asked\":1}\n").unwrap();
+  near.write_all(put.line().as_bytes()).unwrap();
+  crate::support::waits::wait_for("the frame after it done", || written.exists());
+  drop(near);
+
+  let mut said = String::new();
+
+  far.stdout.take().unwrap().read_to_string(&mut said).unwrap();
+  far.wait().unwrap();
+  assert!(!said.contains("\"trouble\""), "{said}");
+}

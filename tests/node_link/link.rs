@@ -1029,3 +1029,114 @@ fn a_link_whose_agent_was_refused_comes_back_and_stays_beside_another_link_to_th
   assert!(log.contains("u7: link up\n"), "{log}");
   assert!(!log.contains("link down"), "{log}");
 }
+
+#[test]
+fn a_pass_asked_over_the_link_sweeps_the_nodes_temporary_folders_and_leaves_its_report() {
+  use node_link::frame::Frame;
+  use session_temps::Rules;
+  use std::io::BufReader;
+  use std::os::unix::fs::MetadataExt;
+  use std::os::unix::net::UnixStream;
+
+  let binary = crate::support::binary::path("node-link");
+  let dir = tempfile::tempdir().expect("dir");
+  let tmp = dir.path().join("tmp");
+  let root = tmp.join(format!("claude-{}", fs::metadata(dir.path()).expect("owner").uid()));
+  let listed = "3a0c0a45-fe35-4730-b465-cbc5ac28f322";
+  let [kept, ended] = [listed, "7d1a2b3c-0000-4000-8000-000000000001"].map(|id| {
+    let folder = root.join("-project").join(id);
+
+    fs::create_dir_all(&folder).expect("folder");
+    fs::write(folder.join("file"), "x").expect("file");
+    folder
+  });
+  let ssh = dir.path().join("ssh");
+
+  executable(
+    &ssh,
+    "#!/bin/sh\nwhile [ \"$#\" -gt 0 ] && [ \"$1\" != tester@node ]; do shift; done\nshift\nexec sh -c \"exec $*\"\n",
+  );
+
+  let spec = dir.path().join("link.json");
+  let state = dir.path().join("state.json");
+  let control = dir.path().join("c.sock");
+
+  fs::write(
+    &spec,
+    json!({
+      "node": "t",
+      "ssh": ["tester@node"],
+      "root": dir.path().join("there"),
+      "binary": binary,
+      "herdr": { "local": dir.path().join("h.sock"), "remote": dir.path().join("rh.sock") },
+      "ports": [],
+      "bridge": dir.path().join("b.sock"),
+      "deploy": dir.path(),
+      "control": control,
+      "rewrite": [],
+      "push": [],
+      "pull": [],
+      "proc": dir.path().join("proc"),
+      "state": state,
+      "follow": [],
+      "withheld": [],
+      "handed": [],
+      "path_head": [],
+      "env_keep": [],
+      "env_add": []
+    })
+    .to_string(),
+  )
+  .expect("spec");
+
+  // The far end inherits the temporary folder from here, so it never reaches the machine's own.
+  let _link = Link(
+    Command::new(&binary)
+      .arg("connect")
+      .arg(&spec)
+      .env("NODE_LINK_SSH", &ssh)
+      .env("CLAUDE_CODE_TMPDIR", &tmp)
+      .stdin(Stdio::null())
+      .stdout(Stdio::null())
+      .stderr(Stdio::null())
+      .spawn()
+      .expect("connect"),
+  );
+
+  wait_for("the connection", || read_json(&state).is_some_and(|read| read["state"] == "connected"));
+
+  let pass = |asked: i64, keep_secs: u64| {
+    let request = Frame::SweepTemps {
+      asked,
+      rules: Rules {
+        keep_secs,
+        large_bytes: u64::MAX,
+        keep: vec![listed.to_owned()],
+      },
+    };
+    let mut stream = UnixStream::connect(&control).expect("control");
+    let mut answer = String::new();
+
+    std::io::Write::write_all(&mut stream, request.line().as_bytes()).expect("asked");
+    BufReader::new(stream).read_line(&mut answer).expect("answered");
+    assert!(answer.contains("\"ok\":true"), "{answer}");
+
+    let result = dir.path().join("session-temps.json");
+    let came = || read_json(&result).filter(|came| came["at"] == asked);
+
+    wait_for("the report", || came().is_some());
+    came().expect("the report")["report"].clone()
+  };
+
+  // A period nothing is past first: only the test's own folders are counted, so the next pass removes nothing
+  // of the machine's.
+  let report = pass(1, u64::MAX);
+
+  assert_eq!(report["kept"]["folders"], 2, "{report}");
+  assert_eq!(report["removed"]["folders"], 0, "{report}");
+
+  let report = pass(2, 0);
+
+  assert_eq!(report["removed"]["folders"], 1, "{report}");
+  assert!(kept.exists() && !ended.exists(), "{report}");
+}

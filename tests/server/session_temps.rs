@@ -8,7 +8,11 @@ use std::path::Path;
 use agency_server::now_ms;
 use agency_server::session_temps::{keep_list, pass, tell_large};
 use harness_providers::claude_code::ClaudeCode;
-use session_temps::{Large, Running, Why, folder_name};
+use node_link::frame::Frame;
+use session_temps::{Large, Report, Running, Why, folder_name};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::UnixListener;
+use tokio::sync::mpsc;
 
 use crate::support::grounds::{ground_of_own_data, ground_on};
 use crate::support::rows::supervisor;
@@ -185,12 +189,12 @@ async fn a_large_folder_is_told_once_while_it_stands() {
   let marked = r#"SELECT COUNT(*) FROM "settings" WHERE "key" = 'session_temps_told:this-machine'"#;
 
   fs::create_dir_all(&folder).unwrap();
-  tell_large(&ground, &large).await.unwrap();
+  tell_large(&ground, None, &large).await.unwrap();
   assert_eq!(scratch.count(told, vec![]).await, 1);
 
   // Its notice sent and gone, it is not owed again.
   scratch.run(r#"DELETE FROM "notices""#, vec![]).await;
-  tell_large(&ground, &large).await.unwrap();
+  tell_large(&ground, None, &large).await.unwrap();
   assert_eq!(scratch.count(told, vec![]).await, 0);
   assert_eq!(scratch.count(marked, vec![]).await, 1);
 
@@ -198,6 +202,7 @@ async fn a_large_folder_is_told_once_while_it_stands() {
   fs::remove_dir(&folder).unwrap();
   tell_large(
     &ground,
+    None,
     &[Large {
       kept: None,
       ..large[0].clone()
@@ -207,4 +212,94 @@ async fn a_large_folder_is_told_once_while_it_stands() {
   .unwrap();
   assert_eq!(scratch.count(told, vec![]).await, 0);
   assert_eq!(scratch.count(marked, vec![]).await, 0);
+}
+
+/// A stand-in for a link's control socket, answering every request with `answer` and handing on what it was
+/// asked.
+fn link(folder: &Path, answer: &'static str) -> mpsc::UnboundedReceiver<Frame> {
+  let (asked, asking) = mpsc::unbounded_channel();
+
+  fs::create_dir_all(folder).unwrap();
+
+  let listener = UnixListener::bind(folder.join("control.sock")).unwrap();
+
+  tokio::spawn(async move {
+    while let Ok((stream, _)) = listener.accept().await {
+      let (reading, mut writing) = stream.into_split();
+      let mut line = String::new();
+
+      BufReader::new(reading).read_line(&mut line).await.unwrap();
+      let _ = asked.send(Frame::read(&line).expect("a frame"));
+      writing.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
+    }
+  });
+
+  asking
+}
+
+#[tokio::test]
+async fn every_ready_node_is_asked_and_its_answer_is_told_once() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let vars = BTreeMap::from([
+    ("BMO_RECEIVER_URL".to_owned(), "http://127.0.0.1:9".to_owned()),
+    ("BMO_RECEIVER_TOKEN".to_owned(), "token".to_owned()),
+  ]);
+  let ground = ground_of_own_data(scratch.db().clone(), home.path(), &vars);
+  let nodes = ground.roots.data.join("nodes");
+  let base = home.path().join("tmp");
+  let hour = 3_600_000;
+  let now = now_ms();
+
+  supervisor(scratch.db(), "watcher", &[]).await;
+  scratch.run(r#"UPDATE "supervisors" SET "session_id" = 'standing'"#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "created_at", "updated_at")
+         VALUES ('down', '~/w', '/home/tester', 'ready', 0, 0), ('old', '~/w', '/home/tester', 'ready', 0, 0),
+                ('up', '~/w', '/home/tester', 'ready', 0, 0), ('unset', '~/w', NULL, 'missing', 0, 0)"#,
+      vec![],
+    )
+    .await;
+
+  let mut up = link(&nodes.join("up"), r#"{"ok":true}"#);
+  let mut old = link(&nodes.join("old"), r#"{"state":"connected"}"#);
+  let mut unset = link(&nodes.join("unset"), r#"{"ok":true}"#);
+
+  assert!(pass(&ground, &base, now, Running::default).await.unwrap().is_some());
+
+  let Frame::SweepTemps { asked, rules } = up.try_recv().expect("the node asked") else {
+    panic!("another frame")
+  };
+
+  assert_eq!(asked, now);
+  assert_eq!(rules.keep, ["standing"]);
+  assert!(old.try_recv().is_ok(), "one node's refusal stops no other's request");
+  assert!(unset.try_recv().is_err(), "a node that is not ready is left alone");
+
+  // The node's answer, as its link writes it: its folder stands on no path of this machine's.
+  let report = Report {
+    large: vec![Large {
+      path: "/nowhere/claude-1000/s/000000000001".to_owned(),
+      bytes: 11_000_000_000,
+      kept: Some(Why::Recent),
+    }],
+    ..Report::default()
+  };
+  let answer = |at: i64| serde_json::json!({ "at": at, "report": report }).to_string();
+  let told = r#"SELECT COUNT(*) FROM "notices" WHERE "key" LIKE 'session-temp-large:%on node up'"#;
+  let kept = r#"SELECT COUNT(*) FROM "settings" WHERE "key" = 'session_temps:up' AND "value" LIKE $1"#;
+
+  fs::write(nodes.join("up").join("session-temps.json"), answer(now)).unwrap();
+  pass(&ground, &base, now + hour, Running::default).await.unwrap();
+  assert_eq!(scratch.count(told, vec![]).await, 1);
+  assert_eq!(scratch.count(kept, vec![format!("%{now}%").into()]).await, 1);
+
+  // Neither the same answer again nor a later one naming the same folder tells it twice.
+  scratch.run(r#"DELETE FROM "notices""#, vec![]).await;
+  pass(&ground, &base, now + 2 * hour, Running::default).await.unwrap();
+  fs::write(nodes.join("up").join("session-temps.json"), answer(now + hour)).unwrap();
+  pass(&ground, &base, now + 3 * hour, Running::default).await.unwrap();
+  assert_eq!(scratch.count(told, vec![]).await, 0);
+  assert_eq!(scratch.count(kept, vec![format!("%{}%", now + hour).into()]).await, 1);
 }

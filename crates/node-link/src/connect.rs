@@ -119,7 +119,10 @@ impl State {
   }
 }
 
-/// The sender of the connection standing now, which the control socket hands a signal to.
+/// The file in a link's folder holding what the node's last pass over its temporary folders came to.
+pub const SWEPT_TEMPS_FILE: &str = "session-temps.json";
+
+/// The sender of the connection standing now, which the control socket hands a frame to.
 type Current = Arc<Mutex<Option<mpsc::UnboundedSender<Frame>>>>;
 
 /// A path under a pull's landing, refused where it would step out of it.
@@ -852,6 +855,12 @@ pub fn apply(spec: &Spec, frame: Frame, state: &mut State) {
         }
       }
     }
+    Frame::SweptTemps { asked, report } => {
+      let body = json!({ "at": asked, "report": report });
+      let path = spec.state.with_file_name(SWEPT_TEMPS_FILE);
+
+      let _ = write_whole(&path, format!("{body}\n").as_bytes(), 0o600);
+    }
     Frame::Trouble { said } => eprintln!("{}: the node said: {said}", spec.node),
     Frame::Carried { refused } => {
       if refused != state.refused {
@@ -1097,8 +1106,8 @@ impl Drop for Sides {
   }
 }
 
-/// The bot's questions on the control socket: a signal for a process on the node, and the link's own
-/// state. One JSON line in, one out.
+/// The bot's questions on the control socket: a signal for a process on the node, the pass over its
+/// temporary folders, and the link's own state. One JSON line in, one out.
 async fn control(listener: UnixListener, current: Current, state_path: PathBuf) {
   loop {
     let Ok((stream, _)) = listener.accept().await else { continue };
@@ -1114,23 +1123,27 @@ async fn control(listener: UnixListener, current: Current, state_path: PathBuf) 
       }
 
       let asked: Value = serde_json::from_str(line.trim_end()).unwrap_or(Value::Null);
-      let answer = if let Some(signal) = asked.get("signal") {
-        let frame = Frame::Signal {
+      let frame = match asked.get("signal") {
+        Some(signal) => Some(Frame::Signal {
           pid: signal.get("pid").and_then(Value::as_i64).unwrap_or(0) as i32,
           birth: signal.get("birth").and_then(Value::as_str).map(str::to_owned),
           signal: signal.get("signal").and_then(Value::as_i64).unwrap_or(i64::from(libc::SIGTERM)) as i32,
-        };
-        let sender = current.lock().ok().and_then(|held| held.clone());
+        }),
+        None => Frame::read(&line).filter(|frame| matches!(frame, Frame::SweepTemps { .. })),
+      };
+      let answer = match frame {
+        Some(frame) => {
+          let sender = current.lock().ok().and_then(|held| held.clone());
 
-        match sender {
-          Some(sender) if sender.send(frame).is_ok() => json!({ "ok": true }),
-          _ => json!({ "ok": false, "error": "the link to the node is down" }),
+          match sender {
+            Some(sender) if sender.send(frame).is_ok() => json!({ "ok": true }),
+            _ => json!({ "ok": false, "error": "the link to the node is down" }),
+          }
         }
-      } else {
-        fs::read_to_string(&state_path)
+        None => fs::read_to_string(&state_path)
           .ok()
           .and_then(|text| serde_json::from_str(&text).ok())
-          .unwrap_or(json!({ "state": "unknown" }))
+          .unwrap_or(json!({ "state": "unknown" })),
       };
 
       let _ = writing.write_all(format!("{answer}\n").as_bytes()).await;

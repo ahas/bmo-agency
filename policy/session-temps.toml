@@ -6,3 +6,5 @@ keep_hours = 72
 large_gb = 10
 # The span between two passes over the folders, in seconds.
 pass_seconds = 3600
+# How long a node's link is waited on to take a request.
+ask_seconds = 10

@@ -766,8 +766,11 @@ A program writes a session's temporary files under `claude-<uid>` in the system'
   followed.
 - **When a pass runs:** on the leftovers' clock, once the span `policy/session-temps.toml` names has gone by, never
   on a copy of the data root. The first pass judges what has piled up by the same rules.
+- **Every ready node,** an account's isolation node among them, takes the same pass over its link, run as the
+  node's own user by the same rules with the whole kept list. Its answer is taken in on the next pass, so it is one
+  span behind; a node whose link is down or older than the request is passed over.
 - **Record:** each pass logs how many folders and GB it removed and kept, and the settings row
-  `session_temps:this-machine` holds its whole report.
+  `session_temps:this-machine`, or `session_temps:<node>` for a node, holds its whole report.
 - **A large folder:** one past `sessionTempLargeGb`, removed or kept, is told to the owner once, with its path,
   size, runs and why it stays.
 

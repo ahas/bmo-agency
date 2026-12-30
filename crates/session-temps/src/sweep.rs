@@ -13,7 +13,7 @@ use crate::processes::Running;
 use crate::walk::{self, Measure};
 
 /// What a pass judges by.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rules {
   /// How long a folder stays past the latest change in it.
   pub keep_secs: u64,

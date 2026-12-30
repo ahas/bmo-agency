@@ -69,6 +69,8 @@ pub struct JobNotices {
   pub session_temp_kept: String,
   /// What `{runs}` reads where no run is on record.
   pub session_temp_no_run: String,
+  /// The folder's path where it stands on a node.
+  pub session_temp_on_node: String,
   /// A support checkout the idle pass cannot take away: `{checkout}`, `{path}`, `{base}` and `{why}`.
   pub support_cleanup_failed_order: String,
   /// A folder at a support checkout's path that is no worktree of its base: `{checkout}`, `{path}`, `{base}` and

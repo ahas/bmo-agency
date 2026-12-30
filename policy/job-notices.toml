@@ -44,6 +44,7 @@ machine_returned_order = "room again"
 session_temp_large_order = "session temporary folder {path} holds {size} GB, of {runs}; {stood}"
 session_temp_removed = "this pass removed it"
 session_temp_kept = "it stays ({why})"
+session_temp_on_node = "{path} on node {node}"
 session_temp_no_run = "no run on record"
 
 # A support checkout the idle pass cannot take away, told once: `{checkout}`, `{path}`, `{base}` and `{why}`.
