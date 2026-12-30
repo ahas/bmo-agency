@@ -8758,7 +8758,8 @@
           "agent-busy",
           "no-candidate",
           "unknown-role",
-          "nothing-to-resume"
+          "nothing-to-resume",
+          "same-files"
         ],
         "requestBody": {
           "required": true,
@@ -43638,6 +43639,16 @@
       },
       "Running": {
         "description": "running",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SameFiles": {
+        "description": "same-files",
         "content": {
           "application/json": {
             "schema": {

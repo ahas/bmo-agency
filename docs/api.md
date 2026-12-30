@@ -3425,7 +3425,18 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   the investigation divides the work into, each a sentence, at most `parts_most` of at most `part_chars`
   characters, `partRepositories`, the repository each part is meant for in the order of `parts`, empty or as many as
   `parts` and each one a repository agency knows, else 400 `bad-request`, and `blocked`, the word that work is left which only the supervisor can unblock, naming what blocks
-  it and the answer needed, given with no check, no part and no result and never empty, else 400 `bad-request`, `results`, the files made for whoever asked for the work, each its `path` on the job's machine, its `name` and its `sha256`, at most `results_most` of them, and `didPart`, the number counted from 1 of the part the send carried out, which a send handed one part of several must name, else 409 `not-this-part`, and a send handed none must not, else 409 `no-part` (`docs/job-review.md`, 「Parts」), and `changes`, the code files an investigation's steps change, each its `repository` and its `path` from that repository's root. The answer's `changes` holds what was kept of an investigation's word, empty where it named none, and is absent for any other word.
+  it and the answer needed, given with no check, no part and no result and never empty, else 400 `bad-request`, `results`, the files made for whoever asked for the work, each its `path` on the job's machine, its `name` and its `sha256`, at most `results_most` of them, and `didPart`, the number counted from 1 of the part the send carried out, which a send handed one part of several must name, else 409 `not-this-part`, and a send handed none must not, else 409 `no-part` (`docs/job-review.md`, 「Parts」), and `changes`, the code files an investigation's steps change, each its `repository` and its `path` from that repository's root. The answer's `changes` holds what was kept of an investigation's word, empty where it named none, and is absent for any other word. Files named at any other stage are refused 409 `not-investigation`, a repository agency does not know 400 `bad-request`, and an investigation naming none is not refused: it is noted once on the item.
+- **A job waits for an earlier job that changes the same files.** An item's files are the ones its investigation
+  named beside the ones its branch changes, without the paths the settings row `same_files_passed` (else the
+  policy's) passes over; an item planned from another's investigation (`plan-from`) that named none takes that
+  one's. Before its first implementation a job waits for every job at work, or merge still open, that began its own
+  and shares a file, and for those waiting beside it that stand before it in the queue's order, until their change
+  is merged. It does not wait for a job that waits for it, and an item labelled `start-now=true` waits for nothing.
+  The job holds no seat meanwhile, and as the wait ends its checkouts are brought forward to their main. A
+  `plan-from` item is not launched while it would wait: `POST /jobs` refuses it 409 `same-files`, and the queue
+  asks about it once it is free. A value that cannot be read holds nothing as a job comes to its implementation; a wait already standing that
+  cannot be judged anew stands until a later pass. The queue's minute pass judges every
+  wait anew, and tells the testbed (`bmo-testbed ahead`) the checkouts of the jobs that are waited for.
   - **Who may say it:** the control token's holder or a unit's key the door takes, for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`, and a run no
     starting or running job works in 404 `no-job`. The run's owner must edit the job's holder, or the agent its
@@ -4087,6 +4098,9 @@ service.
   11. `agents_unusable`, a seat that neither rests nor works cannot be used now.
   12. `agents_busy`, otherwise: the seats are at work, promised, or waiting for their own work to end.
 
+  A stage waiting for an earlier job that changes the same files answers `same-files` ahead of all of these, and
+  `said` names that job and the files.
+
   Where none of these has been read yet, a stage waiting for a seat answers `could_start`, and one still in a busy
   agent's line answers a null `reason`. `reason` is null as well on a `seat` wait no stage waits under and on every
   other kind. A `room` wait answers a null `reason` and, under `said`, the refusal with each figure. Besides these
@@ -4156,7 +4170,7 @@ back unanswered, which keeps its place in the
 order and is asked about again once the span an unanswered ask is told of over has passed; `machine-room-held`, a
 seat held from asking about an item, or an item whose kept answer waits, while the machine has no room for a launch, each reason
 with its figure; `test-line-held`, the same where the testbed's line or the gap between starts holds it, with the
-line's counts, the limit and the label that starts it now; `checkout-held`, an item whose kept answer waits for a checkout of its repository to free;
+line's counts, the limit and the label that starts it now; `same-files`, a job or a launch waiting for an earlier job that changes the same files to be merged; `checkout-held`, an item whose kept answer waits for a checkout of its repository to free;
 `start-kept`, an item whose kept answer is being carried out on this very look; `seat-wait`, an item whose `wait`
 answer has not come; `server-concurrency`, a seat or a job held because its engine serves all of its runs at once;
 `no-seat-of-place`, an item whose place holds no seat that could
@@ -4293,7 +4307,9 @@ The facts beside the code:
   words, and never of the item's labels. Where nothing else is waited for and the item's `merge-after` label has
   not come about (`docs/job-review.md`, 「The close's send」), `named` is that label and its parts are
   `item-merge`, the item under `item`, `merge-release`, or `unknown`; an `item-merge` part has `come` only once
-  that item's change is merged, and `merge-release` not while the label stands;
+  that item's change is merged, and `merge-release` not while the label stands. Where a job or a launch of the item
+  waits for an earlier job's files, `wait` answers that ahead of everything else: `named` the items waited for,
+  `reason` the files shared, and an `item-merge` part an item;
 - `waitReason`, the reason an item in the queue with no job of it under way waits, answered beside `waiting`
   alone: one code, each screen having fixed words of its own for it. The code stands on the item under the
   `wait-reason` label, kept there at the moment the event that put the item in the queue happened: the job

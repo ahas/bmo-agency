@@ -14383,6 +14383,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description same-files */
+        SameFiles: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description scope-withheld */
         ScopeWithheld: {
             headers: {

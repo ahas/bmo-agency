@@ -501,6 +501,7 @@ pub(in crate::openapi) const ASSIGNMENTS: &[Operation] = &[
       "no-candidate",
       "unknown-role",
       "nothing-to-resume",
+      "same-files",
     ],
   },
   Operation {
