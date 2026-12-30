@@ -496,6 +496,7 @@ impl Brain for PublishedBrain {
       let asked = Declaration {
         held_by: holder.to_owned(),
         memories: lessons.to_vec(),
+        prompts: Vec::new(),
         within: Some(HolderReach {
           kind: None,
           account_key: account.to_owned(),
