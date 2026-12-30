@@ -13,8 +13,9 @@
 //! A call that writes no output while its processes stand nearly idle — a wait that polls, which begins a
 //! process on every pass and so never stalls — is not cut by the clock: it is handed to the caller as a
 //! silent call, whose overtime policy asks the supervisor and answers keep, cut or wait for a verdict. Its
-//! idle share counts the time its processes ran and the time they waited for a processor, so a starved
-//! command is not taken for an idle one. The call's output is what its processes write to the regular files their standard output and standard error
+//! idle share counts the time its processes ran and the time they waited for a processor, the whole span
+//! between two reads where a thread was ready to run at both, so a starved command is not taken for an idle one.
+//! The call's output is what its processes write to the regular files their standard output and standard error
 //! stand on. A call that waits on the job's own work — its command naming a file another living process of
 //! the program's tree writes — has its silent window counted from the last read that saw that work alive.
 //! Before its stall stops a call, the caller is asked whether the job's own question still waits: a wait on
@@ -56,7 +57,7 @@ pub mod runlog;
 
 use super::record::blocks_of;
 use super::stall::{Progress, StallChange, StallClock, Waits};
-use processor::ProcessorWait;
+pub use processor::ProcessorWait;
 
 pub use notes::{ClockEvent, ClockNote, Cut, Outcome};
 pub use rest::{FailingCommand, RestCall, RestClock};
@@ -101,7 +102,8 @@ pub struct SilentClock {
   /// How long the call writes no output, its processes idle, before it is asked about.
   pub window_ms: i64,
   /// The share of one processor, in percent across the window, under which its processes are idle: the time
-  /// they ran and the time they waited for a processor.
+  /// they ran and the time they waited for a processor, the whole span between two reads where a thread was
+  /// ready to run at both.
   pub idle_cpu_percent: u64,
   /// How many characters of its command and of its output's last line an ask carries.
   pub ask_chars: usize,
@@ -1125,7 +1127,7 @@ fn read_activity(call: &mut Call, owned: &[Proc], now: i64, window_ms: i64) {
 
   call.burned += tree.saturating_sub(call.tree_cpu);
   call.tree_cpu = tree;
-  let waited = call.waited.read_ms(owned.iter().map(|proc| proc.pid));
+  let waited = call.waited.read_ms(now, owned.iter().map(|proc| proc.pid));
 
   call.spent_at.push_back((now, ticks_ms(call.burned).saturating_add(waited)));
 
@@ -1193,7 +1195,7 @@ fn work_progress(
   let tree = descendants_of(procs, &HashSet::from([writer]));
   let members = || procs.iter().filter(|proc| tree.contains(&proc.pid));
   let burned: u64 = members().map(|proc| proc.cpu + proc.reaped_cpu).sum();
-  let waited = call.work_waited.read_ms(members().map(|proc| proc.pid));
+  let waited = call.work_waited.read_ms(now, members().map(|proc| proc.pid));
 
   if let Some((at, was_burned, was_waited)) = call.work_read {
     let spent = ticks_ms(burned.saturating_sub(was_burned)).saturating_add(waited - was_waited);

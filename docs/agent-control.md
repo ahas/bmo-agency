@@ -1453,7 +1453,7 @@ A line declares in `policy/run-lines.toml` whether its program's own background 
   call opens no ask, cuts one by signalling its processes where it is past the clock's minimum and for the
   stall its processes have burned no processor time, begun no process and written no output, or where it has
   written no output and stood idle across the silent window, under the idle share, the time its processes waited for a
-  processor counted with the time they ran: a wait that only polls.
+  processor counted with the time they ran, as a command silent and idle is judged below: a wait that only polls.
   The task's notice then ends it, and the wake carried to its room names each cut and why. A call that keeps
   burning processor time, a long search among them, or whose output keeps growing, a check that says once a
   minute that a step placed on another machine still runs, is never cut. On a place standing on a node no
@@ -1691,6 +1691,10 @@ it names a job.
   and standard error stand on: the file the program hands a shell call, and a log a command sends its own
   output to. A call's progress is the processor time its tree has burned since it was last read, a process
   newly begun under it, and its output grown since it was last read.
+- **A wait for a processor is time spent.** The time a tree waited to run is what its processes' counted waits
+  grew by between two reads, or the whole span between them where one of its threads was ready to run at both.
+  The kernel counts a wait only once it is over, and a process that ended between the reads takes its own with
+  it, so a command starved on a busy machine is not read as idle. The first rule below counts neither.
 - **Two rules hold a call that owns processes, read in this order:**
   1. **A call that has stopped making progress is stopped.** Past the call's minimum, a tree that burns no
      processor time, begins no process and writes no output for its stall is signalled: its processes get

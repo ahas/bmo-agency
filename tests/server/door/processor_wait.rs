@@ -5,7 +5,9 @@ use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use agency_server::door::tool_clock::{BackgroundCall, BackgroundClock, BackgroundCut, Owns, ToolClock};
+use agency_server::door::tool_clock::{
+  BackgroundCall, BackgroundClock, BackgroundCut, Owns, ProcessorWait, ToolClock,
+};
 use agency_server::now_ms;
 use policy::tool_clock::TOOL_CLOCK;
 
@@ -157,4 +159,34 @@ async fn a_stuck_command_that_only_wakes_now_and_then_is_still_cut_for_its_stall
     waits.last() > waits.first(),
     "it waited for the crowded processor while it stood: {waits:?}"
   );
+}
+
+// The wait counted across one silent window of looks 10 seconds apart, the waits growing by 3 percent of each
+// span and `ready` saying at which looks a thread stood ready to run; and the idle share of that window.
+fn counted(ready: impl Fn(i64) -> bool) -> (i64, i64) {
+  let span_ms = 10_000;
+  let window_ms = i64::try_from(TOOL_CLOCK.call.silent.window_seconds).unwrap() * 1_000;
+  let idle_ms = window_ms * i64::try_from(TOOL_CLOCK.call.silent.idle_cpu_percent).unwrap() / 100;
+  let mut wait = ProcessorWait::default();
+  let first = wait.add_ms(0, 0, ready(0));
+  let last = (1..=window_ms / span_ms)
+    .map(|look| wait.add_ms(look * span_ms, 300_000_000, ready(look)))
+    .last()
+    .unwrap();
+
+  (last - first, idle_ms)
+}
+
+#[test]
+fn a_command_ready_look_after_look_is_not_idle_however_little_its_counted_wait_grew() {
+  let (waited_ms, idle_ms) = counted(|_| true);
+
+  assert!(waited_ms > idle_ms, "{waited_ms} ms counted, {idle_ms} ms is idle");
+}
+
+#[test]
+fn a_command_ready_at_one_look_alone_each_time_counts_only_what_its_wait_grew() {
+  let (waited_ms, idle_ms) = counted(|look| look % 2 == 0);
+
+  assert!(waited_ms < idle_ms, "{waited_ms} ms counted, {idle_ms} ms is idle");
 }

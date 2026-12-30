@@ -55,8 +55,9 @@ stop_bound_seconds = 600
 window_seconds = 300
 
 # The share of one processor, in percent across the window, under which the call's processes, the children
-# they reaped counted, stand idle. The time they ran and the time they waited for a processor both count, so
-# a command starved on a busy machine is not taken for an idle one. A wait that sleeps and then runs a search
+# they reaped counted, stand idle. The time they ran and the time they waited for a processor both count, the
+# whole span between two looks where a thread was ready to run at both, so a command starved on a busy machine
+# is not taken for an idle one. A wait that sleeps and then runs a search
 # or a process listing spends well under it; a build, a test or a search over a tree spends far more.
 idle_cpu_percent = 5
 
