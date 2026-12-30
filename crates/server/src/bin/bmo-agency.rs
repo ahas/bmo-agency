@@ -57,7 +57,7 @@ use rmcp::transport::stdio;
 /// The nouns `bmo` dispatches to this command, one a line as `nouns` prints them, each marked `home` after
 /// a tab where its commands act on the operations machine (bmo-cli's `docs/api.md`, 「The nouns a unit
 /// declares」; `docs/api.md`, 「The command」).
-pub const NOUNS: [&str; 32] = [
+pub const NOUNS: [&str; 34] = [
   "agent\thome",
   "agents\thome",
   "agent status\thome",
