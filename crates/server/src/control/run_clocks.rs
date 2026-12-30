@@ -8,29 +8,6 @@ use serde_json::{Value, json};
 use super::{Call, Refused, Route, answer, bad};
 use crate::run_clock::{self, NotSettled, Verdict};
 
-fn named(call: &Call, field: &str) -> Result<String, Refused> {
-  call
-    .query(field)
-    .map(|value| value.trim().to_owned())
-    .filter(|value| !value.is_empty())
-    .ok_or_else(|| bad(format!("{field} is required")))
-}
-
-/// The clock of the runs standing under a name.
-pub struct RunClock;
-
-impl Route for RunClock {
-  const METHOD: Method = Method::GET;
-  const PATH: &'static str = "/runs/clock";
-
-  async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let name = named(&call, "run")?;
-    let clock = run_clock::clock_of(call.store(), &name).await?;
-
-    Ok(answer(StatusCode::OK, json!(clock)))
-  }
-}
-
 /// The asks open on runs past their clock, and the supervisor's verdict on one.
 pub struct RunOvertime;
 

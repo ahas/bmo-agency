@@ -14,9 +14,7 @@ use serde_json::{Value, json};
 
 use super::settings;
 use crate::Refusal;
-use crate::control::claude_accounts::Judging;
 use crate::control::harness::{missing, named, provider_enabled};
-use crate::rest::resting;
 
 /// The work key every job of a worker goes out on.
 pub const JOB_WORK_KEY: &str = "job-worker";
@@ -342,27 +340,6 @@ pub async fn clear_route_block(db: &DatabaseConnection, selection: &str) -> Resu
     Some(asked) => settings::forget(db, &health_key(&asked)).await,
     None => Ok(()),
   }
-}
-
-/// Whether a selection's road is shut now: its provider off, Claude Code while the deployment rests, or a
-/// failure that closed it still standing.
-pub async fn route_blocked(judging: Judging<'_>, selection: &str, now_ms: i64) -> Result<bool, Unrouted> {
-  let db = judging.db;
-  let Some(asked) = choice(selection) else {
-    return Ok(false);
-  };
-
-  if !provider_enabled(db, asked.provider).await.map_err(|refused| Unrouted(refused.error))? {
-    return Ok(true);
-  }
-
-  if asked.provider == "claude-code"
-    && resting(judging, now_ms / 1000).await.map_err(|refusal| Unrouted(refusal.detail))?
-  {
-    return Ok(true);
-  }
-
-  Ok(standing_block(db, selection, now_ms).await?.is_some())
 }
 
 /// A block standing on a road: the moment it opens again, in epoch milliseconds, the reason the failure that

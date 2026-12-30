@@ -19,31 +19,17 @@ use bmo_agency_client::{Usage, UsageGroup};
 use serde_json::{Value, json};
 
 use super::claude_accounts::Judging;
-use super::{Call, Refused, Route, answer, bad, ok, text, whole};
+use super::{Call, Refused, Route, answer, bad, text, whole};
 use crate::now_ms;
 use crate::places::Ground;
 use crate::queue::paths::resolve;
-use crate::queue::routes::{
-  block_id, block_route, clear_block_by_id, kept_blocks, route_blocked, walked_keys,
-};
-use crate::queue::stops::{StoppedRun, clear_job_stop, job_stop_reason, mark_job_stopped};
+use crate::queue::routes::{block_id, block_route, clear_block_by_id, kept_blocks, walked_keys};
+use crate::queue::stops::{clear_job_stop, job_stop_reason, mark_job_stopped};
 use crate::queue::workers::Worker;
 use crate::rest::{
   RestKind, clear_passed_rests, end_rest, rest_kind, rest_until, seconds_of, standing_rest, tell_silence,
   write_rest,
 };
-
-fn job_of(value: Option<&Value>) -> Result<i64, Refused> {
-  value.and_then(whole).ok_or_else(|| bad("job (a whole number) is required"))
-}
-
-fn names(body: &Value, field: &str) -> Vec<String> {
-  body
-    .get(field)
-    .and_then(Value::as_array)
-    .map(|names| names.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-    .unwrap_or_default()
-}
 
 /// A job marked stopped with its reason, before its unit is asked to stop.
 pub struct JobStopMark;
@@ -209,72 +195,6 @@ impl Route for RoadUnblock {
 }
 
 crate::moved!(RoadUnblock);
-
-/// Runs asked to stop by their names: one at a time as `run`, or several at once as `runs`, each a unit and
-/// the pool request it held, all confirmed gone first.
-pub struct RunsStop;
-
-impl Route for RunsStop {
-  const METHOD: Method = Method::POST;
-  const PATH: &'static str = "/runs/stop";
-
-  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let body = call.body().await?;
-    let stops = call.stops();
-
-    if let Some(run) = body.get("run").and_then(Value::as_str) {
-      stops.stop(run).await;
-
-      return Ok(ok());
-    }
-
-    let runs: Vec<StoppedRun> = body
-      .get("runs")
-      .and_then(Value::as_array)
-      .ok_or_else(|| bad("run (string) or runs (array) is required"))?
-      .iter()
-      .map(|run| StoppedRun {
-        unit: run.get("unit").and_then(Value::as_str).map(str::to_owned),
-        pool_request: run.get("poolRequest").and_then(Value::as_str).map(str::to_owned),
-      })
-      .collect();
-    let why = body.get("reason").and_then(Value::as_str).unwrap_or("stopped");
-
-    stops
-      .stop_runs(&runs, why)
-      .await
-      .map_err(|why| Refused::new(StatusCode::CONFLICT, why))?;
-
-    Ok(ok())
-  }
-}
-
-/// Which of the names asked are running, or that nobody could say.
-pub struct RunsAlive;
-
-impl Route for RunsAlive {
-  const METHOD: Method = Method::POST;
-  const PATH: &'static str = "/runs/alive";
-
-  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let body = call.body().await?;
-    let asked = names(&body, "names");
-    let alive = call.running().answered(&asked).await?;
-
-    Ok(answer(
-      StatusCode::OK,
-      match alive {
-        Some(alive) => {
-          let mut alive: Vec<String> = alive.into_iter().collect();
-
-          alive.sort();
-          json!({ "answered": true, "alive": alive })
-        }
-        None => json!({ "answered": false, "alive": null }),
-      },
-    ))
-  }
-}
 
 /// Whether the deployment rests now, until when and why.
 pub struct RestRead;

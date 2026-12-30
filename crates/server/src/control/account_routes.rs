@@ -11,16 +11,14 @@
 //! each login's own two headline windows, and where the logins keep their session records.
 
 use axum::http::{Method, StatusCode};
-use axum::response::{IntoResponse, Response};
-use harness_providers::claude_code::ClaudeCode;
+use axum::response::Response;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use store::one;
 
 use usage_windows::Slot;
 use usage_windows::claude::MODE as CLAUDE_CODE_MODE;
 
-use super::claude_accounts::{Judging, accounts, login_homes};
+use super::claude_accounts::{Judging, accounts};
 use super::fallback::{account_balance, account_headlines};
 use super::{Call, Refused, Route, answer, bad};
 use crate::door::record::SessionUsage;
@@ -172,22 +170,3 @@ impl Route for AccountHeld {
 }
 
 crate::moved!(AccountHeld);
-
-/// The directory each login keeps its session records under: this machine's own first, each once.
-pub struct RecordHomes;
-
-impl Route for RecordHomes {
-  const METHOD: Method = Method::GET;
-  const PATH: &'static str = "/accounts/claude/homes";
-
-  async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let machine = call.machine();
-    let logins = login_homes(call.store(), machine).await?;
-    let homes: Vec<String> = ClaudeCode::config_dirs(machine, &logins)
-      .iter()
-      .map(|home| home.to_string_lossy().into_owned())
-      .collect();
-
-    Ok(answer(StatusCode::OK, json!({ "homes": homes })))
-  }
-}

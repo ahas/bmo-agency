@@ -16,7 +16,6 @@ pub struct RequestWords {
 #[serde(deny_unknown_fields)]
 pub struct FallbackWords {
   pub no_provider: String,
-  pub models_unread: String,
   pub models_retired: String,
   pub order: String,
   pub all_off: String,

@@ -5,9 +5,6 @@ fn the_control_words_read_with_the_marks_they_are_filled_by() {
   let words = &CONTROL_WORDS;
 
   assert!(words.fallback.order.contains("{providers}"));
-  assert!(
-    words.fallback.models_unread.contains("{provider}") && words.fallback.models_unread.contains("{why}")
-  );
   assert!(words.accounts.unknown.contains("{id}") && words.accounts.name_long.contains("{most}"));
   assert!(words.workers.sampling.unknown.contains("{name}"));
   assert!(words.sessions.none_in_room.contains("{room}"));

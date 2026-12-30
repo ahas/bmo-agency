@@ -13,10 +13,8 @@
 use std::collections::HashMap;
 
 use axum::http::{Method, StatusCode};
-use axum::response::{IntoResponse, Response};
-use bmo_chat::{ErrorCode, WireError};
+use axum::response::Response;
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use store::{all, one};
 
@@ -24,13 +22,10 @@ use super::{Call, Refused, Route, answer, bad, read_body};
 use crate::door::tool_clock::ClockNote;
 use crate::run_ledger;
 use crate::run_log::lines::{LINE_STATES, Line};
-use crate::run_log::{MAX_TOOL_CHARS, RunLog, Target, preview};
+use crate::run_log::{RunLog, Target};
 
 // The most lines one read answers.
 pub(super) const PAGE: i64 = 500;
-
-// A tool call's arguments as the log keeps them: whole in its detail where the line was cut.
-const CALLED: &str = r#"COALESCE("detail", "text")"#;
 
 // One line as every log route reads it.
 const LINE_COLUMNS: &str = r#""id", "agent", "run", "chat_id", "at", "kind", "name", "parent", "ref",
@@ -537,185 +532,6 @@ impl Route for AgentLogLines {
 }
 
 crate::moved!(AgentLogLines);
-
-// The job the path names by its id.
-fn job_of(call: &Call) -> Result<i64, Refused> {
-  call
-    .param("job")
-    .and_then(|job| job.parse().ok())
-    .ok_or_else(|| bad("a job's id is a whole number"))
-}
-
-// The agents whose lines a member reaches among those the job wrote, as the reached-names read a job's
-// queries carry (docs/api.md, 「Who a caller acts for」).
-async fn job_reached(
-  ground: &crate::places::Ground,
-  db: &sea_orm::DatabaseConnection,
-  acting: crate::access::Acting,
-  job: i64,
-) -> Result<Reached, Refused> {
-  match acting {
-    crate::access::Acting::Service => Ok(Reached::whole()),
-    crate::access::Acting::Person(_) => {
-      let chain = crate::organisation::resources::chain(ground);
-      let mut reach = crate::organisation::resources::Reach::new(ground, &chain, acting);
-      let met = all(
-        db,
-        r#"SELECT DISTINCT "agent" FROM "agent_log" WHERE "job_id" = $1 LIMIT 500"#,
-        vec![job.into()],
-      )
-      .await?;
-      let names = met
-        .iter()
-        .map(|row| row.try_get::<String>("", "agent"))
-        .collect::<Result<Vec<_>, _>>()?;
-
-      Ok(Reached::only(reach.reached_agents(&names).await?))
-    }
-  }
-}
-
-/// A job's last line.
-pub struct JobLastLine;
-
-impl Route for JobLastLine {
-  const METHOD: Method = Method::GET;
-  const PATH: &'static str = "/log/jobs/{job}/last";
-
-  async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let job = job_of(&call)?;
-    let acting = crate::access::Acting::of(&call).await?;
-    let reached = job_reached(call.ground(), call.store(), acting, job).await?;
-    let reached_sql = reached.appended(2);
-    let mut params = vec![job.into()];
-
-    reached.push(&mut params);
-
-    let row = one(
-      call.store(),
-      &format!(
-        r#"SELECT "id", "at", "kind", "name" FROM "agent_log" WHERE "job_id" = $1{reached_sql} ORDER BY "id" DESC LIMIT 1"#
-      ),
-      params,
-    )
-    .await?;
-    let Some(row) = row else {
-      return Ok(WireError::new(ErrorCode::NotFound, format!("job {job} wrote no line")).into_response());
-    };
-
-    Ok(answer(
-      StatusCode::OK,
-      json!({
-        "id": row.try_get::<i64>("", "id")?,
-        "at": row.try_get::<i64>("", "at")?,
-        "kind": row.try_get::<String>("", "kind")?,
-        "name": row.try_get::<Option<String>>("", "name")?,
-      }),
-    ))
-  }
-}
-
-// The command a call's arguments name, where they read as JSON naming one.
-fn command_of(arguments: &str) -> Option<String> {
-  let read: Value = serde_json::from_str(arguments).ok()?;
-
-  read.get("command").and_then(Value::as_str).map(str::to_owned)
-}
-
-/// A job's top-level tool calls and their results, with how many model requests its runs made and how
-/// often its context was compacted.
-pub struct JobLines;
-
-impl Route for JobLines {
-  const METHOD: Method = Method::GET;
-  const PATH: &'static str = "/log/jobs/{job}";
-
-  async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let job = job_of(&call)?;
-    let db = call.store();
-    let acting = crate::access::Acting::of(&call).await?;
-    let reached = job_reached(call.ground(), db, acting, job).await?;
-    let reached_sql = reached.appended(2);
-    let params = || {
-      let mut params = vec![job.into()];
-
-      reached.push(&mut params);
-      params
-    };
-    let called = all(
-      db,
-      &format!(
-        r#"SELECT "id", "agent", "run", "ref", "name", "source", "at", {CALLED} AS "arguments"
-           FROM "agent_log" WHERE "job_id" = $1 AND "kind" = 'tool' AND "parent" IS NULL{reached_sql} ORDER BY "id""#
-      ),
-      params(),
-    )
-    .await?;
-    let answered = all(
-      db,
-      &format!(
-        r#"SELECT "id", "agent", "run", "ref", "detail_complete", "detail_length", "at"
-           FROM "agent_log" WHERE "job_id" = $1 AND "kind" = 'tool-result' AND "parent" IS NULL{reached_sql} ORDER BY "id""#
-      ),
-      params(),
-    )
-    .await?;
-    let counted = one(
-      db,
-      &format!(
-        r#"SELECT
-             (SELECT COUNT(DISTINCT "source_id") FROM "agent_log"
-                WHERE "job_id" = $1 AND "parent" IS NULL AND "kind" IN ('tool', 'text', 'thinking'){reached_sql}) AS "requests",
-             (SELECT COUNT(*) FROM "agent_log"
-                WHERE "job_id" = $1 AND "parent" IS NULL AND "kind" = 'compact'{reached_sql}) AS "compactions""#
-      ),
-      params(),
-    )
-    .await?;
-    let mut calls = Vec::with_capacity(called.len());
-    let mut results = Vec::with_capacity(answered.len());
-
-    for row in called {
-      let arguments = row.try_get::<String>("", "arguments")?;
-
-      calls.push(json!({
-        "id": row.try_get::<i64>("", "id")?,
-        "agent": row.try_get::<String>("", "agent")?,
-        "run": row.try_get::<String>("", "run")?,
-        "reference": row.try_get::<Option<String>>("", "ref")?,
-        "name": row.try_get::<Option<String>>("", "name")?.unwrap_or_default(),
-        "source": row.try_get::<Option<String>>("", "source")?,
-        "at": row.try_get::<i64>("", "at")?,
-        "command": command_of(&arguments),
-        "args": preview(&arguments, Some(MAX_TOOL_CHARS)).0,
-      }));
-    }
-
-    for row in answered {
-      results.push(json!({
-        "id": row.try_get::<i64>("", "id")?,
-        "agent": row.try_get::<String>("", "agent")?,
-        "run": row.try_get::<String>("", "run")?,
-        "reference": row.try_get::<Option<String>>("", "ref")?,
-        "complete": row.try_get::<i64>("", "detail_complete")? != 0,
-        "length": row.try_get::<i64>("", "detail_length")?,
-        "at": row.try_get::<i64>("", "at")?,
-      }));
-    }
-
-    let count = |name: &str| counted.as_ref().map_or(Ok(0), |row| row.try_get::<i64>("", name));
-
-    Ok(answer(
-      StatusCode::OK,
-      json!({
-        "calls": calls,
-        "results": results,
-        "requests": count("requests")?,
-        "compactions": count("compactions")?,
-      }),
-    ))
-  }
-}
 
 /// A note as whoever carries a run writes it.
 #[derive(Deserialize)]

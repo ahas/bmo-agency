@@ -11,20 +11,10 @@
 //! a node is kept on this machine, the shadow the node's link keeps of it.
 
 use axum::http::{Method, StatusCode};
-use axum::response::{IntoResponse, Response};
-use bmo_chat::{ErrorCode, WireError};
+use axum::response::Response;
 use serde_json::json;
 
 use super::{Call, Refused, Route, answer, unanswered};
-use crate::watches::links::checkout_shadow;
-
-fn name_of(call: &Call) -> Result<String, Refused> {
-  call
-    .param("name")
-    .filter(|name| !name.is_empty())
-    .map(str::to_owned)
-    .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "a node's name is required"))
-}
 
 /// Why a node takes no job, or none where it takes them (docs/work-nodes.md, 「Which nodes take jobs」).
 fn jobs_refusal(node: &crate::peers::machines::NodeRead) -> Option<String> {
@@ -78,42 +68,3 @@ impl Route for ListNodes {
 }
 
 crate::moved!(ListNodes);
-
-/// How SSH reaches a node, or nothing held where it has no SSH reach.
-pub struct NodeReach;
-
-impl Route for NodeReach {
-  const METHOD: Method = Method::GET;
-  const PATH: &'static str = "/nodes/{name}/reach";
-
-  async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let name = name_of(&call)?;
-
-    Ok(match call.ground().peers.machines.ssh_reach(&name).await.map_err(unanswered)? {
-      Some(reach) => answer(StatusCode::OK, json!(reach)),
-      None => {
-        WireError::new(ErrorCode::NotFound, format!("{name} has no SSH reach the node service holds"))
-          .into_response()
-      }
-    })
-  }
-}
-
-/// Where the copy of a checkout on a node is kept on this machine.
-pub struct NodeCopy;
-
-impl Route for NodeCopy {
-  const METHOD: Method = Method::GET;
-  const PATH: &'static str = "/nodes/{name}/copy";
-
-  async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let name = name_of(&call)?;
-    let checkout = call
-      .query("checkout")
-      .filter(|checkout| !checkout.is_empty())
-      .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "checkout is required"))?;
-    let path = checkout_shadow(&call.ground().roots.data, &name, &checkout);
-
-    Ok(answer(StatusCode::OK, json!({ "path": path.to_string_lossy() })))
-  }
-}
