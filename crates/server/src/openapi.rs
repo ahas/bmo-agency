@@ -1,15 +1,29 @@
-//! The agency's OpenAPI document, `docs/openapi.json`.
+//! The agency's OpenAPI document, `docs/openapi.json`: made from what each route says of itself where it
+//! registers, with what the committed document holds of the routes not linked into this binary.
+
+use std::collections::{BTreeMap, BTreeSet};
+
 use bmo_agency_client::*;
 use schemars::Schema;
 use schemars::generate::{SchemaGenerator, SchemaSettings};
 use serde_json::{Map, Value, json};
 
+mod committed;
+mod described;
 mod operations;
-mod params;
+pub mod params;
 mod schemas;
+pub mod wire;
 
+pub use described::{Answered, Described, Typed, schema_of};
+
+use crate::control::{Moved, linked_routes};
+use committed::{carry_referred, in_order};
 use params::*;
 use schemas::schema;
+
+/// The document the repository keeps.
+const COMMITTED: &str = include_str!("../../../docs/openapi.json");
 
 /// One parameter of an operation.
 pub struct Param {
@@ -445,8 +459,230 @@ fn parameter(param: &Param) -> Value {
   })
 }
 
+// Where a type's schema comes from: a name of the old table's, or the type a route names.
+#[derive(Clone, Copy)]
+enum Shape {
+  Named(&'static str),
+  Made(Typed),
+}
+
+impl Shape {
+  fn schema(self, generator: &mut SchemaGenerator) -> Schema {
+    match self {
+      Self::Named(name) => schema(generator, name),
+      Self::Made(made) => made(generator),
+    }
+  }
+}
+
+// One operation to be written, from whichever says it.
+struct Stated {
+  id: &'static str,
+  tag: &'static str,
+  summary: &'static str,
+  params: &'static [Param],
+  body: Option<Shape>,
+  answers: Vec<(u16, Option<Shape>, bool)>,
+  codes: &'static [&'static str],
+}
+
+impl From<&'static Operation> for Stated {
+  fn from(operation: &'static Operation) -> Self {
+    Self {
+      id: operation.id,
+      tag: operation.tag,
+      summary: operation.summary,
+      params: operation.params,
+      body: operation.body.map(Shape::Named),
+      answers: operation
+        .answers
+        .iter()
+        .map(|&(status, body, stream)| (status, body.map(Shape::Named), stream))
+        .collect(),
+      codes: operation.codes,
+    }
+  }
+}
+
+impl Stated {
+  fn of(path: &'static str, said: &'static Described) -> Self {
+    Self {
+      id: said.id,
+      tag: said.tag.unwrap_or_else(|| path.split('/').nth(1).unwrap_or_default()),
+      summary: said.summary,
+      params: said.params,
+      body: said.body.map(Shape::Made),
+      answers: said
+        .answers
+        .iter()
+        .map(|one| (one.status, one.body.map(Shape::Made), one.stream))
+        .collect(),
+      codes: said.codes,
+    }
+  }
+
+  fn written(&self, generator: &mut SchemaGenerator) -> Value {
+    let parameters: Vec<Value> = self.params.iter().map(parameter).collect();
+    let mut answers: Map<String, Value> = Map::new();
+
+    for &(status, body, stream) in &self.answers {
+      let mut content = Map::new();
+      if stream {
+        content.insert(
+          "text/event-stream".into(),
+          json!({ "schema": { "$ref": "#/components/schemas/Event" } }),
+        );
+      }
+      if let Some(shape) = body {
+        content.insert("application/json".into(), json!({ "schema": shape.schema(generator) }));
+      }
+      let mut answer = json!({ "description": "Answered." });
+      if !content.is_empty() {
+        answer["content"] = Value::Object(content);
+      }
+      answers.insert(status.to_string(), answer);
+    }
+
+    let mut codes = vec!["unauthorized"];
+    codes.extend(self.codes.iter().copied());
+    for code in &codes {
+      answers.entry(status_of(code).to_string()).or_insert_with(|| {
+        json!({
+          "$ref": format!("#/components/responses/{}", response_name(code)),
+        })
+      });
+    }
+
+    let mut written = json!({
+      "operationId": self.id,
+      "tags": [self.tag],
+      "summary": self.summary,
+      "responses": answers,
+      "x-codes": codes,
+    });
+    if !parameters.is_empty() {
+      written["parameters"] = Value::Array(parameters);
+    }
+    if let Some(shape) = self.body {
+      written["requestBody"] = json!({
+        "required": true,
+        "content": { "application/json": { "schema": shape.schema(generator) } },
+      });
+    }
+
+    written
+  }
+}
+
+// Every operation said, by path and lowercase method; what a route says of itself stands over the old table.
+fn said(routes: &[&'static Moved]) -> BTreeMap<(String, String), Stated> {
+  let table = operations().map(|operation| {
+    ((operation.path.to_owned(), operation.method.to_lowercase()), Stated::from(operation))
+  });
+  let own = routes.iter().copied().filter_map(|Moved(route, _, described)| {
+    let said = described.as_ref()?;
+    let key = (route.path().to_owned(), route.method().as_str().to_lowercase());
+
+    Some((key, Stated::of(route.path(), said)))
+  });
+
+  table.chain(own).collect()
+}
+
+// The paths, those said written afresh and the others as the committed document has them, and those others.
+fn paths(
+  committed: &Value,
+  mut said: BTreeMap<(String, String), Stated>,
+  generator: &mut SchemaGenerator,
+) -> (Map<String, Value>, Vec<Value>) {
+  let held: Vec<(&String, &String, &Value)> = committed["paths"]
+    .as_object()
+    .into_iter()
+    .flatten()
+    .flat_map(|(path, methods)| {
+      methods
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(move |(method, stated)| (path, method, stated))
+    })
+    .collect();
+  let mut paths: Map<String, Value> = Map::new();
+  let mut kept = Vec::new();
+
+  // Written in the committed document's order, the new ones by name after: two types of one name would
+  // otherwise be numbered by the order routes were linked in.
+  for (path, method, stated) in held {
+    let written = match said.remove(&(path.clone(), method.clone())) {
+      Some(said) => said.written(generator),
+      None => {
+        kept.push(stated.clone());
+        stated.clone()
+      }
+    };
+    paths.entry(path.clone()).or_insert_with(|| json!({}))[method] = written;
+  }
+  for ((path, method), new) in said {
+    paths.entry(path).or_insert_with(|| json!({}))[method] = new.written(generator);
+  }
+
+  (in_order(&committed["paths"], paths), kept)
+}
+
+// The tags the paths are filed under, in the committed document's order, new ones by name after.
+fn tags(committed: &Value, paths: &Map<String, Value>) -> Vec<Value> {
+  let used: BTreeSet<&str> = paths
+    .values()
+    .filter_map(Value::as_object)
+    .flat_map(Map::values)
+    .filter_map(|stated| stated["tags"][0].as_str())
+    .collect();
+  let mut tags: Vec<&str> = committed["tags"]
+    .as_array()
+    .into_iter()
+    .flatten()
+    .filter_map(|tag| tag["name"].as_str())
+    .filter(|tag| used.contains(tag))
+    .collect();
+  let new: Vec<&str> = used.into_iter().filter(|tag| !tags.contains(tag)).collect();
+
+  tags.extend(new);
+  tags.iter().map(|tag| json!({ "name": tag })).collect()
+}
+
+// The harness plugin's tools as the client lists them, each with the schemas of what the MCP server's tool
+// reads and answers.
+fn tools(generator: &mut SchemaGenerator) -> Vec<Value> {
+  let served = crate::mcp::tools(Some("openapi"));
+
+  TOOLS
+    .iter()
+    .map(|tool| {
+      let served = served
+        .iter()
+        .find(|served| served.name == tool.name)
+        .expect("the MCP server serves every tool");
+
+      json!({
+        "name": tool.name,
+        "description": tool.description,
+        "input": served.input_named(generator),
+        "output": served.output(generator),
+        "route": tool.route,
+      })
+    })
+    .collect()
+}
+
 /// The agency's OpenAPI document.
 pub fn openapi() -> Value {
+  let committed = serde_json::from_str(COMMITTED).expect("the committed document is JSON");
+
+  document(&committed, &linked_routes().collect::<Vec<_>>())
+}
+
+/// The document of `routes`, over what `committed` holds of every other route.
+pub fn document(committed: &Value, routes: &[&'static Moved]) -> Value {
   let mut generator = SchemaSettings::draft2020_12()
     .for_serialize()
     .with(|settings| {
@@ -458,84 +694,20 @@ pub fn openapi() -> Value {
   // The error shape every failure is answered in.
   let _ = generator.subschema_for::<ApiError>();
 
-  let mut tags: Vec<&str> = Vec::new();
-  let mut paths: Map<String, Value> = Map::new();
-  for operation in operations() {
-    if !tags.contains(&operation.tag) {
-      tags.push(operation.tag);
-    }
-    let parameters: Vec<Value> = operation.params.iter().map(parameter).collect();
-    let mut answers: Map<String, Value> = Map::new();
-    for &(status, body, stream) in operation.answers {
-      let mut content = Map::new();
-      if stream {
-        content.insert(
-          "text/event-stream".into(),
-          json!({ "schema": { "$ref": "#/components/schemas/Event" } }),
-        );
-      }
-      if let Some(name) = body {
-        let schema = schema(&mut generator, name);
-        content.insert("application/json".into(), json!({ "schema": schema }));
-      }
-      let mut answer = json!({ "description": "Answered." });
-      if !content.is_empty() {
-        answer["content"] = Value::Object(content);
-      }
-      answers.insert(status.to_string(), answer);
-    }
-    let mut codes = vec!["unauthorized"];
-    codes.extend(operation.codes.iter().copied());
-    for code in &codes {
-      let status = status_of(code).to_string();
-      answers.entry(status).or_insert_with(|| {
-        json!({
-          "$ref": format!("#/components/responses/{}", response_name(code)),
-        })
-      });
-    }
-    let mut stated = json!({
-      "operationId": operation.id,
-      "tags": [operation.tag],
-      "summary": operation.summary,
-      "responses": answers,
-      "x-codes": codes,
-    });
-    if !parameters.is_empty() {
-      stated["parameters"] = Value::Array(parameters);
-    }
-    if let Some(name) = operation.body {
-      let schema = schema(&mut generator, name);
-      stated["requestBody"] = json!({
-        "required": true,
-        "content": { "application/json": { "schema": schema } },
-      });
-    }
-    paths.entry(operation.path.to_owned()).or_insert_with(|| json!({}))[operation.method.to_lowercase()] =
-      stated;
-  }
-
-  let tools: Vec<Value> = TOOLS
-    .iter()
-    .map(|tool| {
-      json!({
-        "name": tool.name,
-        "description": tool.description,
-        "input": schema(&mut generator, tool.input),
-        "output": schema(&mut generator, tool.output),
-        "route": tool.route,
-      })
-    })
+  let said = said(routes);
+  let codes: BTreeSet<&str> = said
+    .values()
+    .flat_map(|said| said.codes.iter().copied())
+    .chain(["unauthorized"])
     .collect();
+  let mut responses: Map<String, Value> =
+    codes.into_iter().map(|code| (response_name(code), answered(code))).collect();
+  let (paths, kept) = paths(committed, said, &mut generator);
+  let tools = tools(&mut generator);
+  let mut schemas = generator.take_definitions(true);
 
-  let mut responses = Map::new();
-  let mut codes: Vec<&str> = operations().flat_map(|operation| operation.codes.iter().copied()).collect();
-  codes.push("unauthorized");
-  codes.sort_unstable();
-  codes.dedup();
-  for code in codes {
-    responses.insert(response_name(code), answered(code));
-  }
+  carry_referred(&kept, "responses", committed, &mut responses);
+  carry_referred(&kept, "schemas", committed, &mut schemas);
 
   json!({
     "openapi": "3.1.0",
@@ -551,11 +723,11 @@ pub fn openapi() -> Value {
     "x-calls": CALLS,
     "x-harness": { "plugin": "bmo-agency", "mcp": "bmo-agency mcp", "entry": ENTRY },
     "x-events": EVENTS.as_slice(),
-    "tags": tags.iter().map(|tag| json!({ "name": tag })).collect::<Vec<_>>(),
+    "tags": tags(committed, &paths),
     "paths": paths,
     "components": {
-      "schemas": generator.take_definitions(true),
-      "responses": responses,
+      "schemas": in_order(&committed["components"]["schemas"], schemas),
+      "responses": in_order(&committed["components"]["responses"], responses),
       "securitySchemes": {
         "bearer": {
           "type": "http",

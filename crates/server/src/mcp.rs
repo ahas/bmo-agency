@@ -66,6 +66,7 @@ pub struct AgencyTool {
   pub description: &'static str,
   pub route: &'static str,
   input: fn(&mut SchemaGenerator) -> Schema,
+  input_named: fn(&mut SchemaGenerator) -> Schema,
   output: fn(&mut SchemaGenerator) -> Schema,
   call: Call,
 }
@@ -74,6 +75,11 @@ impl AgencyTool {
   /// The tool's input, its nested types referred to where `generator` keeps its definitions.
   pub fn input(&self, generator: &mut SchemaGenerator) -> Schema {
     (self.input)(generator)
+  }
+
+  /// The tool's input type as the document refers to it.
+  pub fn input_named(&self, generator: &mut SchemaGenerator) -> Schema {
+    (self.input_named)(generator)
   }
 
   /// The tool's output, referred to where `generator` keeps its definitions.
@@ -131,6 +137,7 @@ where
     description,
     route,
     input: I::json_schema,
+    input_named: SchemaGenerator::subschema_for::<I>,
     output: SchemaGenerator::subschema_for::<O>,
     call: Box::new(move |client, arguments| {
       let input = match serde_json::from_value::<I>(arguments) {

@@ -161,22 +161,32 @@ impl<R: Route> Answers for R {
   }
 }
 
-/// One registered route, and the module it is written in.
-pub struct Moved(pub &'static dyn Answers, pub &'static str);
+/// One registered route, the module it is written in, and what it says of itself for the document.
+pub struct Moved(pub &'static dyn Answers, pub &'static str, pub Option<crate::openapi::Described>);
 
 inventory::collect!(Moved);
 
-/// Registers a route with the front.
+/// Registers a route with the front, with its description where the braces hold one (`described!`).
 #[macro_export]
 macro_rules! moved {
-  ($route:expr) => {
-    $crate::control::inventory::submit! { $crate::control::Moved(&$route, module_path!()) }
+  ($route:ident { $($described:tt)* }) => {
+    $crate::control::inventory::submit! {
+      $crate::control::Moved(&$route, module_path!(), Some($crate::described!($($described)*)))
+    }
   };
+  ($route:expr) => {
+    $crate::control::inventory::submit! { $crate::control::Moved(&$route, module_path!(), None) }
+  };
+}
+
+/// Every registration linked into this binary.
+pub fn linked_routes() -> impl Iterator<Item = &'static Moved> {
+  inventory::iter::<Moved>.into_iter()
 }
 
 /// Every route linked into this binary.
 pub fn moved_routes() -> impl Iterator<Item = &'static dyn Answers> {
-  inventory::iter::<Moved>.into_iter().map(|entry| entry.0)
+  linked_routes().map(|entry| entry.0)
 }
 
 /// A route's name as a caller writes it: its method and its path.
@@ -699,7 +709,7 @@ type Routes = HashMap<Method, matchit::Router<&'static dyn Answers>>;
 fn routed(keep: impl Fn(&str) -> bool) -> Result<Routes, String> {
   let mut routes = Routes::new();
 
-  for Moved(route, _) in inventory::iter::<Moved>.into_iter().filter(|moved| keep(moved.1)) {
+  for Moved(route, ..) in inventory::iter::<Moved>.into_iter().filter(|moved| keep(moved.1)) {
     routes
       .entry(route.method())
       .or_default()
