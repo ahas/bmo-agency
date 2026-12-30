@@ -279,6 +279,15 @@ for each one's change to be merged; `release` waits until you take the label off
 `bmo/todo_set` with `{"item": "<id>", "labels": {"merge-after": "#<other>"}}`. Told `merge-after …: <why>`, change the
 label or take it off; where the merge was already permitted, stop the job if the order still matters.
 
+An order of deployment is set as the item's `deploy-order` label, pairs of `<first>><then>` joined by commas, and only
+for an order that is truly needed: without it the repositories of an item deploy without waiting for one another, in
+whatever order the close named them. For example `bmo/todo_set` with
+`{"item": "<id>", "labels": {"deploy-order": "bmo-voice>bmo-face"}}`. The value is replaced whole, so a change writes
+every pair that stays; `null` takes it off. Where a merge's notice shows an order that is wrong or missing, set the
+label before deploying, and deploy only what the notice says may deploy now. Told `deploy-order …: <why>`: for a
+circle, change one item's label; for a part that is no order, rewrite it; for a first repository that is not live,
+get it merged and live, or take that pair off where the order is not needed.
+
 ## Stopping a job
 
 `agency/stop_job` stops a job whenever the work calls for it, whatever the program is handling now. Name the job

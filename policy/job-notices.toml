@@ -58,11 +58,29 @@ wait_until = { done = "to be done", live = "to go live" }
 wait_outcome = { met = "it came", unreachable = "it can no longer come: that item was dropped or merged", waiting = "still to come" }
 # An item whose closes merged commits that wait for their repositories' batch deployments: `{item}` and `{merged}`,
 # each waiting commit as `merged_commit` gives it with `{commit}`, twelve characters, and `{repository}`; `{standing}`,
-# how those commits stand to deploy: `standing_ready` naming `{repositories}`, those that may deploy now in the order
-# they go live, and `standing_goal_wait` for each `{repository}` that waits for `{items}` of goal `{goal}`.
+# how those commits stand to deploy, joined by a semicolon: `standing_ready` naming `{repositories}`, those that may
+# deploy now in the order they go live, `standing_goal_wait` for each `{repository}` that waits for `{items}` of goal
+# `{goal}`, and the `go_live_*` words of the deploy order (below).
 deploy_order = "Job#{item} merged {merged}, {standing}"
 standing_ready = "may deploy now, in order: {repositories}"
 standing_goal_wait = "{repository} waits for goal {goal}: {items}"
+# The deploy order an item's `deploy-order` label names (docs/agent-control.md, 「The deploy queue is flushed every
+# hour」). In `{standing}`: `go_live_order` with `{orders}`, each order that holds as `go_live_order_pair` gives it with
+# `{first}` and `{then}`, joined by a comma; `go_live_no_order` where several repositories wait and no order holds; and
+# `go_live_barred` for each `{repository}` the order bars, with `{why}`, one of the three reasons: `go_live_ring` with
+# `{repositories}` and `{items}`, the repositories of a circle and the items whose orders make it, each joined by a
+# comma and each item as `deploy_failed_item` gives it; `go_live_unreadable` with `{part}`; and `go_live_unmet` with
+# `{first}`, `{then}` and `{item}`, the number of the item that orders them. The notice of an order that cannot be
+# kept: `go_live_wait_order` with `{item}`, `{named}`, the label's value, and `{why}`, each reason that applies, joined
+# by a semicolon.
+go_live_order = "deploy order: {orders}"
+go_live_order_pair = "{first} before {then}"
+go_live_no_order = "no deploy order is set"
+go_live_barred = "{repository} does not deploy: {why}"
+go_live_wait_order = "Job#{item} deploy-order {named}: {why}"
+go_live_ring = "{repositories} stand in a circle of orders, of {items}"
+go_live_unreadable = "{part} is no order of two repositories of this machine"
+go_live_unmet = "{first} is not live, and Job#{item} puts it before {then}"
 # The same merge added to the line of the job's end where the end is told first or in the same moment: `{merged}`
 # and `{standing}` as above. A commit's notice is held `deploy_hold_seconds` while a job is at work on the item,
 # so the end of that job can carry it in one line instead.

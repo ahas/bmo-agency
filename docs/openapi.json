@@ -24942,7 +24942,7 @@
             "items": {
               "$ref": "#/components/schemas/WaitingCommit"
             },
-            "description": "Every commit of the item's change that is not live yet, in the order the change goes live."
+            "description": "Every commit of the item's change that is not live yet, in the order its record of closes lists them."
           },
           "goalWait": {
             "anyOf": [

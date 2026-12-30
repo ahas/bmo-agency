@@ -4857,7 +4857,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | Items the ordered take could not work, and beside them a look that has stood stopped for `take_stall_seconds` (「A take that cannot work an item says so」) | the receiver of those items; the platform owner for a stopped look | instruction, kept while any stands so, owed again where what it tells changes, withdrawn once none does | `queue-take-failed:<key>`, `queue-take-failed:look` |
 | An item held, dropped or merged, or its lease taken by another holder, while a job of agency's runs on it | the orderer; for a merge, the carrying item's orderer too where that is another room | instruction, from the lease pass | `item-moved-under-job:<item>`, `item-moved-under-job:#<item>` |
 | An item moved to `done` by a caller other than its orderer, or by its orderer where it keeps something to do after it | the orderer | instruction, from the events; it rides with the next round where nothing is kept to do after it, or where a job of agency's worked the item | `item-closed:<item>`, `item-closed:#<item>` |
-| A job's close that merged its commit, its item's record of closes carrying an entry `waiting-batch` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), an entry naming no repository standing for the one repository of a change that named none — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told afresh only where a commit is added to those told and kept until no entry of the item waits, then withdrawn; held `deploy_hold_seconds` while a job of agency's is at work on the item, and written as told, never sent, where that job's end carries the merge in its own line (`Job#N done; merged …, <standing>`, the standing naming the repositories that may deploy now in order, or the goal and the items a repository waits for); some of the commits going live, another item's change, a restart or a later event naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |
+| A job's close that merged its commit, its item's record of closes carrying an entry `waiting-batch` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), an entry naming no repository standing for the one repository of a change that named none — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told afresh only where a commit is added to those told and kept until no entry of the item waits, then withdrawn; held `deploy_hold_seconds` while a job of agency's is at work on the item, and written as told, never sent, where that job's end carries the merge in its own line (`Job#N done; merged …, <standing>`, the standing naming the repositories that may deploy now in order, the goal and the items a repository waits for, the deploy order that holds or that none is set, and each repository it bars with why); some of the commits going live, another item's change, a restart or a later event naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |
 | A deployment of any repository, whoever started it, that ended without going live — failed, rolled back, stopped by its own judgement other than a refusal, or cut off — (「A deployment's end is told」) | the orderer of each item whose waiting commit it carries, one instruction to each room and ordering supervisor; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-failed:<unit>`, `deploy-failed:#<item>` for each item it carries, `deploy-failed` where it carries none |
 | A deployment of any repository, whoever started it, that went live, judged by its progress record (「The deploy queue is flushed every hour」) | the orderer of each item whose waiting commit it carries, one instruction to each room and ordering supervisor; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment; it rides with the next round where every item it carries still waits for a commit in another repository, or it carries none, and wakes where one item has none left or the items could not be read | `deploy-live:<unit>`, `deploy-live:#<item>` for each item it carries, `deploy-live` where it carries none |
 | A registration's state changed: added, removed, switched on or off, its card service held or open again, its engine aside or back (「A registration's and a node's change are told to its owner」) | the owning account (「Whom a notice is for」) | instruction, from the minute pass, once for each change | `model-state:<registration>` |
@@ -4874,6 +4874,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job that has so stood `reviewRaiseSeconds`, unless the orderer's room is bound to the item's scope | the private room of the ordering supervisor's account, beside the orderer's `job-review-waiting` | instruction, once for each wait | `job-review-waiting-long:<item>`, `job-review-waiting-long:#<item>` |
 | A job that has so stood `reviewParkSeconds`, its checkout given up and its review parked so it holds no seat (`docs/job-review.md`, 「The checks」) | the orderer | instruction, from the minute pass, once for each wait | `job-review-held:<item>`, `job-review-held:#<item>` |
 | A job whose merge wait cannot hold its merge (`docs/job-review.md`, 「The close's send」) | the orderer | instruction, standing until the label changes or the item's change merges or the item ends | `job-merge-wait:<item>`, `job-merge-wait:#<item>` |
+| An item whose deploy order cannot be kept (「The deploy queue is flushed every hour」) | the orderer of each item concerned | instruction, standing until the label or the reason changes or the trouble is gone | `job-deploy-order:<item>`, `job-deploy-order:#<item>` |
 | A job's send first going out, the job moving from `starting` to `running` | the orderer | instruction that rides with the next round, as the job runs | `job-started:<item>`, `job-started:#<item>` |
 | A job standing `starting` past the starting span (「A job that stays starting is told once more」) | the orderer | instruction, from the minute pass, once a job | `job-starting-long:<item>`, `job-starting-long:#<item>` |
 | A job's send that has made no progress for the stall span while it still works (「A run's tool calls are held to a clock」) | the orderer | instruction, from the send's own watch, told once a stall and kept until the send makes progress again or ends | `job-stalled:<item>`, `job-stalled:#<item>` |
@@ -5051,10 +5052,11 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   marked with the lease, to close the item or give the lease back, and kept, never told again for the same
   lease. The mark and the notice are let go once the lease ends.
 - **The deploy queue is flushed every hour.** A repository's commits waiting for its batch deployment go live
-  together. A repository may deploy as soon as any commit waiting there is held by no goal (below): the supervisor
-  the merge is told to deploys it then, and the next flush, which agency starts itself with no supervisor's send,
-  does so at the latest. The flush puts every repository that may deploy live, the owner's word on an item never
-  read; a deployment puts the repository's whole main live and carries every commit merged there, those whose own
+  together. A repository may deploy as soon as any commit waiting there is held by no goal and no deploy order bars
+  the repository (both below): the supervisor the merge is told to deploys it then, and the next flush, which agency
+  starts itself with no supervisor's send, does so at the latest. The flush puts every repository that may deploy
+  live, the owner's word on an item never read; a deployment puts the repository's whole main live and carries every
+  commit merged there, those whose own
   goals are still open among them.
   - **A goal deploys a repository once.** One goal is one version. A commit that an item of a goal merged into a
     repository waits while another item of that goal still has work to do on it. Such an item is `open` or
@@ -5068,15 +5070,15 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     deployment, or the end of an item that is held or is itself such an item.
   - **No goal.** A commit waits for none where its item carries no `goal` label or `none`, where the goal is
     deleted or `done`, or where the goal does not list the item.
-  - **Order within a goal.** Where an item's earlier repository waits, its later ones wait too, and so do the
-    same goal's other commits there. Where a repository goes out, the earlier repositories of the items it
-    carries are released and go out before it: a later repository is started once the earlier one is live, unless
-    nothing deploys the earlier one.
+  - **Order within a goal.** Where a repository an item orders first (below) waits for a goal, those ordered after
+    it wait too, the same goal's other commits there among them. Where a repository goes out, those that the items
+    it carries order before it are released and go out first: the later one is started once the earlier one is live,
+    unless nothing deploys the earlier one.
   - **A wait is not a fault.** A goal that work keeps coming into holds its commits as long as it takes: a long
     wait alone starts no deployment and is told to no one. Where the goals cannot be read, nothing is deployed and
     the next read tries again.
-  - **Urgent work does not wait.** The testbed's `deploy` verb reads no goal, so a supervisor told to deploy
-    now, or with urgent work, deploys at once.
+  - **Urgent work does not wait.** The testbed's `deploy` verb reads no goal and no deploy order, so a supervisor
+    told to deploy now, or with urgent work, deploys at once.
   - **When.** Every `deploy_flush_read_seconds` (`policy/job-notices.toml`) agency reads the clock. A flush is
     due once the flush minutes have passed since the last one: the platform link's word on the chain kind
     `agency.deploy-flush-minutes`, else the policy's sixty, and `PATCH /settings` sets it
@@ -5092,21 +5094,38 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     nothing and the flush deploys nothing of it. An item's entry names its repository, and one that names none —
     an item closed before the record — waits for the repository its `assigneeName` names. A commit the
     repository's deployment record names as running, or holds as git answers in the repository's checkout on this
-    machine, is live: its entry is taken back from the item's record on the supervisors' own caller, so the item
-    says only what still waits, and a commit whose deployment cannot be read waits as its record says. The
+    machine, is live, but not while the run that put it there has yet to end `live` (the testbed's
+    `deploy-progress.json` of the same commit, a refused run aside): its entry is taken back from the item's record
+    on the supervisors' own caller, so the item says only what still waits, and a commit whose deployment cannot be
+    read waits as its record says. Before the entry goes, the repository is added to the item's `live-repositories`
+    label, which only agency's pipeline writes; where that write fails the entry stays. The
     taking back reads the items that ended as well (`done`, `dropped`, `merged`), so a verification job waiting
     on a repository's going live is released once the commit stands live even where the item closed before it;
     an ended item's entry is never a wait, so it starts no deployment, is told to no one and carries no change
-    on to a next repository. The moment
+    on to a next repository, though an order of its that still holds bars as any other does. The moment
     of the flush is kept before the first deployment starts; a read the job service does not answer keeps
     nothing, so the next read flushes.
-  - **An item's own change goes live in its order.** A record lists its repositories in the order the change
-    goes live, a base library before what builds against it, as the close that wrote them ordered them. The flush
-    offers a repository for an item only where every repository standing before it in that item's own record is
-    live, so a change spanning repositories is never half-live at one flush; the deployment watch that reads a run
-    ended live takes that entry back at once and the next repository of the same item is offered by the same read,
-    without waiting for the hour, where its goal does not hold it (「A deployment's end is told」). A deployment that ends without
-    going live holds the repositories after it back, and is told once (`deploy_failures`).
+  - **An item's own change goes live in its order.** The order is the item's `deploy-order` label, pairs of
+    `<first>><then>` joined by commas, as `bmo-voice>bmo-face,bmo-brain>bmo-agency`, a name with or without its
+    `bmo-` naming one repository. Without the label no order holds and every waiting repository of the item may go
+    at once; the order in which a record of closes lists repositories says nothing of their deployment. An order
+    holds while the later repository's commit stands `waiting-batch` and is not live, and the first one either has
+    an entry in the record, at any phase, or has none and is not in `live-repositories`. An order whose first
+    repository's testbed declaration names no `[deploy] root` bars nothing.
+  - **What an order bars.** The later repository is not started until the first one is live, so a deployment that
+    ends without going live holds the later ones until a mend is live, and is told once (`deploy_failures`). The
+    deployment watch that reads a run ended live takes that entry back at once and the same read offers the next
+    repository, without waiting for the hour, where its goal does not hold it (「A deployment's end is told」). A
+    repository is barred, too, where orders of one item or several make a circle, every repository of it; where the
+    item's label holds a part that is no pair of two repositories of this machine, every repository of that item
+    that waits; and where the first repository is not about to go live: the item has no entry of it at
+    `waiting-batch`, or the item has ended and no item that has not ended waits on that repository. A repository
+    ordered after a barred one is barred as well, and a barred repository holds the commits every other item has
+    there, since a deployment puts the whole main live.
+  - **An order that cannot be kept is told.** The orderer of the item is told under `job-deploy-order:<item>`,
+    with the label and why: a circle and an unreadable part at once, a circle to the orderer of every item in it,
+    and a first repository that is not about to go live only at a flush, and not while its entry stands `open` or
+    `testing` or a job is at work on the item. The notice is withdrawn once the trouble is gone.
   - **What it starts.** For each repository that may deploy, in the base checkout agency holds of it on
     this machine, agency asks git for the commit its remote's `main` stands on and starts the testbed's
     `deploy` verb with that commit and an English reason, `deploy_flush_why`, naming the items whose commits wait

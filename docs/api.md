@@ -4180,7 +4180,8 @@ the state names none.
 `goalWait` says why a merged commit of the item does not deploy yet where its goal holds it
 (`docs/agent-control.md`, 「The deploy queue is flushed every hour」): `goal`, the goal's id; `title`, its title;
 `repository`, the repository that waits; and `items`, the numbers of the items of that goal with work left on it.
-Where several repositories of the item wait, it names the first in the order the change goes live. It is null
+Where several repositories of the item wait, it names the first in the order its record of closes lists them, which is
+no deploy order. It is null
 where no commit of the item waits for a goal, while a deployment run carries one of the item's commits, and where
 the goals could not be read, which is logged.
 
@@ -4241,7 +4242,8 @@ The facts beside the code:
 - `repository` and `commit`, where a close or a deployment stands: the repository the entry names, or the one
   the item is assigned to where its record names none, and the commit that state stands on;
 - `waitingCommits`, every commit of the item's change that is not live yet, each with its `repository`, in the
-  order the change goes live — empty where nothing of it waits;
+  order the item's record of closes lists them, which is no deploy order (`docs/agent-control.md`, 「The deploy queue
+  is flushed every hour」) — empty where nothing of it waits;
 - `wait`, what the item waits on where whoever ordered it set it waiting: `named`, the thing a `wait` answer
   named, and `reason`, the words the orderer or the supervisor left for why. Both are the orderer's own words,
   which agency carries unchanged and never rewrites, and each is null where none was written; the fact itself

@@ -399,7 +399,7 @@ pub struct ItemState {
   pub repository: Option<String>,
   /// The commit that state stands on.
   pub commit: Option<String>,
-  /// Every commit of the item's change that is not live yet, in the order the change goes live.
+  /// Every commit of the item's change that is not live yet, in the order its record of closes lists them.
   pub waiting_commits: Vec<WaitingCommit>,
   /// The goal whose unfinished work a waiting commit's deployment waits for; none where no commit of the item waits
   /// for a goal.

@@ -6671,7 +6671,7 @@ export interface components {
             repository: string | null;
             /** @description The commit that state stands on. */
             commit: string | null;
-            /** @description Every commit of the item's change that is not live yet, in the order the change goes live. */
+            /** @description Every commit of the item's change that is not live yet, in the order its record of closes lists them. */
             waitingCommits: components["schemas"]["WaitingCommit"][];
             /**
              * @description The goal whose unfinished work a waiting commit's deployment waits for; none where no commit of the item waits

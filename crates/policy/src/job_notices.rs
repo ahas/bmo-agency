@@ -92,6 +92,22 @@ pub struct JobNotices {
   pub standing_ready: String,
   /// What `{standing}` says of a repository that waits for its goal: `{repository}`, `{goal}` and `{items}`.
   pub standing_goal_wait: String,
+  /// What `{standing}` says of the deploy order that holds: `{orders}`, each as `go_live_order_pair` gives it.
+  pub go_live_order: String,
+  /// One order, as `{orders}` lists it: `{first}` and `{then}`.
+  pub go_live_order_pair: String,
+  /// What `{standing}` says where several repositories wait and no order holds.
+  pub go_live_no_order: String,
+  /// What `{standing}` says of a repository the deploy order bars: `{repository}` and `{why}`.
+  pub go_live_barred: String,
+  /// The notice of an item whose deploy order cannot be kept: `{item}`, `{named}` and `{why}`.
+  pub go_live_wait_order: String,
+  /// A reason: orders make a circle: `{repositories}` and `{items}`.
+  pub go_live_ring: String,
+  /// A reason: a part of the label is no order: `{part}`.
+  pub go_live_unreadable: String,
+  /// A reason: the repository to go first is not live: `{first}`, `{then}` and `{item}`.
+  pub go_live_unmet: String,
   /// The line of a job's end carrying the merge: `{done}`, the end's own line, `{merged}` and `{standing}`.
   pub done_merged: String,
   /// How long a commit's notice is held while a job is at work on its item, in seconds.
