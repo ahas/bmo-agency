@@ -9925,6 +9925,52 @@
         ]
       }
     },
+    "/supervisors/{supervisorName}/live-review": {
+      "get": {
+        "operationId": "getSupervisorLiveReview",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Whether a supervisor's ended live talks are reviewed.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupervisorLiveReview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
     "/supervisors/{supervisorName}/choices": {
       "get": {
         "operationId": "getSupervisorChoices",
@@ -28786,6 +28832,11 @@
             },
             "description": "The target time of every kind of work.",
             "default": []
+          },
+          "liveReview": {
+            "type": "boolean",
+            "description": "Whether ended live talks are reviewed, for the platform's supervisors and the administrators'.",
+            "default": false
           }
         },
         "required": [
@@ -28809,7 +28860,8 @@
           "unswappedUnits",
           "catalogueIndexes",
           "overrunWatch",
-          "overrunLimits"
+          "overrunLimits",
+          "liveReview"
         ],
         "description": "Settings:"
       },
@@ -28951,6 +29003,9 @@
           },
           "overrunLimits": {
             "description": "The target times, a list of kinds that replaces what was set, or null for the policy's."
+          },
+          "liveReview": {
+            "description": "Whether ended live talks are reviewed: true or false."
           },
           "catalogueIndexes": {
             "description": "The public plugin lists, `{lists: [{address, on}], blocked: [...]}`, or null for the policy's."
@@ -30754,6 +30809,22 @@
           "resetPoint"
         ],
         "description": "SupervisorResetPoint: a supervisor's reset point alone."
+      },
+      "SupervisorLiveReview": {
+        "type": "object",
+        "properties": {
+          "supervisor": {
+            "type": "string"
+          },
+          "liveReview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "supervisor",
+          "liveReview"
+        ],
+        "description": "SupervisorLiveReview: whether a supervisor's ended live talks are reviewed."
       },
       "SupervisorChoices": {
         "type": "object",

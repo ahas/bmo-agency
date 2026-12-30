@@ -69,6 +69,17 @@ pub(in crate::openapi) const SUPERVISORS: &[Operation] = &[
   },
   Operation {
     method: "GET",
+    path: "/supervisors/{supervisorName}/live-review",
+    id: "getSupervisorLiveReview",
+    tag: "supervisors",
+    summary: "Whether a supervisor's ended live talks are reviewed.",
+    params: &[SUPERVISOR_NAME_IN_PATH],
+    body: None,
+    answers: &[(200, Some("SupervisorLiveReview"), false)],
+    codes: &["not-found", "access-unchecked"],
+  },
+  Operation {
+    method: "GET",
     path: "/supervisors/{supervisorName}/choices",
     id: "getSupervisorChoices",
     tag: "supervisors",

@@ -12,6 +12,7 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "OwnerRelease" => g.subschema_for::<OwnerRelease>(),
     "SupervisorRoomList" => g.subschema_for::<SupervisorRoomList>(),
     "SupervisorResetPoint" => g.subschema_for::<SupervisorResetPoint>(),
+    "SupervisorLiveReview" => g.subschema_for::<SupervisorLiveReview>(),
     "Relay" => g.subschema_for::<Relay>(),
     "RelayAsk" => g.subschema_for::<RelayAsk>(),
     "RelayPage" => g.subschema_for::<RelayPage>(),

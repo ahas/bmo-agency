@@ -333,6 +333,7 @@ performs.
 | PUT | `/supervisors/{supervisorName}/choices` | Choose its persona or voice, or return it to its own. |
 | GET | `/supervisors/{supervisorName}/rooms` | The rooms a supervisor's sends went into, each with its last run there. |
 | GET | `/supervisors/{supervisorName}/reset-point` | A supervisor's reset point alone. |
+| GET | `/supervisors/{supervisorName}/live-review` | Whether a supervisor's ended live talks are reviewed. |
 | GET | `/supervisors/{supervisorName}/road` | A supervisor's roads, the one its next send goes out on, and whether it can take a send now. |
 | POST | `/supervisors/{supervisorName}/roads` | Add one road to a supervisor's list, at a position. |
 | PATCH | `/supervisors/{supervisorName}/roads/{position}` | Change one road of a supervisor's list. |
@@ -394,6 +395,10 @@ performs.
   the full read answers, for a consumer that reads it on every send it sends; 404 `not-found` for no supervisor of
   the name. The point's one source is agency's store, which the reset writes; the event and both reads are views
   of it, and a consumer keeps no point of its own.
+- **`GET /supervisors/{supervisorName}/live-review`** answers `supervisor` and `liveReview`, true where the
+  `liveReview` switch (「settings」) is on and holds for it, for a consumer that asks as a live talk has ended;
+  404 `not-found` for no supervisor of the name, and 503 `access-unchecked` where the account service does not say
+  whether its owner is an administrator.
 - **`GET /supervisors/{supervisorName}/rooms`** answers `items`, every room the supervisor's sends went into, as
   the run ledger records them (`docs/run-records.md`, 「The run ledger」), the latest first: `roomId`; `runs`, how
   many of its runs the ledger holds there; and `lastRunId`, `lastRunUnit`, `lastStartedAt` and
@@ -2594,6 +2599,10 @@ new login the same way where it names neither, a name another account here holds
   leading `bmo-`. `PATCH /settings` takes such a list, which replaces what was set, `defaultMinutes` being
   ignored, or null to return to the policy's. A kind the policy does not name or named twice, minutes that are
   no whole number of at least 1, two names of one repository and an unknown field are refused 400 with `field`.
+- **`liveReview`** says whether a supervisor looks back over a live talk once it ends, the settings row
+  `live_review`, false where no row says one. It is one switch for the installation and holds for the platform's
+  supervisors, which have no owner, and those an administrator owns; `GET /supervisors/{supervisorName}/live-review`
+  answers it for one. `PATCH /settings` takes true or false; anything else is refused 400 with `field`.
 - **`catalogueIndexes`** is the public plugin lists the installation reads and what it leaves out of them,
   `{lists: [{address, on}], blocked: []}`, the settings row `catalogue_indexes`; `policy/catalogue.toml`'s where no row
   says any. An `address` is a GitHub repository's, `https://github.com/<owner>/<name>`, whose list is read from its

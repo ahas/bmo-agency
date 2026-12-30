@@ -35,6 +35,7 @@ export type SlotRequestMoved = Schemas["SlotRequestMoved"];
 export type OwnerRelease = Schemas["OwnerRelease"];
 export type SupervisorRoom = Schemas["SupervisorRoom"];
 export type SupervisorResetPoint = Schemas["SupervisorResetPoint"];
+export type SupervisorLiveReview = Schemas["SupervisorLiveReview"];
 export type RepositoryCheckout = Schemas["RepositoryCheckout"];
 export type SamplingSetting = Schemas["SamplingSetting"];
 export type RoleSessionContext = Schemas["RoleSessionContext"];

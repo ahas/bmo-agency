@@ -1787,6 +1787,13 @@ impl AgencyClient {
       .await
   }
 
+  /// `GET /supervisors/{supervisorName}/live-review`: Whether a supervisor's ended live talks are reviewed.
+  pub async fn get_supervisor_live_review(&self, supervisor_name: &str) -> Answer<SupervisorLiveReview> {
+    self
+      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "live-review"]))
+      .await
+  }
+
   /// `GET /supervisors/{supervisorName}/road`: A supervisor's one road, and whether it can take a send now.
   pub async fn get_supervisor_road(&self, supervisor_name: &str) -> Answer<SupervisorRoad> {
     self

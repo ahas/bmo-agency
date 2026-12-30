@@ -424,6 +424,14 @@ pub struct SupervisorResetPoint {
   pub reset_point: Option<i64>,
 }
 
+/// SupervisorLiveReview: whether a supervisor's ended live talks are reviewed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SupervisorLiveReview {
+  pub supervisor: String,
+  pub live_review: bool,
+}
+
 /// SupervisorList: every supervisor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

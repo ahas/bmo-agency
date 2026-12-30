@@ -32,6 +32,7 @@ use crate::access::Acting;
 use crate::catalogue;
 use crate::conversational::Settings as Conversation;
 use crate::lines::plugged;
+use crate::live_review;
 use crate::now_ms;
 use crate::order::{self, Entry};
 use crate::peers::brain::{Brain, Made};
@@ -352,6 +353,24 @@ impl Route for SupervisorResetPoint {
 }
 
 crate::moved!(SupervisorResetPoint);
+
+/// `GET /supervisors/{supervisorName}/live-review`: whether a supervisor's ended live talks are reviewed.
+pub struct SupervisorLiveReview;
+
+impl Route for SupervisorLiveReview {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/supervisors/{supervisorName}/live-review";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let name = call.param("supervisorName").unwrap_or_default().to_owned();
+    let supervisor = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+    let review = live_review::applies(call.ground(), supervisor.owner_account).await?;
+
+    Ok(answer(StatusCode::OK, json!({ "supervisor": name, "liveReview": review })))
+  }
+}
+
+crate::moved!(SupervisorLiveReview);
 
 /// `GET /supervisors/{supervisorName}/road`: the supervisor's one road and whether a send would go out on it now,
 /// judged as a send's start judges it, with the sentence a send would fail with where it cannot

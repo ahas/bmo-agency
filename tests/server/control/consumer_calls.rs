@@ -347,6 +347,19 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
     assert_eq!((status, refused["field"].as_str()), (400, Some("overrunWatch")), "{wrong}: {refused}");
   }
 
+  // The live talk review: off at first, and only a boolean turns it.
+  assert_eq!(get(port, token, "/settings").await.1["liveReview"], false);
+
+  let (status, switches) = patch(port, token, "/settings", json!({ "liveReview": true })).await;
+
+  assert_eq!((status, &switches["liveReview"]), (200, &json!(true)), "{switches}");
+
+  for wrong in [json!("true"), json!(1), json!(null)] {
+    let (status, refused) = patch(port, token, "/settings", json!({ "liveReview": wrong })).await;
+
+    assert_eq!((status, refused["field"].as_str()), (400, Some("liveReview")), "{wrong}: {refused}");
+  }
+
   // The overrun limits: every kind with its default; a repository's minutes stand before the kind's, and the
   // kind's before the default.
   let kinds = &policy::overruns::OVERRUNS.kinds;

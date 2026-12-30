@@ -2394,6 +2394,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supervisors/{supervisorName}/live-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a supervisor's ended live talks are reviewed. */
+        get: operations["getSupervisorLiveReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supervisors/{supervisorName}/choices": {
         parameters: {
             query?: never;
@@ -8256,6 +8273,11 @@ export interface components {
              * @default []
              */
             overrunLimits: components["schemas"]["OverrunLimit"][];
+            /**
+             * @description Whether ended live talks are reviewed, for the platform's supervisors and the administrators'.
+             * @default false
+             */
+            liveReview: boolean;
         };
         /**
          * @description CatalogueIndexes: the public plugin lists read, and the owners and `<owner>/<name>` repositories this
@@ -8349,6 +8371,8 @@ export interface components {
             overrunWatch?: unknown;
             /** @description The target times, a list of kinds that replaces what was set, or null for the policy's. */
             overrunLimits?: unknown;
+            /** @description Whether ended live talks are reviewed: true or false. */
+            liveReview?: unknown;
             /** @description The public plugin lists, `{lists: [{address, on}], blocked: [...]}`, or null for the policy's. */
             catalogueIndexes?: unknown;
         };
@@ -9056,6 +9080,11 @@ export interface components {
              * @description epoch milliseconds, or null where it was never reset
              */
             resetPoint: number | null;
+        };
+        /** @description SupervisorLiveReview: whether a supervisor's ended live talks are reviewed. */
+        SupervisorLiveReview: {
+            supervisor: string;
+            liveReview: boolean;
         };
         /** @description What a supervisor's personas and voices to choose from are, and what is chosen. */
         SupervisorChoices: {
@@ -19651,6 +19680,31 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getSupervisorLiveReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupervisorLiveReview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
         };
     };
     getSupervisorChoices: {

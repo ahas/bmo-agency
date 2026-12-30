@@ -351,6 +351,8 @@ none of another repository's.
     `deploy_stale_minutes`), a positive whole number, absent where the default stands;
   - the overrun watch of `docs/api.md`, 「settings」: `overrun_watch`, `true` or `false`, and `overrun_limits`, a
     JSON list of each kind's minutes and its repositories', each absent where the policy's stands;
+  - the live talk review switch of `docs/api.md`, 「settings」: `live_review`, `true` or `false`, absent while it
+    was never set, which reads as off;
   - the background work's bounds of `docs/api.md`, 「settings」: `background_processor_percent` and
     `background_memory_percent`, each a positive whole number, and `background_spared_units` and
     `unswapped_units`, each a JSON array of unit name patterns, each absent where the default stands;

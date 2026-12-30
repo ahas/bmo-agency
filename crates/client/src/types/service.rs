@@ -139,6 +139,9 @@ pub struct Settings {
   /// The target time of every kind of work.
   #[serde(default)]
   pub overrun_limits: Vec<OverrunLimit>,
+  /// Whether ended live talks are reviewed, for the platform's supervisors and the administrators'.
+  #[serde(default)]
+  pub live_review: bool,
 }
 
 /// OverrunLimit: the target time of one kind of work.
@@ -309,6 +312,9 @@ pub struct SettingsAsk {
   /// The target times, a list of kinds that replaces what was set, or null for the policy's.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub overrun_limits: Option<Value>,
+  /// Whether ended live talks are reviewed: true or false.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_review: Option<Value>,
   /// The public plugin lists, `{lists: [{address, on}], blocked: [...]}`, or null for the policy's.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub catalogue_indexes: Option<Value>,
