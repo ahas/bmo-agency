@@ -164,6 +164,7 @@ mod door {
   mod looks;
   mod node_take;
   mod place_run;
+  mod processor_wait;
   mod program_login;
   mod record;
   mod record_secrets;

@@ -659,6 +659,11 @@ async fn standing_stage(name: &str) -> StandingStage {
 
 // The same, in the place of the agent named.
 async fn standing_stage_at(agent: &str, name: &str) -> StandingStage {
+  standing_stage_running(agent, name, "while :; do sleep 0.05; done").await
+}
+
+// The same, its program running `script`.
+async fn standing_stage_running(agent: &str, name: &str, script: &str) -> StandingStage {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let config = home.path().join("config");
@@ -686,8 +691,7 @@ async fn standing_stage_at(agent: &str, name: &str) -> StandingStage {
 
   append(&record, &[]);
 
-  let sleep_loop = "while :; do sleep 0.05; done";
-  let program = Program::spawn_args(&["bash", "-c", sleep_loop, "--session-id", session.as_str()]);
+  let program = Program::spawn_args(&["bash", "-c", script, "--session-id", session.as_str()]);
   let identity = ProcessIdentity::of(program.pid).unwrap();
   let place = Place::of(&ground.roots.data, &agent);
   let send_name = format!("job-{name}");
@@ -716,7 +720,7 @@ async fn standing_stage_at(agent: &str, name: &str) -> StandingStage {
     title: "the work".into(),
     seat: Seat::Standing(home_of),
     cwd: at(&cwd),
-    command: vec!["bash".to_owned(), "-c".to_owned(), sleep_loop.to_owned()],
+    command: vec!["bash".to_owned(), "-c".to_owned(), script.to_owned()],
     env: BTreeMap::from([
       ("CLAUDE_CONFIG_DIR".to_owned(), at(&config)),
       ("HOME".to_owned(), at(home.path())),
@@ -2064,7 +2068,7 @@ async fn a_send_the_rounds_notice_opened_ending_at_the_limit_menu_closes_it() {
   assert_eq!(stage.herdr.prompts().len(), 1, "no words go into the menu");
 }
 
-// The watch of a job held to a clock whose stall span is the test's own: it counts the stalls told.
+// The watch of a job held to a clock whose stall span is the test's own: it keeps each stall and move told.
 struct Stalls {
   told: Arc<Mutex<Vec<StallChange>>>,
   asked: Arc<AtomicBool>,
@@ -2102,9 +2106,7 @@ impl Watch for Stalls {
   }
 
   fn stalled(&mut self, change: &StallChange) -> impl Future<Output = ()> + Send {
-    if matches!(change, StallChange::Stalled(_)) {
-      self.told.lock().unwrap().push(change.clone());
-    }
+    self.told.lock().unwrap().push(change.clone());
 
     async {}
   }
@@ -2147,6 +2149,59 @@ async fn a_round_standing_blocked_is_told_as_stalled_once_and_typed_into_by_noth
   assert_eq!(told.lock().unwrap().len(), 1, "one stall is told");
   assert!(stage.herdr.keys().is_empty(), "no key is typed: {:?}", stage.herdr.keys());
   assert_eq!(stage.herdr.prompts().len(), 1, "no words go into the program");
+}
+
+// The send's last lines land after the door has left its watch of the working program: the move they make is told
+// all the same, so a stall told is withdrawn. The program starts no process as it stands, so none of its own
+// moves the send.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stalled_send_whose_result_answer_and_end_land_together_is_told_as_moving_again() {
+  let told = Arc::new(Mutex::new(Vec::new()));
+  let stage = standing_stage_running("worker-stall-ends-50", "stall-ends-50", "sleep 600; :").await;
+  let (herdr, record, pane) = (stage.herdr.clone(), stage.record.clone(), stage.pane.clone());
+  let seen = told.clone();
+  let writing = tokio::spawn(async move {
+    comes_to("the prompt goes in", || !herdr.prompts().is_empty()).await;
+    herdr.agent_status(&pane, "working");
+    append(
+      &record,
+      &[
+        handed("the work"),
+        json!({ "type": "assistant", "message": { "content": [
+          { "type": "tool_use", "id": "t_run", "name": "Bash", "input": { "command": "bmo check" } } ] } }),
+      ],
+    );
+    comes_to("the stall is told", || !seen.lock().unwrap().is_empty()).await;
+    herdr.agent_status(&pane, "idle");
+    // Many looks for the door to read the rest and wait for the send's end.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    append(
+      &record,
+      &[
+        json!({ "type": "user", "message": { "content": [
+          { "type": "tool_result", "tool_use_id": "t_run", "content": "passed" } ] } }),
+        answer("The check passed."),
+        send_end(),
+      ],
+    );
+  });
+  let mut watch = Stalls {
+    told: told.clone(),
+    asked: Arc::new(AtomicBool::new(false)),
+  };
+
+  tokio::time::timeout(
+    Duration::from_secs(30),
+    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+  )
+  .await
+  .expect("the send ends within its bound")
+  .expect("the send is put in and ended");
+  writing.await.unwrap();
+
+  let told = told.lock().unwrap();
+
+  assert!(matches!(told[..], [StallChange::Stalled(_), StallChange::Resumed]), "{told:?}");
 }
 
 // A program a notice woke while the round rests runs commands of its own: they are read as the working send's

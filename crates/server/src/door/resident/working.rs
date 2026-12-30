@@ -1368,6 +1368,13 @@ pub(super) async fn watch_run<W: Watch>(
     return Ok(door.lost(pane, lost, &herdr).await);
   }
 
+  // The lines written since the last look read the record are progress too: a stall told is withdrawn on them.
+  read_progress(door, &mut tools, from);
+
+  while let Some(change) = tools.as_mut().and_then(crate::door::tool_clock::Watch::take_stall) {
+    door.watch.stalled(&change).await;
+  }
+
   // The program holds on to what it was handed and takes it as a send of its own once the send it was
   // in has ended, so the round is over only once nothing it was handed is still queued and every send
   // it owes has written its end. The count can expect a send none is coming for, so a program reading at

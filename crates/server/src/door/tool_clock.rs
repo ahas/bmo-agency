@@ -12,8 +12,9 @@
 //!
 //! A call that writes no output while its processes stand nearly idle — a wait that polls, which begins a
 //! process on every pass and so never stalls — is not cut by the clock: it is handed to the caller as a
-//! silent call, whose overtime policy asks the supervisor and answers keep, cut or wait for a verdict. The
-//! call's output is what its processes write to the regular files their standard output and standard error
+//! silent call, whose overtime policy asks the supervisor and answers keep, cut or wait for a verdict. Its
+//! idle share counts the time its processes ran and the time they waited for a processor, so a starved
+//! command is not taken for an idle one. The call's output is what its processes write to the regular files their standard output and standard error
 //! stand on. A call that waits on the job's own work — its command naming a file another living process of
 //! the program's tree writes — has its silent window counted from the last read that saw that work alive.
 //! Before its stall stops a call, the caller is asked whether the job's own question still waits: a wait on
@@ -27,7 +28,8 @@
 //!
 //! The same reads keep the send's progress as one moment (`super::stall`): the record's new lines, each call's
 //! output grown with a new last line, and the processor time each call's tree, and the job's own work a call
-//! waits on, burned. A send that stands still past the stall span is handed to the caller once a stall.
+//! waits on, ran or waited to run. A send that stands still past the stall span is handed to the caller once
+//! a stall.
 //!
 //! The same reads hold a command the round rests on, read while its program waits on a shell its own record
 //! left running: `rest` keeps them, with the clock's cut of a stalled call standing aside and a command holding a
@@ -48,11 +50,13 @@ use policy::tool_clock::CallClock;
 use serde_json::Value;
 
 pub mod notes;
+mod processor;
 pub mod rest;
 pub mod runlog;
 
 use super::record::blocks_of;
 use super::stall::{Progress, StallChange, StallClock, Waits};
+use processor::ProcessorWait;
 
 pub use notes::{ClockEvent, ClockNote, Cut, Outcome};
 pub use rest::{FailingCommand, RestCall, RestClock};
@@ -96,7 +100,8 @@ pub struct ToolClock {
 pub struct SilentClock {
   /// How long the call writes no output, its processes idle, before it is asked about.
   pub window_ms: i64,
-  /// The share of one processor, in percent across the window, under which its processes are idle.
+  /// The share of one processor, in percent across the window, under which its processes are idle: the time
+  /// they ran and the time they waited for a processor.
   pub idle_cpu_percent: u64,
   /// How many characters of its command and of its output's last line an ask carries.
   pub ask_chars: usize,
@@ -245,11 +250,13 @@ struct Call {
   outputs: BTreeMap<String, (u64, String)>,
   output_changed_at: i64,
   last_written: Option<String>,
-  // The processor time its processes and the children they reaped stood at on the last read, the time
-  // burned since the call began, and that time as it stood at each read across the silent window.
+  // The processor time its processes and the children they reaped stood at on the last read and the time
+  // burned since the call began, in ticks; the waits of its processes for a processor; and the two together,
+  // in milliseconds, as they stood at each read across the silent window.
   tree_cpu: u64,
   burned: u64,
-  burned_at: VecDeque<(i64, u64)>,
+  waited: ProcessorWait,
+  spent_at: VecDeque<(i64, i64)>,
   asking: Asking,
   // Whether an ask was ever opened on it, so its end closes it.
   asked: bool,
@@ -271,10 +278,11 @@ struct Call {
   // keeps the sizes of the files its tree writes between its looks.
   log: Option<LogRead>,
   log_watch: LogWatch,
-  // The moment of the read before and the processor time its tree had burned by then; the same of the tree
-  // of the job's own work it waits on.
-  burned_read: Option<(i64, u64)>,
-  work_read: Option<(i64, u64)>,
+  // The moment of the read before and the time its processes had spent by then, run or waited; of the tree of
+  // the job's own work it waits on, the moment, the ticks burned and the milliseconds waited.
+  spent_read: Option<(i64, i64)>,
+  work_waited: ProcessorWait,
+  work_read: Option<(i64, u64, i64)>,
 }
 
 impl Call {
@@ -346,7 +354,7 @@ pub struct SilentCall {
   pub work: Option<WaitedWork>,
   /// The last line its output holds, none where it has written nothing.
   pub last_line: Option<String>,
-  /// The share of one processor its processes burned across the window, in percent.
+  /// The share of one processor its processes ran or waited to run across the window, in percent.
   pub cpu_percent: f64,
   pub window_ms: i64,
   /// A command the program left running in its own background, handed over while its round rests on it: its
@@ -1110,16 +1118,19 @@ fn cpu_read(call: &mut Call, owned: &[Proc], now: i64) {
 }
 
 // What a call's processes did since the last read: the processor time they and the children they reaped
-// burned, kept across the silent window, and whether the files they write their output to changed.
+// burned and the time they waited for one, kept across the silent window, and whether the files they write
+// their output to changed.
 fn read_activity(call: &mut Call, owned: &[Proc], now: i64, window_ms: i64) {
   let tree: u64 = owned.iter().map(|proc| proc.cpu + proc.reaped_cpu).sum();
 
   call.burned += tree.saturating_sub(call.tree_cpu);
   call.tree_cpu = tree;
-  call.burned_at.push_back((now, call.burned));
+  let waited = call.waited.read_ms(owned.iter().map(|proc| proc.pid));
 
-  while call.burned_at.len() > 1 && call.burned_at[1].0 <= now - window_ms {
-    call.burned_at.pop_front();
+  call.spent_at.push_back((now, ticks_ms(call.burned).saturating_add(waited)));
+
+  while call.spent_at.len() > 1 && call.spent_at[1].0 <= now - window_ms {
+    call.spent_at.pop_front();
   }
 
   for proc in owned {
@@ -1150,21 +1161,23 @@ fn read_activity(call: &mut Call, owned: &[Proc], now: i64, window_ms: i64) {
 }
 
 // What a call's own reads came to for the send's progress: each output file at its size, its last line read
-// only where it grew, and the processor time its tree burned since the read before.
+// only where it grew, and the time its tree ran or waited to run since the read before.
 fn made_progress(progress: &mut Progress, call: &mut Call, now: i64) {
   for (path, (size, through)) in &call.outputs {
     progress.output(path, *size, || tail_lines(Path::new(through), 1, usize::MAX).pop(), now);
   }
 
-  if let Some((at, burned)) = call.burned_read {
-    progress.burned(ticks_ms(call.burned.saturating_sub(burned)), now - at, now);
+  let Some(&(_, spent)) = call.spent_at.back() else { return };
+
+  if let Some((at, before)) = call.spent_read {
+    progress.burned(spent - before, now - at, now);
   }
 
-  call.burned_read = Some((now, call.burned));
+  call.spent_read = Some((now, spent));
 }
 
 // What the job's own work a call waits on came to for the send's progress: the file it writes at its size, its
-// last line read only where it grew, and the processor time the writer's tree burned since the read before.
+// last line read only where it grew, and the time the writer's tree ran or waited to run since the read before.
 fn work_progress(
   progress: &mut Progress,
   call: &mut Call,
@@ -1178,17 +1191,17 @@ fn work_progress(
   }
 
   let tree = descendants_of(procs, &HashSet::from([writer]));
-  let burned: u64 = procs
-    .iter()
-    .filter(|proc| tree.contains(&proc.pid))
-    .map(|proc| proc.cpu + proc.reaped_cpu)
-    .sum();
+  let members = || procs.iter().filter(|proc| tree.contains(&proc.pid));
+  let burned: u64 = members().map(|proc| proc.cpu + proc.reaped_cpu).sum();
+  let waited = call.work_waited.read_ms(members().map(|proc| proc.pid));
 
-  if let Some((at, was)) = call.work_read {
-    progress.burned(ticks_ms(burned.saturating_sub(was)), now - at, now);
+  if let Some((at, was_burned, was_waited)) = call.work_read {
+    let spent = ticks_ms(burned.saturating_sub(was_burned)).saturating_add(waited - was_waited);
+
+    progress.burned(spent, now - at, now);
   }
 
-  call.work_read = Some((now, burned));
+  call.work_read = Some((now, burned, waited));
 }
 
 fn ticks_ms(ticks: u64) -> i64 {
@@ -1275,9 +1288,9 @@ fn holds_listener(pids: &[i32]) -> bool {
     .any(|name| !name.contains("->"))
 }
 
-// The share of one processor a call's processes burned across the silent window, in percent, where the
-// call is past its minimum, has written nothing and waited on no moving work of the job's own for the
-// window, and burned under the idle share; none otherwise, and none until the reads cover the whole
+// The share of one processor a call's processes ran or waited to run across the silent window, in percent,
+// where the call is past its minimum, has written nothing and waited on no moving work of the job's own for
+// the window, and stayed under the idle share; none otherwise, and none until the reads cover the whole
 // window.
 fn idle_percent(call: &Call, now: i64, clock: &ToolClock) -> Option<f64> {
   let window = clock.silent.window_ms;
@@ -1286,20 +1299,17 @@ fn idle_percent(call: &Call, now: i64, clock: &ToolClock) -> Option<f64> {
     return None;
   }
 
-  let (from_at, from) = *call.burned_at.front()?;
+  let (from_at, from) = *call.spent_at.front()?;
   let span = now - from_at;
 
   if span < window || span <= 0 {
     return None;
   }
 
-  let burned = call.burned.saturating_sub(from);
-  let ticks = u64::try_from(clock_ticks().max(1)).unwrap_or(1);
-  let burned_ms = i64::try_from(burned.saturating_mul(1_000) / ticks).unwrap_or(i64::MAX);
+  let spent = call.spent_at.back()?.1 - from;
   let limit = i64::try_from(clock.silent.idle_cpu_percent).unwrap_or(i64::MAX);
 
-  (burned_ms.saturating_mul(100) < limit.saturating_mul(span))
-    .then(|| burned_ms as f64 * 100.0 / span as f64)
+  (spent.saturating_mul(100) < limit.saturating_mul(span)).then(|| spent as f64 * 100.0 / span as f64)
 }
 
 // The last line a call's output holds, read off the end of the file it last wrote to, or the first it

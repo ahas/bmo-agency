@@ -1452,7 +1452,8 @@ A line declares in `policy/run-lines.toml` whether its program's own background 
   that began with it and that its command names. Agency's server reads them every look and, as a supervisor's
   call opens no ask, cuts one by signalling its processes where it is past the clock's minimum and for the
   stall its processes have burned no processor time, begun no process and written no output, or where it has
-  written no output and stood idle across the silent window, under the idle share: a wait that only polls.
+  written no output and stood idle across the silent window, under the idle share, the time its processes waited for a
+  processor counted with the time they ran: a wait that only polls.
   The task's notice then ends it, and the wake carried to its room names each cut and why. A call that keeps
   burning processor time, a long search among them, or whose output keeps growing, a check that says once a
   minute that a step placed on another machine still runs, is never cut. On a place standing on a node no
@@ -1703,7 +1704,7 @@ it names a job.
   2. **A call that has gone silent and idle is asked about, not cut.** A wait that polls — a loop that
      sleeps and then runs a search or a process listing — begins a process on every pass, so the first
      rule reads it as work. Past the call's minimum, a call whose output has not grown for the silent
-     window, and whose tree burned under the idle share of one processor across that window, the time of
+     window, and whose tree ran, or waited to run, under the idle share of one processor across that window, the time of
      the processes it has already reaped counted, has an overtime ask opened on it (「A clock asks, it
      never cuts」, above). The call runs on under the ask, and nothing cuts it but the supervisor's verdict.
      A call whose output keeps growing, or that keeps burning processor time, is never asked about, and
@@ -1817,7 +1818,7 @@ it names a job.
     clock reads them. Any of these moves the moment to the read: a line of the record the model wrote, a text,
     a tool call or a tool's result, unlike every one of the last few the send wrote; a subagent's own record
     grown; a running call's output grown with a last line unlike every one of the last few it wrote; a running
-    call's tree burning more than the idle share of one processor (the silent window's `idle_cpu_percent`)
+    call's tree running, or waiting to run, more than the idle share of one processor (the silent window's `idle_cpu_percent`)
     since the read before; and, for a call that waits on the job's own work in the background, the file that
     work writes grown with a last line unlike the last few, or the writing process's tree burning more than
     that share. Two lines are alike where they read the same once every run of digits is taken as one, so a
@@ -1858,7 +1859,7 @@ it names a job.
     `lines`) of the file the job's own work writes where it waits on one, else of its own output; where no
     call runs, that the model's own send is what stands.
   - **Told once a stall.** The notice is kept while the stall lasts and withdrawn once the send makes progress
-    again or ends; a send that then stalls again is told again. A notice already owed for the item when a
+    again or ends, the lines that end the send counted as progress; a send that then stalls again is told again. A notice already owed for the item when a
     stall begins, as after a restart in the middle of one, is not told twice.
   - **Where it holds.** The sends the call clock reads, a live one and one picked up across a restart. A job
     whose send goes out on another provider's road is not watched for it. Where a program compacts its own
@@ -1893,7 +1894,7 @@ A role session's send that no job holds has nobody to tell, so one that makes no
 send is only told, and a chat's and a conversation's are left alone.
 
 - **Progress is what a job's stall reads** (above): a new record line not alike the last few, a subagent's
-  record or an output grown, processor time over the idle share.
+  record or an output grown, processor time, run or waited for, over the idle share.
 - **Two spans** (`policy/tool-clock.toml`, `[stall]`): a shorter one while the program rests or stands on a
   question, counted from the later of its last progress and its coming to rest, and a longer one from the
   last progress while it works or waits on its own background work, since one long answer writes no line
@@ -1942,7 +1943,7 @@ and a send picked up across a restart.
   line stands furthest down, which is the runner the log ends under. Where a log holds no line of any of these
   shapes nothing is said of counts: a run that prints none is no run with nothing failing.
 - **A command gone silent and idle is asked about as a call is.** Past the call's minimum, a command whose output
-  has not grown for the silent window and whose tree burned under the idle share of one processor across it opens
+  has not grown for the silent window and whose tree ran, or waited to run, under the idle share of one processor across it opens
   the same overtime ask on its orderer, kept, answered and re-asked the same way (「A clock asks, it never
   cuts」). The ask names it as the background command its resting run waits on, and carries the same facts: the
   command, how long it has run, how long it has stood silent and idle, what its last lines say, the share of one
@@ -1970,7 +1971,7 @@ and a send picked up across a restart.
   dev server, and a reading that fails holds nothing: the command is asked about as any silent one.
 - **A round that makes no progress is told as stalled,** the way a working send is (`[stall]` above): the same
   reads keep the round's last progress as one moment — a line of the record the model wrote, the command's own
-  output grown with a new last line, its tree burning over the idle share, and the file of the job's own work it
+  output grown with a new last line, its tree running or waiting to run over the idle share, and the file of the job's own work it
   waits on grown or the process writing it burning. A run that takes a turn at the machine (`[stall] turn_runs`,
   a check, a test or a close) standing under a command is progress for as long as it lives, unless the program
   stands `blocked`: it repeats one waiting line while it queues. A round standing past the span is told once to its
