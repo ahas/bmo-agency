@@ -1,6 +1,7 @@
 //! The block a session's answer is writing, read from the model gateway (docs/api.md, 「sessions」): the gateway's
 //! answer for the program session, behind the gateway's key, and none where it holds none or does not answer.
 
+use std::net::Ipv6Addr;
 use std::os::unix::fs::PermissionsExt;
 
 use agency_server::streaming::open_block;
@@ -11,6 +12,8 @@ use axum::routing::get;
 use harness_providers::Machine;
 use policy::providers::registered::REGISTERED;
 use serde_json::json;
+
+use crate::support::standing::HeldPort;
 
 // A gateway standing in: session-a's answer writes a text block, every other session's writes none; the key is
 // asked for as the gateway asks for it.
@@ -61,8 +64,7 @@ async fn a_session_s_open_block_is_the_gateway_s_and_none_where_it_holds_none() 
   );
   assert_eq!(open_block(&machine, "session-b").await, None);
 
-  let gone = std::net::TcpListener::bind("[::1]:0").unwrap().local_addr().unwrap();
-  let unanswered = self::machine(data.path(), &format!("http://[::1]:{}", gone.port()));
+  let unanswered = self::machine(data.path(), &HeldPort::take_at(Ipv6Addr::LOCALHOST).url());
 
   assert_eq!(open_block(&unanswered, "session-a").await, None);
 }

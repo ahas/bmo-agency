@@ -132,7 +132,7 @@ async fn a_move_is_said_to_be_told_only_where_the_server_took_it() {
   // A server that refuses the call, and a port nothing listens on.
   assert_untold(&run(server.port, "another"), &document);
 
-  let unheard = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+  let unheard = standing::HeldPort::take().number;
 
   assert_untold(&run(unheard, TOKEN), &document);
 }

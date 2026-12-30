@@ -6,6 +6,7 @@
 //! is asked for is told with `ask` false.
 
 use std::collections::BTreeMap;
+use std::net::Ipv6Addr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,6 +17,8 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+
+use crate::support::standing::HeldPort;
 
 /// A stand-in receiver answering each ask with the next status of `answers` (the last standing for every ask
 /// after it), waiting `delay` first, and keeping what each ask carried.
@@ -123,13 +126,9 @@ async fn a_slow_answer_is_waited_for_and_a_refused_connection_is_let_go_and_said
   );
 
   // A port nothing listens on: the connection is refused, which ends the ask.
-  let closed = TcpListener::bind("[::1]:0").await.unwrap();
-  let port = closed.local_addr().unwrap().port();
-
-  drop(closed);
-
+  let closed = HeldPort::take_at(Ipv6Addr::LOCALHOST);
   let vars = BTreeMap::from([
-    ("BMO_RECEIVER_URL".to_owned(), format!("http://[::1]:{port}")),
+    ("BMO_RECEIVER_URL".to_owned(), closed.url()),
     ("BMO_RECEIVER_TOKEN".to_owned(), "secret".to_owned()),
   ]);
   let handed = ask(&vars, "agent", plain("why", None), Duration::from_millis(20)).await;

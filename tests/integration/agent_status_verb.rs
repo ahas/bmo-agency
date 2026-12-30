@@ -36,6 +36,7 @@ use tokio::net::TcpListener;
 
 use crate::support::common::executable;
 use crate::support::screen;
+use crate::support::standing::HeldPort;
 
 const SESSION: &str = "7b357775-bf0e-4e3a-8b77-823abe359a4d";
 
@@ -1058,8 +1059,8 @@ async fn a_typed_line_goes_on_with_a_line_saying_why_where_the_service_cannot_co
   let refused = refusing().await;
   // A data root holding no key, so the token the program names is the one bearer.
   let data = tempfile::tempdir().unwrap();
-  // A port nothing listens on: one bound and let go.
-  let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+  // A port nothing listens on.
+  let gone = HeldPort::take().number;
 
   assert!(
     context(typed_hook_output("plan", SESSION, gone, None, None, data.path()).await)

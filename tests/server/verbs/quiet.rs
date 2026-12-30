@@ -5,6 +5,8 @@
 use agency_server::verbs::quiet::{Asked, QUIET, UNDER_WAY, UNTOLD, judged};
 use serde_json::json;
 
+use crate::support::standing::HeldPort;
+
 #[test]
 fn the_quiet_s_code_is_what_the_server_answered() {
   assert_eq!(judged(Asked::Unreached).0, QUIET);
@@ -71,7 +73,7 @@ async fn answering(status: u16, body: serde_json::Value) -> u16 {
 async fn the_command_ends_quiet_with_no_server_or_an_older_one_and_names_the_work_a_server_holds() {
   let data = tempfile::tempdir().unwrap();
   // A port nothing listens on.
-  let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+  let free = HeldPort::take().number;
 
   assert_eq!(quiet(free, data.path()).await.0, Some(0));
 
