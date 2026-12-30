@@ -339,10 +339,13 @@ pub struct OwnProgram {
 }
 
 impl OwnProgram {
-  // The settings the standing program was launched with, by the `--settings` its command names.
+  // The settings the standing program was launched with.
   fn settings(&self) -> Value {
-    let program = self.place.program().expect("the program stands");
-    let args = &program.command.args;
+    Self::settings_of(&self.place.program().expect("the program stands").command.args)
+  }
+
+  // The settings a launch names, by the `--settings` of its command.
+  fn settings_of(args: &[String]) -> Value {
     let at = args.iter().position(|arg| arg == "--settings").expect("the launch names its settings");
 
     serde_json::from_str(&std::fs::read_to_string(&args[at + 1]).unwrap()).unwrap()
@@ -376,7 +379,7 @@ impl OwnProgram {
     let Some(at) = stood(&self.place, &self.pane) else { return };
 
     // The call as the program draws itself, which says it is up — where its own settings tell it to.
-    let status = self.written_to(&self.settings(), "status");
+    let status = self.written_to(&Self::settings_of(&program.command.args), "status");
 
     written(&status.join("status.jsonl"), &[json!({ "at": at, "payload": {} })]);
   }
