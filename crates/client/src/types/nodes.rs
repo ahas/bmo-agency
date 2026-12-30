@@ -495,7 +495,8 @@ pub struct WorkspaceBranch {
   pub dev_server: Option<WorkspaceDevServer>,
 }
 
-/// WorkspaceOverlap: files two items at work both change in one repository, `clash` those git cannot merge.
+/// WorkspaceOverlap: files two live items both change in one repository, `clash` those git cannot merge and
+/// `later` the item of the two that merges after the other, where that is set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceOverlap {
@@ -503,10 +504,20 @@ pub struct WorkspaceOverlap {
   pub items: Vec<i64>,
   pub files: Vec<String>,
   pub clash: Vec<String>,
+  pub later: Option<i64>,
 }
 
-/// Workspace: an item's job branch in every repository it stands in, its jobs, and the overlaps with other items
-/// at work.
+/// WorkspaceMainClash: the files a live item's branch clashes with main on in one repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceMainClash {
+  pub repository: String,
+  pub item: i64,
+  pub files: Vec<String>,
+}
+
+/// Workspace: an item's job branch in every repository it stands in, its jobs, its clashes with main and the
+/// overlaps with other live items.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Workspace {
@@ -517,13 +528,15 @@ pub struct Workspace {
   pub jobs: Vec<WorkspaceJob>,
   pub branches: Vec<WorkspaceBranch>,
   pub overlaps: Vec<WorkspaceOverlap>,
+  pub main_clashes: Vec<WorkspaceMainClash>,
 }
 
-/// WorkspaceOverlaps: every overlap between items at work.
+/// WorkspaceOverlaps: every overlap between live items, and every clash of one with main.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceOverlaps {
   pub overlaps: Vec<WorkspaceOverlap>,
+  pub main_clashes: Vec<WorkspaceMainClash>,
 }
 
 /// WorkspaceCleaned: what a clean of an item's workspace did, one line each.

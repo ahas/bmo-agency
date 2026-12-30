@@ -178,7 +178,7 @@ pub(in crate::openapi) const JOB_MOVES: &[Operation] = &[
     path: "/workspace-overlaps",
     id: "listWorkspaceOverlaps",
     tag: "workspaces",
-    summary: "The files two items at work change alike in one repository, with those whose merge would clash.",
+    summary: "The files two live items change alike in one repository, with those whose merge would clash, and each branch's clash with main.",
     params: &[],
     body: None,
     answers: &[(200, Some("WorkspaceOverlaps"), false)],

@@ -1,7 +1,7 @@
 //! An item's workspace (docs/worker-slots.md, 「An item's workspace」): what its job's branch holds in every
 //! repository it stands in, read off git in the base checkouts on this machine — where it is checked out, how far it
 //! stands from the remote's main, the files it changes and its diff, and the dev server of the checkout standing on
-//! it — and the files two items at work change alike, with those git could not merge; and the item's checkouts
+//! it — and what the branches of the live items clash on, with main and with each other; and the item's checkouts
 //! cleaned once no job of it is at work.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,12 +10,13 @@ use std::process::Stdio;
 
 use bmo_agency_client::{
   WorkspaceBranch as BranchReading, WorkspaceDevServer as DevServer, WorkspaceFile as ChangedFile,
-  WorkspaceOverlap as Overlap,
+  WorkspaceMainClash as MainClash, WorkspaceOverlap as Overlap, WorkspaceOverlaps,
 };
 use policy::workers::WORKERS;
 
 use super::Ground;
 use super::base_mains::main_and_remote;
+use super::branch_clashes;
 use super::checkouts::{git_at, main_branch};
 use super::loan_branch::{self, job_branch};
 use crate::Refusal;
@@ -287,78 +288,70 @@ pub(crate) fn same_place(one: &str, other: &str) -> bool {
   }
 }
 
-// The files git cannot merge on their own between two branches: `git merge-tree --write-tree` answers 1 with the
-// tree and then the conflicted paths, one to a line.
-fn clash(base: &str, one: &str, other: &str) -> Vec<String> {
-  let done = std::process::Command::new("git")
-    .args(["-C", base, "merge-tree", "--write-tree", "--name-only", "--no-messages", one, other])
-    .stdin(Stdio::null())
-    .output();
+// The items with a live job, one parked on a hold or a wait among them.
+async fn live_items(ground: &Ground) -> Result<BTreeSet<i64>, Refusal> {
+  let live = crate::job_facts::LIVE;
+  let rows = store::all(
+    &ground.db,
+    &format!(r#"SELECT DISTINCT "item_id" FROM "jobs" WHERE "state" IN {live}"#),
+    vec![],
+  )
+  .await?;
 
-  match done {
-    Ok(done) if done.status.code() == Some(1) => String::from_utf8_lossy(&done.stdout)
-      .lines()
-      .skip(1)
-      .filter(|line| !line.is_empty())
-      .map(str::to_owned)
-      .collect(),
-    _ => vec![],
-  }
+  Ok(rows.iter().filter_map(|row| row.try_get("", "item_id").ok()).collect())
 }
 
-/// The files the items at work change alike, by repository and pair of items, each pair once.
-pub async fn overlaps(ground: &Ground) -> Result<Vec<Overlap>, Refusal> {
-  let at_work: BTreeSet<i64> = crate::queue::holds::jobs_at_work(&ground.db)
-    .await?
-    .into_iter()
-    .map(|(_, item, _)| item)
-    .collect();
+/// What the branches of the live items clash on, by repository: each one's clash with main, and the files each
+/// pair changes alike, each pair once (`branch_clashes`).
+pub async fn overlaps(ground: &Ground) -> Result<WorkspaceOverlaps, Refusal> {
+  let live = live_items(ground).await?;
+  let mut found = WorkspaceOverlaps {
+    overlaps: vec![],
+    main_clashes: vec![],
+  };
 
-  if at_work.len() < 2 {
-    return Ok(vec![]);
+  if live.is_empty() {
+    return Ok(found);
   }
 
   let bases = bases(ground).await?;
 
   tokio::task::spawn_blocking(move || {
-    let mut found = vec![];
-
     for base in &bases {
       let main = compared_main(&base.path);
-      let branches: Vec<(i64, String, BTreeSet<String>)> = work_branches(&base.path)
-        .into_iter()
-        .filter(|(item, _)| at_work.contains(item))
-        .map(|(item, branch)| {
-          let path = standing_path(&base.path, &branch);
-          let files = changed_files(&base.path, &main, &branch, path.as_deref());
+      let failed = |why: String| format!("{}: its branches could not be read: {why}", base.name);
+      let branches = branch_clashes::branches(&base.path, &main, &live).map_err(failed)?;
 
-          (item, branch, files.into_iter().map(|file| file.path).collect::<BTreeSet<String>>())
-        })
-        .filter(|(_, _, files)| !files.is_empty())
-        .collect();
-
-      for (at, (item, branch, files)) in branches.iter().enumerate() {
-        for (other, other_branch, other_files) in &branches[at + 1..] {
-          let shared: Vec<String> = files.intersection(other_files).cloned().collect();
-
-          if shared.is_empty() {
-            continue;
-          }
-
-          found.push(Overlap {
+      for (item, branch) in &branches {
+        if !branch.main_clash.is_empty() {
+          found.main_clashes.push(MainClash {
             repository: base.name.clone(),
-            items: vec![*item, *other],
-            files: shared,
-            clash: clash(&base.path, branch, other_branch),
+            item: *item,
+            files: branch.main_clash.iter().cloned().collect(),
           });
         }
       }
+
+      for pair in branch_clashes::pairs(&base.path, &main, &branches).map_err(failed)? {
+        if pair.files.is_empty() && pair.clash.is_empty() {
+          continue;
+        }
+
+        found.overlaps.push(Overlap {
+          repository: base.name.clone(),
+          later: branch_clashes::later(&branches, pair.items),
+          items: pair.items.to_vec(),
+          files: pair.files,
+          clash: pair.clash,
+        });
+      }
     }
 
-    found
+    Ok::<_, String>(found)
   })
   .await
-  .map_err(|why| Refusal::failed(why.to_string()))
+  .map_err(|why| Refusal::failed(why.to_string()))?
+  .map_err(Refusal::failed)
 }
 
 /// The item's checkouts cleaned once no job of it is at work (docs/worker-slots.md, 「An item's workspace」): in
@@ -477,7 +470,7 @@ pub async fn tell_overlaps(ground: &Ground) -> Result<(), String> {
   let db = &ground.db;
   let vars = ground.vars();
 
-  for overlap in overlaps(ground).await.map_err(|why| why.detail)? {
+  for overlap in overlaps(ground).await.map_err(|why| why.detail)?.overlaps {
     let [item, other] = overlap.items[..] else { continue };
     let key = format!("{OVERLAP_TOLD_PREFIX}{}:{item}:{other}", overlap.repository);
     let files = overlap.files.join(", ");

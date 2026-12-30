@@ -3269,9 +3269,9 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/job-reviews` | Examine a job's report under review, as a supervisor asks: ask the worker, send the work back, pass the check due, or put the work to the owner. |
 | POST | `/overrun-closings` | Close an overrun a supervisor was warned of: what it found, the cause, what it did and the evidence. |
 | POST | `/jobs/{jobId}/owner-pass` | The owner passes the stage of a job under review himself, from the console, as its orderer would; a pass at the last stage hands the job its close. |
-| GET | `/items/{itemId}/workspace` | An item's workspace: its job branch in every repository it stands in, the item's jobs and its overlaps with other items at work (`docs/worker-slots.md`, 「An item's workspace」). |
+| GET | `/items/{itemId}/workspace` | An item's workspace: its job branch in every repository it stands in, the item's jobs, its branch's clashes with main and its overlaps with other live items (`docs/worker-slots.md`, 「An item's workspace」). |
 | POST | `/items/{itemId}/workspace/clean` | Clean an item's workspace once no job of it is at work; refused `job-at-work` before. |
-| GET | `/workspace-overlaps` | The files two items at work change alike in one repository, with those whose merge would clash. |
+| GET | `/workspace-overlaps` | The files two live items change alike in one repository, with those whose merge would clash, and each branch's clash with main. |
 | POST | `/pane-deaths` | A head pane died: `agent` is the key its head stands under (`docs/agent-control.md`, 「A place's key」); where it is a checkout's, every job that checkout is running ends failed with the exit `code` and the `last` stderr line as its report, and a supervisor's head ends no job. |
 
 The list answers the newest jobs first, `limit` of them (50 where it names none, at most 500), and pages by a

@@ -80,9 +80,15 @@ async fn an_item_s_branch_is_read_its_overlap_named_and_its_landed_branch_cleane
   branch_writing(&at(&base), "work/7", "seven\n");
   branch_writing(&at(&base), "work/8", "eight\n");
   git(&["-C", &at(&base), "branch", "work/9", "main"]);
+  // Item 6's branch clashes with a main that moved on after it, and its job is parked under review.
+  git(&["-C", &at(&base), "switch", "-q", "-c", "work/6", "main"]);
+  commit_file(&at(&base), "other.txt", "six\n");
+  git(&["-C", &at(&base), "switch", "-q", "main"]);
+  commit_file(&at(&base), "other.txt", "main\n");
   repository(scratch.db(), "repo", &at(&base), &[]).await;
   job(&scratch, 1, 7, "running").await;
   job(&scratch, 2, 8, "running").await;
+  job(&scratch, 3, 6, "reviewing").await;
 
   let port = front(&scratch, home.path()).await;
   let (status, workspace) = ask(port, reqwest::Method::GET, "/items/7/workspace").await;
@@ -102,7 +108,7 @@ async fn an_item_s_branch_is_read_its_overlap_named_and_its_landed_branch_cleane
 
   assert_eq!(
     (&branch["repository"], &branch["ahead"], &branch["behind"]),
-    (&"repo".into(), &1.into(), &0.into())
+    (&"repo".into(), &1.into(), &1.into())
   );
   assert_eq!(branch["files"][0]["path"], "file.txt", "{branch}");
   assert!(branch["patch"].as_str().unwrap().contains("+seven"), "{branch}");
@@ -112,6 +118,16 @@ async fn an_item_s_branch_is_read_its_overlap_named_and_its_landed_branch_cleane
   let (status, overlaps) = ask(port, reqwest::Method::GET, "/workspace-overlaps").await;
 
   assert_eq!((status, overlaps["overlaps"].as_array().map(Vec::len)), (200, Some(1)), "{overlaps}");
+  assert_eq!(overlaps["overlaps"][0]["files"], serde_json::json!(["file.txt"]), "{overlaps}");
+
+  let main_clash = serde_json::json!([{ "repository": "repo", "item": 6, "files": ["other.txt"] }]);
+
+  assert_eq!(overlaps["mainClashes"], main_clash, "{overlaps}");
+
+  let (status, six) = ask(port, reqwest::Method::GET, "/items/6/workspace").await;
+
+  assert_eq!((status, &six["mainClashes"]), (200, &main_clash), "{six}");
+  assert_eq!(six["overlaps"], serde_json::json!([]), "{six}");
 
   let (status, refused) = ask(port, reqwest::Method::POST, "/items/7/workspace/clean").await;
 

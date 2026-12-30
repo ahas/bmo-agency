@@ -285,6 +285,7 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "WorkspaceDevServer" => g.subschema_for::<WorkspaceDevServer>(),
     "WorkspaceOverlap" => g.subschema_for::<WorkspaceOverlap>(),
     "WorkspaceOverlaps" => g.subschema_for::<WorkspaceOverlaps>(),
+    "WorkspaceMainClash" => g.subschema_for::<WorkspaceMainClash>(),
     "WorkspaceCleaned" => g.subschema_for::<WorkspaceCleaned>(),
     "ReviewPosition" => g.subschema_for::<ReviewPosition>(),
     "JobPage" => g.subschema_for::<JobPage>(),

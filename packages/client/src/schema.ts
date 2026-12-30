@@ -1424,7 +1424,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The files two items at work change alike in one repository, with those whose merge would clash. */
+        /** The files two live items change alike in one repository, with those whose merge would clash, and each branch's clash with main. */
         get: operations["listWorkspaceOverlaps"];
         put?: never;
         post?: never;
@@ -7485,8 +7485,8 @@ export interface components {
             separate?: boolean;
         };
         /**
-         * @description Workspace: an item's job branch in every repository it stands in, its jobs, and the overlaps with other items
-         *     at work.
+         * @description Workspace: an item's job branch in every repository it stands in, its jobs, its clashes with main and the
+         *     overlaps with other live items.
          */
         Workspace: {
             /** Format: int64 */
@@ -7497,6 +7497,7 @@ export interface components {
             jobs: components["schemas"]["WorkspaceJob"][];
             branches: components["schemas"]["WorkspaceBranch"][];
             overlaps: components["schemas"]["WorkspaceOverlap"][];
+            mainClashes: components["schemas"]["WorkspaceMainClash"][];
         };
         /** @description WorkspaceJob: one job of an item, newest first. */
         WorkspaceJob: {
@@ -7559,20 +7560,33 @@ export interface components {
             /** @description The last lines of its log. */
             logTail: string[];
         };
-        /** @description WorkspaceOverlap: files two items at work both change in one repository, `clash` those git cannot merge. */
+        /**
+         * @description WorkspaceOverlap: files two live items both change in one repository, `clash` those git cannot merge and
+         *     `later` the item of the two that merges after the other, where that is set.
+         */
         WorkspaceOverlap: {
             repository: string;
             items: number[];
             files: string[];
             clash: string[];
+            /** Format: int64 */
+            later: number | null;
+        };
+        /** @description WorkspaceMainClash: the files a live item's branch clashes with main on in one repository. */
+        WorkspaceMainClash: {
+            repository: string;
+            /** Format: int64 */
+            item: number;
+            files: string[];
         };
         /** @description WorkspaceCleaned: what a clean of an item's workspace did, one line each. */
         WorkspaceCleaned: {
             lines: string[];
         };
-        /** @description WorkspaceOverlaps: every overlap between items at work. */
+        /** @description WorkspaceOverlaps: every overlap between live items, and every clash of one with main. */
         WorkspaceOverlaps: {
             overlaps: components["schemas"]["WorkspaceOverlap"][];
+            mainClashes: components["schemas"]["WorkspaceMainClash"][];
         };
         /** @description RoadBlockPage: */
         RoadBlockPage: {

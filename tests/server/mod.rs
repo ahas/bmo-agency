@@ -243,6 +243,7 @@ mod lines {
 mod places {
   mod base_mains;
   mod branch;
+  mod branch_clashes;
   mod checkouts;
   mod claims;
   mod dev_shares;

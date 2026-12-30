@@ -4,7 +4,7 @@
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use bmo_agency_client::{Workspace, WorkspaceCleaned, WorkspaceJob, WorkspaceOverlaps};
+use bmo_agency_client::{Workspace, WorkspaceCleaned, WorkspaceJob};
 use serde_json::json;
 
 use super::{Call, Refused, Route, answer};
@@ -34,7 +34,7 @@ async fn at_work(ground: &Ground, item: i64) -> Result<bool, Refused> {
 }
 
 /// `GET /items/{itemId}/workspace`: the item's job branch in every repository it stands in, its jobs and the
-/// overlaps with other items at work.
+/// clashes of its branch.
 pub struct WorkspaceRead;
 
 impl Route for WorkspaceRead {
@@ -66,11 +66,10 @@ impl Route for WorkspaceRead {
         })
       })
       .collect();
-    let overlaps = workspace::overlaps(ground)
-      .await?
-      .into_iter()
-      .filter(|overlap| overlap.items.contains(&item))
-      .collect();
+    let mut clashes = workspace::overlaps(ground).await?;
+
+    clashes.overlaps.retain(|overlap| overlap.items.contains(&item));
+    clashes.main_clashes.retain(|clash| clash.item == item);
 
     Ok(answer(
       StatusCode::OK,
@@ -80,7 +79,8 @@ impl Route for WorkspaceRead {
         at_work: at_work(ground, item).await?,
         jobs,
         branches: workspace::branches(ground, item).await?,
-        overlaps,
+        overlaps: clashes.overlaps,
+        main_clashes: clashes.main_clashes,
       }),
     ))
   }
@@ -88,7 +88,7 @@ impl Route for WorkspaceRead {
 
 crate::moved!(WorkspaceRead);
 
-/// `GET /workspace-overlaps`: the files the items at work change alike, by repository and pair of items.
+/// `GET /workspace-overlaps`: what the branches of the live items clash on, with main and with each other.
 pub struct WorkspaceOverlapList;
 
 impl Route for WorkspaceOverlapList {
@@ -97,9 +97,9 @@ impl Route for WorkspaceOverlapList {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let ground = call.shared_ground();
-    let overlaps = workspace::overlaps(&ground).await?;
+    let clashes = workspace::overlaps(&ground).await?;
 
-    Ok(answer(StatusCode::OK, json!(WorkspaceOverlaps { overlaps })))
+    Ok(answer(StatusCode::OK, json!(clashes)))
   }
 }
 

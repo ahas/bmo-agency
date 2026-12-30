@@ -10,6 +10,7 @@
 
 pub mod base_mains;
 pub mod branch;
+pub mod branch_clashes;
 pub mod checkouts;
 pub mod claims;
 pub mod dev;

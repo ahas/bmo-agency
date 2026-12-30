@@ -6044,7 +6044,7 @@
         "tags": [
           "workspaces"
         ],
-        "summary": "The files two items at work change alike in one repository, with those whose merge would clash.",
+        "summary": "The files two live items change alike in one repository, with those whose merge would clash, and each branch's clash with main.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -26938,6 +26938,12 @@
             "items": {
               "$ref": "#/components/schemas/WorkspaceOverlap"
             }
+          },
+          "mainClashes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceMainClash"
+            }
           }
         },
         "required": [
@@ -26946,9 +26952,10 @@
           "atWork",
           "jobs",
           "branches",
-          "overlaps"
+          "overlaps",
+          "mainClashes"
         ],
-        "description": "Workspace: an item's job branch in every repository it stands in, its jobs, and the overlaps with other items\nat work."
+        "description": "Workspace: an item's job branch in every repository it stands in, its jobs, its clashes with main and the\noverlaps with other live items."
       },
       "WorkspaceJob": {
         "type": "object",
@@ -27148,15 +27155,47 @@
             "items": {
               "type": "string"
             }
+          },
+          "later": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         },
         "required": [
           "repository",
           "items",
           "files",
-          "clash"
+          "clash",
+          "later"
         ],
-        "description": "WorkspaceOverlap: files two items at work both change in one repository, `clash` those git cannot merge."
+        "description": "WorkspaceOverlap: files two live items both change in one repository, `clash` those git cannot merge and\n`later` the item of the two that merges after the other, where that is set."
+      },
+      "WorkspaceMainClash": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "item": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "repository",
+          "item",
+          "files"
+        ],
+        "description": "WorkspaceMainClash: the files a live item's branch clashes with main on in one repository."
       },
       "WorkspaceCleaned": {
         "type": "object",
@@ -27181,12 +27220,19 @@
             "items": {
               "$ref": "#/components/schemas/WorkspaceOverlap"
             }
+          },
+          "mainClashes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceMainClash"
+            }
           }
         },
         "required": [
-          "overlaps"
+          "overlaps",
+          "mainClashes"
         ],
-        "description": "WorkspaceOverlaps: every overlap between items at work."
+        "description": "WorkspaceOverlaps: every overlap between live items, and every clash of one with main."
       },
       "RoadBlockPage": {
         "type": "object",
