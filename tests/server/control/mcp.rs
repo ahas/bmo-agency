@@ -613,6 +613,8 @@ async fn the_agent_road_tools_answer_in_the_shape_their_output_schema_declares()
 
   std::fs::create_dir_all(&data).unwrap();
 
+  crate::support::grounds::settled(scratch.db(), home.path()).await;
+
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let client =
     bmo_agency_client::AgencyClient::new(&format!("http://127.0.0.1:{}", server.port), token).unwrap();

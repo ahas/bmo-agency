@@ -667,7 +667,8 @@ performs.
   does not (`docs/role-agents.md`, 「An agent that follows its asker」). A supervisor the store does not hold is
   refused 422 `unknown-supervisor`. Beside them `askerResearchRoads` answers the roads that supervisor's research
   setting names, which a research it asks walks before any seat (`docs/supervisors.md`, 「The road its researches
-  take」), empty where it takes the research agents' own. Asked with no `askedBy`, the role answers as above,
+  take」), empty where it takes the research agents' own. A read of one role that features are told with also
+  answers `functions`, each with `name`, `on`, `why` and `roads` (`docs/agent-roles.md`, 「A feature's agent」). Asked with no `askedBy`, the role answers as above,
   every agent with no `askerRoads`.
 - **`GET /roles` answers `roles`, `bundles`, `skills` and `lines`:** every role in the order a screen lists
   them, every bundle the policy declares with its `name`, `code` and `label`, the name of every skill a
@@ -2148,16 +2149,30 @@ notice that holds nothing is withdrawn.
   where the road answered with nothing or failed otherwise, naming why. A translation none of whose role's agents has
   quota left waits, as every run does (`docs/provider-order.md`, 「Whether a road can answer」).
 
+### agent-functions
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/agent-functions` | Every feature an agent is picked for: `name`, `role`, `agent` (a name, `off` or null), and `provider` and `model` that would take it now or the `code` and `why` it rests by. |
+| PUT | `/agent-functions/{name}` | `{"agent": <name, "off" or null>}` picks, switches off or leaves the default; answers the feature as above. |
+
+- **The platform's own call or an administrator's alone,** any other person refused 403 `forbidden`; a feature no
+  policy names is 404 `not-found`, an agent no agent holds 422 `unknown-agent`.
+
 ### agent-answers
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/agent-answers` | One OpenAI chat completion whose `model` is `agent:<name>`, answered by that agent; 200 with a chat completion, else an error in the OpenAI shape. |
+| POST | `/agent-answers` | One OpenAI chat completion whose `model` is `agent:<name>`, answered by that agent; 200 with a chat completion, or its stream where `stream` is true, else an error in the OpenAI shape. |
+| GET | `/agent-answers/{name}` | The `provider` and `model` that agent would answer on now, else the refusal it would answer a question with. |
 
-- **A caller asks the gateway, not this route:** the gateway's front sends such a request on here
-  (`docs/own-llm.md`, 「An agent answers as a model」). `x-bmo-background: 1` marks it background work.
-- **The refusals:** 400 `bad-request` or `text-only` (a picture asked of a road on Claude Code), 404
-  `unknown-agent`, 409 `agent-off` or `no-road`, 503 `road-closed`, 502 `no-answer`.
+- **A caller asks the gateway, not these routes:** the gateway's front sends a chat completion on to the first and
+  `GET /v1/models/agent:<name>` to the second (`docs/own-llm.md`, 「An agent answers as a model」).
+- **The headers:** `x-bmo-background: 1` marks the question background work, `x-bmo-watch` a watch of a screen,
+  and `x-bmo-own-engine` keeps it to providers whose declaration says their engine is the owner's own. An answer
+  off a gateway road carries the `x-bmo-waited-ms` and `x-bmo-beside` the gateway said of it.
+- **The refusals:** 400 `bad-request` or `text-only` (on Claude Code, anything but words and `data:` pictures),
+  404 `unknown-agent`, 409 `agent-off`, `no-road` or `function-off`, 503 `road-closed`, 502 `no-answer`.
 
 ### greetings
 

@@ -4,6 +4,7 @@
 
 mod account_routes;
 pub mod agent_answers;
+mod agent_functions;
 mod agent_roles;
 mod agent_sampling;
 mod asides;
@@ -483,6 +484,11 @@ impl Call {
 
   /// The ground the server stands on: its store, configuration, peers, events, hooks and trees.
   pub fn ground(&self) -> &Ground {
+    &self.ground
+  }
+
+  /// The ground as work that outlives the request holds it.
+  pub fn ground_arc(&self) -> &Arc<Ground> {
     &self.ground
   }
 

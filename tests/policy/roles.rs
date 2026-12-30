@@ -1,14 +1,12 @@
-//! The roles policy (docs/agent-roles.md, 「The roles the policy seeds」): the eleven seeded roles with their
+//! The roles policy (docs/agent-roles.md, 「The roles the policy seeds」): the fifteen seeded roles with their
 //! lines, caps, sessions, descriptions, provider prompts and orders, the defaults nothing names, the
 //! supervisor bundles and the shape of a role's name.
-
-use std::collections::BTreeSet;
 
 use policy::roles::*;
 use regex::Regex;
 
 #[test]
-fn the_policy_seeds_the_eleven_roles_in_the_order_a_screen_lists_them() {
+fn the_policy_seeds_the_fifteen_roles_in_the_order_a_screen_lists_them() {
   let names: Vec<&str> = ROLES.roles.iter().map(|role| role.name.as_str()).collect();
 
   assert_eq!(
@@ -24,7 +22,11 @@ fn the_policy_seeds_the_eleven_roles_in_the_order_a_screen_lists_them() {
       "translator",
       "note-assistant",
       "narrator",
-      "reviewer"
+      "reviewer",
+      "picture-reader",
+      "challenge-reader",
+      "screen-watcher",
+      "research-reviewer"
     ]
   );
 }
@@ -48,49 +50,24 @@ fn each_role_starts_with_the_agents_the_owner_decided() {
   }
 }
 
+// Which providers an installation registers is its own, so the policy names none of them and no model.
 #[test]
-fn the_worker_goes_out_on_deepseeks_flash_model_first() {
-  let worker = ROLES.role("worker").unwrap();
-
-  assert_eq!(
-    (worker.order[0].provider.as_str(), worker.order[0].model.as_str()),
-    ("deepseek", "deepseek-flash")
-  );
-}
-
-#[test]
-fn every_order_names_a_provider_once_and_every_role_names_its_line() {
-  let follows: Vec<&str> = ROLES
-    .roles
-    .iter()
-    .filter(|role| role.order.is_empty())
-    .map(|role| role.name.as_str())
-    .collect();
-
-  assert_eq!(
-    follows,
-    ["coder", "scout", "verifier", "reviewer"],
-    "the roles the policy names no road for"
-  );
-
+fn no_role_names_a_model_and_every_role_names_its_line() {
   for role in &ROLES.roles {
-    let providers: BTreeSet<&str> = role.order.iter().map(|entry| entry.provider.as_str()).collect();
-
-    assert_eq!(providers.len(), role.order.len(), "{} names a provider twice", role.name);
+    assert!(role.order.is_empty(), "{} names a model", role.name);
     assert!(
       ["worker", "search", "browse", "plain", "translate"].contains(&role.line.as_str()),
       "{}",
       role.name
     );
+  }
+}
 
-    for entry in &role.order {
-      assert!(
-        harness_providers::provider(&entry.provider).is_some(),
-        "{} names {}",
-        role.name,
-        entry.provider
-      );
-    }
+#[test]
+fn every_feature_names_a_seeded_role() {
+  for function in &ROLES.functions {
+    assert!(ROLES.holds(&function.role), "{} names {}", function.name, function.role);
+    assert!(function.told_with.as_deref().is_none_or(|role| ROLES.holds(role)), "{}", function.name);
   }
 }
 
@@ -171,7 +148,7 @@ fn the_scout_and_the_verifier_are_worker_line_roles_with_one_agent_each() {
 }
 
 #[test]
-fn the_note_assistant_reaches_nothing_and_starts_on_the_default_answerers_road() {
+fn the_note_assistant_reaches_nothing_and_starts_on_a_main_model_that_thinks() {
   let assistant = ROLES.role("note-assistant").unwrap();
 
   assert_eq!(
@@ -185,13 +162,8 @@ fn the_note_assistant_reaches_nothing_and_starts_on_the_default_answerers_road()
     Sessions::Fresh,
     "agency keeps no session for an agent carrying every note's asks; its caller names the one a talk continues"
   );
-  assert_eq!(
-    assistant
-      .order
-      .iter()
-      .map(|entry| (entry.provider.as_str(), entry.model.as_str(), entry.effort.as_deref(), entry.thinking))
-      .collect::<Vec<_>>(),
-    [("claude-code", "claude-opus-5-5", Some("medium"), Some(true))]
-  );
+  let first = assistant.first_road.as_ref().unwrap();
+
+  assert_eq!((first.model, first.thinking), (Tier::Main, Some(true)));
   assert!(!ROLES.default_role("note-assistant"), "the note assistant is a role its caller names");
 }

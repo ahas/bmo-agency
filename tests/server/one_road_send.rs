@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::grounds::deployment;
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 use agency_server::Service;
@@ -14,7 +15,6 @@ use agency_server::config::Config;
 use agency_server::herdr_backend::{HerdrSessions, SessionChanged};
 use agency_server::lines::place::Place;
 use agency_server::places::{Ground, Places};
-use agency_server::seeds::deployment;
 use agent_session::{Outcome, RoomBlock, Send, SendContext, SessionId, Sessions};
 use harness_providers::Machine;
 

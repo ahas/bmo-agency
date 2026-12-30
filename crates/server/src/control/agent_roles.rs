@@ -662,11 +662,33 @@ impl Route for RoleRead {
       keep_reached(call.ground(), acting, &role, &mut shown).await?;
     }
 
+    tell_functions(call.ground(), &role.name, &mut shown).await?;
+
     Ok(answer(StatusCode::OK, shown))
   }
 }
 
 crate::moved!(RoleRead);
+
+// The features told with the role, each with whether it is on, why it rests and the roads it goes out on.
+async fn tell_functions(ground: &Ground, role: &str, shown: &mut Value) -> Result<(), Refused> {
+  let mut told = Vec::new();
+
+  for function in ROLES.functions.iter().filter(|function| function.told_with.as_deref() == Some(role)) {
+    let (roads, why) = match crate::agent_answers::listed(ground, function, role).await {
+      Ok(roads) => (roads, None),
+      Err(refused) => (Vec::new(), Some(refused.detail)),
+    };
+
+    told.push(json!({ "name": function.name, "on": why.is_none(), "why": why, "roads": roads }));
+  }
+
+  if !told.is_empty() {
+    shown["functions"] = json!(told);
+  }
+
+  Ok(())
+}
 
 // A role's seats stand under every account, so a run's read keeps those its account reaches alone.
 async fn keep_reached(

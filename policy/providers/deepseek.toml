@@ -13,6 +13,8 @@ owners_engine = false
 
 # How its light models' names open, for a seat that wants a small one.
 light = ["deepseek-flash"]
+# How its main models' names open, for a seat that does the work itself.
+main = ["deepseek-flash"]
 
 # The share of a model's window a session may fill before it is folded, at a tier the fold-ratio table
 # holds no row for (docs/sessions.md, 「Session compaction」): half the window.

@@ -2221,6 +2221,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent-functions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every feature an agent is picked for, and how each stands. */
+        get: operations["getAgentFunctions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent-functions/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The agent of one feature picked, switched off or left to the default. */
+        put: operations["putAgentFunctions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent-answers": {
         parameters: {
             query?: never;
@@ -2232,6 +2266,23 @@ export interface paths {
         put?: never;
         /** One OpenAI chat completion answered by the agent its model `agent:<name>` names, on its roads. */
         post: operations["createAgentAnswers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent-answers/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The provider and model the agent of a name would answer on now, or why none would. */
+        get: operations["getAgentAnswers"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8526,6 +8577,29 @@ export interface components {
         GithubDeliveryTaken: {
             taken: boolean;
         };
+        /** @description AgentFunctionList: every feature an agent is picked for. */
+        AgentFunctionList: {
+            functions: components["schemas"]["AgentFunction"][];
+        };
+        /** @description AgentFunction: one feature an agent is picked for, and how it stands. */
+        AgentFunction: {
+            name: string;
+            /** @description the role whose agent takes it where none is picked */
+            role: string;
+            /** @description an agent's name, `off`, or null for the default */
+            agent: string | null;
+            /** @description what would take it now; both null while it rests, or where the service goes on with its own agents */
+            provider: string | null;
+            model: string | null;
+            /** @description why it rests, as a kebab-case code and a sentence; null while it is on */
+            code: string | null;
+            why: string | null;
+        };
+        /** @description AgentFunctionChange: the body that picks a feature's agent. */
+        AgentFunctionChange: {
+            /** @description an agent's name, `off`, or null for the default */
+            agent: string | null;
+        };
         /** @description TranslationRun: a translation as it came back, whole, with the road it went out on. */
         TranslationRun: {
             text: string;
@@ -9572,6 +9646,8 @@ export interface components {
              *     it asks goes out on before any its seats follow or hold; empty where it takes the research agents' own
              */
             askerResearchRoads?: components["schemas"]["AgentRoad"][] | null;
+            /** @description on a read of one role that features are told with, how each stands */
+            functions?: components["schemas"]["RoleFunction"][] | null;
             /**
              * @description the text a run of it is given beside its prompt where its program stands on a provider, by provider
              * @default {}
@@ -9830,6 +9906,21 @@ export interface components {
          * @enum {string}
          */
         RoleSessions: "keep" | "fresh";
+        /**
+         * @description RoleFunction: a feature a service runs itself, as the role it is told with is read (docs/agent-roles.md,
+         *     「A feature's agent」).
+         */
+        RoleFunction: {
+            name: string;
+            on: boolean;
+            /**
+             * @description why it rests and where its agent is picked, null while it is on
+             * @default null
+             */
+            why: string | null;
+            /** @description the roads it goes out on, in order; empty where the service goes on with the agents it already runs */
+            roads: components["schemas"]["AgentRoad"][];
+        };
         /** @description RoleAsk: the body that adds a role. */
         RoleAsk: {
             name: string;
@@ -19028,6 +19119,59 @@ export interface operations {
             422: components["responses"]["BadSignature"];
         };
     };
+    getAgentFunctions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentFunctionList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putAgentFunctions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentFunctionChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentFunction"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnknownAgent"];
+        };
+    };
     createAgentAnswers: {
         parameters: {
             query?: never;
@@ -19053,6 +19197,30 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["TextOnly"];
+        };
+    };
+    getAgentAnswers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnknownAgent"];
         };
     };
     createTranslationRuns: {

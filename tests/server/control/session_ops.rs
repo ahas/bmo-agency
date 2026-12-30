@@ -1369,6 +1369,8 @@ async fn a_hand_over_the_job_pipeline_did_not_take_is_refused_and_the_session_st
   std::fs::create_dir_all(&data).unwrap();
   crate::support::grounds::deepseek_road(home.path());
 
+  crate::support::grounds::settled(scratch.db(), home.path()).await;
+
   let server = standing::stand_server(home.path(), &data, &scratch.address(), "secret");
   let port = server.port;
   let (status, started) = ask(

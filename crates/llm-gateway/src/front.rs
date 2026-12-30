@@ -61,6 +61,7 @@ use crate::streams::{SESSION_HEADER, Streams};
 use crate::supply::{Payer, Supply};
 use crate::table::Owner;
 use harness_machine::card_master::Master;
+use policy::gateway::{BESIDE_HEADER, OWN_ENGINE_HEADER, WAITED_HEADER, WATCH_HEADER};
 
 /// The header the front names a request's payer to the child in, in place of any the caller sent.
 pub const PAYER_HEADER: &str = "x-bmo-payer";
@@ -72,14 +73,6 @@ struct Caller {
   own_key: bool,
   permit: Option<(Permit, bool)>,
 }
-
-/// The header a watch request names itself by, which is not handed on.
-pub const WATCH_HEADER: &str = "x-bmo-watch";
-
-/// The headers an answer of a request that stood in a line carries: how long it waited there, in milliseconds,
-/// and how many other requests its node had in hand as it was let in.
-pub const WAITED_HEADER: &str = "x-bmo-waited-ms";
-pub const BESIDE_HEADER: &str = "x-bmo-beside";
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -658,50 +651,58 @@ impl Front {
   }
 
   // One question for an agent sent on to agency's server, its answer and its refusals handed back as they came in
-  // the OpenAI shape. A caller that goes drops this, and the request to agency with it. Agency refusing the
-  // gateway's own credential is no refusal of the caller's.
-  async fn ask_agency(&self, question: Bytes, background: bool) -> Response {
-    let unanswered = |why: &str| openai_error(StatusCode::BAD_GATEWAY, why, "api_error", "no-answer");
-    let Some(data_root) = self.agency.get() else {
-      return unanswered("the gateway reaches no agency server");
-    };
-    let control = match Control::read(data_root, |name| std::env::var(name).ok()) {
-      Ok(control) => control,
-      Err(why) => return unanswered(&why),
-    };
-    let mut asked = reqwest::Client::new()
-      .post(format!("{}/agent-answers", control.base()))
-      .header(header::CONTENT_TYPE, "application/json")
-      .body(question);
+  // the OpenAI shape, a streamed answer as it comes. A caller that goes drops this, and the request to agency with
+  // it.
+  async fn ask_agency(&self, question: Bytes, asked: &HeaderMap) -> Response {
+    let marks: Vec<_> = [BACKGROUND_HEADER, WATCH_HEADER, OWN_ENGINE_HEADER]
+      .into_iter()
+      .filter_map(|name| Some((name, asked.get(name)?.clone())))
+      .collect();
+    let answered = self
+      .from_agency(|http, base| {
+        let mut request = http
+          .post(format!("{base}/agent-answers"))
+          .header(header::CONTENT_TYPE, "application/json")
+          .body(question);
 
-    if background {
-      asked = asked.header(BACKGROUND_HEADER, "1");
+        for (name, value) in marks {
+          request = request.header(name, value);
+        }
+
+        request
+      })
+      .await;
+
+    match answered {
+      Ok(answered) => relayed(answered).await,
+      Err(why) => unanswered(&why),
     }
+  }
 
-    let answered = match control.send(asked).await {
-      Ok(answered) => answered,
-      Err(why) => return unanswered(&format!("agency could not be asked: {why}")),
-    };
-    let status = answered.status();
-    let body = match answered.bytes().await {
-      Ok(body) => body,
-      Err(why) => return unanswered(&format!("agency's answer could not be read: {why}")),
-    };
-    let said: Value = serde_json::from_slice(&body).unwrap_or_default();
+  // What agency says of the agent a model name asks: the provider and model that would answer now, or why none
+  // would.
+  async fn describe_agent(&self, name: &str) -> Response {
+    let segment = percent_encoding::utf8_percent_encode(name, percent_encoding::NON_ALPHANUMERIC);
+    let answered = self.from_agency(|http, base| http.get(format!("{base}/agent-answers/{segment}"))).await;
 
-    if status.is_success() || said["error"].is_object() {
-      return (status, [(header::CONTENT_TYPE, "application/json")], body).into_response();
+    match answered {
+      Ok(answered) => relayed(answered).await,
+      Err(why) => unanswered(&why),
     }
-    if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
-      return unanswered("agency refused the gateway's own call");
-    }
+  }
 
-    openai_error(
-      status,
-      said["error"].as_str().unwrap_or("agency gave no answer"),
-      "api_error",
-      said["code"].as_str().unwrap_or("no-answer"),
-    )
+  // One call of agency's server under the credential its own settings name.
+  async fn from_agency(
+    &self,
+    request: impl FnOnce(reqwest::Client, &str) -> reqwest::RequestBuilder,
+  ) -> Result<reqwest::Response, String> {
+    let data_root = self.agency.get().ok_or("the gateway reaches no agency server")?;
+    let control = Control::read(data_root, |name| std::env::var(name).ok())?;
+
+    control
+      .send(request(reqwest::Client::new(), &control.base()))
+      .await
+      .map_err(|why| format!("agency could not be asked: {why}"))
   }
 
   /// One request, refused without the key, else carried to the child serving now and its answer
@@ -765,6 +766,9 @@ impl Front {
     {
       return not_yours();
     }
+    if let Some(name) = described.as_ref().and_then(|model| model.strip_prefix(AGENT_PREFIX)) {
+      return self.describe_agent(name).await;
+    }
     // A model request's body is read whole for the model it names, which a card is asked by and a cut
     // stream is told by.
     let (body, model, (seat, mut pass), resend) = if naming {
@@ -802,7 +806,7 @@ impl Front {
       if CHAT_PATHS.contains(&parts.uri.path())
         && model.as_deref().is_some_and(|named| named.starts_with(AGENT_PREFIX))
       {
-        return self.ask_agency(bytes, asker == Asker::Background).await;
+        return self.ask_agency(bytes, &parts.headers).await;
       }
       // A model request waits its turn in its registration's line and for a seat at one of its addresses, and
       // holds both places until its answer ends.
@@ -870,7 +874,7 @@ impl Front {
     let table = serving.table.clone();
 
     let (mut parts, body) = request.into_parts();
-    for name in UNPASSED.iter().chain(&[WATCH_HEADER]) {
+    for name in UNPASSED.iter().chain(&[WATCH_HEADER, OWN_ENGINE_HEADER]) {
       parts.headers.remove(*name);
     }
     // The payer is the front's to name, in place of any the caller sent, and a request on any other key goes on
@@ -1089,6 +1093,50 @@ impl Front {
     });
     Ok(Body::from(serde_json::to_vec(&listed).expect("a list read is written")))
   }
+}
+
+fn unanswered(why: &str) -> Response {
+  openai_error(StatusCode::BAD_GATEWAY, why, "api_error", "no-answer")
+}
+
+// Agency's answer as the caller reads it. Agency refusing the gateway's own credential is no refusal of the
+// caller's.
+async fn relayed(answered: reqwest::Response) -> Response {
+  let status = answered.status();
+  let carried: Vec<_> = [header::CONTENT_TYPE.as_str(), WAITED_HEADER, BESIDE_HEADER]
+    .into_iter()
+    .filter_map(|name| Some((name, answered.headers().get(name)?.clone())))
+    .collect();
+  let streams = streamed(answered.headers());
+  let with = |mut response: Response| {
+    for (name, value) in carried {
+      response.headers_mut().insert(name, value);
+    }
+    response
+  };
+
+  if status.is_success() && streams {
+    return with((status, Body::from_stream(answered.bytes_stream())).into_response());
+  }
+  let body = match answered.bytes().await {
+    Ok(body) => body,
+    Err(why) => return unanswered(&format!("agency's answer could not be read: {why}")),
+  };
+  let said: Value = serde_json::from_slice(&body).unwrap_or_default();
+
+  if status.is_success() || said["error"].is_object() {
+    return with((status, body).into_response());
+  }
+  if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+    return unanswered("agency refused the gateway's own call");
+  }
+
+  openai_error(
+    status,
+    said["error"].as_str().unwrap_or("agency gave no answer"),
+    "api_error",
+    said["code"].as_str().unwrap_or("no-answer"),
+  )
 }
 
 // A streamed answer carried back while its bytes are watched: from its headers on, a wait of the stall

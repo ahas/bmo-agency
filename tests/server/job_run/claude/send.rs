@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::grounds::deployment;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::door::execution::Identity;
@@ -25,7 +26,6 @@ use agency_server::job_run::claude::send::{
   with_work, work_clocks,
 };
 use agency_server::places::{Ground, Places};
-use agency_server::seeds::deployment;
 use agency_server::session_questions::Questions;
 use agency_server::worker_session::records;
 use agency_server::worker_session::records::{generation, note_carried, record};

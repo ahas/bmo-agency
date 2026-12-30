@@ -9,6 +9,8 @@ owners_engine = false
 
 # How its light models' names open, for a seat that wants a small one.
 light = ["gpt-5.6-luna"]
+# How its main models' names open, for a seat that does the work itself.
+main = ["gpt-5.6-sol"]
 
 [effort]
 # Every effort word a mapping of it may hold.

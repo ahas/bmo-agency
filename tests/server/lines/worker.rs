@@ -399,7 +399,7 @@ async fn a_worker_s_claude_run_goes_out_on_the_model_its_pin_names() {
   let home = tempfile::tempdir().unwrap();
   let ground = ground(&scratch, &home).await;
 
-  store::seed::settle(scratch.db(), &agency_server::seeds::deployment(&ground.machine()))
+  store::seed::settle(scratch.db(), &crate::support::grounds::deployment(&ground.machine()))
     .await
     .unwrap();
   crate::support::rows::seated_on_order(scratch.db(), "worker").await;

@@ -12,6 +12,7 @@ use std::os::unix::process::CommandExt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::support::grounds::deployment;
 use crate::support::grounds::{OrderEntry, set_provider_order};
 use agency_server::Service;
 use agency_server::config::Config;
@@ -21,7 +22,6 @@ use agency_server::places::Ground;
 use agency_server::queue::settings;
 use agency_server::road;
 use agency_server::road::Ask;
-use agency_server::seeds::deployment;
 use agency_server::translate::{
   KEY, LINE, Purpose, Refused, gateway_request, input, noted_system, spent_of, system_prompt, too_large,
   translate,
@@ -996,7 +996,7 @@ async fn a_translation_takes_no_road_of_an_agent_kept_for_the_runs_that_name_it(
 }
 
 // A process standing for a pane's program, in a group of its own so its own processes go with it.
-struct Standing(std::process::Child);
+pub(crate) struct Standing(std::process::Child);
 
 impl Drop for Standing {
   fn drop(&mut self) {
@@ -1009,7 +1009,7 @@ impl Drop for Standing {
   }
 }
 
-async fn comes_to(what: &str, held: impl Fn() -> bool) {
+pub(crate) async fn comes_to(what: &str, held: impl Fn() -> bool) {
   for _ in 0..600 {
     if held() {
       return;
@@ -1021,12 +1021,16 @@ async fn comes_to(what: &str, held: impl Fn() -> bool) {
   panic!("{what}");
 }
 
-fn session_of(pane: &ModelPane) -> Option<String> {
+pub(crate) fn session_of(pane: &ModelPane) -> Option<String> {
   agency_server::door::endpoint::session_named(pane.command.as_deref()?).map(str::to_owned)
 }
 
 // The program of a translation's pane, played once, its record under the login it was launched on.
-async fn answers_in_pane(herdr: HerdrModel, login: std::path::PathBuf, words: &'static str) -> Standing {
+pub(crate) async fn answers_in_pane(
+  herdr: HerdrModel,
+  login: std::path::PathBuf,
+  words: &'static str,
+) -> Standing {
   comes_to("the translation's pane stands", || {
     herdr.panes().iter().any(|pane| session_of(pane).is_some())
   })

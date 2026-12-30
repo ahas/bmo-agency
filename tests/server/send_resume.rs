@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::support::grounds::deployment;
 use agency_server::Service;
 use agency_server::apart_sessions;
 use agency_server::apart_sessions::{Answered, SessionKey};
@@ -20,7 +21,6 @@ use agency_server::lines::claude::Command;
 use agency_server::now_ms;
 use agency_server::places::Ground;
 use agency_server::role_agents::composed_as;
-use agency_server::seeds::deployment;
 use agent_session::{Apart, Mapping, Resume, WorkParts};
 use harness_providers::Machine;
 use serde_json::json;

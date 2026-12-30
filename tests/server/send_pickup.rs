@@ -8,6 +8,7 @@ use std::process::Child;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::support::grounds::deployment;
 use agency_server::door::aside;
 use agency_server::door::liveness::Program as LiveProgram;
 use agency_server::door::place_run::{pushed_messages, pushing_file, read_run, record_call};
@@ -24,7 +25,6 @@ use agency_server::run_groups::{KeptShell, kept_records};
 use agency_server::run_pickup::{
   HookEnd, InFlight, OwnPane, at_start, hook_round_end, hooked_round, keep, kept, waited,
 };
-use agency_server::seeds::deployment;
 use agency_server::send_keys::{Claim, Settled};
 use agency_testing::door::{answer, send_end};
 use agent_host::identity::ProcessIdentity;

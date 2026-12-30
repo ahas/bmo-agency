@@ -505,3 +505,19 @@ pub(super) const UNIT_SUBTREE_IN_QUERY: Param = Param {
   kind: "boolean",
   description: "with unit: that unit and every unit under it",
 };
+
+pub(super) const AGENT_ASKED_IN_PATH: Param = Param {
+  name: "name",
+  place: "path",
+  required: true,
+  kind: "string",
+  description: "what follows `agent:` in the model's name",
+};
+
+pub(super) const FUNCTION_IN_PATH: Param = Param {
+  name: "name",
+  place: "path",
+  required: true,
+  kind: "string",
+  description: "the feature's name",
+};

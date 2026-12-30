@@ -1018,16 +1018,23 @@ A chat completion whose model is `agent:<name>` is one question for an agent. Th
 model name, so a person's call key is refused, and sends it on to agency's server (`docs/api.md`,
 「agent-answers」) without standing it in a line; a caller that goes ends the request there too.
 
-- **The name** is a role agent's; a name no agent holds is read as a role's, taken by its first switched-on seat that
-  is no one's, or the reviewer's given
-  seat (`docs/agent-roles.md`, 「The reviewer role」).
+- **The name** is a feature's, answered by the agent picked for it (`docs/agent-roles.md`, 「A feature's agent」);
+  else a role agent's; a name no agent holds is read as a role's, taken by its first switched-on seat that is no
+  one's, or the one given the role's first road.
 - **The agent lends its roads alone,** the one in use first: no prompt, tool or seat of its role is taken. A road
-  refused for a limit or for access is left for the next, the list walked once; any other failure ends the ask.
+  that fails before the answer's first piece is left for the next, the list walked once: refused for a limit or for
+  access, not reached, answering a server's failure or nothing. A request the road refuses for itself ends the ask,
+  and after the first piece no other road is asked.
 - **On a gateway road** the request goes out as it came but for the model's name and the road's thinking
   setting. An agent an account owns goes out under its call key, on the account's own key's member where the model
   is a member that is not theirs already, and no organisation supply is taken; one of no account goes out under the
   gateway's key.
-- **On Claude Code** it is one run with no tool, a schema asked for said in the system prompt, words alone.
+- **On Claude Code** it is one run, a schema asked for said in the system prompt. It takes words and pictures sent
+  as `data:` addresses (PNG, JPEG, WebP, GIF): the pictures are written to a folder the run alone works in, with
+  `Read` its one tool, and the folder goes as the run ends. A run that holds no picture has no tool.
+- **A streamed answer** is passed on as it comes; Claude Code's goes as one piece once it is whole.
+- **`GET /v1/models/agent:<name>`** answers the provider and model that would take a question now, or why none
+  would.
 
 ### Role files
 

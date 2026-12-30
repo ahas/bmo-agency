@@ -13,6 +13,8 @@ owners_engine = false
 
 # How its light models' names open, for a seat that wants a small one.
 light = ["claude-haiku"]
+# How its main models' names open, for a seat that does the work itself.
+main = ["claude-opus"]
 
 # An organisation's key belongs to no one workspace, and every request on it names the workspace it is spent in:
 # the owner chooses it, or leaves the key's default (docs/provider-presence.md, 「A provider's workspace」).

@@ -109,6 +109,7 @@ mod m20280202_000001_job_results;
 mod m20280203_000001_catalogue_index;
 mod m20280204_000001_paid_call_permits;
 mod m20280205_000001_job_overruns;
+mod m20280206_000001_agent_functions;
 
 use bmo_app_store::adopt;
 use sea_orm::DatabaseConnection;
@@ -296,6 +297,9 @@ pub const JOB_OVERRUNS: &str = m20280205_000001_job_overruns::NAME;
 
 /// The migration that keeps the public plugin lists as last read.
 pub const CATALOGUE_INDEX: &str = m20280203_000001_catalogue_index::NAME;
+
+/// The migration that keeps what a store holding agents runs on as it stood when features came to have agents.
+pub const AGENT_FUNCTIONS: &str = m20280206_000001_agent_functions::NAME;
 
 /// The migration that lays the permits of the paid calls.
 pub const PAID_CALL_PERMITS: &str = m20280204_000001_paid_call_permits::NAME;
@@ -693,6 +697,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280203_000001_catalogue_index::Migration),
       Box::new(m20280204_000001_paid_call_permits::Migration),
       Box::new(m20280205_000001_job_overruns::Migration),
+      Box::new(m20280206_000001_agent_functions::Migration),
     ]
   }
 

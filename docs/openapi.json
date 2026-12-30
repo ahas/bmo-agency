@@ -212,6 +212,9 @@
       "name": "pull-request-reviews"
     },
     {
+      "name": "agent-functions"
+    },
+    {
       "name": "agent-answers"
     },
     {
@@ -9279,6 +9282,101 @@
         }
       }
     },
+    "/agent-functions": {
+      "get": {
+        "operationId": "getAgentFunctions",
+        "tags": [
+          "agent-functions"
+        ],
+        "summary": "Every feature an agent is picked for, and how each stands.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentFunctionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden"
+        ]
+      }
+    },
+    "/agent-functions/{name}": {
+      "put": {
+        "operationId": "putAgentFunctions",
+        "tags": [
+          "agent-functions"
+        ],
+        "summary": "The agent of one feature picked, switched off or left to the default.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentFunction"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnknownAgent"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "not-found",
+          "bad-request",
+          "unknown-agent"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the feature's name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentFunctionChange"
+              }
+            }
+          }
+        }
+      }
+    },
     "/agent-answers": {
       "post": {
         "operationId": "createAgentAnswers",
@@ -9323,6 +9421,49 @@
             }
           }
         }
+      }
+    },
+    "/agent-answers/{name}": {
+      "get": {
+        "operationId": "getAgentAnswers",
+        "tags": [
+          "agent-answers"
+        ],
+        "summary": "The provider and model the agent of a name would answer on now, or why none would.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnknownAgent"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "unknown-agent",
+          "agent-off",
+          "no-road",
+          "road-closed"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "what follows `agent:` in the model's name"
+            }
+          }
+        ]
       }
     },
     "/translation-runs": {
@@ -29397,6 +29538,92 @@
         ],
         "description": "GithubDeliveryTaken: a GitHub delivery taken, to be acted on after the answer."
       },
+      "AgentFunctionList": {
+        "type": "object",
+        "properties": {
+          "functions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentFunction"
+            }
+          }
+        },
+        "required": [
+          "functions"
+        ],
+        "description": "AgentFunctionList: every feature an agent is picked for."
+      },
+      "AgentFunction": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "description": "the role whose agent takes it where none is picked"
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "an agent's name, `off`, or null for the default"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "what would take it now; both null while it rests, or where the service goes on with its own agents"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "why it rests, as a kebab-case code and a sentence; null while it is on"
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "agent",
+          "provider",
+          "model",
+          "code",
+          "why"
+        ],
+        "description": "AgentFunction: one feature an agent is picked for, and how it stands."
+      },
+      "AgentFunctionChange": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "an agent's name, `off`, or null for the default"
+          }
+        },
+        "required": [
+          "agent"
+        ],
+        "description": "AgentFunctionChange: the body that picks a feature's agent."
+      },
       "TranslationRun": {
         "type": "object",
         "properties": {
@@ -32317,6 +32544,16 @@
             },
             "description": "on a read for a supervisor (`askedBy`), the roads that supervisor's research setting names, which a research\nit asks goes out on before any its seats follow or hold; empty where it takes the research agents' own"
           },
+          "functions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RoleFunction"
+            },
+            "description": "on a read of one role that features are told with, how each stands"
+          },
           "providerPrompts": {
             "type": "object",
             "additionalProperties": {
@@ -32796,6 +33033,39 @@
           "fresh"
         ],
         "description": "RoleSessions: whether a role's runs go on in the session an earlier run left while its cache is warm,\n`keep`, or each open a session of its own, `fresh`."
+      },
+      "RoleFunction": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "why it rests and where its agent is picked, null while it is on",
+            "default": null
+          },
+          "roads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRoad"
+            },
+            "description": "the roads it goes out on, in order; empty where the service goes on with the agents it already runs"
+          }
+        },
+        "required": [
+          "name",
+          "on",
+          "why",
+          "roads"
+        ],
+        "description": "RoleFunction: a feature a service runs itself, as the role it is told with is read (docs/agent-roles.md,\n「A feature's agent」)."
       },
       "RoleAsk": {
         "type": "object",

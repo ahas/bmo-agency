@@ -1,20 +1,33 @@
 //! An agent answering one question (docs/own-llm.md, 「An agent answers as a model」): an OpenAI chat completion
 //! asked of the model `agent:<name>`, answered on the agent's own roads, the one in use first — the request
-//! through the model gateway on a gateway road, a run apart with no tool on Claude Code. The agent lends its
-//! roads and its owner's supply alone: no prompt, no tool and no seat.
+//! through the model gateway on a gateway road, a run apart on Claude Code. The agent lends its roads and its
+//! owner's supply alone: no prompt, no tool of its own and no seat. A road that fails before the answer's first
+//! piece leaves the question to the next.
 
-use axum::http::StatusCode;
+use std::sync::Arc;
+
+use axum::http::{HeaderValue, StatusCode};
+use axum::response::sse::Event;
+use futures_util::stream::BoxStream;
+use futures_util::{Stream, StreamExt};
 use harness_providers::registered::Registered;
+use policy::gateway::{BACKGROUND_HEADER, BESIDE_HEADER, WAITED_HEADER, WATCH_HEADER};
+use policy::roles::{Function, ROLES};
 use serde_json::{Value, json};
+use sse_stream::{Sse, SseStream};
+use tokio::sync::mpsc;
 
 use crate::Refusal;
+use crate::agent_functions::{self, Choice};
+pub use crate::agent_pictures::Picture;
+use crate::agent_pictures::{Folder, picture};
 use crate::job_run::claude::failure::AccountFailure;
 use crate::order::{Entry, Order};
 use crate::places::Ground;
-use crate::queue::settings;
-use crate::reviewer_seat;
 use crate::road::{self, Ask, BlockKind, Closed};
 use crate::role_agents::RoleAgent;
+use crate::role_roads;
+use crate::run_ledger;
 use crate::supply::{Chosen, Source};
 use crate::translate::{self, LINE, Record, Work};
 
@@ -33,11 +46,51 @@ fn road_closed(why: impl Into<String>) -> Refusal {
   refusal(StatusCode::SERVICE_UNAVAILABLE, "road-closed", why)
 }
 
-/// Why one road gave no answer: a refusal that ends the ask, or the road's own failure in its words, `personal`
-/// where its limit or access is this ask's alone and no other run's: it went out on the owner's supply, or its
-/// key does not reach the name. `barred` says it was a limit or access refused, which the next road may pass.
+/// What the caller's headers say of a question: that it is background work, that it is a watch of a screen, and
+/// that only engines of the owner's own may answer it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Marks {
+  pub background: bool,
+  pub watch: bool,
+  pub own_engine: bool,
+}
+
+impl Marks {
+  // The marks the gateway is asked with.
+  fn sent(self) -> impl Iterator<Item = (&'static str, &'static str)> {
+    [(self.background, BACKGROUND_HEADER), (self.watch, WATCH_HEADER)]
+      .into_iter()
+      .filter_map(|(marked, header)| marked.then_some((header, "1")))
+  }
+}
+
+/// An agent's answer: whole, or as it comes where the request asked for a stream, with the headers the gateway
+/// said of its wait in line.
+pub struct Answer {
+  pub reply: Reply,
+  pub line: Vec<(&'static str, HeaderValue)>,
+}
+
+pub enum Reply {
+  Whole(Value),
+  Streamed(BoxStream<'static, Result<Event, std::io::Error>>),
+}
+
+impl Reply {
+  fn whole(value: Value) -> Answer {
+    Answer {
+      reply: Self::Whole(value),
+      line: Vec::new(),
+    }
+  }
+}
+
+/// What one road made of a question it gave no answer to.
 enum Failed {
+  /// The question ends here.
   Ask(Refusal),
+  /// The next road may answer it. `personal` says the refusal is this ask's alone and no other run's: it went
+  /// out on the owner's supply, or its key does not reach the name.
   Road {
     why: String,
     barred: bool,
@@ -45,48 +98,57 @@ enum Failed {
   },
 }
 
-/// The chat completion the agent `request` names answers, asked as background work where `background` says.
-pub async fn answer(ground: &Ground, request: &Value, background: bool) -> Result<Value, Refusal> {
+impl Failed {
+  // A road that failed to answer: nothing came of it, and nothing is said against it for other runs.
+  fn silent(why: impl Into<String>) -> Self {
+    Self::Road {
+      why: why.into(),
+      barred: false,
+      personal: true,
+    }
+  }
+}
+
+// Why a feature rests, with where its agent is picked: a refusal of the question itself is left as it is.
+fn resting(name: &str, mut refused: Refusal) -> Refusal {
+  let rests = ["function-off", "unknown-agent", "agent-off", "no-road", "road-closed"];
+
+  if ROLES.function(name).is_some() && rests.contains(&refused.code.as_str()) {
+    refused.detail = format!("{}. {}", refused.detail, agent_functions::WHERE_PICKED);
+  }
+
+  refused
+}
+
+/// The chat completion the agent `request` names answers.
+pub async fn answer(ground: &Arc<Ground>, request: &Value, marks: Marks) -> Result<Answer, Refusal> {
   let name = request["model"]
     .as_str()
     .and_then(|model| model.strip_prefix(PREFIX))
     .filter(|name| !name.is_empty())
     .ok_or_else(|| refusal(StatusCode::BAD_REQUEST, "bad-request", "the model names no agent"))?;
-  let agent = agent_named(ground, name).await?;
-  let order = Order {
-    entries: agent.walk(),
-    forced: None,
-  };
 
-  if order.entries.is_empty() {
-    return Err(refusal(
-      StatusCode::CONFLICT,
-      "no-road",
-      format!("the agent {name} holds no road of its own"),
-    ));
-  }
+  asked(ground, name, request, marks).await.map_err(|refused| resting(name, refused))
+}
 
+// The question `request` asked of the agent `name` reads as, on its roads in turn.
+async fn asked(ground: &Arc<Ground>, name: &str, request: &Value, marks: Marks) -> Result<Answer, Refusal> {
+  let (agent, order) = roads_of(ground, name, marks).await?;
   let mut left: Vec<Closed> = Vec::new();
+  // Why the last road gave no answer, where that was no limit and no refused login.
+  let mut silent: Option<String> = None;
 
   // Each road is left at most once, so the list is walked once.
   for _ in 0..order.entries.len() {
     // The role's kept road is not told of this walk: it is one agent's, and no run of the role.
-    let resolution = road::resolve(
-      ground,
-      &Ask {
-        left: &left,
-        ..Ask::of(road::Row::Role(&agent.role), LINE, &order).carrying(agent.carrying())
-      },
-    )
-    .await
-    .map_err(road_closed)?;
+    let resolution = resolved(ground, &agent, &order, &left).await?;
     let Some((taken, entry)) = resolution.going() else {
-      return Err(road_closed(resolution.sentence()));
+      return Err(silent.map_or_else(|| road_closed(resolution.sentence()), no_answer));
     };
     let answered = if taken.provider == crate::lines::runner::PROVIDER {
       on_claude(ground, &agent, (entry, &taken.model), &resolution.walked_accounts(), request).await
     } else if translate::on_the_gateway(&taken.provider) {
-      on_gateway(ground, &agent, (entry, taken), request, background).await
+      on_gateway(ground, &agent, (entry, taken), request, marks).await
     } else {
       Err(Failed::Ask(no_answer(format!("{} carries no answer", taken.provider))))
     };
@@ -100,14 +162,11 @@ pub async fn answer(ground: &Ground, request: &Value, background: bool) -> Resul
       }) => (why, barred, personal),
     };
 
-    if !barred {
-      return Err(no_answer(why));
-    }
-
-    if !personal {
+    if barred && !personal {
       road::leave(ground, taken, &why).await;
     }
 
+    silent = (!barred).then(|| why.clone());
     left.push(Closed {
       account: entry.account.clone(),
       model: Some(entry.model.clone()),
@@ -115,30 +174,146 @@ pub async fn answer(ground: &Ground, request: &Value, background: bool) -> Resul
     });
   }
 
-  let why = left.pop().map(|closed| closed.reason).unwrap_or_default();
-
-  Err(road_closed(why))
+  Err(
+    silent
+      .map_or_else(|| road_closed(left.pop().map(|closed| closed.reason).unwrap_or_default()), no_answer),
+  )
 }
 
-// The agent a name reads as: the role agent of that name, else the first switched-on seat of the platform's — no
-// one's or an administrator's — that the role of that name opens to a run naming none. A declaration takes no run.
-async fn agent_named(ground: &Ground, name: &str) -> Result<RoleAgent, Refusal> {
-  let failed = |why: store::Fault| no_answer(why.detail);
-  let unknown = || refusal(StatusCode::NOT_FOUND, "unknown-agent", format!("no agent is named {name}"));
-  let off = || refusal(StatusCode::CONFLICT, "agent-off", format!("the agent {name} is switched off"));
+/// The provider and model the agent a name reads as would answer on now, or why none would.
+pub async fn standing(ground: &Ground, name: &str) -> Result<(String, String), Refusal> {
+  let going = async {
+    let (agent, order) = roads_of(ground, name, Marks::default()).await?;
+    let resolution = resolved(ground, &agent, &order, &[]).await?;
 
-  if let Some(agent) = crate::role_agents::named(&ground.db, name).await.map_err(failed)? {
-    return match (agent.declared, agent.enabled) {
-      (true, _) => Err(unknown()),
-      (false, false) => Err(off()),
-      (false, true) => Ok(agent),
-    };
+    resolution
+      .going()
+      .map(|(taken, _)| (taken.provider.clone(), taken.model.clone()))
+      .ok_or_else(|| road_closed(resolution.sentence()))
+  };
+
+  going.await.map_err(|refused| resting(name, refused))
+}
+
+/// The roads of a feature a service runs itself, as a read of the role `told` tells them, or why it rests: the
+/// picked agent's, else its own role's, and none where that role is the one read, whose agents the read already
+/// holds. No road is tried.
+pub async fn listed(ground: &Ground, function: &Function, told: &str) -> Result<Vec<Entry>, Refusal> {
+  let found = match agent_functions::chosen(&ground.db, function).await? {
+    Choice::Default if function.role == told => Ok(Vec::new()),
+    // With no road of its role's either, the service goes on with the agent it already runs.
+    Choice::Default => match of_role(ground, &function.role).await {
+      Ok(agent) => Ok(agent.walk()),
+      Err(refused) if refused.code == "unknown-agent" => Ok(Vec::new()),
+      Err(refused) => Err(refused),
+    },
+    _ => roads_of(ground, &function.name, Marks::default()).await.map(|(_, order)| order.entries),
+  };
+
+  found.map_err(|refused| resting(&function.name, refused))
+}
+
+// The agent a name reads as and the roads of it this question may go out on.
+async fn roads_of(ground: &Ground, name: &str, marks: Marks) -> Result<(RoleAgent, Order), Refusal> {
+  let agent = agent_named(ground, name).await?;
+  let mut entries = agent.walk();
+
+  if marks.own_engine {
+    entries.retain(|entry| {
+      harness_providers::provider(&entry.provider).is_some_and(|found| found.declared().owners_engine)
+    });
   }
 
-  let role = crate::agent_roles::named(&ground.db, name).await.map_err(failed)?.ok_or_else(unknown)?;
-  let given = settings::get(&ground.db, reviewer_seat::GIVEN)
+  if entries.is_empty() {
+    let which = if marks.own_engine { " on an engine of the owner's own" } else { "" };
+
+    return Err(refusal(
+      StatusCode::CONFLICT,
+      "no-road",
+      format!("the agent {name} holds no road of its own{which}"),
+    ));
+  }
+
+  Ok((
+    agent,
+    Order {
+      entries,
+      forced: None,
+    },
+  ))
+}
+
+async fn resolved(
+  ground: &Ground,
+  agent: &RoleAgent,
+  order: &Order,
+  left: &[Closed],
+) -> Result<road::Resolution, Refusal> {
+  road::resolve(
+    ground,
+    &Ask {
+      left,
+      ..Ask::of(road::Row::Role(&agent.role), LINE, order).carrying(agent.carrying())
+    },
+  )
+  .await
+  .map_err(road_closed)
+}
+
+// The agent a name reads as: for a feature, the agent picked for it, else the agent its role's name reads as;
+// else the role agent of that name, else the first switched-on seat of the platform's — no one's or an
+// administrator's — that the role of that name opens to a run naming none. A declaration takes no run.
+async fn agent_named(ground: &Ground, name: &str) -> Result<RoleAgent, Refusal> {
+  let Some(function) = ROLES.function(name) else {
+    return match held(ground, name).await? {
+      Some(agent) => Ok(agent),
+      None => of_role(ground, name).await,
+    };
+  };
+
+  match agent_functions::chosen(&ground.db, function).await? {
+    Choice::Default => of_role(ground, &function.role).await,
+    Choice::Off => Err(off_function(function)),
+    // Another agent never stands in for the one picked.
+    Choice::Agent(picked) => held(ground, &picked).await?.ok_or_else(|| unknown(&picked)),
+  }
+}
+
+fn off_function(function: &Function) -> Refusal {
+  refusal(
+    StatusCode::CONFLICT,
+    "function-off",
+    format!("the feature {} is switched off", function.name),
+  )
+}
+
+fn unknown(name: &str) -> Refusal {
+  refusal(StatusCode::NOT_FOUND, "unknown-agent", format!("no agent is named {name}"))
+}
+
+fn off(name: &str) -> Refusal {
+  refusal(StatusCode::CONFLICT, "agent-off", format!("the agent {name} is switched off"))
+}
+
+// The role agent of the name, none where no agent holds it.
+async fn held(ground: &Ground, name: &str) -> Result<Option<RoleAgent>, Refusal> {
+  let failed = |why: store::Fault| no_answer(why.detail);
+
+  match crate::role_agents::named(&ground.db, name).await.map_err(failed)? {
+    Some(agent) if agent.declared => Err(unknown(name)),
+    Some(agent) if !agent.enabled => Err(off(name)),
+    found => Ok(found),
+  }
+}
+
+// The seat of the role of a name that takes a question naming the role.
+async fn of_role(ground: &Ground, name: &str) -> Result<RoleAgent, Refusal> {
+  let failed = |why: store::Fault| no_answer(why.detail);
+  let role = crate::agent_roles::named(&ground.db, name)
     .await
-    .map_err(|why| no_answer(why.detail))?;
+    .map_err(failed)?
+    .ok_or_else(|| unknown(name))?;
+  let given = role_roads::given(&ground.db, name).await?;
   let own: Vec<RoleAgent> = role
     .agents
     .into_iter()
@@ -147,13 +322,13 @@ async fn agent_named(ground: &Ground, name: &str) -> Result<RoleAgent, Refusal> 
     .collect();
 
   if own.is_empty() {
-    return Err(unknown());
+    return Err(unknown(name));
   }
 
   own
     .into_iter()
     .find(|agent| agent.enabled && agent.open_to_unnamed(crate::queue::GLOBAL_PLACE))
-    .ok_or_else(off)
+    .ok_or_else(|| off(name))
 }
 
 // The name and the key a gateway request of the agent goes out under, as its owner's runs do (docs/own-llm.md,
@@ -208,71 +383,287 @@ fn gateway_body(request: &Value, model: &str, thinking: Option<&str>) -> Value {
 }
 
 async fn on_gateway(
-  ground: &Ground,
+  ground: &Arc<Ground>,
   agent: &RoleAgent,
   (entry, taken): (&Entry, &road::Road),
   request: &Value,
-  background: bool,
-) -> Result<Value, Failed> {
+  marks: Marks,
+) -> Result<Answer, Failed> {
   let (name, key, personal) = sent_under(ground, agent, entry, taken)
     .await
     .map_err(|why| Failed::Ask(no_answer(why)))?;
   let body = gateway_body(request, &name, entry.thinking.as_deref());
-  let record = Record::open(ground, Work::Answer.role(), taken).await;
-  // Whether the gateway refused the key for the name, which says nothing of the road.
-  let mut unreached = false;
-  let answered = match translate::completion(ground, &key, background, &body).await {
-    Ok((status, answer)) if status.is_success() => Ok(answer),
-    // Written as the one failure reading takes a status (`BlockKind::of_words`).
-    Ok((status, answer)) => {
-      unreached = matches!(answer["error"]["code"].as_str(), Some("not-your-member" | "no-supply"));
-      Err(format!("API Error: {} {}", status.as_u16(), answer["error"]))
-    }
-    Err(why) => Err(why),
+  let kept = Kept {
+    record: Record::open(ground, Work::Answer.role(), taken).await,
+    provider: taken.provider.clone(),
+    agent: agent.name.clone(),
+    asked: request["messages"].to_string().chars().count(),
   };
-  let note = note(
-    agent,
-    request["messages"].to_string().chars().count(),
-    answered.as_ref().map_or(0, |answer| answer["choices"].to_string().chars().count()),
-  );
-  let outcome = answered.as_ref().map(translate::spent_of).map_err(String::as_str);
+  let answered = match translate::asking(ground, &key, marks.sent(), &body).await {
+    Ok(answered) => answered,
+    Err(why) => return Err(kept.failed(ground, Failed::silent(why)).await),
+  };
+  let status = answered.status();
+  let line = [WAITED_HEADER, BESIDE_HEADER]
+    .into_iter()
+    .filter_map(|name| Some((name, answered.headers().get(name)?.clone())))
+    .collect();
 
-  record.close(ground, &taken.provider, note, outcome).await;
+  if !status.is_success() {
+    let said: Value = answered.json().await.unwrap_or_default();
+    let error = &said["error"];
+    // Written as the one failure reading takes a status (`BlockKind::of_words`).
+    let why = format!("API Error: {} {error}", status.as_u16());
+    // Whether the gateway refused the key for the name, which says nothing of the road.
+    let unreached = matches!(error["code"].as_str(), Some("not-your-member" | "no-supply"));
+    let failed = refused_as(why, status.is_server_error(), personal || unreached);
 
-  answered.map_err(|why| Failed::Road {
-    barred: BlockKind::of_words(&why).is_some_and(BlockKind::is_credential),
-    why,
-    personal: personal || unreached,
+    return Err(kept.failed(ground, failed).await);
+  }
+
+  let streams = answered
+    .headers()
+    .get(reqwest::header::CONTENT_TYPE)
+    .and_then(|kind| kind.to_str().ok())
+    .is_some_and(|kind| kind.starts_with("text/event-stream"));
+
+  if streams {
+    return streamed(ground, kept, answered, personal).await.map(|reply| Answer { reply, line });
+  }
+
+  match answered.json::<Value>().await {
+    Ok(answer) if says_something(&answer, "message") => {
+      let back = answer["choices"].to_string().chars().count();
+
+      kept.close(ground, back, Ok(translate::spent_of(&answer))).await;
+
+      Ok(Answer {
+        reply: Reply::Whole(answer),
+        line,
+      })
+    }
+    Ok(_) => Err(kept.failed(ground, Failed::silent("the gateway answered nothing")).await),
+    Err(why) => Err(kept.failed(ground, Failed::silent(format!("the gateway's answer: {why}"))).await),
+  }
+}
+
+// What a road's refusal in these words means for the question: a limit or a refused login and a server's
+// failure leave it to the next road, anything else ends it.
+fn refused_as(why: String, server_failed: bool, personal: bool) -> Failed {
+  if BlockKind::of_words(&why).is_some_and(BlockKind::is_credential) {
+    Failed::Road {
+      why,
+      barred: true,
+      personal,
+    }
+  } else if server_failed {
+    Failed::silent(why)
+  } else {
+    Failed::Ask(no_answer(why))
+  }
+}
+
+// Whether a completion holds anything a caller reads: `part` is where a choice keeps it, `message` whole and
+// `delta` in a stream.
+fn says_something(answer: &Value, part: &str) -> bool {
+  answer["choices"].as_array().is_some_and(|choices| {
+    choices.iter().any(|choice| {
+      ["content", "reasoning_content", "reasoning", "refusal", "tool_calls", "function_call"]
+        .iter()
+        .any(|field| match &choice[part][field] {
+          Value::Null => false,
+          Value::String(words) => !words.is_empty(),
+          Value::Array(items) => !items.is_empty(),
+          _ => true,
+        })
+    })
   })
 }
 
-fn note(agent: &RoleAgent, asked: usize, back: usize) -> String {
-  format!("{} · {} · {asked} characters in, {back} back", Work::Answer.word(), agent.name)
+// The record of one road's request, open until its answer ends.
+struct Kept {
+  record: Record,
+  provider: String,
+  agent: String,
+  asked: usize,
 }
 
-/// A question as a run apart is asked it: the system prompt and the input, and whether the answer is owed as
-/// JSON.
+impl Kept {
+  async fn close(self, ground: &Ground, back: usize, outcome: Result<Option<run_ledger::Spent>, &str>) {
+    let note =
+      format!("{} · {} · {} characters in, {back} back", Work::Answer.word(), self.agent, self.asked);
+
+    self.record.close(ground, &self.provider, note, outcome).await;
+  }
+
+  // The record closed on the failure the road ends in.
+  async fn failed(self, ground: &Ground, failed: Failed) -> Failed {
+    let why = match &failed {
+      Failed::Ask(refused) => refused.detail.clone(),
+      Failed::Road { why, .. } => why.clone(),
+    };
+
+    self.close(ground, 0, Err(&why)).await;
+
+    failed
+  }
+}
+
+type Events = BoxStream<'static, Result<Sse, sse_stream::Error>>;
+
+// The gateway's stream held until its first piece of an answer, then carried on as it comes. One that fails or
+// ends before that piece leaves the question to the next road; after it no other road is asked.
+async fn streamed(
+  ground: &Arc<Ground>,
+  kept: Kept,
+  answered: reqwest::Response,
+  personal: bool,
+) -> Result<Reply, Failed> {
+  let mut events: Events = SseStream::from_bytes_stream(answered.bytes_stream()).boxed();
+  let mut held = Vec::new();
+
+  loop {
+    let data = match events.next().await {
+      Some(Ok(event)) => event.data,
+      Some(Err(why)) => {
+        let failed = Failed::silent(format!("the gateway's stream: {why}"));
+
+        return Err(kept.failed(ground, failed).await);
+      }
+      None => None,
+    };
+    let Some(data) = data.filter(|data| data != "[DONE]") else {
+      let failed = Failed::silent("the gateway's stream ended with no answer");
+
+      return Err(kept.failed(ground, failed).await);
+    };
+    let piece: Value = serde_json::from_str(&data).unwrap_or_default();
+
+    if piece["error"].is_object() {
+      let why = format!("API Error: {}", piece["error"]);
+      let failed = match refused_as(why, true, personal) {
+        Failed::Ask(refused) => Failed::silent(refused.detail),
+        failed => failed,
+      };
+
+      return Err(kept.failed(ground, failed).await);
+    }
+
+    held.push(data);
+
+    if says_something(&piece, "delta") {
+      break;
+    }
+  }
+
+  let (told, pieces) = mpsc::channel::<Result<Event, std::io::Error>>(16);
+
+  tokio::spawn(relay(ground.clone(), kept, held, events, told));
+
+  Ok(Reply::Streamed(received(pieces).boxed()))
+}
+
+fn received<T: Send + 'static>(pieces: mpsc::Receiver<T>) -> impl Stream<Item = T> + Send {
+  futures_util::stream::unfold(pieces, |mut pieces| async { pieces.recv().await.map(|one| (one, pieces)) })
+}
+
+// The stream's pieces carried to the caller, and its record closed as it ends, fails or is let go by the caller.
+async fn relay(
+  ground: Arc<Ground>,
+  kept: Kept,
+  held: Vec<String>,
+  mut events: Events,
+  told: mpsc::Sender<Result<Event, std::io::Error>>,
+) {
+  let mut back = 0;
+  let mut spent = None;
+  let mut held = held.into_iter();
+  let outcome = loop {
+    let data = match held.next() {
+      Some(data) => data,
+      None => {
+        let next = tokio::select! {
+          () = told.closed() => break Err("the caller left before the answer ended".to_owned()),
+          next = events.next() => next,
+        };
+
+        match next {
+          Some(Ok(event)) => match event.data {
+            Some(data) => data,
+            None => continue,
+          },
+          Some(Err(why)) => {
+            let why = format!("the gateway's stream: {why}");
+            let _ = told.send(Err(std::io::Error::other(why.clone()))).await;
+
+            break Err(why);
+          }
+          None => break Ok(()),
+        }
+      }
+    };
+    let piece: Value = serde_json::from_str(&data).unwrap_or_default();
+
+    back += piece["choices"][0]["delta"]["content"]
+      .as_str()
+      .map_or(0, |words| words.chars().count());
+    spent = translate::spent_of(&piece).or(spent);
+
+    if told.send(Ok(Event::default().data(&data))).await.is_err() {
+      break Err("the caller left before the answer ended".to_owned());
+    }
+    if piece["error"].is_object() {
+      break Err(piece["error"].to_string());
+    }
+    if data == "[DONE]" {
+      break Ok(());
+    }
+  };
+
+  kept
+    .close(&ground, back, outcome.as_ref().map(|()| spent).map_err(String::as_str))
+    .await;
+}
+
+/// A question as a run apart is asked it: the system prompt, the input, the pictures the input names by their
+/// files, and whether the answer is owed as JSON.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Said {
   pub system: String,
   pub input: String,
+  pub pictures: Vec<Picture>,
   pub json: bool,
 }
 
-/// The question of a chat completion in words alone, or none where a message holds anything else: a run apart
-/// reads no picture. A schema the request asks for is said at the end of the system prompt.
+/// The question of a chat completion a run apart may be asked, or none where a message holds anything but words
+/// and pictures carried in the request itself. A schema the request asks for is said at the end of the system
+/// prompt.
 pub fn said(request: &Value) -> Option<Said> {
   let mut system = Vec::new();
   let mut input = Vec::new();
+  let mut pictures: Vec<Picture> = Vec::new();
 
   for message in request["messages"].as_array()? {
     let words = match &message["content"] {
       Value::String(words) => words.clone(),
-      Value::Array(parts) => parts
-        .iter()
-        .map(|part| part["text"].as_str().filter(|_| part["type"] == "text"))
-        .collect::<Option<Vec<_>>>()?
-        .join("\n"),
+      Value::Array(parts) => {
+        let mut words = Vec::new();
+
+        for part in parts {
+          match part["type"].as_str() {
+            Some("text") => words.push(part["text"].as_str()?.to_owned()),
+            Some("image_url") => {
+              let taken = picture(part["image_url"]["url"].as_str()?, pictures.len() + 1)?;
+
+              words.push(format!("[{}]", taken.name));
+              pictures.push(taken);
+            }
+            _ => return None,
+          }
+        }
+
+        words.join("\n")
+      }
       _ => return None,
     };
 
@@ -298,6 +689,7 @@ pub fn said(request: &Value) -> Option<Said> {
   Some(Said {
     system: system.join("\n\n"),
     input: input.join("\n\n"),
+    pictures,
     json,
   })
 }
@@ -316,15 +708,35 @@ async fn on_claude(
   (entry, model): (&Entry, &str),
   accounts: &[String],
   request: &Value,
-) -> Result<Value, Failed> {
+) -> Result<Answer, Failed> {
   let said = said(request).ok_or_else(|| {
     Failed::Ask(refusal(
       StatusCode::BAD_REQUEST,
       "text-only",
-      format!("the agent {} answers words alone on Claude Code", agent.name),
+      format!("the agent {} answers words and pictures sent as data alone on Claude Code", agent.name),
     ))
   })?;
   let trees = crate::lines::Trees::of(ground);
+  let folder = (!said.pictures.is_empty())
+    .then(|| Folder::lay(&translate::apart_folder(&trees), &said.pictures))
+    .transpose()
+    .map_err(|why| Failed::Ask(no_answer(format!("the pictures could not be laid down: {why}"))))?;
+  let input = match &folder {
+    Some(folder) => {
+      let files: Vec<String> = said
+        .pictures
+        .iter()
+        .map(|picture| folder.path().join(&picture.name).display().to_string())
+        .collect();
+
+      format!(
+        "{}\n\nRead each of these pictures with the Read tool before you answer, in this order:\n{}",
+        said.input,
+        files.join("\n")
+      )
+    }
+    None => said.input.clone(),
+  };
   let words = translate::apart_on_claude(
     ground,
     &trees,
@@ -333,7 +745,7 @@ async fn on_claude(
     (agent.carrying(), accounts),
     // Every question has a system prompt of its own, so none shares another's file.
     (&said.system, true),
-    &said.input,
+    (&input, folder.as_ref().map(Folder::path)),
   )
   .await
   .map_err(|failure| Failed::Road {
@@ -351,14 +763,36 @@ async fn on_claude(
     &words
   };
 
-  Ok(json!({
+  let created = crate::now_ms() / 1000;
+
+  if request["stream"] == true {
+    // A run apart answers once it is done, so its answer goes as one piece.
+    let piece = json!({
+      "object": "chat.completion.chunk",
+      "created": created,
+      "model": model,
+      "choices": [{
+        "index": 0,
+        "delta": { "role": "assistant", "content": content },
+        "finish_reason": "stop",
+      }],
+    });
+    let events = [piece.to_string(), "[DONE]".to_owned()].map(|data| Ok(Event::default().data(data)));
+
+    return Ok(Answer {
+      reply: Reply::Streamed(futures_util::stream::iter(events).boxed()),
+      line: Vec::new(),
+    });
+  }
+
+  Ok(Reply::whole(json!({
     "object": "chat.completion",
-    "created": crate::now_ms() / 1000,
+    "created": created,
     "model": model,
     "choices": [{
       "index": 0,
       "message": { "role": "assistant", "content": content },
       "finish_reason": "stop",
     }],
-  }))
+  })))
 }

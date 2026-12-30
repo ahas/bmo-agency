@@ -14,6 +14,7 @@ mod reopening;
 mod transport_road;
 
 mod agent_fold;
+mod agent_functions;
 mod agent_roles;
 mod apart_pipeline;
 mod apart_places;
@@ -270,8 +271,8 @@ mod keepalive_agents;
 mod readiness;
 mod relations;
 mod rest;
-mod reviewer_seat;
 mod road;
+mod role_roads;
 mod role_slots;
 mod room_bound_supervisors;
 mod room_supervisor_limits;

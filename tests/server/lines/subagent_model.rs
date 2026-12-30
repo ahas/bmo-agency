@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::support::grounds::deployment;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::door::apart::pane_environment;
@@ -13,7 +14,6 @@ use agency_server::lines::role::{Sent, compose};
 use agency_server::lines::worker::{configured_for, worker_run};
 use agency_server::notice_settings::MAX_SUBAGENTS;
 use agency_server::places::Ground;
-use agency_server::seeds::deployment;
 use agency_server::worker_session::{Composed, compose_at};
 use agent_session::{Apart, Mapping, Resume, WorkParts};
 use harness_providers::Machine;

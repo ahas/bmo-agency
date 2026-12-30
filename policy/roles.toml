@@ -22,10 +22,10 @@
 #   how many of its runs go at once is how many of its agents stand switched on), the file under prompts/roles/ whose text is its prompt,
 #   the files under prompts/roles/ whose text a run of it is given beside that prompt where its program is a
 #   named provider's (provider_prompts), the one sentence that is its description, whether its runs keep
-#   their sessions, and its provider order,
-#   each entry a provider once with the model, the effort and the thinking it runs on there, or none for a
-#   role that follows the supervisor asking it. Its compaction threshold is its first provider's declared
-#   default.
+#   their sessions, its provider order, empty since which providers are registered is the deployment's, and
+#   first_road, the road its first agent is given once a provider can answer: a light or a main model of that
+#   provider, filed under who registered it or under no one, and the effort and thinking asked of it. A role
+#   with neither follows the supervisor asking it.
 
 job = "worker"
 translate = "translator"
@@ -77,7 +77,7 @@ label = "Rulebooks"
 name = "brain.lessons"
 label = "Brain lessons"
 
-# The job worker: DeepSeek's flash model first (the owner's decision of 2026-11-02).
+# The job worker: it follows the supervisor that asks it until the owner sets an order.
 [[roles]]
 name = "worker"
 label = "Worker"
@@ -85,12 +85,7 @@ description = "Works one job of a repository's queue in its checkout, from the i
 line = "worker"
 agents = 3
 bundles = ["queue.read", "web.read", "brain.lessons"]
-order = [
-  { provider = "deepseek", model = "deepseek-flash", effort = "high" },
-  { provider = "claude-code", model = "claude-opus-5", effort = "high" },
-  { provider = "codex", model = "gpt-5.6-sol", effort = "max" },
-  { provider = "openrouter", model = "google/gemma-4-31b-it:free" },
-]
+order = []
 
 # The coder: the coding work of a job's implementation stage, on the worker line with the coding skills the line
 # carries (docs/agent-roles.md, 「The coder role」). Its order is seeded empty, so a run of it a supervisor asks
@@ -147,11 +142,7 @@ line = "worker"
 prompt = "producer.md"
 agents = 2
 bundles = ["queue.read", "web.read", "room.send", "brain.lessons"]
-order = [
-  { provider = "claude-code", model = "claude-opus-5", effort = "high" },
-  { provider = "codex", model = "gpt-5.6-sol", effort = "max" },
-  { provider = "deepseek", model = "deepseek-flash", effort = "high" },
-]
+order = []
 
 [[roles]]
 name = "voyager"
@@ -161,10 +152,8 @@ line = "search"
 agents = 4
 bundles = ["web.read", "web.sites", "web.branches", "web.rulebooks"]
 sessions = "fresh"
-order = [
-  { provider = "claude-code", model = "claude-opus-5", effort = "high" },
-  { provider = "deepseek", model = "deepseek-flash", effort = "high" },
-]
+order = []
+first_road = { model = "main", owned = false, effort = "high" }
 
 [[roles]]
 name = "seeker"
@@ -174,7 +163,8 @@ line = "browse"
 agents = 4
 bundles = ["web.read", "web.sites", "web.branches", "web.rulebooks"]
 sessions = "fresh"
-order = [{ provider = "claude-code", model = "claude-opus-5", effort = "high" }]
+order = []
+first_road = { model = "main", owned = false, effort = "high" }
 
 [[roles]]
 name = "translator"
@@ -185,14 +175,14 @@ prompt = "translator.md"
 agents = 1
 bundles = []
 sessions = "fresh"
-order = [{ provider = "claude-code", model = "claude-sonnet-5", effort = "high" }]
+order = []
+first_road = { model = "main", owned = false, effort = "high" }
 
 # The note assistant: the note unit's Agent, which works one passage or one whole note for the person asking,
 # on the instructions the note unit hands each session (docs/agent-roles.md, 「The note-assistant role」). It
 # goes out on the plain line, whose system prompt is those instructions alone, and reaches nothing: no bundle,
 # no tool and no MCP server. Its agents keep no session of agency's choosing, since one agent carries every
-# note's asks of its account; the note unit names the session a talk's next round continues. Its road is the
-# deployment's default answerer's as the owner set it, Claude Code's Opus 5.5 at medium effort with thinking on.
+# note's asks of its account; the note unit names the session a talk's next round continues.
 [[roles]]
 name = "note-assistant"
 label = "Note assistant"
@@ -201,7 +191,8 @@ line = "plain"
 agents = 1
 bundles = []
 sessions = "fresh"
-order = [{ provider = "claude-code", model = "claude-opus-5-5", effort = "medium", thinking = true }]
+order = []
+first_road = { model = "main", owned = false, effort = "medium", thinking = true }
 
 [[roles]]
 name = "narrator"
@@ -212,11 +203,10 @@ prompt = "narrator.md"
 agents = 1
 bundles = []
 sessions = "fresh"
-order = [{ provider = "claude-code", model = "claude-sonnet-5", effort = "low" }]
+order = []
+first_road = { model = "light", owned = false, effort = "low", thinking = false }
 
-# The reviewer: the agent the brain asks its reviews of (docs/agent-roles.md, 「The reviewer role」). Its order is
-# seeded empty, since which providers are registered is the deployment's; its seat is given a light model of the
-# first of them.
+# The reviewer: the agent the brain asks its reviews of (docs/agent-roles.md, 「The reviewer role」).
 [[roles]]
 name = "reviewer"
 label = "Reviewer"
@@ -226,3 +216,79 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = []
+first_road = { model = "light", owned = true, thinking = false }
+
+# The agents features are asked of (docs/agent-roles.md, 「A feature's agent」). The first three lend their road
+# alone, as the reviewer does.
+[[roles]]
+name = "picture-reader"
+label = "Picture reader"
+description = "Reads a picture or a document page and answers what it holds, one question at a time."
+line = "translate"
+agents = 1
+bundles = []
+sessions = "fresh"
+order = []
+first_road = { model = "light", owned = true, thinking = false }
+
+[[roles]]
+name = "challenge-reader"
+label = "Challenge reader"
+description = "Reads the picture a web page checks its visitor with and answers what it shows."
+line = "translate"
+agents = 1
+bundles = []
+sessions = "fresh"
+order = []
+first_road = { model = "light", owned = true, thinking = false }
+
+[[roles]]
+name = "screen-watcher"
+label = "Screen watcher"
+description = "Watches a PC's screen and answers what stands on it, at once."
+line = "translate"
+agents = 1
+bundles = []
+sessions = "fresh"
+order = []
+first_road = { model = "light", owned = true, thinking = false }
+
+# Its road is the deployment's to give: the research service reviews with the researching agent where it has none.
+[[roles]]
+name = "research-reviewer"
+label = "Research reviewer"
+description = "Reviews a research document against what its research found."
+line = "search"
+agents = 1
+bundles = ["web.read", "web.sites", "web.branches", "web.rulebooks"]
+sessions = "fresh"
+order = []
+
+# [[functions]]: a feature an agent is picked for by name, the role whose agent takes it where none is picked,
+# whether its questions carry pictures and whether its answer is owed at once, on the model gateway, and
+# told_with, the role whose read tells how a feature a service runs itself stands.
+[[functions]]
+name = "picture-reader"
+role = "picture-reader"
+pictures = true
+
+[[functions]]
+name = "challenge-reader"
+role = "challenge-reader"
+pictures = true
+
+[[functions]]
+name = "screen-watcher"
+role = "screen-watcher"
+pictures = true
+gateway = true
+
+[[functions]]
+name = "research"
+role = "voyager"
+told_with = "voyager"
+
+[[functions]]
+name = "research-review"
+role = "research-reviewer"
+told_with = "voyager"

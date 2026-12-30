@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 
+use crate::support::grounds::deployment;
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
@@ -22,7 +23,6 @@ use agency_server::herdr_backend::{HerdrSessions, agent_session};
 use agency_server::lines::Trees;
 use agency_server::lines::chat::{ChatDocuments, chat_system};
 use agency_server::places::{Ground, Places};
-use agency_server::seeds::deployment;
 use agency_server::supervisor_run::sessions;
 use agency_server::supervisor_run::sessions::prompt_moved;
 use agent_session::{RoomBlock, Send, SendContext, SessionId, Sessions};

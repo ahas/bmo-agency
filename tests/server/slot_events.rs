@@ -268,6 +268,8 @@ async fn a_slot_ask_reaches_the_boundary_stream() {
 
   std::fs::create_dir_all(&data).unwrap();
 
+  crate::support::grounds::settled(scratch.db(), home.path()).await;
+
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let client = reqwest::Client::new();

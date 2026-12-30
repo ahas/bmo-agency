@@ -591,6 +591,22 @@ impl Drop for LetGo {
   }
 }
 
+async fn standing_answerer(
+  axum::extract::Path(name): axum::extract::Path<String>,
+) -> (axum::http::StatusCode, axum::Json<Value>) {
+  if name == "reader" {
+    return (
+      axum::http::StatusCode::OK,
+      axum::Json(json!({ "id": "agent:reader", "model": "pair-0-1" })),
+    );
+  }
+
+  (
+    axum::http::StatusCode::CONFLICT,
+    axum::Json(json!({ "error": { "message": "off", "type": "api_error", "code": "function-off" } })),
+  )
+}
+
 // Agency's server standing in: it answers `agent:reader`, holds `agent:slow` unanswered and knows no other.
 async fn agency(
   axum::extract::State((sent, gone)): axum::extract::State<(Sent, std::sync::Arc<tokio::sync::Notify>)>,
@@ -629,6 +645,7 @@ async fn a_question_for_an_agent_goes_to_agency_for_a_unit_s_key_and_not_for_a_p
   let app = axum::Router::new()
     .route("/callers/check", axum::routing::post(unit_keys))
     .route("/agent-answers", axum::routing::post(agency))
+    .route("/agent-answers/{name}", axum::routing::get(standing_answerer))
     .with_state((sent.clone(), gone.clone()));
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
@@ -665,6 +682,13 @@ async fn a_question_for_an_agent_goes_to_agency_for_a_unit_s_key_and_not_for_a_p
     )
     .await;
   assert_openai_error(unknown, 404, "unknown-agent");
+
+  // Whether an agent would answer is agency's to say too.
+  let described = world.ask("GET", "/v1/models/agent:reader", &[("authorization", &unit)], "").await;
+  assert_eq!(described.0, 200, "{}", described.2);
+  assert!(described.2.contains("pair-0-1"), "{}", described.2);
+  let resting = world.ask("GET", "/v1/models/agent:resting", &[("authorization", &unit)], "").await;
+  assert_openai_error(resting, 409, "function-off");
 
   let seven = bearer("call-key-seven");
   let (status, _, body) =

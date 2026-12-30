@@ -1514,6 +1514,22 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["agent-answers"]).json(body)).await
   }
 
+  /// `GET /agent-answers/{name}`: The provider and model the agent of a name would answer on now, or why none
+  /// would.
+  pub async fn get_agent_answers(&self, name: &str) -> Answer<serde_json::Value> {
+    self.answered(self.request(Method::GET, &["agent-answers", name])).await
+  }
+
+  /// `GET /agent-functions`: Every feature an agent is picked for, and how each stands.
+  pub async fn get_agent_functions(&self) -> Answer<AgentFunctionList> {
+    self.answered(self.request(Method::GET, &["agent-functions"])).await
+  }
+
+  /// `PUT /agent-functions/{name}`: The agent of one feature picked, switched off or left to the default.
+  pub async fn put_agent_functions(&self, name: &str, body: &AgentFunctionChange) -> Answer<AgentFunction> {
+    self.answered(self.request(Method::PUT, &["agent-functions", name]).json(body)).await
+  }
+
   /// `POST /translation-runs`: Translate one text on the translator runner's road, answered whole.
   pub async fn create_translation_runs(&self, body: &TranslationRunAsk) -> Answer<TranslationRun> {
     self.answered(self.request(Method::POST, &["translation-runs"]).json(body)).await

@@ -139,15 +139,19 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   | `note-assistant` | Note assistant | plain | none | 1 | none | none | policy | fresh |
   | `narrator` | Narrator | translate | none | 1 | `narrator.md` | none | policy | fresh |
   | `reviewer` | Reviewer | translate | none | 1 | none | none | policy | fresh |
+  | `picture-reader` | Picture reader | translate | none | 1 | none | none | policy | fresh |
+  | `challenge-reader` | Challenge reader | translate | none | 1 | none | none | policy | fresh |
+  | `screen-watcher` | Screen watcher | translate | none | 1 | none | none | policy | fresh |
+  | `research-reviewer` | Research reviewer | search | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 1 | none | none | policy | fresh |
 
   A prompt and a provider prompt named by file are files under `prompts/roles/`. A `policy` description is
   the sentence the role's declaration states.
 
-- **Each seeded role's agents are the policy's,** given with the row: as many agents
-  as its declaration's count, each on the road it declares and with the sessions setting, the compaction
-  threshold the declaration states (`docs/role-agents.md`, 「The roles the policy
-  seeds」), changed by the owner afterwards like any agent. The `coder` declares no road,
-  so its agents follow the supervisor that asks them until the owner sets an agent a road.
+- **Each seeded role's agents are the policy's,** given with the row: as many agents as its declaration's count,
+  with the sessions setting and the compaction threshold the declaration states (`docs/role-agents.md`, 「The roles
+  the policy seeds」), changed by the owner afterwards like any agent. No seeded role names a provider or a model,
+  since which are registered is the deployment's: a role declaring a first road is given one (「A role's first
+  road」 below), and the agents of the others follow the supervisor that asks them until the owner sets a road.
 - **Whatever role writes it, a result written for a person is written in the language of the person who
   asked** (`docs/agent-documents.md`): a job's report and the documents it files, in the language the item's
   goal names for its requester, else its room; a voyager's result, in its question's language. What
@@ -296,10 +300,33 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 
 - **The reviewer is the agent a memory's review is asked of** where none is named, as the model `agent:reviewer`
   (`docs/own-llm.md`, 「An agent answers as a model」). It lends its road alone.
-- **Its seat is given a road once.** It is seeded with none; each minute, until given, the seat takes the first
-  registered provider that can answer, of those that are the platform's or an administrator's, on the newest of
-  the models that provider declares light, and is filed under whose registration it is. From then on the seat is
-  the owner's to change.
+- **Its seat is given a road once** (「A role's first road」), a light model.
+
+## A role's first road
+
+- **A role may declare `first_road`:** `light` or `main`, whether the agent is filed under who registered the
+  provider, and the effort and thinking asked. Each minute, until given, the role's first agent holding no road
+  takes the first registered provider that can answer, of those that are the platform's or an administrator's, on
+  the newest model that provider's declaration calls of that tier, else another it offers. The role's declaration
+  takes the same road where it holds none. From then on the agent is the owner's to change.
+- **`reviewer`, `picture-reader`, `challenge-reader` and `screen-watcher` take a light model** filed under whose
+  registration it is; `narrator` a light one and `voyager`, `seeker`, `translator` and `note-assistant` a main one,
+  filed under no one, since other units copy them.
+- **A role whose feature carries pictures takes a model that reads them:** by its provider's declaration, else, for
+  a registered model, by one question about a small picture of letters, whose answer is kept in a settings row. A
+  question nothing answered is asked again. `screen-watcher` takes a road of the model gateway alone.
+
+## A feature's agent
+
+- **A feature an agent is picked for** is declared under `[[functions]]`: `picture-reader`, `challenge-reader`,
+  `screen-watcher`, `research` and `research-review`, each with the role whose agent takes it where none is picked.
+- **A platform administrator picks an agent, switches the feature off or leaves the default** (`docs/api.md`,
+  「agent-functions」). A picked agent that is gone, switched off or with no road rests the feature, and no other
+  agent stands in. A refusal of a resting feature says why and where its agent is picked.
+- **A feature asked as a model** is `agent:<feature>` (`docs/own-llm.md`, 「An agent answers as a model」).
+  `research` and `research-review` are a service's own runs, told with the `voyager` role's read: whether each is
+  on, why it rests and its roads in order. A research nobody picked for lists none; its review lists those of the
+  `research-reviewer` role's agent, none where that holds none.
 
 ## The note-assistant role
 

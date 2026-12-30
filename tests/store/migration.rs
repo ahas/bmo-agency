@@ -5,6 +5,7 @@
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
+use store::migration::AGENT_FUNCTIONS;
 use store::migration::PAID_CALL_PERMITS;
 use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, ACCOUNT_REST_HOURS, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS,
@@ -504,6 +505,7 @@ fn every_run() -> Vec<String> {
       CATALOGUE_INDEX.to_owned(),
       PAID_CALL_PERMITS.to_owned(),
       JOB_OVERRUNS.to_owned(),
+      AGENT_FUNCTIONS.to_owned(),
     ])
     .collect()
 }
@@ -532,6 +534,23 @@ async fn installed(through: usize) -> Scratch {
     .await;
 
   scratch
+}
+
+const AGENT_FUNCTIONS_SQL: &str = include_str!("../../crates/store/src/migration/agent_functions.sql");
+
+#[tokio::test]
+async fn only_a_store_that_holds_agents_is_written_what_keeps_its_features_as_they_stood() {
+  let scratch = Scratch::new().await;
+  let held = r#"SELECT "key" AS "text" FROM "settings" WHERE "key" = 'agent_function:screen-watcher'"#;
+
+  scratch.db().execute_unprepared(AGENT_FUNCTIONS_SQL).await.unwrap();
+  assert!(texts(scratch.db(), held).await.is_empty());
+
+  scratch
+    .run(r#"INSERT INTO "role_agents" ("name", "role") VALUES ('one', 'worker')"#, vec![])
+    .await;
+  scratch.db().execute_unprepared(AGENT_FUNCTIONS_SQL).await.unwrap();
+  assert_eq!(texts(scratch.db(), held).await, ["agent_function:screen-watcher"]);
 }
 
 #[tokio::test]

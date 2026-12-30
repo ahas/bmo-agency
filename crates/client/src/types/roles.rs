@@ -136,6 +136,9 @@ pub struct Role {
   /// it asks goes out on before any its seats follow or hold; empty where it takes the research agents' own
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub asker_research_roads: Option<Vec<AgentRoad>>,
+  /// on a read of one role that features are told with, how each stands
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub functions: Option<Vec<RoleFunction>>,
   /// the text a run of it is given beside its prompt where its program stands on a provider, by provider
   #[serde(default)]
   pub provider_prompts: std::collections::BTreeMap<String, String>,
@@ -411,6 +414,50 @@ pub struct RoleAgentAsk {
 pub struct RoleAgentCopyAsk {
   /// the queue the copy takes work of its own from
   pub place: String,
+}
+
+/// RoleFunction: a feature a service runs itself, as the role it is told with is read (docs/agent-roles.md,
+/// 「A feature's agent」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleFunction {
+  pub name: String,
+  pub on: bool,
+  /// why it rests and where its agent is picked, null while it is on
+  #[serde(default)]
+  pub why: Option<String>,
+  /// the roads it goes out on, in order; empty where the service goes on with the agents it already runs
+  pub roads: Vec<AgentRoad>,
+}
+
+/// AgentFunction: one feature an agent is picked for, and how it stands.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFunction {
+  pub name: String,
+  /// the role whose agent takes it where none is picked
+  pub role: String,
+  /// an agent's name, `off`, or null for the default
+  pub agent: Option<String>,
+  /// what would take it now; both null while it rests, or where the service goes on with its own agents
+  pub provider: Option<String>,
+  pub model: Option<String>,
+  /// why it rests, as a kebab-case code and a sentence; null while it is on
+  pub code: Option<String>,
+  pub why: Option<String>,
+}
+
+/// AgentFunctionList: every feature an agent is picked for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentFunctionList {
+  pub functions: Vec<AgentFunction>,
+}
+
+/// AgentFunctionChange: the body that picks a feature's agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentFunctionChange {
+  /// an agent's name, `off`, or null for the default
+  pub agent: Option<String>,
 }
 
 /// AgentRoad: one road of a supervisor's or an agent's list (docs/role-agents.md, 「An agent's roads」).

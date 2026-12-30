@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use crate::support::grounds::deployment;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::session_ops::scope_asked;
@@ -20,7 +21,6 @@ use agency_server::lines::Trees;
 use agency_server::order_run::places::slot_cwd;
 use agency_server::places::branch::{place_agent, pool_of, slot_dir};
 use agency_server::places::{Ground, Places};
-use agency_server::seeds::deployment;
 use agent_session::{
   Apart, FaultKind, GateAsk, Mapping, Resume, Scope, Send, SendContext, SessionId, Sessions, Start,
   WorkParts,

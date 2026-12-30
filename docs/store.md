@@ -323,6 +323,9 @@ none of another repository's.
   - a supervisor's session opened without the handoff it was owed, `handoff_lost:*` by the session's id, kept
     with the moment, followed by `skipped` where it was skipped on purpose, until a send begun after it has answered,
     and read back on its state as `handoffLost` and `handoffSkipped`;
+  - the agent picked for a feature, `agent_function:*` by the feature's name, an agent's name or `off`;
+  - the agent a role's first road was given to, `<role>_road_given`, and whether a registered model reads
+    pictures, `picture_probe:<model>:<upstream model>` (`docs/agent-roles.md`, 「A role's first road」);
   - a send in flight, `run_in_flight:*` by its run, as JSON: the session, the caller's
     key, the agent, the room, the send's run in the ledger, the job and when it began, kept while the send goes and read by the next server's start (`docs/sessions.md`, 「A restart hands the session over」);
   - the node a send in flight waits on, `run_node_wait:*` by its run, the node's name, kept while the send

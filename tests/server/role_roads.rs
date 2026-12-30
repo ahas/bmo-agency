@@ -1,0 +1,230 @@
+//! A role's first road (docs/agent-roles.md, 「A role's first road」): a light or a main model of the first
+//! registered provider that can answer, given once, a picture role's model read for pictures first.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use agency_server::role_agents::{self, RoleAgent};
+use agency_server::role_roads::give;
+use axum::Json;
+use axum::extract::State;
+use axum::routing::post;
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+
+use crate::support::grounds::{SEED_OWNER, deepseek_road, ground_on, ground_with, seeded, standalone};
+use crate::support::scratch::Scratch;
+
+async fn seat(scratch: &Scratch, role: &str) -> RoleAgent {
+  role_agents::of_role(scratch.db(), role).await.unwrap().remove(0)
+}
+
+fn catalogue(home: &std::path::Path) {
+  let dir = home.join(".claude/cache/model-catalog");
+
+  std::fs::create_dir_all(&dir).unwrap();
+  std::fs::write(
+    dir.join("main-cc.json"),
+    json!({
+      "version": 2,
+      "fetchedAt": 1_000,
+      "staleAt": 3_601_000,
+      "catalog": { "surface": "cc", "config": { "id": "cc", "models": [
+        { "id": "claude-sonnet-5", "section": "main" },
+        { "id": "claude-opus-5-5", "section": "main" },
+        { "id": "claude-haiku-4-5", "section": "main" },
+        { "id": "claude-haiku-5-5", "section": "main" },
+        { "id": "claude-haiku-9", "section": "overflow" },
+      ] } },
+    })
+    .to_string(),
+  )
+  .unwrap();
+}
+
+#[tokio::test]
+async fn with_claude_code_alone_each_role_takes_its_own_tier_once_and_the_screen_watch_none() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  standalone(&home.path().join("data"));
+  let ground = ground_on(scratch.db().clone(), home.path());
+
+  store::seed::settle(scratch.db(), &agency_server::seeds::deployment(&ground.machine()))
+    .await
+    .unwrap();
+  crate::support::grounds::own_seeded_login(scratch.db()).await;
+  crate::support::grounds::signed_in(&home.path().join(".claude"));
+  scratch
+    .run(
+      r#"UPDATE "claude_accounts" SET "credential_path" = $1"#,
+      vec![home.path().join(".claude").to_string_lossy().into_owned().into()],
+    )
+    .await;
+  catalogue(home.path());
+  give(&ground).await.unwrap();
+
+  for (role, model, owner) in [
+    ("reviewer", "claude-haiku-5-5", Some(SEED_OWNER)),
+    ("picture-reader", "claude-haiku-5-5", Some(SEED_OWNER)),
+    ("challenge-reader", "claude-haiku-5-5", Some(SEED_OWNER)),
+    ("narrator", "claude-haiku-5-5", None),
+    ("voyager", "claude-opus-5-5", None),
+    ("translator", "claude-opus-5-5", None),
+  ] {
+    let given = seat(&scratch, role).await;
+
+    assert_eq!((given.model.as_deref(), given.owner_account), (Some(model), owner), "{role}");
+  }
+
+  assert_eq!(seat(&scratch, "screen-watcher").await.model, None);
+
+  let declared = role_agents::named(scratch.db(), "platform-voyager").await.unwrap().unwrap();
+
+  assert_eq!((declared.model.as_deref(), declared.owner_account), (Some("claude-opus-5-5"), None));
+
+  // A road taken away is not given again, and one a person set is left as it is.
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = NULL, "model" = NULL WHERE "role" = 'picture-reader'"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'deepseek', "model" = 'deepseek-flash' WHERE "name" = 'screen-watcher-01'"#,
+      vec![],
+    )
+    .await;
+  give(&ground).await.unwrap();
+
+  assert_eq!(seat(&scratch, "picture-reader").await.model, None);
+  assert_eq!(seat(&scratch, "screen-watcher").await.model.as_deref(), Some("deepseek-flash"));
+}
+
+#[tokio::test]
+async fn with_no_provider_no_role_is_given_a_road() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  standalone(&home.path().join("data"));
+  let ground = ground_on(scratch.db().clone(), home.path());
+
+  store::seed::settle(scratch.db(), &agency_server::seeds::deployment(&ground.machine()))
+    .await
+    .unwrap();
+  give(&ground).await.unwrap();
+
+  assert_eq!(seat(&scratch, "reviewer").await.provider, None);
+  assert_eq!(seat(&scratch, "voyager").await.provider, None);
+}
+
+#[tokio::test]
+async fn a_store_that_already_held_agents_keeps_every_road_it_had() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  standalone(&home.path().join("data"));
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  catalogue(home.path());
+  // The store as it stood before the features: none of their roles, and roads of the deployment's own.
+  for sql in [
+    r#"DELETE FROM "role_agents" WHERE "role" IN ('picture-reader', 'challenge-reader', 'screen-watcher', 'research-reviewer')"#,
+    r#"UPDATE "role_agents" SET "provider" = NULL, "model" = NULL WHERE "role" IN ('narrator', 'seeker')"#,
+  ] {
+    scratch.run(sql, vec![]).await;
+  }
+
+  let held = r#"SELECT "name" || ' ' || COALESCE("provider", '-') || ' ' || COALESCE("model", '-') || ' '
+      || COALESCE("owner_account"::text, '-') AS "text" FROM "role_agents" ORDER BY "name""#;
+  let before = texts(&scratch, held).await;
+
+  scratch
+    .run(include_str!("../../crates/store/src/migration/agent_functions.sql"), vec![])
+    .await;
+  give(&ground).await.unwrap();
+
+  let after = texts(&scratch, held).await;
+  // The reviewer alone had no road and no mark, and is given one as before.
+  let changed: Vec<&String> =
+    before.iter().filter(|row| !after.contains(row) && !row.contains("reviewer")).collect();
+
+  assert!(changed.is_empty(), "{changed:?} -> {after:?}");
+  assert_eq!(
+    agency_server::queue::settings::get(scratch.db(), "agent_function:screen-watcher")
+      .await
+      .unwrap(),
+    Some("off".to_owned())
+  );
+}
+
+async fn texts(scratch: &Scratch, sql: &str) -> Vec<String> {
+  store::all(scratch.db(), sql, vec![])
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| row.try_get("", "text").unwrap())
+    .collect()
+}
+
+type Probed = Arc<Mutex<Vec<String>>>;
+
+async fn looked(State(probed): State<Probed>, Json(body): Json<Value>) -> Json<Value> {
+  let model = body["model"].as_str().unwrap().to_owned();
+  let words = if model == "seeing" { "K7 M4." } else { "I see no picture." };
+
+  probed.lock().unwrap().push(model);
+
+  Json(json!({ "choices": [{ "message": { "content": words } }] }))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_registered_model_no_rule_names_is_asked_once_whether_it_reads_pictures() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  standalone(&home.path().join("data"));
+  deepseek_road(home.path());
+
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let gateway = format!("http://{}", listener.local_addr().unwrap());
+  let probed: Probed = Arc::default();
+  let app = axum::Router::new()
+    .route("/v1/chat/completions", post(looked))
+    .with_state(probed.clone());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let variables = BTreeMap::from([("BMO_LLM_GATEWAY_URL".to_owned(), gateway)]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &variables);
+
+  store::seed::settle(scratch.db(), &agency_server::seeds::deployment(&ground.machine()))
+    .await
+    .unwrap();
+
+  for (name, added) in [("blind", 1), ("seeing", 2)] {
+    scratch
+      .run(
+        r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens",
+             "thinking", "walked", "added_at", "keeps_research")
+           VALUES ($1, $1, $1, 32768, 2048, 0, 0, $2, 0)"#,
+        vec![name.into(), added.into()],
+      )
+      .await;
+    scratch
+      .run(
+        r#"INSERT INTO "registered_model_addresses" ("registration", "node", "position", "url")
+           VALUES ($1, 'here', 1, 'http://127.0.0.1:1/v1/chat/completions')"#,
+        vec![name.into()],
+      )
+      .await;
+  }
+
+  give(&ground).await.unwrap();
+
+  assert_eq!(seat(&scratch, "picture-reader").await.model.as_deref(), Some("seeing"));
+  assert_eq!(seat(&scratch, "challenge-reader").await.model.as_deref(), Some("seeing"));
+  assert_eq!(seat(&scratch, "reviewer").await.model.as_deref(), Some("blind"));
+  assert_eq!(*probed.lock().unwrap(), ["blind", "seeing"]);
+}

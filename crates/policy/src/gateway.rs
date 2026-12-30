@@ -40,3 +40,14 @@ crate::part!(pub GATEWAY: Gateway = "gateway.toml");
 
 /// The header a request names itself background work by, with the value `1`.
 pub const BACKGROUND_HEADER: &str = "x-bmo-background";
+/// The header a watch request names itself by, which is not handed on to an engine.
+pub const WATCH_HEADER: &str = "x-bmo-watch";
+
+/// The header a question for an agent asks by, with the value `1`, that only providers whose engine is the
+/// owner's own answer it (docs/own-llm.md, 「An agent answers as a model」).
+pub const OWN_ENGINE_HEADER: &str = "x-bmo-own-engine";
+
+/// The headers an answer of a request that stood in a line carries: how long it waited there, in milliseconds,
+/// and how many other requests its node had in hand as it was let in.
+pub const WAITED_HEADER: &str = "x-bmo-waited-ms";
+pub const BESIDE_HEADER: &str = "x-bmo-beside";

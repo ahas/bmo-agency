@@ -7,6 +7,7 @@
 use policy::chat_line::CHAT_LINE;
 use policy::roles::ROLES;
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use bmo_agency_client::TranslationTerm;
@@ -260,7 +261,7 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
       (&taken.model, entry),
       (carrying, &walked),
       (&system, false),
-      input,
+      (input, None),
     )
     .await
     .map_err(|failure| failure.message())
@@ -328,7 +329,7 @@ pub async fn greet(
       (&taken.model, entry),
       (user, &walked),
       (&system, true),
-      &input,
+      (&input, None),
     )
     .await
     .map_err(|failure| failure.message())
@@ -498,7 +499,7 @@ pub async fn translate(
       road,
       (user, &walked),
       (&system, noted),
-      &input,
+      (&input, None),
     )
     .await
     .map_err(|failure| failure.message())
@@ -730,6 +731,21 @@ pub(crate) async fn completion(
   background: bool,
   request: &Value,
 ) -> Result<(reqwest::StatusCode, Value), String> {
+  let marks = background.then_some((policy::gateway::BACKGROUND_HEADER, "1"));
+  let answer = asking(ground, key, marks, request).await?;
+  let status = answer.status();
+  let body = answer.json().await.map_err(|why| format!("the gateway's answer: {why}"))?;
+
+  Ok((status, body))
+}
+
+/// The same request carrying these headers, its answer's body still to be read.
+pub(crate) async fn asking(
+  ground: &Ground,
+  key: &str,
+  marks: impl IntoIterator<Item = (&'static str, &'static str)>,
+  request: &Value,
+) -> Result<reqwest::Response, String> {
   let machine = ground.machine();
   let url = harness_machine::gateway::url(machine.var("BMO_LLM_GATEWAY_URL"));
   let mut asked = crate::transport_road::client(&url)
@@ -737,15 +753,11 @@ pub(crate) async fn completion(
     .bearer_auth(key.trim())
     .json(request);
 
-  if background {
-    asked = asked.header(policy::gateway::BACKGROUND_HEADER, "1");
+  for (name, value) in marks {
+    asked = asked.header(name, value);
   }
 
-  let answer = asked.send().await.map_err(|why| format!("the gateway: {why}"))?;
-  let status = answer.status();
-  let body = answer.json().await.map_err(|why| format!("the gateway's answer: {why}"))?;
-
-  Ok((status, body))
+  asked.send().await.map_err(|why| format!("the gateway: {why}"))
 }
 
 /// What a gateway's answer counts of its request: the prompt's tokens and the answer's, none where it counts
@@ -760,6 +772,11 @@ pub fn spent_of(answer: &Value) -> Option<run_ledger::Spent> {
     output_tokens: output,
     ..run_ledger::Spent::default()
   })
+}
+
+/// The folder a run apart of this line works in.
+pub(crate) fn apart_folder(trees: &Trees) -> PathBuf {
+  trees.agents.join(AGENT)
 }
 
 // A file one run alone reads, removed once the run is over or let go.
@@ -787,6 +804,8 @@ struct OnLogin<'a> {
   advisor: Option<String>,
   system: std::path::PathBuf,
   input: &'a str,
+  /// The folder of the pictures the question holds, which the run works in and may read, and nothing else.
+  pictures: Option<&'a Path>,
 }
 
 impl Renewing for OnLogin<'_> {}
@@ -801,8 +820,9 @@ impl Attempt<String> for OnLogin<'_> {
         effort: &self.effort,
         system_prompt: Some(&self.system),
         mcp_config: None,
-        tools_shown: "",
-        tools_allowed: "",
+        // Read reaches the working folder whatever rule allows it, so that folder holds the pictures alone.
+        tools_shown: if self.pictures.is_some() { "Read" } else { "" },
+        tools_allowed: if self.pictures.is_some() { "Read(./**)" } else { "" },
         tools_denied: "",
         host_commands: policy::run_lines::RUN_LINES.carries(LINE).slash_commands,
         advisor: self.advisor.as_deref(),
@@ -812,7 +832,7 @@ impl Attempt<String> for OnLogin<'_> {
     .map_err(|why| Failure::error(why.detail))?;
     let env = command_env(self.ground.env(), account.as_ref(), &Runs::here(self.ground), false, None)
       .map_err(|why| Failure::error(why.detail))?;
-    let cwd = self.trees.agents.join(AGENT);
+    let cwd = self.pictures.map_or_else(|| apart_folder(self.trees), Path::to_path_buf);
 
     std::fs::create_dir_all(&cwd).map_err(|why| Failure::error(why.to_string()))?;
 
@@ -863,7 +883,7 @@ pub(crate) async fn apart_on_claude(
   (model, entry): (&str, Option<&Entry>),
   (user, accounts): (Carrying, &[String]),
   (system, noted): (&str, bool),
-  input: &str,
+  (input, pictures): (&str, Option<&Path>),
 ) -> Result<String, Failure> {
   let provider = crate::lines::runner::PROVIDER;
   let effort = effort_of(
@@ -892,6 +912,7 @@ pub(crate) async fn apart_on_claude(
     advisor: entry.and_then(Entry::advisor_taken),
     system,
     input,
+    pictures,
   };
   let text = on_accounts(
     &Walking {

@@ -100,6 +100,51 @@ pub struct Role {
   /// (docs/role-agents.md, 「An agent that follows its asker」); off where the declaration names none.
   #[serde(default)]
   pub follows_asker: bool,
+  /// The road its first agent is given once a registered provider can answer (docs/agent-roles.md, 「A role's
+  /// first road」); none for a role whose order says its roads.
+  #[serde(default)]
+  pub first_road: Option<FirstRoad>,
+}
+
+/// Which of a provider's models a first road takes.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Tier {
+  Light,
+  Main,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FirstRoad {
+  pub model: Tier,
+  /// Whether the agent is filed under the account that registered the provider, else left to no one.
+  pub owned: bool,
+  /// The effort word the road asks, where the provider takes it; a program that requires one is otherwise asked
+  /// its lowest.
+  #[serde(default)]
+  pub effort: Option<String>,
+  #[serde(default)]
+  pub thinking: Option<bool>,
+}
+
+/// One feature an agent is picked for (docs/agent-roles.md, 「A feature's agent」): its name, the role whose
+/// agent takes it where none is picked, and what a model must do to be given to it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Function {
+  pub name: String,
+  pub role: String,
+  /// Whether its questions carry pictures.
+  #[serde(default)]
+  pub pictures: bool,
+  /// Whether its answer is owed at once, which only a road of the model gateway gives.
+  #[serde(default)]
+  pub gateway: bool,
+  /// The role whose read tells how the feature stands and on which roads, for a service that runs its agent
+  /// itself; none for a feature asked as a model.
+  #[serde(default)]
+  pub told_with: Option<String>,
 }
 
 /// Every bundle and every seeded role, each in the order a screen lists them, and the roles nothing names.
@@ -134,6 +179,7 @@ pub struct Roles {
   pub icons: BTreeMap<String, String>,
   pub bundles: Vec<Bundle>,
   pub roles: Vec<Role>,
+  pub functions: Vec<Function>,
 }
 
 impl Roles {
@@ -145,6 +191,11 @@ impl Roles {
   /// The seed of a role of this name.
   pub fn role(&self, name: &str) -> Option<&Role> {
     self.roles.iter().find(|role| role.name == name)
+  }
+
+  /// The feature of this name.
+  pub fn function(&self, name: &str) -> Option<&Function> {
+    self.functions.iter().find(|function| function.name == name)
   }
 
   /// Whether the policy seeds a role of this name.

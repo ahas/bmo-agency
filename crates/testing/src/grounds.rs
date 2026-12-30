@@ -10,12 +10,88 @@ use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::Front;
 use agency_server::control::claude_accounts::{CREDENTIAL_FILE, machine_config_dir};
+use agency_server::order::{Entry, Order};
 use agency_server::order_run::dispatch;
 use agency_server::places::Ground;
-use agency_server::seeds::deployment;
 use harness_providers::Machine;
 use sea_orm::DatabaseConnection;
+use store::seed::Seeds;
 use usage_windows::{Balance, Slot};
+
+// The roads the tests' roles start on, which a deployment's own registrations would give them: each role's
+// entries as provider, model, effort and thinking.
+type Road = (&'static str, &'static str, Option<&'static str>, Option<&'static str>);
+
+const ORDERS: &[(&str, &[Road])] = &[
+  (
+    "worker",
+    &[
+      ("deepseek", "deepseek-flash", Some("high"), None),
+      ("claude-code", "claude-opus-5", Some("high"), None),
+      ("codex", "gpt-5.6-sol", Some("max"), None),
+      ("openrouter", "google/gemma-4-31b-it:free", None, None),
+    ],
+  ),
+  (
+    "producer",
+    &[
+      ("claude-code", "claude-opus-5", Some("high"), None),
+      ("codex", "gpt-5.6-sol", Some("max"), None),
+      ("deepseek", "deepseek-flash", Some("high"), None),
+    ],
+  ),
+  (
+    "voyager",
+    &[
+      ("claude-code", "claude-opus-5", Some("high"), None),
+      ("deepseek", "deepseek-flash", Some("high"), None),
+    ],
+  ),
+  ("seeker", &[("claude-code", "claude-opus-5", Some("high"), None)]),
+  ("translator", &[("claude-code", "claude-sonnet-5", Some("high"), None)]),
+  ("note-assistant", &[("claude-code", "claude-opus-5-5", Some("medium"), Some("on"))]),
+  ("narrator", &[("claude-code", "claude-sonnet-5", Some("low"), None)]),
+];
+
+/// The seeds of the deployment with the roads above on the roles the policy names none for.
+pub fn deployment(machine: &Machine) -> Seeds {
+  let mut seeds = agency_server::seeds::deployment(machine);
+
+  for role in &mut seeds.roles {
+    let Some((_, roads)) = ORDERS.iter().find(|(name, _)| *name == role.name) else {
+      continue;
+    };
+    let order = Order {
+      entries: roads
+        .iter()
+        .map(|(provider, model, effort, thinking)| Entry {
+          provider: (*provider).to_owned(),
+          account: None,
+          model: (*model).to_owned(),
+          effort: effort.map(str::to_owned),
+          thinking: thinking.map(str::to_owned),
+          thinking_budget: None,
+          answer_tokens: None,
+          advisor: None,
+          subagent_model: None,
+        })
+        .collect(),
+      forced: None,
+    };
+
+    role.order = order.entries_text();
+    role.fold_ratio = order.default_fold_ratio();
+  }
+
+  seeds
+}
+
+/// Settles the store with `deployment`'s roads, ahead of a server started on it, which seeds a name once.
+pub async fn settled(db: &DatabaseConnection, home: &std::path::Path) {
+  let ground = ground_on(db.clone(), home);
+
+  store::seed::settle(db, &deployment(&ground.machine())).await.unwrap();
+}
 
 /// Keeps the data root a standalone deployment's (docs/account-isolation.md, 「The platform mode」): one that names no
 /// account service and judges no permission, as a ground or a server standing on it reads as it stands.

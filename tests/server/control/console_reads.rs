@@ -46,6 +46,8 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
     )
     .await;
 
+  crate::support::grounds::settled(scratch.db(), home.path()).await;
+
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
