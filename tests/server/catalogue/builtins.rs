@@ -152,7 +152,7 @@ async fn a_chain_that_does_not_answer_switches_no_built_in_on() {
   std::fs::write(kept.join("note.json"), built("note", "note", json!({ "apps": ["note"] }))).unwrap();
 
   let teammate = reader(&stood, TEAMMATE).await;
-  let gone = standing::HeldPort::take().address();
+  let gone = crate::support::standing::HeldPort::take().address();
   let silent = ground_with(
     stood.ground.db.clone(),
     stood.home.path(),
