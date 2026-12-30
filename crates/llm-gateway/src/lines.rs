@@ -240,7 +240,9 @@ fn fits(
 
   match &waiter.pinned {
     // A request stays on the node it pins, but for one of no session or a background one pinned to the lent node.
-    Some(node) if !matches!(waiter.asker, Asker::Alone | Asker::Background) || lent != Some(node.as_str()) => {
+    Some(node)
+      if !matches!(waiter.asker, Asker::Alone | Asker::Background) || lent != Some(node.as_str()) =>
+    {
       match line.addresses.iter().find(|address| &address.node == node) {
         // A watch request pinning a node is lent it, where no other node is lent.
         Some(address) => room(&address).then(|| Grant {

@@ -374,7 +374,7 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 - **How the resident program is started:** the line's command with the print-mode flags taken out, on the
   session the supervisor or the run resumes, with what lets agency read the program while it stays up — for
   Claude Code, a settings file naming agency's status-line command and its `Stop`, `StopFailure`,
-  `UserPromptSubmit` and `SessionStart` hooks (a compaction's start is answered with the words to read again
+  `UserPromptSubmit`, `SessionStart` and `SessionEnd` hooks (a compaction's start is answered with the words to read again
   what was cited), and a `PreToolUse` hook on the shell that closes every
   command's standard input (`docs/live-claude-guard.md`, 「Agency's shell hook closes every command's
   standard input」) and, on a supervisor's program, refuses a command starting Claude Code
@@ -5418,7 +5418,9 @@ Launch adapters require an installed archive before opening included work. Refus
 - **A piece of news takes 2,000 UTF-16 units at most.** Its lines up to `Changes:` are kept and of the changes,
   one a line and the oldest first, the newest that fit.
 - **News is told once,** so it is asked for only where it can be handed on, and no file of the place keeps it
-  but the one a live talk's read leaves for the next hook, removed as it is taken.
+  but the one left for the next hook, by a live talk's read or by a hook it did not fit in, removed as it is taken
+  or as the session ends (the `SessionEnd` hook). A program killed outright, or a machine gone, runs no hook, so
+  such a file then stays in the place.
 - **A bot's send with news not yet told goes on with it.** The stop is held with the news, after every other
   hold and against no limit of holds, and not held again until a call or a prompt follows.
 - **Where a stop has no news and the screen is watched, one call waits for the next change,**

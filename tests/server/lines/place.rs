@@ -277,6 +277,11 @@ fn a_places_settings_keep_the_lines_own_hooks_and_add_the_status_line_and_the_fo
     "every place reads a shell call first to close its standard input, refusing nothing"
   );
 
+  assert_eq!(
+    settings["hooks"]["SessionEnd"][0]["hooks"][0]["command"],
+    format!("'/deploy/bin/bmo-agency' 'agent-status' 'end' '--place' '{}'", place.display())
+  );
+
   for event in ["PostToolUse", "PostToolUseFailure"] {
     assert_eq!(settings["hooks"][event][0]["matcher"], "*", "{event}");
     assert_eq!(

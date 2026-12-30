@@ -40,6 +40,8 @@ pub const STATUS_VERB: &str = "agent-status";
 pub const SHELL_KIND: &str = "shell";
 /// The kind of call the verb is told it answers where a failed request ended the send.
 pub const FAILURE_KIND: &str = "failure";
+/// The kind of call the verb is told it answers where the program's session ended.
+pub const END_KIND: &str = "end";
 
 /// The hook kind that briefs a tool's first call in a session (docs/agent-control.md, 「The tool brief」).
 pub const TOOL_KIND: &str = "tool";
@@ -262,7 +264,7 @@ const NODE_LINK: &str = "node-link";
 const NODE_LINK_HOME: &str = "home";
 const BRIDGE_VERBS: &str = "bin/bmo";
 
-/// The settings a resident program is started with: the status-line command and the four hooks, each the
+/// The settings a resident program is started with: the status-line command and the five hooks, each the
 /// tree's `bmo agent status` told which place to write into, the hooks around a tool call, and the shell hook,
 /// which closes every shell command's standard input and refuses one that starts Claude Code where the line
 /// asks for it, merged into the settings the line already hands its program so a hook the line had keeps
@@ -325,6 +327,10 @@ pub fn write_place_settings(
       json!({ "hooks": [{ "type": "command", "command": call(FAILURE_KIND, &[]) }] }),
     ),
     ("UserPromptSubmit", json!({ "hooks": [submit] })),
+    (
+      "SessionEnd",
+      json!({ "hooks": [{ "type": "command", "command": call(END_KIND, &[]) }] }),
+    ),
     (
       "SessionStart",
       json!({ "hooks": [{ "type": "command", "command": call("start", &start_flags) }] }),

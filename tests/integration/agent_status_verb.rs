@@ -19,6 +19,7 @@ use agency_server::verbs::agent_status::{
   Asked, CLOSED_INPUT, Ground, Refuses, add_context, agent_status, notice_mark_output, shell_guard,
   typed_hook_output, typed_submission,
 };
+use agency_server::verbs::behind::run;
 use agency_server::verbs::hook_text::limit;
 use agency_server::verbs::work_records::{journal_line, records_file};
 use agency_server::watches::links::mark_place_node;
@@ -2039,4 +2040,30 @@ async fn a_stop_is_held_with_screen_news_once_and_one_call_waits_for_the_next_ch
   hook.call("stop", &[], &stop).await;
 
   assert_eq!(waiting(), 2, "an answered call is followed by another");
+}
+
+/// a session's end takes away the screen news left in its place, and a read that finishes after it leaves none
+#[tokio::test]
+async fn a_sessions_end_takes_its_left_screen_news_out_of_the_place() {
+  let mut hook = Hook::new();
+  let stand = tempfile::tempdir().unwrap();
+  let dir = stand.path();
+
+  hook.env = screen::env_in(dir);
+  hook.call("recall", &[], &screen::called(SESSION, "mcp__bmo__pc")).await;
+
+  let pile = hook.path().join("step-recall").join(format!("{SESSION}.answers"));
+  let left = || std::fs::read_dir(&pile).map_or(0, |entries| entries.count());
+  let read = json!({ "session": SESSION, "read": "News" }).to_string();
+
+  screen::news(dir, true, "a window opened");
+  run(hook.path(), &read, &hook.env).await;
+  assert_eq!(left(), 1);
+
+  hook.call("end", &[], &json!({ "session_id": SESSION })).await;
+  assert_eq!(left(), 0);
+
+  screen::news(dir, true, "the window closed");
+  run(hook.path(), &read, &hook.env).await;
+  assert_eq!(left(), 0);
 }

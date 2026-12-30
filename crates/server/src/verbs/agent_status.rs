@@ -50,16 +50,17 @@ use crate::door::record::{Notices, answer_since, background_going, read_send, se
 use crate::door::resident::program_login;
 use crate::door::talk_times::{self, HookTime};
 use crate::door::written_call::text_tool_call;
-use crate::lines::place::{FAILURE_KIND, Place, RECALL_KIND, SHELL_KIND, TOOL_KIND};
+use crate::lines::place::{END_KIND, FAILURE_KIND, Place, RECALL_KIND, SHELL_KIND, TOOL_KIND};
 use crate::run_pickup::transcript_here;
 
 // How long the warning of an unrecorded turn waits on agency's server, so the stop is never kept by it.
 const WARNING_WAIT: Duration = Duration::from_secs(5);
 
-const KINDS: [&str; 9] = [
+const KINDS: [&str; 10] = [
   "status",
   "stop",
   FAILURE_KIND,
+  END_KIND,
   "submit",
   "start",
   SHELL_KIND,
@@ -630,6 +631,14 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
   if kind == behind::KIND {
     behind::run(place, input, ground.env).await;
+
+    return vec![];
+  }
+
+  if kind == END_KIND {
+    let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
+
+    super::pc_news::ended(place, behind::session_of(&payload));
 
     return vec![];
   }

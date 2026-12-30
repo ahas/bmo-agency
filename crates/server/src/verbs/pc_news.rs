@@ -40,7 +40,8 @@ struct Told {
 }
 
 // What the place keeps of a session's watching: `watched` while the screen may have news, `held` from a stop held
-// with news until the next call or prompt, and `armed`, the id of the call waiting for the next change.
+// with news until the next call or prompt, `armed`, the id of the call waiting for the next change, and `ended`
+// once the session is over, so a read that finishes late leaves nothing.
 fn state_file(place: &Path, session: &str, kind: &str) -> PathBuf {
   place.join("pc-news").join(format!("{}.{kind}", session_name(session)))
 }
@@ -62,7 +63,29 @@ fn watched(place: &Path, session: &str) -> bool {
 
 /// The session went on to a call or a prompt, so its next stop may be held with news again.
 pub(super) fn went_on(place: &Path, session: &str) {
-  let _ = std::fs::remove_file(state_file(place, session, "held"));
+  for kind in ["held", "ended"] {
+    let _ = std::fs::remove_file(state_file(place, session, kind));
+  }
+}
+
+/// The session is over: its watching's marks and the news left for it go.
+pub fn ended(place: &Path, session: &str) {
+  // A place where no session watched holds nothing of this.
+  if !place.join("pc-news").is_dir() {
+    return;
+  }
+
+  write(&state_file(place, session, "ended"), "");
+
+  for kind in ["watched", "held", "armed"] {
+    let _ = std::fs::remove_file(state_file(place, session, kind));
+  }
+
+  behind::take_news(place, session);
+}
+
+pub(super) fn is_ended(place: &Path, session: &str) -> bool {
+  state_file(place, session, "ended").exists()
 }
 
 fn clipped(text: &str, most: usize) -> &str {

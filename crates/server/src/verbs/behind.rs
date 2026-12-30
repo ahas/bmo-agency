@@ -383,7 +383,9 @@ pub(super) async fn done(place: &Path, session: &str, read: Read, env: &BTreeMap
     Read::News => {
       let bound = Duration::from_secs(BEHIND_SECONDS);
 
-      if let Some(news) = pc_news::read(place, session, env, bound).await {
+      if let Some(news) = pc_news::read(place, session, env, bound).await
+        && !pc_news::is_ended(place, session)
+      {
         say_unleft(leave_news(place, session, news));
       }
     }
