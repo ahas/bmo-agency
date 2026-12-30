@@ -12,11 +12,11 @@ use agency_server::control::{Front, router};
 use agency_server::now_ms;
 use agency_server::places::Ground;
 use harness_providers::Machine;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use crate::support::git::{at, git};
-use crate::support::peers::stand;
+use crate::support::peers::{self, Peers, stand};
 use crate::support::requests::call;
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
@@ -153,54 +153,189 @@ async fn an_item_s_branch_is_read_its_overlap_named_and_its_landed_branch_cleane
   );
 }
 
-// What the orderer is told of two items at work whose branches each rewrite the one file the main holds, the
-// overlaps looked over twice.
-async fn told_of_two_jobs(main: &str, seven: &str, eight: &str) -> Vec<String> {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let base = home.path().join("repo");
-  let (_peers, vars) = stand().await;
-  let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
-  let env = [
-    ("HOME".to_owned(), home.path().to_string_lossy().into_owned()),
-    ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
-  ]
-  .into_iter()
-  .chain(vars);
-  let ground = Ground::new(&service, &Machine::with_env(env, home.path().join("data")), None);
-
-  git(&["init", "-q", "-b", "main", &at(&base)]);
-  std::fs::write(base.join("file.txt"), main).unwrap();
-  git(&["-C", &at(&base), "add", "file.txt"]);
-  git(&["-C", &at(&base), "commit", "-q", "-m", "start"]);
-  branch_writing(&at(&base), "work/7", seven);
-  branch_writing(&at(&base), "work/8", eight);
-  repository(scratch.db(), "repo", &at(&base), &[]).await;
-  job(&scratch, 1, 7, "running").await;
-  job(&scratch, 2, 8, "running").await;
-
-  agency_server::places::workspace::tell_overlaps(&ground).await.unwrap();
-  agency_server::places::workspace::tell_overlaps(&ground).await.unwrap();
-
-  let owed = agency_server::outbox::owed(scratch.db(), "workspace-overlap-").await.unwrap();
-
-  owed.keys().cloned().collect()
+// A base whose main holds `file.txt` and `other.txt`, the stand-in job service and receiver, and a ground telling
+// them.
+struct Told {
+  scratch: Scratch,
+  _home: tempfile::TempDir,
+  base: String,
+  peers: Peers,
+  ground: Ground,
+  jobs: i64,
 }
 
-// Two items at work whose changes to one file git cannot merge are told to the later one's orderer once for that
-// file.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_clashing_overlap_is_told_to_the_orderer_once_for_each_set_of_files() {
-  assert_eq!(told_of_two_jobs("one\n", "seven\n", "eight\n").await, ["7:8"], "told once");
+impl Told {
+  async fn new(main: &str) -> Self {
+    let scratch = Scratch::new().await;
+    let home = tempfile::tempdir().unwrap();
+    let base = at(&home.path().join("repo"));
+    let (peers, vars) = stand().await;
+    let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
+    let env = [
+      ("HOME".to_owned(), home.path().to_string_lossy().into_owned()),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+    ]
+    .into_iter()
+    .chain(vars);
+    let ground = Ground::new(&service, &Machine::with_env(env, home.path().join("data")), None);
+
+    git(&["init", "-q", "-b", "main", &base]);
+    commit_file(&base, "file.txt", main);
+    commit_file(&base, "other.txt", main);
+    repository(scratch.db(), "repo", &base, &[]).await;
+
+    Self {
+      scratch,
+      _home: home,
+      base,
+      peers,
+      ground,
+      jobs: 0,
+    }
+  }
+
+  // `work/<item>` holding one more commit of `file`, cut from main where it is new, with a job of the item in
+  // `state`.
+  async fn work(&mut self, item: i64, state: &str, file: &str, text: &str) {
+    let branch = format!("work/{item}");
+
+    if git(&["-C", &self.base, "branch", "--list", &branch]).is_empty() {
+      git(&["-C", &self.base, "branch", &branch, "main"]);
+      self.jobs += 1;
+      job(&self.scratch, self.jobs, item, state).await;
+    }
+
+    self.commit(&branch, file, text);
+  }
+
+  fn commit(&self, branch: &str, file: &str, text: &str) {
+    git(&["-C", &self.base, "switch", "-q", branch]);
+    commit_file(&self.base, file, text);
+    git(&["-C", &self.base, "switch", "-q", "main"]);
+  }
+
+  fn label(&self, item: i64, label: Option<&str>) {
+    let labels = label.map_or_else(|| json!({}), |label| json!({ "merge-after": label }));
+    let labelled = peers::item(item, "open", json!({ "labels": labels }));
+
+    self.peers.lock().unwrap().items.insert(item, labelled);
+  }
+
+  // The orders queued by one more look over the overlaps.
+  async fn look(&self) -> Vec<String> {
+    let before = self.peers.lock().unwrap().instructed().len();
+
+    agency_server::places::workspace::tell_overlaps(&self.ground).await.unwrap();
+
+    let queued = self.peers.lock().unwrap().instructed();
+
+    queued[before..]
+      .iter()
+      .map(|body| body["said"]["order"].as_str().unwrap().to_owned())
+      .collect()
+  }
 }
 
-// Two items at work changing different parts of one file merge cleanly and are told to no one.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_cleanly_merging_overlap_is_told_to_no_one() {
+async fn a_clash_between_two_items_is_told_once_and_again_only_for_a_new_clashing_file() {
+  let mut told = Told::new("one\n").await;
+
+  told.work(7, "running", "file.txt", "seven\n").await;
+  told.work(8, "running", "file.txt", "eight\n").await;
+
+  assert_eq!(told.look().await, ["Job#7 and Job#8 clash in repo: file.txt"]);
+  assert!(told.look().await.is_empty());
+
+  told.work(7, "running", "new.txt", "seven\n").await;
+  told.work(8, "running", "apart.txt", "eight\n").await;
+  assert!(told.look().await.is_empty(), "a new file of one side alone");
+
+  told.work(8, "running", "new.txt", "eight\n").await;
+  assert_eq!(told.look().await, ["Job#7 and Job#8 clash in repo: file.txt, new.txt"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_items_that_merge_cleanly_are_told_to_no_one() {
   let lines = |first: &str, last: &str| format!("{first}\n2\n3\n4\n5\n6\n7\n8\n{last}\n");
-  let told = told_of_two_jobs(&lines("1", "9"), &lines("seven", "9"), &lines("1", "eight")).await;
+  let mut told = Told::new(&lines("1", "9")).await;
 
-  assert!(told.is_empty(), "{told:?}");
+  told.work(7, "running", "file.txt", &lines("seven", "9")).await;
+  told.work(8, "running", "file.txt", &lines("1", "eight")).await;
+
+  assert!(told.look().await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_branch_clashing_with_main_is_told_once_however_many_items_share_the_file() {
+  let mut told = Told::new("one\n").await;
+
+  told.work(6, "reviewing", "other.txt", "six\n").await;
+  told.commit("main", "other.txt", "main\n");
+
+  for item in [7, 8, 9] {
+    told.work(item, "running", "other.txt", "same\n").await;
+  }
+
+  assert_eq!(told.look().await, ["Job#6 clashes with main in repo: other.txt"]);
+  assert!(told.look().await.is_empty());
+
+  // Clean against main and then clashing again is told again.
+  told.commit("work/6", "other.txt", "main\n");
+  assert!(told.look().await.is_empty());
+  told.commit("work/6", "other.txt", "six again\n");
+  assert_eq!(told.look().await, ["Job#6 clashes with main in repo: other.txt"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_set_merge_order_silences_a_pair_until_its_label_is_taken_off() {
+  let mut told = Told::new("one\n").await;
+
+  told.work(7, "running", "file.txt", "seven\n").await;
+  told.work(8, "running", "file.txt", "eight\n").await;
+  told.label(8, Some("#7"));
+
+  assert!(told.look().await.is_empty());
+
+  told.label(8, None);
+  assert_eq!(told.look().await, ["Job#7 and Job#8 clash in repo: file.txt"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_told_file_hidden_by_a_clash_with_main_is_not_told_again() {
+  let mut told = Told::new("one\n").await;
+
+  told.work(7, "running", "file.txt", "seven\n").await;
+  told.work(8, "running", "file.txt", "eight\n").await;
+  assert_eq!(told.look().await.len(), 1);
+
+  told.commit("main", "file.txt", "main\n");
+  assert_eq!(told.look().await.len(), 2, "each clashes with main");
+
+  told.commit("main", "file.txt", "one\n");
+  assert!(told.look().await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pair_clashing_in_two_repositories_is_told_of_each() {
+  let mut told = Told::new("one\n").await;
+
+  told.work(7, "running", "file.txt", "seven\n").await;
+  told.work(8, "running", "file.txt", "eight\n").await;
+
+  let second = format!("{}-second", told.base);
+
+  git(&["clone", "-q", &told.base, &second]);
+  for item in [7, 8] {
+    git(&["-C", &second, "branch", &format!("work/{item}"), &format!("origin/work/{item}")]);
+  }
+  repository(told.scratch.db(), "second", &second, &[]).await;
+
+  assert_eq!(told.look().await.len(), 2);
+
+  let queued = told.peers.lock().unwrap().instructed();
+  let kinds: Vec<&str> = queued.iter().filter_map(|body| body["kind"].as_str()).collect();
+
+  assert_eq!(kinds, ["workspace-overlap-7:8:repo", "workspace-overlap-7:8:second"]);
 }
 
 fn ground_over(home: &std::path::Path, service: &Service) -> Ground {

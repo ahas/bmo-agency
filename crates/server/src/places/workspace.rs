@@ -16,10 +16,11 @@ use policy::workers::WORKERS;
 
 use super::Ground;
 use super::base_mains::main_and_remote;
-use super::branch_clashes;
+use super::branch_clashes::{self, Branch, Pair};
 use super::checkouts::{git_at, main_branch};
 use super::loan_branch::{self, job_branch};
 use crate::Refusal;
+use crate::queue::merge_order;
 
 // A repository whose base is a git checkout on this machine.
 #[derive(Clone, Debug)]
@@ -301,57 +302,93 @@ async fn live_items(ground: &Ground) -> Result<BTreeSet<i64>, Refusal> {
   Ok(rows.iter().filter_map(|row| row.try_get("", "item_id").ok()).collect())
 }
 
-/// What the branches of the live items clash on, by repository: each one's clash with main, and the files each
-/// pair changes alike, each pair once (`branch_clashes`).
-pub async fn overlaps(ground: &Ground) -> Result<WorkspaceOverlaps, Refusal> {
+// One repository's live branches, the pairs among them, and of each pair the item that merges after the other.
+struct Reading {
+  repository: String,
+  branches: BTreeMap<i64, Branch>,
+  pairs: Vec<(Pair, Option<i64>)>,
+}
+
+// What the live items' branches clash on, repository by repository.
+async fn readings(ground: &Ground) -> Result<Vec<Reading>, Refusal> {
   let live = live_items(ground).await?;
+
+  if live.is_empty() {
+    return Ok(vec![]);
+  }
+
+  let bases = bases(ground).await?;
+  // Where the labels cannot be read, the stacking alone orders, so a clash is told rather than lost.
+  let waits = merge_order::waits(ground.vars(), &live).await.unwrap_or_else(|why| {
+    eprintln!("agency: the items' merge order labels could not be read: {why}");
+    BTreeMap::new()
+  });
+
+  tokio::task::spawn_blocking(move || {
+    bases
+      .into_iter()
+      .map(|base| {
+        let main = compared_main(&base.path);
+        let failed = |why: String| format!("{}: its branches could not be read: {why}", base.name);
+        let branches = branch_clashes::branches(&base.path, &main, &live).map_err(failed)?;
+        let stacked = branches.iter().filter_map(|(item, branch)| Some((*item, branch.lower?))).collect();
+        let pairs = branch_clashes::pairs(&base.path, &main, &branches)
+          .map_err(failed)?
+          .into_iter()
+          .map(|pair| {
+            let later = merge_order::later(&waits, &stacked, pair.items);
+
+            (pair, later)
+          })
+          .collect();
+
+        Ok(Reading {
+          repository: base.name,
+          branches,
+          pairs,
+        })
+      })
+      .collect::<Result<Vec<_>, String>>()
+  })
+  .await
+  .map_err(|why| Refusal::failed(why.to_string()))?
+  .map_err(Refusal::failed)
+}
+
+/// What the branches of the live items clash on, by repository: each one's clash with main, and the files each
+/// pair changes alike, each pair once (`branch_clashes`), with the item of it that merges later (`merge_order`).
+pub async fn overlaps(ground: &Ground) -> Result<WorkspaceOverlaps, Refusal> {
   let mut found = WorkspaceOverlaps {
     overlaps: vec![],
     main_clashes: vec![],
   };
 
-  if live.is_empty() {
-    return Ok(found);
-  }
-
-  let bases = bases(ground).await?;
-
-  tokio::task::spawn_blocking(move || {
-    for base in &bases {
-      let main = compared_main(&base.path);
-      let failed = |why: String| format!("{}: its branches could not be read: {why}", base.name);
-      let branches = branch_clashes::branches(&base.path, &main, &live).map_err(failed)?;
-
-      for (item, branch) in &branches {
-        if !branch.main_clash.is_empty() {
-          found.main_clashes.push(MainClash {
-            repository: base.name.clone(),
-            item: *item,
-            files: branch.main_clash.iter().cloned().collect(),
-          });
-        }
-      }
-
-      for pair in branch_clashes::pairs(&base.path, &main, &branches).map_err(failed)? {
-        if pair.files.is_empty() && pair.clash.is_empty() {
-          continue;
-        }
-
-        found.overlaps.push(Overlap {
-          repository: base.name.clone(),
-          later: branch_clashes::later(&branches, pair.items),
-          items: pair.items.to_vec(),
-          files: pair.files,
-          clash: pair.clash,
+  for reading in readings(ground).await? {
+    for (item, branch) in reading.branches {
+      if !branch.main_clash.is_empty() {
+        found.main_clashes.push(MainClash {
+          repository: reading.repository.clone(),
+          item,
+          files: branch.main_clash.into_iter().collect(),
         });
       }
     }
 
-    Ok::<_, String>(found)
-  })
-  .await
-  .map_err(|why| Refusal::failed(why.to_string()))?
-  .map_err(Refusal::failed)
+    let shared = reading
+      .pairs
+      .into_iter()
+      .filter(|(pair, _)| !pair.files.is_empty() || !pair.clash.is_empty());
+
+    found.overlaps.extend(shared.map(|(pair, later)| Overlap {
+      repository: reading.repository.clone(),
+      later,
+      items: pair.items.to_vec(),
+      files: pair.files,
+      clash: pair.clash,
+    }));
+  }
+
+  Ok(found)
 }
 
 /// The item's checkouts cleaned once no job of it is at work (docs/worker-slots.md, 「An item's workspace」): in
@@ -443,11 +480,15 @@ pub async fn clean(ground: &Ground, item: i64) -> Result<Vec<String>, Refusal> {
   Ok(lines)
 }
 
-// The setting a pair's overlap was told under, holding the files it was told with.
+// The settings a branch's clash with main and a pair's clash were told under, each by repository and item.
+const MAIN_TOLD_PREFIX: &str = "workspace-main-told:";
 const OVERLAP_TOLD_PREFIX: &str = "workspace-overlap-told:";
 
-/// Started once a job's send has ended: each overlap between items at work told to the orderer of the later item,
-/// once for each set of files the pair shares. Only on agency's own data root and with a receiver to tell.
+// One pass tells at a time, so two sends ending together owe no notice twice.
+static TELLING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Started once a job's send has ended: what the live items' branches newly clash on told to their orderers. Only
+/// on agency's own data root and with a receiver to tell.
 pub fn after_send(ground: &std::sync::Arc<Ground>) {
   if !ground.roots.own_data_root() || crate::outbox::Receiver::of(ground.vars()).is_none() {
     return;
@@ -462,62 +503,158 @@ pub fn after_send(ground: &std::sync::Arc<Ground>) {
   });
 }
 
-/// Each overlap between items at work that git cannot merge cleanly, told once for each set of files the pair shares
-/// and clashes on, to the orderer of the later item. An overlap that merges cleanly is told to no one.
+/// A branch's clash with main told to its item's orderer once, until it has been clean against main again. A pair's
+/// clash told to the orderer of the later-numbered item when a file of it not yet told clashes; a pair with a set
+/// merge order is told to no one.
 pub async fn tell_overlaps(ground: &Ground) -> Result<(), String> {
+  let _telling = TELLING.lock().await;
+
+  for reading in readings(ground).await.map_err(|why| why.detail)? {
+    for (item, branch) in &reading.branches {
+      tell_main_clash(ground, &reading.repository, *item, &branch.main_clash).await?;
+    }
+
+    for (pair, later) in &reading.pairs {
+      if later.is_none() {
+        tell_pair_clash(ground, &reading.repository, pair).await?;
+      }
+    }
+
+    forget_parted(ground, &reading).await?;
+  }
+
+  Ok(())
+}
+
+async fn tell_main_clash(
+  ground: &Ground,
+  repository: &str,
+  item: i64,
+  files: &BTreeSet<String>,
+) -> Result<(), String> {
   use policy::job_notices::JOB_NOTICES;
 
   let db = &ground.db;
-  let vars = ground.vars();
+  let key = format!("{MAIN_TOLD_PREFIX}{repository}:{item}");
 
-  for overlap in overlaps(ground).await.map_err(|why| why.detail)?.overlaps {
-    let [item, other] = overlap.items[..] else { continue };
-    let key = format!("{OVERLAP_TOLD_PREFIX}{}:{item}:{other}", overlap.repository);
-    let files = overlap.files.join(", ");
+  if files.is_empty() {
+    return crate::queue::settings::forget(db, &key).await.map_err(|why| why.detail);
+  }
 
-    if overlap.clash.is_empty() {
-      crate::queue::settings::forget(db, &key).await.map_err(|why| why.detail)?;
-      continue;
-    }
+  if crate::queue::settings::get(db, &key).await.map_err(|why| why.detail)?.is_some() {
+    return Ok(());
+  }
 
-    let told = format!("{files}|{}", overlap.clash.join(", "));
+  let files = files.iter().cloned().collect::<Vec<_>>().join(", ");
+  let order = policy::fill_marks(
+    &JOB_NOTICES.main_clash_order,
+    &[("item", &item.to_string()), ("repository", repository), ("files", &files)],
+  );
+  let notice = ClashNotice {
+    event: "workspace-main-clash".to_owned(),
+    kind: format!("workspace-main-clash:{item}:{repository}"),
+    item,
+    summary: format!("Job#{item} clashes with main"),
+    order,
+  };
 
-    if crate::queue::settings::get(db, &key).await.map_err(|why| why.detail)?.as_deref()
-      == Some(told.as_str())
-    {
-      continue;
-    }
+  owe_clash(ground, notice).await?;
+  crate::queue::settings::set(db, &key, &files).await.map_err(|why| why.detail)
+}
 
-    let clash = policy::fill_marks(&JOB_NOTICES.overlap_clash, &[("files", &overlap.clash.join(", "))]);
+// The files told are kept while they clash, and while a clash with main hides them.
+async fn tell_pair_clash(ground: &Ground, repository: &str, pair: &Pair) -> Result<(), String> {
+  use policy::job_notices::JOB_NOTICES;
+
+  let db = &ground.db;
+  let [item, other] = pair.items;
+  let key = format!("{OVERLAP_TOLD_PREFIX}{repository}:{item}:{other}");
+  let held = crate::queue::settings::get(db, &key).await.map_err(|why| why.detail)?;
+  // A value of an earlier form counts as nothing told.
+  let told: BTreeSet<String> = held.and_then(|held| serde_json::from_str(&held).ok()).unwrap_or_default();
+
+  if pair.clash.iter().any(|file| !told.contains(file)) {
     let order = policy::fill_marks(
       &JOB_NOTICES.overlap_order,
       &[
         ("item", &item.to_string()),
         ("other", &other.to_string()),
-        ("repository", &overlap.repository),
-        ("files", &files),
-        ("clash", &clash),
+        ("repository", repository),
+        ("files", &pair.clash.join(", ")),
       ],
     );
-    let orderer =
-      crate::queue::orderer::orderer_of_job(vars, &serde_json::json!({ "itemId": other })).await;
-    let notice = crate::outbox::instruction(
-      &format!("workspace-overlap-{item}"),
-      other,
-      &orderer,
-      format!("Job#{item} and Job#{other} change the same files"),
+    let notice = ClashNotice {
+      event: format!("workspace-overlap-{item}"),
+      kind: format!("workspace-overlap-{item}:{other}:{repository}"),
+      item: other,
+      summary: format!("Job#{item} and Job#{other} clash"),
       order,
-    );
+    };
 
-    crate::outbox::owe(db, vars, crate::outbox::Notice::instruction(notice, crate::outbox::Keep::Once))
-      .await
-      .map_err(|why| why.to_string())?;
-    crate::queue::settings::set(db, &key, &told).await.map_err(|why| why.detail)?;
-    println!(
-      "workspace: items #{item} and #{other} change the same files in {}, owed to the orderer",
-      overlap.repository
-    );
+    owe_clash(ground, notice).await?;
   }
+
+  let masked = pair.masked.iter().filter(|file| told.contains(*file));
+  let kept: BTreeSet<&String> = pair.clash.iter().chain(masked).collect();
+
+  if kept.is_empty() {
+    return crate::queue::settings::forget(db, &key).await.map_err(|why| why.detail);
+  }
+
+  let kept = serde_json::to_string(&kept).map_err(|why| why.to_string())?;
+
+  crate::queue::settings::set(db, &key, &kept).await.map_err(|why| why.detail)
+}
+
+// A pair whose branches were both read and no longer share a file has nothing told left to keep.
+async fn forget_parted(ground: &Ground, reading: &Reading) -> Result<(), String> {
+  let db = &ground.db;
+  let prefix = format!("{OVERLAP_TOLD_PREFIX}{}:", reading.repository);
+
+  for named in crate::queue::settings::named(db, &prefix).await.map_err(|why| why.detail)? {
+    let Some((Ok(item), Ok(other))) = named.split_once(':').map(|(one, two)| (one.parse(), two.parse()))
+    else {
+      continue;
+    };
+    let read = reading.branches.contains_key(&item) && reading.branches.contains_key(&other);
+
+    if read && !reading.pairs.iter().any(|(pair, _)| pair.items == [item, other]) {
+      let key = format!("{prefix}{named}");
+
+      crate::queue::settings::forget(db, &key).await.map_err(|why| why.detail)?;
+    }
+  }
+
+  Ok(())
+}
+
+// One notice of a clash: `event` of `item`, whose orderer is told, queued under `kind`, which no other clash shares,
+// since the receiver replaces a pending notice of the same kind.
+struct ClashNotice {
+  event: String,
+  kind: String,
+  item: i64,
+  summary: String,
+  order: String,
+}
+
+async fn owe_clash(ground: &Ground, clash: ClashNotice) -> Result<(), String> {
+  let vars = ground.vars();
+  let orderer =
+    crate::queue::orderer::orderer_of_job(vars, &serde_json::json!({ "itemId": clash.item })).await;
+  let mut notice =
+    crate::outbox::instruction(&clash.event, clash.item, &orderer, clash.summary, clash.order);
+
+  notice["kind"] = clash.kind.as_str().into();
+
+  crate::outbox::owe(
+    &ground.db,
+    vars,
+    crate::outbox::Notice::instruction(notice, crate::outbox::Keep::Once),
+  )
+  .await
+  .map_err(|why| why.to_string())?;
+  println!("workspace: {} owed to the orderer", clash.kind);
 
   Ok(())
 }

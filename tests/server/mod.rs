@@ -265,6 +265,7 @@ mod queue {
   mod cancels;
   mod job_browser;
   mod leftovers;
+  mod merge_order;
   mod orderer;
   mod paths;
   mod reconcile;

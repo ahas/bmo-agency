@@ -8,6 +8,7 @@ pub mod cancels;
 pub mod holds;
 pub mod job_browser;
 pub mod leftovers;
+pub mod merge_order;
 pub mod orderer;
 pub mod paths;
 pub mod pins;

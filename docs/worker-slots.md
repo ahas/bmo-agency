@@ -253,12 +253,17 @@
 - **Clashes are read among the live items' branches** (jobs starting, running or under review, parked ones too),
   each merged onto main first (`GET /workspace-overlaps`):
   - a branch names the files it clashes with main on;
-  - a branch stacked on another's work counts only what it added, and the pair says it merges later;
+  - a branch stacked on another's work counts only what it added;
   - a pair names the files both change and those `git merge-tree` cannot merge, a file either side clashes with
-    main on left out of both.
-- **After every job send** a pair whose branches git cannot merge cleanly is told to the later item's orderer
-  (`workspace-overlap`), once for each set of files it shares and clashes on; a pair that merges cleanly is told to
-  no one and stays readable there. So the orderer holds one back or has the later job rebase before its close.
+    main on left out of both;
+  - a pair names the item that merges later where the merge order is set: by stacking or by `merge-after` labels,
+    followed through other live items, and by neither where two items wait for each other.
+- **After every job send** what is new is told to orderers; what merges cleanly is told to no one and stays readable
+  there. So the orderer holds one item back or has a job rebase before its close:
+  - a branch's clash with main to its item's orderer (`workspace-main-clash`), once until it has been clean against
+    main again;
+  - a pair's clash to the later-numbered item's orderer (`workspace-overlap`), when a file not yet told clashes;
+  - nothing of a pair with a set merge order, so taking the label off brings the notice.
 - **The clean takes an item's workspace down once no job of it is at work** (`POST /items/{itemId}/workspace/clean`,
   refused `job-at-work` before): in each support checkout on the branch that nothing holds, its dev server taken
   down, what the item's runs left running there swept, the checkout cleared as an ended job's is and taken away as

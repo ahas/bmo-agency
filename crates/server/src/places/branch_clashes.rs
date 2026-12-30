@@ -322,20 +322,3 @@ pub fn pairs(base: &str, main: &str, branches: &BTreeMap<i64, Branch>) -> Result
 
   Ok(found)
 }
-
-/// Which of two items merges after the other where one's branch is stacked on the other's, followed through the
-/// branches between them.
-pub fn later(branches: &BTreeMap<i64, Branch>, [one, two]: [i64; 2]) -> Option<i64> {
-  let stacked = |upper: i64, under: i64| {
-    std::iter::successors(Some(upper), |item| branches.get(item)?.lower)
-      .skip(1)
-      .take(branches.len())
-      .any(|item| item == under)
-  };
-
-  match (stacked(one, two), stacked(two, one)) {
-    (true, false) => Some(one),
-    (false, true) => Some(two),
-    _ => None,
-  }
-}

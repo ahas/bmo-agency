@@ -20,11 +20,8 @@ fn the_orderer_chain_is_bounded_and_every_order_is_one_line_of_data_and_no_instr
     (&JOB_NOTICES.after_work_memory, &["{id}", "{text}"][..]),
     (&JOB_NOTICES.after_work_unread, &["{item}"][..]),
     (&JOB_NOTICES.opened_order, &["{item}", "{verb}"][..]),
-    (
-      &JOB_NOTICES.overlap_order,
-      &["{item}", "{other}", "{repository}", "{files}", "{clash}"][..],
-    ),
-    (&JOB_NOTICES.overlap_clash, &["{files}"][..]),
+    (&JOB_NOTICES.overlap_order, &["{item}", "{other}", "{repository}", "{files}"][..]),
+    (&JOB_NOTICES.main_clash_order, &["{item}", "{repository}", "{files}"][..]),
     (&JOB_NOTICES.wait_ended_order, &["{item}", "{reason}", "{waited}"][..]),
     (&JOB_NOTICES.waited_moment, &["{item}", "{until}", "{outcome}"][..]),
     (&JOB_NOTICES.question_order, &["{question}", "{item}"][..]),

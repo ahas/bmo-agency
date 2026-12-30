@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use agency_server::places::branch_clashes::{Branch, Pair, branches, later, pairs};
+use agency_server::places::branch_clashes::{Branch, Pair, branches, pairs};
 
 use crate::support::git::{at, git, git_in, init_repository};
 
@@ -136,7 +136,6 @@ fn two_branches_stacked_on_a_third_share_only_what_each_added() {
   assert_eq!(set(&read[&7].own), ["b.txt"]);
   assert_eq!(shared(&found), (vec!["b.txt".into()], vec![]));
   assert_eq!(found.len(), 1, "{found:?}");
-  assert_eq!((later(&read, [5, 7]), later(&read, [7, 8])), (Some(7), None));
 
   // The third one rewritten: the two still stand on what it held.
   base.switch(&["work/5"]);
