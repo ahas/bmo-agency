@@ -3,7 +3,6 @@
 //! session while its cache is warm and nothing it was opened on has changed, and a send stays on the road the
 //! session opened on; only the send that opens it may go out on the supervisor's road in place of the one chosen.
 
-use super::live_ready::named_model;
 use super::rests::{self, place_keys};
 use super::*;
 
