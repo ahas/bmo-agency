@@ -3747,7 +3747,9 @@ service.
   lease pass still finds leased `close_wait_seconds` (`policy/job-notices.toml`) after the pass that first found its job
   ended is owed to its orderer once for that lease and kept until the lease ends (`job-awaits-close`); while its
   commit waits for its repository's batch deployment, which the notice of that commit tells instead, the span is
-  counted afresh, so it runs from the moment the commit goes live.
+  counted afresh, so it runs from the moment the commit goes live. Once a later job of the item is written,
+  whatever its state, the lease is that job's: the earlier one's is neither renewed nor given back for it, its
+  kept lease is let go, and its notice is taken back.
 - **An item whose commit waits to go live stays leased while it waits.** Where the job's close handed a commit
   over, the item's labels say so (the job service's `docs/cli.md`, 「`bmo-job job close`」), and the requester
   does not move it to `done` at the job's end: it puts the commit live, and closes the item once the deployment
@@ -3765,7 +3767,8 @@ service.
   「The job's end」).
 - **A job that is stopped gives its lease back.** A stop — the harness's or the owner's, or the pass below
   ending a job whose process went away — returns the item's lease to the job service as the end is written,
-  so the item is open again for a rerun.
+  so the item is open again for a rerun. Where a later job of the item is written, the lease is that job's
+  and is not given back.
 - **A job's end tells its item why it waits.** As the end is written, the reason is kept on the item under
   its `wait-reason` label, at this moment, on either road the end takes: `close-wait` where the job ended and
   the item is not closed, its close ending it, and `job-stopped` where the job ended any other way and the
