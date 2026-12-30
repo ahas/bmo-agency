@@ -308,7 +308,8 @@ the owner keeps in his own hands waits for his word.
 An order of merging is set as the `merge-after` label of the item that waits, never as a note: the system then holds
 its merge, whether the label came while the work was built or verified. `#<item>`, several joined by commas, waits
 for each one's change to be merged; `release` waits until you take the label off; `null` takes it off. For example
-`bmo/todo_set` with `{"item": "<id>", "labels": {"merge-after": "#<other>"}}`.
+`bmo/todo_set` with `{"item": "<id>", "labels": {"merge-after": "#<other>"}}`. Told `merge-after …: <why>`, change the
+label or take it off; where the merge was already permitted, stop the job if the order still matters.
 
 ## Stopping a job
 
