@@ -1031,6 +1031,11 @@ pub(crate) async fn answers_in_pane(
   login: std::path::PathBuf,
   words: &'static str,
 ) -> Standing {
+  ends_in_pane(herdr, login, answer(words)).await
+}
+
+// The same, the send ending on the record line `said`.
+pub(crate) async fn ends_in_pane(herdr: HerdrModel, login: std::path::PathBuf, said: Value) -> Standing {
   comes_to("the translation's pane stands", || {
     herdr.panes().iter().any(|pane| session_of(pane).is_some())
   })
@@ -1057,7 +1062,7 @@ pub(crate) async fn answers_in_pane(
   herdr.agent_status(&pane.id, "idle");
   comes_to("the text goes in", || !herdr.prompts().is_empty()).await;
   herdr.agent_status(&pane.id, "working");
-  append(&record, &[handed(&herdr.prompts()[0].1), answer(words), send_end()]);
+  append(&record, &[handed(&herdr.prompts()[0].1), said, send_end()]);
   herdr.agent_status(&pane.id, "idle");
 
   program

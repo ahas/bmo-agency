@@ -13025,6 +13025,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description function-off */
+        FunctionOff: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description gone */
         Gone: {
             headers: {
@@ -19220,7 +19229,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            422: components["responses"]["UnknownAgent"];
+            422: components["responses"]["FunctionOff"];
         };
     };
     createTranslationRuns: {

@@ -22,7 +22,8 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
-use crate::server::translate::{answers_in_pane, comes_to, session_of};
+use crate::server::translate::{answers_in_pane, comes_to, ends_in_pane, session_of};
+use crate::support::common::herdr::HerdrModel;
 use crate::support::resident::ground_over_herdr;
 use crate::support::scratch::Scratch;
 
@@ -443,15 +444,17 @@ async fn a_reviewer_given_a_person_s_own_key_answers_on_that_key() {
   assert_eq!(world.asked.lock().unwrap()[0].0["model"], format!("deepseek-flash@u{person}"));
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_picture_on_claude_code_is_read_from_a_folder_the_run_alone_works_in_and_then_loses() {
-  let scratch = Scratch::new().await;
+// A translator seated on the roads of `order` on Claude Code, over a stand-in herdr: its ground and login.
+async fn on_claude_code(
+  scratch: &Scratch,
+  home: &std::path::Path,
+  order: &str,
+) -> (HerdrModel, Arc<Ground>, std::path::PathBuf) {
   let db = scratch.db();
-  let home = tempfile::tempdir().unwrap();
-  let login = home.path().join("work-login");
-  let bin = home.path().join("bin");
+  let login = home.join("work-login");
+  let bin = home.join("bin");
 
-  crate::support::grounds::owned_machine_login(db, home.path()).await;
+  crate::support::grounds::owned_machine_login(db, home).await;
   crate::support::grounds::signed_in(&login);
   scratch
     .run(
@@ -463,16 +466,14 @@ async fn a_picture_on_claude_code_is_read_from_a_folder_the_run_alone_works_in_a
   crate::support::common::executable(&bin.join("claude"), "#!/bin/sh\nexit 0\n");
 
   let path = format!("{}:/usr/bin:/bin", bin.display());
-  let (herdr, ground) =
-    ground_over_herdr(&scratch, home.path(), "translator", vec![("PATH".to_owned(), path)]);
+  let (herdr, ground) = ground_over_herdr(scratch, home, "translator", vec![("PATH".to_owned(), path)]);
   let ground = Arc::new(ground);
 
   store::seed::settle(db, &deployment(&ground.machine())).await.unwrap();
   scratch
     .run(
-      r#"UPDATE "roles" SET "provider_order" = '[{"provider":"claude-code","model":"claude-opus-5-5"}]'
-         WHERE "name" = 'translator'"#,
-      vec![],
+      r#"UPDATE "roles" SET "provider_order" = $1::jsonb WHERE "name" = 'translator'"#,
+      vec![order.into()],
     )
     .await;
   crate::support::rows::reseated(db).await;
@@ -482,6 +483,16 @@ async fn a_picture_on_claude_code_is_read_from_a_folder_the_run_alone_works_in_a
       vec![crate::support::grounds::SEED_OWNER.into()],
     )
     .await;
+
+  (herdr, ground, login)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_on_claude_code_is_read_from_a_folder_the_run_alone_works_in_and_then_loses() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let order = r#"[{"provider":"claude-code","model":"claude-opus-5-5"}]"#;
+  let (herdr, ground, login) = on_claude_code(&scratch, home.path(), order).await;
 
   let played = {
     let (herdr, login) = (herdr.clone(), login);
@@ -522,4 +533,42 @@ async fn a_picture_on_claude_code_is_read_from_a_folder_the_run_alone_works_in_a
   assert_eq!(held, [0, 1, 2]);
   assert!(prompt.contains(&folder.join("picture-1.png").display().to_string()), "{prompt}");
   assert!(!folder.exists(), "{}", folder.display());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_claude_code_refuses_for_itself_ends_the_ask() {
+  // By its status, and by the program's word for the error alone.
+  for (words, kind) in
+    [("API Error: 400 no such field", None), ("Prompt is too long", Some("invalid_request"))]
+  {
+    let scratch = Scratch::new().await;
+    let home = tempfile::tempdir().unwrap();
+    let order = r#"[{"provider":"claude-code","model":"claude-opus-5-5"}]"#;
+    let (herdr, ground, login) = on_claude_code(&scratch, home.path(), order).await;
+
+    scratch
+      .run(
+        r#"UPDATE "role_agents" SET "fallbacks" = '[{"provider":"claude-code","model":"claude-sonnet-5-5"}]'
+           WHERE "role" = 'translator'"#,
+        vec![],
+      )
+      .await;
+
+    let refusal = json!({ "type": "assistant", "isApiErrorMessage": true, "error": kind, "message": {
+      "id": "e", "model": "<synthetic>", "content": [{ "type": "text", "text": words }] } });
+    let played = tokio::spawn(ends_in_pane(herdr.clone(), login, refusal));
+    let request =
+      json!({ "model": "agent:translator-01", "messages": [{ "role": "user", "content": "?" }] });
+    let answered =
+      tokio::time::timeout(std::time::Duration::from_secs(60), answer(&ground, &request, Marks::default()))
+        .await
+        .expect("no other road is waited on");
+
+    drop(played.await.unwrap());
+
+    let Err(refused) = answered else { panic!("answered") };
+
+    assert_eq!((refused.code.as_str(), herdr.prompts().len()), ("no-answer", 1), "{}", refused.detail);
+    assert!(refused.detail.contains(words), "{}", refused.detail);
+  }
 }

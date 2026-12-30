@@ -21,7 +21,7 @@ use crate::Refusal;
 use crate::agent_functions::{self, Choice};
 pub use crate::agent_pictures::Picture;
 use crate::agent_pictures::{Folder, picture};
-use crate::job_run::claude::failure::AccountFailure;
+use crate::job_run::claude::failure::{AccountFailure, Failure};
 use crate::order::{Entry, Order};
 use crate::places::Ground;
 use crate::road::{self, Ask, BlockKind, Closed};
@@ -748,10 +748,13 @@ async fn on_claude(
     (&input, folder.as_ref().map(Folder::path)),
   )
   .await
-  .map_err(|failure| Failed::Road {
-    barred: matches!(failure.account_failure(), Some(AccountFailure::Limit | AccountFailure::Login)),
-    why: failure.message(),
-    personal: true,
+  .map_err(|failure| match failure {
+    Failure::Refused { message } => Failed::Ask(no_answer(message)),
+    failure => Failed::Road {
+      barred: matches!(failure.account_failure(), Some(AccountFailure::Limit | AccountFailure::Login)),
+      why: failure.message(),
+      personal: true,
+    },
   })?;
   let content = if said.json {
     let inner = unfenced(&words);

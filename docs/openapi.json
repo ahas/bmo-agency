@@ -9407,6 +9407,7 @@
           "unauthorized",
           "bad-request",
           "text-only",
+          "function-off",
           "unknown-agent",
           "agent-off",
           "no-road",
@@ -9443,11 +9444,12 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "422": {
-            "$ref": "#/components/responses/UnknownAgent"
+            "$ref": "#/components/responses/FunctionOff"
           }
         },
         "x-codes": [
           "unauthorized",
+          "function-off",
           "unknown-agent",
           "agent-off",
           "no-road",
@@ -41066,6 +41068,16 @@
       },
       "Forbidden": {
         "description": "forbidden",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "FunctionOff": {
+        "description": "function-off",
         "content": {
           "application/json": {
             "schema": {

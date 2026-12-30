@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use crate::cards;
 use crate::control::claude_accounts::{Account, Carrying};
 use crate::door::apart::{self, Apart, answered, new_session};
-use crate::door::resident::Watch;
-use crate::job_run::claude::failure::Failure;
+use crate::door::resident::{Ending, Watch};
+use crate::job_run::claude::failure::{Failure, failure_text, request_refused};
 use crate::job_run::claude::renewal::Renewing;
 use crate::job_run::claude::walk::{Attempt, Walking, on_accounts};
 use crate::lines::claude::{ApartRun, Command, Runs, apart_args, command_env};
@@ -868,8 +868,22 @@ impl Attempt<String> for OnLogin<'_> {
     )
     .await
     .map_err(|why| Failure::Transport { message: why })?;
+    // A question refused for itself is told apart here, where the program's word for the error still stands.
+    let refused = match &ending {
+      Ending::Errored { error, kind }
+        if matches!(self.work, Work::Answer) && request_refused(error, kind.as_deref()) =>
+      {
+        Some(failure_text(error))
+      }
+      _ => None,
+    };
 
-    Ok(answered(ending, KEY)?.text.trim().to_owned())
+    match (answered(ending, KEY), refused) {
+      (Err(failed), Some(message)) if failed.account_failure().is_none() => {
+        Err(Failure::Refused { message })
+      }
+      (ended, _) => Ok(ended?.text.trim().to_owned()),
+    }
   }
 }
 

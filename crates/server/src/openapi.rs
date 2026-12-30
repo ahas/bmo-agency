@@ -160,6 +160,7 @@ const GATE_KINDS_AND_TRANSLATIONS: &[Operation] = &[
     codes: &[
       "bad-request",
       "text-only",
+      "function-off",
       "unknown-agent",
       "agent-off",
       "no-road",
@@ -176,7 +177,7 @@ const GATE_KINDS_AND_TRANSLATIONS: &[Operation] = &[
     params: &[AGENT_ASKED_IN_PATH],
     body: None,
     answers: &[(200, Some("Value"), false)],
-    codes: &["unknown-agent", "agent-off", "no-road", "road-closed"],
+    codes: &["function-off", "unknown-agent", "agent-off", "no-road", "road-closed"],
   },
   Operation {
     method: "POST",
