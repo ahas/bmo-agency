@@ -32,4 +32,5 @@ address block written whole with its prefix length, as a firewall rule names one
 everybody's and names no one's network.
 
 `tests/literals.rs` holds the other half: it reads this machine's account name, host name and the address
-git commits under, and refuses them across the repository, the prompts among it.
+git commits under, and refuses them across the repository, the prompts among it. On a runner GitHub hosts
+(`RUNNER_ENVIRONMENT` is `github-hosted`), which is nobody's machine, it reads none of the three.
