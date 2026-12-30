@@ -45,6 +45,7 @@ pub mod supervisor_run {
   pub mod going;
   pub mod guard;
   pub mod handoff;
+  pub mod live_road;
   pub mod overtaken;
   pub mod own_rooms;
   pub mod prompt_change;

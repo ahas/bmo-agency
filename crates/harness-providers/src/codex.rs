@@ -28,6 +28,10 @@ impl Provider for Codex {
     "codex"
   }
 
+  fn effort_without_thinking(&self) -> bool {
+    false
+  }
+
   fn declared(&self) -> &'static Declared {
     &CODEX.declared
   }

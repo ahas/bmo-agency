@@ -22373,6 +22373,11 @@
             "type": "boolean",
             "description": "Whether its engine is the owner's own, as the provider declares it: what a session on it reads stays with\nthe owner. Neither `registered` nor `gateway` stands in for it."
           },
+          "effortWithoutThinking": {
+            "type": "boolean",
+            "description": "Whether the effort a road of it names holds while its thinking is off.",
+            "default": true
+          },
           "takesAdvisor": {
             "type": "boolean",
             "description": "Whether a road of it may name an advisor its program consults.",
@@ -22518,6 +22523,7 @@
           "registered",
           "gateway",
           "ownersEngine",
+          "effortWithoutThinking",
           "takesAdvisor",
           "advisorWords",
           "takesSubagentModel",
@@ -30303,6 +30309,30 @@
             "type": "string",
             "description": "how forward it is in a talk of several, `asked`, `pauses` or `free`, the default filled in"
           },
+          "liveEffort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the effort its separate live talk session runs at, none for the lowest its model takes",
+            "default": null
+          },
+          "liveThinking": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether that session thinks, none for the default",
+            "default": null
+          },
+          "liveAdvisor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the advisor of that session, none for none",
+            "default": null
+          },
           "liveHearing": {
             "type": [
               "integer",
@@ -30419,6 +30449,9 @@
           "liveRoad",
           "liveExchange",
           "liveForwardness",
+          "liveEffort",
+          "liveThinking",
+          "liveAdvisor",
           "liveHearing",
           "liveVoice",
           "liveSilenceMs",
@@ -31419,7 +31452,7 @@
           },
           "modelUse": true,
           "settings": {
-            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveAnswer`, `liveRoad`, `liveExchange`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
+            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveAnswer`, `liveRoad`, `liveExchange`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`liveForwardness`, `liveEffort`, `liveThinking`, `liveAdvisor`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
           },
           "generationSettings": {
             "type": "array",
@@ -31458,6 +31491,17 @@
             "type": "array",
             "items": true,
             "description": "Its room sessions."
+          },
+          "liveTaken": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveTaken"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its separate live talk session takes as the settings stand."
           }
         },
         "required": [
@@ -31485,6 +31529,41 @@
           "sessions"
         ],
         "description": "SupervisorSettings: a supervisor as its settings page shows it."
+      },
+      "LiveTaken": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null where the model takes no level."
+          },
+          "thinking": {
+            "type": "boolean"
+          },
+          "advisor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "effort",
+          "thinking",
+          "advisor"
+        ],
+        "description": "What a supervisor's separate live talk session takes, the defaults filled in and whatever its model does not\ntake left out."
       },
       "SupervisorSettingsChange": {
         "type": "object",
@@ -31554,6 +31633,15 @@
           },
           "liveForwardness": {
             "description": "How forward it is in a talk of several, `asked`, `pauses` or `free`, or null for `asked`."
+          },
+          "liveEffort": {
+            "description": "The effort of its separate live talk session, or null for the lowest its model takes."
+          },
+          "liveThinking": {
+            "description": "Whether that session thinks, or null for the default, off."
+          },
+          "liveAdvisor": {
+            "description": "The advisor of that session, or null for none."
           },
           "messageLanguage": {
             "description": "The language its messages are held to, or null for no one language."

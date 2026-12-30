@@ -12,6 +12,7 @@ use harness_machine::supervisor_prompt::{self, Base, Composition, Roots, Supervi
 use policy::chat_line::TalkDuty;
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
+use policy::reasoning::REASONING;
 use policy::roles::ROLES;
 use policy::supervisors::{GENERATION, GenerationSetting, SUPERVISORS};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, QueryResult, TransactionTrait};
@@ -31,6 +32,7 @@ use crate::lines::plugged::Lines;
 use crate::now_ms;
 use crate::places::Ground;
 use crate::places::RoomTitle;
+use crate::supervisor_run::live_road;
 use crate::supervisor_run::own_rooms::is_live_place;
 use crate::text::{grouped, length};
 use harness_machine::app_guidance::Guidance;
@@ -46,7 +48,7 @@ const PAUSES: &str = "pauses";
 const FREE: &str = "free";
 
 /// The settings fields a save may change, by the names a save marks as saved.
-const FIELDS: [&str; 17] = [
+const FIELDS: [&str; 20] = [
   "referenceOn",
   "brainOn",
   "loopRecallOn",
@@ -61,6 +63,9 @@ const FIELDS: [&str; 17] = [
   "liveSilenceMs",
   "livePatienceMs",
   "liveForwardness",
+  "liveEffort",
+  "liveThinking",
+  "liveAdvisor",
   "messageLanguage",
   "voiceLanguage",
   "briefingLanguage",
@@ -71,7 +76,7 @@ const FIELDS: [&str; 17] = [
 const STARTING_FIELDS: [&str; 4] = ["referenceOn", "brainOn", "loopRecallOn", "toolsAllowed"];
 
 /// Every field a save's body may name: the supervisor, who saves, its settings, its pin and its thinking.
-const BODY_FIELDS: [&str; 22] = [
+const BODY_FIELDS: [&str; 25] = [
   "agent",
   "by",
   "referenceOn",
@@ -88,6 +93,9 @@ const BODY_FIELDS: [&str; 22] = [
   "liveSilenceMs",
   "livePatienceMs",
   "liveForwardness",
+  "liveEffort",
+  "liveThinking",
+  "liveAdvisor",
   "messageLanguage",
   "voiceLanguage",
   "briefingLanguage",
@@ -126,6 +134,11 @@ pub struct Settings {
   live_patience_ms: Option<i64>,
   // How forward it is in a talk of several, as the row holds it; `live_forwardness` fills in the default.
   live_forwardness: Option<String>,
+  /// The effort, thinking and advisor its separate live talk session runs with, none for the default of each
+  /// (`supervisor_run::live_road`).
+  pub live_effort: Option<String>,
+  pub live_thinking: Option<bool>,
+  pub live_advisor: Option<String>,
   /// The languages its messages, voice messages and briefings are held to, none for no one language
   /// (docs/supervisors.md, 「Its settings」).
   pub message_language: Option<String>,
@@ -164,6 +177,9 @@ impl Settings {
         live_silence_ms: None,
         live_patience_ms: None,
         live_forwardness: None,
+        live_effort: None,
+        live_thinking: None,
+        live_advisor: None,
         message_language: None,
         voice_language: None,
         briefing_language: None,
@@ -199,6 +215,9 @@ impl Settings {
       live_silence_ms: row.try_get("", "live_silence_ms")?,
       live_patience_ms: row.try_get("", "live_patience_ms")?,
       live_forwardness: text("live_forwardness")?,
+      live_effort: text("live_effort")?,
+      live_thinking: row.try_get::<Option<i64>>("", "live_thinking")?.map(|on| on != 0),
+      live_advisor: text("live_advisor")?,
       message_language: text("message_language")?,
       voice_language: text("voice_language")?,
       briefing_language: text("briefing_language")?,
@@ -229,6 +248,9 @@ impl Settings {
       "liveSilenceMs": self.live_silence_ms,
       "livePatienceMs": self.live_patience_ms,
       "liveForwardness": self.live_forwardness,
+      "liveEffort": self.live_effort,
+      "liveThinking": self.live_thinking,
+      "liveAdvisor": self.live_advisor,
       "messageLanguage": self.message_language,
       "voiceLanguage": self.voice_language,
       "briefingLanguage": self.briefing_language,
@@ -716,55 +738,8 @@ fn generation_change(
   Ok(next)
 }
 
-/// A save checked whole: the change of the settings row, the registration it pins and the thinking it
-/// sets. Nothing is written until every part has passed.
-struct Checked {
-  change: Change,
-  /// What the save does to the pin: kept where it names none, cleared by a null, set by a registration.
-  pin: Option<Option<String>>,
-  thinking: Option<bool>,
-}
-
-async fn checked<C: ConnectionTrait>(
-  db: &C,
-  row: &QueryResult,
-  body: &Value,
-  agent: &str,
-  lines: &Lines,
-) -> Result<Checked, Fault> {
-  let mut change = Change::default();
-
-  if let Some(field) = body
-    .as_object()
-    .and_then(|named| named.keys().find(|key| !BODY_FIELDS.contains(&key.as_str())))
-  {
-    return refused(field, fill_marks(&CONTROL_WORDS.supervisors.not_field, &[("field", field)]));
-  }
-
-  if let Some(reference) = body.get("referenceOn") {
-    if !reference.is_boolean() {
-      return refused("referenceOn", CONTROL_WORDS.supervisors.reference.as_str());
-    }
-
-    change.set("referenceOn", reference.clone());
-  }
-
-  if let Some(brain) = body.get("brainOn") {
-    if !brain.is_boolean() {
-      return refused("brainOn", CONTROL_WORDS.supervisors.brain.as_str());
-    }
-
-    change.set("brainOn", brain.clone());
-  }
-
-  if let Some(recall) = body.get("loopRecallOn") {
-    if !recall.is_boolean() {
-      return refused("loopRecallOn", CONTROL_WORDS.supervisors.loop_recall.as_str());
-    }
-
-    change.set("loopRecallOn", recall.clone());
-  }
-
+// The live talk's settings a save names, each checked for its shape.
+fn live_change(body: &Value, change: &mut Change) -> Result<(), Fault> {
   if let Some(on) = body.get("liveOn") {
     if !on.is_boolean() {
       return refused("liveOn", CONTROL_WORDS.supervisors.live_on.as_str());
@@ -832,6 +807,93 @@ async fn checked<C: ConnectionTrait>(
 
     change.set("liveForwardness", forwardness.clone());
   }
+
+  if let Some(effort) = body.get("liveEffort") {
+    if !effort.is_null()
+      && !effort.as_str().is_some_and(|named| REASONING.levels.iter().any(|one| one == named))
+    {
+      let levels = REASONING.levels.join(", ");
+
+      return refused(
+        "liveEffort",
+        fill_marks(&CONTROL_WORDS.supervisors.live_effort, &[("levels", &levels)]),
+      );
+    }
+
+    change.set("liveEffort", effort.clone());
+  }
+
+  if let Some(thinking) = body.get("liveThinking") {
+    if !thinking.is_boolean() && !thinking.is_null() {
+      return refused("liveThinking", CONTROL_WORDS.supervisors.live_thinking.as_str());
+    }
+
+    change.set("liveThinking", thinking.clone());
+  }
+
+  if let Some(advisor) = body.get("liveAdvisor") {
+    if !advisor.is_null() && !advisor.is_string() {
+      return refused("liveAdvisor", CONTROL_WORDS.supervisors.live_advisor.as_str());
+    }
+
+    let named = advisor.as_str().map(str::trim).filter(|named| !named.is_empty());
+
+    change.set("liveAdvisor", json!(named));
+  }
+
+  Ok(())
+}
+
+/// A save checked whole: the change of the settings row, the registration it pins and the thinking it
+/// sets. Nothing is written until every part has passed.
+struct Checked {
+  change: Change,
+  /// What the save does to the pin: kept where it names none, cleared by a null, set by a registration.
+  pin: Option<Option<String>>,
+  thinking: Option<bool>,
+}
+
+async fn checked<C: ConnectionTrait>(
+  db: &C,
+  row: &QueryResult,
+  body: &Value,
+  agent: &str,
+  lines: &Lines,
+) -> Result<Checked, Fault> {
+  let mut change = Change::default();
+
+  if let Some(field) = body
+    .as_object()
+    .and_then(|named| named.keys().find(|key| !BODY_FIELDS.contains(&key.as_str())))
+  {
+    return refused(field, fill_marks(&CONTROL_WORDS.supervisors.not_field, &[("field", field)]));
+  }
+
+  if let Some(reference) = body.get("referenceOn") {
+    if !reference.is_boolean() {
+      return refused("referenceOn", CONTROL_WORDS.supervisors.reference.as_str());
+    }
+
+    change.set("referenceOn", reference.clone());
+  }
+
+  if let Some(brain) = body.get("brainOn") {
+    if !brain.is_boolean() {
+      return refused("brainOn", CONTROL_WORDS.supervisors.brain.as_str());
+    }
+
+    change.set("brainOn", brain.clone());
+  }
+
+  if let Some(recall) = body.get("loopRecallOn") {
+    if !recall.is_boolean() {
+      return refused("loopRecallOn", CONTROL_WORDS.supervisors.loop_recall.as_str());
+    }
+
+    change.set("loopRecallOn", recall.clone());
+  }
+
+  live_change(body, &mut change)?;
 
   for (field, offered) in &SUPERVISORS.output_languages {
     if let Some(language) = body.get(field) {
@@ -965,6 +1027,53 @@ pub struct Saved {
   pub road_moved: bool,
 }
 
+// The settings row's values as a save writes them, in the order of the upsert's columns.
+fn row_values(
+  agent: &str,
+  next: &impl Fn(&str) -> Value,
+  generation: &Map<String, Value>,
+  marked: &[String],
+  (at, by): (i64, &str),
+) -> Vec<sea_orm::Value> {
+  vec![
+    agent.into(),
+    i64::from(next("referenceOn") != Value::Bool(false)).into(),
+    i64::from(next("brainOn") != Value::Bool(false)).into(),
+    match next("toolsAllowed") {
+      Value::Null => Option::<String>::None,
+      listed => Some(listed.to_string()),
+    }
+    .into(),
+    Option::<String>::None.into(),
+    "{}".to_owned().into(),
+    next("persona").as_str().map(str::to_owned).into(),
+    Value::Object(generation.clone()).to_string().into(),
+    json!(marked).to_string().into(),
+    at.into(),
+    by.into(),
+    i64::from(next("loopRecallOn") != Value::Bool(false)).into(),
+    i64::from(next("liveOn") == Value::Bool(true)).into(),
+    next("liveHearing").as_i64().into(),
+    next("liveVoice").as_i64().into(),
+    next("liveSilenceMs").as_i64().into(),
+    next("livePatienceMs").as_i64().into(),
+    next("messageLanguage").as_str().map(str::to_owned).into(),
+    next("voiceLanguage").as_str().map(str::to_owned).into(),
+    next("briefingLanguage").as_str().map(str::to_owned).into(),
+    next("liveAnswer").as_str().map(str::to_owned).into(),
+    match next("liveRoad") {
+      Value::Null => Option::<String>::None,
+      road => Some(road.to_string()),
+    }
+    .into(),
+    next("liveExchange").as_bool().map(i64::from).into(),
+    next("liveForwardness").as_str().map(str::to_owned).into(),
+    next("liveEffort").as_str().map(str::to_owned).into(),
+    next("liveThinking").as_bool().map(i64::from).into(),
+    next("liveAdvisor").as_str().map(str::to_owned).into(),
+  ]
+}
+
 /// A checked save written in one transaction: the pin, the thinking, and the settings, each overwriting the
 /// value it held with the names of those it changed marked as saved, and a reset of every room where it
 /// changed how answers are generated. A pin or a thinking it moves moves the road, as the row's route moves it
@@ -1065,8 +1174,8 @@ async fn write(
        generation, saved_settings, updated_at, updated_by, loop_recall_on, live_on,
        live_hearing, live_voice, live_silence_ms, live_patience_ms, message_language, voice_language,
        briefing_language, live_answer, live_road, live_exchange,
-       live_forwardness)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+       live_forwardness, live_effort, live_thinking, live_advisor)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
        ON CONFLICT (agent) DO UPDATE SET reference_on = excluded.reference_on, brain_on = excluded.brain_on,
        loop_recall_on = excluded.loop_recall_on, live_on = excluded.live_on,
        live_hearing = excluded.live_hearing, live_voice = excluded.live_voice,
@@ -1075,43 +1184,12 @@ async fn write(
        briefing_language = excluded.briefing_language, live_answer = excluded.live_answer,
        live_road = excluded.live_road, live_exchange = excluded.live_exchange,
        live_forwardness = excluded.live_forwardness,
+       live_effort = excluded.live_effort, live_thinking = excluded.live_thinking,
+       live_advisor = excluded.live_advisor,
        tools_allowed = excluded.tools_allowed, pieces = excluded.pieces,
        own_pieces = excluded.own_pieces, persona = excluded.persona, generation = excluded.generation,
        saved_settings = excluded.saved_settings, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
-      vec![
-        agent.into(),
-        i64::from(next("referenceOn") != Value::Bool(false)).into(),
-        i64::from(next("brainOn") != Value::Bool(false)).into(),
-        match next("toolsAllowed") {
-          Value::Null => Option::<String>::None,
-          listed => Some(listed.to_string()),
-        }
-        .into(),
-        Option::<String>::None.into(),
-        "{}".to_owned().into(),
-        next("persona").as_str().map(str::to_owned).into(),
-        Value::Object(next_generation.clone()).to_string().into(),
-        json!(marked).to_string().into(),
-        at.into(),
-        by.into(),
-        i64::from(next("loopRecallOn") != Value::Bool(false)).into(),
-        i64::from(next("liveOn") == Value::Bool(true)).into(),
-        next("liveHearing").as_i64().into(),
-        next("liveVoice").as_i64().into(),
-        next("liveSilenceMs").as_i64().into(),
-        next("livePatienceMs").as_i64().into(),
-        next("messageLanguage").as_str().map(str::to_owned).into(),
-        next("voiceLanguage").as_str().map(str::to_owned).into(),
-        next("briefingLanguage").as_str().map(str::to_owned).into(),
-        next("liveAnswer").as_str().map(str::to_owned).into(),
-        match next("liveRoad") {
-          Value::Null => Option::<String>::None,
-          road => Some(road.to_string()),
-        }
-        .into(),
-        next("liveExchange").as_bool().map(i64::from).into(),
-        next("liveForwardness").as_str().map(str::to_owned).into(),
-      ],
+      row_values(agent, &next, &next_generation, &marked, (at, by)),
     )
     .await?;
 
@@ -1178,6 +1256,21 @@ pub(super) async fn written_in(
   write(written, &row, agent, checked, by).await
 }
 
+// The settings screen's answer with what its live talk's next session takes.
+async fn with_live_taken(ground: &Ground, agent: &str, mut shown: Value) -> Result<Value, Refused> {
+  let supervisor = crate::supervisors::named(&ground.db, agent).await?;
+
+  if let Some(supervisor) = supervisor {
+    let settings = Settings::of(&ground.db, agent).await?;
+
+    if let Some(taken) = live_road::taken(ground, &supervisor, &settings).await {
+      shown["liveTaken"] = json!(taken);
+    }
+  }
+
+  Ok(shown)
+}
+
 // The apps' pieces the screen's prompt is composed with, or why none can be.
 async fn screen_guidance(ground: &Ground) -> Result<Guidance, String> {
   match crate::app_guidance::read(ground).await {
@@ -1204,7 +1297,7 @@ impl Route for SupervisorSettingsRead {
 
     match view(call.store(), &call.ground().hooks, (&roots(&call), &service), &agent, owner, guidance).await
     {
-      Ok(shown) => Ok(answer(StatusCode::OK, shown)),
+      Ok(shown) => Ok(answer(StatusCode::OK, with_live_taken(call.ground(), &agent, shown).await?)),
       Err(fault) => fault.answer(),
     }
   }
@@ -1249,7 +1342,21 @@ impl Route for SupervisorSettingsChange {
           .map_err(Fault::Failed)?;
       }
 
-      write(&written, &row, &agent, saved, &by).await
+      let talk = ["liveRoad", "liveEffort", "liveThinking", "liveAdvisor"];
+      let talk_named = talk.iter().any(|field| saved.change.get(field).is_some());
+      let made = write(&written, &row, &agent, saved, &by).await?;
+
+      // Judged as the save leaves them, a registration it pins included; a refusal writes nothing.
+      if talk_named {
+        let supervisor = crate::supervisors::Supervisor::of(&supervisor_row(&written, &agent).await?)?;
+        let settings = Settings::of(&written, &agent).await?;
+
+        super::supervisor_routes::live_talk_judged(ground, &supervisor, &settings)
+          .await
+          .map_err(Fault::Failed)?;
+      }
+
+      Ok::<_, Fault>(made)
     }
     .await;
     let made = match made {
@@ -1282,7 +1389,7 @@ impl Route for SupervisorSettingsChange {
     let guidance = screen_guidance(call.ground()).await;
 
     match view(db, &call.ground().hooks, (&roots, &service), &agent, owner, guidance).await {
-      Ok(shown) => Ok(answer(StatusCode::OK, shown)),
+      Ok(shown) => Ok(answer(StatusCode::OK, with_live_taken(call.ground(), &agent, shown).await?)),
       Err(fault) => fault.answer(),
     }
   }

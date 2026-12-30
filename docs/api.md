@@ -1890,7 +1890,8 @@ engine is the owner's own, so what a session on it reads stays with the owner: t
 false for every road that hands what it reads to an outside service (`docs/supervisors.md`, 「What confines a
 session allowed files」). A consumer judging where a session's reading goes reads it, never `registered` or
 `gateway` in its place, since a provider may be neither and still not the owner's own.
-`takesAdvisor` says a road of it may name an advisor, the provider's own answer (`docs/provider-order.md`, 「The
+`effortWithoutThinking` says the effort a road names holds while its thinking is off
+(`docs/provider-order.md`, 「Effort and thinking」). `takesAdvisor` says a road of it may name an advisor, the provider's own answer (`docs/provider-order.md`, 「The
 advisor」): true for Claude Code on its own logins and for the Anthropic API, false for every other provider
 carried through the gateway; and `advisorWords` the family words such a road may name its advisor by beside a
 model of the provider's own, empty where it takes none. `takesSubagentModel` and `subagentModelWords` answer the same for an agent's road's subagent

@@ -8,6 +8,7 @@ use sea_orm_migration::MigratorTrait;
 use store::migration::AGENT_FUNCTIONS;
 use store::migration::PAID_CALL_PERMITS;
 use store::migration::SESSION_PROMPTS;
+use store::migration::SUPERVISOR_LIVE_TALK_SESSION;
 use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, ACCOUNT_REST_HOURS, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS,
   AGENT_FOLLOWS_SOURCE, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PLACE_USE,
@@ -110,6 +111,8 @@ const SESSION_PROMPTS_SQL: &str = include_str!("../../crates/store/src/migration
 const PAID_CALL_PERMITS_SQL: &str = include_str!("../../crates/store/src/migration/paid_call_permits.sql");
 const SUPERVISOR_LIVE_FORWARDNESS_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_forwardness.sql");
+const SUPERVISOR_LIVE_TALK_SESSION_SQL: &str =
+  include_str!("../../crates/store/src/migration/supervisor_live_talk_session.sql");
 const SUPERVISOR_LIVE_REVIEW_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_review.sql");
 const LIVE_REVIEW_OWNERS_SQL: &str =
@@ -278,7 +281,7 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
   );
   let settings = columns("supervisor_settings").await;
   assert_eq!(
-    settings[settings.len() - 16..],
+    settings[settings.len() - 19..],
     [
       "saved_settings",
       "brain_on",
@@ -295,7 +298,10 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
       "live_answer",
       "live_road",
       "live_exchange",
-      "live_forwardness"
+      "live_forwardness",
+      "live_effort",
+      "live_thinking",
+      "live_advisor"
     ]
   );
   let room_sessions = columns("room_sessions").await;
@@ -515,6 +521,7 @@ fn every_run() -> Vec<String> {
       SUPERVISOR_LIVE_FORWARDNESS.to_owned(),
       SESSION_PROMPTS.to_owned(),
       LIVE_REVIEW_OWNERS.to_owned(),
+      SUPERVISOR_LIVE_TALK_SESSION.to_owned(),
     ])
     .collect()
 }
@@ -850,6 +857,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(SUPERVISOR_LIVE_FORWARDNESS_SQL).await.unwrap();
   laid.db().execute_unprepared(SESSION_PROMPTS_SQL).await.unwrap();
   laid.db().execute_unprepared(LIVE_REVIEW_OWNERS_SQL).await.unwrap();
+  laid.db().execute_unprepared(SUPERVISOR_LIVE_TALK_SESSION_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

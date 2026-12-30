@@ -35,6 +35,11 @@ pub struct ProviderQuota {
   pub resets_at: Option<i64>,
 }
 
+// What an answer that says nothing of the effort without thinking means.
+fn held() -> bool {
+  true
+}
+
 /// Provider: one provider agency carries, with its switch, what it declares and what it has left.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +59,9 @@ pub struct Provider {
   /// Whether its engine is the owner's own, as the provider declares it: what a session on it reads stays with
   /// the owner. Neither `registered` nor `gateway` stands in for it.
   pub owners_engine: bool,
+  /// Whether the effort a road of it names holds while its thinking is off.
+  #[serde(default = "held")]
+  pub effort_without_thinking: bool,
   /// Whether a road of it may name an advisor its program consults.
   #[serde(default)]
   pub takes_advisor: bool,

@@ -5618,6 +5618,11 @@ export interface components {
              */
             ownersEngine: boolean;
             /**
+             * @description Whether the effort a road of it names holds while its thinking is off.
+             * @default true
+             */
+            effortWithoutThinking: boolean;
+            /**
              * @description Whether a road of it may name an advisor its program consults.
              * @default false
              */
@@ -8879,6 +8884,21 @@ export interface components {
             /** @description how forward it is in a talk of several, `asked`, `pauses` or `free`, the default filled in */
             liveForwardness: string;
             /**
+             * @description the effort its separate live talk session runs at, none for the lowest its model takes
+             * @default null
+             */
+            liveEffort: string | null;
+            /**
+             * @description whether that session thinks, none for the default
+             * @default null
+             */
+            liveThinking: boolean | null;
+            /**
+             * @description the advisor of that session, none for none
+             * @default null
+             */
+            liveAdvisor: string | null;
+            /**
              * Format: int64
              * @description the speech-service registration its live talk hears with, none for the default
              * @default null
@@ -9301,7 +9321,7 @@ export interface components {
              * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
              *     `liveAnswer`, `liveRoad`, `liveExchange`,
              *     `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
-             *     `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
+             *     `liveForwardness`, `liveEffort`, `liveThinking`, `liveAdvisor`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
              */
             settings: unknown;
             /** @description Every generation setting with its bounds. */
@@ -9318,6 +9338,20 @@ export interface components {
             system: unknown;
             /** @description Its room sessions. */
             sessions: unknown[];
+            /** @description What its separate live talk session takes as the settings stand. */
+            liveTaken?: components["schemas"]["LiveTaken"] | null;
+        };
+        /**
+         * @description What a supervisor's separate live talk session takes, the defaults filled in and whatever its model does not
+         *     take left out.
+         */
+        LiveTaken: {
+            provider: string;
+            model: string;
+            /** @description Null where the model takes no level. */
+            effort: string | null;
+            thinking: boolean;
+            advisor: string | null;
         };
         /** @description The body that changes a supervisor's settings. */
         SupervisorSettingsChange: {
@@ -9348,6 +9382,12 @@ export interface components {
             livePatienceMs?: unknown;
             /** @description How forward it is in a talk of several, `asked`, `pauses` or `free`, or null for `asked`. */
             liveForwardness?: unknown;
+            /** @description The effort of its separate live talk session, or null for the lowest its model takes. */
+            liveEffort?: unknown;
+            /** @description Whether that session thinks, or null for the default, off. */
+            liveThinking?: unknown;
+            /** @description The advisor of that session, or null for none. */
+            liveAdvisor?: unknown;
             /** @description The language its messages are held to, or null for no one language. */
             messageLanguage?: unknown;
             /** @description The same of its voice messages. */

@@ -113,6 +113,7 @@ mod m20280206_000001_agent_functions;
 mod m20280206_000002_supervisor_live_forwardness;
 mod m20280207_000001_session_prompts;
 mod m20280208_000001_live_review_owners;
+mod m20280209_000001_supervisor_live_talk_session;
 
 use bmo_app_store::adopt;
 use sea_orm::DatabaseConnection;
@@ -297,6 +298,8 @@ pub const SUPERVISOR_LIVE_REVIEW: &str = m20280201_000001_supervisor_live_review
 pub const SUPERVISOR_LIVE_FORWARDNESS: &str = m20280206_000002_supervisor_live_forwardness::NAME;
 /// The migration that takes the live talk review off each supervisor, keeping the owners who had it on.
 pub const LIVE_REVIEW_OWNERS: &str = m20280208_000001_live_review_owners::NAME;
+/// The migration that keeps what a live talk's own session runs with beside its road.
+pub const SUPERVISOR_LIVE_TALK_SESSION: &str = m20280209_000001_supervisor_live_talk_session::NAME;
 /// The migration that keeps the result files a job named.
 pub const JOB_RESULTS: &str = m20280202_000001_job_results::NAME;
 /// The migration that keeps the overruns of a job or a deployment and what closed each.
@@ -712,6 +715,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280206_000002_supervisor_live_forwardness::Migration),
       Box::new(m20280207_000001_session_prompts::Migration),
       Box::new(m20280208_000001_live_review_owners::Migration),
+      Box::new(m20280209_000001_supervisor_live_talk_session::Migration),
     ]
   }
 

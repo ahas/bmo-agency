@@ -35,6 +35,7 @@ async fn provider_view(ground: &Ground, name: &str) -> Result<Value, Refused> {
     "registered": provider.unregistered().is_some(),
     "gateway": provider.models_on_gateway(),
     "ownersEngine": declared.owners_engine,
+    "effortWithoutThinking": provider.effort_without_thinking(),
     "takesAdvisor": provider.takes_advisor(),
     "advisorWords": provider.advisor_words(),
     "takesSubagentModel": provider.takes_subagent_model(),

@@ -5,6 +5,7 @@ use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use policy::supervisors::GENERATION;
 use serde_json::json;
+use store::run;
 
 use crate::support::grounds;
 use crate::support::plugged::every_service;
@@ -370,4 +371,150 @@ fn the_answer_ceiling_s_bound_is_the_window_s() {
   assert_eq!(ceiling["max"], json!(8_191.0));
   assert_eq!(ceiling["whole"], json!(true));
   assert!(shown.iter().find(|one| one["name"] == "temperature").unwrap().get("whole").is_none());
+}
+
+#[tokio::test]
+async fn the_live_talk_session_s_settings_are_kept_as_saved_and_cleared_by_null() {
+  let scratch = Scratch::new().await;
+
+  supervisor(scratch.db(), "supervisor-a", &[]).await;
+
+  let held = async || {
+    let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
+
+    (held.live_effort, held.live_thinking, held.live_advisor)
+  };
+  let save = async |mut change: serde_json::Value| {
+    change["agent"] = json!("supervisor-a");
+    saved(scratch.db(), &every_service(), &change, "tester").await
+  };
+
+  assert_eq!(held().await, (None, None, None));
+
+  let change = json!({ "liveEffort": "high", "liveThinking": false, "liveAdvisor": " model-a " });
+
+  assert!(!save(change).await.unwrap(), "no session starts afresh over the live talk");
+  save(json!({ "liveOn": true })).await.unwrap();
+  assert_eq!(held().await, (Some("high".to_owned()), Some(false), Some("model-a".to_owned())));
+
+  for (change, refusal) in [
+    (
+      json!({ "liveEffort": "most" }),
+      "The live talk's effort is null or one of low, medium, high, xhigh, max.",
+    ),
+    (json!({ "liveThinking": 1 }), "The live talk's thinking is null, on or off."),
+    (json!({ "liveAdvisor": true }), "The live talk's advisor is null or a model's name."),
+  ] {
+    assert_eq!(save(change).await.unwrap_err(), refusal);
+  }
+
+  save(json!({ "liveEffort": null, "liveThinking": null, "liveAdvisor": null }))
+    .await
+    .unwrap();
+  assert_eq!(held().await, (None, None, None));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_live_talk_session_takes_what_its_model_takes_and_nothing_of_the_supervisor_s_road() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+  grounds::deepseek_road(home.path());
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), "secret");
+
+  supervisor(
+    scratch.db(),
+    "supervisor-a",
+    &[
+      ("model", "claude-sonnet-4-6".into()),
+      ("effort", "high".into()),
+      ("thinking", "on".into()),
+      ("advisor", "claude-opus-5-5".into()),
+    ],
+  )
+  .await;
+
+  let asked = async |method: reqwest::Method, path: &str, body: serde_json::Value| {
+    let answer = reqwest::Client::new()
+      .request(method, format!("http://127.0.0.1:{}{path}", server.port))
+      .bearer_auth("secret")
+      .json(&body)
+      .send()
+      .await
+      .unwrap();
+
+    (answer.status().as_u16(), answer.json::<serde_json::Value>().await.unwrap())
+  };
+  let settings = "/supervisors/supervisor-a/settings";
+  let save = async |change: serde_json::Value| asked(reqwest::Method::PATCH, settings, change).await;
+  let taken = async || {
+    let (_, read) = asked(reqwest::Method::GET, settings, serde_json::Value::Null).await;
+
+    read["liveTaken"].clone()
+  };
+  let fastest = |provider: &str, model: &str| json!({ "provider": provider, "model": model, "effort": "low", "thinking": false, "advisor": null });
+
+  assert_eq!(taken().await, fastest("claude-code", "claude-sonnet-4-6"));
+
+  let chosen = json!({ "liveEffort": "max", "liveThinking": true, "liveAdvisor": "claude-opus-5-5" });
+  let (status, answered) = save(chosen).await;
+  let as_chosen = json!({
+    "provider": "claude-code", "model": "claude-sonnet-4-6",
+    "effort": "max", "thinking": true, "advisor": "claude-opus-5-5"
+  });
+
+  assert_eq!((status, &answered["liveTaken"]), (200, &as_chosen), "{answered}");
+
+  let (_, listed) = asked(reqwest::Method::GET, "/supervisors/supervisor-a", serde_json::Value::Null).await;
+
+  assert_eq!(
+    (&listed["liveEffort"], &listed["liveThinking"], &listed["liveAdvisor"]),
+    (&json!("max"), &json!(true), &json!("claude-opus-5-5"))
+  );
+
+  let (status, refused) = save(json!({ "liveAdvisor": "claude-haiku-4-5" })).await;
+
+  assert_eq!((status, refused["field"].as_str()), (400, Some("liveAdvisor")), "{refused}");
+
+  // The supervisor moves to a model that takes neither what the settings name.
+  run(
+    scratch.db(),
+    r#"UPDATE "supervisors" SET "provider" = 'openrouter', "model" = 'model-a', "effort" = NULL,
+         "advisor" = NULL"#,
+    vec![],
+  )
+  .await
+  .unwrap();
+
+  let mut kept = fastest("openrouter", "model-a");
+
+  kept["thinking"] = json!(true);
+  assert_eq!(taken().await, kept);
+
+  for (change, field) in [
+    (json!({ "liveThinking": false }), "liveEffort"),
+    (json!({ "liveEffort": null }), "liveAdvisor"),
+  ] {
+    let (status, refused) = save(change).await;
+
+    assert_eq!((status, refused["field"].as_str()), (400, Some(field)), "{refused}");
+  }
+
+  // A refused save writes nothing, and a road for the talk alone is saved as before.
+  assert_eq!(taken().await, kept);
+
+  let cleared = json!({
+    "liveEffort": null, "liveThinking": null, "liveAdvisor": null,
+    "liveRoad": { "provider": "deepseek", "model": "deepseek-flash" }
+  });
+  let (status, answered) = save(cleared).await;
+
+  assert_eq!(
+    (status, &answered["liveTaken"]),
+    (200, &fastest("deepseek", "deepseek-flash")),
+    "{answered}"
+  );
 }

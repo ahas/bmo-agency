@@ -63,6 +63,10 @@ impl Provider for DeepSeek {
     "deepseek"
   }
 
+  fn effort_without_thinking(&self) -> bool {
+    false
+  }
+
   fn key_file(&self) -> Option<&'static str> {
     Some(DEEPSEEK.presence.key_file.as_str())
   }

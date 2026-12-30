@@ -198,14 +198,21 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   names who answers it: `separate`, a session of the talk's own and also what null stands for, or `working`, the
   supervisor's own. `liveRoad` is the provider and model the separate session takes, null to follow the
   supervisor's. `liveExchange` says whether the two sessions pass words to each other, on where it is null.
-  `liveRoad` and `liveExchange` act on the separate session alone. `liveHearing` and `liveVoice` are the numbers of
+  `liveEffort`, `liveThinking` and `liveAdvisor` are the effort, thinking and advisor of the separate session, and
+  the supervisor's roads give it none of the three: a null effort is the lowest level its model takes, a null
+  thinking is `live_thinking` of `policy/supervisors.toml` and a null advisor is none. A save naming `liveRoad` or
+  one of the three is refused where the model that session takes does not take the effort or the advisor as they
+  would stand. The settings read answers what the session takes as `liveTaken`, leaving out what a model the
+  supervisor has since moved to does not take.
+  `liveRoad`, `liveExchange`, `liveEffort`, `liveThinking` and `liveAdvisor` act on the separate session alone. `liveHearing` and `liveVoice` are the numbers of
   speech-service registrations, which the voice service keeps and judges the use of at each call; none is the
   default hearing and the supervisor's own voice. `liveSilenceMs` and `livePatienceMs` are the silence after
   which a line judged finished or unfinished is sent, within the bounds of `policy/supervisors.toml`, the second
   never shorter than the first. `liveForwardness` says how forward it is in a talk of several: `asked`, also what null stands for,
   speaks when called or being talked with, `pauses` may also add something when nobody speaks on, and `free` after
   any line. A save of any of them starts no session afresh, and `GET /supervisors` states
-  all nine on each supervisor, the defaults of all but the road and the two registrations filled in.
+  all twelve on each supervisor, the defaults filled in for all but the road, the effort, the thinking, the
+  advisor and the two registrations.
 - **Reviewing a talk once it has ended** is no setting of a supervisor: it is the installation's one
   `liveReview` switch of `PATCH /settings`, off by default, which the console offers to the platform's
   administrators alone, and it holds for the platform's supervisors and those an administrator owns

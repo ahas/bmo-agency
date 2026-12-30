@@ -22,6 +22,7 @@ use store::run;
 use super::agent_sampling;
 use super::catalogue_routes::picture_answer;
 use super::claude_accounts::Judging;
+use super::harness;
 use super::role_agents::{queue_told, queue_told_on};
 use super::sessions::asked_by;
 use super::supervisor_removal::{Left, remove};
@@ -41,6 +42,7 @@ use crate::places::locks::{agent_lock_path, held};
 use crate::queue::settings;
 use crate::road::{self, Ask, Road, Row};
 use crate::supervisor_choices;
+use crate::supervisor_run::live_road;
 use crate::supervisors::{self, ResearchRoad, Supervisor};
 
 /// The most characters a supervisor's name tag holds.
@@ -157,6 +159,9 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
   view["liveRoad"] = json!(settings.live_road);
   view["liveExchange"] = json!(settings.live_exchange());
   view["liveForwardness"] = json!(settings.live_forwardness());
+  view["liveEffort"] = json!(settings.live_effort);
+  view["liveThinking"] = json!(settings.live_thinking);
+  view["liveAdvisor"] = json!(settings.live_advisor);
 
   Ok(view)
 }
@@ -582,6 +587,38 @@ pub(super) async fn live_road_judged(
   };
 
   judged.await.map_err(|refused: Refused| refused.with_field("liveRoad"))
+}
+
+/// The effort and advisor a supervisor's settings name for its live talk's session, judged as they stand after
+/// a save against the model that session takes.
+pub(super) async fn live_talk_judged(
+  ground: &Ground,
+  supervisor: &Supervisor,
+  settings: &Settings,
+) -> Result<(), Refused> {
+  let Some(road) = live_road::configured(supervisor, settings) else { return Ok(()) };
+  let Some(provider) = harness_providers::provider(&road.provider) else { return Ok(()) };
+  let machine = ground.machine();
+
+  if let Some(effort) = &settings.live_effort
+    && !harness::levels(Judging::of(ground), &machine, provider, &road.model)
+      .await
+      .contains(effort)
+  {
+    let words = &CONTROL_WORDS.supervisors.live_effort_not_taken;
+    let named = [("model", road.model.as_str()), ("provider", road.provider.as_str()), ("effort", effort)];
+
+    return Err(bad("liveEffort", fill_marks(words, &named)));
+  }
+
+  if let Some(advisor) = &settings.live_advisor
+    && let Some(why) =
+      harness::advisor_refusal(Judging::of(ground), &machine, provider, &road.model, advisor).await
+  {
+    return Err(bad("liveAdvisor", why));
+  }
+
+  Ok(())
 }
 
 // The road the researches a supervisor asks go out on as a body names it (docs/supervisors.md, 「The road its

@@ -59,7 +59,7 @@ pub struct SupervisorSettings {
   /// `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
   /// `liveAnswer`, `liveRoad`, `liveExchange`,
   /// `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
-  /// `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
+  /// `liveForwardness`, `liveEffort`, `liveThinking`, `liveAdvisor`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
   pub settings: Value,
   /// Every generation setting with its bounds.
   pub generation_settings: Vec<Value>,
@@ -75,6 +75,21 @@ pub struct SupervisorSettings {
   pub system: Option<Value>,
   /// Its room sessions.
   pub sessions: Vec<Value>,
+  /// What its separate live talk session takes as the settings stand.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_taken: Option<LiveTaken>,
+}
+
+/// What a supervisor's separate live talk session takes, the defaults filled in and whatever its model does not
+/// take left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LiveTaken {
+  pub provider: String,
+  pub model: String,
+  /// Null where the model takes no level.
+  pub effort: Option<String>,
+  pub thinking: bool,
+  pub advisor: Option<String>,
 }
 
 /// SupervisorReset: what a reset of a supervisor took, or would take on a dry run.
@@ -237,6 +252,15 @@ pub struct SupervisorSettingsChange {
   /// How forward it is in a talk of several, `asked`, `pauses` or `free`, or null for `asked`.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub live_forwardness: Option<Value>,
+  /// The effort of its separate live talk session, or null for the lowest its model takes.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_effort: Option<Value>,
+  /// Whether that session thinks, or null for the default, off.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_thinking: Option<Value>,
+  /// The advisor of that session, or null for none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_advisor: Option<Value>,
   /// The language its messages are held to, or null for no one language.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub message_language: Option<Value>,
@@ -351,6 +375,15 @@ pub struct Supervisor {
   pub live_exchange: bool,
   /// how forward it is in a talk of several, `asked`, `pauses` or `free`, the default filled in
   pub live_forwardness: String,
+  /// the effort its separate live talk session runs at, none for the lowest its model takes
+  #[serde(default)]
+  pub live_effort: Option<String>,
+  /// whether that session thinks, none for the default
+  #[serde(default)]
+  pub live_thinking: Option<bool>,
+  /// the advisor of that session, none for none
+  #[serde(default)]
+  pub live_advisor: Option<String>,
   /// the speech-service registration its live talk hears with, none for the default
   #[serde(default)]
   pub live_hearing: Option<i64>,

@@ -417,6 +417,12 @@ pub trait Provider: Sync {
     false
   }
 
+  /// Whether the effort a road names holds while its thinking is off (docs/provider-order.md, 「Effort and
+  /// thinking」): not where the provider's thinking off takes the effort's place.
+  fn effort_without_thinking(&self) -> bool {
+    true
+  }
+
   /// Whether its program reads a cap on the tokens a run's thinking may spend (docs/provider-order.md,
   /// 「Effort and thinking」): off for every provider whose program has no such cap.
   fn takes_thinking_budget(&self) -> bool {

@@ -287,6 +287,9 @@ person's run goes out inside its road is `docs/supply.md`.
   | DeepSeek | `low` to `max`, as the backend's effort through Claude Code's effort word | effort `none`, reasoning off | the model's own |
   | Registered models | none | effort `no-thinking` | effort `thinking` |
 
+- **A provider says whether a road's effort holds while its thinking is off,** as `effortWithoutThinking` on the
+  provider: not where the thinking off of the table takes the effort's place.
+
 - **A road's own thinking switch reaches its provider as an agent's choice does,** in a supervisor's step, a
   pieces-shaped send and a role's run alike, so the row above is the word the run goes out with: a DeepSeek road
   that turns thinking off goes out at `none`, a Codex one at `low`, a registered one at `no-thinking` and one that
