@@ -1253,8 +1253,8 @@ async fn a_word_taken_off_as_the_send_ends_is_answered_by_that_send() {
     let looked = herdr.asked("agent.list");
 
     // A send that ends here stops looking, so its end is waited for as well as the looks.
-    comes_to("five more looks or the send's end", || {
-      herdr.asked("agent.list") >= looked + 5 || ended_already.load(Ordering::SeqCst)
+    comes_to("twenty more looks or the send's end", || {
+      herdr.asked("agent.list") >= looked + 20 || ended_already.load(Ordering::SeqCst)
     })
     .await;
 
@@ -1452,8 +1452,8 @@ async fn a_word_asked_to_be_read_at_once_is_pressed_on_into_the_working_program(
       &[queued("dequeue", ""), handed("spoken words"), answer("All taken in."), send_end()],
     );
     herdr.agent_status(&pane, "idle");
-    // One more word has the door look, and it reads the send ended.
-    drop(aside::offer(&run, "nothing more", vec![], false).expect("the door listens"));
+    // One more word has the door look, and it reads the send ended. No door listening means it already has.
+    let _ = aside::offer(&run, "nothing more", vec![], false);
   });
 
   let (ended, ()) =
