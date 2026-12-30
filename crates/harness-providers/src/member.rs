@@ -12,6 +12,77 @@ use crate::registered::Registered;
 use crate::{Machine, Offered, OfferedModel, Reason};
 use policy::providers::Declared;
 
+/// The methods of `Provider` every member of a road answers alike, from its own declaration `$policy`.
+macro_rules! gateway_member {
+  ($policy:ident) => {
+    fn missing(&self, machine: &$crate::Machine) -> Option<$crate::Reason> {
+      $crate::member::missing(
+        machine,
+        self.name(),
+        &$policy.presence.missing_code,
+        &$policy.presence.missing,
+      )
+    }
+
+    fn not_registered(&self) -> Option<&'static str> {
+      Some(&$policy.presence.not_held)
+    }
+
+    fn models_on_gateway(&self) -> bool {
+      true
+    }
+
+    fn holds_model(&self, machine: &$crate::Machine, model: &str) -> bool {
+      $crate::member::member_named(machine, self.name(), model).ok().flatten().is_some()
+    }
+
+    fn offered<'a>(
+      &'a self,
+      machine: &'a $crate::Machine,
+      _config_dir: Option<&'a std::path::Path>,
+      _now_ms: f64,
+    ) -> $crate::Offering<'a> {
+      Box::pin(async move { $crate::member::offered_members(machine, self.name(), &$policy.declared) })
+    }
+
+    fn claude_effort(&self, word: &str) -> Option<&'static str> {
+      $policy.claude.as_ref().and_then(|claude| claude.word(word))
+    }
+
+    fn session_records(
+      &self,
+      machine: &$crate::Machine,
+      _logins: &[std::path::PathBuf],
+      cwd: &std::path::Path,
+      session: &str,
+      model: &str,
+    ) -> Vec<std::path::PathBuf> {
+      $crate::member::session_records(machine, self.name(), cwd, session, model)
+    }
+
+    fn home_records(
+      &self,
+      machine: &$crate::Machine,
+      _logins: &[std::path::PathBuf],
+      cwd: &std::path::Path,
+    ) -> Vec<std::path::PathBuf> {
+      $crate::member::home_records(machine, self.name(), cwd)
+    }
+
+    fn forget_prompts(
+      &self,
+      machine: &$crate::Machine,
+      _logins: &[std::path::PathBuf],
+      cwd: &std::path::Path,
+      session: Option<&str>,
+    ) -> Result<usize, String> {
+      $crate::member::forget_prompts(machine, self.name(), cwd, session)
+    }
+  };
+}
+
+pub(crate) use gateway_member;
+
 /// One member of a road, with what a run on it is sized to.
 #[derive(Clone, Debug)]
 pub struct Road {

@@ -9,9 +9,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tool_call::{Agency, Answer, Control, Handed, Refusal, Session};
-
-/// The namespace the entries are shown under.
-pub const NAMESPACE: &str = "agency";
+pub use tool_call::{Entry, NAMESPACE, full_name};
 
 /// The capability a session must hold to be shown them, which the records of the owner's supervisors alone hold
 /// (docs/person-nodes.md, 「Who reaches a node」).
@@ -19,14 +17,6 @@ pub const CAPABILITY: &str = "nodes.manage";
 
 /// What a session that is none of the owner's supervisors is answered, before agency is asked.
 pub const NOT_THE_OWNERS: &str = "only the owner's supervisors manage the nodes an account stands on, and this session is none of them: ask the owner, or set the records from the console's node screen";
-
-/// One entry: its name, title and description, and its input's schema file beside the manifest.
-pub struct Entry {
-  pub name: &'static str,
-  pub title: &'static str,
-  pub description: &'static str,
-  pub input: &'static str,
-}
 
 /// The entries the manifest declares, in its order.
 pub const ENTRIES: [Entry; 5] = [
@@ -119,11 +109,6 @@ pub struct SetRecord {
   pub default: Option<bool>,
 }
 
-/// An entry's full name.
-pub fn full_name(name: &str) -> String {
-  format!("{NAMESPACE}/{name}")
-}
-
 /// One call against agency's server as the record's data root describes it.
 pub async fn call(session: &Session, entry: &str, arguments: Value) -> Answer {
   let control = match Control::of(session) {
@@ -138,7 +123,7 @@ pub async fn call(session: &Session, entry: &str, arguments: Value) -> Answer {
 pub async fn call_with(control: &Control, session: &Session, entry: &str, arguments: Value) -> Answer {
   // The tool host shows the entries to a record holding the capability alone; a session that reaches the
   // executable without it, or a record held by nobody, is refused before agency is asked.
-  if session.holder_name.trim().is_empty() || !session.capabilities.contains(CAPABILITY) {
+  if !session.holds(CAPABILITY) {
     return Answer::failure(NOT_THE_OWNERS);
   }
 

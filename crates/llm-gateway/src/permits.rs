@@ -2,7 +2,7 @@
 //! counted against the permit before it is sent, and nothing of the request may take it past the model or the
 //! price the permit was granted for.
 
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use axum::http::header::{CONTENT_TYPE, HeaderName};
 use axum::http::request::Parts;
@@ -17,17 +17,13 @@ use store::{Fault, one, open_read, run};
 use crate::costs::Records;
 use crate::front::openai_error;
 use crate::streams::SESSION_HEADER;
-use crate::supply::digest;
+use crate::supply::{digest, now_ms};
 
 /// The header the front names a permit's call in to the costs hook, in place of any a caller sends.
 pub const PAID_CALL_HEADER: &str = "x-bmo-paid-call";
 
 // The headers by which LiteLLM takes a request's own retries, fallbacks and limits.
 const LITELLM_HEADERS: &str = "x-litellm-";
-
-fn now_ms() -> i64 {
-  SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as i64)
-}
 
 /// The permit a key is, as the store held it when the key was looked up.
 #[derive(Clone, Debug, PartialEq, Eq)]

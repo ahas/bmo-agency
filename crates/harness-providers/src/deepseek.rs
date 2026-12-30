@@ -2,14 +2,14 @@
 //! private under the data root, and its models the members of its road (docs/provider-presence.md). Its
 //! program is Claude Code on agency's gateway.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use policy::providers::Declared;
 use policy::providers::deepseek::DEEPSEEK;
 
 use crate::balance::{Balance, OffersBalance, figure, key_in_file};
 use crate::member;
-use crate::{Machine, Offering, PlaceCache, Provider, Reason};
+use crate::{Machine, PlaceCache, Provider};
 
 pub struct DeepSeek;
 
@@ -79,30 +79,7 @@ impl Provider for DeepSeek {
     &DEEPSEEK.declared
   }
 
-  fn missing(&self, machine: &Machine) -> Option<Reason> {
-    member::missing(machine, self.name(), &DEEPSEEK.presence.missing_code, &DEEPSEEK.presence.missing)
-  }
-
-  fn not_registered(&self) -> Option<&'static str> {
-    Some(&DEEPSEEK.presence.not_held)
-  }
-
-  fn models_on_gateway(&self) -> bool {
-    true
-  }
-
-  fn holds_model(&self, machine: &Machine, model: &str) -> bool {
-    member::member_named(machine, self.name(), model).ok().flatten().is_some()
-  }
-
-  fn offered<'a>(
-    &'a self,
-    machine: &'a Machine,
-    _config_dir: Option<&'a Path>,
-    _now_ms: f64,
-  ) -> Offering<'a> {
-    Box::pin(async move { member::offered_members(machine, self.name(), &DEEPSEEK.declared) })
-  }
+  member::gateway_member!(DEEPSEEK);
 
   // DeepSeek publishes no cache lifetime, so nothing keeps a place warm.
   fn place_cache(&self, _model: &str, _upstream: Option<&str>) -> Result<PlaceCache, String> {
@@ -128,37 +105,8 @@ impl Provider for DeepSeek {
     }
   }
 
-  fn claude_effort(&self, word: &str) -> Option<&'static str> {
-    DEEPSEEK.claude.as_ref().and_then(|claude| claude.word(word))
-  }
-
   // `none` is DeepSeek's own word for a run that does not think; any other word takes the model's own.
   fn run_thinks(&self, switch: Option<bool>, effort: &str, held: Option<bool>) -> bool {
     switch.unwrap_or_else(|| effort != NO_THINKING && crate::level_thinks(effort, held))
-  }
-
-  fn session_records(
-    &self,
-    machine: &Machine,
-    _logins: &[PathBuf],
-    cwd: &Path,
-    session: &str,
-    model: &str,
-  ) -> Vec<PathBuf> {
-    member::session_records(machine, self.name(), cwd, session, model)
-  }
-
-  fn home_records(&self, machine: &Machine, _logins: &[PathBuf], cwd: &Path) -> Vec<PathBuf> {
-    member::home_records(machine, self.name(), cwd)
-  }
-
-  fn forget_prompts(
-    &self,
-    machine: &Machine,
-    _logins: &[PathBuf],
-    cwd: &Path,
-    session: Option<&str>,
-  ) -> Result<usize, String> {
-    member::forget_prompts(machine, self.name(), cwd, session)
   }
 }

@@ -6,6 +6,7 @@
 pub mod account_service;
 mod agency;
 mod control;
+mod entry;
 mod handed;
 pub mod relations;
 pub mod secret_space;
@@ -15,6 +16,7 @@ mod tree;
 pub use agency::{Agency, Refusal};
 pub use bmo_app_call::{Answer, Asked, PROTOCOL, answer_standard_io, read_handed};
 pub use control::Control;
+pub use entry::{Entry, NAMESPACE, full_name};
 pub use handed::{Handed, answer_calls, answer_entry};
 pub use session::{
   AGENT_VARIABLE, BEGAN_VARIABLE, CHAT_VARIABLE, DATA_ROOT_VARIABLE, Labels, Run, Session, VIA_VARIABLE,

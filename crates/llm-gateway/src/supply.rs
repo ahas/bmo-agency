@@ -84,7 +84,7 @@ pub fn digest(key: &str) -> String {
   format!("{:x}", Sha256::digest(key.trim().as_bytes()))
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
   SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as i64)
 }
 

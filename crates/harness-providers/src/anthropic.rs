@@ -2,7 +2,7 @@
 //! data root, and its models the members of its road (docs/provider-presence.md). Its program is Claude Code on
 //! agency's gateway, so a run spends the member's API key rather than a subscription's windows.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use policy::providers::Declared;
 use policy::providers::anthropic::ANTHROPIC;
@@ -10,7 +10,7 @@ use policy::providers::claude_code::CLAUDE_CODE;
 
 use crate::claude_code::advisor_below;
 use crate::member;
-use crate::{Judged, Machine, Offering, PlaceCache, Provider, Reason};
+use crate::{Judged, Machine, PlaceCache, Provider};
 
 pub struct Anthropic;
 
@@ -32,21 +32,7 @@ impl Provider for Anthropic {
     Err("The Anthropic API's members publish no cache lifetime here, so there is no clock to keep one warm by.".to_owned())
   }
 
-  fn missing(&self, machine: &Machine) -> Option<Reason> {
-    member::missing(machine, self.name(), &ANTHROPIC.presence.missing_code, &ANTHROPIC.presence.missing)
-  }
-
-  fn not_registered(&self) -> Option<&'static str> {
-    Some(&ANTHROPIC.presence.not_held)
-  }
-
-  fn models_on_gateway(&self) -> bool {
-    true
-  }
-
-  fn holds_model(&self, machine: &Machine, model: &str) -> bool {
-    member::member_named(machine, self.name(), model).ok().flatten().is_some()
-  }
+  member::gateway_member!(ANTHROPIC);
 
   // Anthropic runs the advisor tool, which the gateway hands on as it came (docs/provider-order.md, 「The
   // advisor」). No family word: a gateway road reads every family as the run's own model.
@@ -85,43 +71,5 @@ impl Provider for Anthropic {
 
       (!declared.pairs(model, advisor)).then(|| advisor_below(model, advisor, advisor))
     })
-  }
-
-  fn offered<'a>(
-    &'a self,
-    machine: &'a Machine,
-    _config_dir: Option<&'a Path>,
-    _now_ms: f64,
-  ) -> Offering<'a> {
-    Box::pin(async move { member::offered_members(machine, self.name(), &ANTHROPIC.declared) })
-  }
-
-  fn claude_effort(&self, word: &str) -> Option<&'static str> {
-    ANTHROPIC.claude.as_ref().and_then(|claude| claude.word(word))
-  }
-
-  fn session_records(
-    &self,
-    machine: &Machine,
-    _logins: &[PathBuf],
-    cwd: &Path,
-    session: &str,
-    model: &str,
-  ) -> Vec<PathBuf> {
-    member::session_records(machine, self.name(), cwd, session, model)
-  }
-
-  fn home_records(&self, machine: &Machine, _logins: &[PathBuf], cwd: &Path) -> Vec<PathBuf> {
-    member::home_records(machine, self.name(), cwd)
-  }
-
-  fn forget_prompts(
-    &self,
-    machine: &Machine,
-    _logins: &[PathBuf],
-    cwd: &Path,
-    session: Option<&str>,
-  ) -> Result<usize, String> {
-    member::forget_prompts(machine, self.name(), cwd, session)
   }
 }

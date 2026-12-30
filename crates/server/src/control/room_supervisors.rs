@@ -5,7 +5,7 @@
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::{
-  AttachmentBuiltIns, BrainBirth, OwnRoomModel, OwnRoomProvider, RoomSupervisor, RoomSupervisorChoices,
+  AttachmentBuiltIns, BrainBirth, OwnRoomProvider, RoomSupervisor, RoomSupervisorChoices,
   RoomSupervisorCreated, RoomSupervisorItem,
 };
 use harness_providers::{ARCHIVE_PROVIDERS, Machine};
@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use store::run;
 
-use super::own_room_settings::{attached, effort_taken, model_judged, of_account, usable};
+use super::own_room_settings::{attached, effort_taken, model_judged, of_account, offered_of};
 use super::supervisor_routes::{Added, icon_of, insert, road_of};
 use super::supervisor_settings::{Settings, written_in};
 use super::{Call, Refused, Route, answer, forbidden};
@@ -133,36 +133,9 @@ async fn providers(
   let mut providers = Vec::new();
 
   for name in ARCHIVE_PROVIDERS {
-    if !keeps_a_limit(name) {
-      continue;
+    if keeps_a_limit(name) {
+      providers.extend(offered_of(ground, machine, name, person, Some(person), "a supervisor's").await?);
     }
-
-    let provider = super::harness::named(name)?;
-    let (models, unread) = match usable(ground, machine, provider, person, Some(person)).await? {
-      Ok(models) => (models, None),
-      // The reason names a path of this machine, which is no business of a room's manager.
-      Err(why) => {
-        eprintln!("the catalogue of {name} was not read for a supervisor's models: {why}");
-        (Vec::new(), Some("catalogue-unread".to_owned()))
-      }
-    };
-
-    if models.is_empty() && unread.is_none() {
-      continue;
-    }
-
-    providers.push(OwnRoomProvider {
-      provider: name.to_owned(),
-      models: models
-        .into_iter()
-        .map(|model| OwnRoomModel {
-          id: model.id,
-          efforts: model.efforts,
-          in_service: model.in_service,
-        })
-        .collect(),
-      unread,
-    });
   }
 
   Ok(providers)

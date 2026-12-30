@@ -19,6 +19,7 @@ use crate::agent_roles::{self, AgentRole};
 use crate::now_ms;
 use crate::order::{self, Empty};
 use crate::order_run::dispatch;
+use crate::organisation::composition;
 use crate::peak_hours::{self, Peaks};
 use crate::places::Ground;
 use crate::road::Road;
@@ -796,49 +797,8 @@ impl Route for RoleAgentCreate {
     let name = given.clone().unwrap_or_else(|| role.clone());
 
     let mut fresh = RoleAgent {
-      name,
-      label: None,
-      role,
-      provider: None,
-      account: None,
-      model: None,
-      effort: None,
-      thinking: None,
-      thinking_budget: None,
-      answer_tokens: None,
-      advisor: None,
-      subagent_model: None,
-      enabled: true,
-      keeps_cache: false,
       place: Some(crate::queue::GLOBAL_PLACE.to_owned()),
-      rest: true,
-      peak_rest: false,
-      peak_work_until: None,
-      place_use: true,
-      declared: false,
-      declared_by: None,
-      editable: true,
-      fixed: Vec::new(),
-      locked: false,
-      withdrawn: false,
-      mcp_off: Vec::new(),
-      declared_from: None,
-      copied_from: None,
-      sessions: policy::roles::Sessions::default(),
-      fold_ratio: None,
-      prompt: None,
-      provider_prompts: Default::default(),
-      bundles: None,
-      skills: None,
-      added_at: now_ms(),
-      owner_account: None,
-      owner_unit: None,
-      home_node: None,
-      follows_asker: None,
-      fallbacks: Vec::new(),
-      road_in_use: None,
-      overrides: Vec::new(),
-      ending: false,
+      ..composition::fresh(&role, Some(name))
     };
     // The road's account is judged for the owner the agent is filed under, so a person's is set before it.
     if body.get("ownerAccount").is_none() && body.get("ownerUnit").is_none() {

@@ -281,6 +281,44 @@ fn said(body: impl Serialize) -> Result<Response, Refused> {
   Ok(answer(StatusCode::OK, serde_json::to_value(body).map_err(Refused::failed)?))
 }
 
+// One provider's models as a room's manager is offered them, none where it has none; `asker` says in the log
+// whose models were asked.
+pub(super) async fn offered_of(
+  ground: &Ground,
+  machine: &Machine,
+  name: &str,
+  person: i64,
+  owner: Option<i64>,
+  asker: &str,
+) -> Result<Option<OwnRoomProvider>, Refused> {
+  let provider = super::harness::named(name)?;
+  let (models, unread) = match usable(ground, machine, provider, person, owner).await? {
+    Ok(models) => (models, None),
+    // The reason names a path of this machine, which is no business of a room's manager.
+    Err(why) => {
+      eprintln!("the catalogue of {name} was not read for {asker} models: {why}");
+      (Vec::new(), Some("catalogue-unread".to_owned()))
+    }
+  };
+
+  if models.is_empty() && unread.is_none() {
+    return Ok(None);
+  }
+
+  Ok(Some(OwnRoomProvider {
+    provider: name.to_owned(),
+    models: models
+      .into_iter()
+      .map(|model| OwnRoomModel {
+        id: model.id,
+        efforts: model.efforts,
+        in_service: model.in_service,
+      })
+      .collect(),
+    unread,
+  }))
+}
+
 // The models of a provider that `person` and the supervisor's owner both may stand a road on and are supplied,
 // none of a provider the owner switched off. A supervisor of no owner is given no model a person owns.
 pub(super) async fn usable(
@@ -389,33 +427,9 @@ impl Route for RoomModels {
     let mut providers = Vec::new();
 
     for name in ARCHIVE_PROVIDERS {
-      let provider = super::harness::named(name)?;
-      let (models, unread) =
-        match usable(call.ground(), call.machine(), provider, person, supervisor.owner_account).await? {
-          Ok(models) => (models, None),
-          // The reason names a path of this machine, which is no business of a room's manager.
-          Err(why) => {
-            eprintln!("the catalogue of {name} was not read for a room's models: {why}");
-            (Vec::new(), Some("catalogue-unread".to_owned()))
-          }
-        };
+      let (ground, owner) = (call.ground(), supervisor.owner_account);
 
-      if models.is_empty() && unread.is_none() {
-        continue;
-      }
-
-      providers.push(OwnRoomProvider {
-        provider: name.to_owned(),
-        models: models
-          .into_iter()
-          .map(|model| OwnRoomModel {
-            id: model.id,
-            efforts: model.efforts,
-            in_service: model.in_service,
-          })
-          .collect(),
-        unread,
-      });
+      providers.extend(offered_of(ground, call.machine(), name, person, owner, "a room's").await?);
     }
 
     said(OwnRoomModels { providers })

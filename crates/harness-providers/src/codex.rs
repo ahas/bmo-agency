@@ -2,7 +2,6 @@
 //! root, and its models the members of its road (docs/provider-presence.md). Its program is Claude Code on
 //! agency's gateway. The installed CLI's catalogue is still read for the chooser that declares a member.
 
-use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use policy::providers::Declared;
@@ -12,7 +11,7 @@ use serde_json::Value;
 use tokio::process::Command;
 
 use crate::member;
-use crate::{Machine, Offering, PlaceCache, Provider, Reason};
+use crate::{Machine, PlaceCache, Provider};
 
 pub struct Codex;
 
@@ -41,34 +40,7 @@ impl Provider for Codex {
     Err("Codex's members publish no cache lifetime, so there is no clock to keep one warm by.".to_owned())
   }
 
-  fn missing(&self, machine: &Machine) -> Option<Reason> {
-    member::missing(machine, self.name(), &CODEX.presence.missing_code, &CODEX.presence.missing)
-  }
-
-  fn not_registered(&self) -> Option<&'static str> {
-    Some(&CODEX.presence.not_held)
-  }
-
-  fn models_on_gateway(&self) -> bool {
-    true
-  }
-
-  fn holds_model(&self, machine: &Machine, model: &str) -> bool {
-    member::member_named(machine, self.name(), model).ok().flatten().is_some()
-  }
-
-  fn offered<'a>(
-    &'a self,
-    machine: &'a Machine,
-    _config_dir: Option<&'a Path>,
-    _now_ms: f64,
-  ) -> Offering<'a> {
-    Box::pin(async move { member::offered_members(machine, self.name(), &CODEX.declared) })
-  }
-
-  fn claude_effort(&self, word: &str) -> Option<&'static str> {
-    CODEX.claude.as_ref().and_then(|claude| claude.word(word))
-  }
+  member::gateway_member!(CODEX);
 
   // A run whose road turns thinking off goes out at `low`; a level the run chose reaches it where its model takes
   // it, and the mapping's word otherwise.
@@ -93,31 +65,6 @@ impl Provider for Codex {
   // by no default.
   fn run_thinks(&self, switch: Option<bool>, effort: &str, held: Option<bool>) -> bool {
     switch.unwrap_or_else(|| effort != NO_THINKING && crate::level_thinks(effort, held))
-  }
-
-  fn session_records(
-    &self,
-    machine: &Machine,
-    _logins: &[PathBuf],
-    cwd: &Path,
-    session: &str,
-    model: &str,
-  ) -> Vec<PathBuf> {
-    member::session_records(machine, self.name(), cwd, session, model)
-  }
-
-  fn home_records(&self, machine: &Machine, _logins: &[PathBuf], cwd: &Path) -> Vec<PathBuf> {
-    member::home_records(machine, self.name(), cwd)
-  }
-
-  fn forget_prompts(
-    &self,
-    machine: &Machine,
-    _logins: &[PathBuf],
-    cwd: &Path,
-    session: Option<&str>,
-  ) -> Result<usize, String> {
-    member::forget_prompts(machine, self.name(), cwd, session)
   }
 }
 
