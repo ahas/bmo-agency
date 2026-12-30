@@ -769,6 +769,16 @@ async fn door_pane(herdr: &HerdrModel, command: &[String]) -> String {
   .await
 }
 
+// The door past standing the send's pane and watching its program come up: the pane marked as the run's, and its
+// screen read over two looks since.
+async fn watches_come_up(herdr: &HerdrModel) {
+  comes_to("the door marks its pane", || herdr.asked("pane.report_metadata") > 0).await;
+
+  let read = herdr.asked("pane.read");
+
+  comes_to("the door watches its pane", || herdr.asked("pane.read") >= read + 2).await;
+}
+
 // The send's first work: the prompt taken, a check left running in the background, the send ended, and the
 // program resting on that check's notice.
 async fn rests_on_its_check(herdr: &HerdrModel, record: &Path, pane: &str) {
@@ -1583,7 +1593,7 @@ async fn a_pane_gone_before_its_program_stands_ends_the_send_unready() {
     // herdr reads an agent in another pane, so it answers the lists, and none yet in this one, whose program is
     // still drawing itself when its pane goes away.
     herdr_model.agent_status("another-pane", "idle");
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    watches_come_up(&herdr_model).await;
     herdr_model.call("pane.close", json!({ "pane_id": pane }));
   });
   let (ended, ()) =
@@ -1638,7 +1648,7 @@ async fn a_pane_gone_before_its_program_stands_says_the_paths_its_command_names_
     let pane = door_pane(&herdr_model, &command).await;
 
     herdr_model.agent_status("another-pane", "idle");
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    watches_come_up(&herdr_model).await;
     herdr_model.call("pane.close", json!({ "pane_id": pane }));
   });
   let (ended, ()) =
