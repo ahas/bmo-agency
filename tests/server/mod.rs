@@ -28,6 +28,7 @@ mod clock;
 mod command_scope;
 mod composition;
 mod conversation_session;
+mod node_seats;
 mod node_tools;
 mod own_agents;
 mod peak_hours;

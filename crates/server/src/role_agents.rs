@@ -1674,7 +1674,7 @@ pub async fn seated_at<C: ConnectionTrait>(
 
   match seat {
     Some(seat) => named(db, &seat).await,
-    None => Ok(None),
+    None => crate::node_seats::seated(db, role, path).await,
   }
 }
 

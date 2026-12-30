@@ -94,6 +94,7 @@ pub mod lines;
 pub mod local_ai;
 pub mod mcp;
 pub mod minted_token;
+pub mod node_seats;
 pub mod notice_settings;
 pub mod openapi;
 pub mod order;
