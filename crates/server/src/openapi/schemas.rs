@@ -294,7 +294,6 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "AssignWorker" => g.subschema_for::<AssignWorker>(),
     "WorkDoneAsk" => g.subschema_for::<WorkDoneAsk>(),
     "WorkDone" => g.subschema_for::<WorkDone>(),
-    "PlannedChange" => g.subschema_for::<PlannedChange>(),
     "BorrowAsk" => g.subschema_for::<BorrowAsk>(),
     "Borrowing" => g.subschema_for::<Borrowing>(),
     "ReleaseWorker" => g.subschema_for::<ReleaseWorker>(),
