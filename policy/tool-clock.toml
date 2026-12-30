@@ -152,7 +152,7 @@ killed = "The program wrote nothing for {seconds} seconds after its notice was p
 # A program resting on a background command of its own is put these words just before its cache cools, so the
 # command's notice does not come to a session that must write its whole conversation again. No chat send is put
 # them, and one rest is put them at most `keep_warm_times`.
-keep_warm_words = "Your background command is still running. Say in one line what you are waiting for and keep resting on it. Do nothing else."
+keep_warm_words = "background waiting: your command is still running"
 keep_warm_times = 4
 
 # The words put into a program resting on a background command whose own log keeps reporting failures, before

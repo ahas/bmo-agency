@@ -188,6 +188,24 @@ const EXEMPT: &[Exempt] = &[
     why: "the answer to a refused call, which says why and the way on where it is met",
   },
   Exempt {
+    file: "paid-calls.toml",
+    keys: &["words"],
+    rules: &[Long, Sentences, Lines],
+    why: "a command's own answer and usage, read where it was typed, and the question it writes",
+  },
+  Exempt {
+    file: "paid-calls.toml",
+    keys: &["guard"],
+    rules: &[Long, Sentences],
+    why: "a rare answer to a refused call, which says why and the way on where it is met",
+  },
+  Exempt {
+    file: "paid-calls.toml",
+    keys: &["gateway.ended", "gateway.spent"],
+    rules: &[Sentences],
+    why: "the answer to a refused call, which says why and the way on where it is met",
+  },
+  Exempt {
     file: "job-handoff.toml",
     keys: &["instruction"],
     rules: &[Long, Sentences, Lines],
@@ -303,6 +321,7 @@ const EXEMPT: &[Exempt] = &[
       "run_on_heading",
       "carried",
       "live_checks_told",
+      "paid_calls_told",
     ],
     rules: &[Lines],
     why: "a stage's instruction, sent once and different from stage to stage",

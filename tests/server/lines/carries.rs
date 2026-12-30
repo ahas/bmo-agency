@@ -88,10 +88,11 @@ fn notices(trees: &Trees) -> String {
 // The words a short line the system puts in opens on, each of which the prompt of a run that receives it
 // explains, once.
 const NOTICE_OPENERS: [&str; 3] = ["`call cut: …`", "`repeated call ×N`", "`compacted`"];
-const WORKER_OPENERS: [&str; 8] = [
+const WORKER_OPENERS: [&str; 9] = [
   "`command ended for memory: …`",
   "`check failed ×N …`",
   "`background unread`",
+  "`background waiting: …`",
   "`background failing: …`",
   "`background held: …`",
   "`program restarted`",
@@ -117,6 +118,7 @@ fn every_opener_a_prompt_explains_opens_the_line_agency_says() {
     ("`command ended for memory: …`", &ended.unread),
     ("`check failed ×N …`", &JOB_CHECKS.looping_words),
     ("`background unread`", &TOOL_CLOCK.round.wake_words),
+    ("`background waiting: …`", &TOOL_CLOCK.round.keep_warm_words),
     ("`background failing: …`", &TOOL_CLOCK.round.failing_words),
     ("`background held: …`", &BACKGROUND_WORK.words.held),
     ("`program restarted`", &RESIDENT_RUN.resumed_words),

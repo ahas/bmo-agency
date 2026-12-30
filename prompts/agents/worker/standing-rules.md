@@ -76,6 +76,7 @@ checkout's own CLAUDE.md or AGENTS.md.
   again.
 - **`background unread`:** read what that work wrote or its log yourself and go on; where you cannot, wait as
   above.
+- **`background waiting: …`:** say in one line what you are waiting for, keep resting on it and do nothing else.
 - **`background failing: …`:** open its log and see what the failures share; stop the run where it can tell you
   nothing more, else wait as above.
 - **`background held: …`:** the send's end was stopped once over work still running. End what you no longer need
