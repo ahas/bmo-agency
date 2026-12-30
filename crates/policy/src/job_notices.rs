@@ -175,6 +175,26 @@ pub struct JobNotices {
   pub review_why_check: String,
   /// What `{why}` says where no send of the review stands and none is running.
   pub review_why_unsaid: String,
+  /// A merge wait that cannot hold its merge: `{item}`, `{named}` and `{why}`, the reasons joined by a semicolon.
+  pub merge_wait_order: String,
+  /// A reason: the item named does not exist: `{other}`.
+  pub merge_wait_gone: String,
+  /// A reason: the item named was dropped: `{other}`.
+  pub merge_wait_dropped: String,
+  /// A reason: the item named ended with nothing merged: `{other}`.
+  pub merge_wait_unmerged: String,
+  /// A reason: items wait for one another: `{items}`, each as `merge_wait_cycle_item` gives it, joined by a comma.
+  pub merge_wait_cycle: String,
+  /// One item of a cycle: `{item}`.
+  pub merge_wait_cycle_item: String,
+  /// A reason: a part of the label is no condition: `{part}`.
+  pub merge_wait_unreadable: String,
+  /// A reason: the label came after the merge was permitted.
+  pub merge_wait_late: String,
+  /// What a held job says it waits for where a part names an item: `{item}`.
+  pub merge_wait_item: String,
+  /// What a held job says it waits for where a part is `release`.
+  pub merge_wait_release: String,
   /// A job whose first send went out: `{item}`, `{agent}` and `{model}`.
   pub started_order: String,
   /// A job standing `starting` past `starting_seconds`: `{item}`, `{minutes}` and `{why}`.

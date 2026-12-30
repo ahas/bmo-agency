@@ -268,6 +268,11 @@ pub struct JobReview {
   /// The send asking for the close, once the examination reached it: `{permitted}` each repository and the commit
   /// the review permitted, joined by a semicolon.
   pub close_ask: String,
+  /// What the close's send carries behind `close_ask` of the notes written while the job was verified: `{notes}`,
+  /// each as `close_note` gives it, a paragraph each, the first one's blank line with it.
+  pub close_notes: String,
+  /// One such note: `{actor}` and `{note}`.
+  pub close_note: String,
   /// What the send of a stage that is not examined is told: that the step runs on once the send said, with `bmo
   /// job done`, that it is done whole.
   pub run_on_ask: String,

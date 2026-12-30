@@ -305,6 +305,11 @@ work around its item on your own judgement. Agree with it in a room it answers (
 giving both item numbers) on an order, a merge or a hold, then write what was agreed as a note on your item; a move
 the owner keeps in his own hands waits for his word.
 
+An order of merging is set as the `merge-after` label of the item that waits, never as a note: the system then holds
+its merge, whether the label came while the work was built or verified. `#<item>`, several joined by commas, waits
+for each one's change to be merged; `release` waits until you take the label off; `null` takes it off. For example
+`bmo/todo_set` with `{"item": "<id>", "labels": {"merge-after": "#<other>"}}`.
+
 ## Stopping a job
 
 `agency/stop_job` stops a job whenever the work calls for it, whatever the program is handling now. Name the job

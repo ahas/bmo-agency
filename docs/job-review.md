@@ -51,7 +51,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   agent's seat: the agent answers for the job until it ends, so no other job is let in on it meanwhile, however
   long that job has waited for the agent (`docs/role-agents.md`, 「Which agent a run takes」). A job under review
   runs no send, yet holds its agent until it ends, unless its review is parked — while the owner's question waits
-  past its due time (「The owner's word」), or with no send running past the review's park span (「The checks」) —
+  past its due time (「The owner's word」), with no send running past the review's park span (「The checks」), or
+  while a merge wait holds its close (「The close's send」) —
   or its commit merged (`docs/role-agents.md`, 「When an agent is busy」). A job the examination reaches the close
   with nothing left to merge does not stand here: it ends at once and gives the seat back with its end
   (「The close's send」). The
@@ -419,6 +420,31 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **A commit mended after the deployment goes the same road:** examined by the stage that mended it, permitted,
   closed in its own send, then deployed. The review reaches the close again whenever a checkout of the job holds
   a commit its remote's main does not.
+
+- **A merge wait holds the close back.** The `merge-after` label of the job's item names what its merge waits
+  for, parts joined by commas, all of which must come about: `#<number>`, that item's change merged, or
+  `release`, the supervisor taking the label off. Any other word is no condition and holds the merge. The label
+  may be set and taken off at any moment of the job; setting it on the item is setting it on the job.
+- **The permission is where it is held.** While a part has not come about, agency writes no permission, whoever
+  passed the work, so no send and no session can merge it. A job with nothing left to merge is not held.
+- **A held job gives its seat and checkout up at once.** Its review stands parked waiting on `close`, its job's
+  `jobWaiting` says what it waits for, and agency reads the condition again on the clock that hands owed sends
+  over. Once every part has come about it takes a seat and a checkout again and is handed the close.
+- **Whether a named item is merged** is the first of these that holds:
+  1. An item merged into another is judged as that other.
+  2. An item that does not exist or is dropped can never be merged.
+  3. An item whose record of closes holds an `open` or `testing` entry is not merged yet.
+  4. One whose record holds only `waiting-batch` entries, at least one, or that carries the `change-merged`
+     label, is merged. The pipeline writes that label, the moment in epoch milliseconds, on an item whose change
+     merged, since the record is emptied once the change is live.
+  5. One done with neither ended with nothing merged, and can never be merged.
+  6. Any other is not merged yet.
+- **A read that fails holds the merge,** and is made again.
+- **A wait that cannot hold its merge is told to the item's orderer,** as `job-merge-wait`: an item that can
+  never be merged, items that wait for one another, a part that is no condition, each of which keeps the merge
+  held until the label changes; and a label set after the merge was permitted, which takes no permission back.
+- **The close's send carries the notes of the verification.** A note a send of the verification already took
+  stands behind the close's instruction, and one that bars the merge ends that send as blocked instead.
 
 ## The checks
 

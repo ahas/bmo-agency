@@ -3933,8 +3933,9 @@ service.
   a workflow) answers no `waits` and the moment this server first read it resting as its `since`. A command is no
   wait until it has stood as long as `command_wait_seconds` (`policy/resting.toml`) asks, and a job whose
   send goes out on the model answers `jobWaiting` null; no other live job does, and none answers a null `since`.
-  A `seat` wait of a stage says why under `reason` and `said` (below), and carries the question under `question` while
-  that stage's own ask is open. `answer` is the one a person owes: the question under `question`, `parked` where the
+  A `review` wait whose close a merge wait holds says what it waits for under `said` (`docs/job-review.md`,
+  「The close's send」). A `seat` wait of a stage says why under `reason` and `said` (below), and carries the question
+  under `question` while that stage's own ask is open. `answer` is the one a person owes: the question under `question`, `parked` where the
   job gave its checkout up while that question waits, and `since` the moment the question was put. `review` is a
   report standing before its orderer, or a send the review owes of its own: the check under `check` and the supervisor
   that ordered the item under `orderer`, or, where no check is due, the send owed under `owes` (`close` or `live`);
@@ -3960,8 +3961,8 @@ service.
 
   Where none of these has been read yet, a stage waiting for a seat answers `could_start`, and one still in a busy
   agent's line answers a null `reason`. `reason` is null as well on a `seat` wait no stage waits under and on every
-  other kind. A `room` wait answers a null `reason` and, under `said`, the refusal with each figure. `said` is null
-  everywhere else.
+  other kind. A `room` wait answers a null `reason` and, under `said`, the refusal with each figure. Besides these
+  and a `review` wait a merge wait holds, `said` is null.
 - **A job never moves to another road.** A send that fails for its provider's availability — its quota,
   window, balance or credential refused, its last login closing under it, or its road found unable to answer
   as the send ends, a provider that answers it cannot serve now (a 5xx such as a service bench's 503, or a
@@ -4048,8 +4049,9 @@ job of its own that stands resting, whose `reason` names that job, its item and 
 A screen that shows an item shows one word for it, and `GET /item-states` is that word's one source, so a
 consumer never works an item's place out again. Agency reads what it already reads of the item — its state,
 its record of closes, the hold on it, the label that says a hold was made only until its change goes live,
-the two labels that say what it was set to wait on and why, and the label that says why it waits, as the job
-service holds them; the job of it under way, its state, its review's stage, what that review waits on, and the
+the two labels that say what it was set to wait on and why, the `merge-after` label,
+and the label that says why it waits, as the job service holds them; the job of it under way, its state, its
+review's stage, what that review waits on, and the
 state of its last ended job, from agency's own store; the stage of its plan that first works on the live
 system; and, in the deployment's own record, whether a run carries the commit that waits
 (`docs/job-review.md`, 「The close's send」 and 「A stage that works on the live system」)
@@ -4146,7 +4148,8 @@ The facts beside the code:
   which agency carries unchanged and never rewrites, and each is null where none was written; the fact itself
   is null where the item waits on nothing. `parts` is that named thing read part by part, in the order the label
   wrote it, and is empty where its words name no part and where nothing was written at all. Each part answers its
-  `kind` — `item-end`, `item-deploy`, `seat`, `moment`, or `unknown` for words naming nothing agency can tell —
+  `kind` — `item-end`, `item-deploy`, `seat`, `moment`, `item-merge`, `merge-release`, or `unknown` for words
+  naming nothing agency can tell —
   with the value of that kind under the key that names it (`item`, `seat` or `at`) and nothing else beside, its
   own `raw` words as the label holds them, and whether it has `come`: true where the thing named has come or can
   never come, false where it has yet to, and null where the read could not tell, where the kind is unknown, or
@@ -4155,7 +4158,10 @@ The facts beside the code:
   reads the difference out of `named` again. Where a job of the item waits for a seat and its stage's `wait` answer
   carries a reason, that reason, its conditions and the seat asked are what `wait` answers, ahead of the labels, judged
   from the moment the answer was given. A consumer words a wait off these parts and of the orderer's own
-  words, and never of the item's labels;
+  words, and never of the item's labels. Where nothing else is waited for and the item's `merge-after` label has
+  not come about (`docs/job-review.md`, 「The close's send」), `named` is that label and its parts are
+  `item-merge`, the item under `item`, `merge-release`, or `unknown`; an `item-merge` part has `come` only once
+  that item's change is merged, and `merge-release` not while the label stands;
 - `waitReason`, the reason an item in the queue with no job of it under way waits, answered beside `waiting`
   alone: one code, each screen having fixed words of its own for it. The code stands on the item under the
   `wait-reason` label, kept there at the moment the event that put the item in the queue happened: the job

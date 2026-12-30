@@ -1517,6 +1517,8 @@ takes them, however the job stands when they arrive.
 - **A word goes into the send in English.** It is kept as said, and translated into the worker's language
   each time it is offered or carried, or goes in as said under a mark where no translation came back in time
   (`docs/worker-language.md`, 「What agency translates on the way in」).
+- **A note of the verification reaches the close as well.** A note on the job's item that a send of the
+  verification took is carried again behind the close's instruction (`docs/job-review.md`, 「The close's send」).
 - **The record and the report.** Each word stands in the job's log as said, a `prompt` line named `word`, with a
   `note` line saying whether a send took it, it waits on a person's answer or it was kept, and a line as a later send takes what was kept; the job's report ends with them (「Words that arrive while a send is working」
   above).
@@ -4842,6 +4844,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job standing under review with no send running, owing a send agency itself | the orderer | instruction, from the minute pass, told again every `reviewRetellSeconds` while it waits (`docs/job-review.md`, 「The checks」) | `job-review-waiting:<item>`, `job-review-waiting:#<item>` |
 | A job that has so stood `reviewRaiseSeconds`, unless the orderer's room is bound to the item's scope | the private room of the ordering supervisor's account, beside the orderer's `job-review-waiting` | instruction, once for each wait | `job-review-waiting-long:<item>`, `job-review-waiting-long:#<item>` |
 | A job that has so stood `reviewParkSeconds`, its checkout given up and its review parked so it holds no seat (`docs/job-review.md`, 「The checks」) | the orderer | instruction, from the minute pass, once for each wait | `job-review-held:<item>`, `job-review-held:#<item>` |
+| A job whose merge wait cannot hold its merge (`docs/job-review.md`, 「The close's send」) | the orderer | instruction, standing until the label changes or the item's change merges or the item ends | `job-merge-wait:<item>`, `job-merge-wait:#<item>` |
 | A job's send first going out, the job moving from `starting` to `running` | the orderer | instruction that rides with the next round, as the job runs | `job-started:<item>`, `job-started:#<item>` |
 | A job standing `starting` past the starting span (「A job that stays starting is told once more」) | the orderer | instruction, from the minute pass, once a job | `job-starting-long:<item>`, `job-starting-long:#<item>` |
 | A job's send that has made no progress for the stall span while it still works (「A run's tool calls are held to a clock」) | the orderer | instruction, from the send's own watch, told once a stall and kept until the send makes progress again or ends | `job-stalled:<item>`, `job-stalled:#<item>` |

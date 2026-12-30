@@ -132,6 +132,23 @@ review_why_close = "its close send is owed"
 review_why_live = "its send on the live system is owed"
 review_why_check = "its orderer's check is owed"
 review_why_unsaid = "no send of it stands"
+# A merge wait, the `merge-after` label of an item (docs/job-review.md, 「The close's send」). The notice of one that
+# cannot hold its merge: `{item}`, `{named}`, the label's value, and `{why}`, each reason that applies, joined by a
+# semicolon: `merge_wait_gone`, `merge_wait_dropped` and `merge_wait_unmerged` with `{other}`, the item named;
+# `merge_wait_cycle` with `{items}`, the items of the cycle, each as `merge_wait_cycle_item` gives it with `{item}`,
+# joined by a comma; `merge_wait_unreadable` with `{part}`; and `merge_wait_late`.
+merge_wait_order = "Job#{item} merge-after {named}: {why}"
+merge_wait_gone = "Job#{other} does not exist"
+merge_wait_dropped = "Job#{other} was dropped"
+merge_wait_unmerged = "Job#{other} ended with nothing merged"
+merge_wait_cycle = "these wait for one another: {items}"
+merge_wait_cycle_item = "Job#{item}"
+merge_wait_unreadable = "{part} names no condition"
+merge_wait_late = "its merge was already permitted"
+# What a job held by its merge wait says it waits for, each part still to come joined by a semicolon:
+# `merge_wait_item` with `{item}`, and `merge_wait_release`.
+merge_wait_item = "Job#{item} to merge"
+merge_wait_release = "its supervisor to release it"
 # The watch on memory recall (docs/agent-control.md, 「A recall that falls behind is told to the owner」): `{now}` and
 # `{was}`, the states; `{figures}`, `recall_figures` of the brain's last quarter hour where it answered, then
 # `recall_cuts`, the step recalls cut since the last read. The state is `cut` from `recall_cut_lines` of them.
