@@ -735,7 +735,9 @@ async fn a_repository_s_pictures_are_installed_and_served_to_whom_the_plugin_is_
   let preview = catalogue_github::preview(ground, "team/minutes").await.unwrap();
   let icon = preview.listing.icon.and_then(|icon| icon.picture).expect("the PNG icon");
   let shot = preview.listing.pictures[0].sha256.clone();
-  let installed = catalogue_github::install(ground, &teammate, "team/minutes", None, None, None).await.unwrap();
+  let installed = catalogue_github::install(ground, &teammate, "team/minutes", None, None, None)
+    .await
+    .unwrap();
   let front = Front::new("secret".to_owned(), ground.clone()).unwrap();
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
