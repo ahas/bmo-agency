@@ -385,12 +385,16 @@ brain="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 "$brain" holder withdraw agency
 '''
 
-# The packages' own dependencies, which the office reader runs on, installed in the build tree and
-# written into the release, so a release and an artifact packed from one (bmo-testbed's docs/artifacts.md) carry them.
+# The run-time packages of the office reader (packages/) and of a personal app's screen build (screen-kit/), installed
+# from the locks in the release itself, so a release and an artifact packed from one (bmo-testbed's docs/artifacts.md)
+# carry no development package.
 [[build.step]]
 id = "agent-packages"
-dir = "packages"
-command = "bun install --frozen-lockfile --production && release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/packages\" && mkdir -p \"$release\" && rm -rf \"$release/node_modules\" && cp -r node_modules \"$release/\""
+command = "release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)\" && bun install --frozen-lockfile --production --cwd \"$release/packages\""
+
+[[build.step]]
+id = "screen-kit-packages"
+command = "release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)\" && bun install --frozen-lockfile --production --cwd \"$release/screen-kit\""
 
 # herdr, the terminal server every agent's pane stands in, built once at the release install.toml names for the set's
 # glibc floor and carried in the release's bin/, where a machine without its own links it as ~/.local/bin/herdr.
