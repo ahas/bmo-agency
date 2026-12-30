@@ -40,6 +40,9 @@ pub struct Chosen {
   /// A file holding its persona; none where not named.
   #[arg(long = "persona-file", value_name = "PATH")]
   pub persona_file: Option<PathBuf>,
+  /// An installed persona of the owner's, as `supervisor persona add` prints it.
+  #[arg(long = "persona-item", value_name = "ITEM", conflicts_with = "persona_file")]
+  pub persona_item: Option<String>,
 }
 
 #[derive(Parser, Debug, Default)]
@@ -84,7 +87,7 @@ pub fn operator_token(data_root: &Path, own: Option<String>, run: bool) -> Optio
   own.or_else(|| if run { None } else { deployment_setting(data_root, CONTROL_TOKEN) })
 }
 
-fn operator(noun: &str, data_root: &Path) -> Result<String, VerbError> {
+pub(super) fn operator(noun: &str, data_root: &Path) -> Result<String, VerbError> {
   let run = std::env::var_os(TOKEN_VARIABLE).is_some_and(|token| !token.is_empty());
 
   operator_token(data_root, control_token(), run).ok_or_else(|| {
@@ -110,26 +113,45 @@ fn chosen(noun: &str, chosen: &Chosen) -> Result<Value, VerbError> {
     body["persona"] = json!(persona.trim());
   }
 
+  if let Some(item) = &chosen.persona_item {
+    body["personaItem"] = json!(item);
+  }
+
   Ok(body)
 }
 
 // The route's own words for a call it did not take.
-fn said(status: u16, answer: Option<&Value>) -> String {
+pub(super) fn said(status: u16, answer: Option<&Value>) -> String {
   answer
     .and_then(|answer| answer.get("error"))
     .and_then(Value::as_str)
     .map_or_else(|| format!("it answered {status}"), str::to_owned)
 }
 
-// The account a verb stands for with no owner named: the platform's one administrator.
+pub(super) fn account_service(data_root: &Path, vars: &BTreeMap<String, String>) -> AccountService {
+  AccountService::read(data_root, Mode::read(data_root), |name| vars.get(name).cloned())
+}
+
+/// The account a verb stands for: the owner named, else the platform's one administrator.
+pub(super) async fn owner_of(
+  noun: &str,
+  named: Option<i64>,
+  data_root: &Path,
+  vars: &BTreeMap<String, String>,
+) -> Result<i64, VerbError> {
+  match named {
+    Some(owner) => Ok(owner),
+    None => sole_administrator(noun, data_root, vars).await,
+  }
+}
+
 async fn sole_administrator(
   noun: &str,
   data_root: &Path,
   vars: &BTreeMap<String, String>,
 ) -> Result<i64, VerbError> {
   let refused = |why: String| VerbError::Refused(format!("{noun}: {why}"));
-  let relations =
-    Relations::new(AccountService::read(data_root, Mode::read(data_root), |name| vars.get(name).cloned()));
+  let relations = Relations::new(account_service(data_root, vars));
 
   if !relations.judges() {
     return Err(refused(
@@ -168,10 +190,7 @@ pub async fn add(
   ) else {
     return Err(refused(format!("{DEPLOYMENT_SETTINGS} names no receiver and token to add it through.")));
   };
-  let owner = match asked.owner {
-    Some(owner) => owner,
-    None => sole_administrator(ADD, data_root, vars).await?,
-  };
+  let owner = owner_of(ADD, asked.owner, data_root, vars).await?;
   let name = match &asked.name {
     Some(name) => name.clone(),
     None => DEPLOYMENT_NAMES.read(|variable| vars.get(variable).cloned()).agent_key,
@@ -215,10 +234,7 @@ pub async fn greet(
 
   body["language"] = json!(asked.language);
 
-  let owner = match asked.owner {
-    Some(owner) => owner,
-    None => sole_administrator(GREET, data_root, vars).await?,
-  };
+  let owner = owner_of(GREET, asked.owner, data_root, vars).await?;
   let (status, answer) =
     control_call_at(data_root, port, token, Method::POST, "/greeting-runs", Some(&body), Some(owner))
       .await

@@ -5,6 +5,7 @@ use policy::organisation::ORGANISATION;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use tool_call::account_service::AccountService;
 
 use super::{APP, DEFAULT_LANGUAGE, DEFAULT_TARGETS, Fault, Part};
 use crate::access::Acting;
@@ -270,7 +271,12 @@ pub(super) fn key_of_scope() -> &'static str {
 
 /// Where the person stands, as their chain's path for the share scope names it, and the scope it resolves.
 pub async fn place_of(ground: &Ground, person: i64) -> Result<Place, Fault> {
-  let answer = chain::resolve(&crate::apps::service(ground), key_of_scope(), Subject::Person(person))
+  place_from(&crate::apps::service(ground), person).await
+}
+
+/// 「place_of」 for a process that holds the account service and no ground, as a shell verb does.
+pub async fn place_from(service: &AccountService, person: i64) -> Result<Place, Fault> {
+  let answer = chain::resolve(service, key_of_scope(), Subject::Person(person))
     .await
     .map_err(|_| Fault::Unchecked)?
     .ok_or(Fault::Unchecked)?;

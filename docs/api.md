@@ -4427,8 +4427,9 @@ input, so `bmo` finds it from any directory.
 | `dev-pane` | `<checkout>` | the checkout's dev-server pane, and the store |
 | `run-group` | `<run> --record <file> -- <program…>`, the launcher a run's pane starts on; not a verb a person runs | the machine's control groups and proc files, and the run's record |
 | `supervisor reset` | `<supervisor>`, `--conversation`, `--person`, `--dry-run`, `--alone <rooms>` and `--shared <rooms>` | the service's `/supervisors/{supervisorName}/resets` route |
-| `supervisor add` | `[<name>]`, `--label`, `--provider`, `--model`, `--effort`, `--persona-file` and `--owner` (`docs/cli.md`, 「A supervisor added from the shell」) | the receiver's `POST /supervisors`, and the account service's `POST /relations/subjects` where no owner is named |
-| `supervisor greet` | `--label`, `--provider`, `--model`, `--effort`, `--persona-file`, `--language` and `--owner` | the service's `/greeting-runs` route |
+| `supervisor add` | `[<name>]`, `--label`, `--provider`, `--model`, `--effort`, `--persona-file`, `--persona-item` and `--owner` (`docs/cli.md`, 「A supervisor added from the shell」) | the receiver's `POST /supervisors`, and the account service's `POST /relations/subjects` where no owner is named |
+| `supervisor greet` | `--label`, `--provider`, `--model`, `--effort`, `--persona-file`, `--persona-item`, `--language` and `--owner` | the service's `/greeting-runs` route |
+| `supervisor persona list`, `show` and `add` | `docs/cli.md`, 「A persona from the public lists」 | the service's `/catalogue/{ownerAccount}/public` and `/github/preview` and `/github/install` routes; `add` also the account service's chain, for the owner's company |
 | `claude batch` | `--model`, `--effort`, `--config-dir`, `--system-file` and `--title`, with the batch on standard input; the run lasts until it ends | the provider's program on this machine |
 | `live-claude` | `--purpose <what it measures and why>`, or `--list` | the store's run ledger |
 | `paid-calls` | `--ask`, `--grant <permit>`, `--close <permit>` or `--list` (`docs/paid-calls.md`) | the store, the gateway's members and the data root's `env/` |

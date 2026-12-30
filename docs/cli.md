@@ -54,14 +54,27 @@ machine.
 ## A supervisor added from the shell
 
 - **`supervisor add [<name>] --label <label> --provider <provider> --model <model> [--effort <effort>]
-  [--persona-file <path>] [--owner <account>]`** adds one through the receiver's `POST /supervisors`, its room named
+  [--persona-file <path> | --persona-item <item>] [--owner <account>]`** adds one through the receiver's `POST /supervisors`, its room named
   by the label. A name not given is the deployment's own, `AGENCY_AGENT_KEY`; an owner not named is the platform's one
   administrator, and where several stand, none does or the installation judges no accounts, `--owner` is asked for.
 - **`supervisor greet --label <label> --provider <provider> --model <model> [--effort <effort>] [--persona-file
-  <path>] [--language <language>] [--owner <account>]`** prints the one line such a supervisor would greet with,
+  <path> | --persona-item <item>] [--language <language>] [--owner <account>]`** prints the one line such a supervisor would greet with,
   through `POST /greeting-runs`, in `en` where no language is named; nothing is written. It is asked for the
   account that would own the supervisor, so it goes out on that account's logins: the one `--owner` names, else the
   platform's one administrator, `--owner` being asked for as `add` asks for it.
 - **Both work from a plain shell:** the control token, the receiver's address and token and the deployment's names are
   read in `env/agency.env` under the data root, the process's environment standing over them. A process holding a
   run's session token and no control token is refused.
+
+## A persona from the public lists
+
+- **`supervisor persona list [--sort popular|newest|name] [--search <words>] [--owner <account>]`** prints every
+  public plugin holding a persona, popular first, and each list that was not read with why.
+- **`supervisor persona show <owner>/<name> [--owner <account>]`** prints what the repository holds, what it asks
+  for and the commit it stands on; nothing is kept.
+- **`supervisor persona add <owner>/<name> --commit <commit> --provider <provider> --model <model> [--effort
+  <effort>] [--owner <account>]`** installs it for the owner's company, at the commit shown, past the review the
+  marketplace runs, which goes out on the road named where no supervisor stands. It prints the name each persona is
+  chosen by, which `--persona-item` takes.
+- **All three ask the store's routes** on agency's server under the control token, for the owner named, else the
+  platform's one administrator.

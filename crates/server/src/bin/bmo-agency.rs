@@ -39,6 +39,7 @@ use agency_server::verbs::run_slept::SleptArgs;
 use agency_server::verbs::run_stop;
 use agency_server::verbs::run_stop::StopArgs;
 use agency_server::verbs::supervisor_add::{self, AddArgs, GreetArgs};
+use agency_server::verbs::supervisor_persona::{self, PersonaVerb};
 use agency_server::verbs::supervisor_reset;
 use agency_server::verbs::supervisor_reset::ResetArgs;
 use agency_server::verbs::work_node;
@@ -57,7 +58,7 @@ use rmcp::transport::stdio;
 /// The nouns `bmo` dispatches to this command, one a line as `nouns` prints them, each marked `home` after
 /// a tab where its commands act on the operations machine (bmo-cli's `docs/api.md`, 「The nouns a unit
 /// declares」; `docs/api.md`, 「The command」).
-pub const NOUNS: [&str; 34] = [
+pub const NOUNS: [&str; 37] = [
   "agent\thome",
   "agents\thome",
   "agent status\thome",
@@ -88,6 +89,9 @@ pub const NOUNS: [&str; 34] = [
   "supervisor set\thome",
   "supervisor add\thome",
   "supervisor greet\thome",
+  "supervisor persona list\thome",
+  "supervisor persona show\thome",
+  "supervisor persona add\thome",
   "run list\thome",
   "run say\thome",
   "run stop\thome",
@@ -589,6 +593,11 @@ enum SupervisorVerb {
   Add(AddArgs),
   /// The one line a supervisor made of these choices would greet with; nothing is written.
   Greet(GreetArgs),
+  /// A persona of the public lists, found, shown and installed for a supervisor's owner.
+  Persona {
+    #[command(subcommand)]
+    what: PersonaVerb,
+  },
   /// A supervisor's roads, changed one at a time (docs/cli.md, 「An agent's roads are changed one at a time」).
   Road {
     #[command(subcommand)]
@@ -953,6 +962,7 @@ async fn run(verb: Verb) -> ExitCode {
       SupervisorVerb::Reset(args) => supervisor_reset::reset(args).await,
       SupervisorVerb::Add(asked) => supervisor_add::run_add(&data_root, &asked).await,
       SupervisorVerb::Greet(asked) => supervisor_add::run_greet(&data_root, &asked).await,
+      SupervisorVerb::Persona { what } => supervisor_persona::run(&data_root, &what).await,
       SupervisorVerb::Road { what } => crud::road(crud::SUPERVISORS, what.change()).await,
       SupervisorVerb::List => crud::run(crud::SUPERVISORS, crud::Step::List).await,
       SupervisorVerb::Show { name } => crud::run(crud::SUPERVISORS, crud::Step::Show(name)).await,
