@@ -37,6 +37,8 @@ const JOB_RUNNER_MARKER: &str = "BMO_TASK_LOCKED";
 // setting. A command of agency's that a session runs finds the store in `env/agency.env`.
 const STORE_ADDRESS: &str = store::place::VARIABLE;
 
+pub use peers::{file_variable, token_or_file};
+
 /// The variable naming the tree a process reads its code out of: the deploy tree, or the release a
 /// process is pinned to (docs/agent-control.md, 「The job's release」).
 pub const DEPLOY_VARIABLE: &str = "BMO_DEPLOY_DIR";
@@ -48,11 +50,6 @@ pub const VERBS_BINARY: &str = "bmo-agency";
 /// value (docs/agent-control.md, 「A token is handed as the file it stands in」).
 pub const HANDED_AS_FILES: [&str; 4] =
   ["AGENCY_CONTROL_TOKEN", "AGENCY_BRAIN_TOKEN", "BMO_JOB_TOKEN", "BMO_JOB_CHAT_TOKEN"];
-
-/// The variable naming the file a token stands in.
-pub fn file_variable(name: &str) -> String {
-  format!("{name}_FILE")
-}
 
 /// Where agency keeps a token it holds by value for the programs it starts: under the data root's
 /// `secrets/`, by the token's variable.
@@ -100,20 +97,6 @@ pub fn hand_as_files(env: &mut BTreeMap<String, String>, data_root: &Path) {
       }
     }
   }
-}
-
-/// A token the environment holds by value, or the one the file its `_FILE` variable names holds.
-pub fn token_or_file(value: Option<String>, file: Option<String>) -> Option<String> {
-  value
-    .map(|value| value.trim().to_owned())
-    .filter(|value| !value.is_empty())
-    .or_else(|| {
-      file
-        .filter(|path| !path.trim().is_empty())
-        .and_then(|path| std::fs::read_to_string(path.trim()).ok())
-        .map(|token| token.trim().to_owned())
-        .filter(|token| !token.is_empty())
-    })
 }
 
 /// One place's row as the places read it: a supervisor, whose resident program stands in a home of its own,

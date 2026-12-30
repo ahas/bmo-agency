@@ -105,7 +105,6 @@ pub mod organisation;
 pub mod outbox;
 pub mod overrun_settings;
 pub mod paid_calls;
-pub mod peers;
 pub mod person_nodes;
 pub mod personal_apps;
 pub mod personal_voices;
@@ -176,9 +175,9 @@ pub mod worker_session;
 use std::path::Path;
 use std::sync::Arc;
 
-use axum::http::StatusCode;
 use sea_orm::DatabaseConnection;
 
+pub use ::peers;
 pub use server_base::{
   Refusal, clock, deployed, drain, job_facts, job_hold, now_ms, repositories, room_stays, room_unmoved,
 };
@@ -186,7 +185,7 @@ pub use server_base::{
 use crate::config::Config;
 use crate::events::Bus;
 use crate::hooks::Hooks;
-use crate::peers::{PeerFault, Peers};
+use crate::peers::Peers;
 use crate::readiness::Readiness;
 
 /// The version the agency's MCP server names itself at: the set's version the build was made at, which the
@@ -224,18 +223,6 @@ impl Service {
       hooks: Hooks::default(),
       readiness: Arc::default(),
     }
-  }
-}
-
-impl From<PeerFault> for Refusal {
-  fn from(fault: PeerFault) -> Self {
-    let (status, code) = match &fault {
-      PeerFault::Refused { .. } => (StatusCode::CONFLICT, "peer-refused"),
-      PeerFault::Unreachable { .. } => (StatusCode::BAD_GATEWAY, "peer-unreachable"),
-      PeerFault::Failed { .. } | PeerFault::Malformed { .. } => (StatusCode::BAD_GATEWAY, "peer-failed"),
-    };
-
-    Self::new(status, code, fault.to_string())
   }
 }
 

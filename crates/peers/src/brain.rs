@@ -18,7 +18,7 @@ use serde_json::Value;
 use super::{Asking, Keyed, PeerAddress, PeerFault, Refusal, Variables, keyed_call};
 
 // The lessons the deployment's first chat agent starts with (docs/supervisors.md, 「A fresh brain's starting lessons」).
-const FIRST_LESSONS: &str = include_str!("../../../../deploy/first-lessons.json");
+const FIRST_LESSONS: &str = include_str!("../../../deploy/first-lessons.json");
 
 #[derive(Deserialize)]
 struct Lessons {

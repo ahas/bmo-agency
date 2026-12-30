@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use harness_providers::Machine;
 use policy::deployment::{DEPLOYMENT_NAMES, Deployment};
 
+pub use peers::PeerAddresses;
+
 use crate::peers::{PeerAddress, brain, gate};
 
 /// The configuration a process runs under.
@@ -93,13 +95,6 @@ impl Trees {
   pub fn source_root(&self) -> PathBuf {
     self.source.clone().unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
   }
-}
-
-/// Where each service agency calls is reached, or none where the deployment names no address for it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PeerAddresses {
-  pub brain: Option<PeerAddress>,
-  pub gate: Option<gate::GateAddress>,
 }
 
 impl Config {

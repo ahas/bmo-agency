@@ -39,7 +39,6 @@ bmo-chain.workspace = true
 bmo-app-service.workspace = true
 bmo-gate-client.workspace = true
 bmo-job-client.workspace = true
-bmo-app-attach.workspace = true
 bmo-pocket-client.workspace = true
 brush-parser.workspace = true
 shlex.workspace = true
@@ -64,6 +63,7 @@ inventory.workspace = true
 libc.workspace = true
 matchit.workspace = true
 node-link = { path = "../node-link" }
+peers = { path = "../peers" }
 percent-encoding.workspace = true
 policy = { path = "../policy" }
 tool-call = { path = "../tool-call" }

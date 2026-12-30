@@ -12,6 +12,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use axum::http::StatusCode;
 use harness_machine::card_master::Cards;
 use url::Url;
 
@@ -19,7 +20,32 @@ use self::brain::Brain;
 use self::gate::Gate;
 use self::machines::{Machines, NoMachines};
 use self::voices::{NoVoices, Voices};
-use crate::config::PeerAddresses;
+
+/// Where each service agency calls is reached, or none where the deployment names no address for it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PeerAddresses {
+  pub brain: Option<PeerAddress>,
+  pub gate: Option<gate::GateAddress>,
+}
+
+/// The variable naming the file a token stands in.
+pub fn file_variable(name: &str) -> String {
+  format!("{name}_FILE")
+}
+
+/// A token the environment holds by value, or the one the file its `_FILE` variable names holds.
+pub fn token_or_file(value: Option<String>, file: Option<String>) -> Option<String> {
+  value
+    .map(|value| value.trim().to_owned())
+    .filter(|value| !value.is_empty())
+    .or_else(|| {
+      file
+        .filter(|path| !path.trim().is_empty())
+        .and_then(|path| std::fs::read_to_string(path.trim()).ok())
+        .map(|token| token.trim().to_owned())
+        .filter(|token| !token.is_empty())
+    })
+}
 
 /// A call's answer as a client hands it back.
 pub type Asking<'a, T> = Pin<Box<dyn Future<Output = Result<T, PeerFault>> + Send + 'a>>;
@@ -62,10 +88,7 @@ impl PeerAddress {
 
     Ok(Some(Self {
       url,
-      token: crate::places::token_or_file(
-        set(variables.token),
-        set(&crate::places::file_variable(variables.token)),
-      ),
+      token: token_or_file(set(variables.token), set(&file_variable(variables.token))),
       old_token: None,
     }))
   }
@@ -136,7 +159,7 @@ macro_rules! keyed_call {
       };
 
       match (&answer, keyed.old()) {
-        (Err(why), Some(old)) if $crate::peers::Refusal::refused(why) => {
+        (Err(why), Some(old)) if $crate::Refusal::refused(why) => {
           credential::say_retried(keyed.callee());
 
           let $client = old;
@@ -194,6 +217,18 @@ impl std::fmt::Display for PeerFault {
 }
 
 impl std::error::Error for PeerFault {}
+
+impl From<PeerFault> for server_base::Refusal {
+  fn from(fault: PeerFault) -> Self {
+    let (status, code) = match &fault {
+      PeerFault::Refused { .. } => (StatusCode::CONFLICT, "peer-refused"),
+      PeerFault::Unreachable { .. } => (StatusCode::BAD_GATEWAY, "peer-unreachable"),
+      PeerFault::Failed { .. } | PeerFault::Malformed { .. } => (StatusCode::BAD_GATEWAY, "peer-failed"),
+    };
+
+    Self::new(status, code, fault.to_string())
+  }
+}
 
 /// The services agency calls, each by the client its address chose.
 #[derive(Clone)]

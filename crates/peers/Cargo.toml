@@ -1,0 +1,33 @@
+[package]
+name = "peers"
+description = "The clients of the services agency calls, and where each is reached."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The crate's tests stand in the root package's harness, so the library's own test target holds none: left
+# on, every test build compiles the whole library a second time for an empty binary.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+axum.workspace = true
+bmo-app-attach.workspace = true
+bmo-app-transport = { workspace = true, features = ["serve"] }
+bmo-brain-client.workspace = true
+bmo-gate-client.workspace = true
+credential.workspace = true
+futures-util.workspace = true
+harness-machine = { path = "../harness-machine" }
+node-link = { path = "../node-link" }
+reqwest.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+server-base = { path = "../server-base" }
+sse-stream.workspace = true
+tokio.workspace = true
+tool-call = { path = "../tool-call" }
+url.workspace = true
