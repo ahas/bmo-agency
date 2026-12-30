@@ -1,63 +1,72 @@
-//! The seat of a job's run on a work node (docs/person-nodes.md, 「Who reaches a node」): its tool session record names the shadow
-//! this machine keeps of the checkout, and its slot request the checkout on the node.
+//! The seat of a job's run on a work node (docs/person-nodes.md, 「Who reaches a node」): its tool session record
+//! names the shadow this machine keeps of the checkout, and its slot request the checkout on the node. A shadow's
+//! name does not tell every two paths apart, so a name two checkouts share tells no seat.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
 
 use sea_orm::ConnectionTrait;
-use store::{Fault, all};
+use store::{Fault, one};
 
-use crate::queue::workers::repository_named_by;
+use crate::job_facts::seat_requests;
+use crate::queue::workers::{every_checkout, repository_named_by};
 use crate::role_agents::{RoleAgent, named};
-use crate::watches::links::hyphened;
+use crate::watches::links::{hyphened, node_path};
 
-/// The seat of the job's run a node's shadow at `path` stands for, of the role named where one is; none for any
-/// other path, and where two checkouts of that node share the shadow's name.
+/// The seat of the job's run a node's shadow at `path` stands for, of the role named where one is. The shadow's
+/// name has to tell one checkout at one folder, among every checkout registered on that node and every one a
+/// job's standing or unfinished request there names; the seat is then that of the newest active request of them.
+/// None for any other path, and where the name tells two or none.
 pub async fn seated<C: ConnectionTrait>(
   db: &C,
   role: Option<&str>,
   path: Option<&str>,
 ) -> Result<Option<RoleAgent>, Fault> {
   let Some((node, shadow)) = path.and_then(shadow_of) else { return Ok(None) };
-  let repositories: BTreeMap<String, Option<String>> =
-    all(db, r#"SELECT "name", "node" FROM "repositories""#, vec![])
-      .await?
-      .iter()
-      .map(|row| Ok((row.try_get("", "name")?, row.try_get("", "node")?)))
-      .collect::<Result<_, Fault>>()?;
-  let requests = all(
-    db,
-    r#"SELECT "held"."seat", "held"."role", "held"."path", "jobs"."worker_name"
-       FROM "role_slot_requests" AS "held" JOIN "jobs" ON "held"."owner" = 'job-' || "jobs"."id"
-       WHERE "held"."state" = 'active' AND "held"."seat" IS NOT NULL AND "held"."path" IS NOT NULL
-       ORDER BY "held"."sequence" DESC"#,
-    vec![],
-  )
-  .await?;
-  let mut seats = Vec::new();
-  let mut checkouts = BTreeSet::new();
+  let home: Option<String> =
+    match one(db, r#"SELECT "home" FROM "node_workplaces" WHERE "node" = $1"#, vec![node.into()]).await? {
+      Some(row) => row.try_get("", "home")?,
+      None => None,
+    };
+  let workers = every_checkout(db).await?;
+  let repositories: BTreeMap<&str, Option<&str>> = workers
+    .iter()
+    .filter(|worker| !worker.is_support())
+    .map(|worker| (worker.name.as_str(), worker.node.as_deref()))
+    .collect();
+  let mut checkouts: BTreeSet<(String, String)> = workers
+    .iter()
+    .filter(|worker| worker.node.as_deref() == Some(node))
+    .filter_map(|worker| Some((worker.name.clone(), folder_of(&worker.cwd, home.as_deref(), shadow)?)))
+    .collect();
+  let mut seat = None;
 
-  for request in &requests {
-    let held_role: String = request.try_get("", "role")?;
-    let worker: String = request.try_get("", "worker_name")?;
-    let checkout: String = request.try_get("", "path")?;
-    let trimmed = checkout.trim_end_matches('/');
-
-    if role.is_some_and(|role| role != held_role)
-      || node_of(&worker, &repositories) != Some(node)
-      || (hyphened(&checkout) != shadow && hyphened(trimmed) != shadow)
-    {
+  for request in seat_requests(db).await? {
+    if node_of(&request.checkout, &repositories) != Some(node) {
       continue;
     }
 
-    seats.push(request.try_get::<String>("", "seat")?);
-    checkouts.insert(trimmed.to_owned());
+    let Some(folder) = folder_of(&request.path, home.as_deref(), shadow) else { continue };
+
+    if request.active && role.is_none_or(|role| role == request.role) {
+      seat = seat.or(request.seat);
+    }
+    checkouts.insert((request.checkout, folder));
   }
 
-  match seats.first() {
-    Some(newest) if checkouts.len() == 1 => named(db, newest).await,
+  match seat {
+    Some(seat) if checkouts.len() == 1 => named(db, &seat).await,
     _ => Ok(None),
   }
+}
+
+// The folder a checkout's path names on its node, its `~` read as `home`, where the shadow's name may stand for
+// it: as written or so read, a trailing separator apart.
+fn folder_of(path: &str, home: Option<&str>, shadow: &str) -> Option<String> {
+  let read = node_path(path, home);
+  let kept = |path: &str| hyphened(path).trim_end_matches('-') == shadow.trim_end_matches('-');
+
+  (kept(path) || kept(&read)).then(|| read.trim_end_matches('/').to_owned())
 }
 
 // The node and the checkout's hyphened name of a path that ends as a node's shadow here does.
@@ -75,12 +84,12 @@ fn shadow_of(path: &str) -> Option<(&str, &str)> {
 }
 
 // The node a checkout stands on: the one its name ends with, else its repository's own.
-fn node_of<'a>(worker: &'a str, repositories: &'a BTreeMap<String, Option<String>>) -> Option<&'a str> {
+fn node_of<'a>(worker: &'a str, repositories: &BTreeMap<&str, Option<&'a str>>) -> Option<&'a str> {
   let repository = repository_named_by(worker, |name| repositories.contains_key(name))?;
   let beside = worker.strip_prefix(repository)?;
 
   match beside.split_once('@') {
     Some((_, node)) => Some(node),
-    None => repositories.get(repository)?.as_deref(),
+    None => *repositories.get(repository)?,
   }
 }

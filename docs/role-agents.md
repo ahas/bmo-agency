@@ -209,8 +209,15 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   a slot asked with no path still runs as its seat, on its seat's account and node; everything the send reads off
   its agent, below, reads that seat. Any other run takes the seat of the slot request of its role that stands
   active at the folder the run works in — a job's checkout, a worker ask's folder, a place — the newest
-  where more than one stands there. A run that names no folder, a translation among them, takes the seat of
-  its role's only active request. A run whose seat neither tells stands on its role's preset alone.
+  where more than one stands there. A job on a work node names instead the shadow this machine keeps of its
+  checkout, and takes the seat of the job's run at the checkout the shadow stands for, none where two checkouts
+  of the node share the shadow's name (`docs/person-nodes.md`, 「Who reaches a node」). A run that names no
+  folder, a translation among them, takes the seat of its role's only active request. A run whose seat none of
+  these tells stands on its role's preset alone.
+- **A job on a work node is handed what one on this machine is, by the same seat:** its bundles, its attached
+  skills and MCP servers, the apps of the seat's account, and on its tool session record that account as owner,
+  with what the account may do, its secret space (the unit's for a unit's seat) and the runner of its personal
+  tools. No seat gives the administrator's grant (`docs/person-nodes.md`, 「Who reaches a node」).
 - **Its supply:** a run on a person's seat chooses its source as it starts and keeps the choice under the seat's
   name (`docs/supply.md`, 「Choosing a source as a run starts」); a job's run chose its own.
 - **Its prompt:** the agent's `prompt` stands in the place the role's prompt takes in the run's system

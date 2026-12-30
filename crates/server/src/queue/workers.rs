@@ -5,7 +5,7 @@
 
 use sea_orm::{DatabaseConnection, QueryResult};
 use serde::Serialize;
-use store::{all, one};
+use store::{Fault, all, one};
 
 use crate::Refusal;
 use crate::events::Event;
@@ -294,6 +294,11 @@ fn supports(
 
 /// Every checkout, each repository's base followed by its support worktrees and node checkouts.
 pub async fn workers(db: &DatabaseConnection) -> Result<Vec<Worker>, Refusal> {
+  Ok(every_checkout(db).await?)
+}
+
+/// Every checkout as `workers` answers them, read in whatever connection a caller holds.
+pub async fn every_checkout<C: sea_orm::ConnectionTrait>(db: &C) -> Result<Vec<Worker>, Fault> {
   let nodes =
     all(db, r#"SELECT * FROM "repository_node_checkouts" ORDER BY "repository", "node""#, vec![]).await?;
   let recorded = all(db, RECORDED, vec![]).await?;
@@ -385,21 +390,7 @@ pub struct Settled {
 /// Every checkout's name, read in whatever connection a caller holds, the built-in left out: each repository's
 /// base, its support worktrees and its node checkouts.
 pub async fn workers_in<C: sea_orm::ConnectionTrait>(db: &C) -> Result<Vec<String>, Refusal> {
-  let nodes =
-    all(db, r#"SELECT * FROM "repository_node_checkouts" ORDER BY "repository", "node""#, vec![]).await?;
-  let rows = all(db, r#"SELECT * FROM "repositories" ORDER BY "name""#, vec![]).await?;
-  let recorded = all(db, RECORDED, vec![]).await?;
-  let mut names = vec![];
-
-  for row in &rows {
-    let repository = Repository::of(row)?;
-    let base = Worker::base(&repository);
-
-    names.push(base.name.clone());
-    names.extend(supports(&repository, &base, &recorded, &nodes).into_iter().map(|worker| worker.name));
-  }
-
-  Ok(names)
+  Ok(every_checkout(db).await?.into_iter().map(|worker| worker.name).collect())
 }
 
 /// One repository's checkouts, by name: the base under the repository's own name, then its support worktrees

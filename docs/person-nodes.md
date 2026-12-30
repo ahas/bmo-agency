@@ -923,9 +923,12 @@ them unless it is held off, and the listing of 「Attaching skills and MCP serve
     role agent of that name and its `ownerAccount`; else the seat its run holds at its role and folder
     (`docs/role-agents.md`, 「What a run reads off its agent」) and that seat's `ownerAccount`. A job on a work node
     is told by the shadow this machine keeps of its checkout, so its seat is that of the job's run at the
-    checkout on that node, and none where two checkouts there share the shadow's name. A caller none of these names
-    an account of is the deployment's own: its supervisors of no account, its jobs, its runs. A supervisor holding
-    the administrator's grant is an owner where its account is among the node's owners, as that account's own caller
+    checkout on that node, and none where the shadow's name stands for two among the checkouts registered on the
+    node and those a job's standing or unfinished request there names. The seat gives such a job more than a PC's
+    reach, all it gives a job on this machine (`docs/role-agents.md`, 「What a run reads off its agent」). A caller
+    none of these names an account of is the deployment's own: its supervisors of no account, its jobs, its runs.
+    A supervisor holding the administrator's grant is an owner where its account is among the node's owners, as
+    that account's own caller
     is;
   - **the administrator's grant,** which a supervisor of an account the account service's relations answer `admin`
     on the platform holds, and no other caller does: not a supervisor of no account, not one filed under an

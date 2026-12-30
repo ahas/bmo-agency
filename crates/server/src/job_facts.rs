@@ -162,6 +162,43 @@ pub async fn repository_renamed<C: sea_orm::ConnectionTrait>(
   .await
 }
 
+/// A job's slot request as the seat of its run is read off it: the role it asks, the path it names, the job's
+/// checkout, the seat it was let in on and whether it stands active.
+pub struct SeatRequest {
+  pub role: String,
+  pub path: String,
+  pub checkout: String,
+  pub seat: Option<String>,
+  pub active: bool,
+}
+
+/// Every slot request of a job's that names a path and stands active, or whose job is at work or under review,
+/// newest first.
+pub async fn seat_requests<C: ConnectionTrait>(db: &C) -> Result<Vec<SeatRequest>, Fault> {
+  all(
+    db,
+    &format!(
+      r#"SELECT "held"."role", "held"."path", "held"."seat", "held"."state", "jobs"."worker_name"
+         FROM "role_slot_requests" AS "held" JOIN "jobs" ON "held"."owner" = 'job-' || "jobs"."id"
+         WHERE "held"."path" IS NOT NULL AND ("held"."state" = 'active' OR "jobs"."state" IN {LIVE})
+         ORDER BY "held"."sequence" DESC"#
+    ),
+    vec![],
+  )
+  .await?
+  .iter()
+  .map(|row| {
+    Ok(SeatRequest {
+      role: row.try_get("", "role")?,
+      path: row.try_get("", "path")?,
+      checkout: row.try_get("", "worker_name")?,
+      seat: row.try_get("", "seat")?,
+      active: row.try_get::<String>("", "state")? == "active",
+    })
+  })
+  .collect()
+}
+
 /// Every job an agent carries now, or every agent's where none is named, oldest first: at work, or under review and
 /// not parked, its close not merged, and not waiting for a road or a supply, which hold no seat: `id`, `item_id`,
 /// `item_agent`.

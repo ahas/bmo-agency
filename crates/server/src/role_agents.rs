@@ -1631,8 +1631,10 @@ pub async fn carrying<C: ConnectionTrait>(db: &C, role: &str) -> Result<Vec<Stri
 
 /// The agent a run is let in on (docs/role-agents.md, 「What a run reads off its agent」): the seat of the newest
 /// slot request that stands active at the path the run works at, of the role named where one is; and, for a
-/// run that names no path, the seat of its role's only active request. None where neither tells one, and the
-/// run then stands on its role's preset alone.
+/// run that names no path, the seat of its role's only active request. A path no request names as it stands may
+/// be the shadow this machine keeps of a work node's checkout, whose job's seat `node_seats` tells, none where
+/// two checkouts of the node share the shadow's name. None where nothing tells one, and the run then stands on
+/// its role's preset alone.
 pub async fn seated_at<C: ConnectionTrait>(
   db: &C,
   role: Option<&str>,

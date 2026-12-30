@@ -5,6 +5,7 @@ use std::path::Path;
 
 use agency_server::person_nodes;
 use agency_server::person_nodes::{Caller, Marks};
+use agency_server::role_agents::{bundles_at, seated_at};
 use agency_server::watches::links::checkout_shadow;
 
 use crate::support::relations::Stub;
@@ -69,6 +70,36 @@ impl Fixture {
         vec![format!("job-{id}").into(), path.into(), seat.into()],
       )
       .await;
+  }
+
+  // The checkout of `repository` registered on `node` at `path`.
+  async fn registered(&self, repository: &str, node: &str, path: &str) {
+    self
+      .scratch
+      .run(
+        r#"INSERT INTO "repository_node_checkouts" ("repository", "node", "path", "created_at")
+           VALUES ($1, $2, $3, 0)"#,
+        vec![repository.into(), node.into(), path.into()],
+      )
+      .await;
+  }
+
+  async fn run(&self, sql: &str) {
+    self.scratch.run(sql, vec![]).await;
+  }
+
+  // The seat a run that names no role is told as, where its record names node-a's shadow of `path`.
+  async fn seat_of(&self, path: &str) -> Option<String> {
+    let shadow = checkout_shadow(Path::new(DATA), "node-a", path);
+
+    seated_at(self.scratch.db(), None, shadow.to_str()).await.unwrap().map(|seat| seat.name)
+  }
+
+  // The bundles a coder's run is given whose record names node-a's shadow of `path`.
+  async fn bundles(&self, path: &str) -> Vec<String> {
+    let shadow = checkout_shadow(Path::new(DATA), "node-a", path);
+
+    bundles_at(self.scratch.db(), "coder", shadow.to_str()).await.unwrap()
   }
 
   // The account a coder's run acts for whose record names `node`'s shadow of `path`, and which of the PCs it
@@ -184,4 +215,121 @@ async fn checkouts_of_one_node_sharing_a_shadow_s_name_are_told_for_neither() {
 
   assert_eq!(fixture.acts("node-a", "/work/a-b").await, nobody());
   assert_eq!(fixture.acts("node-a", "/work/a/b").await, nobody());
+}
+
+// `app`'s checkout on node-a at /work/a-b with its job at work, and `tool`'s own at /work/a/b, which share a
+// shadow's name.
+async fn colliding() -> Fixture {
+  let fixture = Fixture::new().await;
+
+  fixture.registered("app", "node-a", "/work/a-b").await;
+  fixture.job(1, "app@node-a", "/work/a-b", "coder-07").await;
+  assert_eq!(fixture.acts("node-a", "/work/a-b").await, seven());
+  fixture
+    .run(r#"UPDATE "repositories" SET "path" = '/work/a/b' WHERE "name" = 'tool'"#)
+    .await;
+
+  fixture
+}
+
+async fn assert_neither(fixture: &Fixture, why: &str) {
+  for path in ["/work/a-b", "/work/a/b"] {
+    assert_eq!(fixture.acts("node-a", path).await, nobody(), "{why}: {path}");
+  }
+}
+
+#[tokio::test]
+async fn a_checkout_registered_on_the_node_counts_whatever_request_its_job_holds() {
+  let fixture = colliding().await;
+
+  assert_neither(&fixture, "no request").await;
+
+  fixture.job(2, "tool", "/work/a/b", "coder-09").await;
+  fixture
+    .run(r#"UPDATE "role_slot_requests" SET "role" = 'writer' WHERE "owner" = 'job-2'"#)
+    .await;
+  assert_neither(&fixture, "another role's request").await;
+
+  fixture
+    .run(
+      r#"UPDATE "role_slot_requests" SET "role" = 'coder', "state" = 'released' WHERE "owner" = 'job-2'"#,
+    )
+    .await;
+  assert_neither(&fixture, "a request given back").await;
+}
+
+#[tokio::test]
+async fn a_path_an_unfinished_job_s_ended_request_names_still_counts_once_re_registered() {
+  let fixture = Fixture::new().await;
+
+  fixture.job(1, "app@node-a", "/work/a-b", "coder-07").await;
+  assert_eq!(fixture.acts("node-a", "/work/a-b").await, seven());
+
+  fixture.job(2, "tool", "/work/a/b", "coder-09").await;
+  fixture
+    .run(r#"UPDATE "role_slot_requests" SET "state" = 'released' WHERE "owner" = 'job-2'"#)
+    .await;
+  assert_neither(&fixture, "the job unfinished").await;
+
+  fixture.run(r#"UPDATE "jobs" SET "state" = 'done' WHERE "id" = 2"#).await;
+  assert_eq!(fixture.acts("node-a", "/work/a-b").await, seven(), "the job ended");
+}
+
+#[tokio::test]
+async fn a_checkout_registered_under_the_home_counts_at_the_folder_it_names() {
+  let fixture = Fixture::new().await;
+
+  fixture
+    .run(
+      r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "created_at", "updated_at")
+         VALUES ('node-a', '~/node-root', '/home/tester', 'ready', 0, 0)"#,
+    )
+    .await;
+  fixture.job(1, "tool", "/home/tester/a-b", "coder-07").await;
+  assert_eq!(fixture.acts("node-a", "/home/tester/a-b").await, seven());
+
+  fixture.registered("app", "node-a", "~/a/b").await;
+
+  assert_eq!(fixture.acts("node-a", "/home/tester/a-b").await, nobody());
+}
+
+#[tokio::test]
+async fn a_support_checkout_of_a_repository_on_a_node_acts_for_its_seat_s_account() {
+  let fixture = Fixture::new().await;
+
+  fixture
+    .run(
+      r#"INSERT INTO "support_checkouts" ("repository", "slot", "made_at", "path")
+         VALUES ('tool', 1, 0, '/work/tool-w1')"#,
+    )
+    .await;
+  fixture.job(1, "tool-w1", "/work/tool-w1", "coder-09").await;
+
+  assert_eq!(fixture.acts("node-a", "/work/tool-w1").await, nine());
+}
+
+#[tokio::test]
+async fn a_shadow_tells_a_run_of_no_role_its_seat_and_its_seat_s_bundles() {
+  let fixture = Fixture::new().await;
+
+  fixture
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at",
+           "updated_at", "line", "provider_order", "fold_ratio", "sessions", "follows_asker")
+         VALUES ('coder', 'Coder', '["of-the-role"]', 1, 1, 1, 1, 'worker', '[]', 0.5, 'fresh', 0)
+         ON CONFLICT ("name") DO UPDATE SET "bundles" = excluded."bundles""#,
+    )
+    .await;
+  fixture
+    .run(r#"UPDATE "role_agents" SET "bundles" = '["of-the-seat"]' WHERE "name" = 'coder-07'"#)
+    .await;
+  fixture.job(1, "app@node-a", "/work/a-b", "coder-07").await;
+
+  assert_eq!(fixture.seat_of("/work/a-b").await.as_deref(), Some("coder-07"));
+  assert_eq!(fixture.bundles("/work/a-b").await, ["of-the-seat"]);
+
+  fixture.registered("app", "node-a", "/work/a/b").await;
+
+  assert_eq!(fixture.seat_of("/work/a-b").await, None);
+  assert_eq!(fixture.bundles("/work/a-b").await, ["of-the-role"]);
 }
