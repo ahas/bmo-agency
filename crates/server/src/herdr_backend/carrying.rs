@@ -212,8 +212,16 @@ impl HerdrSessions {
       outputs: &self.outputs,
       session: &send.session,
     };
-    let came = match (&scope, &row) {
-      (Scope::Apart(apart), _) => match (&send.context.gate, work) {
+    // A room's own and a talk's place stands where its supervisor does before anything is composed for it.
+    let unplaced = match &scope {
+      Scope::OwnRoom(_) | Scope::LiveTalk(_) => {
+        self.stand_on_node(&agent, &program_place(&agent, &scope), &send.session).await.err()
+      }
+      _ => None,
+    };
+    let came = match (unplaced, &scope, &row) {
+      (Some(refused), ..) => Err(refused),
+      (None, Scope::Apart(apart), _) => match (&send.context.gate, work) {
         (Some(gate), _) => {
           crate::on_heap(|| self.gate_send(&send, &agent, &apart.provider, &apart.cwd, gate, &run, shown))
             .await
@@ -345,7 +353,7 @@ impl HerdrSessions {
         }
         (None, None) => Err(apart_refused(&agent)),
       },
-      (Scope::Conversation(conversation), _) => match &send.context.gate {
+      (None, Scope::Conversation(conversation), _) => match &send.context.gate {
         Some(gate) => {
           crate::on_heap(|| {
             self.gate_send(&send, &agent, &conversation.provider, &conversation.cwd, gate, &run, shown)
@@ -354,8 +362,8 @@ impl HerdrSessions {
         }
         None => crate::on_heap(|| self.conversation_send(&send, &agent, conversation, &run, shown)).await,
       },
-      (Scope::Worker, _) => Err(no_worker_scope(&send.session)),
-      (Scope::LiveTalk(room), _) => match room_number(room) {
+      (None, Scope::Worker, _) => Err(no_worker_scope(&send.session)),
+      (None, Scope::LiveTalk(room), _) => match room_number(room) {
         Ok(chat_id) => {
           crate::on_heap(|| {
             self.live_sent(&agent, chat_id, &run, ledger, &send.prompt, &send.context, shown)
@@ -364,7 +372,7 @@ impl HerdrSessions {
         }
         Err(refused) => Err(refused),
       },
-      (Scope::OwnRoom(room), _) if self.keeps_one(&agent).await => match room_number(room) {
+      (None, Scope::OwnRoom(room), _) if self.keeps_one(&agent).await => match room_number(room) {
         Ok(chat_id) => {
           let place = program_place(&agent, &scope);
           let send_of = crate::on_heap(|| {
@@ -390,7 +398,7 @@ impl HerdrSessions {
         }
         Err(refused) => Err(refused),
       },
-      (Scope::Room(room) | Scope::OwnRoom(room), _) => match room_number(room) {
+      (None, Scope::Room(room) | Scope::OwnRoom(room), _) => match room_number(room) {
         Ok(chat_id) => {
           let room = InRoom {
             chat_id,
@@ -408,7 +416,7 @@ impl HerdrSessions {
         }
         Err(refused) => Err(refused),
       },
-      (Scope::Agent, _) => {
+      (None, Scope::Agent, _) => {
         let send_of = crate::on_heap(|| {
           self.agent_send(Lane::Main(&agent), &run, &send.prompt, &send.context, shown, lent)
         });

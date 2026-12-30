@@ -28,6 +28,7 @@ use crate::Refusal;
 use crate::control::claude_accounts::accounts;
 use crate::deployed::read_json;
 use crate::peers::machines::{HubReach, Machines};
+use crate::supervisor_run::own_rooms;
 use crate::verbs::work_node_hub::NO_VARIABLES;
 
 /// The place files that go to the node: what the launcher writes and the program on the node reads.
@@ -994,7 +995,7 @@ pub fn mark_place_node(place: &Path, node: Option<&str>) -> Result<(), String> {
 // The next send or standing pass writes the program again where the place now stands; a send going in the place
 // keeps its program, and the node it left takes it away once its link names the place no more (docs/person-nodes.md,
 // 「Which node is a person's」).
-async fn moved_off(roots: &Roots, agent: &str) {
+pub(crate) async fn moved_off(roots: &Roots, agent: &str) {
   let place = crate::lines::place::Place::of(&roots.data, agent);
   let send_going = crate::door::place_run::read_run(&place.path).is_some_and(|run| run.ended_at.is_none());
 
@@ -1027,16 +1028,19 @@ pub async fn settle(
     }
   }
 
-  // A supervisor of an account with a node stands there, working in its own folder.
+  // A supervisor of an account with a node stands there, working in its own folder, and the places of its rooms'
+  // own programs and live talks already marked on a node move with it.
   for (agent, node) in crate::person_nodes::supervisors_placed(db).await.map_err(refused)? {
-    let place = roots.place(&agent);
+    let folder = harness_machine::supervisor_prompt::homes(&roots.data).join(&agent);
 
-    if place_node(&place) != node {
-      moved_off(roots, &agent).await;
+    for key in own_rooms::places_of(&roots.data, &agent) {
+      let place = roots.place(&key);
+      let marked = place_node(&place);
 
-      let folder = harness_machine::supervisor_prompt::homes(&roots.data).join(&agent);
-
-      mark_place_on(&place, node.as_deref(), &folder.display().to_string())?;
+      if marked != node && (key == agent || marked.is_some()) {
+        moved_off(roots, &key).await;
+        mark_place_on(&place, node.as_deref(), &folder.display().to_string())?;
+      }
     }
   }
 

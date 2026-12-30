@@ -601,7 +601,7 @@ pub async fn run_send(
     node,
     &mut waiting,
     Duration::from_secs(nodes.wait_seconds),
-    Duration::from_secs(nodes.wait_bound_seconds),
+    crate::person_nodes::wait_bound_of(agent),
   )
   .await;
   let node = match waited {

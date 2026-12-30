@@ -398,6 +398,9 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
     std::fs::write(trees.path().join("data/nodes").join(node).join("setup.json"), setup).unwrap();
   }
 
+  agency_server::watches::links::mark_place_on(&roots.place("live-7_u7-bmo"), Some("u7"), "/w").unwrap();
+  std::fs::create_dir_all(roots.place("own-8_u7-bmo")).unwrap();
+
   let _account = reaching(&roots.data).await;
 
   let units = Units::default();
@@ -446,7 +449,10 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
   // An account's node asks its bridge for the policy's verbs alone (docs/person-nodes.md, 「Who reaches a node」).
   assert_eq!(pc.bridge_verbs.as_ref(), Some(&policy::person_nodes::PERSON_NODES.bridge_verbs));
   // The supervisor's place goes to its account's isolation node, never to the PC, which holds no session
-  // (docs/person-nodes.md, 「A person's PC」).
+  // (docs/person-nodes.md, 「A person's PC」). A place of its talk marked on a node moves with it, and one never
+  // marked is left as it is.
+  assert_eq!(place_node(&roots.place("live-7_u7-bmo")).as_deref(), Some("account-7"));
+  assert_eq!(place_node(&roots.place("own-8_u7-bmo")), None);
   assert_eq!(place_node(&roots.place("u7-bmo")).as_deref(), Some("account-7"));
   assert!(!pc.push.iter().any(|push| push.local == roots.place("u7-bmo")));
   assert!(pc.folders.is_empty(), "no supervisor's folder is made on a PC");

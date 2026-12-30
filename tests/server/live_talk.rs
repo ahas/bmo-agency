@@ -5,12 +5,16 @@ use std::time::Duration;
 
 use agency_server::door::place_run::{BackgroundLine, Launch, background_file};
 use agency_server::lines::place::Place;
+use agency_server::now_ms;
+use agency_server::person_nodes::supervisor_node;
 use agency_server::places::locks::{agent_lock_path, try_hold};
 use agency_server::rooms::forget;
 use agency_server::supervisor_run::own_rooms::Lane;
+use agency_server::watches::links::place_node;
 use agent_session::{FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions, Start};
 
 use crate::server::own_rooms::{AGENT, CHAT, OwnProgram, Stand, stand};
+use crate::support::common::herdr::HerdrModel;
 use crate::support::rows::room_settings;
 
 fn lane() -> Lane<'static> {
@@ -482,4 +486,166 @@ async fn a_talk_goes_out_on_its_own_settings_and_not_the_supervisor_s_road_in_bo
       "{shape}: the chosen advisor is the talk's"
     );
   }
+}
+
+// The node of the supervisor's account, with a herdr of its own, after the supervisor moved off the platform's.
+struct Isolated {
+  node: String,
+  herdr: HerdrModel,
+  pane: String,
+}
+
+async fn isolated(stand: &Stand) -> Isolated {
+  stand
+    .scratch
+    .run(
+      r#"UPDATE "supervisors" SET "serves_platform" = 0 WHERE "name" = $1"#,
+      vec![AGENT.into()],
+    )
+    .await;
+
+  let node = supervisor_node(stand.scratch.db(), AGENT).await.unwrap().expect("an account's node");
+  let folder = stand.ground.roots.data.join("nodes").join(&node);
+
+  std::fs::create_dir_all(&folder).unwrap();
+
+  let herdr = HerdrModel::stand(folder.join("herdr.sock"));
+  let (_, pane) = herdr.workspace("own", serde_json::Value::Null, None);
+
+  herdr.agent_status(&pane, "idle");
+
+  Isolated { node, herdr, pane }
+}
+
+// The node's workplace ready, as its setup left it, and its link heard just now.
+async fn workplace(stand: &Stand, node: &str) {
+  let folder = stand.ground.roots.data.join("nodes").join(node);
+
+  stand
+    .scratch
+    .run(
+      r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "created_at", "updated_at")
+         VALUES ($1, '~/node-root', '/home/tester', 'ready', 0, 0)"#,
+      vec![node.into()],
+    )
+    .await;
+  std::fs::write(folder.join("setup.json"), r#"{"herdrSession":"s","herdrSocket":"/run/herdr.sock"}"#)
+    .unwrap();
+  std::fs::write(
+    folder.join("link-state.json"),
+    serde_json::json!({ "state": "connected", "heard": now_ms() }).to_string(),
+  )
+  .unwrap();
+}
+
+// The place is marked on the node, its program's hooks go home through the node's link, and the link's spec
+// names it.
+fn assert_stands_on(stand: &Stand, node: &str, key: &str) {
+  let data = &stand.ground.roots.data;
+  let place = Place::of(data, key);
+
+  assert_eq!(place_node(&place.path).as_deref(), Some(node));
+
+  let args = place.program().expect("the program stands").command.args;
+  let settings = args.iter().position(|arg| arg == "--settings").map(|at| &args[at + 1]).unwrap();
+  let settings = std::fs::read_to_string(settings).unwrap();
+
+  assert!(settings.contains("'node-link' 'home'"), "{settings}");
+
+  let spec = std::fs::read_to_string(data.join("nodes").join(node).join("link-spec.json")).unwrap();
+
+  assert!(spec.contains(key), "{spec}");
+}
+
+// A supervisor on its node, its workplace ready, with a program played in the place a key names.
+async fn played_on_its_node(stand: &Stand, key: &str) -> Isolated {
+  let on = isolated(stand).await;
+
+  workplace(stand, &on.node).await;
+  tokio::spawn(
+    OwnProgram {
+      herdr: on.herdr.clone(),
+      place: Place::of(&stand.ground.roots.data, key),
+      pane: on.pane.clone(),
+    }
+    .run(),
+  );
+
+  on
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_isolated_supervisor_s_talk_starts_and_answers_on_its_node() {
+  let stand = stand(None).await;
+  let on = played_on_its_node(&stand, &lane().place()).await;
+
+  started(&stand).await;
+  answered(&stand).await;
+  assert_stands_on(&stand, &on.node, &lane().place());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_isolated_supervisor_s_own_room_answers_on_its_node() {
+  let stand = stand(None).await;
+  let own = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+  let on = played_on_its_node(&stand, &own.place()).await;
+  let mut send = said("hello");
+
+  send.session = SessionId(own.session());
+
+  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(send))
+    .await
+    .expect("the send ends")
+    .unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+  assert_stands_on(&stand, &on.node, &own.place());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_cannot_be_told_of_a_place_refuses_with_why_and_is_told_again_at_the_next_ask() {
+  let stand = stand(None).await;
+  let on = isolated(&stand).await;
+  let own = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+  let start = || {
+    stand.sessions.start_told(
+      Start {
+        agent: AGENT.into(),
+        scope: Scope::LiveTalk(CHAT.to_string()),
+      },
+      None,
+    )
+  };
+
+  for _ in 0..2 {
+    let refused = start().await.unwrap_err();
+
+    assert!(refused.message.contains("no workplace"), "{}", refused.message);
+
+    let mut send = said("hello");
+
+    send.session = SessionId(own.session());
+
+    let refused = stand.sessions.send(send).await.unwrap_err();
+
+    assert_eq!(refused.kind, FaultKind::Refused, "{}", refused.message);
+    assert!(refused.message.contains("no workplace"), "{}", refused.message);
+  }
+
+  for key in [lane().place(), own.place()] {
+    assert_eq!(
+      place_node(&Place::of(&stand.ground.roots.data, &key).path),
+      None,
+      "{key} is not left marked"
+    );
+  }
+
+  workplace(&stand, &on.node).await;
+  start().await.unwrap();
 }

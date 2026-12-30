@@ -138,6 +138,11 @@ node_take_cut = "The program on {node} stood {seconds} seconds without taking th
 local_take_bound_ms = 300000
 local_take_cut = "The program stood {seconds} seconds without coming to rest or writing to its record, so it was ended and the send ends unsubmitted"
 
+# How long a live talk's program may go without taking its send, wherever it stands, and how long its send waits
+# for a node whose link is not heard (docs/work-nodes.md, 「When a node drops」). A person is waiting to be answered,
+# so it is far shorter than the two bounds above, and on a node it goes on counting while the link is not heard.
+live_take_bound_ms = 60000
+
 # How long a program on a person's PC is waited on while the link's far end there could not listen on a port the
 # program reaches home through, before the program is ended and the send ends unsubmitted (docs/work-nodes.md,
 # 「When a node drops」); the waiting names it at once.

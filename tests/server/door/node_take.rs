@@ -49,6 +49,17 @@ fn a_while_the_node_s_link_is_not_heard_is_the_link_s_and_the_count_starts_again
   assert!(matches!(take.look(true, None, start + Duration::from_secs(700)), Take::Overdue(_)));
 }
 
+// A talk's count: a person waits for the answer, so a link not heard does not stop it.
+#[test]
+fn a_talk_s_count_goes_on_while_the_node_s_link_is_not_heard() {
+  let mut take = NodeTake::new("u4", NOTICE, BOUND, LISTEN_BOUND).through_unheard();
+  let start = Instant::now();
+
+  assert_eq!(take.look(false, None, start), Take::Within);
+  assert_eq!(take.look(true, None, start + Duration::from_secs(10)), Take::Within);
+  assert!(matches!(take.look(false, None, start + BOUND), Take::Overdue(_)));
+}
+
 // "a port the far end could not listen on is named at once, ends the send past its own bound, and its waiting is
 // cleared once the far end listens again"
 #[test]

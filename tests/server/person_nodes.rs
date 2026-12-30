@@ -19,7 +19,7 @@ use agency_server::peers::machines::{Machines, NodeKind, NodeRead, NodeRow};
 use agency_server::person_nodes;
 use agency_server::person_nodes::{
   ActingFor, Caller, NodeWait, Placement, RunPlaced, Waited, asker_placed, run_placed, supervisors_placed,
-  until_placed,
+  until_placed, wait_bound_of,
 };
 use agency_server::places::AgentRow;
 use agency_server::role_agents::composed_as;
@@ -589,6 +589,20 @@ async fn a_run_waits_on_its_node_no_longer_than_its_bound_the_reason_naming_the_
   );
   assert_eq!(began.elapsed(), Duration::from_secs(600));
   assert_eq!(unheard.told, [Some("pc-7".to_owned()), None]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_live_talk_s_send_waits_on_its_node_a_minute_alone() {
+  assert_eq!(wait_bound_of("u7"), Duration::from_secs(600));
+  assert_eq!(wait_bound_of("own-7_u7"), Duration::from_secs(600));
+
+  let mut unheard = Driven::new(|_: &str| false, vec![Placement::On(Some("account-7".to_owned()))]);
+  let began = tokio::time::Instant::now();
+  let bound = wait_bound_of("live-7_u7");
+  let waited = until_placed("chat:1:1", Some("account-7".to_owned()), &mut unheard, EVERY, bound).await;
+
+  assert!(matches!(waited, Waited::Overdue(_)), "{waited:?}");
+  assert_eq!(began.elapsed(), Duration::from_secs(60));
 }
 
 // "a waiting run's placement is read from the present records: a supervisor whose account's record went stands on

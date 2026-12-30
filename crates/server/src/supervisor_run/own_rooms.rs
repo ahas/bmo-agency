@@ -14,6 +14,7 @@ use store::{one, run};
 use super::run::{Release, take_down_in};
 use crate::Refusal;
 use crate::places::Ground;
+use crate::watches::links;
 
 /// The mark after a session id's last `@` that names a room with a program of its own.
 const SESSION_MARK: &str = "own-";
@@ -107,6 +108,36 @@ pub async fn room_place(db: &impl ConnectionTrait, agent: &str, chat_id: i64) ->
   } else {
     agent.to_owned()
   })
+}
+
+/// A room's own or a live talk's place marked on the node its supervisor stands on, or unmarked where that is this
+/// machine, before anything is composed for it: the mark is what takes its program there and its hooks home. A
+/// place that moves lets go the program it held where it was. Answers whether it moved; a node that cannot be
+/// told of the place leaves it unmarked, so the next ask tries again, and is refused with why.
+pub async fn mark_on_node(ground: &Ground, agent: &str, key: &str) -> Result<bool, Refusal> {
+  let place = ground.roots.place(key);
+  let node = crate::person_nodes::supervisor_node(&ground.db, agent).await?;
+
+  if links::place_node(&place) == node {
+    return Ok(false);
+  }
+
+  links::moved_off(&ground.roots, key).await;
+
+  let folder = harness_machine::supervisor_prompt::homes(&ground.roots.data).join(agent);
+
+  links::mark_place_on(&place, node.as_deref(), &folder.display().to_string()).map_err(Refusal::failed)?;
+
+  if let Some(node) = &node
+    && let Err(why) =
+      links::write_node_spec(&ground.db, ground.peers.machines.as_ref(), &ground.roots, node).await
+  {
+    links::mark_place_on(&place, None, "").map_err(Refusal::failed)?;
+
+    return Err(Refusal::failed(format!("{agent}'s place cannot stand on {node}: {why}")));
+  }
+
+  Ok(true)
 }
 
 /// The place a room's send stands in, `own` saying whether the room keeps a program of its own as the send's

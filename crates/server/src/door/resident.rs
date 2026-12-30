@@ -84,6 +84,7 @@ use crate::places::trust::{Trust, approve_key, config_file, trust_folder};
 use crate::supervisor_run::own_rooms::live_place_room;
 use crate::usage_windows::{TokenReadings, account_on_token};
 use crate::verbs::talk_guard;
+use crate::watches::links;
 use crate::worker_session::fold::FOLD_WORD;
 use crate::worker_session::warmth;
 
@@ -474,14 +475,16 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     talk: None,
   };
 
-  if let Some((place, _)) = &door.standing
-    && place
+  let talking = door.standing.as_ref().is_some_and(|(place, _)| {
+    place
       .path
       .file_name()
       .and_then(|name| name.to_str())
       .and_then(live_place_room)
       .is_some()
-  {
+  });
+
+  if talking {
     let mut talk = TalkTimes::default();
     let messages = send
       .env
@@ -496,10 +499,13 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     .standing
     .as_ref()
     .and_then(|(place, _)| place.node())
-    .map(|node| NodeTake::of_policy(&node));
+    .map(|node| if talking { NodeTake::of_talk(&node) } else { NodeTake::of_policy(&node) });
 
   if door.node_take.is_none() {
-    door.local_take = Some(door.watch.local_take());
+    door.local_take = Some(match talking {
+      true => LocalTake::new(Duration::from_millis(RESIDENT_RUN.live_take_bound_ms)),
+      false => door.watch.local_take(),
+    });
   }
 
   // Begun before the window opens, so a reading of this send is none counted already.
@@ -746,6 +752,17 @@ async fn stand<W: Watch>(door: &mut Door<'_, W>, home: &Home) -> Result<String, 
   let pane = stood
     .map(|stood| stood.pane)
     .map_err(|fault| format!("herdr would not take {}: {}: {}", send.name, fault.code, fault.message))?;
+
+  // A road that keeps records of its own is pulled off a node only once the program names them, which the link's
+  // next pass is too late for under a talk's bound.
+  if door.talk.is_some()
+    && let Some(node) = place.node()
+    && let Err(why) =
+      links::write_node_spec(&ground.db, ground.peers.machines.as_ref(), &ground.roots, &node).await
+  {
+    eprintln!("{}: {node}'s link spec was not written again: {why}", send.name);
+  }
+
   let started = place
     .program_alive()
     .filter(|up| before.as_ref().is_none_or(|before| (before.pid, &before.birth) != (up.pid, &up.birth)));

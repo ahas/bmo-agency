@@ -103,7 +103,9 @@ desktop coding agent whose models and tools are served from elsewhere.
   scope」); a run of a unit's agent that no home or worker places on a node of its own is refused before it starts,
   `foreign-machine` (`docs/role-agents.md`, 「What an agent is」):
   - its supervisors' sessions: a supervisor of the account stands on the node as a worker of a node does, its
-    head and every send of it in the node's herdr session;
+    head and every send of it in the node's herdr session, the programs its rooms keep of their own and its live
+    talks' among them: their places are marked on the node before a launch is composed for them, one that cannot be
+    told to the node is refused with why, and each moves as the main place does;
   - its role agents' runs: a run whose slot belongs to the account goes the place-based road whatever its
     provider, its place opened on the node, its folder read as the node reads this machine's roots. On Claude
     Code the program in that place is Claude Code on the run's line, on the login its supply source takes
@@ -131,7 +133,8 @@ desktop coding agent whose models and tools are served from elsewhere.
   - a stop standing over its run — the interrupt (`docs/api.md`, 「sessions」) or `bmo-agency run stop`
     (`docs/agent-control.md`, 「Stopping one from a shell」) — is read at each ask, and the send ends `stopped`;
   - one that has waited past the bound the policy names (`policy/person-nodes.toml`) ends failed, its reason
-    naming the node and how long its link went unheard, so a send its caller has left behind ends too;
+    naming the node and how long its link went unheard, so a send its caller has left behind ends too; a live
+    talk's send is held to the talk's own bound instead (`docs/work-nodes.md`, 「When a node drops」);
   - while it waits the node is kept beside its kept record, so a restart neither waits on it nor loses it silently: the
     deployment's quiet does not count it, and the next server ends it failed with why (`docs/sessions.md`, 「A
     restart hands the session over」).

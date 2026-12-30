@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
+use policy::person_nodes::PERSON_NODES;
+use policy::resident_run::RESIDENT_RUN;
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde::Serialize;
 use store::{all, one, run};
@@ -1095,6 +1097,15 @@ fn spoken(waited: Duration) -> String {
   match waited.as_secs() {
     seconds if seconds >= 60 && seconds % 60 == 0 => format!("{} minutes", seconds / 60),
     seconds => format!("{seconds} seconds"),
+  }
+}
+
+/// How long a send standing in a place waits for its node: a live talk's the talk's own bound, any other's the
+/// policy's.
+pub fn wait_bound_of(place: &str) -> Duration {
+  match crate::supervisor_run::own_rooms::live_place_room(place) {
+    Some(_) => Duration::from_millis(RESIDENT_RUN.live_take_bound_ms),
+    None => Duration::from_secs(PERSON_NODES.wait_bound_seconds),
   }
 }
 

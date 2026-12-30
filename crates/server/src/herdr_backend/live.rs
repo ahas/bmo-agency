@@ -9,6 +9,7 @@ use crate::door::resident::takes_words_mid_send;
 use crate::order::Entry;
 use crate::road::{Ask, Road, Row, resolve};
 use crate::supervisor_run::live_road;
+use crate::supervisor_run::own_rooms;
 use crate::supervisor_run::run::Release;
 use crate::watches::background_work::running_tasks;
 
@@ -49,6 +50,9 @@ impl HerdrSessions {
     if self.live_busy(&session).await? {
       return Ok(kept.held.is_some());
     }
+
+    // Before anything is composed for the place: its hooks and its program's scope go by the node it is marked on.
+    self.stand_on_node(agent, &lane.place(), &session).await?;
 
     // Written before anything reads the room's settings, the pinned supervisor among them.
     room_settings::point_live(&ground.db, agent, chat_id, settings_room)
@@ -97,6 +101,25 @@ impl HerdrSessions {
     }
 
     Ok(resumed)
+  }
+
+  /// A room's own or a talk's place brought to the node its supervisor stands on, with what was composed for the
+  /// session before it moved dropped.
+  pub(super) async fn stand_on_node(
+    &self,
+    agent: &str,
+    place: &str,
+    session: &SessionId,
+  ) -> Result<(), Fault> {
+    let moved = own_rooms::mark_on_node(self.ground(), agent, place)
+      .await
+      .map_err(|why| fault(FaultKind::Refused, why.detail))?;
+
+    if moved {
+      self.drop_prepared(session);
+    }
+
+    Ok(())
   }
 
   /// Whether a send of the session is under way, one a process before this one left in flight among them.

@@ -3,7 +3,8 @@
 //! time it stands there with the node's link heard is counted, the send's waiting named as the notice passes and
 //! the send ended as the bound does. A while the link is not heard is the link's, and counting starts afresh after it.
 //! A program on a person's PC whose far end could not listen on a port it reaches home through is named at once and
-//! held to a bound of its own, since it can never take its send.
+//! held to a bound of its own, since it can never take its send. A live talk's program is held to the talk's bound,
+//! which a link not heard does not stop, since a person is waiting to be answered.
 
 use std::time::Duration;
 
@@ -33,6 +34,8 @@ pub struct NodeTake {
   notice: Duration,
   bound: Duration,
   listen_bound: Duration,
+  // Whether a while the link is not heard counts toward the bound, as a talk's does.
+  through_unheard: bool,
   // Since when the program has stood with the node's link heard; none while it is not.
   from: Option<Instant>,
   noticed: bool,
@@ -48,6 +51,7 @@ impl NodeTake {
       notice,
       bound,
       listen_bound,
+      through_unheard: false,
       from: None,
       noticed: false,
       refused_from: None,
@@ -65,6 +69,20 @@ impl NodeTake {
     )
   }
 
+  /// The count for a live talk's program on the node named: the talk's bound, the link heard or not.
+  pub fn of_talk(node: &str) -> Self {
+    Self {
+      bound: Duration::from_millis(RESIDENT_RUN.live_take_bound_ms),
+      ..Self::of_policy(node).through_unheard()
+    }
+  }
+
+  /// The count going on while the node's link is not heard.
+  pub fn through_unheard(mut self) -> Self {
+    self.through_unheard = true;
+    self
+  }
+
   pub fn node(&self) -> &str {
     &self.node
   }
@@ -78,10 +96,15 @@ impl NodeTake {
   /// listen on, with why, where there is one.
   pub fn look(&mut self, heard: bool, refused: Option<(u16, &str)>, now: Instant) -> Take {
     if !heard {
-      self.from = None;
       self.refused_from = None;
 
-      return Take::Within;
+      if !self.through_unheard {
+        self.from = None;
+
+        return Take::Within;
+      }
+
+      return self.count(now);
     }
 
     match refused {
@@ -113,6 +136,11 @@ impl NodeTake {
       }
     }
 
+    self.count(now)
+  }
+
+  // How long the program has stood since the count began, read against the notice and the bound.
+  fn count(&mut self, now: Instant) -> Take {
     let stood = now.saturating_duration_since(*self.from.get_or_insert(now));
     let said = |words: &str| {
       fill_marks(words, &[("node", self.node.as_str()), ("seconds", &stood.as_secs().to_string())])
