@@ -997,6 +997,7 @@ is what that person and the supervisor's owner may use. A run's session token ta
 | GET | `/sessions/{sessionId}/words` | Which of the pushed words the run's program has not read. |
 | POST | `/sessions/{sessionId}/answers` | Answer a question a send asked. |
 | POST | `/sessions/{sessionId}/folds` | Fold a session, compacting its context. |
+| POST | `/sessions/{sessionId}/rests` | Put a live talk's session to rest (`docs/supervisors.md`, 「The live talk's own session」): no body, answered `201` with `sessionId` and `at`; `session-busy` while the session is in a run, `backend-refused` for a session of another scope. |
 | POST | `/session-reset` | Ask to clear one agent's session in a room — `agent`, `chatId?`, `by?`, `clean?` (`docs/session-resets.md`) — answered with the session as it stands after; the next round opens a new one. |
 
 **The block a session's answer is writing.** `GET /sessions/{sessionId}/streaming` answers what the model

@@ -1724,6 +1724,56 @@
         }
       }
     },
+    "/sessions/{sessionId}/rests": {
+      "post": {
+        "operationId": "createSessionsRests",
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Put a live talk's session to rest: its program and workspace are taken down once the rest span has passed with no talk standing in the room again, the session kept.",
+        "responses": {
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionRest"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SessionBusy"
+          },
+          "422": {
+            "$ref": "#/components/responses/BackendRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "session-busy",
+          "backend-refused"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
     "/typed-line-contexts": {
       "post": {
         "operationId": "makeTypedLineContexts",
@@ -20931,6 +20981,24 @@
       "FoldAsk": {
         "type": "object",
         "description": "The body a fold takes, which reads nothing."
+      },
+      "SessionRest": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds"
+          }
+        },
+        "required": [
+          "sessionId",
+          "at"
+        ],
+        "description": "SessionRest:"
       },
       "TypedLineContext": {
         "type": "object",
@@ -42316,6 +42384,16 @@
       },
       "AwaitsOwner": {
         "description": "awaits-owner",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "BackendRefused": {
+        "description": "backend-refused",
         "content": {
           "application/json": {
             "schema": {

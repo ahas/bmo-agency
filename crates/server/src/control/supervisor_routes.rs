@@ -1463,7 +1463,7 @@ impl Route for SupervisorDelete {
     // A supervisor's conversation is reset first, so the rooms it answered keep their record and only its own
     // rows go; the reset cuts off a send still holding it.
     let reset = reset_whole(&call, &name, rooms, &asked_by(&Value::Null), forget_brain);
-    let left = Left::of(&call, &name);
+    let left = Left::of(&call, &name).await;
     let ground = call.shared_ground();
 
     to_its_end(async move {

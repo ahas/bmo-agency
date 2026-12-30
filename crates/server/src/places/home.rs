@@ -409,18 +409,21 @@ impl Home {
     })
   }
 
-  /// The home closed with everything standing in it, answering how many workspaces went.
+  /// The home closed with everything standing in it, answering how many workspaces went; where one would not
+  /// close, the rest are closed all the same and why it stands is answered.
   pub async fn close(&self) -> Result<usize, Fault> {
     let seen = self.herdr.snapshot().await?;
     let mut closed = 0;
+    let mut standing = None;
 
     for workspace in self.candidates(&seen) {
-      if self.call("workspace.close", json!({ "workspace_id": workspace })).await.is_ok() {
-        closed += 1;
+      match self.call("workspace.close", json!({ "workspace_id": workspace })).await {
+        Ok(_) => closed += 1,
+        Err(why) => standing = Some(why),
       }
     }
 
-    Ok(closed)
+    standing.map_or(Ok(closed), Err)
   }
 
   /// The home's head panes that run another head than its own: a head loop that starts no `pane-head`.

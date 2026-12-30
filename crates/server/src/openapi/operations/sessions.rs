@@ -387,6 +387,17 @@ pub(in crate::openapi) const SESSIONS: &[Operation] = &[
   },
   Operation {
     method: "POST",
+    path: "/sessions/{sessionId}/rests",
+    id: "createSessionsRests",
+    tag: "sessions",
+    summary: "Put a live talk's session to rest: its program and workspace are taken down once the rest span has passed with no talk standing in the room again, the session kept.",
+    params: &[SESSION_ID_IN_PATH],
+    body: None,
+    answers: &[(201, Some("SessionRest"), false)],
+    codes: &["not-found", "session-busy", "backend-refused"],
+  },
+  Operation {
+    method: "POST",
     path: "/typed-line-contexts",
     id: "makeTypedLineContexts",
     tag: "typed-line-contexts",

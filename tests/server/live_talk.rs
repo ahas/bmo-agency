@@ -248,8 +248,9 @@ async fn a_talk_s_session_stands_while_its_background_work_runs() {
   };
 
   recorded(&[&launch]);
+  stand.sessions.rest_session(&SessionId(lane().session())).await.unwrap();
   stand.sessions.clear_cooled_live().await;
-  stand.sessions.release_own_idle_for(Duration::ZERO).await;
+  stand.sessions.release_own_after(Duration::ZERO, Duration::ZERO).await;
   assert!(held(&stand).await.is_some(), "the cooled session stays");
   assert!(place.program_alive().is_some(), "the idle program stays");
 
@@ -260,7 +261,7 @@ async fn a_talk_s_session_stands_while_its_background_work_runs() {
       task: "a80".into(),
     },
   ]);
-  stand.sessions.release_own_idle_for(Duration::ZERO).await;
+  stand.sessions.release_own_after(Duration::ZERO, Duration::ZERO).await;
   // The program is only asked to end, so it may outlive the call.
   for _ in 0..500 {
     if place.program_alive().is_none() {
@@ -603,6 +604,107 @@ async fn an_isolated_supervisor_s_own_room_answers_on_its_node() {
 
   assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
   assert_stands_on(&stand, &on.node, &own.place());
+  assert_eq!(screens(&on.herdr, &own.place()), 1);
+
+  // Idle past its span, its workspace on the node closes.
+  stand.sessions.release_own_after(Duration::ZERO, AN_HOUR).await;
+  assert_eq!(screens(&on.herdr, &own.place()), 0);
+}
+
+const AN_HOUR: Duration = Duration::from_secs(3600);
+
+// How many workspaces stand for a place in a herdr, told by the token they carry.
+fn screens(herdr: &HerdrModel, key: &str) -> usize {
+  herdr
+    .workspaces()
+    .iter()
+    .filter(|workspace| {
+      workspace
+        .tokens
+        .as_ref()
+        .is_some_and(|tokens| tokens.get("agent").is_some_and(|agent| agent == key))
+    })
+    .count()
+}
+
+// The node's herdr out of reach, and back in it.
+fn reach(stand: &Stand, node: &str, reached: bool) {
+  let folder = stand.ground.roots.data.join("nodes").join(node);
+  let (socket, away) = (folder.join("herdr.sock"), folder.join("away.sock"));
+  let (from, to) = if reached { (away, socket) } else { (socket, away) };
+
+  std::fs::rename(from, to).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_isolated_talk_s_end_takes_its_screen_and_mark_off_the_node_once_the_node_is_reached() {
+  let stand = stand(None).await;
+  let key = lane().place();
+  let on = played_on_its_node(&stand, &key).await;
+  let place = Place::of(&stand.ground.roots.data, &key);
+  let spec = stand.ground.roots.data.join("nodes").join(&on.node).join("link-spec.json");
+
+  started(&stand).await;
+  answered(&stand).await;
+  assert_eq!(screens(&on.herdr, &key), 1);
+
+  reach(&stand, &on.node, false);
+  stand.sessions.end(&SessionId(lane().session())).await.unwrap();
+  assert_eq!(place_node(&place.path).as_deref(), Some(on.node.as_str()), "the end is still owed");
+
+  reach(&stand, &on.node, true);
+  stand.sessions.clear_cooled_live().await;
+  assert_eq!(screens(&on.herdr, &key), 0);
+  assert_eq!(place_node(&place.path), None);
+  assert!(
+    !std::fs::read_to_string(&spec).unwrap().contains(&key),
+    "the link names the place no more"
+  );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rested_talk_s_program_and_screen_go_once_the_rest_is_due_and_its_session_goes_on() {
+  let stand = stand(None).await;
+  let key = lane().place();
+  let on = played_on_its_node(&stand, &key).await;
+  let place = Place::of(&stand.ground.roots.data, &key);
+  let session = SessionId(lane().session());
+
+  started(&stand).await;
+  answered(&stand).await;
+
+  let kept = held(&stand).await;
+
+  stand.sessions.rest_session(&session).await.unwrap();
+  stand.sessions.release_own_idle_for(AN_HOUR).await;
+  assert!(place.program().is_some(), "the rest is not due yet");
+
+  // A talk standing again takes the rest back.
+  assert!(started(&stand).await);
+  stand.sessions.release_own_after(AN_HOUR, Duration::ZERO).await;
+  assert!(place.program().is_some());
+
+  // A workspace that would not close is closed on a later pass.
+  stand.sessions.rest_session(&session).await.unwrap();
+  reach(&stand, &on.node, false);
+  stand.sessions.release_own_after(AN_HOUR, Duration::ZERO).await;
+  reach(&stand, &on.node, true);
+  assert_eq!(screens(&on.herdr, &key), 1);
+  stand.sessions.release_own_after(AN_HOUR, Duration::ZERO).await;
+
+  assert!(place.program().is_none());
+  assert_eq!(screens(&on.herdr, &key), 0);
+  assert_eq!(held(&stand).await, kept);
+  assert!(started(&stand).await, "the next talk goes on in the same session");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_talk_s_session_alone_rests() {
+  let stand = stand(None).await;
+  let own = SessionId(format!("{AGENT}@own-{CHAT}"));
+  let refused = stand.sessions.rest_session(&own).await.unwrap_err();
+
+  assert_eq!(refused.kind, FaultKind::Refused, "{}", refused.message);
 }
 
 #[tokio::test(flavor = "multi_thread")]

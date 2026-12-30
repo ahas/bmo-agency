@@ -143,6 +143,10 @@ local_take_cut = "The program stood {seconds} seconds without coming to rest or 
 # so it is far shorter than the two bounds above, and on a node it goes on counting while the link is not heard.
 live_take_bound_ms = 60000
 
+# How long after a live talk's session is put to rest its program and screen are taken down, so a talk opened
+# again within it finds its program standing (docs/supervisors.md, 「The live talk's own session」).
+live_rest_after_ms = 300000
+
 # How long a program on a person's PC is waited on while the link's far end there could not listen on a port the
 # program reaches home through, before the program is ended and the send ends unsubmitted (docs/work-nodes.md,
 # 「When a node drops」); the waiting names it at once.

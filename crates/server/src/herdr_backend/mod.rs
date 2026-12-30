@@ -36,6 +36,7 @@ mod folds;
 mod live;
 mod live_ready;
 mod replacement;
+mod rests;
 mod sends;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -259,6 +260,8 @@ pub struct HerdrSessions {
   outputs: Arc<Outputs>,
   // When each room's own program last carried a send, by its place's key, so one that stood idle is let go.
   own_used: Mutex<HashMap<String, Instant>>,
+  // The places a live talk's start is making ready, which the clearing pass leaves to it.
+  starting: Mutex<HashSet<String>>,
   // The cooled sessions judged cheaper resumed, each by the answer it was judged on and when.
   judged_resumed: Mutex<HashMap<String, (i64, i64)>>,
   // The context each room's and agent's session was left with by its last send that read one.
@@ -350,6 +353,7 @@ impl HerdrSessions {
       deaf: Mutex::default(),
       outputs,
       own_used: Mutex::default(),
+      starting: Mutex::default(),
       judged_resumed: Mutex::default(),
       left: Mutex::default(),
       cut: Mutex::default(),

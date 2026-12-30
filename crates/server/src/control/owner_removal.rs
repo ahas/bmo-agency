@@ -311,13 +311,26 @@ struct Removal {
 }
 
 impl Removal {
-  fn of(call: &Call, account: i64, supervisors: Vec<String>) -> Self {
-    Self {
-      ground: call.shared_ground(),
-      reach: Reach::of(call.machine()),
-      sessions: call.sessions(),
-      account,
-      supervisors: supervisors.into_iter().map(|name| (name.clone(), Left::of(call, &name))).collect(),
+  fn of(call: &Call, account: i64, names: Vec<String>) -> impl Future<Output = Self> + Send + use<> {
+    let ground = call.shared_ground();
+    let reach = Reach::of(call.machine());
+    let sessions = call.sessions();
+    let lefts: Vec<_> = names.into_iter().map(|name| (Left::of(call, &name), name)).collect();
+
+    async move {
+      let mut supervisors = vec![];
+
+      for (left, name) in lefts {
+        supervisors.push((name, left.await));
+      }
+
+      Self {
+        ground,
+        reach,
+        sessions,
+        account,
+        supervisors,
+      }
     }
   }
 
@@ -774,7 +787,7 @@ impl Route for OwnerRemoval {
       .iter()
       .map(|name| reset_whole(&call, name, vec![], REMOVED_BY, false))
       .collect();
-    let removal = Removal::of(&call, account, supervisors);
+    let removal = Removal::of(&call, account, supervisors).await;
     let registrations = count(
       call.store(),
       r#"SELECT COUNT(*) AS "n" FROM "registered_models" WHERE "owner_account" = $1"#,

@@ -3,6 +3,7 @@
 //! environment, this machine's herdr, and the source root a worker with no directory of its own works in;
 //! and an agent's row as the places read it.
 
+use crate::supervisor_run::own_rooms;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -618,6 +619,16 @@ impl Ground {
   // a supervisor's workspace carries its name as its token and is never a checkout's.
   async fn adoptable(&self, name: &str) -> Result<Option<String>, Refusal> {
     Ok(AgentRow::supervisor_named(&self.db, name).await?.is_none().then(|| name.to_owned()))
+  }
+
+  /// The home of the place a key names where it stands: on the node it is marked on, else on its supervisor's.
+  pub async fn home_at(&self, key: &str) -> Result<Option<Home>, Refusal> {
+    let node = match links::place_node(&self.roots.place(key)) {
+      Some(node) => Some(node),
+      None => crate::person_nodes::supervisor_node(&self.db, own_rooms::supervisor_of(key)).await?,
+    };
+
+    self.home_on(key, key, node.as_deref()).await
   }
 
   /// An agent's home under the label given, on this machine where the node is none; on a node, in that node's

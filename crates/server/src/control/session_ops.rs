@@ -2002,6 +2002,26 @@ impl Route for SessionFold {
 
 crate::moved!(SessionFold);
 
+/// A live talk's session put to rest.
+pub struct SessionRestAsk;
+
+impl Route for SessionRestAsk {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/sessions/{sessionId}/rests";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
+    let backend = backend(&call)?;
+
+    Ok(match backend.rest_session(&session).await {
+      Ok(()) => answer(StatusCode::CREATED, json!({ "sessionId": session.0, "at": crate::now_ms() })),
+      Err(fault) => faulted(fault),
+    })
+  }
+}
+
+crate::moved!(SessionRestAsk);
+
 /// A session ended and its program taken down.
 pub struct SessionEnd;
 

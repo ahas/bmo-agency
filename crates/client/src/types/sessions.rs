@@ -246,6 +246,15 @@ pub struct Fold {
   pub at: i64,
 }
 
+/// SessionRest:
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRest {
+  pub session_id: String,
+  /// epoch milliseconds
+  pub at: i64,
+}
+
 /// TypedLineContextAsk:
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

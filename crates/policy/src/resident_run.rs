@@ -73,6 +73,8 @@ pub struct ResidentRun {
   pub local_take_cut: String,
   /// How long a live talk's send waits, for its node's link and then for its program to take it.
   pub live_take_bound_ms: u64,
+  /// How long after a live talk's session is put to rest its program and screen are taken down.
+  pub live_rest_after_ms: u64,
   /// How long a program on a person's PC is waited on while the far end there could not listen on a port the
   /// program reaches home through, before the send ends on it.
   pub node_listen_bound_ms: u64,

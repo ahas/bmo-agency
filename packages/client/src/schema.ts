@@ -419,6 +419,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{sessionId}/rests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put a live talk's session to rest: its program and workspace are taken down once the rest span has passed with no talk standing in the room again, the session kept. */
+        post: operations["createSessionsRests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/typed-line-contexts": {
         parameters: {
             query?: never;
@@ -5035,6 +5052,15 @@ export interface components {
         };
         /** @description The body a fold takes, which reads nothing. */
         FoldAsk: Record<string, never>;
+        /** @description SessionRest: */
+        SessionRest: {
+            sessionId: string;
+            /**
+             * Format: int64
+             * @description epoch milliseconds
+             */
+            at: number;
+        };
         /** @description TypedLineContext: */
         TypedLineContext: {
             context: string | null;
@@ -13247,6 +13273,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description backend-refused */
+        BackendRefused: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description bad-effort */
         BadEffort: {
             headers: {
@@ -15530,6 +15565,32 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    createSessionsRests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionRest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SessionBusy"];
+            422: components["responses"]["BackendRefused"];
         };
     };
     makeTypedLineContexts: {

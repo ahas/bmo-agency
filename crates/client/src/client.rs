@@ -644,6 +644,11 @@ impl AgencyClient {
       .await
   }
 
+  /// `POST /sessions/{sessionId}/rests`: Put a live talk's session to rest: its program and workspace are taken down once the rest span has passed with no talk standing in the room again, the session kept.
+  pub async fn create_sessions_rests(&self, session_id: &str) -> Answer<SessionRest> {
+    self.answered(self.request(Method::POST, &["sessions", session_id, "rests"])).await
+  }
+
   /// `POST /typed-line-contexts`: The context the submit hook would add to a typed line.
   pub async fn make_typed_line_contexts(&self, body: &TypedLineContextAsk) -> Answer<TypedLineContext> {
     self.answered(self.request(Method::POST, &["typed-line-contexts"]).json(body)).await

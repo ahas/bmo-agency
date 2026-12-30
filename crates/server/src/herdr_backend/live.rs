@@ -3,6 +3,8 @@
 //! session while its cache is warm and nothing it was opened on has changed, and a send stays on the road the
 //! session opened on; only the send that opens it may go out on the supervisor's road in place of the one chosen.
 
+use super::live_ready::named_model;
+use super::rests::{self, place_keys};
 use super::*;
 
 use crate::door::resident::takes_words_mid_send;
@@ -12,6 +14,7 @@ use crate::supervisor_run::live_road;
 use crate::supervisor_run::own_rooms;
 use crate::supervisor_run::run::Release;
 use crate::watches::background_work::running_tasks;
+use crate::watches::links;
 
 // What the row keeps of a live talk's session beside what every lane keeps.
 #[derive(Debug, Default)]
@@ -47,9 +50,15 @@ impl HerdrSessions {
     let session = SessionId(lane.session());
     let kept = read(&ground.db, lane).await.map_err(store_fault)?.unwrap_or_default();
 
+    // A talk standing in the room again keeps the program a rest was asked of.
+    rests::withdraw(&ground.roots.place(&lane.place()));
+
     if self.live_busy(&session).await? {
       return Ok(kept.held.is_some());
     }
+
+    // Held until the session's row is written, so the clearing pass does not end a place just marked.
+    let _starting = self.starting(lane.place());
 
     // Before anything is composed for the place: its hooks and its program's scope go by the node it is marked on.
     self.stand_on_node(agent, &lane.place(), &session).await?;
@@ -497,8 +506,9 @@ impl HerdrSessions {
       .await
   }
 
-  /// The talk's session of a room cleared away: its program, its workspace and its row.
-  pub(super) async fn live_clear(&self, agent: &str, chat_id: i64) -> Result<(), Fault> {
+  /// The talk's session of a room cleared away for another to open in its place: its program, its workspace and
+  /// its row, the place left marked where it stands. Answers whether the workspace closed.
+  async fn live_clear(&self, agent: &str, chat_id: i64) -> Result<bool, Fault> {
     let ground = self.ground();
     let lane = Lane::Live { agent, chat_id };
     let place = lane.place();
@@ -508,14 +518,18 @@ impl HerdrSessions {
     // Killed and waited on: a program only asked to end is still alive when it is looked for below.
     let taken = crate::supervisor_run::run::take_down_in(ground, &place, &Release::Killed, |_| true).await;
 
-    if !taken && crate::lines::place::Place::of(&ground.roots.data, &place).program_alive().is_some() {
+    let standing = crate::lines::place::Place::of(&ground.roots.data, &place);
+
+    // A program let go earlier may still read as alive on a node whose link is quiet; only one the place still
+    // holds is in the way.
+    if !taken && standing.program().is_some() && standing.program_alive().is_some() {
       return Err(fault(FaultKind::Busy, format!("{} holds its program", lane.session())));
     }
 
-    if let Some(home) = ground.home_of(&place, &place)
-      && let Err(why) = home.close().await
-    {
-      eprintln!("{place}: the workspace of the talk's session was not closed: {}", why.message);
+    let closed = self.close_screen(&place).await;
+
+    if closed {
+      rests::withdraw(&ground.roots.place(&place));
     }
 
     self.forget_left(&SessionId(lane.session()));
@@ -527,11 +541,35 @@ impl HerdrSessions {
     .await
     .map_err(|why| store_fault(why.into()))?;
 
+    Ok(closed)
+  }
+
+  /// The talk's session of a room ended: cleared away, and its place taken off the node it stood on, so the
+  /// node's link lets go of it. A workspace that would not close leaves the place marked, for the clearing pass
+  /// to end again.
+  pub(super) async fn live_end(&self, agent: &str, chat_id: i64) -> Result<(), Fault> {
+    if !self.live_clear(agent, chat_id).await? {
+      return Ok(());
+    }
+
+    let ground = self.ground();
+    let place = ground.roots.place(&Lane::Live { agent, chat_id }.place());
+    let Some(node) = links::place_node(&place) else { return Ok(()) };
+
+    links::mark_place_on(&place, None, "").map_err(|why| fault(FaultKind::Refused, why))?;
+
+    if let Err(why) =
+      links::write_node_spec(&ground.db, ground.peers.machines.as_ref(), &ground.roots, &node).await
+    {
+      eprintln!("{}: {node}'s link spec was not written again: {why}", place.display());
+    }
+
     Ok(())
   }
 
-  /// Every talk's session whose cache has cooled since it last answered cleared away: none goes on in it. One
-  /// whose program still runs background work stands until that ends.
+  /// Every talk's session whose cache has cooled since it last answered ended: none goes on in it. One whose
+  /// program still runs background work stands until that ends. A talk's place still marked on a node with no
+  /// session of its own is one an end could not close, and is ended again.
   pub async fn clear_cooled_live(&self) {
     let db = &self.ground().db;
     let rows = match all(
@@ -574,8 +612,43 @@ impl HerdrSessions {
         continue;
       }
 
-      if let Err(why) = self.live_clear(&agent, chat_id).await {
+      if let Err(why) = self.live_end(&agent, chat_id).await {
         eprintln!("{session}: the cooled session was not cleared: {}", why.message);
+      }
+    }
+
+    self.end_left_live().await;
+  }
+
+  async fn end_left_live(&self) {
+    let ground = self.ground();
+
+    for key in place_keys(ground) {
+      if own_rooms::live_place_room(&key).is_none()
+        || links::place_node(&ground.roots.place(&key)).is_none()
+      {
+        continue;
+      }
+
+      let Some((agent, room)) = own_rooms::place_named(&key) else { continue };
+      let Ok(chat_id) = room.parse() else { continue };
+      let session = SessionId(Lane::Live { agent, chat_id }.session());
+      let row = one(
+        &ground.db,
+        r#"SELECT 1 FROM "own_room_sessions" WHERE "session" = $1"#,
+        vec![session.0.clone().into()],
+      )
+      .await;
+
+      if !matches!(row, Ok(None))
+        || self.is_starting(&key)
+        || self.live_busy(&session).await.unwrap_or(true)
+      {
+        continue;
+      }
+
+      if let Err(why) = self.live_end(agent, chat_id).await {
+        eprintln!("{session}: the ended session was not cleared: {}", why.message);
       }
     }
   }

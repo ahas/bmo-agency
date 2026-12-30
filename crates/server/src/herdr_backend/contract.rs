@@ -483,7 +483,7 @@ impl Sessions for HerdrSessions {
 
         let chat_id = room_number(room)?;
 
-        crate::on_heap(|| self.live_clear(&agent, chat_id)).await?;
+        crate::on_heap(|| self.live_end(&agent, chat_id)).await?;
       }
       Scope::Room(room) | Scope::OwnRoom(room) => {
         let chat_id = room_number(room)?;

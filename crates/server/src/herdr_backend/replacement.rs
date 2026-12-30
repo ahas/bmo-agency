@@ -452,58 +452,6 @@ impl HerdrSessions {
     }
   }
 
-  /// Every room's own program that has carried no send for its idle span and runs no background work let go: taken down under its own lock,
-  /// taken without waiting, so no send is cut, and its workspace closed; the session it stood on is kept for the
-  /// room's next send (docs/supervisors.md, 「A room with a program of its own」). One this process has seen no send
-  /// of is counted idle from the first pass that finds it standing.
-  pub async fn release_idle_own(&self) {
-    self
-      .release_own_idle_for(Duration::from_secs(SUPERVISOR_RUNNER.own_room_idle_seconds))
-      .await;
-  }
-
-  /// `release_idle_own` with the idle span the caller names.
-  pub async fn release_own_idle_for(&self, idle: Duration) {
-    let ground = self.ground();
-    let names = std::fs::read_dir(crate::lines::place::places_dir(&ground.roots.data))
-      .into_iter()
-      .flatten()
-      .flatten()
-      .map(|entry| entry.file_name().to_string_lossy().into_owned())
-      .filter(|name| crate::supervisor_run::own_rooms::place_named(name).is_some());
-
-    for key in names {
-      let place = crate::lines::place::Place::of(&ground.roots.data, &key);
-
-      if place.program_alive().is_none() || !running_tasks(&place).is_empty() {
-        continue;
-      }
-
-      let since = *self
-        .own_used
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .entry(key.clone())
-        .or_insert_with(Instant::now);
-
-      if since.elapsed() < idle {
-        continue;
-      }
-
-      let release = crate::supervisor_run::run::Release::Asked;
-
-      if crate::supervisor_run::run::take_down_in(ground, &key, &release, |_| true).await {
-        self.own_used.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&key);
-
-        if let Some(home) = ground.home_of(&key, &key)
-          && let Err(why) = home.close().await
-        {
-          eprintln!("{key}: the workspace of its idle program was not closed: {}", why.message);
-        }
-      }
-    }
-  }
-
   /// A pass over every conversational agent: one whose session owes a replacement is replaced while it is quiet,
   /// and every room whose own session owes a handover is handed over while it carries no send. Run at the
   /// server's start and on the keepalive clock. A moved document owes nothing here: the session's next send is

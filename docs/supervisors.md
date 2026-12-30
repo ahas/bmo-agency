@@ -441,10 +441,15 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   work in its own background, whose end is told to the room's talk (`live` on the receiver's instruction).
   `bmo/talk_report` carries to the working session only what that session is already doing and long hands-on
   work that is no item.
+- **A talk's end puts it to rest.** The caller asks for the rest (`POST /sessions/{sessionId}/rests`), and once
+  `live_rest_after_ms` (`policy/resident-run.toml`) has passed the settle pass takes its program down and closes
+  its workspace, the session kept. A talk started in the room before that takes the rest back.
 - **It takes no part in the supervisor's replacement, handoff, reset asks, fold or cache warming.** A program idle
   past a room's idle span is taken down and the session kept; a cooled session, an ended one, a reset
   supervisor's and a removed supervisor's are cleared. While its program runs background work it is neither taken
-  down for idleness nor cleared for cooling.
+  down for idleness or rest nor cleared for cooling.
+- **Its workspace is closed where it stands,** on the supervisor's node as on this machine. One that would not
+  close is closed on a later pass, and until then an ended session's place stays in the node's link.
 
 ## One runner
 
@@ -782,7 +787,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - The first send in the room stands the program; the session it went on in is kept when it goes.
   - A program of a room of its own that runs no background work and has carried no send for `own_room_idle_seconds`
     (`policy/supervisor-runner.toml`) is taken down by the settle pass under its own lock, taken without
-    waiting, so it never cuts a send, and its workspace is closed; the next send resumes the kept session in a
+    waiting, so it never cuts a send, and its workspace is closed, on the node where the program stands on one;
+    one that would not close is closed on a later pass. The next send resumes the kept session in a
     workspace stood afresh. One the running process has seen no send of counts as idle from the first pass that
     finds it standing.
   - The keepalive and the cache warmer warm the supervisor's main program alone: a room's own program keeps its

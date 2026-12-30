@@ -112,6 +112,7 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "WordsUnread" => g.subschema_for::<WordsUnread>(),
     "Answer" => g.subschema_for::<QuestionAnswer>(),
     "Fold" => g.subschema_for::<Fold>(),
+    "SessionRest" => g.subschema_for::<SessionRest>(),
     "TypedLineContextAsk" => g.subschema_for::<TypedLineContextAsk>(),
     "TypedLineContext" => g.subschema_for::<TypedLineContext>(),
     "Run" => g.subschema_for::<Run>(),
