@@ -490,7 +490,7 @@ performs.
   where it stands on the registry's provider, or null, and `registrations`, every offered registration, each
   `name` and `label`; `entries`, the model files behind that registration, `serving`, the one its engine
   serves now, and `modelUse`, the engine's latest use; `settings` — `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed` (a
-  list of capabilities, or null for everything), `persona`, `liveOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`, `liveReview`, `messageLanguage`, `voiceLanguage`, `briefingLanguage` (each as stored, null for the default), `generation`, `updatedAt` and `updatedBy`; `liveWaits`, the `min`, `max` and `default` of `liveSilenceMs` and `livePatienceMs`; `outputLanguages`, the
+  list of capabilities, or null for everything), `persona`, `liveOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`, `liveReview`, `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage` (each as stored, null for the default), `generation`, `updatedAt` and `updatedBy`; `liveWaits`, the `min`, `max` and `default` of `liveSilenceMs` and `livePatienceMs`; `outputLanguages`, the
   languages each output language setting may be set to, by its name; `generationSettings`, every generation setting with its bounds, as a
   repository's `samplingSettings` are answered (「repositories」), `max_tokens` held under the registration's
   window where it holds one of its own; `thinking`, on, off or null for the provider's own; `personaFile`, the persona its prompt folder's
@@ -502,7 +502,8 @@ performs.
   a list of capabilities the supervisor could hold or null for everything (`docs/supervisors.md`, 「Its
   settings」), `persona`, `liveOn`, a switch, `liveHearing` and `liveVoice`, each a speech-service registration's number or null,
   `liveSilenceMs` and `livePatienceMs`, each whole milliseconds within `liveWaits` or null, the second never
-  shorter than the first, `liveReview`, a switch, `messageLanguage`, `voiceLanguage` and `briefingLanguage`, each a language of
+  shorter than the first, `liveReview`, a switch, `liveForwardness`, `asked`, `pauses`, `free` or null,
+  `messageLanguage`, `voiceLanguage` and `briefingLanguage`, each a language of
   `outputLanguages` or null,
   `generation`, an object
   of settings by name, a null letting one go back to the engine's default, `registration`, an offered

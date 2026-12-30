@@ -30005,6 +30005,10 @@
             "description": "whether it reviews a live talk once the talk has ended",
             "default": false
           },
+          "liveForwardness": {
+            "type": "string",
+            "description": "how forward it is in a talk of several, `asked`, `pauses` or `free`, the default filled in"
+          },
           "liveHearing": {
             "type": [
               "integer",
@@ -30121,6 +30125,7 @@
           "liveRoad",
           "liveExchange",
           "liveReview",
+          "liveForwardness",
           "liveHearing",
           "liveVoice",
           "liveSilenceMs",
@@ -31100,7 +31105,7 @@
           },
           "modelUse": true,
           "settings": {
-            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveAnswer`, `liveRoad`, `liveExchange`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`liveReview`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
+            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveAnswer`, `liveRoad`, `liveExchange`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`liveReview`, `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
           },
           "generationSettings": {
             "type": "array",
@@ -31239,6 +31244,9 @@
               "null"
             ],
             "description": "Whether it reviews a live talk once the talk has ended."
+          },
+          "liveForwardness": {
+            "description": "How forward it is in a talk of several, `asked`, `pauses` or `free`, or null for `asked`."
           },
           "messageLanguage": {
             "description": "The language its messages are held to, or null for no one language."

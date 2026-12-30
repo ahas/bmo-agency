@@ -38,8 +38,13 @@ use store::{all, one, run};
 const SEPARATE: &str = "separate";
 const WORKING: &str = "working";
 
+/// How forward a supervisor is in a talk of several where its settings name nothing, and the other answers.
+const ASKED: &str = "asked";
+const PAUSES: &str = "pauses";
+const FREE: &str = "free";
+
 /// The settings fields a save may change, by the names a save marks as saved.
-const FIELDS: [&str; 17] = [
+const FIELDS: [&str; 18] = [
   "referenceOn",
   "brainOn",
   "loopRecallOn",
@@ -54,6 +59,7 @@ const FIELDS: [&str; 17] = [
   "liveSilenceMs",
   "livePatienceMs",
   "liveReview",
+  "liveForwardness",
   "messageLanguage",
   "voiceLanguage",
   "briefingLanguage",
@@ -64,7 +70,7 @@ const FIELDS: [&str; 17] = [
 const STARTING_FIELDS: [&str; 4] = ["referenceOn", "brainOn", "loopRecallOn", "toolsAllowed"];
 
 /// Every field a save's body may name: the supervisor, who saves, its settings, its pin and its thinking.
-const BODY_FIELDS: [&str; 22] = [
+const BODY_FIELDS: [&str; 23] = [
   "agent",
   "by",
   "referenceOn",
@@ -81,6 +87,7 @@ const BODY_FIELDS: [&str; 22] = [
   "liveSilenceMs",
   "livePatienceMs",
   "liveReview",
+  "liveForwardness",
   "messageLanguage",
   "voiceLanguage",
   "briefingLanguage",
@@ -119,6 +126,8 @@ pub struct Settings {
   live_patience_ms: Option<i64>,
   /// Whether it reviews a live talk once the talk has ended.
   pub live_review: bool,
+  // How forward it is in a talk of several, as the row holds it; `live_forwardness` fills in the default.
+  live_forwardness: Option<String>,
   /// The languages its messages, voice messages and briefings are held to, none for no one language
   /// (docs/supervisors.md, 「Its settings」).
   pub message_language: Option<String>,
@@ -157,6 +166,7 @@ impl Settings {
         live_silence_ms: None,
         live_patience_ms: None,
         live_review: false,
+        live_forwardness: None,
         message_language: None,
         voice_language: None,
         briefing_language: None,
@@ -192,6 +202,7 @@ impl Settings {
       live_silence_ms: row.try_get("", "live_silence_ms")?,
       live_patience_ms: row.try_get("", "live_patience_ms")?,
       live_review: row.try_get::<Option<i64>>("", "live_review")?.is_some_and(|on| on != 0),
+      live_forwardness: text("live_forwardness")?,
       message_language: text("message_language")?,
       voice_language: text("voice_language")?,
       briefing_language: text("briefing_language")?,
@@ -222,6 +233,7 @@ impl Settings {
       "liveSilenceMs": self.live_silence_ms,
       "livePatienceMs": self.live_patience_ms,
       "liveReview": self.live_review,
+      "liveForwardness": self.live_forwardness,
       "messageLanguage": self.message_language,
       "voiceLanguage": self.voice_language,
       "briefingLanguage": self.briefing_language,
@@ -234,6 +246,11 @@ impl Settings {
   /// Which session answers its live talk: `separate`, one of its own, or `working`, the supervisor's.
   pub fn answers_live(&self) -> &str {
     self.live_answer.as_deref().unwrap_or(SEPARATE)
+  }
+
+  /// How forward it is in a talk of several: `asked`, `pauses` or `free`.
+  pub fn live_forwardness(&self) -> &str {
+    self.live_forwardness.as_deref().unwrap_or(ASKED)
   }
 
   /// Whether the two sessions of a separate live talk pass words to each other.
@@ -816,6 +833,14 @@ async fn checked<C: ConnectionTrait>(
     change.set("liveReview", review.clone());
   }
 
+  if let Some(forwardness) = body.get("liveForwardness") {
+    if !matches!(forwardness.as_str(), Some(ASKED | PAUSES | FREE)) && !forwardness.is_null() {
+      return refused("liveForwardness", CONTROL_WORDS.supervisors.live_forwardness.as_str());
+    }
+
+    change.set("liveForwardness", forwardness.clone());
+  }
+
   for (field, offered) in &SUPERVISORS.output_languages {
     if let Some(language) = body.get(field) {
       if !language.is_null()
@@ -1047,8 +1072,9 @@ async fn write(
       "INSERT INTO supervisor_settings (agent, reference_on, brain_on, tools_allowed, pieces, own_pieces, persona,
        generation, saved_settings, updated_at, updated_by, loop_recall_on, live_on,
        live_hearing, live_voice, live_silence_ms, live_patience_ms, message_language, voice_language,
-       briefing_language, live_answer, live_road, live_exchange, live_review)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+       briefing_language, live_answer, live_road, live_exchange, live_review,
+       live_forwardness)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
        ON CONFLICT (agent) DO UPDATE SET reference_on = excluded.reference_on, brain_on = excluded.brain_on,
        loop_recall_on = excluded.loop_recall_on, live_on = excluded.live_on,
        live_hearing = excluded.live_hearing, live_voice = excluded.live_voice,
@@ -1056,7 +1082,7 @@ async fn write(
        message_language = excluded.message_language, voice_language = excluded.voice_language,
        briefing_language = excluded.briefing_language, live_answer = excluded.live_answer,
        live_road = excluded.live_road, live_exchange = excluded.live_exchange,
-       live_review = excluded.live_review,
+       live_review = excluded.live_review, live_forwardness = excluded.live_forwardness,
        tools_allowed = excluded.tools_allowed, pieces = excluded.pieces,
        own_pieces = excluded.own_pieces, persona = excluded.persona, generation = excluded.generation,
        saved_settings = excluded.saved_settings, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
@@ -1093,6 +1119,7 @@ async fn write(
         .into(),
         next("liveExchange").as_bool().map(i64::from).into(),
         i64::from(next("liveReview") == Value::Bool(true)).into(),
+        next("liveForwardness").as_str().map(str::to_owned).into(),
       ],
     )
     .await?;

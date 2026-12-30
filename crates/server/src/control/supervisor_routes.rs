@@ -154,6 +154,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
   view["liveRoad"] = json!(settings.live_road);
   view["liveExchange"] = json!(settings.live_exchange());
   view["liveReview"] = json!(settings.live_review);
+  view["liveForwardness"] = json!(settings.live_forwardness());
 
   Ok(view)
 }

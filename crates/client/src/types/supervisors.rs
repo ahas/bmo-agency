@@ -59,7 +59,7 @@ pub struct SupervisorSettings {
   /// `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
   /// `liveAnswer`, `liveRoad`, `liveExchange`,
   /// `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
-  /// `liveReview`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
+  /// `liveReview`, `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
   pub settings: Value,
   /// Every generation setting with its bounds.
   pub generation_settings: Vec<Value>,
@@ -237,6 +237,9 @@ pub struct SupervisorSettingsChange {
   /// Whether it reviews a live talk once the talk has ended.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub live_review: Option<bool>,
+  /// How forward it is in a talk of several, `asked`, `pauses` or `free`, or null for `asked`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_forwardness: Option<Value>,
   /// The language its messages are held to, or null for no one language.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub message_language: Option<Value>,
@@ -352,6 +355,8 @@ pub struct Supervisor {
   /// whether it reviews a live talk once the talk has ended
   #[serde(default)]
   pub live_review: bool,
+  /// how forward it is in a talk of several, `asked`, `pauses` or `free`, the default filled in
+  pub live_forwardness: String,
   /// the speech-service registration its live talk hears with, none for the default
   #[serde(default)]
   pub live_hearing: Option<i64>,

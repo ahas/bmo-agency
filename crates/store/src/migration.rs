@@ -110,6 +110,7 @@ mod m20280203_000001_catalogue_index;
 mod m20280204_000001_paid_call_permits;
 mod m20280205_000001_job_overruns;
 mod m20280206_000001_agent_functions;
+mod m20280206_000002_supervisor_live_forwardness;
 
 use bmo_app_store::adopt;
 use sea_orm::DatabaseConnection;
@@ -290,6 +291,8 @@ pub const WINDOW_FIGURE_AT: &str = m20280130_000001_window_figure_at::NAME;
 pub const SUPERVISOR_CHOICES: &str = m20280131_000001_supervisor_choices::NAME;
 /// The migration that keeps a supervisor's live talk review switch.
 pub const SUPERVISOR_LIVE_REVIEW: &str = m20280201_000001_supervisor_live_review::NAME;
+/// The migration that keeps how forward a supervisor is in a talk of several.
+pub const SUPERVISOR_LIVE_FORWARDNESS: &str = m20280206_000002_supervisor_live_forwardness::NAME;
 /// The migration that keeps the result files a job named.
 pub const JOB_RESULTS: &str = m20280202_000001_job_results::NAME;
 /// The migration that keeps the overruns of a job or a deployment and what closed each.
@@ -698,6 +701,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280204_000001_paid_call_permits::Migration),
       Box::new(m20280205_000001_job_overruns::Migration),
       Box::new(m20280206_000001_agent_functions::Migration),
+      Box::new(m20280206_000002_supervisor_live_forwardness::Migration),
     ]
   }
 

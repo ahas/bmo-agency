@@ -8779,6 +8779,8 @@ export interface components {
              * @default false
              */
             liveReview: boolean;
+            /** @description how forward it is in a talk of several, `asked`, `pauses` or `free`, the default filled in */
+            liveForwardness: string;
             /**
              * Format: int64
              * @description the speech-service registration its live talk hears with, none for the default
@@ -9195,7 +9197,7 @@ export interface components {
              * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
              *     `liveAnswer`, `liveRoad`, `liveExchange`,
              *     `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
-             *     `liveReview`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
+             *     `liveReview`, `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
              */
             settings: unknown;
             /** @description Every generation setting with its bounds. */
@@ -9242,6 +9244,8 @@ export interface components {
             livePatienceMs?: unknown;
             /** @description Whether it reviews a live talk once the talk has ended. */
             liveReview?: boolean | null;
+            /** @description How forward it is in a talk of several, `asked`, `pauses` or `free`, or null for `asked`. */
+            liveForwardness?: unknown;
             /** @description The language its messages are held to, or null for no one language. */
             messageLanguage?: unknown;
             /** @description The same of its voice messages. */

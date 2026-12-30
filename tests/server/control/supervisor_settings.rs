@@ -68,6 +68,42 @@ async fn the_live_talk_review_starts_off_and_stays_as_saved_through_another_save
 }
 
 #[tokio::test]
+async fn how_forward_it_is_in_a_talk_of_several_reads_as_asked_until_saved_and_takes_three_words() {
+  let scratch = Scratch::new().await;
+
+  supervisor(scratch.db(), "supervisor-a", &[]).await;
+
+  let held =
+    async || Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_forwardness().to_owned();
+  let save = async |mut change: serde_json::Value| {
+    change["agent"] = json!("supervisor-a");
+    saved(scratch.db(), &every_service(), &change, "tester").await
+  };
+
+  assert_eq!(held().await, "asked");
+
+  for word in ["pauses", "free", "asked"] {
+    assert!(
+      !save(json!({ "liveForwardness": word })).await.unwrap(),
+      "no session starts afresh over how forward it is"
+    );
+    save(json!({ "liveOn": true })).await.unwrap();
+    assert_eq!(held().await, word);
+  }
+
+  save(json!({ "liveForwardness": "free" })).await.unwrap();
+  save(json!({ "liveForwardness": null })).await.unwrap();
+  assert_eq!(held().await, "asked");
+
+  for refused in [json!("always"), json!(true)] {
+    assert_eq!(
+      save(json!({ "liveForwardness": refused })).await.unwrap_err(),
+      r#"How forward it is in a talk of several is null, "asked", "pauses" or "free"."#
+    );
+  }
+}
+
+#[tokio::test]
 async fn who_answers_a_live_talk_reads_as_a_separate_session_until_saved_and_starts_no_session() {
   let scratch = Scratch::new().await;
 
