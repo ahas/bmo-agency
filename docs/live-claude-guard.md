@@ -421,8 +421,8 @@ gateway's members that cost something, the `api-key` accounts' secrets and every
   `browser-console.ts`, the browser tool `playwright-cli` (its `open` counts, the actions after it do not), and a
   check or suite run that runs the browser files. The testbed's run verb, a shell's `-c` text, a heredoc fed to a shell and
   a script file handed to one are looked through.
-- **A part others follow** takes no look, and its `bmo check` leaves the browser files out with
-  `--leave-browser`.
+- **A part others follow** takes no look: it ends with its fast tests and `bmo check quick`, and a `bmo check` it
+  runs leaves the browser files out with `--leave-browser`.
 - **Every other send** runs one browser file, or stands one screen up, twice at most. A run naming its files by
   folder, filter word, glob, variable or inside a loop is refused, as is a bare run over a folder that holds
   browser files, since it cannot be counted.
