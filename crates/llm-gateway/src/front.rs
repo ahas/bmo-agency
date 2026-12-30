@@ -659,7 +659,7 @@ impl Front {
       .filter_map(|name| Some((name, asked.get(name)?.clone())))
       .collect();
     let answered = self
-      .from_agency(|http, base| {
+      .call_agency(|http, base| {
         let mut request = http
           .post(format!("{base}/agent-answers"))
           .header(header::CONTENT_TYPE, "application/json")
@@ -683,7 +683,7 @@ impl Front {
   // would.
   async fn describe_agent(&self, name: &str) -> Response {
     let segment = percent_encoding::utf8_percent_encode(name, percent_encoding::NON_ALPHANUMERIC);
-    let answered = self.from_agency(|http, base| http.get(format!("{base}/agent-answers/{segment}"))).await;
+    let answered = self.call_agency(|http, base| http.get(format!("{base}/agent-answers/{segment}"))).await;
 
     match answered {
       Ok(answered) => relayed(answered).await,
@@ -692,7 +692,7 @@ impl Front {
   }
 
   // One call of agency's server under the credential its own settings name.
-  async fn from_agency(
+  async fn call_agency(
     &self,
     request: impl FnOnce(reqwest::Client, &str) -> reqwest::RequestBuilder,
   ) -> Result<reqwest::Response, String> {
