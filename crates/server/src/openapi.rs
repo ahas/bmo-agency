@@ -4,7 +4,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bmo_agency_client::*;
-use schemars::Schema;
 use schemars::generate::{SchemaGenerator, SchemaSettings};
 use serde_json::{Map, Value, json};
 
@@ -12,15 +11,12 @@ mod committed;
 mod described;
 mod operations;
 pub mod params;
-mod schemas;
 pub mod wire;
 
 pub use described::{Answered, Described, Typed, schema_of};
 
 use crate::control::{Moved, linked_routes};
 use committed::{carry_referred, in_order};
-use params::*;
-use schemas::schema;
 
 /// The document the repository keeps.
 const COMMITTED: &str = include_str!("../../../docs/openapi.json");
@@ -32,218 +28,6 @@ pub struct Param {
   pub required: bool,
   pub kind: &'static str,
   pub description: &'static str,
-}
-
-/// One operation of the document.
-pub struct Operation {
-  pub method: &'static str,
-  pub path: &'static str,
-  pub id: &'static str,
-  pub tag: &'static str,
-  pub summary: &'static str,
-  pub params: &'static [Param],
-  /// The request body's type, where the route takes one.
-  pub body: Option<&'static str>,
-  /// Each success answer: its status, its JSON type where it gives JSON, and whether it streams.
-  pub answers: &'static [(u16, Option<&'static str>, bool)],
-  /// The codes beside `unauthorized` the route can answer.
-  pub codes: &'static [&'static str],
-}
-
-const PREFIX_CHECKS: &[Operation] = &[
-  Operation {
-    method: "POST",
-    path: "/prefix-checks",
-    id: "makePrefixChecks",
-    tag: "prefix-checks",
-    summary: "Which of these files are in a worker's session prefix.",
-    params: &[],
-    body: Some("PrefixCheckAsk"),
-    answers: &[(200, Some("PrefixCheck"), false)],
-    codes: &[],
-  },
-  Operation {
-    method: "GET",
-    path: "/room-holdings/{roomId}",
-    id: "getRoomHolding",
-    tag: "room-holdings",
-    summary: "What the agency holds of a room.",
-    params: &[ROOM_ID_IN_PATH],
-    body: None,
-    answers: &[(200, Some("RoomHolding"), false)],
-    codes: &["not-found"],
-  },
-  Operation {
-    method: "DELETE",
-    path: "/room-holdings/{roomId}",
-    id: "deleteRoomHolding",
-    tag: "room-holdings",
-    summary: "Let a room's data go; dryRun says what would go.",
-    params: &[
-      ROOM_ID_IN_PATH,
-      Param {
-        name: "dryRun",
-        place: "query",
-        required: false,
-        kind: "boolean",
-        description: "",
-      },
-    ],
-    body: None,
-    answers: &[(204, None, false)],
-    codes: &["not-found"],
-  },
-  Operation {
-    method: "POST",
-    path: "/room-moves",
-    id: "makeRoomMove",
-    tag: "room-holdings",
-    summary: "Move what names a room to another room's number, its messages' numbers with it.",
-    params: &[],
-    body: Some("RoomMoveAsk"),
-    answers: &[(200, Some("RoomMoved"), false)],
-    codes: &["bad-request", "conflict"],
-  },
-];
-
-const GATE_KINDS_AND_TRANSLATIONS: &[Operation] = &[
-  Operation {
-    method: "GET",
-    path: "/gate-kinds",
-    id: "listGateKinds",
-    tag: "gate-kinds",
-    summary: "The gate kinds and the order the gate declared them in.",
-    params: &[],
-    body: None,
-    answers: &[(200, Some("GateKindPage"), false)],
-    codes: &[],
-  },
-  Operation {
-    method: "PUT",
-    path: "/gate-kinds",
-    id: "putGateKinds",
-    tag: "gate-kinds",
-    summary: "The gate declares its kinds and their order, over the declaration standing.",
-    params: &[],
-    body: Some("GateKindDeclaration"),
-    answers: &[(200, Some("GateKindPage"), false)],
-    codes: &["bad-request"],
-  },
-  Operation {
-    method: "POST",
-    path: "/github/deliveries",
-    id: "createGithubDeliveries",
-    tag: "pull-request-reviews",
-    summary: "One GitHub delivery of a pull request event, checked against the webhook secret and acted on after the answer.",
-    params: &[],
-    body: Some("GithubEvent"),
-    answers: &[(202, Some("GithubDeliveryTaken"), false)],
-    codes: &["bad-signature", "no-webhook-secret"],
-  },
-  Operation {
-    method: "GET",
-    path: "/agent-functions",
-    id: "getAgentFunctions",
-    tag: "agent-functions",
-    summary: "Every feature an agent is picked for, and how each stands.",
-    params: &[],
-    body: None,
-    answers: &[(200, Some("AgentFunctionList"), false)],
-    codes: &["forbidden"],
-  },
-  Operation {
-    method: "PUT",
-    path: "/agent-functions/{name}",
-    id: "putAgentFunctions",
-    tag: "agent-functions",
-    summary: "The agent of one feature picked, switched off or left to the default.",
-    params: &[FUNCTION_IN_PATH],
-    body: Some("AgentFunctionChange"),
-    answers: &[(200, Some("AgentFunction"), false)],
-    codes: &["forbidden", "not-found", "bad-request", "unknown-agent"],
-  },
-  Operation {
-    method: "POST",
-    path: "/agent-answers",
-    id: "createAgentAnswers",
-    tag: "agent-answers",
-    summary: "One OpenAI chat completion answered by the agent its model `agent:<name>` names, on its roads.",
-    params: &[],
-    body: Some("Value"),
-    answers: &[(200, Some("Value"), false)],
-    codes: &[
-      "bad-request",
-      "text-only",
-      "function-off",
-      "unknown-agent",
-      "agent-off",
-      "no-road",
-      "road-closed",
-      "no-answer",
-    ],
-  },
-  Operation {
-    method: "GET",
-    path: "/agent-answers/{name}",
-    id: "getAgentAnswers",
-    tag: "agent-answers",
-    summary: "The provider and model the agent of a name would answer on now, or why none would.",
-    params: &[AGENT_ASKED_IN_PATH],
-    body: None,
-    answers: &[(200, Some("Value"), false)],
-    codes: &["function-off", "unknown-agent", "agent-off", "no-road", "road-closed"],
-  },
-  Operation {
-    method: "POST",
-    path: "/translation-runs",
-    id: "createTranslationRuns",
-    tag: "translations",
-    summary: "Translate one text on the translator runner's road, answered whole.",
-    params: &[],
-    body: Some("TranslationRunAsk"),
-    answers: &[(200, Some("TranslationRun"), false)],
-    codes: &["bad-request", "no-login-open", "too-large", "no-answer"],
-  },
-  Operation {
-    method: "POST",
-    path: "/greeting-runs",
-    id: "createGreetingRuns",
-    tag: "greetings",
-    summary: "One sentence a supervisor about to be registered would greet with, on the road and persona named.",
-    params: &[],
-    body: Some("GreetingRunAsk"),
-    answers: &[(200, Some("GreetingRun"), false)],
-    codes: &["bad-request", "forbidden", "not-found", "no-login-open", "no-answer"],
-  },
-];
-
-/// Every operation in groups, in the order the document lists them.
-const OPERATION_GROUPS: &[&[Operation]] = &[
-  operations::sessions::SESSIONS,
-  operations::executions::EXECUTIONS,
-  operations::pool::RESERVATIONS,
-  operations::providers::PROVIDERS,
-  operations::jobs::ITEM_FILINGS,
-  operations::pipelines::PIPELINES,
-  operations::jobs::JOB_MOVES,
-  operations::accounts::ACCOUNTS,
-  operations::nodes::WORKERS_DEFINITION,
-  PREFIX_CHECKS,
-  operations::jobs::ASSIGNMENTS,
-  GATE_KINDS_AND_TRANSLATIONS,
-  operations::supervisors::SUPERVISORS,
-  operations::roles::ROLES,
-  operations::nodes::REPOSITORIES_AND_NODES,
-  operations::catalogue::CATALOGUE,
-  operations::installed_items::INSTALLED_ITEMS,
-  operations::nodes::NODE_REACH,
-  operations::pool::SLOTS,
-  operations::providers::PROVIDER_MODELS,
-];
-
-/// Every operation, in the order the document lists them.
-pub fn operations() -> impl Iterator<Item = &'static Operation> {
-  OPERATION_GROUPS.iter().flat_map(|group| group.iter())
 }
 
 /// The events the agency publishes.
@@ -459,140 +243,87 @@ fn parameter(param: &Param) -> Value {
   })
 }
 
-// Where a type's schema comes from: a name of the old table's, or the type a route names.
-#[derive(Clone, Copy)]
-enum Shape {
-  Named(&'static str),
-  Made(Typed),
-}
+// One operation of the document, as `said` of the route at `path`.
+fn written(path: &str, said: &Described, generator: &mut SchemaGenerator) -> Value {
+  let parameters: Vec<Value> = said.params.iter().map(parameter).collect();
+  let mut answers: Map<String, Value> = Map::new();
 
-impl Shape {
-  fn schema(self, generator: &mut SchemaGenerator) -> Schema {
-    match self {
-      Self::Named(name) => schema(generator, name),
-      Self::Made(made) => made(generator),
+  for one in said.answers {
+    let mut content = Map::new();
+    if one.stream {
+      content.insert(
+        "text/event-stream".into(),
+        json!({ "schema": { "$ref": "#/components/schemas/Event" } }),
+      );
     }
-  }
-}
-
-// One operation to be written, from whichever says it.
-struct Stated {
-  id: &'static str,
-  tag: &'static str,
-  summary: &'static str,
-  params: &'static [Param],
-  body: Option<Shape>,
-  answers: Vec<(u16, Option<Shape>, bool)>,
-  codes: &'static [&'static str],
-}
-
-impl From<&'static Operation> for Stated {
-  fn from(operation: &'static Operation) -> Self {
-    Self {
-      id: operation.id,
-      tag: operation.tag,
-      summary: operation.summary,
-      params: operation.params,
-      body: operation.body.map(Shape::Named),
-      answers: operation
-        .answers
-        .iter()
-        .map(|&(status, body, stream)| (status, body.map(Shape::Named), stream))
-        .collect(),
-      codes: operation.codes,
+    if let Some(made) = one.body {
+      content.insert("application/json".into(), json!({ "schema": made(generator) }));
     }
-  }
-}
-
-impl Stated {
-  fn of(path: &'static str, said: &'static Described) -> Self {
-    Self {
-      id: said.id,
-      tag: said.tag.unwrap_or_else(|| path.split('/').nth(1).unwrap_or_default()),
-      summary: said.summary,
-      params: said.params,
-      body: said.body.map(Shape::Made),
-      answers: said
-        .answers
-        .iter()
-        .map(|one| (one.status, one.body.map(Shape::Made), one.stream))
-        .collect(),
-      codes: said.codes,
+    let mut answer = json!({ "description": "Answered." });
+    if !content.is_empty() {
+      answer["content"] = Value::Object(content);
     }
+    answers.insert(one.status.to_string(), answer);
   }
 
-  fn written(&self, generator: &mut SchemaGenerator) -> Value {
-    let parameters: Vec<Value> = self.params.iter().map(parameter).collect();
-    let mut answers: Map<String, Value> = Map::new();
-
-    for &(status, body, stream) in &self.answers {
-      let mut content = Map::new();
-      if stream {
-        content.insert(
-          "text/event-stream".into(),
-          json!({ "schema": { "$ref": "#/components/schemas/Event" } }),
-        );
-      }
-      if let Some(shape) = body {
-        content.insert("application/json".into(), json!({ "schema": shape.schema(generator) }));
-      }
-      let mut answer = json!({ "description": "Answered." });
-      if !content.is_empty() {
-        answer["content"] = Value::Object(content);
-      }
-      answers.insert(status.to_string(), answer);
-    }
-
-    let mut codes = vec!["unauthorized"];
-    codes.extend(self.codes.iter().copied());
-    for code in &codes {
-      answers.entry(status_of(code).to_string()).or_insert_with(|| {
-        json!({
-          "$ref": format!("#/components/responses/{}", response_name(code)),
-        })
-      });
-    }
-
-    let mut written = json!({
-      "operationId": self.id,
-      "tags": [self.tag],
-      "summary": self.summary,
-      "responses": answers,
-      "x-codes": codes,
+  let mut codes = vec!["unauthorized"];
+  codes.extend(said.codes.iter().copied());
+  for code in &codes {
+    answers.entry(status_of(code).to_string()).or_insert_with(|| {
+      json!({
+        "$ref": format!("#/components/responses/{}", response_name(code)),
+      })
     });
-    if !parameters.is_empty() {
-      written["parameters"] = Value::Array(parameters);
-    }
-    if let Some(shape) = self.body {
-      written["requestBody"] = json!({
-        "required": true,
-        "content": { "application/json": { "schema": shape.schema(generator) } },
-      });
-    }
-
-    written
   }
+
+  let tag = said.tag.unwrap_or_else(|| path.split('/').nth(1).unwrap_or_default());
+  let mut written = json!({
+    "operationId": said.id,
+    "tags": [tag],
+    "summary": said.summary,
+    "responses": answers,
+    "x-codes": codes,
+  });
+  if !parameters.is_empty() {
+    written["parameters"] = Value::Array(parameters);
+  }
+  if let Some(made) = said.body {
+    written["requestBody"] = json!({
+      "required": true,
+      "content": { "application/json": { "schema": made(generator) } },
+    });
+  }
+
+  written
 }
 
-// Every operation said, by path and lowercase method; what a route says of itself stands over the old table.
-fn said(routes: &[&'static Moved]) -> BTreeMap<(String, String), Stated> {
-  let table = operations().map(|operation| {
-    ((operation.path.to_owned(), operation.method.to_lowercase()), Stated::from(operation))
-  });
-  let own = routes.iter().copied().filter_map(|Moved(route, _, described)| {
-    let said = described.as_ref()?;
-    let key = (route.path().to_owned(), route.method().as_str().to_lowercase());
+/// What a route is: what it says of itself where it registers, or else its row in the catalogue's table.
+pub fn description(route: &'static Moved) -> Option<&'static Described> {
+  let Moved(answers, _, own) = route;
 
-    Some((key, Stated::of(route.path(), said)))
-  });
+  own
+    .as_ref()
+    .or_else(|| operations::catalogue::said_of(answers.method().as_str(), answers.path()))
+}
 
-  table.chain(own).collect()
+// Every operation said, by path and lowercase method.
+fn said(routes: &[&'static Moved]) -> BTreeMap<(String, String), &'static Described> {
+  routes
+    .iter()
+    .copied()
+    .filter_map(|route| {
+      let said = description(route)?;
+      let key = (route.0.path().to_owned(), route.0.method().as_str().to_lowercase());
+
+      Some((key, said))
+    })
+    .collect()
 }
 
 // The paths, those said written afresh and the others as the committed document has them, and those others.
 fn paths(
   committed: &Value,
-  mut said: BTreeMap<(String, String), Stated>,
+  mut said: BTreeMap<(String, String), &'static Described>,
   generator: &mut SchemaGenerator,
 ) -> (Map<String, Value>, Vec<Value>) {
   let held: Vec<(&String, &String, &Value)> = committed["paths"]
@@ -614,7 +345,7 @@ fn paths(
   // otherwise be numbered by the order routes were linked in.
   for (path, method, stated) in held {
     let written = match said.remove(&(path.clone(), method.clone())) {
-      Some(said) => said.written(generator),
+      Some(said) => written(path, said, generator),
       None => {
         kept.push(stated.clone());
         stated.clone()
@@ -623,7 +354,9 @@ fn paths(
     paths.entry(path.clone()).or_insert_with(|| json!({}))[method] = written;
   }
   for ((path, method), new) in said {
-    paths.entry(path).or_insert_with(|| json!({}))[method] = new.written(generator);
+    let new = written(&path, new, generator);
+
+    paths.entry(path).or_insert_with(|| json!({}))[method] = new;
   }
 
   (in_order(&committed["paths"], paths), kept)
@@ -706,6 +439,15 @@ pub fn document(committed: &Value, routes: &[&'static Moved]) -> Value {
   let tools = tools(&mut generator);
   let mut schemas = generator.take_definitions(true);
 
+  // A kept operation refers to one response of each status; its other codes have one all the same.
+  for code in kept
+    .iter()
+    .filter_map(|stated| stated["x-codes"].as_array())
+    .flatten()
+    .filter_map(Value::as_str)
+  {
+    responses.entry(response_name(code)).or_insert_with(|| answered(code));
+  }
   carry_referred(&kept, "responses", committed, &mut responses);
   carry_referred(&kept, "schemas", committed, &mut schemas);
 

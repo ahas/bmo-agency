@@ -11,7 +11,7 @@ none of it.
 `docs/openapi.json` is the machine contract: every route's parameters, bodies, answers and codes, the
 events, the tools of the harness plugin, and the removed and moved-out members. It is generated from
 the service's own types by `bmo-agency openapi`, each route saying what it is where it registers
-(`moved!`), over what the committed document holds of the routes this binary does not link; a test fails
+(`moved!`; the catalogue's in a short table beside the generator), over what the committed document holds of the routes this binary does not link; a test fails
 where the committed document differs from what the code generates. The committed document is compiled
 into the program, so write a new one to another file and move it over; redirecting into `docs/openapi.json`
 empties it before the build reads it. This document states what the routes are for and how the pieces fit; where

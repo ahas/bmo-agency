@@ -7,7 +7,7 @@ use agency_server::control::{
   Call, Moved, Refused, Route, linked_routes, moved_routes, route_faults, route_name,
 };
 use agency_server::described;
-use agency_server::openapi::{document, openapi};
+use agency_server::openapi::{description, document, openapi};
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use serde_json::{Value, json};
@@ -69,13 +69,9 @@ fn every_route_is_answered_once() {
 
 #[test]
 fn every_route_of_the_service_says_what_it_is() {
-  let table: Vec<String> = agency_server::openapi::operations()
-    .map(|operation| format!("{} {}", operation.method, operation.path))
-    .collect();
   let unsaid: Vec<String> = linked_routes()
-    .filter(|Moved(_, _, described)| described.is_none())
+    .filter(|route| description(route).is_none())
     .map(|Moved(route, ..)| route_name(&route.method(), route.path()))
-    .filter(|route| !table.contains(route))
     .collect();
 
   assert_eq!(unsaid, Vec::<String>::new());
@@ -83,7 +79,7 @@ fn every_route_of_the_service_says_what_it_is() {
 }
 
 #[test]
-fn a_route_s_own_description_is_written_over_the_table_s() {
+fn a_route_s_own_description_is_written_over_the_committed_one() {
   let made = document(&committed(), &[&PROBE, &RETOLD]);
   let probe = &made["paths"]["/probe/{roomId}"]["put"];
 
@@ -116,6 +112,7 @@ fn a_route_only_the_committed_document_holds_stays_with_what_it_refers_to() {
 
   held["paths"]["/elsewhere"] = json!({ "get": {
     "tags": ["elsewhere"],
+    "x-codes": ["only-listed"],
     "responses": {
       "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Elsewhere" } } } },
       "404": { "$ref": "#/components/responses/NotElsewhere" },
@@ -138,6 +135,7 @@ fn a_route_only_the_committed_document_holds_stays_with_what_it_refers_to() {
     assert_eq!(made.pointer(at), held.pointer(at), "{at}");
   }
   assert_eq!(made.pointer("/components/schemas/Unreferred"), None);
+  assert_eq!(made["components"]["responses"]["OnlyListed"]["description"], "only-listed");
 }
 
 #[test]
