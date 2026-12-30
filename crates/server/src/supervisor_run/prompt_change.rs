@@ -76,7 +76,7 @@ pub fn judge(
 /// A lane's session compacted: the next send tells its moved prompt again. One whose opening prompt is
 /// unknown was told nothing and stays as it is. Answers whether the telling was taken back.
 pub async fn compacted(db: &DatabaseConnection, lane: Lane<'_>, harness: &str) -> Result<bool, Refusal> {
-  let told = opened(db, &lane.session(), harness).await?.is_some();
+  let told = opened(db, harness).await?.is_some();
 
   if told {
     lane.unmark_system(db).await?;
@@ -85,16 +85,13 @@ pub async fn compacted(db: &DatabaseConnection, lane: Lane<'_>, harness: &str) -
   Ok(told)
 }
 
-/// The prompt the session agency names `session` opened on, where it still stands on `harness`.
-pub async fn opened(
-  db: &DatabaseConnection,
-  session: &str,
-  harness: &str,
-) -> Result<Option<String>, Refusal> {
+/// The prompt the harness session `harness` opened on, under whatever name agency knows it by now: a room
+/// renumbered or moved to a program of its own keeps its harness session.
+pub async fn opened(db: &DatabaseConnection, harness: &str) -> Result<Option<String>, Refusal> {
   let row = one(
     db,
-    r#"SELECT "system" FROM "session_prompts" WHERE "session_id" = $1 AND "harness_session" = $2"#,
-    vec![session.into(), harness.into()],
+    r#"SELECT "system" FROM "session_prompts" WHERE "harness_session" = $1 LIMIT 1"#,
+    vec![harness.into()],
   )
   .await?;
 

@@ -98,7 +98,7 @@ impl HerdrSessions {
           by: None,
         };
 
-        self.handed_off(&mut log, lane, false, true, asking).await;
+        self.handed_off(&mut log, lane, true, asking).await;
         lane.keep(db, None).await.map_err(store_fault)?;
         // The program stood on the session that just went, so it ends with it rather than waiting for the
         // next send to stand it again: the pane stops showing the road it went out on, the session token it

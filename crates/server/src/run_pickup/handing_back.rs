@@ -1,6 +1,7 @@
 //! A run's end handed back: its rows closed, its spend told and the dead reaped.
 
 use super::*;
+use crate::supervisor_run::prompt_change;
 
 // A number of minutes in milliseconds, held at the largest a moment holds.
 pub(super) fn minutes_ms(minutes: u64) -> i64 {
@@ -442,6 +443,12 @@ async fn note_carried(ground: &Ground, flight: &InFlight, reply: &Reply) -> Resu
     _ => None,
   };
   let Some(chat_id) = live else {
+    if reply.compacted
+      && let Some(session) = &reply.session_id
+    {
+      told_again(ground, &agent, &scope, session).await?;
+    }
+
     return note_answer(&ground.db, &flight.agent, &reply.mode, model, effort).await;
   };
   let lane = Lane::Live {
@@ -453,6 +460,31 @@ async fn note_carried(ground: &Ground, flight: &InFlight, reply: &Reply) -> Resu
 
   if let Some(session) = &reply.session_id {
     lane.keep(&ground.db, Some((session, chat_id))).await?;
+  }
+
+  Ok(())
+}
+
+// A picked-up send that compacted its session folded away what the session was told of a moved prompt.
+async fn told_again(
+  ground: &Ground,
+  agent: &str,
+  scope: &agent_session::Scope,
+  harness: &str,
+) -> Result<(), Refusal> {
+  let db = &ground.db;
+  let room = match scope {
+    agent_session::Scope::Agent => {
+      return prompt_change::compacted(db, Lane::Main(agent), harness).await.map(drop);
+    }
+    agent_session::Scope::Room(room) | agent_session::Scope::OwnRoom(room) => room,
+    _ => return Ok(()),
+  };
+  let Ok(chat_id) = room.parse() else { return Ok(()) };
+
+  // The room's session stands on its own row or on the room's, by its supervisor's scope.
+  if prompt_change::compacted(db, Lane::Own { agent, chat_id }, harness).await? {
+    crate::supervisor_run::sessions::unmark_system(db, agent, chat_id).await?;
   }
 
   Ok(())

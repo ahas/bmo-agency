@@ -332,7 +332,15 @@ impl Lane<'_> {
       .await
       .map(drop)
       .map_err(Refusal::from),
-      Self::Own { .. } | Self::Live { .. } => self.write(db, "system_hash", None).await,
+      // Written over a row that stands, never making one.
+      Self::Own { .. } | Self::Live { .. } => run(
+        db,
+        r#"UPDATE "own_room_sessions" SET "system_hash" = NULL WHERE "session" = $1"#,
+        vec![self.session().into()],
+      )
+      .await
+      .map(drop)
+      .map_err(Refusal::from),
     }
   }
 

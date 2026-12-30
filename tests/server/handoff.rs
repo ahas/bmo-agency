@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use agency_server::handoff::{Asking, Cause, Handed, ask, asked, replaces, tell};
+use agency_server::handoff::{Asking, Cause, Handed, ask, asked, tell};
 use axum::Router;
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -70,14 +70,6 @@ fn plain(reason: &str, room: Option<i64>) -> Asking<'_> {
     clean: false,
     by: None,
   }
-}
-
-#[test]
-fn only_a_fresh_session_in_place_of_one_the_agent_had_asks() {
-  assert!(!replaces(true, true, true), "a send that resumes its session asks nothing");
-  assert!(!replaces(false, false, false), "an agent that never had a session asks nothing");
-  assert!(replaces(false, false, true), "a fresh session in place of a standing program asks");
-  assert!(replaces(true, false, false), "a kept session gone asks");
 }
 
 #[tokio::test]

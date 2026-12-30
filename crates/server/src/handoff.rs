@@ -41,12 +41,6 @@ impl Handed {
   }
 }
 
-/// Whether a send's session replaces one the agent had: it opens fresh — it resumes nothing — where the
-/// agent kept a session, or its program still stands in its pane on one.
-pub fn replaces(kept: bool, resuming: bool, standing: bool) -> bool {
-  !resuming && (kept || standing)
-}
-
 /// Why a supervisor's session goes, as the receiver's room line names it (docs/sessions.md, 「A restart hands
 /// the session over」, what the ask carries).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

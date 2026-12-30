@@ -423,6 +423,12 @@ const EXEMPT: &[Exempt] = &[
     why: "a rare long procedure, cheaper sent than kept in every prompt",
   },
   Exempt {
+    file: "handoff.toml",
+    keys: &["lines.changed"],
+    rules: &[Long],
+    why: "a session is told that the difference outranks its instructions and how to read it",
+  },
+  Exempt {
     file: "stage-time.toml",
     keys: &["notice"],
     rules: &[Long],

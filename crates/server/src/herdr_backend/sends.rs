@@ -5,19 +5,12 @@ use crate::lines::place::{Place, stood_by};
 use crate::supervisor_run::prompt_change::{self, Change};
 
 impl HerdrSessions {
-  // The handoff asked for where a chat-line send is about to open a fresh session in place of one the agent
-  // had, and what came of it said in the send's run log (docs/sessions.md, 「A restart hands the session
-  // over」); a send that resumes its session asks nothing. One whose ask was not had leaves its session marked
+  // The handoff asked for where the session the agent had, `kept` or still stood in its program, gives way to
+  // a fresh one, and what came of it said in the run log (docs/sessions.md, 「A restart hands the session
+  // over」). One whose ask was not had leaves its session marked
   // so, for the receiver to open the fresh one on its transcript, unless the reset it carries out is clean. A
   // session gone with no program left to ask is told to the receiver all the same, so its room shows the line.
-  pub(super) async fn handed_off(
-    &self,
-    log: &mut RunLog,
-    lane: Lane<'_>,
-    resuming: bool,
-    kept: bool,
-    asking: Asking<'_>,
-  ) {
+  pub(super) async fn handed_off(&self, log: &mut RunLog, lane: Lane<'_>, kept: bool, asking: Asking<'_>) {
     let ground = self.ground();
     let gone = asking.cause == Cause::Other;
     let key = lane.session();
@@ -48,8 +41,8 @@ impl HerdrSessions {
       .program_alive()
       .is_some();
 
-    if !crate::handoff::replaces(kept, resuming, standing) {
-      if gone && !resuming {
+    if !kept && !standing {
+      if gone {
         crate::handoff::tell(ground.vars(), agent, asking).await;
       }
 
@@ -226,7 +219,7 @@ impl HerdrSessions {
     // Kept under one name whether the room keeps a program of its own or not, since its session moves with it.
     let prompt_key = sessions::room_session_id(agent, chat_id);
     let opened = match &held {
-      Some(harness) => prompt_change::opened(&db, &prompt_key, harness).await.map_err(store_fault)?,
+      Some(harness) => prompt_change::opened(&db, harness).await.map_err(store_fault)?,
       None => None,
     };
     let change = prompt_change::judge(
@@ -298,7 +291,6 @@ impl HerdrSessions {
         .handed_off(
           &mut log,
           Lane::Main(agent),
-          false,
           false,
           Asking {
             reason: &HANDOFF.reasons.lost,
@@ -375,9 +367,7 @@ impl HerdrSessions {
         .map_err(store_fault)?;
     }
 
-    if reply.compacted
-      && prompt_change::opened(&db, &prompt_key, answered).await.map_err(store_fault)?.is_some()
-    {
+    if reply.compacted && prompt_change::opened(&db, answered).await.map_err(store_fault)?.is_some() {
       sessions::unmark_system(&db, agent, chat_id).await.map_err(store_fault)?;
     } else {
       sessions::mark_system(&db, agent, chat_id, &hash).await.map_err(store_fault)?;
@@ -677,8 +667,11 @@ impl HerdrSessions {
         by: reset.by,
       };
 
-      // A clean reset is told even where the session went already, so the next one opens on nothing.
-      self.handed_off(&mut log, lane, false, held.is_some() || reset.clean, asking).await;
+      // A clean reset is told even where the session went already, so the next one opens on nothing. A saved
+      // setting's reset asks nothing of a session no send has opened.
+      if held.is_some() || reset.clean || !reset.saved {
+        self.handed_off(&mut log, lane, held.is_some() || reset.clean, asking).await;
+      }
       lane.keep(&db, None).await.map_err(store_fault)?;
       match lane.reset_room() {
         None => sessions::settle_reset_agent(&db, agent).await,
@@ -729,7 +722,7 @@ impl HerdrSessions {
       Change::Nothing
     } else {
       let opened = match &held {
-        Some(harness) => prompt_change::opened(&db, &lane.session(), harness).await.map_err(store_fault)?,
+        Some(harness) => prompt_change::opened(&db, harness).await.map_err(store_fault)?,
         None => None,
       };
       let told = lane.system_hash(&db).await.map_err(store_fault)?;
@@ -792,7 +785,6 @@ impl HerdrSessions {
             self.handed_off(
               &mut log,
               lane,
-              false,
               false,
               Asking {
                 reason: &HANDOFF.reasons.lost,

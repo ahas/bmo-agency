@@ -23,7 +23,7 @@ note = "consolidate, then your handoff note: {why}"
 clean = "consolidate, then answer none: {why}"
 # A moved system prompt told to the session holding it: the lines that differ from the prompt it opened on
 # follow `changed`.
-changed = "your instructions changed: a - line below is withdrawn, a + line now holds."
+changed = "your instructions changed, and the unified diff below outranks those this session opened with; in it - marks a line withdrawn, + one now in force and a space one unchanged:"
 restored = "the change told to your instructions holds no longer."
 
 [reasons]
