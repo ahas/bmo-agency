@@ -12,13 +12,18 @@
 //! other's.
 
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bmo_app_testing::postgres::{FRESH, create, drop_database, lives};
 pub use bmo_app_testing::postgres::{address_of, server, test_address};
-use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, Value};
+use sea_orm::{
+  ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, RuntimeErr, Statement,
+  Value,
+};
 use sqlx::postgres::PgConnection;
 use sqlx::{Connection as _, Executor};
+
+use crate::wait::NEVER;
 
 /// What a template's name begins with, followed by the binary's claim and a count.
 const TEMPLATE: &str = "agency_rs_tmpl_";
@@ -241,13 +246,22 @@ async fn template() -> String {
     .clone()
 }
 
-/// A connection to a database of the test server.
+/// A connection to a database of the test server, asked again while the pool times out reaching it.
 pub async fn connect(database: &str) -> DatabaseConnection {
   let mut options = ConnectOptions::new(address_of(database));
 
   options.sqlx_logging(false).max_connections(4);
 
-  Database::connect(options).await.unwrap()
+  let began = Instant::now();
+
+  loop {
+    match Database::connect(options.clone()).await {
+      Err(DbErr::Conn(RuntimeErr::SqlxError(sqlx::Error::PoolTimedOut))) if began.elapsed() < NEVER => {
+        tokio::time::sleep(ADMIN_PAUSE).await;
+      }
+      connected => return connected.unwrap(),
+    }
+  }
 }
 
 /// A new database of this binary's, named under `prefix` and made from `template`; its name. A name that already

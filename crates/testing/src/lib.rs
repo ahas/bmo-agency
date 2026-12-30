@@ -21,6 +21,7 @@ pub mod service;
 pub mod standing;
 pub mod supply;
 pub mod tool_host;
+pub mod wait;
 pub mod wording;
 
 use std::path::Path;

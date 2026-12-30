@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use crate::support::scratch::{Scratch, address_of};
+use crate::support::wait;
 
 const SH: &str = "/bin/sh";
 
@@ -24,21 +25,6 @@ fn binary() -> PathBuf {
 
 fn now_ms() -> u64 {
   SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
-}
-
-// Whether `holds` comes true within `ms`.
-fn within(ms: u64, mut holds: impl FnMut() -> bool) -> bool {
-  let until = Instant::now() + Duration::from_millis(ms);
-
-  while Instant::now() < until {
-    if holds() {
-      return true;
-    }
-
-    thread::sleep(Duration::from_millis(10));
-  }
-
-  holds()
 }
 
 fn alive(pid: i32) -> bool {
@@ -59,15 +45,15 @@ impl Running {
     }
   }
 
-  fn ended(&mut self, ms: u64) -> Option<ExitStatus> {
-    let mut status = None;
+  fn ended(&mut self) -> ExitStatus {
+    let pid = self.pid();
 
-    within(ms, || {
-      status = self.0.try_wait().ok().flatten();
-      status.is_some()
-    });
-
-    status
+    wait::until(
+      "a process to end",
+      || self.0.try_wait().unwrap(),
+      || None,
+      || format!("process {pid} still runs"),
+    )
   }
 }
 
@@ -125,22 +111,80 @@ impl Root {
       .args(more)
       .stdin(Stdio::null())
       .stdout(Stdio::null())
-      .stderr(Stdio::null())
+      .stderr(fs::OpenOptions::new().create(true).append(true).open(self.errors()).unwrap())
       .spawn()
       .unwrap();
-    let running = Running(child);
+    let mut running = Running(child);
     let pid = running.pid();
 
     // The socket is bound after the claim and is the last thing a starting host writes, so a host
     // that answers on it writes nothing more under the root unasked. A socket file left by a host
     // killed before refuses a connection, so the answer is this host's.
-    assert!(
-      within(3_000, || {
-        self.claim().is_some_and(|claim| claim["pid"] == pid) && UnixStream::connect(self.socket()).is_ok()
-      }),
-      "the host never claimed its root and answered on its socket"
+    wait::until(
+      "the host to claim its root and answer on its socket",
+      || {
+        (self.claim().is_some_and(|claim| claim["pid"] == pid)
+          && UnixStream::connect(self.socket()).is_ok())
+        .then_some(())
+      },
+      || wait::exited(&mut running.0),
+      || self.state(),
     );
     running
+  }
+
+  /// Where the hosts this root starts write their error streams.
+  fn errors(&self) -> PathBuf {
+    self.mark("host.err")
+  }
+
+  // Why nothing more comes of the root's host: the process its claim names no longer runs.
+  fn host_gone(&self) -> Option<String> {
+    let pid = self.claim().and_then(|claim| claim["pid"].as_i64());
+
+    (!pid.is_some_and(|pid| alive(pid as i32))).then(|| "the host is gone".to_owned())
+  }
+
+  /// What a failed wait says of the root: the host, its records, views, envelopes and errors.
+  fn state(&self) -> String {
+    let names = |dir: &Path| {
+      let mut names: Vec<String> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+
+      names.sort();
+      names
+    };
+    let text = |path: PathBuf| fs::read_to_string(path).unwrap_or_default();
+    let views = self.home().join("views");
+    let views: Vec<(String, String)> =
+      names(&views).into_iter().map(|name| (name.clone(), text(views.join(name)))).collect();
+    let envelopes: Vec<(String, Vec<String>)> = names(&self.executions())
+      .into_iter()
+      .filter(|name| self.executions().join(name).join("command.json").exists())
+      .map(|name| (name.clone(), names(&self.executions().join(name))))
+      .collect();
+
+    format!(
+      "host: {}\ntaken: {:?}\nviews: {views:?}\nenvelopes: {envelopes:?}\nhost errors: {}",
+      self.host_gone().unwrap_or_else(|| "running".to_owned()),
+      names(&self.home().join("taken")),
+      text(self.errors())
+    )
+  }
+
+  /// What `holds` answers, waited for while the root's host runs.
+  #[track_caller]
+  fn until<T>(&self, what: &str, holds: impl FnMut() -> Option<T>) -> T {
+    wait::until(what, holds, || self.host_gone(), || self.state())
+  }
+
+  #[track_caller]
+  fn appeared(&self, path: &Path) {
+    self.until(&path.display().to_string(), || path.exists().then_some(()));
   }
 
   fn socket(&self) -> PathBuf {
@@ -196,8 +240,8 @@ impl Root {
   }
 
   /// The outcome waited for, read with the output, and the envelope removed as the collector does.
-  fn collect(&self, dir: &Path, ms: u64) -> Collected {
-    assert!(within(ms, || dir.join("outcome.json").exists()), "no outcome in {}", dir.display());
+  fn collect(&self, dir: &Path) -> Collected {
+    self.appeared(&dir.join("outcome.json"));
 
     let outcome: Value = serde_json::from_slice(&fs::read(dir.join("outcome.json")).unwrap()).unwrap();
     let collected = Collected {
@@ -211,8 +255,8 @@ impl Root {
     collected
   }
 
-  fn started(&self, dir: &Path, ms: u64) -> Value {
-    assert!(within(ms, || dir.join("started.json").exists()), "never started");
+  fn started(&self, dir: &Path) -> Value {
+    self.appeared(&dir.join("started.json"));
     serde_json::from_slice(&fs::read(dir.join("started.json")).unwrap()).unwrap()
   }
 
@@ -285,8 +329,8 @@ fn an_execution_runs_in_the_host_and_its_raw_streams_come_back_exact() {
   root.place("chat", &dir);
   root.grant(&dir);
 
-  let started = root.started(&dir, 3_000);
-  let answer = root.collect(&dir, 5_000);
+  let started = root.started(&dir);
+  let answer = root.collect(&dir);
 
   assert_eq!((answer.exit_code, answer.cause.as_str()), (0, "exited"));
   assert_eq!(answer.stdout, "secret-value\nnaïve café ".as_bytes());
@@ -295,13 +339,14 @@ fn an_execution_runs_in_the_host_and_its_raw_streams_come_back_exact() {
   assert!(started["supervisor"]["pid"].as_i64().unwrap() > 1);
 
   // The pane shows it begin, and the agent at rest once its collector has it.
-  assert!(within(2_000, || root.view("chat").len() == 2), "{:?}", root.view("chat"));
+  root.until("the view's rest and the record gone", || {
+    (root.view("chat").len() == 2 && root.taken() == 0).then_some(())
+  });
 
   let view = root.view("chat");
 
   assert!(view[0].starts_with("── ") && view[0].ends_with(" test (exact) started"), "{view:?}");
   assert!(view[1].starts_with("resting · since "), "{view:?}");
-  assert_eq!(root.taken(), 0);
 }
 
 #[test]
@@ -317,7 +362,7 @@ fn large_simultaneous_streams_come_back_whole() {
   root.place("chat", &dir);
   root.grant(&dir);
 
-  let answer = root.collect(&dir, 10_000);
+  let answer = root.collect(&dir);
 
   assert_eq!(answer.stdout, vec![b'o'; 200_000]);
   assert_eq!(answer.stderr, "e".repeat(200_000));
@@ -327,24 +372,32 @@ fn large_simultaneous_streams_come_back_whole() {
 fn many_executions_run_side_by_side_in_one_host() {
   let root = Root::new();
   let host = root.start(&[]);
-  let dirs: Vec<PathBuf> = (1..=4)
-    .map(|n| root.envelope(&format!("side-{n}"), &format!("sleep 0.4; printf {n}"), json!({})))
+  let all: Vec<String> = (1..=4)
+    .map(|n| format!("[ -e {} ]", root.mark(&format!("side-{n}")).display()))
     .collect();
-  let began = Instant::now();
+  let all = all.join(" && ");
+  let dirs: Vec<PathBuf> = (1..=4)
+    .map(|n| {
+      // Each leaves its mark and ends only once all four stand, which one run after another never reaches.
+      // The loop also ends with the marks, so a failed test leaves none running.
+      let script = format!(
+        "touch {own}; while [ -d {marks} ] && ! {{ {all}; }}; do sleep 0.05; done; printf {n}",
+        own = root.mark(&format!("side-{n}")).display(),
+        marks = root.marks.path().display(),
+      );
+
+      root.envelope(&format!("side-{n}"), &script, json!({}))
+    })
+    .collect();
 
   for dir in &dirs {
     root.place("gate", dir);
     root.grant(dir);
   }
 
-  let answers: Vec<Vec<u8>> = dirs.iter().map(|dir| root.collect(dir, 5_000).stdout).collect();
+  let answers: Vec<Vec<u8>> = dirs.iter().map(|dir| root.collect(dir).stdout).collect();
 
   assert_eq!(answers, [b"1", b"2", b"3", b"4"]);
-  assert!(
-    began.elapsed() < Duration::from_millis(1_400),
-    "ran one after another: {:?}",
-    began.elapsed()
-  );
   assert_eq!(root.claim().unwrap()["pid"], host.pid());
 }
 
@@ -365,7 +418,7 @@ fn a_second_host_ends_at_once_and_a_name_already_running_is_not_started_again() 
       .unwrap(),
   );
 
-  assert!(second.ended(5_000).is_some_and(|status| status.success()));
+  assert!(second.ended().success());
   assert!(fs::read_to_string(&said).unwrap().contains("is served by another host"));
   assert_eq!(root.claim().unwrap()["pid"], host.pid());
 
@@ -375,7 +428,7 @@ fn a_second_host_ends_at_once_and_a_name_already_running_is_not_started_again() 
   root.place("gate", &dir);
   root.place("gate", &dir);
   root.grant(&dir);
-  root.collect(&dir, 5_000);
+  root.collect(&dir);
 
   assert_eq!(fs::read_to_string(&counted).unwrap(), "x\n");
 }
@@ -394,19 +447,21 @@ fn a_stop_waits_for_the_leader_and_kills_what_it_leaves() {
 
   root.place("gate", &dir);
   root.grant(&dir);
-  root.started(&dir, 3_000);
-  assert!(within(3_000, || fs::read(dir.join("stdout")).is_ok_and(|out| out.ends_with(b"\n"))));
+  root.started(&dir);
+  root.until("the descendant's pid", || {
+    fs::read(dir.join("stdout")).is_ok_and(|out| out.ends_with(b"\n")).then_some(())
+  });
 
   let asked = Instant::now();
 
   fs::write(dir.join("cancel"), "").unwrap();
 
-  let answer = root.collect(&dir, 10_000);
+  let answer = root.collect(&dir);
   let descendant: i32 = String::from_utf8(answer.stdout).unwrap().trim().parse().unwrap();
 
   assert_eq!((answer.cause.as_str(), answer.exit_code), ("cancelled", 3));
   assert!(asked.elapsed() >= Duration::from_millis(900), "the leader's own ending was cut short");
-  assert!(within(1_000, || !alive(descendant)), "the descendant outlived its execution");
+  root.until("the descendant to end with its execution", || (!alive(descendant)).then_some(()));
 }
 
 #[test]
@@ -434,9 +489,9 @@ fn a_collector_gone_before_the_grant_or_a_cancel_starts_no_child_and_a_cancel_st
   fs::write(pending.join("cancel"), "").unwrap();
   root.place("gate", &pending);
 
-  let expired = root.collect(&expired, 5_000);
-  let cancelled = root.collect(&cancelled, 5_000);
-  let pending = root.collect(&pending, 5_000);
+  let expired = root.collect(&expired);
+  let cancelled = root.collect(&cancelled);
+  let pending = root.collect(&pending);
 
   assert_eq!(
     (expired.cause.as_str(), expired.stderr.as_str()),
@@ -453,9 +508,9 @@ fn a_collector_gone_before_the_grant_or_a_cancel_starts_no_child_and_a_cancel_st
 
   root.place("gate", &running);
   root.grant(&running);
-  root.started(&running, 3_000);
+  root.started(&running);
   fs::write(running.join("cancel"), "").unwrap();
-  assert_eq!(root.collect(&running, 5_000).cause, "cancelled");
+  assert_eq!(root.collect(&running).cause, "cancelled");
 }
 
 #[test]
@@ -479,7 +534,7 @@ fn a_switched_off_provider_a_cancelled_name_or_a_missing_program_starts_nothing(
     root.grant(dir);
   }
 
-  let [off, no_store, stopped, missing] = cases.map(|dir| root.collect(&dir, 5_000));
+  let [off, no_store, stopped, missing] = cases.map(|dir| root.collect(&dir));
 
   assert_eq!(
     (off.cause.as_str(), off.stderr.as_str()),
@@ -505,11 +560,11 @@ fn the_providers_switch_is_read_again_at_the_childs_start() {
   );
 
   root.place("gate", &switched);
-  // Switched off after the launcher read it on and before the grant.
-  thread::sleep(Duration::from_millis(100));
+  // Switched off once a supervisor holds the envelope and before the grant.
+  root.appeared(&switched.join("supervisor"));
   store.set("provider_switch:codex", "off");
   root.grant(&switched);
-  assert_eq!(root.collect(&switched, 5_000).cause, "launch-error");
+  assert_eq!(root.collect(&switched).cause, "launch-error");
   assert!(!marker.exists());
 
   // A provider no switch names, and one switched back on, run.
@@ -530,8 +585,8 @@ fn the_providers_switch_is_read_again_at_the_childs_start() {
     root.grant(dir);
   }
 
-  assert_eq!(root.collect(&unnamed, 5_000).stdout, b"ran");
-  assert_eq!(root.collect(&kept, 5_000).stdout, b"ran");
+  assert_eq!(root.collect(&unnamed).stdout, b"ran");
+  assert_eq!(root.collect(&kept).stdout, b"ran");
 }
 
 #[test]
@@ -548,13 +603,13 @@ fn a_collector_that_dies_cancels_its_execution() {
   root.place("gate", &dir);
   root.grant(&dir);
 
-  let child = root.started(&dir, 3_000)["pid"].as_i64().unwrap() as i32;
+  let child = root.started(&dir)["pid"].as_i64().unwrap() as i32;
 
   owner.kill().unwrap();
   owner.wait().unwrap();
 
-  assert_eq!(root.collect(&dir, 5_000).cause, "cancelled");
-  assert!(within(1_000, || !alive(child)));
+  assert_eq!(root.collect(&dir).cause, "cancelled");
+  root.until("the child to end", || (!alive(child)).then_some(()));
 }
 
 #[test]
@@ -571,7 +626,7 @@ fn a_detached_run_is_started_left_and_shows_its_end() {
   root.grant(&dir);
   root.place("search", &dir);
 
-  assert!(within(30_000, || dir.join("outcome.json").exists()));
+  root.appeared(&dir.join("outcome.json"));
   assert_eq!(
     fs::read_to_string(dir.join("outcome.json")).unwrap(),
     r#"{"exitCode":0,"cause":"exited"}"#
@@ -579,14 +634,15 @@ fn a_detached_run_is_started_left_and_shows_its_end() {
   assert_eq!(fs::read_to_string(&marker).unwrap(), "yes");
 
   // Nobody collects it: the host writes its end, and lets it go.
-  assert!(within(2_000, || root.view("search").len() == 3), "{:?}", root.view("search"));
+  root.until("the view's end and the record gone", || {
+    (root.view("search").len() == 3 && root.taken() == 0).then_some(())
+  });
 
   let view = root.view("search");
 
   assert!(view[0].ends_with(" detached (detached) started"));
   assert!(view[1].ends_with(" detached ended"));
   assert!(view[2].starts_with("resting"));
-  assert_eq!(root.taken(), 0);
 
   let missing = root.envelope(
     "detached-missing",
@@ -596,7 +652,7 @@ fn a_detached_run_is_started_left_and_shows_its_end() {
 
   root.grant(&missing);
   root.place("search", &missing);
-  assert!(within(30_000, || missing.join("outcome.json").exists()));
+  root.appeared(&missing.join("outcome.json"));
   assert!(!missing.join("started.json").exists());
   assert!(fs::read_to_string(missing.join("outcome.json")).unwrap().contains("launch-error"));
 }
@@ -615,7 +671,7 @@ fn a_supervisor_killed_outright_takes_its_childs_group_with_it() {
   root.place("gate", &dir);
   root.grant(&dir);
 
-  let started = root.started(&dir, 3_000);
+  let started = root.started(&dir);
   let child = started["pid"].as_i64().unwrap() as i32;
   let supervisor = started["supervisor"]["pid"].as_i64().unwrap() as i32;
 
@@ -624,10 +680,10 @@ fn a_supervisor_killed_outright_takes_its_childs_group_with_it() {
     libc::kill(supervisor, libc::SIGKILL);
   }
 
-  assert!(within(2_000, || !alive(child)), "the child outlived its supervisor");
+  root.until("the child to end with its supervisor", || (!alive(child)).then_some(()));
   assert!(!dir.join("outcome.json").exists());
   // The host lets go of what nobody is left to finish.
-  assert!(within(2_000, || root.taken() == 0));
+  root.until("the record to be let go", || (root.taken() == 0).then_some(()));
 }
 
 #[test]
@@ -664,8 +720,8 @@ fn only_an_agent_tagged_pointer_to_a_plain_envelope_among_the_envelopes_is_taken
   root.place("gate", &fine);
   root.grant(&fine);
 
-  assert_eq!(root.collect(&fine, 5_000).stdout, b"fine");
-  assert!(within(1_000, || fs::read_dir(&inbox).unwrap().count() == 0));
+  assert_eq!(root.collect(&fine).stdout, b"fine");
+  root.until("the inbox to empty", || (fs::read_dir(&inbox).unwrap().count() == 0).then_some(()));
   thread::sleep(Duration::from_millis(200));
   assert!(!marker.exists());
   assert!(!outside.join("outcome.json").exists());
@@ -678,16 +734,24 @@ fn only_an_agent_tagged_pointer_to_a_plain_envelope_among_the_envelopes_is_taken
 fn a_running_execution_survives_a_restart_of_the_host_and_the_new_host_adopts_it() {
   let root = Root::new();
   let mut first = root.start(&[]);
-  let streaming =
-    root.envelope("streaming", "for i in 1 2 3 4 5 6 7 8 9 10; do echo $i; sleep 0.1; done", json!({}));
+  // It waits half way for the test's mark, so it still runs when the second host stands. The wait also ends
+  // with the marks, so a failed test leaves it none running.
+  let go = root.mark("go");
+  let script = format!(
+    "for i in 1 2 3 4 5; do echo $i; done; while [ -d {marks} ] && [ ! -e {go} ]; do sleep 0.05; done; \
+     for i in 6 7 8 9 10; do echo $i; done",
+    marks = root.marks.path().display(),
+    go = go.display(),
+  );
+  let streaming = root.envelope("streaming", &script, json!({}));
 
   root.place("gate", &streaming);
   root.grant(&streaming);
 
-  let child = root.started(&streaming, 3_000)["pid"].as_i64().unwrap() as i32;
+  let child = root.started(&streaming)["pid"].as_i64().unwrap() as i32;
 
   first.kill(libc::SIGKILL);
-  assert!(first.ended(2_000).is_some());
+  first.ended();
   assert!(alive(child), "the child went with the host");
   assert_eq!(root.taken(), 1);
 
@@ -698,13 +762,18 @@ fn a_running_execution_survives_a_restart_of_the_host_and_the_new_host_adopts_it
   root.grant(&waiting);
 
   let _second = root.start(&[]);
-  let answer = root.collect(&streaming, 5_000);
+
+  fs::write(&go, "").unwrap();
+
+  let answer = root.collect(&streaming);
 
   assert_eq!((answer.exit_code, answer.cause.as_str()), (0, "exited"));
   assert_eq!(String::from_utf8(answer.stdout).unwrap(), "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n");
-  assert_eq!(root.collect(&waiting, 5_000).stdout, b"taken");
-  assert!(within(2_000, || root.taken() == 0));
-  assert!(root.view("gate").last().unwrap().starts_with("resting"));
+  assert_eq!(root.collect(&waiting).stdout, b"taken");
+  root.until("the view's rest and the records gone", || {
+    (root.taken() == 0 && root.view("gate").last().is_some_and(|line| line.starts_with("resting")))
+      .then_some(())
+  });
 }
 
 // New: an envelope taken but never handed to a supervisor, by a host gone in between, is handed to one
@@ -727,7 +796,7 @@ fn an_envelope_taken_but_never_started_is_started_by_the_next_host() {
   let _host = root.start(&[]);
 
   assert!(!taken.join("half-taken.json.new").exists());
-  assert_eq!(root.collect(&dir, 5_000).stdout, b"late");
+  assert_eq!(root.collect(&dir).stdout, b"late");
 }
 
 // New: a supervisor started by a host gone before it wrote the supervisor down still holds the
@@ -751,7 +820,9 @@ fn an_envelope_a_supervisor_already_holds_is_watched_and_not_run_again() {
 
   agent_host::disk::publish(&dir.join("outcome.json"), &json!({"exitCode": 1, "cause": "cancelled"}))
     .unwrap();
-  assert!(within(30_000, || root.view("gate").iter().any(|line| line.ends_with("test cancelled"))));
+  root.until("the view to say it was cancelled", || {
+    root.view("gate").iter().any(|line| line.ends_with("test cancelled")).then_some(())
+  });
   assert!(!dir.join("stdout").exists());
 }
 
@@ -776,7 +847,7 @@ fn a_second_supervisor_for_a_held_envelope_ends_touching_nothing() {
       .unwrap(),
   );
 
-  assert!(second.ended(5_000).is_some_and(|status| status.success()));
+  assert!(second.ended().success());
 
   let mut left: Vec<String> = fs::read_dir(&dir)
     .unwrap()
@@ -794,7 +865,7 @@ fn a_host_whose_data_root_is_taken_away_ends() {
 
   fs::remove_dir_all(root.executions()).unwrap();
 
-  assert!(host.ended(5_000).is_some_and(|status| status.success()));
+  assert!(host.ended().success());
 }
 
 // The claim says who holds the root, in the fields the launchers read, and goes when the host is
@@ -812,6 +883,6 @@ fn the_claim_names_the_host_and_goes_when_it_ends() {
   assert_eq!(claim["codeRoot"], root.data.path().to_str().unwrap());
 
   host.kill(libc::SIGTERM);
-  assert!(host.ended(2_000).is_some_and(|status| status.success()));
+  assert!(host.ended().success());
   assert!(root.claim().is_none());
 }

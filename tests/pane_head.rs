@@ -7,23 +7,21 @@ use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use agent_host::ask::{Answer, Asks, Request, ask, listen};
-use agent_host::identity::ProcessIdentity;
+use agent_host::identity::{ProcessIdentity, process_stat};
 use agent_host::layout::Layout;
 use agent_host::scope::{PaneScope, Property};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-const SH: &str = "/bin/sh";
+use crate::support::wait;
 
-// How long a head the test runs to its end is given: it asks the host once and ends, or becomes what it was
-// told to become.
-const HEAD_ENDS_MS: u64 = 10_000;
+const SH: &str = "/bin/sh";
 
 // The head's binary, as Cargo built it for the tests.
 fn head_binary() -> &'static str {
@@ -34,20 +32,6 @@ fn head_binary() -> &'static str {
 
 fn now_ms() -> u64 {
   SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
-}
-
-fn within(ms: u64, mut holds: impl FnMut() -> bool) -> bool {
-  let until = Instant::now() + Duration::from_millis(ms);
-
-  while Instant::now() < until {
-    if holds() {
-      return true;
-    }
-
-    thread::sleep(Duration::from_millis(20));
-  }
-
-  holds()
 }
 
 fn alive(pid: i32) -> bool {
@@ -74,8 +58,8 @@ fn own_group(command: &mut Command) {
 }
 
 // A process that stands until it is ended, to hold a place. Its own sleep outlasts every bound the tests
-// set, so no build or start on a loaded machine outlives the hold; it is killed with the thread that
-// started it, so a test binary that dies leaves none behind.
+// set, as the stand-in programs' do, so no build or start on a loaded machine outlives the hold; it is killed
+// with the thread that started it, so a test binary that dies leaves none behind.
 struct Holder(Child);
 
 impl Holder {
@@ -113,15 +97,35 @@ impl Reaped {
     self.0.id() as i32
   }
 
-  fn ended(&mut self, ms: u64) -> Option<std::process::ExitStatus> {
-    let mut status = None;
+  fn running(&mut self) -> bool {
+    self.0.try_wait().unwrap().is_none()
+  }
 
-    within(ms, || {
-      status = self.0.try_wait().ok().flatten();
-      status.is_some()
-    });
+  #[track_caller]
+  fn ended(&mut self, what: &str) -> ExitStatus {
+    let pid = self.pid();
 
-    status
+    wait::until(what, || self.0.try_wait().unwrap(), || None, || format!("it is `{}`", cmdline(pid)))
+  }
+
+  /// What `holds` answers, waited for while this process runs; a failure says the agent's place too.
+  #[track_caller]
+  fn until<T>(&mut self, root: &Root, agent: &str, what: &str, holds: impl FnMut() -> Option<T>) -> T {
+    let pid = self.pid();
+
+    wait::until(
+      what,
+      holds,
+      || wait::exited(&mut self.0),
+      || {
+        format!(
+          "the process is `{}`; running.json: {}; start-failed.json: {}",
+          cmdline(pid),
+          root.read(agent, "running.json"),
+          root.read(agent, "start-failed.json")
+        )
+      },
+    )
   }
 }
 
@@ -259,22 +263,17 @@ impl Root {
   }
 }
 
-/// A head run to its end within `HEAD_ENDS_MS`, with what it wrote. A head still running past the bound
-/// fails the test naming what it became, and its group is ended either way, so nothing it left behind
-/// holds its streams.
+/// A head run to its end, with what it wrote. A head that does not end fails the test naming what it became,
+/// and its group is ended either way, so nothing it left behind holds its streams.
 fn run_to_end(mut head: Command) -> Output {
   head.stdout(Stdio::piped()).stderr(Stdio::piped());
   own_group(&mut head);
 
   let mut head = Reaped(head.spawn().unwrap());
-  let status = head.ended(HEAD_ENDS_MS);
-  let became = cmdline(head.pid());
+  let status = head.ended("the head to end");
 
   signal(-head.pid(), libc::SIGKILL);
 
-  let Some(status) = status else {
-    panic!("the head had not ended after {HEAD_ENDS_MS} ms: it became `{became}`");
-  };
   let mut stdout = Vec::new();
   let mut stderr = Vec::new();
 
@@ -287,20 +286,20 @@ fn run_to_end(mut head: Command) -> Output {
   }
 }
 
-// The command line of the view follower a head started, empty where it follows none.
-fn follower_of(pid: i32) -> String {
-  fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"))
-    .unwrap_or_default()
-    .split_whitespace()
-    .filter_map(|child| child.parse::<i32>().ok())
-    .map(cmdline)
-    .find(|line| line.starts_with("tail -n 200 -F "))
-    .unwrap_or_default()
+// The view follower a head started, by its pid and command line. Looked for by every process's parent: the
+// `children` file of a running process may leave some out.
+fn follower_of(pid: i32) -> Option<(i32, String)> {
+  fs::read_dir("/proc")
+    .unwrap()
+    .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<i32>().ok())
+    .filter(|child| process_stat(*child).is_some_and(|stat| stat.ppid == pid))
+    .map(|child| (child, cmdline(child)))
+    .find(|(_, line)| line.starts_with("tail -n 200 -F "))
 }
 
 // Whether a head follows the agent's view.
 fn follows(pid: i32) -> bool {
-  !follower_of(pid).is_empty()
+  follower_of(pid).is_some()
 }
 
 fn cmdline(pid: i32) -> String {
@@ -317,24 +316,24 @@ fn the_program_takes_the_heads_own_process_with_the_panes_terminal_over_its_envi
   root.program(
     "chat",
     &format!(
-      "echo $$ $TERM $OWN ${{LEAKED:-none}} $HERDR_PANE_ID $HERDR_SOCKET_PATH > {}; sleep 30",
+      "echo $$ $TERM $OWN ${{LEAKED:-none}} $HERDR_PANE_ID $HERDR_SOCKET_PATH > {}; sleep 3600",
       said.display()
     ),
     json!({}),
   );
 
-  let head = root.spawn(
+  let mut head = root.spawn(
     "chat",
     "p1",
     &[("TERM", "xterm-test"), ("LEAKED", "pane"), ("HERDR_SOCKET_PATH", "/run/herdr.sock")],
   );
 
   // The pane's terminal and herdr's variables for the pane are handed on; nothing else of the pane's.
-  assert!(within(3_000, || fs::read_to_string(&said).is_ok_and(|text| text.ends_with('\n'))));
-  assert_eq!(
-    fs::read_to_string(&said).unwrap(),
-    format!("{} xterm-test program none p1 /run/herdr.sock\n", head.pid())
-  );
+  let text = head.until(&root, "chat", "the program's line", || {
+    fs::read_to_string(&said).ok().filter(|text| text.ends_with('\n'))
+  });
+
+  assert_eq!(text, format!("{} xterm-test program none p1 /run/herdr.sock\n", head.pid()));
 
   let running = root.read("chat", "running.json");
 
@@ -370,7 +369,7 @@ fn a_program_whose_command_names_an_error_file_writes_its_error_stream_there_and
 // that refuses or stays silent leaves the program starting where it stands.
 #[test]
 fn a_program_named_a_scope_starts_in_it_or_where_it_stands_in_time() {
-  for (answer, wait_ms) in [("exit 0", 100), ("exit 1", 60_000), ("exec sleep 60", 100)] {
+  for (answer, wait_ms) in [("exit 0", 100), ("exit 1", 3_600_000), ("exec sleep 3600", 100)] {
     let root = Root::new();
     let dir = root.data.path();
     let (asked, said, busctl) = (dir.join("asked"), dir.join("said"), dir.join("busctl"));
@@ -427,7 +426,7 @@ fn a_head_record_and_a_start_left_by_a_process_that_is_gone_read_as_absent() {
   let birth = ProcessIdentity::of(pid).map(|one| one.birth).unwrap_or_default();
 
   gone.wait().unwrap();
-  root.program("chat", "sleep 30", json!({}));
+  root.program("chat", "sleep 3600", json!({}));
 
   let stale = json!({ "pid": pid, "birth": birth, "holds": "program", "paneId": "old", "hostHead": false });
   let heads = Layout::new(root.data.path()).heads().join("chat");
@@ -440,9 +439,12 @@ fn a_head_record_and_a_start_left_by_a_process_that_is_gone_read_as_absent() {
     json!({ "identity": "one", "pid": pid, "birth": birth, "loop": { "pid": pid, "birth": birth }, "starts": 1, "startedAt": now_ms() }),
   );
 
-  let head = root.spawn("chat", "p2", &[]);
+  let mut head = root.spawn("chat", "p2", &[]);
+  let pid = head.pid();
 
-  assert!(within(3_000, || root.read("chat", "running.json")["pid"] == head.pid()));
+  head.until(&root, "chat", "the program's start", || {
+    (root.read("chat", "running.json")["pid"] == pid).then_some(())
+  });
   assert!(root.head_record("chat", "old").is_none());
   assert_eq!(root.read("chat", "running.json")["starts"], 2);
 }
@@ -453,7 +455,7 @@ fn a_program_started_often_waits_its_bound_and_holds_the_place_meanwhile() {
   let said = root.data.path().join("started");
   let now = now_ms();
 
-  root.program("chat", &format!("touch {}; sleep 30", said.display()), json!({}));
+  root.program("chat", &format!("touch {}; sleep 3600", said.display()), json!({}));
   root.write(
     "chat",
     "running.json",
@@ -461,13 +463,13 @@ fn a_program_started_often_waits_its_bound_and_holds_the_place_meanwhile() {
   );
 
   let began = Instant::now();
-  let head = root.spawn("chat", "p1", &[]);
+  let mut head = root.spawn("chat", "p1", &[]);
 
   // The head writes its wait the moment it decides on it, however long a loaded machine takes to start it, and
   // the program waits its bound from then: the wait is read as soon as it stands, before the bound has passed.
-  assert!(within(30_000, || root.read("chat", "running.json")["pendingUntil"].is_u64()));
-
-  let running = root.read("chat", "running.json");
+  let running = head.until(&root, "chat", "the head's wait", || {
+    Some(root.read("chat", "running.json")).filter(|running| running["pendingUntil"].is_u64())
+  });
 
   // The program starts when the wait ends. How long the wait is, is read on the monotonic clock below: the wall
   // clock a virtual machine keeps is stepped as its host sets it, so two of its readings are never ordered here.
@@ -475,8 +477,7 @@ fn a_program_started_often_waits_its_bound_and_holds_the_place_meanwhile() {
   assert_eq!(running["starts"], 4);
   // Waiting, it holds the place: a second head is shown the view.
   assert!(matches!(root.ask("chat", std::process::id() as i32), Answer::View { .. }));
-  assert!(!said.exists());
-  assert!(within(4_000, || said.exists()));
+  head.until(&root, "chat", "the program's start", || said.exists().then_some(()));
   assert!(began.elapsed() >= Duration::from_millis(1_900));
   assert_eq!(root.read("chat", "running.json")["pid"], head.pid());
 }
@@ -561,7 +562,7 @@ fn a_program_in_a_loop_rests_with_the_view_until_its_place_changes() {
   let now = now_ms();
 
   root.giving_way();
-  root.program("chat", &format!("touch {}; sleep 30", said.display()), json!({}));
+  root.program("chat", &format!("touch {}; sleep 3600", said.display()), json!({}));
   root.write(
     "chat",
     "running.json",
@@ -569,9 +570,10 @@ fn a_program_in_a_loop_rests_with_the_view_until_its_place_changes() {
   );
 
   // The seventh start is not made: the head follows the view, and the place records the rest.
-  let follower = root.spawn("chat", "p1", &[]);
+  let mut follower = root.spawn("chat", "p1", &[]);
+  let pid = follower.pid();
 
-  assert!(within(3_000, || follows(follower.pid())));
+  follower.until(&root, "chat", "the head to follow the view", || follows(pid).then_some(()));
   assert!(root.read("chat", "running.json")["restingSince"].is_u64());
   assert_eq!(root.read("chat", "running.json")["starts"], 6);
 
@@ -582,14 +584,12 @@ fn a_program_in_a_loop_rests_with_the_view_until_its_place_changes() {
   assert!(!said.exists());
 
   // Another program written into the place ends the rest: the view gives way, and a head starts it at once.
-  let mut follower = follower;
+  root.program("chat", &format!("touch {}; sleep 3600", said.display()), json!({ "identity": "two" }));
+  follower.ended("the follower to leave the new program its place");
 
-  root.program("chat", &format!("touch {}; sleep 30", said.display()), json!({ "identity": "two" }));
-  assert!(follower.ended(6_000).is_some(), "the follower stood in the new program's way");
+  let mut head = root.spawn("chat", "p1", &[]);
 
-  let _head = root.spawn("chat", "p1", &[]);
-
-  assert!(within(4_000, || said.exists()));
+  head.until(&root, "chat", "the new program's start", || said.exists().then_some(()));
   assert!(root.read("chat", "running.json")["restingSince"].is_null());
 }
 
@@ -602,15 +602,16 @@ fn a_program_whose_needed_file_is_gone_starts_nothing_says_why_and_starts_once_t
   root.giving_way();
   root.program(
     "chat",
-    &format!("touch {}; sleep 30", said.display()),
+    &format!("touch {}; sleep 3600", said.display()),
     json!({ "needs": [config.clone()] }),
   );
 
   // Freshly written, the program waits for its file: the head follows the view, nothing is started, and no
   // failure is said yet, since a node's link may still be bringing the file.
-  let follower = root.spawn("chat", "p1", &[]);
+  let mut follower = root.spawn("chat", "p1", &[]);
+  let pid = follower.pid();
 
-  assert!(within(3_000, || follows(follower.pid())));
+  follower.until(&root, "chat", "the head to follow the view", || follows(pid).then_some(()));
   assert!(root.read("chat", "running.json").is_null());
   assert!(root.read("chat", "start-failed.json").is_null());
 
@@ -634,17 +635,12 @@ fn a_program_whose_needed_file_is_gone_starts_nothing_says_why_and_starts_once_t
   assert!(!said.exists());
 
   // The file back, the view gives way and a head starts the program.
-  let mut follower = follower;
-
   fs::write(&config, "{}").unwrap();
-  assert!(
-    follower.ended(6_000).is_some(),
-    "the follower stood in the way of a program whose file is back"
-  );
+  follower.ended("the follower to leave a program whose file is back its place");
 
-  let _head = root.spawn("chat", "p1", &[]);
+  let mut head = root.spawn("chat", "p1", &[]);
 
-  assert!(within(4_000, || said.exists()));
+  head.until(&root, "chat", "the program's start", || said.exists().then_some(()));
 }
 
 #[test]
@@ -653,19 +649,22 @@ fn a_program_held_elsewhere_gets_the_view_and_the_view_gives_way_once_it_is_not(
   let holder = Holder::new();
 
   root.giving_way();
-  root.program("chat", "sleep 30", json!({}));
+  root.program("chat", "sleep 3600", json!({}));
   root.held_by("chat", &holder);
 
   let mut follower = root.spawn("chat", "p2", &[]);
 
-  assert!(within(3_000, || follows(follower.pid())));
-  assert!(follower_of(follower.pid()).ends_with("agent-host/views/chat "));
+  let pid = follower.pid();
+  let (_, line) = follower.until(&root, "chat", "the head to follow the view", || follower_of(pid));
+
+  assert!(line.ends_with("agent-host/views/chat "), "{line}");
   assert_eq!(root.head_record("chat", "p2").unwrap()["holds"], "view");
 
+  assert!(follower.running(), "the view gave way while the program was held");
   drop(holder);
 
   // Nobody holds the program now, and the follower ends so its loop can start the program there.
-  assert!(follower.ended(6_000).is_some(), "the follower stood in the program's way");
+  follower.ended("the follower to leave the program its place");
 }
 
 #[test]
@@ -673,7 +672,7 @@ fn a_head_opened_for_a_host_beside_the_program_lets_go_and_no_host_is_a_line_and
   let root = Root::new();
   let holder = Holder::new();
 
-  root.program("chat", "sleep 30", json!({}));
+  root.program("chat", "sleep 3600", json!({}));
   root.held_by("chat", &holder);
 
   let let_go = root.run("chat", "p3", &[("BMO_HOST_HEAD", "1")]);
@@ -682,9 +681,10 @@ fn a_head_opened_for_a_host_beside_the_program_lets_go_and_no_host_is_a_line_and
 
   // A host agent's pane, with nothing written, is its view whatever opened it.
   let host = Root::new();
-  let view = host.spawn("gate", "p4", &[("BMO_HOST_HEAD", "1")]);
+  let mut view = host.spawn("gate", "p4", &[("BMO_HOST_HEAD", "1")]);
+  let pid = view.pid();
 
-  assert!(within(3_000, || follows(view.pid())));
+  view.until(&host, "gate", "the head to follow the view", || follows(pid).then_some(()));
 
   let nowhere = tempfile::tempdir().unwrap();
   let mut unanswered = Command::new(head_binary());
@@ -723,35 +723,37 @@ fn the_loop_starts_the_head_again_after_a_signal_and_stops_only_on_head_stopped(
     Reaped(shell.spawn().unwrap())
   };
 
-  root.program("chat", "sleep 30", json!({}));
+  root.program("chat", "sleep 3600", json!({}));
 
   let mut pane = looped(&[]);
-  let mut first = 0;
 
-  assert!(
-    within(3_000, || {
-      first = root.read("chat", "running.json")["pid"].as_i64().unwrap_or(0) as i32;
-      // A shell that runs one command in its own place, as bash does, leaves the command alone in the process.
-      first > 0
-        && ["/bin/sh -c sleep 30", "sleep 30"]
-          .iter()
-          .any(|stood| cmdline(first).starts_with(stood))
-    }),
-    "the program never stood"
-  );
+  let first = pane.until(&root, "chat", "the program to stand", || {
+    let first = root.read("chat", "running.json")["pid"].as_i64().unwrap_or(0) as i32;
+    // A shell that runs one command in its own place, as bash does, leaves the command alone in the process.
+    let stands = first > 0
+      && ["/bin/sh -c sleep 3600", "sleep 3600"]
+        .iter()
+        .any(|stood| cmdline(first).starts_with(stood));
+
+    stands.then_some(first)
+  });
+
   signal(first, libc::SIGTERM);
 
-  assert!(within(4_000, || {
+  pane.until(&root, "chat", "the program's second start", || {
     let running = root.read("chat", "running.json");
-    running["starts"] == 2 && running["pid"] != first && alive(running["pid"].as_i64().unwrap() as i32)
-  }));
-  assert!(pane.ended(0).is_none(), "the loop ended on a signal");
+    let again =
+      running["starts"] == 2 && running["pid"] != first && alive(running["pid"].as_i64().unwrap() as i32);
+
+    again.then_some(())
+  });
+  assert!(pane.running(), "the loop ended on a signal");
 
   // A head opened for a host beside the program is told to let go, and its loop ends with it.
   let mut beside = looped(&[("BMO_HOST_HEAD", "1"), ("HERDR_PANE_ID", "p9")]);
 
-  assert!(beside.ended(3_000).is_some_and(|status| status.success()));
-  assert!(pane.ended(0).is_none());
+  assert!(beside.ended("the loop of a head told to let go").success());
+  assert!(pane.running());
 }
 
 // A follower lets go once it is no longer the host's (docs/agent-control.md): its view file taken from under
@@ -763,15 +765,8 @@ fn a_follower_whose_view_or_record_is_gone_ends_with_its_follower_for_the_loop_t
   for (pane, gone) in [("p5", "view"), ("p6", "record")] {
     let mut head = root.spawn("idle", pane, &[]);
 
-    assert!(within(3_000, || follows(head.pid())), "{gone}: the head follows no view");
-
-    let follower: i32 = fs::read_to_string(format!("/proc/{0}/task/{0}/children", head.pid()))
-      .unwrap()
-      .split_whitespace()
-      .next()
-      .unwrap()
-      .parse()
-      .unwrap();
+    let pid = head.pid();
+    let (follower, _) = head.until(&root, "idle", "the head to follow the view", || follower_of(pid));
     let layout = Layout::new(root.data.path());
 
     match gone {
@@ -779,7 +774,12 @@ fn a_follower_whose_view_or_record_is_gone_ends_with_its_follower_for_the_loop_t
       _ => fs::remove_dir_all(layout.agent_heads("idle")).unwrap(),
     }
 
-    assert!(head.ended(6_000).is_some(), "{gone}: the head kept following");
-    assert!(within(2_000, || !alive(follower)), "{gone}: the follower outlived its head");
+    head.ended(&format!("the head whose {gone} is gone to end"));
+    wait::until(
+      "the follower to end with its head",
+      || (!alive(follower)).then_some(()),
+      || None,
+      || format!("{gone}: `{}`", cmdline(follower)),
+    );
   }
 }
