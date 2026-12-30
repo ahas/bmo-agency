@@ -1,3 +1,0 @@
-[test]
-# Every test file runs in a home of its own.
-preload = ["./support/setup.ts"]

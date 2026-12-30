@@ -1,5 +1,0 @@
-# The public plugin lists an installation reads until it names its own (docs/api.md, 「settings」).
-
-[[lists]]
-address = "https://github.com/ahas/bmo-plugins"
-on = true
