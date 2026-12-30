@@ -142,6 +142,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   | `picture-reader` | Picture reader | translate | none | 1 | none | none | policy | fresh |
   | `challenge-reader` | Challenge reader | translate | none | 1 | none | none | policy | fresh |
   | `screen-watcher` | Screen watcher | translate | none | 1 | none | none | policy | fresh |
+  | `talk-listener` | Talk listener | translate | none | 1 | none | none | policy | fresh |
   | `research-reviewer` | Research reviewer | search | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 1 | none | none | policy | fresh |
 
   A prompt and a provider prompt named by file are files under `prompts/roles/`. A `policy` description is
@@ -308,17 +309,19 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   takes the first registered provider that can answer, of those that are the platform's or an administrator's, on
   the newest model that provider's declaration calls of that tier, else another it offers. The role's declaration
   takes the same road where it holds none. From then on the agent is the owner's to change.
-- **`reviewer`, `picture-reader`, `challenge-reader` and `screen-watcher` take a light model** filed under whose
-  registration it is; `narrator` a light one and `voyager`, `seeker`, `translator` and `note-assistant` a main one,
-  filed under no one, since other units copy them.
+- **`reviewer`, `picture-reader`, `challenge-reader`, `screen-watcher` and `talk-listener` take a light
+  model** filed under whose registration it is; `narrator` a light one and `voyager`, `seeker`, `translator` and
+  `note-assistant` a main one, filed under no one, since other units copy them.
 - **A role whose feature carries pictures takes a model that reads them:** by its provider's declaration, else, for
   a registered model, by one question about a small picture of letters, whose answer is kept in a settings row. A
-  question nothing answered is asked again. `screen-watcher` takes a road of the model gateway alone.
+  question nothing answered is asked again. `screen-watcher` and `talk-listener` take a road of the
+  model gateway alone.
 
 ## A feature's agent
 
 - **A feature an agent is picked for** is declared under `[[functions]]`: `picture-reader`, `challenge-reader`,
-  `screen-watcher`, `research` and `research-review`, each with the role whose agent takes it where none is picked.
+  `screen-watcher`, `talk-listener`, `research` and `research-review`, each with the role whose agent takes it where
+  none is picked.
 - **A platform administrator picks an agent, switches the feature off or leaves the default** (`docs/api.md`,
   「agent-functions」). A picked agent that is gone, switched off or with no road rests the feature, and no other
   agent stands in. A refusal of a resting feature says why and where its agent is picked.

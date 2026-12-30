@@ -218,7 +218,7 @@ sessions = "fresh"
 order = []
 first_road = { model = "light", owned = true, thinking = false }
 
-# The agents features are asked of (docs/agent-roles.md, 「A feature's agent」). The first three lend their road
+# The agents features are asked of (docs/agent-roles.md, 「A feature's agent」). The first four lend their road
 # alone, as the reviewer does.
 [[roles]]
 name = "picture-reader"
@@ -246,6 +246,17 @@ first_road = { model = "light", owned = true, thinking = false }
 name = "screen-watcher"
 label = "Screen watcher"
 description = "Watches a PC's screen and answers what stands on it, at once."
+line = "translate"
+agents = 1
+bundles = []
+sessions = "fresh"
+order = []
+first_road = { model = "light", owned = true, thinking = false }
+
+[[roles]]
+name = "talk-listener"
+label = "Talk listener"
+description = "Judges whether words said while an assistant speaks in a live talk are meant for it, at once."
 line = "translate"
 agents = 1
 bundles = []
@@ -281,6 +292,11 @@ pictures = true
 name = "screen-watcher"
 role = "screen-watcher"
 pictures = true
+gateway = true
+
+[[functions]]
+name = "talk-listener"
+role = "talk-listener"
 gateway = true
 
 [[functions]]

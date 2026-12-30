@@ -43,7 +43,7 @@ fn catalogue(home: &std::path::Path) {
 }
 
 #[tokio::test]
-async fn with_claude_code_alone_each_role_takes_its_own_tier_once_and_the_screen_watch_none() {
+async fn with_claude_code_alone_each_role_takes_its_own_tier_once_and_a_gateway_feature_none() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
@@ -78,6 +78,7 @@ async fn with_claude_code_alone_each_role_takes_its_own_tier_once_and_the_screen
   }
 
   assert_eq!(seat(&scratch, "screen-watcher").await.model, None);
+  assert_eq!(seat(&scratch, "talk-listener").await.model, None);
 
   let declared = role_agents::named(scratch.db(), "platform-voyager").await.unwrap().unwrap();
 
@@ -130,7 +131,7 @@ async fn a_store_that_already_held_agents_keeps_every_road_it_had() {
   catalogue(home.path());
   // The store as it stood before the features: none of their roles, and roads of the deployment's own.
   for sql in [
-    r#"DELETE FROM "role_agents" WHERE "role" IN ('picture-reader', 'challenge-reader', 'screen-watcher', 'research-reviewer')"#,
+    r#"DELETE FROM "role_agents" WHERE "role" IN ('picture-reader', 'challenge-reader', 'screen-watcher', 'talk-listener', 'research-reviewer')"#,
     r#"UPDATE "role_agents" SET "provider" = NULL, "model" = NULL WHERE "role" IN ('narrator', 'seeker')"#,
   ] {
     scratch.run(sql, vec![]).await;
