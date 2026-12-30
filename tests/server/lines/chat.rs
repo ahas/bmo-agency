@@ -1825,7 +1825,7 @@ fn the_page_and_the_whole_prompt_stay_within_their_size() {
 }
 
 // The words a short line the system or the receiver puts into a chat or a live talk opens on, each of which
-// the prompt explains.
+// the prompt explains. The receiver's crates/receiver-policy/tests/notices.rs holds its lines to the same openers.
 #[test]
 fn every_short_line_a_chat_session_receives_is_told_whatever_its_talk_duty() {
   for talk in [TalkDuty::Apart, TalkDuty::Working, TalkDuty::Beside] {
