@@ -17,6 +17,7 @@ use serde_json::Value;
 
 use crate::door::record_secrets::{Readings, Tally};
 use crate::lines::place::{FAILURE_KIND, PLACE_VARIABLE, Place, is_run_variable};
+use crate::run_groups::StandingRun;
 use crate::verbs::agent_status::as_written;
 
 pub fn run_file(place: &Path) -> PathBuf {
@@ -53,6 +54,12 @@ pub struct PlaceRun {
 
 pub fn read_run(place: &Path) -> Option<PlaceRun> {
   serde_json::from_slice(&std::fs::read(run_file(place)).ok()?).ok()
+}
+
+/// Whether the place's run is still the one a standing run stands in, the bot's and not ended.
+pub fn goes_on(standing: &StandingRun) -> bool {
+  read_run(Path::new(&standing.place))
+    .is_some_and(|run| !run.person && run.ended_at.is_none() && run.started_at == standing.began_at)
 }
 
 fn write_run(place: &Path, run: &PlaceRun) -> std::io::Result<()> {

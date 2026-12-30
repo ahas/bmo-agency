@@ -299,7 +299,9 @@ impl Places {
         let places = sweeping.clone();
 
         async move {
-          for line in crate::run_groups::sweep(&places.ground.roots.data, None).await {
+          for line in
+            crate::run_groups::sweep(&places.ground.roots.data, None, crate::door::place_run::goes_on).await
+          {
             println!("{line}");
           }
 

@@ -12,6 +12,9 @@ members = [
   "crates/agent-host",
   "crates/pane-head",
   "crates/peers",
+  "crates/command-reading",
+  "crates/run-groups",
+  "crates/run-log",
   "crates/harness-machine",
   "crates/harness-providers",
   "crates/node-link",
@@ -152,6 +155,9 @@ reads = [
   "crates/node-link/**",
   "crates/pane-head/**",
   "crates/peers/**",
+  "crates/command-reading/**",
+  "crates/run-groups/**",
+  "crates/run-log/**",
   "crates/policy/**",
   "crates/programs/**",
   "crates/server/**",
@@ -280,6 +286,9 @@ bmo-app-transport = { workspace = true, features = ["serve"] }
 agency-checks = { path = ".", features = ["test-binaries"] }
 agency-server = { path = "crates/server" }
 server-base = { path = "crates/server-base" }
+command-reading = { path = "crates/command-reading" }
+run-groups = { path = "crates/run-groups" }
+run-log = { path = "crates/run-log" }
 bmo-agency-client = { path = "crates/client" }
 bmo-brain-client.workspace = true
 credential.workspace = true

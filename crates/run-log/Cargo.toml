@@ -1,0 +1,28 @@
+[package]
+name = "run-log"
+description = "The run log: one line for everything an agent did, written to the store as it happens."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The crate's tests stand in the root package's harness, so the library's own test target holds none: left
+# on, every test build compiles the whole library a second time for an empty binary.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+axum.workspace = true
+bmo-app-record.workspace = true
+harness-providers = { path = "../harness-providers" }
+inventory.workspace = true
+policy = { path = "../policy" }
+regex.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+server-base = { path = "../server-base" }
+sha2.workspace = true
+store = { path = "../store" }
+tokio.workspace = true

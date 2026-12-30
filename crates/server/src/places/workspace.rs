@@ -481,7 +481,14 @@ pub async fn clean(ground: &Ground, item: i64) -> Result<Vec<String>, Refusal> {
     }
 
     if ground.roots.own_data_root() {
-      lines.extend(crate::run_groups::sweep(&ground.roots.data, Some(Path::new(&path))).await);
+      lines.extend(
+        crate::run_groups::sweep(
+          &ground.roots.data,
+          Some(Path::new(&path)),
+          crate::door::place_run::goes_on,
+        )
+        .await,
+      );
     }
 
     let row = crate::queue::workers::worker_row(&ground.db, &worker).await?;

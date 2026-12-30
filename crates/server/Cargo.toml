@@ -40,10 +40,10 @@ bmo-app-service.workspace = true
 bmo-gate-client.workspace = true
 bmo-job-client.workspace = true
 bmo-pocket-client.workspace = true
-brush-parser.workspace = true
 shlex.workspace = true
 similar.workspace = true
 usage-windows = { path = "../usage-windows" }
+command-reading = { path = "../command-reading" }
 credential.workspace = true
 chrono = { workspace = true, features = ["clock"] }
 chrono-tz.workspace = true
@@ -73,6 +73,8 @@ regex.workspace = true
 reqwest.workspace = true
 rev_lines.workspace = true
 rmcp.workspace = true
+run-groups = { path = "../run-groups" }
+run-log = { path = "../run-log" }
 schemars.workspace = true
 signal-hook-registry.workspace = true
 sea-orm.workspace = true

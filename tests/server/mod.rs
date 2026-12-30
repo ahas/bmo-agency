@@ -25,7 +25,6 @@ mod attachments;
 mod background_tasks;
 mod chat_runs;
 mod chat_stand_in;
-mod command_scope;
 mod composition;
 mod conversation_session;
 mod node_seats;
@@ -34,22 +33,6 @@ mod own_agents;
 mod peak_hours;
 mod role_runs;
 mod role_sessions;
-mod command_reading {
-  mod alongside;
-  mod habits;
-  mod job_guard;
-  mod paid_keys;
-  mod reading;
-  mod records;
-  mod removal;
-  mod reviewed;
-  mod saved_values;
-  mod shell;
-  mod unread;
-  mod waits;
-  mod wide_search;
-  mod writes;
-}
 
 mod personal_voices;
 mod setting_handovers;
@@ -180,7 +163,6 @@ mod door {
   mod stall;
   mod stand;
   mod stop_rest;
-  mod tool_clock_notes;
   mod written_call;
 }
 mod events;
@@ -282,7 +264,6 @@ mod room_bound_supervisors;
 mod room_supervisor_limits;
 mod rooms;
 mod run_clock;
-mod run_groups;
 mod run_list;
 mod secret_spaces;
 mod seeds;
@@ -302,15 +283,6 @@ mod usage_balances;
 mod usage_windows;
 mod word_files;
 mod worker_english;
-
-mod run_log {
-  mod codex;
-  mod lines;
-  mod pane_calls;
-  mod secrets;
-  mod spans;
-  mod writer;
-}
 
 mod verbs {
   mod behind;

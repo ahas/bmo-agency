@@ -58,7 +58,12 @@ impl Route for SweepServers {
     let checkout = ground.checkout_of(&row);
     // A copy of the data root takes down nothing of the machine's.
     let lines = if ground.roots.own_data_root() {
-      crate::run_groups::sweep(&ground.roots.data, Some(std::path::Path::new(&checkout))).await
+      crate::run_groups::sweep(
+        &ground.roots.data,
+        Some(std::path::Path::new(&checkout)),
+        crate::door::place_run::goes_on,
+      )
+      .await
     } else {
       vec![]
     };

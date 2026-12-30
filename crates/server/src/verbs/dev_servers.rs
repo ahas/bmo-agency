@@ -314,7 +314,7 @@ pub async fn dev_servers(data_root: &Path, sweep: bool) -> Result<Answer, VerbEr
     ));
   }
 
-  let held = crate::run_groups::standing(&ground.roots.data).await;
+  let held = crate::run_groups::standing(&ground.roots.data, crate::door::place_run::goes_on).await;
 
   lines.push(String::new());
   lines.push(words.left_head.clone());
@@ -351,7 +351,7 @@ pub async fn dev_servers(data_root: &Path, sweep: bool) -> Result<Answer, VerbEr
 
   // A copy of the data root takes down nothing of the machine's.
   if sweep && ground.roots.own_data_root() {
-    let ended = crate::run_groups::sweep(&ground.roots.data, None).await;
+    let ended = crate::run_groups::sweep(&ground.roots.data, None, crate::door::place_run::goes_on).await;
 
     lines.push(String::new());
     lines.push(if ended.is_empty() { words.nothing_to_end.clone() } else { ended.join("\n") });

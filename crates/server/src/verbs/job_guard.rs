@@ -25,6 +25,7 @@ use crate::command_reading::writes::{
   Checkouts, DeployTree, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree,
 };
 use crate::control::claude_accounts::{accounts, named_machine_config_dir};
+use crate::places::checkouts::git_at;
 use crate::places::job_trees::MAINS;
 use crate::queue::holds::JOB_HOLDER;
 use crate::queue::job_browser::{self, BrowserMark, GivenBack};
@@ -221,6 +222,10 @@ impl JobGround for StoreGround {
       .unwrap_or_default();
 
     crate::paid_calls::keys(self.db().await, &members, &self.data_root).await
+  }
+
+  fn git(&self, folder: &str, args: &[&str]) -> Result<String, String> {
+    git_at(folder, args)
   }
 
   async fn review(&self) -> Option<Review> {

@@ -50,7 +50,7 @@ use agent_host::identity::{ProcessStat, boot_ms, clock_ticks, process_stat};
 use policy::tool_clock::CallClock;
 use serde_json::Value;
 
-pub mod notes;
+pub use run_log::notes;
 mod processor;
 pub mod rest;
 pub mod runlog;

@@ -1,0 +1,26 @@
+[package]
+name = "run-groups"
+description = "What a run leaves running, and the take-down of it when the run ends."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The crate's tests stand in the root package's harness, so the library's own test target holds none: left
+# on, every test build compiles the whole library a second time for an empty binary.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+agent-host = { path = "../agent-host" }
+chrono = { workspace = true, features = ["clock"] }
+harness-machine = { path = "../harness-machine" }
+libc.workspace = true
+policy = { path = "../policy" }
+procfs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+server-base = { path = "../server-base" }
+shlex.workspace = true
+tokio.workspace = true

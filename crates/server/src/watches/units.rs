@@ -1,13 +1,14 @@
 //! What the passes over systemd's units share: asking a manager for its units, setting one's property and
 //! saying once what cannot be done.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use harness_machine::model_use::with_user_bus;
 use harness_providers::Machine;
+pub use run_groups::blocks;
 
 /// Which of systemd's managers a unit is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -23,13 +24,6 @@ impl Manager {
       Manager::System => &[],
     }
   }
-}
-
-/// The properties of each unit `shown`, what `systemctl show` answers of many units, tells.
-pub fn blocks(shown: &str) -> impl Iterator<Item = BTreeMap<&str, &str>> {
-  shown
-    .split("\n\n")
-    .map(|block| block.lines().filter_map(|line| line.split_once('=')).collect())
 }
 
 /// The unit name patterns of the policy and of the owner together.

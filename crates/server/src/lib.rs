@@ -29,8 +29,6 @@ pub mod catalogue_registry;
 pub mod chain;
 pub mod chain_settings;
 pub mod chat_stand_in;
-pub mod command_reading;
-pub mod command_scope;
 pub mod credentials;
 pub mod designed;
 pub mod peak_hours;
@@ -124,9 +122,7 @@ mod role_trials;
 pub mod rooms;
 pub mod run_acting;
 pub mod run_clock;
-pub mod run_groups;
 pub mod run_ledger;
-pub mod run_log;
 pub mod run_pickup;
 pub mod run_sweep;
 pub mod run_waits;
@@ -177,7 +173,9 @@ use std::sync::Arc;
 
 use sea_orm::DatabaseConnection;
 
+pub use ::{command_reading, run_groups, run_log};
 pub use ::peers;
+pub use ::run_groups::command_scope;
 pub use server_base::{
   Refusal, clock, deployed, drain, job_facts, job_hold, now_ms, repositories, room_stays, room_unmoved,
 };

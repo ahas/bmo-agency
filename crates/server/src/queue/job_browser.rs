@@ -6,90 +6,14 @@
 use std::collections::BTreeMap;
 
 use sea_orm::{ConnectionTrait, TransactionTrait};
-use serde::{Deserialize, Serialize};
 use store::{one, run};
+
+pub use command_reading::browser::{BrowserMark, Counts, GivenBack};
 
 use super::settings;
 use crate::Refusal;
 
 const PREFIX: &str = "job_browser:";
-
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-pub struct BrowserMark {
-  /// The part the send carries out and how many the plan holds; none for a send of no part.
-  pub part: Option<(u32, u32)>,
-  /// How often the send has run each browser file and stood each screen up, in commands that name no call.
-  #[serde(default)]
-  pub runs: BTreeMap<String, u32>,
-  /// The same for the commands that do, by the call, so a look whose run never started can be given back.
-  #[serde(default)]
-  pub calls: BTreeMap<String, Counts>,
-}
-
-/// How often each thing was looked at.
-pub type Counts = BTreeMap<String, u32>;
-
-/// The looks of each call that count for nothing, their runs having never started.
-pub type GivenBack = BTreeMap<String, Counts>;
-
-impl BrowserMark {
-  /// Whether parts still follow this send's, so the screen is not its to look at.
-  pub fn middle(&self) -> bool {
-    self.part.is_some_and(|(part, parts)| part < parts)
-  }
-
-  pub fn run_count(&self, what: &str) -> u32 {
-    let of = |counts: &Counts| counts.get(what).copied().unwrap_or(0);
-
-    of(&self.runs) + self.calls.values().map(of).sum::<u32>()
-  }
-
-  /// The mark as it counts once `back` is given back.
-  pub fn less(&self, back: &GivenBack) -> Self {
-    let mut left = self.clone();
-
-    for (call, counts) in &mut left.calls {
-      for (what, count) in counts {
-        let given = back.get(call).and_then(|given| given.get(what)).copied().unwrap_or(0);
-
-        *count = count.saturating_sub(given);
-      }
-    }
-
-    left
-  }
-
-  /// One run more of each thing in `ran` under the call, or the first of them already run `limit` times, in
-  /// which case nothing is counted.
-  pub fn take(
-    &mut self,
-    call: Option<&str>,
-    ran: &[String],
-    back: &GivenBack,
-    limit: u32,
-  ) -> Option<String> {
-    let mut left = self.less(back);
-
-    for what in ran {
-      if left.run_count(what) >= limit {
-        return Some(what.clone());
-      }
-
-      *left.runs.entry(what.clone()).or_default() += 1;
-    }
-
-    let counts = match call {
-      Some(call) => self.calls.entry(call.to_owned()).or_default(),
-      None => &mut self.runs,
-    };
-
-    for what in ran {
-      *counts.entry(what.clone()).or_default() += 1;
-    }
-
-    None
-  }
-}
 
 fn key(job: i64) -> String {
   format!("{PREFIX}{job}")
