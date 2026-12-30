@@ -186,9 +186,10 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   (`docs/role-agents.md`, 「What an agent is」). Where the named agent moves to another role
   or to an account the ask cannot belong to, the job is ended failed at once with that reason in its report, and
   never left waiting in `starting` on a seat that can never open. Where it leaves the register or is switched off
-  once the job is under way, the stage that names it moves to a free seat of its role, or waits for its
-  supervisor to give it one where none is free, and the job goes on (`docs/job-review.md`, 「A stage moved to
-  another seat」); a launch naming an agent the register does not hold is refused 422 `unknown-agent` before any job starts.
+  once the job is under way, the stage that names it moves to a seat of its role that can work now, on the model
+  it ran on, or waits for its supervisor to give it one where none can, and the job goes on (`docs/job-review.md`,
+  「A stage moved to another seat」); a launch naming an agent the register does not hold is refused 422
+  `unknown-agent` before any job starts.
 - **Each stage runs as its role, and may name its own agent and model.** The labels `agent-<stage>` and
   `model-<stage>`, the stage's `key` in `policy/job-review.toml`, name that stage's seat (only a node that holds
   a seat has them: not a `review`, `tool` or `join` node): an agent over a model,
@@ -213,11 +214,12 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **A model an item names is taken at the launch.** The `model` label names the model as an agent's road names
   it, `claude-opus-5`, or with its provider before it, `claude-code/claude-opus-5`; the role is the first stage's
   role. The launch takes the first agent by name of that role, switched on, of the account the item is for — its
-  `account` label's, else its `account` field's, else its ordering supervisor's owner's — whose road runs that model, and free; the choice and the
-  job's writing are one step, so two launches at once take two different agents (`docs/role-agents.md`,
-  「Which agent a run takes」). The agent taken is the job's as if the item had named it: nothing about its agent,
-  role or road changes after the launch, except where the owner moves a stage of the running job with a
-  supervisor's `move_job` (`docs/api.md`, 「assignments and jobs」).
+  `account` label's, else its `account` field's, else its ordering supervisor's owner's — whose road runs that
+  model, free and able to work (`docs/role-agents.md`, 「A seat at rest」); the choice and the job's writing are one
+  step, so two launches at once take two different agents (`docs/role-agents.md`, 「Which agent a run takes」). The
+  agent taken is the job's as if the item had named it: nothing about its agent, role or road changes after the
+  launch, except where the owner moves a stage of the running job with a supervisor's `move_job` (`docs/api.md`,
+  「assignments and jobs」).
 - **A running job holds fixed what its launch read of its item.** Agency has the job service hold fixed, on the
   item's lease (bmo-job's `docs/api.md`, "While leased"), the labels `agent`, `role`, `model`, `repositories`
   and every stage's `agent-<stage>` and `model-<stage>`, the item's `assigneeName`, the repository its job runs
@@ -236,19 +238,22 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   rest or of another account than the launch was for — none following its asker — is never taken up by the line.
   The stage then runs as its role, a free agent of it on that agent's own road, rather than waiting for that model
   for good; the journal says so for the job. A model no agent of the role stands on at all is walked as it is
-  named.
+  named. A job taking a seat again after a pause, or off a seat that is gone, holds its model as
+  `docs/job-review.md`, 「The owner's word」 and 「A stage moved to another seat」, say.
 - **A row or a role that cannot be read is an error, never a default.** The job's kept stage seats and taken seats,
   its launch account, its item's model, its orderer and the role's seats are read before a send goes out; one that
   cannot be read ends the send or the launch naming the job and the column, and a job is never launched on the
   deployment's own account, taken to run a model, or judged to follow no road in its place. A row that names
   nothing names none, as before.
 - **A launch whose agent is busy is refused** 409 `agent-busy` at once, its sentence naming the rule, one run
-  at work for each agent, and the agent with what it carries at work, or, for a model, every candidate and what
-  each carries; nothing queues it to start later. The launch reads the agent free or busy as the queue's standing
+  at work for each agent, and the agent with what it carries at work; nothing queues it to start later. A launch
+  taking its agent by model or role also passes over a seat that cannot work now (`docs/role-agents.md`,
+  「A seat at rest」), and where no candidate is left it is refused the same way, naming each with what it carries,
+  or as resting or unusable now. The launch reads the agent free or busy as the queue's standing
   and the idle agent's notice read it, from the same rows. An
   agent whose every job waits — under review, resting on its own background work or in a shell command of its send
   — is free, and the launch goes through (`docs/role-agents.md`, 「When an agent is busy」). A busy
-  agent's next job is launched once that agent, or for a model any candidate, is free: the free seat asks its
+  agent's next job is launched once that agent, or for a model any candidate, can take it: the free seat asks its
   supervisor and launches on the answer (`docs/agent-control.md`, 「A free seat asks for the top item of its
   place」), or the supervisor names the seat and launches it itself.
 - **A model with no candidate is refused** 422 `no-candidate`, at the filing (`docs/api.md`,

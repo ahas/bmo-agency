@@ -700,15 +700,21 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 - **A job that gave its seat up takes a seat and its checkout again before its next send.** This holds for both
   pauses that park a review. The seat is settled first and looked at again before each try for the checkout, so no
   checkout is held while the job waits for a seat:
-  - The agent the job ran on takes the send where it is free: it takes one more run and is promised to no job.
-  - Where that agent is at other work, a stage that names it moves to a free agent of the same role, picked and
-    written as a gone seat's stage is (「A stage moved to another seat」), with a line in the job's log.
-  - Where no agent of the role is free, the job waits under a `seat` hold and takes whichever frees first, the one
-    it ran on included.
+  - The agent the job ran on takes the send where it is free, at rest or not: it takes one more run and is
+    promised to no job.
+  - Where that agent is at other work, a stage that names it moves to an agent of the same role that can work now
+    (`docs/role-agents.md`, 「A seat at rest」) and is promised to no job, on the model sought, written as a
+    supervisor's move writes it, with a line in the job's log.
+  - **The model sought** is the one the stage's seat names, else the one the stage ran on while that agent held
+    it, else the job's where its row names that agent. A model of a spare road of the agent counts as the model of
+    its first road, the one a seat is matched by. Where there is none, any such agent of the role is taken.
+  - Where no agent can take it, the job waits under a `seat` hold, naming the model sought, and takes whichever
+    frees first, the one it ran on included. The model is never let go while the job's own agent stands.
   - A stage naming an agent other than the one the job ran on, as after a supervisor's move, keeps that agent,
     and the send waits in that agent's line. A stage naming no agent asks for a free seat of its role as its send
     begins.
-  - A job at no stage whose agent is at other work drops the agent from its row, and the line gives it a free
+  - A job at no stage whose agent is at other work has its row moved to an agent picked the same way, or waits
+    the same way. Only a job that kept no stage seats drops the agent from its row, and the line gives it a free
     seat of its role.
   - A stage moved during the wait is followed to its new seat. Only a stop ends the wait.
 - **The checkout follows the seat:** the same checkout, held for the job as a launch holds one, since the job's
@@ -811,12 +817,16 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   (`docs/api.md`, 「assignments and jobs」) rewrites the seat a stage names, as a launch judges it; no failure of a
   seat, wait or road does. A seat is gone where the agent a stage or a branch names leaves the
   register or is switched off and the job holds no active slot request on it: the stage then moves, as that move
-  does, to the first agent of the node's role that stands where the job's checkout stands, takes one more run and
-  is promised to no other job, and the job is never ended for it. Where none is free the stage's agent and model
-  are cleared and it waits for its supervisor to give it a seat (「Stages」), asking again as each seat frees. A
-  send that settles no stage drops the agent its row names where that seat is gone, and the line gives it a free
-  seat of its role. A move the item's labels refuse is said once in the job's log and tried again until it is
-  made.
+  does, to the first agent of the node's role that stands where the job's checkout stands, can work now
+  (`docs/role-agents.md`, 「A seat at rest」), is promised to no job and runs the model sought (「The owner's word」),
+  and the job is never ended for it. The model is let go, and any such agent of the role taken, only where no seat
+  on it that the stage may take is switched on and not set to rest; a seat busy, at its peak hours or with its
+  engine full is waited for. Where none can take it the stage's agent is cleared, the model sought stays on the
+  stage, and it waits for its supervisor to give it a seat (「Stages」), asking again as each seat frees. A send
+  that settles no stage, its row's agent gone, is moved to an agent picked the same way, or waits under a `seat`
+  hold until one can take it; where the job kept no stage seats, the row drops the agent and the line gives the
+  send a free seat of its role. A move the item's labels refuse is said once in the job's log and tried again until
+  it is made.
 - **A stage waiting for a busy agent is offered to a free seat.** It is a stage on the job's own line, not a
   fork's branch, that names an agent another job holds. The job waits in that agent's line with a `heldFor` naming
   the role, the agent and that job's `Job#`. Once the wait has lasted the policy's `busy_seat_offer_seconds`, the

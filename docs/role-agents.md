@@ -314,10 +314,15 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
 
 ## A seat at rest
 
-- **Rest stops its asking, and nothing else.** A seat at rest asks for no item of its own
+- **Rest stops its asking and its being chosen.** A seat at rest asks for no item of its own
   (`docs/agent-control.md`, 「A free seat asks for the top item of its place」). A job named for it is launched on it
   all the same, at once, and when that job ends the seat is resting again with its switch untouched: a one-off
   order for an urgent fix runs on a resting seat exactly as any other named launch.
+- **A seat chosen for a job can work now.** A launch by model or role, a paused job going on while its agent is
+  at other work and a job moved off a gone seat take only a seat that is switched on, carries no run, is usable,
+  has room in its engine and rests neither by its switch nor for its provider's peak hours
+  (`docs/peak-hours.md`, 「An agent that rests at peak」). One judgement says so for these and for the queue. An
+  agent named by the item or a supervisor, and the agent a paused job ran on, are taken at rest too.
 - **Its road comes last.** A role's roads are read with its seats at work first, the free before the busy, and its
   seats at rest after them, so a run asking as the role goes out on a road a seat at work stands on wherever one
   does, rather than on a resting seat's that no other seat stands on.
@@ -367,12 +372,12 @@ A seat whose `peakRest` is on takes no new work on a road whose provider is at i
 - **A job whose item names a model takes a free agent of its role on that model.** Its candidates are the
   agents of the item's place (「The place a seat belongs to」), of its role, that are switched on,
   on seats the launch may take (above), and whose road runs that model. At the launch the agency takes the first candidate by name that is free (「When an agent is
-  busy」), in the same step as it writes the job: every candidate's row is held while they are read and the job
-  written, so two launches at once never take one agent. Where every candidate is busy the launch is refused,
-  and where the role holds no candidate at all it is refused with the agents and roads the role holds; the job
-  is never let in on another agent in its place. Where agents of the role do run the model and none is one
-  the launch may take, the refusal names each of them with why: switched off, or filed under an account or a
-  unit the launch may not take (`docs/repositories.md`, 「An agent an item names」).
+  busy」) and can work now (「A seat at rest」), in the same step as it writes the job: every candidate's row is held
+  while they are read and the job written, so two launches at once never take one agent. Where no candidate can take
+  it the launch is refused, and where the role holds no candidate at all it is refused with the agents and roads the
+  role holds; the job is never let in on another agent in its place. Where agents of the role do run the model and
+  none is one the launch may take, the refusal names each of them with why: switched off, or filed under an account
+  or a unit the launch may not take (`docs/repositories.md`, 「An agent an item names」).
 - **A run that names an agent takes that agent alone.** An ask naming an agent of the role by name is let in
   only on it, on one road of its list (「An agent's roads」), and waits for it however
   long it is busy or none of its roads can answer; it is never let in on another agent of the role. Every job's
@@ -399,8 +404,8 @@ A seat whose `peakRest` is on takes no new work on a road whose provider is at i
   and of the stage's own role, and that stage goes on at it: a stage under way has its send cut at once and
   carries on at the new seat from the words the send went out with (`docs/job-review.md`, 「A stage moved to
   another seat」), a stage to come is asked on it when it comes.
-- **Agency starts no job by itself.** A launch naming an agent that is busy, or naming a model whose every
-  candidate is busy, is refused at once (`docs/repositories.md`, 「An agent an item names」), never queued to
+- **Agency starts no job by itself.** A launch naming an agent that is busy, or naming a model none of whose
+  candidates can take it, is refused at once (`docs/repositories.md`, 「An agent an item names」), never queued to
   start later, and no send of work goes out unless a supervisor's launch or review move asks for it now. When
   the agent, or one of the candidates, comes free its supervisor is told, and the supervisor launches
   (`docs/agent-control.md`, 「An item's change is told to its orderer」).

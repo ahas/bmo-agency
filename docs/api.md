@@ -3869,9 +3869,11 @@ service.
   place, and one naming neither an agent nor a model whose project queue holds no seat of the role is refused 422
   `no-seat-in-place` (`docs/role-agents.md`, 「The place a seat belongs to」). An item naming a model and no
   agent takes the first agent by name of its role, switched on, of the holder's account, whose road runs the
-  model, and free, chosen in the same transaction that writes the job with every candidate's row held, so two
-  launches at once take two different agents; where every candidate is busy it is refused 409 `agent-busy`,
-  its sentence naming each candidate and what it carries and the rule, one run at work for each agent, and where none exists 422 `no-candidate`, its
+  model, free and able to work (`docs/role-agents.md`, 「A seat at rest」), chosen in the same transaction that
+  writes the job with every candidate's row held, so two launches at once take two different agents; an item of
+  a project's queue naming neither takes a seat of its role the same way. Where no candidate can take it the
+  launch is refused 409 `agent-busy`, its sentence naming each candidate with what it carries, or as resting or
+  unusable now, and the rule, one run at work for each agent, and where none exists 422 `no-candidate`, its
   sentence naming the role, the model and the role's agents with their roads, and the agents on the model the
   launch may not take with why, told to the item's orderer
   (`item-no-candidate`). An item of the global queue that names neither an agent nor a model, or names `auto`,
@@ -3912,15 +3914,18 @@ service.
   review until the job ends (`docs/role-agents.md`, 「Which agent a run takes」). A job's send not let in at its first ask for a slot of its role names that
   wait as its `heldFor` — the role, the agent it asks for and that agent's `Job#` where another job holds it, else the
   role's slot — until it is let
-  in, so a job with a `heldFor` — still `starting`, or `running` toward a send its review asked for — waits for its send and works on nothing meanwhile. The slot of a job whose item named an agent belongs to that agent's
-  account and asks that agent alone (`docs/role-slots.md`, 「Accounts」); where that agent has left the register,
-  stands under another role, or moved to an account the ask cannot belong to, the line can never open the seat
-  and the job is ended `failed` at once, its report naming the agent and what became of it — a job is never left
-  waiting in `starting` on an impossible seat. A job's send waiting for its card
-  names that wait as its `heldFor` until the
-  card is granted (`docs/own-llm.md`, 「An engine the card master stands」). A job held so — for a road, for its
-  card — or not let in at its first ask for a slot of its role, is told to its item's orderer (`job-waiting`) when
-  `docs/agent-control.md`, 「A job's wait is told as it begins only where no end is in sight」, says.
+  in, so a job with a `heldFor` — still `starting`, or `running` toward a send its review asked for — waits for its
+  send and works on nothing meanwhile. A job taking a seat again after a pause, or whose send that settles no stage
+  lost its seat, waits under a `seat` hold, its `heldFor` ending `; waits for a free seat on the model <model>`
+  where a model is sought (`docs/job-review.md`, 「The owner's word」). The slot of a job whose item named an agent
+  belongs to that agent's account and asks that agent alone (`docs/role-slots.md`, 「Accounts」); where that agent has
+  left the register, stands under another role, or moved to an account the ask cannot belong to, the line can never
+  open the seat and the job is ended `failed` at once, its report naming the agent and what became of it — a job is
+  never left waiting in `starting` on an impossible seat. A job's send waiting for its card names that wait as its
+  `heldFor` until the card is granted (`docs/own-llm.md`, 「An engine the card master stands」). A job held so — for a
+  road, for its card — or not let in at its first ask for a slot of its role, is told to its item's orderer
+  (`job-waiting`) when `docs/agent-control.md`, 「A job's wait is told as it begins only where no end is in sight」,
+  says.
 - **A job whose send makes no progress is told.** A running job's send that has made no progress for the stall
   span while it still works — no new line of the model's, no output grown with a new line, no processor time
   above the idle share — is told to its item's orderer once a stall through the receiver's `POST
