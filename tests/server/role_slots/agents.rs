@@ -813,11 +813,11 @@ async fn a_person_s_layer_over_a_role_reaches_their_own_seat_s_run_and_no_other(
   assert_eq!(prompt_at(db, "worker", Some("/checkouts/two")).await.unwrap(), role_prompt);
   assert_eq!(bundles_at(db, "worker", Some("/checkouts/two")).await.unwrap(), role_bundles);
   assert_eq!(
-    agency_server::builtins::role_skills(&ground, "worker", Some(7)).await.unwrap(),
+    agency_server::builtins::role_skills(&ground, "worker", Some(7), false).await.unwrap(),
     ["mine"]
   );
   assert_ne!(
-    agency_server::builtins::role_skills(&ground, "worker", Some(8)).await.unwrap(),
+    agency_server::builtins::role_skills(&ground, "worker", Some(8), false).await.unwrap(),
     ["mine"]
   );
 

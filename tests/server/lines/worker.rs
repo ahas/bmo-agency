@@ -662,7 +662,7 @@ async fn a_default_run_holds_a_services_skills_only_while_its_file_stands() {
 
   let run = worker_run(&ground, &trees, Some("helper"), None, "claude-opus-5", &cwd).await.unwrap();
 
-  assert!(run.plugin_dir.starts_with(&trees.code));
+  assert!(!run.plugin_dir.join("skills/dives").exists());
   assert!(!std::fs::read_to_string(&run.rules).unwrap().contains(&folder));
 }
 

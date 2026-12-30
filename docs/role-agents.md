@@ -231,8 +231,11 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   own capabilities stand whatever the agent names.
 - **Its skills,** on the worker line: the agent's `skills` where it names them, else its role's `skills`
   where the role names them, else the whole plugin the release places for the role with the skills services
-  offer to its bundle (`docs/launch-lines.md`, 「What plugs into a line」), which, where any is offered, stands
-  under the agents root as `bundle-skills/<bundle>/plugin`, apart from every list's folder. A list is handed as a
+  offer to its bundle (`docs/launch-lines.md`, 「What plugs into a line」). Whichever it is, a skill kept for
+  maintainers is left out unless the agent's owner is one, and a maintainer's run stands in the agent's own plugin,
+  `role-agents/<agent>/plugin`. Where no list names them and they differ from the release's plugin, a skill being
+  offered or left out, a run with no plugin of its own seat stands on `bundle-skills/<bundle>/plugin` under the
+  agents root, apart from every list's folder. A list is handed as a
   plugin of its own, a folder under the agents root — `role-agents/<agent>/plugin` for an agent's list and
   `role-skills/<role>/plugin` for a role's — holding the manifest of the role's plugin and the named skills
   alone, each from the role's plugin where that carries it, else from the first other plugin of the release

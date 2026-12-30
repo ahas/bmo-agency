@@ -10,7 +10,7 @@ Vue component library built on [Reka UI](https://reka-ui.com/) + [Tailwind CSS](
 
 ## MCP Server
 
-For component API details (props, slots, events, full documentation, examples), use the [Nuxt UI MCP server](https://ui.nuxt.com/docs/getting-started/ai/mcp) where the line you run on carries it. Every MCP server an agent here is handed is fixed in its launch line, which is code of bmo-agency's repository (its `docs/launch-lines.md`): never add one with `claude mcp add` or an MCP file of your own. Where your line has none, read the component's page under https://ui.nuxt.com/docs/components/ with `web_fetch`, and its generated theme file (rule 3); a line that ought to carry the server is changed in bmo-agency's repository as the `bmo-warm-prefix` skill says.
+For component API details (props, slots, events, full documentation, examples), use the [Nuxt UI MCP server](https://ui.nuxt.com/docs/getting-started/ai/mcp) where the line you run on carries it. Every MCP server an agent here is handed is fixed in its launch line, which is code of bmo-agency's repository (its `docs/launch-lines.md`): never add one with `claude mcp add` or an MCP file of your own. Where your line has none, read the component's page under https://ui.nuxt.com/docs/components/ with `web_fetch`, and its generated theme file (rule 3); where your run carries the `bmo-warm-prefix` skill, a line that ought to carry the server is changed in bmo-agency's repository as it says.
 
 Key MCP tools:
 - `search-components` — find components by name, category, or intent (no params = list all)

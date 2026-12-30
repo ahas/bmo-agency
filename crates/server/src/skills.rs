@@ -116,6 +116,9 @@ pub struct FrontMatter {
   pub summary: Option<Text>,
   #[serde(default)]
   pub language: Option<String>,
+  /// Whose runs the release's skill is for, where not everyone's (docs/launch-lines.md).
+  #[serde(default)]
+  pub audience: Option<String>,
 }
 
 /// A skill's name: a lower-case letter, then lower-case letters, digits and `-`, at most 64.

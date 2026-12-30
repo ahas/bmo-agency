@@ -93,14 +93,19 @@ async fn agent_view(
 }
 
 // What an agent of the role follows where it lays nothing of its own, for this person.
-async fn preset_view(ground: &Ground, role: &RoleSupply, person: i64) -> Result<Value, Refused> {
+async fn preset_view(
+  ground: &Ground,
+  role: &RoleSupply,
+  person: i64,
+  maintainer: bool,
+) -> Result<Value, Refused> {
   let held = &role.role;
 
   Ok(json!({
     "prompt": held.prompt_for(Some(person)),
     "providerPrompts": crate::agent_roles::provider_prompts(&ground.db, &held.name).await?,
     "bundles": held.bundles_for(Some(person)),
-    "skills": crate::builtins::role_skills(ground, &held.name, Some(person)).await?,
+    "skills": crate::builtins::role_skills(ground, &held.name, Some(person), maintainer).await?,
     "followsAsker": held.follows_asker,
   }))
 }
@@ -109,7 +114,7 @@ async fn preset_view(ground: &Ground, role: &RoleSupply, person: i64) -> Result<
 // the agents of their own. A supplied seat stands here only where the person holds an agent of it — a seat no
 // declaration has made an agent of is no agent of theirs and stands in no list, so a role never shows twice
 // (docs/role-agents.md, 「The agents an account is given」).
-async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused> {
+async fn roles_view(ground: &Ground, person: i64, maintainer: bool) -> Result<Vec<Value>, Refused> {
   let supply = own_agents::supply(ground, person).await?;
   let held = own_agents::held(ground, person).await?;
   let mut out = Vec::new();
@@ -143,7 +148,7 @@ async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused>
       "off": role.is_off(),
       "offFrom": role.turned_off_by(person),
       "most": ORGANISATION.own_agents.most_agents,
-      "preset": preset_view(ground, role, person).await?,
+      "preset": preset_view(ground, role, person, maintainer).await?,
       "agents": agents,
     }));
   }
@@ -182,16 +187,21 @@ async fn whole_view(ground: &Ground, person: i64) -> Result<Value, Refused> {
     own_agents::may_change_extensions(ground, person)
   )?;
 
+  let maintainer = crate::builtins::maintains(ground, Some(person)).await?;
+  let trees = crate::lines::Trees::of(ground);
+  let carried = crate::lines::agent_plugin::carried(&trees).into_iter().collect();
+  let base = crate::lines::worker::role_plugin(&trees, None);
+
   Ok(json!({
     "account": person,
     "add": add.view(),
     "road": road.view(),
     "ownRoles": own_roles.view(),
     "extensions": extensions.view(),
-    "roles": roles_view(ground, person).await?,
+    "roles": roles_view(ground, person, maintainer).await?,
     "providers": providers_view(ground, person).await?,
     "bundles": ROLES.bundles.iter().map(|bundle| bundle_view(&bundle.name)).collect::<Vec<_>>(),
-    "skills": crate::lines::agent_plugin::carried(&crate::lines::Trees::of(ground)),
+    "skills": crate::lines::agent_plugin::for_audience(&trees, &base, carried, maintainer),
   }))
 }
 

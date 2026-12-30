@@ -157,9 +157,9 @@ fn a_services_skills_join_the_bundles_it_names_and_leave_with_its_file() {
   let base = |bundle: &str| trees.agent_dir(bundle).join("plugin");
 
   // A name the release carries anywhere is the release's, so no bundle takes the service's copy of it.
-  assert_eq!(bundle_skills(&trees, &base("worker")), ["clean", "dives"]);
-  assert_eq!(bundle_skills(&trees, &base("producer")), ["clean", "dives"]);
-  assert_eq!(bundle_skills(&trees, &base("coder")), ["clean", "shared"]);
+  assert_eq!(bundle_skills(&trees, &base("worker"), false), ["clean", "dives"]);
+  assert_eq!(bundle_skills(&trees, &base("producer"), false), ["clean", "dives"]);
+  assert_eq!(bundle_skills(&trees, &base("coder"), false), ["clean", "shared"]);
   assert!(carried(&trees).contains("dives"));
 
   // A list finds an offered skill whatever bundle its plugin is.
@@ -173,6 +173,6 @@ fn a_services_skills_join_the_bundles_it_names_and_leave_with_its_file() {
 
   std::fs::remove_file(&file).unwrap();
 
-  assert_eq!(bundle_skills(&trees, &base("worker")), ["clean"]);
+  assert_eq!(bundle_skills(&trees, &base("worker"), false), ["clean"]);
   assert!(found(&trees, &base("worker"), "dives").is_none());
 }

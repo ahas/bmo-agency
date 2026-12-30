@@ -17,6 +17,7 @@ use sha2::{Digest, Sha256};
 
 use super::{Trees, fault, plugged};
 use crate::Refusal;
+use crate::skills::{SKILL_FILE, front_matter};
 use crate::supervisor_run::own_rooms::place_named;
 
 // Every plugin the release carries: the `plugin` folder of each agent folder under the prompts, by name.
@@ -97,9 +98,30 @@ pub fn bundle_of(base: &Path) -> &str {
     .unwrap_or_default()
 }
 
+// The `audience` a skill's front matter names to keep it for a maintainer's runs.
+const MAINTAINER_AUDIENCE: &str = "maintainer";
+
+/// Of the skills `names` of a run of `base`, a role's plugin, those it is handed: all where the person it works for
+/// is a maintainer, else those not kept for maintainers.
+pub fn for_audience(trees: &Trees, base: &Path, mut names: Vec<String>, maintainer: bool) -> Vec<String> {
+  if !maintainer {
+    names.retain(|name| !found(trees, base, name).is_some_and(|folder| for_maintainers(&folder)));
+  }
+
+  names
+}
+
+fn for_maintainers(folder: &Path) -> bool {
+  std::fs::read_to_string(folder.join(SKILL_FILE))
+    .ok()
+    .and_then(|text| front_matter(&text).ok())
+    .and_then(|front| front.audience)
+    .is_some_and(|audience| audience == MAINTAINER_AUDIENCE)
+}
+
 /// The skills a run handed `base`, a role's plugin, holds where no list names them: the plugin's own and those
-/// offered to its bundle.
-pub fn bundle_skills(trees: &Trees, base: &Path) -> Vec<String> {
+/// offered to its bundle, as its audience is given them.
+pub fn bundle_skills(trees: &Trees, base: &Path, maintainer: bool) -> Vec<String> {
   let bundle = bundle_of(base);
   let mut names: BTreeSet<String> = held_in(base).into_iter().collect();
 
@@ -109,7 +131,8 @@ pub fn bundle_skills(trees: &Trees, base: &Path) -> Vec<String> {
       .filter(|(_, skill)| skill.bundles.iter().any(|one| one == bundle))
       .map(|(name, _)| name),
   );
-  names.into_iter().collect()
+
+  for_audience(trees, base, names.into_iter().collect(), maintainer)
 }
 
 /// Every skill a plugin of the release carries, by name, with the folder of the first plugin carrying it.

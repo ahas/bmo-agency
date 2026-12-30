@@ -4647,8 +4647,8 @@ starts. The authority is asked, as a record is issued for a person's account and
 declared kinds with `GET /chain/kinds` and for each app's two settings for that person with `GET
 /chain/kinds/{key}/resolve?person=` (`docs/tools.md`, 「The apps a person reaches」). As its server stands, and
 again where a resolution finds one undeclared, it declares the settings its prompt layers read with `PUT
-/chain/kinds/{key}`, `agency.org-instructions`, `agency.persona`, `agency.personal-instructions` and
-`agency.personal-instructions.text`, and as a prompt of an agent of an account is composed it asks them for that
+/chain/kinds/{key}`, `agency.org-instructions`, `agency.persona`, `agency.personal-instructions`,
+`agency.personal-instructions.text` and `agency.maintainer`, and as a prompt of an agent of an account is composed it asks them for that
 person with `GET /chain/kinds/{key}/resolve?person=` (`docs/prompt-layers.md`, 「The settings agency declares」).
 Each is the
 documented route of the unit that holds what must reach it; agency keeps no client of these units and no

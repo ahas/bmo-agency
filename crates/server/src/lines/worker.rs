@@ -613,6 +613,86 @@ async fn around_role(
   Ok(((!parts.is_empty()).then(|| parts.join("\n\n")), layers.maintainer))
 }
 
+// The plugin a run of `role` on the worker line is handed, for the seat it is let in on and whether the person it
+// works for is a maintainer.
+async fn run_plugin(
+  ground: &Ground,
+  trees: &Trees,
+  role: Option<&str>,
+  seat: Option<&crate::role_agents::RoleAgent>,
+  maintainer: bool,
+) -> Result<PathBuf, Refusal> {
+  // A role that places a plugin of its own carries its own bundle; every other run carries the
+  // general worker's. A run whose agent names skills carries those alone, else the ones its owner lays over its
+  // role, else the ones its role names, each in a plugin of the list's own (docs/role-agents.md, 「What a run
+  // reads off its agent」). Where no list names them, the skills services offer to the plugin's bundle join it in
+  // a plugin of the bundle's own. A skill kept for maintainers is in no list of anyone else's run, and a
+  // maintainer's run stands in its seat's own plugin, so no plugin others share holds one.
+  let role_plugin = role_plugin(trees, role);
+  let held_role = match role {
+    Some(role) => crate::agent_roles::named(&ground.db, role)
+      .await
+      .map_err(|why| fault(why.to_string()))?,
+    None => None,
+  };
+  let owner = seat.as_ref().and_then(|seat| seat.owner_account);
+  // A person's own list is never placed in the role's plugin, which every other person's run shares.
+  let layered = held_role
+    .as_ref()
+    .is_some_and(|held| held.layer(owner).is_some_and(|layer| layer.skills.is_some()));
+  let kept =
+    |skills: &[String]| super::agent_plugin::for_audience(trees, &role_plugin, skills.to_vec(), maintainer);
+  let role_skills = held_role
+    .as_ref()
+    .and_then(|held| held.skills_for(owner).map(|skills| (held.name.as_str(), kept(skills))));
+  let seat_skills = seat.and_then(|agent| agent.skills.as_deref().map(|skills| (agent, kept(skills))));
+  // The skills of the account's attached to the seat join the role's, in the seat's own plugin
+  // (docs/person-nodes.md, 「Attaching skills and MCP servers」).
+  let attached = match seat {
+    Some(seat) => {
+      crate::attachments::attached_skills(ground, LINE, &crate::attachments::Holder::agent(&seat.name))
+        .await?
+    }
+    None => Vec::new(),
+  };
+  let own = seat.map(|seat| seat.name.as_str());
+  Ok(
+    match (
+      seat_skills.as_ref(),
+      role_skills.as_ref(),
+      own.filter(|_| maintainer || layered || !attached.is_empty()),
+    ) {
+      (Some((agent, skills)), _, _) => {
+        super::agent_plugin::placed(trees, &role_plugin, Whose::Agent(&agent.name), skills, &attached)?
+      }
+      (None, Some((_, skills)), Some(own)) => {
+        super::agent_plugin::placed(trees, &role_plugin, Whose::Agent(own), skills, &attached)?
+      }
+      (None, Some((role, skills)), None) => {
+        super::agent_plugin::placed(trees, &role_plugin, Whose::Role(role), skills, &[])?
+      }
+      (None, None, Some(own)) => super::agent_plugin::placed(
+        trees,
+        &role_plugin,
+        Whose::Agent(own),
+        &super::agent_plugin::bundle_skills(trees, &role_plugin, maintainer),
+        &attached,
+      )?,
+      (None, None, None) => {
+        let handed = super::agent_plugin::bundle_skills(trees, &role_plugin, maintainer);
+
+        if handed == super::agent_plugin::held_in(&role_plugin) {
+          role_plugin
+        } else {
+          let whose = Whose::Bundle(super::agent_plugin::bundle_of(&role_plugin));
+
+          super::agent_plugin::placed(trees, &role_plugin, whose, &handed, &[])?
+        }
+      }
+    },
+  )
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_on_line(
   ground: &Ground,
@@ -670,7 +750,7 @@ async fn run_on_line(
     }
     None => None,
   };
-  let (above, _) = around_role(ground, trees, role, seat.as_ref(), above).await?;
+  let (above, maintainer) = around_role(ground, trees, role, seat.as_ref(), above).await?;
   let system_prompt = worker_system_prompt(
     ground,
     trees,
@@ -684,69 +764,7 @@ async fn run_on_line(
   .await?;
   let harnessed = harnessed_system_prompt(trees, &rules_text, above.as_deref())?;
   let worker_dir = trees.agent_dir(LINE);
-  // A role that places a plugin of its own carries its own bundle; every other run carries the
-  // general worker's. A run whose agent names skills carries those alone, else the ones its owner lays over its
-  // role, else the ones its role names, each in a plugin of the list's own (docs/role-agents.md, 「What a run
-  // reads off its agent」). Where no list names them, the skills services offer to the plugin's bundle join it in
-  // a plugin of the bundle's own.
-  let role_plugin = role_plugin(trees, role);
-  let held_role = match role {
-    Some(role) => crate::agent_roles::named(&ground.db, role)
-      .await
-      .map_err(|why| fault(why.to_string()))?,
-    None => None,
-  };
-  let owner = seat.as_ref().and_then(|seat| seat.owner_account);
-  // A person's own list is never placed in the role's plugin, which every other person's run shares.
-  let layered = held_role
-    .as_ref()
-    .is_some_and(|held| held.layer(owner).is_some_and(|layer| layer.skills.is_some()));
-  let role_skills = held_role
-    .as_ref()
-    .and_then(|held| held.skills_for(owner).map(|skills| (held.name.as_str(), skills)));
-  // The skills of the account's attached to the seat join the role's, in the seat's own plugin
-  // (docs/person-nodes.md, 「Attaching skills and MCP servers」).
-  let attached = match &seat {
-    Some(seat) => {
-      crate::attachments::attached_skills(ground, LINE, &crate::attachments::Holder::agent(&seat.name))
-        .await?
-    }
-    None => Vec::new(),
-  };
-  let own = seat.as_ref().map(|seat| seat.name.as_str());
-  let plugin_dir = match (
-    seat.as_ref().and_then(|agent| agent.skills.as_ref().map(|skills| (agent, skills))),
-    role_skills.as_ref(),
-    own.filter(|_| layered || !attached.is_empty()),
-  ) {
-    (Some((agent, skills)), _, _) => {
-      super::agent_plugin::placed(trees, &role_plugin, Whose::Agent(&agent.name), skills, &attached)?
-    }
-    (None, Some((_, skills)), Some(own)) => {
-      super::agent_plugin::placed(trees, &role_plugin, Whose::Agent(own), skills, &attached)?
-    }
-    (None, Some((role, skills)), None) => {
-      super::agent_plugin::placed(trees, &role_plugin, Whose::Role(role), skills, &[])?
-    }
-    (None, None, Some(own)) => super::agent_plugin::placed(
-      trees,
-      &role_plugin,
-      Whose::Agent(own),
-      &super::agent_plugin::bundle_skills(trees, &role_plugin),
-      &attached,
-    )?,
-    (None, None, None) => {
-      let handed = super::agent_plugin::bundle_skills(trees, &role_plugin);
-
-      if handed == super::agent_plugin::held_in(&role_plugin) {
-        role_plugin
-      } else {
-        let whose = Whose::Bundle(super::agent_plugin::bundle_of(&role_plugin));
-
-        super::agent_plugin::placed(trees, &role_plugin, whose, &handed, &[])?
-      }
-    }
-  };
+  let plugin_dir = run_plugin(ground, trees, role, seat.as_ref(), maintainer).await?;
   let reasoning = match worker {
     Some(worker) => Some(reasoning_of(ground, worker).await?),
     None => None,

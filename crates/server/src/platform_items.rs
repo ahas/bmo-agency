@@ -131,6 +131,26 @@ impl AppsOff {
   }
 }
 
+// Whether each account's person is a maintainer, asked of the account service once an account.
+#[derive(Default)]
+struct Maintainers(BTreeMap<i64, bool>);
+
+impl Maintainers {
+  async fn of(&mut self, ground: &Ground, account: Option<i64>) -> Result<bool, Refused> {
+    let Some(account) = account else { return Ok(false) };
+
+    if let Some(known) = self.0.get(&account) {
+      return Ok(*known);
+    }
+
+    let maintainer = builtins::maintains(ground, Some(account)).await?;
+
+    self.0.insert(account, maintainer);
+
+    Ok(maintainer)
+  }
+}
+
 fn names(list: &[String]) -> BTreeSet<String> {
   list.iter().cloned().collect()
 }
@@ -151,6 +171,7 @@ async fn attached(
 // Every supervisor, role and role agent the caller reaches, a role an account owns being no platform role.
 async fn users(ground: &Ground, reach: &mut Reach<'_>, account: Option<i64>) -> Result<Holders, Refused> {
   let mut apps = AppsOff::default();
+  let mut maintainers = Maintainers::default();
   let mut found = Vec::new();
   let mut supervisors = Supervisors::default();
   let relations = crate::relations::of(ground);
@@ -210,7 +231,11 @@ async fn users(ground: &Ground, reach: &mut Reach<'_>, account: Option<i64>) -> 
   for role in roles.iter().filter(|role| role.owner_account.is_none()) {
     let carries = RUN_LINES.carries(&role.line);
     let release_skills = match carries.takes_role_skills() {
-      true => names(&builtins::role_skills(ground, &role.name, account).await?),
+      true => {
+        let maintainer = maintainers.of(ground, account).await?;
+
+        names(&builtins::role_skills(ground, &role.name, account, maintainer).await?)
+      }
       false => BTreeSet::new(),
     };
     let mut capabilities = names(&lines.capabilities(&role.line));
@@ -247,7 +272,8 @@ async fn users(ground: &Ground, reach: &mut Reach<'_>, account: Option<i64>) -> 
         .cloned(),
     );
 
-    let built = builtins::of_agent(ground, &agent, &role.line, &[]).await?;
+    let maintainer = maintainers.of(ground, agent.owner_account).await?;
+    let built = builtins::of_agent(ground, &agent, &role.line, &[], maintainer).await?;
     let mut apps_off = apps.of(ground, agent.owner_account).await?;
 
     apps_off.extend(agent.mcp_off.iter().cloned());

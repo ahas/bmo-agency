@@ -20,7 +20,9 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
      after the role prompt of an agent that holds a role; on the pieces shape the pieces role. Every role
      opens its rulebooks or its pieces with, or carries among them, the rule against destroying the system,
      `prompts/rules/self-preservation.md`, which binds every agent. While overruns are watched (`docs/api.md`,
-     「settings」), a supervisor's role also carries `prompts/rules/overruns.md`, after the role's own documents;
+     「settings」), a supervisor's role also carries `prompts/rules/overruns.md`, after the role's own documents, and
+     that of a maintainer's supervisor the same rulebook and the maintainer's guidance (「The maintainer's
+     guidance」 below);
   5. **the person's instructions** — what the person the supervisor serves asks of their own agents, where their
      organisation lets them give any (「The person's instructions」 below);
   6. **the project's instructions** — what a room's settings add for the sessions answering in it
@@ -76,9 +78,9 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
 
 ## The overruns rulebook
 
-- **It tells a supervisor how to answer an overrun's warning,** and stands only while the switch is on: read at each
-  composition, apart from what is kept of an account's layers, so a prompt composed with it off is the same bytes
-  as one of a deployment without it.
+- **It tells a supervisor how to answer an overrun,** a warned one and one it sees for itself, and stands while
+  overruns are watched, or for a maintainer's supervisor whether they are or not, once either way. The watch is read
+  at each composition, apart from what is kept of an account's layers.
 - **Supervisors alone are given it,** on either prompt shape; a worker's run is not.
 
 ## What every agent is told
@@ -146,10 +148,31 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
 
 - **A run seated on a role's agent of an account** (`docs/role-agents.md`, 「What a run reads off its agent」) on the
   worker line is given the same layers around its role's prompt: the organisation's instructions of the person the
-  agent belongs to before it, and that person's instructions for every agent and for that agent after it. A run on
-  an agent of no account keeps its role's prompt alone. Where the account service is named and does not answer, the
+  agent belongs to before it, and that person's instructions for every agent and for that agent after it. Where that
+  person is a maintainer, the role's guidance stands between the role's prompt and their instructions. A run on an
+  agent of no account keeps its role's prompt alone. Where the account service is named and does not answer, the
   layers this process last read for the account stand; with none read yet, the run is refused with the sentence of
   why.
+
+## The maintainer's guidance
+
+- **One switch of a person's own,** the kind `agency.maintainer`: a flag, off by default, held at the person's own
+  link and written by that person alone. It says that the person builds and mends the system itself. It grants no
+  permission and moves nobody else's prompts.
+- **A maintainer's supervisors are given,** on either prompt shape, the overruns rulebook and then
+  `prompts/maintainer/supervisor.md`, after the role's own documents and before the person's instructions. An agent
+  that is no supervisor is given neither.
+- **A run seated on a maintainer's role agent is given** `prompts/maintainer/roles/<role>.md` where the folder
+  holds one for its role, after the role's prompt. A role with no file is composed as it was.
+- **And the skills kept for maintainers,** those whose `SKILL.md` front matter names `audience: maintainer`
+  (`docs/launch-lines.md`, 「What is fixed」). Every other run's plugin and every other person's list of
+  skills leaves them out.
+- **More guidance goes into the same places,** a file under `prompts/maintainer/` or an `audience` on a skill, with
+  no new setting or screen.
+- **A change of the switch reaches** a supervisor with its next send, which tells a standing session what moved in
+  its prompt (`docs/supervisors.md`, 「A changed system prompt」), so text it opened on stays in its context until
+  the session is replaced, and a role's work with the next run that starts. A run under way is not changed.
+- **With no account service named there is no switch,** and nobody is given any of it.
 
 ## The persona's choice
 
@@ -205,7 +228,8 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
 
 - **Agency declares the kinds of its layers on the account service** (`PUT /chain/kinds/{key}`, under the unit
   name `agency`) as its server stands, from the declarations `policy/prompt-layers.toml` holds — the organisation's
-  instructions, the persona's choice, and the person's instructions with whether they may give them — and again wherever a
+  instructions, the persona's choice, the person's instructions with whether they may give them, and the
+  maintainer's switch — and again wherever a
   resolution finds a kind undeclared. A process on a copy of the data root declares nothing as it stands. Its
   other kinds are declared with them, from `policy/organisation.toml`: repository management (`docs/repositories.md`, 「Who may add and change a
   repository」), a person's own changes over the agents supplied to them (`docs/role-agents.md`, 「A person's own

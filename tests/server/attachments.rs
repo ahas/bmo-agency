@@ -9,7 +9,7 @@
 //! (「Built-in skills and MCP tools」). The tool host's registry and catalogue stand in as files
 //! the test writes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use agency_server::apps;
@@ -80,6 +80,11 @@ impl Stood {
 
   // The same, the organisation offering one app and keeping it from everybody where one is named.
   async fn with_chain_blocking(&self, blocked: Option<&'static str>) -> Ground {
+    self.chained(blocked, None).await
+  }
+
+  // The same, `maintainer` alone having the maintainer's switch on where one is named, else everybody.
+  async fn chained(&self, blocked: Option<&'static str>, maintainer: Option<&'static str>) -> Ground {
     let kinds: Vec<serde_json::Value> =
       blocked.iter().map(|app| json!({ "key": format!("app.{app}.offered") })).collect();
     let app = axum::Router::new()
@@ -89,11 +94,16 @@ impl Stood {
       )
       .route(
         "/chain/kinds/{key}/resolve",
-        axum::routing::get(move |axum::extract::Path(key): axum::extract::Path<String>| async move {
-          let kept = blocked.is_some_and(|app| key.starts_with(&format!("app.{app}.")));
+        axum::routing::get(
+          move |axum::extract::Path(key): axum::extract::Path<String>,
+                axum::extract::Query(asked): axum::extract::Query<HashMap<String, String>>| async move {
+            let kept = blocked.is_some_and(|app| key.starts_with(&format!("app.{app}.")));
+            let other = key == "agency.maintainer"
+              && maintainer.is_some_and(|person| asked.get("person").is_none_or(|one| one != person));
 
-          axum::Json(json!({ "value": !kept }))
-        }),
+            axum::Json(json!({ "value": !kept && !other }))
+          },
+        ),
       );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
@@ -289,6 +299,80 @@ async fn the_skills_a_person_lays_over_a_role_stand_in_their_own_seat_s_plugin_a
   assert!(own.ends_with("role-agents/coder-u40/plugin"), "{}", own.display());
   assert_eq!(agency_server::lines::agent_plugin::held_in(&own), held[..1]);
   assert_eq!(agency_server::lines::agent_plugin::held_in(&shared), held);
+}
+
+// A skill kept for maintainers is handed and listed to a maintainer alone, from a plugin no other run shares.
+#[tokio::test]
+async fn a_skill_kept_for_maintainers_reaches_a_maintainer_s_runs_alone() {
+  const OTHER: &str = "41";
+  const KEPT: &str = "bmo-warm-prefix";
+  const OPEN: &str = "bmo-code-clean";
+
+  let stood = stood().await;
+  let mut other = role_agents::named(&stood.ground.db, "coder-u40-02").await.unwrap().unwrap();
+
+  other.owner_account = Some(OTHER.parse().unwrap());
+  role_agents::write(&stood.ground.db, &other).await.unwrap();
+
+  let ground = &stood.chained(None, Some(ACCOUNT)).await;
+  let trees = Trees::of(ground);
+  let run = |agent: Option<&'static str>| {
+    let trees = &trees;
+
+    async move {
+      let run = role_run(ground, trees, "coder", None, None, "claude-opus-5-5", "/work", "claude-code");
+      let run = match agent {
+        Some(agent) => composed_as(agent.to_owned(), run).await,
+        None => run.await,
+      };
+      let plugin = run.unwrap().plugin_dir;
+
+      (agency_server::lines::agent_plugin::held_in(&plugin), plugin)
+    }
+  };
+  let holds = |held: &[String]| held.iter().any(|name| name == KEPT);
+
+  for listed in [false, true] {
+    if listed {
+      for account in [ACCOUNT, OTHER] {
+        stood
+          ._scratch
+          .run(
+            r#"INSERT INTO "role_layers" ("role", "account", "skills", "updated_at") VALUES ('coder', $1, $2, 0)"#,
+            vec![account.parse::<i64>().unwrap().into(), json!([KEPT, OPEN]).to_string().into()],
+          )
+          .await;
+      }
+    }
+
+    let (shared, _) = run(None).await;
+    let (on, own) = run(Some("coder-u40")).await;
+    let (off, _) = run(Some("coder-u40-02")).await;
+
+    assert!(holds(&on) && own.ends_with("role-agents/coder-u40/plugin"), "{on:?} {}", own.display());
+    assert!(!holds(&off) && off.iter().any(|name| name == OPEN), "{off:?}");
+    assert_eq!(run(None).await.0, shared);
+  }
+
+  for (account, agent, listed) in [(ACCOUNT, "coder-u40", true), (OTHER, "coder-u40-02", false)] {
+    let list = attachments::listing(ground, account).await.unwrap();
+    let holder = list.holders.iter().find(|holder| holder.name == agent).unwrap();
+
+    assert_eq!(holder.built_in.skills.iter().any(|skill| skill.name == KEPT), listed, "{agent}");
+  }
+
+  // A save by a person who is shown no kept skill leaves the ones their agent's own list holds.
+  let mut other = role_agents::named(&ground.db, "coder-u40-02").await.unwrap().unwrap();
+
+  other.skills = Some(vec![KEPT.to_owned(), OPEN.to_owned()]);
+  role_agents::write(&ground.db, &other).await.unwrap();
+  attachments::set_built_in(ground, OTHER, ("agent", "coder-u40-02"), &built_in_set(&[], &[]))
+    .await
+    .unwrap();
+
+  let saved = role_agents::named(&ground.db, "coder-u40-02").await.unwrap().unwrap();
+
+  assert_eq!(saved.skills.unwrap(), [KEPT]);
 }
 
 // "the carries-manifest assembly includes an attached skill only for its agent"

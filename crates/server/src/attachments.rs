@@ -799,13 +799,14 @@ async fn holder_view(
   account: &str,
   row: &Row,
   sets: &[AttachmentBuiltIn],
+  maintainer: bool,
 ) -> Result<AttachmentHolder, Refused> {
   let carries = RUN_LINES.carries(&row.line);
   let (built_in, built_in_fixed) = match row.kind {
     SUPERVISOR => (crate::builtins::of_supervisor(ground, &row.name, sets).await?, false),
     _ => match crate::role_agents::named(&ground.db, &row.name).await? {
       Some(agent) => (
-        crate::builtins::of_agent(ground, &agent, &row.line, sets).await?,
+        crate::builtins::of_agent(ground, &agent, &row.line, sets, maintainer).await?,
         crate::builtins::fixed(ground, &agent).await?,
       ),
       None => (AttachmentBuiltIns::default(), false),
@@ -895,9 +896,10 @@ async fn holder_row(
 pub async fn listing(ground: &Ground, account: &str) -> Result<AttachmentList, Refused> {
   let mut holders = Vec::new();
   let sets = crate::builtins::tool_sets(ground).await;
+  let maintainer = crate::builtins::maintains(ground, account.parse().ok()).await?;
 
   for row in rows(ground, account).await?.into_iter().filter(|row| !row.bound) {
-    holders.push(holder_view(ground, account, &row, &sets).await?);
+    holders.push(holder_view(ground, account, &row, &sets, maintainer).await?);
   }
 
   let skills = crate::skills::held(&ground.roots.data, account)
@@ -991,7 +993,10 @@ pub async fn set(
 
   replace(&ground.db, account, (holder_kind, holder), skills, mcp).await?;
 
-  holder_view(ground, account, &row, &crate::builtins::tool_sets(ground).await).await
+  let sets = crate::builtins::tool_sets(ground).await;
+  let maintainer = crate::builtins::maintains(ground, account.parse().ok()).await?;
+
+  holder_view(ground, account, &row, &sets, maintainer).await
 }
 
 /// What is attached to a holder of `account` replaced by these, written as it is: the names are judged by the

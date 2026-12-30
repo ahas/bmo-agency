@@ -1,6 +1,7 @@
 ---
 name: "bmo-code-korean-out"
 bundle: coder
+audience: maintainer
 version: "1.2.1"
 description: "Taking the Korean out of a bundle of code files as the Korean-in-the-code ledger asks. Use when an item hands you files or a directory to clear of Korean, or before writing any Korean into a code file."
 ---

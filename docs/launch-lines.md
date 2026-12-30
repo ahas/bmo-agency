@@ -307,9 +307,12 @@
   Every one of those files — the settings and their hooks, the plugin and the rules — is read out of the release the job was launched on rather than through the deploy
   tree's link: the job carries that release in `BMO_DEPLOY_DIR` (`docs/agent-control.md`, 「The
   job's release」), so a deployment during the job changes none of them under it. A plugin that joins skills
-  is the exception: where a service offers skills to the role's bundle (「What plugs into a line」) or a list
-  names them, it stands under the agents root, a bundle no list narrows at `bundle-skills/<bundle>/plugin`, and is
-  written again at the next run after a skill changed, so a job under way may read the changed text. The rules name
+  is the exception: where a service offers skills to the role's bundle (「What plugs into a line」), a list
+  names them or a skill is kept for maintainers, it stands under the agents root, a bundle no list narrows at
+  `bundle-skills/<bundle>/plugin`, and is written again at the next run after a skill changed, so a job under way may
+  read the changed text. A skill whose `SKILL.md` front matter names `audience: maintainer` is handed only to the
+  runs of a person with the maintainer's switch on (`docs/prompt-layers.md`, 「The maintainer's guidance」), whose
+  runs stand in their seat's own plugin, `role-agents/<agent>/plugin`, so no plugin others share holds one. The rules name
   each offered folder as its service's deployment shows it.
   The skills and plugins the CLI carries of itself reach no run of the line (「The CLI's own skills and
   plugins are switched off on every line」 below), so a job is listed its role's bundle, the skills offered to

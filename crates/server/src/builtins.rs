@@ -81,21 +81,34 @@ pub async fn tool_sets(ground: &Ground) -> Vec<AttachmentBuiltIn> {
 }
 
 /// The skills a role hands this account's agent that names none of its own: the list the account lays over the role,
-/// else the role's where it names one, else every skill its runs are handed with no list.
+/// else the role's where it names one, else every skill its runs are handed with no list; those kept for
+/// maintainers only where `maintainer` says the account is one.
 pub async fn role_skills(
   ground: &Ground,
   role: &str,
   account: Option<i64>,
+  maintainer: bool,
 ) -> Result<Vec<String>, Refused> {
   let named = crate::agent_roles::named(&ground.db, role)
     .await?
     .and_then(|held| held.skills_for(account).map(<[String]>::to_vec));
+  let trees = Trees::of(ground);
+  let base = crate::lines::worker::role_plugin(&trees, Some(role));
 
-  Ok(named.unwrap_or_else(|| {
-    let trees = Trees::of(ground);
+  Ok(match named {
+    Some(named) => agent_plugin::for_audience(&trees, &base, named, maintainer),
+    None => agent_plugin::bundle_skills(&trees, &base, maintainer),
+  })
+}
 
-    agent_plugin::bundle_skills(&trees, &crate::lines::worker::role_plugin(&trees, Some(role)))
-  }))
+/// Whether the account's person has the maintainer's switch on, read as a run of theirs reads it.
+pub async fn maintains(ground: &Ground, account: Option<i64>) -> Result<bool, Refused> {
+  let service = crate::apps::service(ground);
+  let layers = crate::prompt_layers::of(&ground.db, &service, account, false)
+    .await
+    .map_err(Refused::failed)?;
+
+  Ok(layers.maintainer)
 }
 
 // A skill of the release, by its folder's front matter: its description where it reads.
@@ -131,6 +144,7 @@ pub async fn of_agent(
   agent: &RoleAgent,
   line: &str,
   sets: &[AttachmentBuiltIn],
+  maintainer: bool,
 ) -> Result<AttachmentBuiltIns, Refused> {
   let carries = RUN_LINES.carries(line);
   let mut view = AttachmentBuiltIns::default();
@@ -138,8 +152,11 @@ pub async fn of_agent(
   if carries.takes_role_skills() {
     let trees = Trees::of(ground);
     let base = crate::lines::worker::role_plugin(&trees, Some(&agent.role));
-    let handed = role_skills(ground, &agent.role, agent.owner_account).await?;
-    let uses = agent.skills.clone().unwrap_or_else(|| handed.clone());
+    let handed = role_skills(ground, &agent.role, agent.owner_account, maintainer).await?;
+    let uses = match &agent.skills {
+      Some(own) => agent_plugin::for_audience(&trees, &base, own.clone(), maintainer),
+      None => handed.clone(),
+    };
     let mut names = handed;
 
     for name in &uses {
@@ -304,7 +321,8 @@ pub async fn set_agent(
   asked: &AttachmentBuiltInSet,
 ) -> Result<RoleAgent, Refused> {
   let sets = tool_sets(ground).await;
-  let handed = of_agent(ground, &agent, line, &sets).await?;
+  let maintainer = maintains(ground, agent.owner_account).await?;
+  let handed = of_agent(ground, &agent, line, &sets, maintainer).await?;
 
   judged(&handed, asked, &agent.name)?;
 
@@ -312,7 +330,7 @@ pub async fn set_agent(
   let held = agent.clone();
 
   if !handed.skills.is_empty() {
-    let role = role_skills(ground, &agent.role, agent.owner_account).await?;
+    let role = role_skills(ground, &agent.role, agent.owner_account, maintainer).await?;
     let uses: Vec<String> = handed
       .skills
       .iter()
@@ -320,8 +338,21 @@ pub async fn set_agent(
       .filter(|name| asked.skills.contains(name))
       .collect();
     let same = uses.iter().collect::<BTreeSet<_>>() == role.iter().collect::<BTreeSet<_>>();
+    // A skill of its own list that its person is not shown stays in it, for when they maintain the system.
+    let own = agent.skills.clone().unwrap_or_default();
+    let base = crate::lines::worker::role_plugin(&Trees::of(ground), Some(&agent.role));
+    let shown = agent_plugin::for_audience(&Trees::of(ground), &base, own.clone(), maintainer);
+    let unshown: Vec<String> = own.iter().filter(|name| !shown.contains(name)).cloned().collect();
 
-    agent.skills = if same { None } else { Some(uses) };
+    if unshown.is_empty() {
+      agent.skills = if same { None } else { Some(uses) };
+    } else {
+      let kept: Vec<String> = uses.into_iter().chain(unshown).collect();
+
+      if kept.iter().collect::<BTreeSet<_>>() != own.iter().collect::<BTreeSet<_>>() {
+        agent.skills = Some(kept);
+      }
+    }
   }
 
   agent.mcp_off = held_off(&handed.mcp, &asked.mcp, &agent.mcp_off);
