@@ -131,7 +131,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   for that agent by name, and the seat it is let in on is written on the job, kept to that stage's pass
   (`docs/role-agents.md`, 「Which agent a run takes」). The wait is read from the store, so it stands across a
   restart of agency. A branch of a fork that names no agent waits the same way, under its own node key. A stage that
-  names an agent another job holds is asked about too, once it has waited long enough (「A stage moved to another seat」).
+  names an agent another job holds moves to a free one by itself, and where it cannot it is asked about too, once it
+  has waited long enough (「A stage moved to another seat」).
 - **The job's row keeps where each node stands** in `review_nodes`: waiting, running, done or failed, which run of
   a node repeated by parts, and, on a check node, how many times its `fail` edge was taken. `review_stage` is the
   running node's place in the plan, and a row that keeps a stage number and no nodes is read as the nodes at that
@@ -173,7 +174,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   verification its goal, the implementation's report and the diff of the job's branch against its main, whole or
   as files (「The sends the review asks for」). The
   item's conversation is given to the investigation alone, and no stage's session is carried into the next but a
-  part's into the part directly after it (「Parts」, 「The sends the review asks for」 below).
+  part's into the part directly after it (「Parts」, 「The sends the review asks for」 below). Work sent back goes on in
+  the session of the stage it is sent back to.
 - **The investigation and the implementation are not examined:** each send saying with `bmo job done` that its step
   is done whole hands the next stage over — the investigation the implementation, or the first part's
   implementation where its report divided the work, and the implementation the verification, carrying its own
@@ -190,15 +192,14 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   broke fails, whatever the verdict said.
 - **The verification is ruled on by the verifier itself.** Its send saying with `bmo job done` that the result
   passes passes the stage, and its report leaving the word unsaid fails it. A failed verification hands the
-  last part's implementation the work again, with the verifier's grounds, counted as a sending back; the
-  implementation's next run-on hands the verification the change again. A `fail` edge loops so up to its `max`;
-  the next failed verdict puts a question to the supervisor, as `escalate` does (「The owner's word」). A check's
-  pass follows its `pass` edge where one leads on, and waits for the close where none does: the default
-  pipeline's verification has none, so its passing hands the close over, and the job ends once the close's report
-  passed. Where no commit stands outside its main, no close send
-  can bring a report, so the verifier's own report is the final one: it is examined as the close's report is, with
-  the checks the work and the verifier's word named owed once the change is live, and the job ends once that
-  passed.
+  last part's implementation the work again, in that implementation's own session, with the verifier's grounds,
+  counted as a sending back; the implementation's next run-on hands the verification the change again. A `fail` edge
+  loops so up to its `max`; the next failed verdict puts a question to the supervisor, as `escalate` does (「The
+  owner's word」). A check's pass follows its `pass` edge where one leads on, and waits for the close where none
+  does: the default pipeline's verification has none, so its passing hands the close over, and the job ends once the
+  close's report passed. Where no commit stands outside its main, no close send can bring a report, so the
+  verifier's own report is the final one: it is examined as the close's report is, with the checks the work and the
+  verifier's word named owed once the change is live, and the job ends once that passed.
 - **Work blocked on the supervisor is asked of them at once.** A send at any stage that leaves work which only the
   supervisor can unblock, or which this worker cannot or will not do and another has to take, says so with `bmo job done --blocked '<what blocks it and the answer needed>'`; a
   verification says it where no change to the code makes the work pass, such as a live environment that lacks
@@ -279,6 +280,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   its answer ceiling (the road entry's, else the model's own). Where the size is above the policy's
   `part_room_share` of that room, the send leaves the session and opens on the handoff as above. A session whose
   size or whose model's window is unknown goes on, and questions and reworks are not checked.
+- **A part's seat follows the rule of every stage's:** a part whose seat is not pinned and whose agent another job
+  holds moves to a free one (「A stage moved to another seat」).
 - **A send the model refuses for its context's size goes on in a new session, never ends the job.** The
   refusal (`road::context_refused`) is read from the send's end, blocks no road, and leaves the words said to the
   job kept for the next session. The job takes the handoff of the session the send resumed, or the run log's
@@ -703,17 +706,18 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   checkout is held while the job waits for a seat:
   - The agent the job ran on takes the send where it is free, at rest or not: it takes one more run and is
     promised to no job.
-  - Where that agent is at other work, a stage that names it moves to an agent of the same role that can work now
-    (`docs/role-agents.md`, 「A seat at rest」) and is promised to no job, on the model sought, written as a
-    supervisor's move writes it, with a line in the job's log.
+  - Where that agent is at other work, a stage that names it and is not pinned (「A stage moved to another seat」)
+    moves to an agent of the same role that can work now (`docs/role-agents.md`, 「A seat at rest」) and is promised
+    to no job, on the model sought, written as a supervisor's move writes it, with a line in the job's log.
   - **The model sought** is the one the stage's seat names, else the one the stage ran on while that agent held
     it, else the job's where its row names that agent. A model of a spare road of the agent counts as the model of
     its first road, the one a seat is matched by. Where there is none, any such agent of the role is taken.
   - Where no agent can take it, the job waits under a `seat` hold, naming the model sought, and takes whichever
     frees first, the one it ran on included. The model is never let go while the job's own agent stands.
-  - A stage naming an agent other than the one the job ran on, as after a supervisor's move, keeps that agent,
-    and the send waits in that agent's line. A stage naming no agent asks for a free seat of its role as its send
-    begins.
+  - A pinned stage waits for its agent in that agent's line.
+  - A stage naming an agent other than the one the job ran on keeps that agent, and the send goes to that agent's
+    line, where a stage that is not pinned moves as any stage waiting there does. A stage naming no agent asks for a
+    free seat of its role as its send begins.
   - A job at no stage whose agent is at other work has its row moved to an agent picked the same way, or waits
     the same way. Only a job that kept no stage seats drops the agent from its row, and the line gives it a free
     seat of its role.
@@ -739,15 +743,15 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 - **A stage handed over opens a new session of its own,** on the job's prompt, the head naming where the work
   stands, the content that stage is given and its step (`policy/job-review.toml`, `[texts]`, `stage_report` and
   `stage_diff`). The session of the stage before is not continued: what a stage is to know of the stage before it
-  is that stage's report, the account of it (「The words」), and nothing else of it. The one exception is a part
-  directly after another part of the same work, in the sense of 「Parts」, which goes on in the session of the part
-  before it and is given the investigation's report again. The investigation is given its item's goal, background,
-  what was
-  found before filing it, under a heading saying to start from it, and conversation; the implementation its goal and the investigation's report, or its own part of it; the
-  verification its goal, the report of the implementation it checks, the investigation's report as the plan the
-  work was to follow (`plan_told`), what the orderer said of the work since, each sending back and correction it
-  wrote in the order they came with the latest standing (`orderer_said`), and the diff of the job's branch against
-  its main. The item's conversation is given to the investigation alone.
+  is that stage's report, the account of it (「The words」), and nothing else of it. One exception is a part directly
+  after another part of the same work, in the sense of 「Parts」, which goes on in the session of the part before it
+  and is given the investigation's report again. The other is work sent back to a stage, which goes on in that
+  stage's own session (below). The investigation is given its item's goal, background, what was found before filing
+  it, under a heading saying to start from it, and conversation; the implementation its goal and the investigation's
+  report, or its own part of it; the verification its goal, the report of the implementation it checks, the
+  investigation's report as the plan the work was to follow (`plan_told`), what the orderer said of the work since,
+  each sending back and correction it wrote in the order they came with the latest standing (`orderer_said`), and
+  the diff of the job's branch against its main. The item's conversation is given to the investigation alone.
 - **A part's send is told its part, not that the stage before it is done.** In place of `next_stage` the head's
   step is followed by `next_part`, which names the part's number, the count and its words and says the rest of the
   plan is other sends' work; the instruction ends with `part_done_ask`, also on a part's resumed send and on a
@@ -789,13 +793,17 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   with no verdict, and a repository whose judged commit git cannot read, each given as the instruction was before.
   A record that cannot be read is an error.
 - **A question, a correction, a rejection and the close go on in their stage's session:** the harness session the
-  job's last send answered on, named by the job, resumed whatever the role's own setting for keeping sessions and
-  however long the review took, since the conversation is that stage's work. Where it cannot be resumed — the road
-  moved to another provider, model or effort, the prefix it was opened on moved, or, on a program whose session
-  record agency reads, that record is gone — the session is asked for its handoff first and noted on the item
-  (`docs/sessions.md`, 「The handoff a job's session leaves」), a new session opens, and the send's prompt opens
-  with the item's prompt, the handoff and the stage's own record, read from the job service, before the send's own
-  words.
+  job's last send answered on, named by the job, or, where a failed verification sends the work back, the one kept
+  for the implementation it goes back to, resumed whatever the role's own setting for keeping sessions and however
+  long the review took, since the conversation is that stage's work. Where it cannot be resumed — the road moved to
+  another provider, model or effort, the prefix it was opened on moved, or, on a program whose session record agency
+  reads, that record is gone — the session is asked for its handoff first and noted on the item (`docs/sessions.md`,
+  「The handoff a job's session leaves」), a new session opens, and the send's prompt opens with the item's prompt,
+  the handoff and the stage's own record, read from the job service, before the send's own words. A rework with no
+  session to go on in is given the plan as well.
+- **An implementation that takes the work up without its session is told every commit made so far,** for each
+  checkout of the job with commits outside main (`policy/job-review.toml`, `carried_commits`): after a restart or a
+  session that cannot be resumed, and after its stage moved to another seat. No other stage is told them.
 - **A stage naming no agent asks for a free seat of its role as its send begins,** and is let in on the first
   seat that is free and whose road answers then, which the job writes on its row for that stage. The rest go out
   on the seat the job holds, asking for no slot of its own, so the job's next stage, question or rework runs on
@@ -813,28 +821,42 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 
 ## A stage moved to another seat
 
-- **A supervisor moves a stage on its own judgement. A stage moves by itself only where its seat is gone, or where
-  a parked job's next send finds the agent it ran on at other work** (「The owner's word」). `POST /job-moves`
-  (`docs/api.md`, 「assignments and jobs」) rewrites the seat a stage names, as a launch judges it; no failure of a
-  seat, wait or road does. A seat is gone where the agent a stage or a branch names leaves the
-  register or is switched off and the job holds no active slot request on it: the stage then moves, as that move
-  does, to the first agent of the node's role that stands where the job's checkout stands, can work now
-  (`docs/role-agents.md`, 「A seat at rest」), is promised to no job and runs the model sought (「The owner's word」),
-  and the job is never ended for it. The model is let go, and any such agent of the role taken, only where no seat
-  on it that the stage may take is switched on and not set to rest; a seat busy, at its peak hours or with its
-  engine full is waited for. Where none can take it the stage's agent is cleared, the model sought stays on the
-  stage, and it waits for its supervisor to give it a seat (「Stages」), asking again as each seat frees. A send
+- **A stage is pinned where a person or a supervisor chose its agent:** an agent a pipeline node names, an `agent`
+  or `agent-<stage>` label one of them wrote, or a `POST /job-moves` naming an agent. A pinned stage waits for that
+  agent. Nothing the system writes pins a stage: the `agent` label of the queue's take, an `agent-<stage>` label an
+  earlier job of the item wrote by itself, a move the system makes, the agent picked for a model, the seat a stage
+  was let in on, and a `start` answered to the queue's ask. A move naming a model alone unpins the stage.
+- **A supervisor moves a stage on its own judgement. A stage moves by itself only where its seat is gone, where a
+  parked job's next send finds the agent it ran on at other work (「The owner's word」), or where it waits in line for
+  an agent another job holds** (below). `POST /job-moves` (`docs/api.md`, 「assignments and jobs」) rewrites the seat
+  a stage names, as a launch judges it; no failure of a seat or road does. A seat is gone where the agent a stage or
+  a branch names leaves the register or is switched off and the job holds no active slot request on it: the stage
+  then moves, as that move does, to the first agent of the node's role that stands where the job's checkout stands,
+  can work now (`docs/role-agents.md`, 「A seat at rest」), is promised to no job and runs the model sought (「The
+  owner's word」), and the job is never ended for it. The model is let go, and any such agent of the role taken, only
+  where no seat on it that the stage may take is switched on and not set to rest; a seat busy, at its peak hours or
+  with its engine full is waited for. Where none can take it the stage's agent is cleared, the model sought stays on
+  the stage, and it waits for its supervisor to give it a seat (「Stages」), asking again as each seat frees. A send
   that settles no stage, its row's agent gone, is moved to an agent picked the same way, or waits under a `seat`
-  hold until one can take it; where the job kept no stage seats, the row drops the agent and the line gives the
-  send a free seat of its role. A move the item's labels refuse is said once in the job's log and tried again until
-  it is made.
-- **A stage waiting for a busy agent is offered to a free seat.** It is a stage on the job's own line, not a
-  fork's branch, that names an agent another job holds. The job waits in that agent's line with a `heldFor` naming
-  the role, the agent and that job's `Job#`. Once the wait has lasted the policy's `busy_seat_offer_seconds`, the
-  orderer is told that reason once and the stage keeps a `StageWait` row naming the busy agent, so the queue's take
-  asks a free seat that may take it (`docs/agent-control.md`, 「A free seat asks for the top item of its place」).
-  The job stays in the line: the agent freeing first takes the stage in its own session, and the row is forgotten.
-  A `start` answer moves the stage to the asking seat as a stage under way is moved (below).
+  hold until one can take it; where the job kept no stage seats, the row drops the agent and the line gives the send
+  a free seat of its role. A move the item's labels refuse is said once in the job's log and tried again until it is
+  made.
+- **A stage that is not pinned leaves a busy agent at once.** The job's own send, not a fork's branch, asks its
+  stage's agent first, so a free agent takes it and goes on in its session. Where another job holds that agent, the
+  stage moves to a seat of its role that can work now, is promised to no job and runs the same model, the one sought
+  (「The owner's word」), with a line in the job's log; the send goes out there in a new session, as a stage under way
+  moved does (below). This covers work sent back, the next part and a verification opened again alike; the
+  verification is still given the last verdict and the change since. Where no such agent is free, the job stays in
+  line and takes whichever frees first. Where no model can be named the stage does not move, and a move that is
+  refused is said once in the job's log while the job waits.
+- **A stage still waiting for a busy agent is offered to a free seat.** It is a stage on the job's own line, not a
+  fork's branch, that names an agent another job holds and has not moved: a pinned one, or one that could not. The
+  job waits in that agent's line with a `heldFor` naming the role, the agent and that job's `Job#`. Once the wait
+  has lasted the policy's `busy_seat_offer_seconds`, the orderer is told that reason once and the stage keeps a
+  `StageWait` row naming the busy agent, so the queue's take asks a free seat that may take it
+  (`docs/agent-control.md`, 「A free seat asks for the top item of its place」). The job stays in the line: the agent
+  freeing first takes the stage in its own session, and the row is forgotten. A `start` answer moves the stage to
+  the asking seat as a stage under way is moved (below).
 - **A stage under way goes on at once, from where it was last saved.** The job is marked moved, and the send at
   work is cut at once with the surface's interrupt, as a stop cuts a job's send. Every wait the job holds — for a
   seat in the line, for a road, for supply — reads that mark as it reads a stop, and a send picked up across a

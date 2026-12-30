@@ -232,6 +232,13 @@ uncommitted_ask = "The review cannot take the work as it stands: files of it sta
 # Opens a send's prompt where the job's session could not be resumed: `{prompt}` the job's own, then the record.
 carried = "{prompt}\n\n## The review so far\n\nThis job's session could not be resumed, so its record stands here, oldest first:\n\n{record}"
 
+# The commits of the work so far, told a send that takes it up without the session that made them: `{checkouts}`,
+# one `carried_checkout` for each checkout that has commits outside main, a line apart.
+carried_commits = "\n\n## The commits so far\n\nThese are the commits made so far, and they already stand in this checkout or in those lent to the job: go on from them and do none of their work again.\n\n{checkouts}"
+# One repository of those commits: `{repository}`, `{branch}` and `{commits}`, every commit outside main, each a
+# line of its own reading two spaces, a hyphen, a space, its short hash and its subject.
+carried_checkout = "- {repository}, branch {branch}:\n{commits}"
+
 # The default where the settings row `orderer_examines` says nothing.
 orderer_examines = true
 # What agency asks the worker about its report, or sends its answer back with, where the orderer examines nothing

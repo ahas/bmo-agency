@@ -343,7 +343,11 @@ pub struct JobReview {
   /// `{found}`, a line for each checkout naming its files.
   pub uncommitted_ask: String,
   /// A send's prompt where the job's session could not be resumed.
-  pub carried: String,
+    pub carried: String,
+  /// The commits of the work so far, for a send without the session that made them: `{checkouts}`.
+  pub carried_commits: String,
+  /// One repository of those commits: `{repository}`, `{branch}` and `{commits}`, a line each.
+  pub carried_checkout: String,
   /// The pipeline every job runs in (docs/job-review.md, 「Stages」).
   pub pipeline: Pipeline,
   /// Whether a job's report is examined by its orderer; where not, agency asks the worker itself whether anything

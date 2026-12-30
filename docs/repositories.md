@@ -183,13 +183,15 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   never on a road the agent does not hold: the first of its roads that can take it, a later one only where those
   above cannot answer for a clear reason (`docs/role-agents.md`, 「An agent's roads」). Its slot ask belongs to
   that agent's account (`docs/role-slots.md`, 「Accounts」) and its run stands on that agent's home node
-  (`docs/role-agents.md`, 「What an agent is」). Where the named agent moves to another role
-  or to an account the ask cannot belong to, the job is ended failed at once with that reason in its report, and
-  never left waiting in `starting` on a seat that can never open. Where it leaves the register or is switched off
-  once the job is under way, the stage that names it moves to a seat of its role that can work now, on the model
-  it ran on, or waits for its supervisor to give it one where none can, and the job goes on (`docs/job-review.md`,
-  「A stage moved to another seat」); a launch naming an agent the register does not hold is refused 422
-  `unknown-agent` before any job starts.
+  (`docs/role-agents.md`, 「What an agent is」). An agent the supervisor or the owner named pins its stage; one the
+  system wrote on the item does not, and such a stage leaves it for a free one while another job holds it
+  (`docs/job-review.md`, 「A stage moved to another seat」). Where the named agent moves to another role or to an
+  account the ask cannot belong to, the job is ended failed at once with that reason in its report, and never left
+  waiting in `starting` on a seat that can never open. Where it leaves the register or is switched off once the job
+  is under way, the stage that names it moves to a seat of its role that can work now, on the model it ran on, or
+  waits for its supervisor to give it one where none can, and the job goes on (`docs/job-review.md`, 「A stage moved
+  to another seat」); a launch naming an agent the register does not hold is refused 422 `unknown-agent` before any
+  job starts.
 - **Each stage runs as its role, and may name its own agent and model.** The labels `agent-<stage>` and
   `model-<stage>`, the stage's `key` in `policy/job-review.toml`, name that stage's seat (only a node that holds
   a seat has them: not a `review`, `tool` or `join` node): an agent over a model,
@@ -201,10 +203,11 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   giving its seat back when the role or road differs, and the send opening a fresh session on the handoff. A
   stage naming neither agent nor model writes no agent on the job: its send asks the line for a free seat of the
   stage's role at its start, and the seat it is let in on, with the provider and model it goes out on, is written
-  on the job as its agent for that stage (`docs/role-agents.md`, 「Which agent a run takes」). A stage's agent
-  must stand where the job's checkout does, since the run works in that checkout (`docs/role-agents.md`,
-  「What an agent is」). An agent that names no road follows the road of the supervisor that ordered the job,
-  which asks it (`docs/role-agents.md`, 「An agent that follows its asker」).
+  on the job as its agent for that stage (`docs/role-agents.md`, 「Which agent a run takes」). An `agent-<stage>`
+  label pins its stage only where a person or a supervisor wrote it (`docs/job-review.md`, 「A stage moved to another
+  seat」). A stage's agent must stand where the job's checkout does, since the run works in that checkout
+  (`docs/role-agents.md`, 「What an agent is」). An agent that names no road follows the road of the supervisor that
+  ordered the job, which asks it (`docs/role-agents.md`, 「An agent that follows its asker」).
 - **A name agency does not hold is refused as it is set.** The job service refuses an item filed, or an
   `agent`, `role` or `model` label changed, naming an agent, a role or a model agency does not hold, from the
   values agency publishes to it (`docs/agent-control.md`, 「A label agency does not hold is refused as it is
