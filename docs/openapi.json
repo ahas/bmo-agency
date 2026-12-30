@@ -30295,11 +30295,6 @@
             "type": "boolean",
             "description": "whether its two sessions pass words during a live talk, the default filled in"
           },
-          "liveReview": {
-            "type": "boolean",
-            "description": "whether it reviews a live talk once the talk has ended",
-            "default": false
-          },
           "liveForwardness": {
             "type": "string",
             "description": "how forward it is in a talk of several, `asked`, `pauses` or `free`, the default filled in"
@@ -30419,7 +30414,6 @@
           "liveAnswer",
           "liveRoad",
           "liveExchange",
-          "liveReview",
           "liveForwardness",
           "liveHearing",
           "liveVoice",
@@ -31421,7 +31415,7 @@
           },
           "modelUse": true,
           "settings": {
-            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveAnswer`, `liveRoad`, `liveExchange`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`liveReview`, `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
+            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,\n`liveAnswer`, `liveRoad`, `liveExchange`,\n`liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,\n`liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`."
           },
           "generationSettings": {
             "type": "array",
@@ -31553,13 +31547,6 @@
           },
           "livePatienceMs": {
             "description": "The same after a line judged unfinished."
-          },
-          "liveReview": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Whether it reviews a live talk once the talk has ended."
           },
           "liveForwardness": {
             "description": "How forward it is in a talk of several, `asked`, `pauses` or `free`, or null for `asked`."

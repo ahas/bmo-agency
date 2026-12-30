@@ -398,7 +398,9 @@ performs.
 - **`GET /supervisors/{supervisorName}/live-review`** answers `supervisor` and `liveReview`, true where the
   `liveReview` switch (「settings」) is on and holds for it, for a consumer that asks as a live talk has ended;
   404 `not-found` for no supervisor of the name, and 503 `access-unchecked` where the account service does not say
-  whether its owner is an administrator.
+  whether its owner is an administrator, or has not yet said it of the owners kept from each supervisor's own
+  switch (`docs/store.md`, `live_review_owners`), which the server carries to the one switch as it starts, on
+  where one of them is the platform or an administrator.
 - **`GET /supervisors/{supervisorName}/rooms`** answers `items`, every room the supervisor's sends went into, as
   the run ledger records them (`docs/run-records.md`, 「The run ledger」), the latest first: `roomId`; `runs`, how
   many of its runs the ledger holds there; and `lastRunId`, `lastRunUnit`, `lastStartedAt` and
@@ -496,7 +498,7 @@ performs.
   where it stands on the registry's provider, or null, and `registrations`, every offered registration, each
   `name` and `label`; `entries`, the model files behind that registration, `serving`, the one its engine
   serves now, and `modelUse`, the engine's latest use; `settings` — `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed` (a
-  list of capabilities, or null for everything), `persona`, `liveOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`, `liveReview`, `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage` (each as stored, null for the default), `generation`, `updatedAt` and `updatedBy`; `liveWaits`, the `min`, `max` and `default` of `liveSilenceMs` and `livePatienceMs`; `outputLanguages`, the
+  list of capabilities, or null for everything), `persona`, `liveOn`, `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`, `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage` (each as stored, null for the default), `generation`, `updatedAt` and `updatedBy`; `liveWaits`, the `min`, `max` and `default` of `liveSilenceMs` and `livePatienceMs`; `outputLanguages`, the
   languages each output language setting may be set to, by its name; `generationSettings`, every generation setting with its bounds, as a
   repository's `samplingSettings` are answered (「repositories」), `max_tokens` held under the registration's
   window where it holds one of its own; `thinking`, on, off or null for the provider's own; `personaFile`, the persona its prompt folder's
@@ -508,7 +510,7 @@ performs.
   a list of capabilities the supervisor could hold or null for everything (`docs/supervisors.md`, 「Its
   settings」), `persona`, `liveOn`, a switch, `liveHearing` and `liveVoice`, each a speech-service registration's number or null,
   `liveSilenceMs` and `livePatienceMs`, each whole milliseconds within `liveWaits` or null, the second never
-  shorter than the first, `liveReview`, a switch, `liveForwardness`, `asked`, `pauses`, `free` or null,
+  shorter than the first, `liveForwardness`, `asked`, `pauses`, `free` or null,
   `messageLanguage`, `voiceLanguage` and `briefingLanguage`, each a language of
   `outputLanguages` or null,
   `generation`, an object

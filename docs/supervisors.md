@@ -194,7 +194,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   one `BMO_BRAIN_AGENT` names or else the send's agent, names `BMO_BRAIN_LOOP_RECALL` as `off`, and the brain's
   tool answers a step recall empty.
 - **The live talk** (「The live talk」) is set by `liveOn`, `liveAnswer`, `liveRoad`, `liveExchange`, `liveHearing`,
-  `liveVoice`, `liveSilenceMs`, `livePatienceMs`, `liveReview` and `liveForwardness`. `liveOn` says whether it is on, off by default. `liveAnswer`
+  `liveVoice`, `liveSilenceMs`, `livePatienceMs` and `liveForwardness`. `liveOn` says whether it is on, off by default. `liveAnswer`
   names who answers it: `separate`, a session of the talk's own and also what null stands for, or `working`, the
   supervisor's own. `liveRoad` is the provider and model the separate session takes, null to follow the
   supervisor's. `liveExchange` says whether the two sessions pass words to each other, on where it is null.
@@ -202,11 +202,14 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   speech-service registrations, which the voice service keeps and judges the use of at each call; none is the
   default hearing and the supervisor's own voice. `liveSilenceMs` and `livePatienceMs` are the silence after
   which a line judged finished or unfinished is sent, within the bounds of `policy/supervisors.toml`, the second
-  never shorter than the first. `liveReview` says whether the supervisor reviews a talk once it has ended, off by
-  default. `liveForwardness` says how forward it is in a talk of several: `asked`, also what null stands for,
+  never shorter than the first. `liveForwardness` says how forward it is in a talk of several: `asked`, also what null stands for,
   speaks when called or being talked with, `pauses` may also add something when nobody speaks on, and `free` after
   any line. A save of any of them starts no session afresh, and `GET /supervisors` states
-  all ten on each supervisor, the defaults of all but the road and the two registrations filled in.
+  all nine on each supervisor, the defaults of all but the road and the two registrations filled in.
+- **Reviewing a talk once it has ended** is no setting of a supervisor: it is the installation's one
+  `liveReview` switch of `PATCH /settings`, off by default, which the console offers to the platform's
+  administrators alone, and it holds for the platform's supervisors and those an administrator owns
+  (`docs/api.md`, 「settings」).
 - **The output languages** (`messageLanguage`, `voiceLanguage`, `briefingLanguage`) each hold one kind of outgoing
   words, its messages, voice messages or voice briefings, to one language of the supervisors policy's list for it.
   Null, the default, holds it to none, so the supervisor answers each person in theirs. A set one comes before the

@@ -533,6 +533,9 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
   tokio::spawn(crate::usage_sources::keep(ground.clone()));
   tokio::spawn(crate::rest::keep_watching(ground.clone()));
   tokio::spawn(crate::door::session_secrets::keep(ground.clone()));
+  let reviewing = ground.clone();
+
+  tokio::spawn(async move { crate::live_review::carry_until_held(&reviewing).await });
 
   let related = ground.clone();
 

@@ -285,7 +285,6 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
     "{spoken}"
   );
   assert_eq!(untagged["liveOn"], false, "the live talk is off until it is switched on: {untagged}");
-  assert_eq!(untagged["liveReview"], false, "{untagged}");
   assert_eq!(untagged["liveForwardness"], "asked", "{untagged}");
   assert_eq!(
     (&untagged["liveHearing"], &untagged["liveVoice"]),

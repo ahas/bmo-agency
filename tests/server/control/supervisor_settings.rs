@@ -1,6 +1,8 @@
 use agency_server::control::supervisor_settings::*;
 use bmo_agency_client::LiveRoad;
 use policy::chat_line::TalkDuty;
+use policy::control_words::CONTROL_WORDS;
+use policy::fill_marks;
 use policy::supervisors::GENERATION;
 use serde_json::json;
 
@@ -37,34 +39,17 @@ async fn the_live_talk_starts_off_and_a_save_switches_it_alone() {
 }
 
 #[tokio::test]
-async fn the_live_talk_review_starts_off_and_stays_as_saved_through_another_save() {
+async fn a_save_naming_the_live_talk_review_is_refused_as_no_field_of_a_supervisors() {
   let scratch = Scratch::new().await;
 
   supervisor(scratch.db(), "supervisor-a", &[]).await;
 
-  let held = async || Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_review;
-  let save = async |mut change: serde_json::Value| {
-    change["agent"] = json!("supervisor-a");
-    saved(scratch.db(), &every_service(), &change, "tester").await
-  };
+  let change = json!({ "agent": "supervisor-a", "liveReview": true });
 
-  assert!(!held().await);
-  assert!(
-    !save(json!({ "liveReview": true })).await.unwrap(),
-    "no session starts afresh over the review"
+  assert_eq!(
+    saved(scratch.db(), &every_service(), &change, "tester").await.unwrap_err(),
+    fill_marks(&CONTROL_WORDS.supervisors.not_field, &[("field", "liveReview")])
   );
-  save(json!({ "liveOn": true })).await.unwrap();
-  assert!(held().await);
-
-  save(json!({ "liveReview": false })).await.unwrap();
-  assert!(!held().await);
-
-  for refused in [json!(1), json!(null)] {
-    assert_eq!(
-      save(json!({ "liveReview": refused })).await.unwrap_err(),
-      "The live talk review switch is on or off."
-    );
-  }
 }
 
 #[tokio::test]

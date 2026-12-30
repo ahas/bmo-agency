@@ -353,6 +353,9 @@ none of another repository's.
     JSON list of each kind's minutes and its repositories', each absent where the policy's stands;
   - the live talk review switch of `docs/api.md`, 「settings」: `live_review`, `true` or `false`, absent while it
     was never set, which reads as off;
+  - `live_review_owners`, the owners whose supervisors reviewed their own live talks before that switch, a JSON
+    list with the platform as null, written by the migration that dropped the column and removed once the server
+    has carried it to `live_review`;
   - the background work's bounds of `docs/api.md`, 「settings」: `background_processor_percent` and
     `background_memory_percent`, each a positive whole number, and `background_spared_units` and
     `unswapped_units`, each a JSON array of unit name patterns, each absent where the default stands;

@@ -8876,11 +8876,6 @@ export interface components {
             liveRoad: components["schemas"]["LiveRoad"] | null;
             /** @description whether its two sessions pass words during a live talk, the default filled in */
             liveExchange: boolean;
-            /**
-             * @description whether it reviews a live talk once the talk has ended
-             * @default false
-             */
-            liveReview: boolean;
             /** @description how forward it is in a talk of several, `asked`, `pauses` or `free`, the default filled in */
             liveForwardness: string;
             /**
@@ -9306,7 +9301,7 @@ export interface components {
              * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`,
              *     `liveAnswer`, `liveRoad`, `liveExchange`,
              *     `liveHearing`, `liveVoice`, `liveSilenceMs`, `livePatienceMs`,
-             *     `liveReview`, `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
+             *     `liveForwardness`, `messageLanguage`, `voiceLanguage`, `briefingLanguage`, `generation`, `updatedAt` and `updatedBy`.
              */
             settings: unknown;
             /** @description Every generation setting with its bounds. */
@@ -9351,8 +9346,6 @@ export interface components {
             liveSilenceMs?: unknown;
             /** @description The same after a line judged unfinished. */
             livePatienceMs?: unknown;
-            /** @description Whether it reviews a live talk once the talk has ended. */
-            liveReview?: boolean | null;
             /** @description How forward it is in a talk of several, `asked`, `pauses` or `free`, or null for `asked`. */
             liveForwardness?: unknown;
             /** @description The language its messages are held to, or null for no one language. */
