@@ -21,6 +21,7 @@ use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::{deepseek_balance, seeded};
 use crate::support::resident::{ground_over_herdr, read_working, record_of, room_send, stood, written};
 use crate::support::rows::supervisor;
+use crate::support::waits::within;
 
 const AGENT: &str = "chat-agent";
 
@@ -336,9 +337,12 @@ async fn a_fold_refused_leaves_the_session_its_context() {
   let send = stand.send();
   let going = tokio::spawn(async move { sending.send(send).await });
 
-  while stand.sessions.session_run(&stand.session).is_none() {
-    tokio::time::sleep(Duration::from_millis(20)).await;
-  }
+  within("the held send's run", async {
+    while stand.sessions.session_run(&stand.session).is_none() {
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await;
 
   assert_eq!(stand.fold().await.unwrap_err().kind, FaultKind::Busy);
   assert_eq!(stand.fold_words(), 0);

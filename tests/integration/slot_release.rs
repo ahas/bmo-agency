@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 
 use crate::support::grounds::{deepseek_balance, seeded};
 use crate::support::requests::call;
+use crate::support::waits::within;
 
 // A tool host that issues every program's token it is asked for, so a send goes on to stand its program.
 fn issuing_host(socket: &std::path::Path) {
@@ -303,15 +304,18 @@ async fn a_send_that_ends_its_session_gives_its_slot_back_after_its_sender_let_g
   let path = format!("/sessions/{}/messages", session.0);
   let sender = tokio::spawn(async move { call(Method::POST, port, "secret", &path, Some(body)).await });
 
-  for _ in 0..200 {
-    let (_, page) = call(Method::GET, port, "secret", "/runs?live=true", None).await;
+  within("the held send among the open runs", async {
+    loop {
+      let (_, page) = call(Method::GET, port, "secret", "/runs?live=true", None).await;
 
-    if page["items"].as_array().is_some_and(|items| !items.is_empty()) || sender.is_finished() {
-      break;
+      if page["items"].as_array().is_some_and(|items| !items.is_empty()) || sender.is_finished() {
+        break;
+      }
+
+      tokio::time::sleep(Duration::from_millis(20)).await;
     }
-
-    tokio::time::sleep(Duration::from_millis(20)).await;
-  }
+  })
+  .await;
 
   assert!(!sender.is_finished(), "the send is held: {:?}", sender.await);
   sender.abort();

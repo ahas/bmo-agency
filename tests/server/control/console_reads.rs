@@ -13,6 +13,7 @@ use crate::support::requests::{call, get};
 use crate::support::rows::{repository, supervisor};
 use crate::support::scratch::Scratch;
 use crate::support::standing;
+use crate::support::waits::within;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_server_answers_the_fields_the_console_reads() {
@@ -489,9 +490,12 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
     (json!(1), json!([second]))
   );
   // The session's ending is carried on after the answer, so it is gone once that work has run.
-  while get(port, token, &format!("/sessions/{second}")).await.0 != 404 {
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-  }
+  within("the released session gone", async {
+    while get(port, token, &format!("/sessions/{second}")).await.0 != 404 {
+      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+  })
+  .await;
 
   // The forms that are gone.
   let (status, refused) = call(

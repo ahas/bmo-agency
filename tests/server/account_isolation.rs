@@ -22,6 +22,7 @@ use agency_server::verbs::work_node_isolated::IsolatedDoor;
 use agency_server::verbs::work_node_setup::SetupShell;
 
 use crate::support::common::executable;
+use crate::support::waits::within;
 
 /// The account's user, taken away with its home and its firewall table however the test ends.
 struct MadeUser(String);
@@ -474,15 +475,12 @@ async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_ow
 
 /// Waits, bounded, until the condition holds.
 async fn wait_for(what: &str, mut holds: impl FnMut() -> bool) {
-  for _ in 0..400 {
-    if holds() {
-      return;
+  within(what, async {
+    while !holds() {
+      tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
-
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-  }
-
-  panic!("{what} never came");
+  })
+  .await;
 }
 
 /// The near end of the link, taken down with the far end it started however the test ends.

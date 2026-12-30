@@ -2,7 +2,7 @@
 //! the OpenAPI document states them; and its tools called on a running server, each reaching its route.
 
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -17,23 +17,42 @@ use crate::support::binary;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
+/// A started plugin, killed however the test ends, which ends the read a blocking thread holds on its output.
+struct Plugin(Child);
+
+impl Plugin {
+  fn start(command: &mut Command) -> Self {
+    Self(command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("the plugin starts"))
+  }
+
+  fn pipes(&mut self) -> (ChildStdin, BufReader<ChildStdout>) {
+    let input = self.0.stdin.take().expect("its standard input");
+    let output = BufReader::new(self.0.stdout.take().expect("its standard output"));
+
+    (input, output)
+  }
+}
+
+impl Drop for Plugin {
+  fn drop(&mut self) {
+    let _ = self.0.kill();
+    let _ = self.0.wait();
+  }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
   let binary = binary::path("bmo-agency");
 
-  let listed = tokio::task::spawn_blocking(move || {
-    let mut child = Command::new(binary)
+  let mut plugin = Plugin::start(
+    Command::new(binary)
       .args(["mcp", "--agent", "chat-agent"])
       .env("AGENCY_URL", "http://[::1]:1")
       .env("AGENCY_CONTROL_TOKEN", "secret")
-      .stdin(Stdio::piped())
-      .stdout(Stdio::piped())
-      .stderr(Stdio::null())
-      .spawn()
-      .expect("the plugin starts");
-    let mut input = child.stdin.take().expect("its standard input");
-    let mut output = BufReader::new(child.stdout.take().expect("its standard output"));
-
+      .stderr(Stdio::null()),
+  );
+  let (mut input, mut output) = plugin.pipes();
+  let listed = tokio::task::spawn_blocking(move || {
     for request in [
       json!({
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -65,9 +84,6 @@ async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
         break;
       }
     }
-
-    let _ = child.kill();
-    let _ = child.wait();
 
     tools
   });
@@ -215,8 +231,8 @@ async fn tool_after_pushes(
   }
 
   let data = root.path().to_path_buf();
-  let answered = tokio::task::spawn_blocking(move || {
-    let mut child = Command::new(binary)
+  let mut plugin = Plugin::start(
+    Command::new(binary)
       .args(["mcp", "--agent", "chat-agent"])
       .args(plugin_args)
       .env("AGENCY_URL", &agency)
@@ -225,14 +241,10 @@ async fn tool_after_pushes(
       .env("BMO_DATA_DIR", &data)
       .env_remove("WEB_ADDRESS")
       .env_remove("WEB_TOKEN")
-      .stdin(Stdio::piped())
-      .stdout(Stdio::piped())
-      .stderr(Stdio::null())
-      .spawn()
-      .expect("the plugin starts");
-    let mut input = child.stdin.take().expect("its standard input");
-    let mut output = BufReader::new(child.stdout.take().expect("its standard output"));
-
+      .stderr(Stdio::null()),
+  );
+  let (mut input, mut output) = plugin.pipes();
+  let answered = tokio::task::spawn_blocking(move || {
     for request in [
       json!({
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -265,9 +277,6 @@ async fn tool_after_pushes(
       }
     }
 
-    let _ = child.kill();
-    let _ = child.wait();
-
     answer
   });
 
@@ -275,6 +284,9 @@ async fn tool_after_pushes(
     .await
     .expect("the plugin answers")
     .expect("the reader runs");
+
+  drop(plugin);
+
   let asked = asked.lock().unwrap().clone();
 
   (answer, asked)

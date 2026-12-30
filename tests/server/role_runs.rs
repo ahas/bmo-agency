@@ -24,6 +24,7 @@ use tokio::net::TcpListener;
 use crate::support::grounds::seeded;
 use crate::support::requests::call;
 use crate::support::scratch::Scratch;
+use crate::support::waits::within;
 
 const TOKEN: &str = "secret";
 const ROLE: &str = "helper";
@@ -161,18 +162,18 @@ async fn a_running_role_session_send_is_listed_among_the_runs_and_its_log_read_b
   });
   let path = format!("/sessions/{}/messages", session.0);
   let sent = tokio::spawn(async move { ask(port, reqwest::Method::POST, &path, Some(body)).await });
-  let mut listed = Value::Null;
+  let listed = within("the running send among the open runs", async {
+    loop {
+      let (_, page) = ask(port, reqwest::Method::GET, "/runs?live=true&agentName=helper", None).await;
 
-  for _ in 0..200 {
-    let (_, page) = ask(port, reqwest::Method::GET, "/runs?live=true&agentName=helper", None).await;
+      if let Some(first) = page["items"].as_array().and_then(|items| items.first()) {
+        break first.clone();
+      }
 
-    if page["items"].as_array().is_some_and(|items| !items.is_empty()) {
-      listed = page["items"][0].clone();
-      break;
+      tokio::time::sleep(Duration::from_millis(50)).await;
     }
-
-    tokio::time::sleep(Duration::from_millis(50)).await;
-  }
+  })
+  .await;
 
   assert_eq!(listed["unitName"], run, "the running send is listed among the open runs: {listed}");
   assert_eq!(listed["title"], "asked by tester: draw the figures");
