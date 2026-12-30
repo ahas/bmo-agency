@@ -270,7 +270,7 @@ fn the_look_finds_a_session_by_environment_arguments_and_the_programs_record() {
   // It waits on its input, which stays open, and starts nothing.
   let child = Waiting(
     Command::new("sh")
-      .args(["-c", "read line", "sh", "--resume", TWO])
+      .args(["-c", "read line", "sh", "--resume", TWO, "-r", "pattern"])
       .env("CLAUDE_CODE_SESSION_ID", ONE)
       .env("HOME", &home)
       .env_remove("CLAUDE_CONFIG_DIR")
@@ -291,5 +291,6 @@ fn the_look_finds_a_session_by_environment_arguments_and_the_programs_record() {
     "{:?}",
     look.sessions
   );
+  assert!(!look.sessions.contains("pattern"));
   assert!(look.mentions.iter().any(|text| Path::new(text) == scratch.canonicalize().unwrap()));
 }

@@ -4,7 +4,7 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rustix::fs::AtFlags;
+use rustix::fs::{AtFlags, CWD};
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 
@@ -147,13 +147,22 @@ fn path_of(root: &Path, names: &[&CStr]) -> PathBuf {
 
 // A programs' root: a real folder of this account's.
 fn open_root(path: &Path) -> Result<Option<OwnedFd>, Errno> {
+  let uid = rustix::process::getuid().as_raw();
+
+  // Looked at before it is opened: another account's root refuses the open.
+  match rustix::fs::statat(CWD, path, AtFlags::SYMLINK_NOFOLLOW) {
+    Ok(stat) if walk::is_folder(&stat) && stat.st_uid == uid => {}
+    Ok(_) | Err(Errno::NOENT) => return Ok(None),
+    Err(fault) => return Err(fault),
+  }
+
   let folder = match walk::open(path) {
     Ok(folder) => folder,
     // A link or a file under a root's name is no root.
     Err(Errno::LOOP | Errno::NOTDIR | Errno::NOENT) => return Ok(None),
     Err(fault) => return Err(fault),
   };
-  let owned = rustix::fs::fstat(&folder)?.st_uid == rustix::process::getuid().as_raw();
+  let owned = rustix::fs::fstat(&folder)?.st_uid == uid;
 
   Ok(owned.then_some(folder))
 }

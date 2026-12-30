@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 
 use procfs::process::{FDTarget, Process};
 use procfs::{ProcError, ProcResult};
+use rustix::io::Errno;
+
+use crate::names::is_session_id;
 
 const SESSION_VARIABLE: &str = "CLAUDE_CODE_SESSION_ID";
 const CONFIG_VARIABLE: &str = "CLAUDE_CONFIG_DIR";
@@ -29,6 +32,8 @@ fn answered<T>(read: ProcResult<T>, running: &mut Running) -> Option<T> {
   match read {
     Ok(value) => Some(value),
     Err(ProcError::NotFound(_) | ProcError::PermissionDenied(_)) => None,
+    // A process that ended in the middle of a read.
+    Err(ProcError::Io(fault, _)) if fault.raw_os_error() == Some(Errno::SRCH.raw_os_error()) => None,
     Err(fault) => {
       running.unread = Some(fault.to_string());
       None
@@ -63,7 +68,8 @@ fn read_arguments(running: &mut Running, arguments: &[String]) {
       _ => None,
     };
 
-    running.sessions.extend(named.filter(|value| !value.is_empty()).map(str::to_owned));
+    // The flags are other programs' too, so only an id counts.
+    running.sessions.extend(named.filter(|value| is_session_id(value)).map(str::to_owned));
   }
 }
 
