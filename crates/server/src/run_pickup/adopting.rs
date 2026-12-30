@@ -313,8 +313,8 @@ async fn agent_stands(ground: &Ground, flight: &InFlight) -> bool {
 // A send the program goes on with, waited on with its place's program held, so no send of this process
 // goes into it meanwhile, and handed back once the record says it ended; a program gone is a send gone. A
 // cancellation of its run cuts it short with its surface's interrupt, as the door carrying a live send
-// does: a job's send is handed back stopped at once, and its place and pane ended with it, while a send of
-// no job is waited on and the record's end handed back as any other. A thrown-away session's place it was
+// does: a job's send is handed back at once, with the answer it had finished or stopped, and its place and pane
+// ended with it, while a send of no job is waited on and the record's end handed back as any other. A thrown-away session's place it was
 // carried in is ended once the end is handed back, its session ending with its send, and the pane of the
 // send's own, `own`, is closed, as the door closes it with its run, whether the send was read in it (`pane`) or
 // in its place.

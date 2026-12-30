@@ -3606,8 +3606,10 @@ service.
   `POST /job-stops` stop a job alike:
   - the reason, the `report` the stop names, is kept as the job's stop mark, and the job's run is cancelled:
     the cancellation the send's door reads in the run's program cuts the send at once with the surface's
-    interrupt, working or resting, a send picked up across a restart included; no stop's words go in, and the
-    job's handoff is written from its own record, noted on its item as above. A tool call blocked on a read or
+    interrupt, working or resting, a send picked up across a restart included; no stop's words go in. An answer
+    the send had finished before the stop landed (its closing line written, nothing of its round still going or
+    coming) is the job's handoff, otherwise the handoff is written from the job's own record; either is noted on
+    its item as above. A tool call blocked on a read or
     a write is stopped on the stop, and a send that has not ended within the stop's bound is likewise cut;
   - the answer waits for that send to end. The send's end writes the job
     `stopped`, outcome `stopped`, with the reason as its report, releases its assignment, gives its slot

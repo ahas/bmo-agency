@@ -298,7 +298,8 @@ pub(super) async fn stop_while_resting<W: Watch>(
 }
 
 // A send its record had closed, ended stopped all the same: a stop stood over its run while the reading of its
-// price after its end was waited on, and its caller asked for the send to be over (docs/agent-control.md,
+// price after its end was waited on, and its caller asked for the send to be over, a send with no finished answer
+// for a stop that cuts it to hand back (docs/agent-control.md,
 // 「Telling that a send's program is gone」). The program is at rest or gone, so nothing is cut.
 pub(super) async fn stopped_after_end<W: Watch>(
   door: &mut Door<'_, W>,

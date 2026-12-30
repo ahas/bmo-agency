@@ -27,6 +27,7 @@ use agency_server::door::talk_times::{self, HookTime};
 use agency_server::door::tool_clock::ToolClock;
 use agency_server::lines::place::{FAILURE_KIND, Place};
 use agency_server::places::Ground;
+use agency_server::queue::running::EXECUTION_CANCEL_PREFIX;
 use agency_server::run_log::{AgentKind, RunLog, Target};
 use agency_server::supervisor_run::run::Watched;
 use agency_testing::door::{answer, append, handed, own_session, send_end};
@@ -1053,6 +1054,42 @@ async fn a_job_stopped_while_it_works_is_cut_at_once_with_the_surface_interrupt(
     stage.herdr.keys()
   );
   assert_eq!(stage.herdr.prompts().len(), 1, "no stop's words go in: {:?}", stage.herdr.prompts());
+}
+
+// A stop landing on a job's send that had already finished its answer hands that answer back: it is the job's
+// handoff.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_stopped_after_its_answer_was_written_hands_that_answer_back() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = standing_stage("answered-stop-46").await;
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let db = stage.ground.db.clone();
+  let cancel = format!("{EXECUTION_CANCEL_PREFIX}{}", stage.send.name);
+  let writing = tokio::spawn(async move {
+    for _ in 0..600 {
+      if !herdr.prompts().is_empty() {
+        break;
+      }
+
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    herdr.agent_status(&pane, "working");
+    append(&record, &[handed("the work"), answer("Where the next run picks up."), send_end()]);
+    agency_server::queue::settings::set(&db, &cancel, "1").await.unwrap();
+  });
+
+  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  let Ending::Answered { reply, .. } = ended else {
+    panic!("the finished answer is handed back, not {ended:?}");
+  };
+
+  assert_eq!(reply.text, "Where the next run picks up.");
 }
 
 // A job stopped while it rests on a shell that still runs: the shell is kept and its program killed as the send

@@ -26,6 +26,7 @@ use agency_server::run_pickup::{
 };
 use agency_server::seeds::deployment;
 use agency_server::send_keys::{Claim, Settled};
+use agency_testing::door::{answer, send_end};
 use agent_host::identity::ProcessIdentity;
 use agent_session::{Aside, FaultKind, SessionId, Sessions};
 use harness_providers::Machine;
@@ -75,6 +76,12 @@ fn append(path: &Path, labels: &[Value]) {
 
 fn handed(words: &str, at: i64) -> Value {
   json!({ "type": "user", "timestamp": stamp(at), "message": { "role": "user", "content": words } })
+}
+
+// A program stamps every line it writes, which is how a picked-up send's reading finds where it began.
+fn stamped(mut line: Value) -> Value {
+  line["timestamp"] = json!(stamp(now_ms()));
+  line
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -184,11 +191,21 @@ async fn a_picked_up_job_send_is_cut_with_the_surface_interrupt_and_no_stop_word
   assert!(!kept(scratch.db(), &run).await, "the send is no longer kept in flight");
 }
 
-// The shape a live picked-up job send has after a restart: its hooks write into a place while its program
-// stands in a pane of its own, named by an execution row marked resident, so the send is read off the place's
-// run and hooks, and its transcript ends on the error a failed request wrote in the answer's place.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_picked_up_job_send_read_off_its_place_ends_stopped_at_once() {
+// A job's send picked up in the shape it has after a restart, a stop already standing over it: its hooks write
+// into a place while its program stands in a pane of its own, named by an execution row marked resident, so it
+// is read off the place's run, still open, and hooks.
+struct PlacedJob {
+  scratch: Scratch,
+  _home: tempfile::TempDir,
+  _program: Program,
+  herdr: HerdrModel,
+  pane: String,
+  ground: Arc<Ground>,
+  place: Place,
+  send: InFlight,
+}
+
+async fn stopped_placed_job(said: &[Value]) -> PlacedJob {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let config = home.path().join("config");
@@ -218,15 +235,7 @@ async fn a_picked_up_job_send_read_off_its_place_ends_stopped_at_once() {
   let session = "worker-session".to_owned();
   let run = "job-51-1".to_owned();
 
-  append(
-    &transcript,
-    &[
-      handed("the work", now_ms()),
-      json!({ "type": "assistant", "timestamp": stamp(now_ms()), "isApiErrorMessage": true,
-        "message": { "id": "e", "model": "<synthetic>",
-          "content": [{ "type": "text", "text": "API Error: 503 Service Unavailable" }] } }),
-    ],
-  );
+  append(&transcript, said);
 
   let program = Program::stand();
   let identity = ProcessIdentity::of(program.0.id() as i32).unwrap();
@@ -290,16 +299,54 @@ async fn a_picked_up_job_send_read_off_its_place_ends_stopped_at_once() {
     .await
     .unwrap();
 
-  let waited_ground = ground.clone();
+  PlacedJob {
+    scratch,
+    _home: home,
+    _program: program,
+    herdr: herdr_model,
+    pane,
+    ground,
+    place,
+    send,
+  }
+}
+
+async fn waited_within_bound(job: PlacedJob) -> (Scratch, HerdrModel, String) {
+  let PlacedJob {
+    scratch,
+    _home,
+    _program,
+    herdr,
+    pane,
+    ground,
+    place,
+    send,
+  } = job;
   let clock = send.clock();
   let following = tokio::spawn(async move {
-    waited(&waited_ground, &place, None, None, &send, clock).await;
+    waited(&ground, &place, None, None, &send, clock).await;
   });
 
   tokio::time::timeout(Duration::from_secs(10), following)
     .await
     .expect("the picked-up job send ends at once without waiting on the stop bound")
     .expect("the wait does not panic");
+
+  (scratch, herdr, pane)
+}
+
+// Its transcript ends on the error a failed request wrote in the answer's place.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_job_send_read_off_its_place_ends_stopped_at_once() {
+  let job = stopped_placed_job(&[
+    handed("the work", now_ms()),
+    json!({ "type": "assistant", "timestamp": stamp(now_ms()), "isApiErrorMessage": true,
+      "message": { "id": "e", "model": "<synthetic>",
+        "content": [{ "type": "text", "text": "API Error: 503 Service Unavailable" }] } }),
+  ])
+  .await;
+  let run = job.send.run.clone();
+  let (scratch, herdr_model, pane) = waited_within_bound(job).await;
 
   assert!(
     herdr_model
@@ -315,6 +362,37 @@ async fn a_picked_up_job_send_read_off_its_place_ends_stopped_at_once() {
     herdr_model.prompts()
   );
   assert!(!kept(scratch.db(), &run).await, "the send is no longer kept in flight");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_job_send_that_had_answered_when_its_stop_landed_hands_that_answer_back() {
+  let job = stopped_placed_job(&[
+    handed("the work", now_ms()),
+    stamped(answer("Where the next run picks up.")),
+    stamped(send_end()),
+  ])
+  .await;
+  let told = Arc::new(std::sync::Mutex::new(Vec::<(i64, Moment)>::new()));
+  let taken = told.clone();
+
+  job.ground.hooks.register::<JobMoment, _, _>(move |ask| {
+    taken.lock().unwrap().push(ask);
+
+    async { None }
+  });
+  waited_within_bound(job).await;
+
+  let answers: Vec<Option<String>> = told
+    .lock()
+    .unwrap()
+    .iter()
+    .filter_map(|(_, moment)| match moment {
+      Moment::PickedUpEnded { end, .. } => Some(end.answer.clone()),
+      _ => None,
+    })
+    .collect();
+
+  assert_eq!(answers, [Some("Where the next run picks up.".to_owned())]);
 }
 
 // A picked-up job send resting on Claude's weekly limit menu: the hooks report the failure, the rest rule closes

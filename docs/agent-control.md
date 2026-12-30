@@ -500,7 +500,8 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     - A stop standing over the run — the interrupt of a run that is no job's at work (`docs/api.md`,
       「sessions」; 「An interrupt ends no job's session」) or `bmo-agency run stop` — ends this wait: the send ends `stopped` and its run is closed as cancelled, so the session takes its
       next send. It is not read as the end of a round still waiting on background work the round left: there a
-      job's stop cuts the send at once instead, and the job's handoff is written from its own record
+      job's stop cuts the send at once instead, and the job's handoff is written from its own record. A job's
+      stop that lands once the send's answer is finished hands that answer back, without its price
       (「The handoff a job's session leaves」 in `docs/sessions.md`).
     - The split by model is the `cost-state` line, which the program writes when its session
       changes or the program ends — at `/clear`, at `/exit`, on SIGTERM and as a pane closed — and
@@ -1560,7 +1561,8 @@ takes them, however the job stands when they arrive.
     and the reader closes the row as a stop.
   - A job's stop, and its item moved to another coder, cut its send at once with the surface's interrupt,
     working or resting: Escape goes into the program and the send ends stopped, with no stop's words put in;
-    a stopped job's handoff is written from its own record (`docs/sessions.md`, 「The handoff a job's session
+    a send whose answer was already finished is handed back with it instead. A stopped job's handoff is that
+    answer, and otherwise written from its own record (`docs/sessions.md`, 「The handoff a job's session
     leaves」). A tool call that has stopped making progress is stopped on the stop; a send that has not ended
     within its stop bound is likewise cut. A chat round has no work of its own to wind down and is interrupted
     at once.
@@ -1875,8 +1877,9 @@ it names a job.
   its verdict carried out the same way, a call with no process of its own is cut by the same words put
   into the send, and a send past its bound that has not answered is marked stopped and cut, so its item and
   assignment are released and the queue behind it moves. A picked-up job's send is cut at once when its job
-  is stopped or moved, with the surface's interrupt, and handed back stopped without waiting on what its
-  program writes down, its place and pane ended then; a picked-up send of no job still waits on the record.
+  is stopped or moved, with the surface's interrupt, and handed back without waiting on what its
+  program writes down, with the answer it had finished where there is one and stopped otherwise, its place and
+  pane ended then; a picked-up send of no job still waits on the record.
   A role session's send and a supervisor's send picked up are held to the call clock and the stop the same
   way, with no ask, as their live sends are (the bound of an adopted send is `docs/sessions.md`, 「A restart
   hands the session over」). The words put into a room's send picked up — a cut
@@ -2477,8 +2480,9 @@ running in its own background, and a session ended there leaves that notice nowh
 nobody. So a session's interrupt (`docs/api.md`, 「sessions」) never ends the session of a job that is still at
 work.
 
-- **Two things end a job's session: the job's stop and its item moved to another coder.** Both cut the job's send at once with the surface's interrupt, working or resting; a stopped job's handoff is written from its own
-  record (「The handoff a job's session leaves」 in `docs/sessions.md`). Both write the job's stop mark before its
+- **Two things end a job's session: the job's stop and its item moved to another coder.** Both cut the job's send at once with the surface's interrupt, working or resting; a stopped job's handoff is the answer
+  its send had already finished, and otherwise written from its own record (「The handoff a job's session leaves」
+  in `docs/sessions.md`). Both write the job's stop mark before its
   run is cancelled.
 - **The interrupt reads the job before it reaches the send.** The send of a run that is no job's, of a job that has
   ended, or of a job whose stop mark stands gets a stop over its run, as before. The send of a job still at work with

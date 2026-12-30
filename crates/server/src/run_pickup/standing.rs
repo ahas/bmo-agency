@@ -16,7 +16,8 @@ pub enum Came {
     error: String,
     kind: Option<String>,
   },
-  /// A job's send stopped from outside, handed back at once without waiting on its program's record.
+  /// A job's send stopped from outside with no finished answer, handed back at once without waiting on its
+  /// program's record.
   Stopped,
 }
 

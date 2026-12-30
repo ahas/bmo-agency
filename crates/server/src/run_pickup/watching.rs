@@ -438,14 +438,17 @@ async fn followed(
         cut_tools(ground, flight, records, program, watch, &mut following.log, now).await;
       }
 
-      // A job's send is cut at once with the surface's interrupt, as the door cuts it, and handed back stopped
-      // without waiting on the program's record: its place and pane end with the hand-back, taking the
-      // program with them. A kept send of no job is interrupted as its own kind is and waited on.
+      // A job's send is cut at once with the surface's interrupt, as the door cuts it, and handed back without
+      // waiting on the program's record, its place and pane ending with the hand-back: with the answer it had
+      // finished where the record holds one, stopped otherwise. A kept send of no job is interrupted as its own
+      // kind is and waited on.
       if flight.job.is_some() {
         surface_interrupt(ground, herdr, &flight.run, own).await;
         following.feed(ground, flight, place, pane).await;
 
-        return end_followed(ground, place, own, flight, &mut following, Came::Stopped).await;
+        let came = finished_answer(place, pane, flight, &mut following).unwrap_or(Came::Stopped);
+
+        return end_followed(ground, place, own, flight, &mut following, came).await;
       } else {
         interrupt(ground, herdr, &flight.run, own).await;
       }
@@ -582,14 +585,24 @@ async fn followed(
   }
 }
 
-// The answer a send's record holds finished, which a cut or a program gone hands back in place of its failure:
-// a send wrote its end after it, and nothing of its round still goes or is still to come.
+// The answer a send's record holds finished, which a cut or a program gone hands back in place of its failure.
+// The end the send's standing reads is taken first, the program's answer written to its place among it; else one
+// a send wrote its end after, with nothing of its round still going or still to come.
 fn finished_answer(
   place: &Place,
   pane: Option<&OwnPane>,
   flight: &InFlight,
   following: &mut Following,
 ) -> Option<Came> {
+  let standing = match pane {
+    Some(pane) => following.standing_in(pane),
+    None => following.standing_in_place(place, flight),
+  };
+
+  if let Standing::Ended(came @ Came::Answered(_)) = standing {
+    return Some(came);
+  }
+
   following.look();
 
   let lines = following.send_lines();

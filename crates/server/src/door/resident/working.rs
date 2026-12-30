@@ -209,6 +209,43 @@ fn stands_still(
   standstill.as_mut()?.ended(clock, moved_at, now_ms(), working)
 }
 
+// Whether a send has finished its answer: its prompt taken, an answer with a send's end after it, and nothing of
+// its round still going or still to come. A prompt put behind the program's own work is asked about only once
+// the record shows it taken.
+fn answer_finished(records: &[Value], from: usize, answer_from: usize, behind: bool, notices: Notices) -> bool {
+  (behind || prompted_since(records, from))
+    && answer_written(records, answer_from)
+    && read_round(records.get(from..).unwrap_or_default(), notices).state == RoundState::Ended
+}
+
+// The end of a send stopped once its answer was read from `at`: that answer with no price, or stopped where
+// nothing was written there, its handoff then coming from the run log.
+async fn answered_at_stop<W: Watch>(
+  door: &mut Door<'_, W>,
+  pane: &str,
+  records: &[Value],
+  read: &SendRead,
+  at: usize,
+  ending: &mut End,
+) -> Ending {
+  let round = read_round(records.get(at..).unwrap_or_default(), door.notices);
+
+  if round.text.is_empty() {
+    return stopped_after_end(door, pane, ending).await;
+  }
+
+  let mut reply = read.reply(&door.send.session, read.spend.clone());
+
+  reply.text = round.text;
+  reply.answers = round.answers;
+  door.close(ending.word()).await;
+
+  Ending::Answered {
+    reply: Box::new(reply),
+    records: records.len(),
+  }
+}
+
 // Whether a send whose closing line never came has its answer all the same: no call of it is open, nothing of
 // it still goes, and its model's last line is words alone.
 fn answer_in_hand(records: &[Value], from: usize) -> bool {
@@ -560,6 +597,11 @@ pub(super) async fn watch_run<W: Watch>(
   // The answers typed to a plugin offer while the send is watched.
   let mut offers = OwnAnswers::new(timings.redraw);
 
+  // Where the answer a stopped send hands back is read from: the record's length at the moment a stop's words
+  // woke a resting program for a send of their own, never an answer written before them, or the send's own
+  // beginning where it had finished its answer before a stop that cuts it.
+  let mut stop_from: Option<usize> = None;
+
   // Whether the send's first answer was judged for a cache rewrite, from where the pane opened: a program coming
   // up can answer a notice left to it before the prompt goes in.
   let mut rewrite_judged = false;
@@ -805,6 +847,23 @@ pub(super) async fn watch_run<W: Watch>(
       let now = now_ms();
       let seen = *stop_seen_at.get_or_insert(now);
       let asks_first = !send.on_chat() && !door.watch.cuts_on_stop();
+
+      // A send that had finished its answer before a stop that cuts it keeps that answer: nothing is left to cut.
+      let notices = door.notices;
+
+      if door.watch.cuts_on_stop()
+        && !command
+        && queued.is_none()
+        && answer_finished(door.lines(), from, answer_from, behind, notices)
+      {
+        if door.notices == Notices::Apart {
+          door.end_background().await;
+        }
+
+        *ending = End::Cancelled;
+        stop_from = Some(own_from);
+        break;
+      }
 
       // A call blocked on a read or a write cannot take the stop's words; its processes are cut so the
       // words are read at the next boundary. A call still burning processor time is left to the bound.
@@ -1319,10 +1378,6 @@ pub(super) async fn watch_run<W: Watch>(
   // taken off it for a send that has written no end line, or a subagent or workflow the round launched that
   // still goes. A program of the send's own is handed nothing past its prompt, so it waits only on its
   // background work and the notices it opens.
-  // Where a stop woke a resting program for a send of its own, the record's length at the moment the stop's
-  // words went in: the handoff is read from there, never from an answer written before them.
-  let mut stop_from: Option<usize> = None;
-
   if round_waited(door.standing.is_some(), door.notices, door.lines().get(from..).unwrap_or_default())
     && answered_since(door.lines(), own_from)
   {
@@ -1648,34 +1703,15 @@ pub(super) async fn watch_run<W: Watch>(
 
   door.record_children().await;
 
-  // Where a stop woke the resting program for a send of its own, that send's answer is handed over at once,
-  // read from the stop's words alone: the price a send's end is followed by is not waited on, since the stop
-  // told the program to exit and a handoff is worth more than the line that prices the send (docs/sessions.md,
-  // 「The handoff a job's session leaves」). The send's row still closes as the stop that woke it.
+  // A stopped send's answer is handed over at once: the price a send's end is followed by is not waited on,
+  // since a handoff is worth more than the line that prices the send (docs/sessions.md, 「The handoff a job's
+  // session leaves」). The send's row still closes as the stop.
   if let Some(at) = stop_from {
-    let round = read_round(records.get(at..).unwrap_or_default(), door.notices);
-
-    // A stop's send that wrote no answer is a send that ended with no answer: its handoff is written from the
-    // run log, and the answer the round holds from before the stop's words never stands in for it.
-    if round.text.is_empty() {
-      return Ok(stopped_after_end(door, pane, ending).await);
-    }
-
-    let mut reply = read.reply(&send.session, read.spend.clone());
-
-    reply.text = round.text;
-    reply.answers = round.answers;
-
     if door.standing.is_none() {
       let _ = door.herdr.call("pane.close", json!({ "pane_id": pane }), None).await;
     }
 
-    door.close(ending.word()).await;
-
-    return Ok(Ending::Answered {
-      reply: Box::new(reply),
-      records: records.len(),
-    });
+    return Ok(answered_at_stop(door, pane, &records, &read, at, ending).await);
   }
 
   let accounts = claude_accounts::accounts(&door.ground.db).await.unwrap_or_default();
@@ -1701,6 +1737,12 @@ pub(super) async fn watch_run<W: Watch>(
     let _ = door.herdr.call("pane.close", json!({ "pane_id": pane }), None).await;
 
     let Some(spend) = door.account_line(pane, records.len()).await else {
+      if door.watch.cuts_on_stop() && answer_finished(&records, from, answer_from, behind, door.notices) {
+        *ending = End::Cancelled;
+
+        return Ok(answered_at_stop(door, pane, &records, &read, own_from, ending).await);
+      }
+
       return Ok(stopped_after_end(door, pane, ending).await);
     };
 
@@ -1744,8 +1786,15 @@ pub(super) async fn watch_run<W: Watch>(
     || asked.cancelled(),
   )
   .await;
-  // A stop that came while the reading was waited on ends the send stopped, as one that came while it worked does.
+  // A stop that came while the reading was waited on ends the send as a stop, unless it cuts the send and the
+  // answer was finished, which is handed back without its price.
   let Some(around) = around else {
+    if door.watch.cuts_on_stop() && answer_finished(&records, from, answer_from, behind, door.notices) {
+      *ending = End::Cancelled;
+
+      return Ok(answered_at_stop(door, pane, &records, &read, own_from, ending).await);
+    }
+
     return Ok(stopped_after_end(door, pane, ending).await);
   };
   // The windows are the login's that made the reading, named by the reading itself; a reading that

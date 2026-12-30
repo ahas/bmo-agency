@@ -200,8 +200,8 @@ statements below about either are kept for a rollback to the road a deployment l
     process of its own is cut by words put into the send, a stop cuts a blocked call, and a send past
     its bound that has not answered is cut with its item marked stopped, so the item's lease is given back and its assignment
     released; a cancellation of its job's send cuts it at once with the surface's interrupt and hands it
-    back stopped without waiting on the record's end, its place and pane ended then, while a picked-up send
-    of no job still waits on the record; the send's tool lines are kept in the run's log and the unit's own;
+    back without waiting on the record's end, its place and pane ended then, with the answer it had finished
+    where the record holds one and stopped otherwise, while a picked-up send of no job still waits on the record; the send's tool lines are kept in the run's log and the unit's own;
   - a picked-up send listens for words as a live one does, where its provider takes words mid-send: a word
     offered to its run, or pushed into the supervisor's or room's session a send of no job runs in, is typed
     into the program while it works or rests, and is answered as taken; what its look cannot put in it answers
@@ -710,8 +710,8 @@ statements below about either are kept for a rollback to the road a deployment l
     it as above; where there is none to ask, the run log's handoff is noted on the item and put ahead of the part's
     words;
   - **the job is stopped:** the job's send is cut at once with the surface's interrupt, working or resting, and
-    the job's handoff is written from its own record (`job_handoff::from_log`, below), whether or not a send
-    carries it. The stop, and the item moved to another coder, are the only things that end a job's session: a
+    an answer the send had finished before the stop landed is the job's handoff, and otherwise the handoff is
+    written from the job's own record (`job_handoff::from_log`, below), whether or not a send carries it. The stop, and the item moved to another coder, are the only things that end a job's session: a
     session's interrupt of a job still at work only cuts its working send or is told to a resting one, and ends
     nothing (`docs/agent-control.md`, 「An interrupt ends no job's session」);
   - **the owner moves the seat of the stage under way** (`docs/job-review.md`, 「A stage moved to another

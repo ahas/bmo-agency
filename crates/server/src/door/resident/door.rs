@@ -394,7 +394,7 @@ impl<W: Watch> Door<'_, W> {
   // What the record's account line written after `from` says the run spent, written as the program of a
   // pane closed ends: waited for until it comes, herdr says the pane is gone or the resident send's bound on
   // the reading after a send has passed, and read once more then, empty where it never came; none at all
-  // where a stop stood over the run meanwhile, which ends the send stopped.
+  // where a stop stood over the run meanwhile.
   pub(super) async fn account_line(&mut self, pane: &str, from: usize) -> Option<Option<Vec<ModelSpend>>> {
     let written = |records: &[Value]| {
       records
