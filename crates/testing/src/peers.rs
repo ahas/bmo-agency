@@ -185,6 +185,20 @@ impl Held {
   }
 }
 
+// A held item with every field the service's `Item` type reads whole, those the fixture left out filled in.
+fn whole(item: &Value) -> Value {
+  let mut whole = json!({
+    "title": "", "brief": "", "state": "open", "queueName": "todo", "position": 0, "priority": 0, "labels": {},
+    "approvals": [], "createdAt": 0, "changedAt": 0,
+  });
+
+  if let (Some(whole), Some(item)) = (whole.as_object_mut(), item.as_object()) {
+    whole.extend(item.clone());
+  }
+
+  whole
+}
+
 /// The item a path names, with `tail` taken off it.
 fn number(path: &str, tail: &str) -> i64 {
   path.trim_start_matches("/items/").trim_end_matches(tail).parse().unwrap_or_default()
@@ -619,7 +633,7 @@ fn respond(
           }
         }
 
-        changed.push(item.clone());
+        changed.push(whole(item));
       }
 
       axum::Json(json!({ "changed": changed, "refused": [] })).into_response()
