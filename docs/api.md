@@ -329,6 +329,7 @@ performs.
 | POST | `/supervisors` | Register a supervisor; it is given its brain. `personaItem`, a persona installed for its owner, is chosen for it in the same write, and one the owner does not hold is 400 with `field` `personaItem`, registering nothing. |
 | GET | `/supervisors/{supervisorName}` | One supervisor the caller reaches: its row, order, warming, threshold, gates, sampling, voice and its own voice, and what it stands on now. |
 | GET | `/supervisors/{supervisorName}/choices` | The personas and voices to choose from for it, and what is chosen (`docs/supervisors.md`, 「A chosen persona and voice」). |
+| GET | `/supervisors/{supervisorName}/choices/persona-picture` | The picture of a persona its owner holds, `item`. |
 | PUT | `/supervisors/{supervisorName}/choices` | Choose its persona or voice, or return it to its own. |
 | GET | `/supervisors/{supervisorName}/rooms` | The rooms a supervisor's sends went into, each with its last run there. |
 | GET | `/supervisors/{supervisorName}/reset-point` | A supervisor's reset point alone. |
@@ -3035,7 +3036,10 @@ where the shell stands in an agent's program, else the owner.
 - **Pictures** are a listing's PNG or JPEG icon and its introduction pictures (the tool host's `docs/catalogue.md`,
   「The listing」). A repository's PNG and JPEG files of up to 2 MiB are read with it. Previewing a repository keeps
   the bytes its listing names under `agency/catalogue/pictures/` in the data root, bounded by `kept_bytes` of
-  `policy/catalogue.toml`, the longest unread dropped first. Both picture routes take the SHA-256 as 64 lower-case hex
+  `policy/catalogue.toml`, the longest unread dropped first. A public list's icon not yet kept is fetched by the
+  public route from its repository at the listed commit (`BMO_CATALOGUE_PICTURE_BASE` naming another address, read
+  at `<base>/raw.githubusercontent.com/<owner>/<name>/<commit>/<path>`), with no redirect, within the icon's size,
+  and kept only where its SHA-256 is the listed one; a failed fetch is not tried again for ten minutes. Both picture routes take the SHA-256 as 64 lower-case hex
   digits and answer the bytes under the recorded type with `nosniff`, a content security policy that runs nothing and
   a year's private caching.
 - **A refused picture** is answered 422 as `picture-unreadable`, `picture-too-large`, `picture-too-many` or

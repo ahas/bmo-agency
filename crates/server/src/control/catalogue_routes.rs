@@ -101,7 +101,7 @@ fn sha256_of(call: &Call) -> Result<String, Refused> {
 }
 
 // A picture's bytes under its recorded type. An SVG opened by its own address runs nothing under these headers.
-fn picture_answer(kind: &str, bytes: Vec<u8>) -> Result<Response, Refused> {
+pub(super) fn picture_answer(kind: &str, bytes: Vec<u8>) -> Result<Response, Refused> {
   let kind = catalogue_pictures::TYPES
     .into_iter()
     .find(|one| *one == kind)
@@ -139,7 +139,8 @@ impl Route for CatalogueAppPicture {
 
 crate::moved!(CatalogueAppPicture);
 
-/// `GET /catalogue/{ownerAccount}/public/pictures/{sha256}`: a picture kept of what was read off a repository.
+/// `GET /catalogue/{ownerAccount}/public/pictures/{sha256}`: a picture kept of what was read off a repository, or a
+/// public list's icon.
 pub struct CataloguePublicPicture;
 
 impl Route for CataloguePublicPicture {
@@ -150,7 +151,8 @@ impl Route for CataloguePublicPicture {
     let (account, company, ground) = asked_of(&call).await?;
     let sha256 = sha256_of(&call)?;
     let _reader = catalogue::reader(&ground, &account, company).await?;
-    let (kind, bytes) = catalogue_pictures::read(&ground, &sha256).await.ok_or_else(|| {
+    let found = catalogue_index::picture(&ground, &sha256).await.map_err(Refused::failed)?;
+    let (kind, bytes) = found.ok_or_else(|| {
       Refused::new(StatusCode::NOT_FOUND, "no picture of this hash is kept").with_code("not-found")
     })?;
 

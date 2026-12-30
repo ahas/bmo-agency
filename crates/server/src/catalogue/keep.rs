@@ -1,5 +1,6 @@
 //! Each person's copies kept to what the chain and the catalogue say as their PC is heard.
 
+use bmo_agency_client::CatalogueIcon;
 use bmo_brain_client::DeclaredMemory;
 use policy::organisation::ORGANISATION;
 use sea_orm::{ConnectionTrait, TransactionTrait};
@@ -12,9 +13,10 @@ use std::sync::{Arc, LazyLock};
 use store::{all, run};
 
 use super::{
-  Asked, Fault, Kept, KeptVersion, PERSONA, Part, SYSTEM_PROMPT, VOICE, drop_copy, install_version, listed,
-  one, place_of,
+  Asked, Fault, Kept, KeptVersion, PERSONA, Part, SYSTEM_PROMPT, VOICE, drop_copy, install_version,
+  kept_picture, listed, one, place_of,
 };
+use crate::catalogue_pictures;
 use crate::control::Refused;
 use crate::personal_apps::Fault as AppFault;
 use crate::places::Ground;
@@ -552,6 +554,9 @@ pub(crate) struct Installed {
   pub item: String,
   /// Its titles by locale, as the catalogue records them.
   pub titles: BTreeMap<String, String>,
+  /// The id of the plugin holding it.
+  pub app: String,
+  pub icon: Option<CatalogueIcon>,
 }
 
 /// The personas and voices standing for the account, each with the titles the catalogue gives it.
@@ -588,10 +593,42 @@ pub(crate) async fn installed_choices(ground: &Ground, account: &str) -> Result<
           kind: part.kind,
           item,
           titles: part.titles,
+          app: app.id.clone(),
+          icon: app.listing.icon.clone(),
         });
       }
     }
   }
 
   Ok(installed)
+}
+
+/// The picture of a persona standing for the account, its plugin's icon: none where the account holds no such
+/// persona or its plugin's icon is no file.
+pub(crate) async fn persona_picture(
+  ground: &Ground,
+  account: &str,
+  item: &str,
+) -> Result<Option<(String, Vec<u8>)>, Fault> {
+  let held = installed_choices(ground, account).await?;
+  let Some(persona) = held.into_iter().find(|one| one.kind == PERSONA && one.item == item) else {
+    return Ok(None);
+  };
+  let Some(icon) = persona.icon else {
+    return Ok(None);
+  };
+
+  if let Some(svg) = icon.svg {
+    return Ok(Some((catalogue_pictures::SVG.to_owned(), svg.into_bytes())));
+  }
+
+  let Some(picture) = icon.picture else {
+    return Ok(None);
+  };
+  let person = account
+    .parse()
+    .map_err(|_| Fault::BadRequest(format!("{account} is no person's account")))?;
+  let company = place_of(ground, person).await?.company;
+
+  kept_picture(ground, company, &persona.app, &picture.sha256).await.map(Some)
 }

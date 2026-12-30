@@ -2412,6 +2412,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supervisors/{supervisorName}/choices/persona-picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The picture of a persona the supervisor's owner holds, as its bytes under its type. */
+        get: operations["getSupervisorPersonaPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supervisors/{supervisorName}/road": {
         parameters: {
             query?: never;
@@ -9040,6 +9057,8 @@ export interface components {
             item: string;
             /** @description one string, or one per language */
             title: unknown;
+            /** @description whether its plugin has a picture to read */
+            picture: boolean;
         };
         VoiceChoices: {
             /** @description the name of its own voice; null for the speech service's default */
@@ -19665,6 +19684,32 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["VoiceNotReady"];
             502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    getSupervisorPersonaPicture: {
+        parameters: {
+            query: {
+                item: string;
+            };
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AppRefused"];
         };
     };
     getSupervisorRoad: {

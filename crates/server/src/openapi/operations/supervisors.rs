@@ -79,6 +79,17 @@ pub(in crate::openapi) const SUPERVISORS: &[Operation] = &[
     codes: &["not-found"],
   },
   Operation {
+    method: "GET",
+    path: "/supervisors/{supervisorName}/choices/persona-picture",
+    id: "getSupervisorPersonaPicture",
+    tag: "supervisors",
+    summary: "The picture of a persona the supervisor's owner holds, as its bytes under its type.",
+    params: &[SUPERVISOR_NAME_IN_PATH, PERSONA_ITEM_IN_QUERY],
+    body: None,
+    answers: &[(200, None, false)],
+    codes: &["bad-request", "not-found", "app-refused", "access-unchecked"],
+  },
+  Operation {
     method: "PUT",
     path: "/supervisors/{supervisorName}/choices",
     id: "setSupervisorChoices",

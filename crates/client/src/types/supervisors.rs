@@ -920,6 +920,8 @@ pub struct PersonaChoice {
   pub item: String,
   /// one string, or one per language
   pub title: Value,
+  /// whether its plugin has a picture to read
+  pub picture: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

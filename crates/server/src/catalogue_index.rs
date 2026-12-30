@@ -4,11 +4,13 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
-use std::sync::LazyLock;
-use std::time::Duration;
+use std::path::PathBuf;
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use bmo_agency_client::{
-  CatalogueIndexList, CatalogueIndexes, CataloguePublicPage, CataloguePublicPlugin, CataloguePublicSource,
+  CatalogueIndexList, CatalogueIndexes, CataloguePublicIcon, CataloguePublicPage, CataloguePublicPlugin,
+  CataloguePublicSource,
 };
 use chrono::DateTime;
 use flate2::read::GzDecoder;
@@ -18,10 +20,12 @@ use reqwest::{Client, StatusCode, Url, header};
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde::Deserialize;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use store::{one, run};
 use tokio::task::JoinHandle;
 
 use crate::catalogue_github::word;
+use crate::catalogue_pictures;
 use crate::places::Ground;
 use crate::queue::settings;
 
@@ -30,6 +34,17 @@ const LISTS_MOST: usize = 10;
 
 /// The setting naming another address the lists' files are read at.
 const BASE: &str = "BMO_CATALOGUE_INDEX_BASE";
+
+/// The setting naming another address the listed icons are read at.
+const PICTURE_BASE: &str = "BMO_CATALOGUE_PICTURE_BASE";
+const PICTURE_HOST: &str = "raw.githubusercontent.com";
+// An icon's most bytes (the tool host's `docs/catalogue.md`, 「The listing」).
+const SVG_ICON_MOST: usize = 64 * 1024;
+const RASTER_ICON_MOST: usize = 512 * 1024;
+const FAILED_FOR: Duration = Duration::from_secs(10 * 60);
+const REMEMBERED_MOST: usize = 2000;
+// How many entries naming one hash are tried for its bytes.
+const SPOTS_MOST: usize = 3;
 
 const WAIT: Duration = Duration::from_secs(30);
 const BODY_MOST: usize = 16 * 1024 * 1024;
@@ -103,7 +118,9 @@ pub async fn write_setting(
     }
   };
 
-  written.map_err(|why| why.to_string())
+  written.map_err(|why| why.to_string())?;
+  forget_spots();
+  Ok(())
 }
 
 /// The address a list's file is read at: a GitHub repository's `index.json` on its Pages, else the `https` address
@@ -249,6 +266,7 @@ async fn looked(db: &DatabaseConnection, base: Option<&str>, address: &str) -> R
       .await
     }
     Ok(Answered::File { etag, body }) => {
+      forget_spots();
       run(
         db,
         r#"UPDATE "catalogue_index" SET "etag" = $2, "body" = $3, "read_at" = $4, "failure" = ''
@@ -287,15 +305,15 @@ fn read_at_address(base: Option<&str>, address: &str) -> Option<Url> {
   Some(mirrored)
 }
 
-async fn fetch(url: Url, etag: Option<&str>) -> Result<Answered, String> {
-  // A redirect is not followed: no answer of a list sends the server to another address.
-  static CLIENT: LazyLock<Client> = LazyLock::new(|| {
-    Client::builder()
-      .redirect(Policy::none())
-      .build()
-      .expect("a client of no redirects builds")
-  });
+// A redirect is not followed: no answer of a list or a repository sends the server to another address.
+static CLIENT: LazyLock<Client> = LazyLock::new(|| {
+  Client::builder()
+    .redirect(Policy::none())
+    .build()
+    .expect("a client of no redirects builds")
+});
 
+async fn fetch(url: Url, etag: Option<&str>) -> Result<Answered, String> {
   let unread = |why: reqwest::Error| format!("the list was not read: {why}");
   let large = || format!("the list holds more than {BODY_MOST} bytes");
   let mut asked = CLIENT.get(url).timeout(WAIT).header(header::ACCEPT_ENCODING, "gzip");
@@ -395,7 +413,16 @@ fn holds(one: &CataloguePublicPlugin) -> bool {
     && one.descriptions.values().all(|text| within(DESCRIPTION_MOST, text))
     && one.developer.as_deref().is_none_or(|developer| within(DEVELOPER_MOST, developer))
     && one.kinds.keys().all(|key| kind(key))
+    && one.icon.as_ref().is_none_or(icon_holds)
     && DateTime::parse_from_rfc3339(&one.updated_at).is_ok()
+}
+
+// Whether an icon names a file inside its repository, by a hash and a picture's type.
+fn icon_holds(icon: &CataloguePublicIcon) -> bool {
+  !icon.path.contains('\\')
+    && icon.path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+    && catalogue_pictures::is_hash(&icon.sha256)
+    && catalogue_pictures::TYPES.contains(&icon.kind.as_str())
 }
 
 impl File {
@@ -668,11 +695,184 @@ pub async fn search(ground: &Ground, asked: &Search) -> Result<CataloguePublicPa
 
   let total = found.len();
   let next = asked.from.saturating_add(PAGE);
+  let items: Vec<CataloguePublicPlugin> = found.into_iter().skip(asked.from).take(PAGE).collect();
+
+  remember(ground, &items);
 
   Ok(CataloguePublicPage {
-    items: found.into_iter().skip(asked.from).take(PAGE).collect(),
+    items,
     total: total as u64,
     next_cursor: (next < total).then(|| next.to_string()),
     sources,
   })
+}
+
+// Where a listed icon's bytes stand in its repository.
+#[derive(Clone)]
+struct Spot {
+  repository: String,
+  commit: String,
+  path: String,
+  kind: String,
+}
+
+impl Spot {
+  fn of(one: &CataloguePublicPlugin) -> Option<(String, Self)> {
+    let icon = one.icon.as_ref()?;
+    let spot = Self {
+      repository: one.repository.clone(),
+      commit: one.commit.clone(),
+      path: icon.path.clone(),
+      kind: icon.kind.clone(),
+    };
+
+    Some((icon.sha256.clone(), spot))
+  }
+
+  fn address(&self, base: Option<&str>) -> Option<Url> {
+    let mut url = Url::parse(base.unwrap_or("https://raw.githubusercontent.com")).ok()?;
+
+    {
+      let mut segments = url.path_segments_mut().ok()?;
+
+      segments.pop_if_empty();
+
+      if base.is_some() {
+        segments.push(PICTURE_HOST);
+      }
+
+      segments
+        .extend(self.repository.split('/'))
+        .push(&self.commit)
+        .extend(self.path.split('/'));
+    }
+
+    Some(url)
+  }
+}
+
+// The icons of the pages searched, by the data root and the hash, so a page does not read the lists once for each.
+type Spots = BTreeMap<(PathBuf, String), Vec<Spot>>;
+
+static SPOTS: LazyLock<Mutex<Spots>> = LazyLock::new(Mutex::default);
+static FAILED: LazyLock<Mutex<BTreeMap<String, Instant>>> = LazyLock::new(Mutex::default);
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+  mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+// What a setting or a list read anew leaves out is not to be fetched from memory.
+fn forget_spots() {
+  locked(&SPOTS).clear();
+}
+
+fn remember(ground: &Ground, items: &[CataloguePublicPlugin]) {
+  let mut page: BTreeMap<String, Vec<Spot>> = BTreeMap::new();
+
+  for (sha256, spot) in items.iter().filter_map(Spot::of) {
+    page.entry(sha256).or_default().push(spot);
+  }
+
+  let mut spots = locked(&SPOTS);
+
+  if spots.len() > REMEMBERED_MOST {
+    spots.clear();
+  }
+
+  for (sha256, named) in page {
+    spots.insert((ground.roots.data.clone(), sha256), named);
+  }
+}
+
+// The entries of the lists switched on that name the hash, blocked repositories left out.
+async fn named(ground: &Ground, sha256: &str) -> Result<Vec<Spot>, String> {
+  let held = locked(&SPOTS).get(&(ground.roots.data.clone(), sha256.to_owned())).cloned();
+
+  if let Some(spots) = held {
+    return Ok(spots);
+  }
+
+  let (left, listings) = lists(ground).await?;
+
+  Ok(
+    listings
+      .into_iter()
+      .filter_map(|list| list.file?.ok())
+      .flat_map(|file| file.plugins)
+      .filter(|one| !left.holds(&one.repository.to_ascii_lowercase()))
+      .filter_map(|one| Spot::of(&one))
+      .filter(|(hash, _)| hash == sha256)
+      .map(|(_, spot)| spot)
+      .take(SPOTS_MOST)
+      .collect(),
+  )
+}
+
+// The bytes of one spot, kept only where they are the ones listed.
+async fn fetched(url: Url, most: usize, sha256: &str) -> Result<Vec<u8>, String> {
+  let unread = |why: reqwest::Error| format!("the icon was not read: {why}");
+  let mut answer = CLIENT.get(url).timeout(WAIT).send().await.map_err(unread)?;
+
+  if answer.status() != StatusCode::OK {
+    return Err(format!("the icon answered {}", answer.status()));
+  }
+
+  let mut body = Vec::new();
+
+  while let Some(chunk) = answer.chunk().await.map_err(unread)? {
+    if body.len() + chunk.len() > most {
+      return Err(format!("the icon holds more than {most} bytes"));
+    }
+
+    body.extend_from_slice(&chunk);
+  }
+
+  if hex::encode(Sha256::digest(&body)) != sha256 {
+    return Err("the icon is not the bytes its list names".to_owned());
+  }
+
+  Ok(body)
+}
+
+/// A kept picture's type and bytes, a listed icon not yet kept fetched from its repository first; a fetch that
+/// failed is not tried again for ten minutes.
+pub async fn picture(ground: &Ground, sha256: &str) -> Result<Option<(String, Vec<u8>)>, String> {
+  if let Some(kept) = catalogue_pictures::read(ground, sha256).await {
+    return Ok(Some(kept));
+  }
+
+  let base = ground.vars().get(PICTURE_BASE).map(String::as_str);
+
+  for spot in named(ground, sha256).await? {
+    let Some(url) = spot.address(base) else {
+      continue;
+    };
+    let address = url.to_string();
+
+    if locked(&FAILED).get(&address).is_some_and(|at| at.elapsed() < FAILED_FOR) {
+      continue;
+    }
+
+    let most = if spot.kind == catalogue_pictures::SVG { SVG_ICON_MOST } else { RASTER_ICON_MOST };
+
+    match fetched(url, most, sha256).await {
+      Ok(bytes) => {
+        if let Err(why) = catalogue_pictures::keep(ground, &spot.kind, &bytes).await {
+          eprintln!("catalogue: the icon of {} was not kept: {why}", spot.repository);
+        }
+
+        return Ok(Some((spot.kind, bytes)));
+      }
+      Err(why) => {
+        eprintln!("catalogue: {address}: {why}");
+
+        let mut failed = locked(&FAILED);
+
+        failed.retain(|_, at| at.elapsed() < FAILED_FOR);
+        failed.insert(address, Instant::now());
+      }
+    }
+  }
+
+  Ok(None)
 }

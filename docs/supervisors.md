@@ -328,7 +328,11 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **`GET /supervisors/{supervisorName}/choices`** answers both kinds: its own (`original`; a null persona is its prompt folder's or its brain's), what is chosen, the owner's installed items
   with their titles, the voices they added, and for each voice its name at the speech service, its state and why it
   failed. `speech` says whether that service answered, is unfilled or did not answer. The read settles the owner's
-  installed voices at the service behind its answer.
+  installed voices at the service behind its answer. Each persona says by `picture` whether its plugin's icon is an
+  SVG, PNG or JPEG.
+- **`GET /supervisors/{supervisorName}/choices/persona-picture?item=`** answers that icon's bytes under its type, for
+  a persona the owner holds, with the headers of the catalogue's pictures (`docs/api.md`, 「catalogue」); nothing is
+  copied or changed by the read.
 - **`PUT` on the same path** takes `persona`, `voice` or both, each an item or null for its own, and is judged as
   any change of the supervisor. Both are judged before either is written. An item its owner does not hold is
   `not-found`, a voice not yet ready `voice-not-ready`, a voice where nothing speaks `no-speech`, and a speech

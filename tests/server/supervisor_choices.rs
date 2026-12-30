@@ -7,13 +7,14 @@ use agency_server::catalogue;
 use agency_server::lines::Trees;
 use agency_server::lines::chat::composed_system;
 use agency_server::places::Ground;
-use bmo_agency_client::CatalogueApp;
+use bmo_agency_client::{CatalogueApp, CatalogueIconEdit, CatalogueListingEdit, CataloguePictureEdit};
 use reqwest::Method;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::server::catalogue::voices::{Narrator, narrator};
 use crate::server::catalogue::{NEIGHBOUR, Stood, TEAMMATE};
-use crate::support::access::{front, send};
+use crate::support::access::{TOKEN, front, send};
 use crate::support::rows;
 
 const PERSONA: &str = "You are a patient guide.";
@@ -132,7 +133,7 @@ async fn installing_changes_nothing_and_a_choice_changes_that_supervisor_alone()
     offered,
     json!({
       "speech": "answering",
-      "persona": { "original": null, "chosen": null, "installed": [{ "item": persona, "title": { "en": "Guide" } }] },
+      "persona": { "original": null, "chosen": null, "installed": [{ "item": persona, "title": { "en": "Guide" }, "picture": false }] },
       "voice": {
         "original": "own-voice",
         "chosen": null,
@@ -291,4 +292,65 @@ async fn where_nothing_speaks_no_voice_is_chosen() {
   .await;
 
   assert_eq!((status, &answer["code"]), (409, &json!("no-speech")), "{answer}");
+}
+
+#[tokio::test]
+async fn a_persona_s_picture_is_its_plugin_s_icon_read_by_its_owner_alone() {
+  let chosen = chosen().await;
+  let (installed, persona, voice, _) = chosen.install().await;
+  let ground = chosen.ground();
+  let maker = crate::server::catalogue::reader(chosen.stood(), TEAMMATE).await;
+  let at =
+    |supervisor: &str, item: &str| format!("/supervisors/{supervisor}/choices/persona-picture?item={item}");
+
+  assert_eq!(chosen.read_as(TEAMMATE, &at("alpha", &persona)).await.0, 404, "no icon yet");
+
+  let source = catalogue::source(ground, &maker, &installed.id, None).await.unwrap();
+  let text = source.files.values().next().expect("a file of the plugin").clone();
+  let raster = CatalogueIconEdit {
+    picture: Some(CataloguePictureEdit {
+      data: None,
+      sha256: Some(hex::encode(Sha256::digest(&text))),
+    }),
+    ..CatalogueIconEdit::default()
+  };
+  let svg = CatalogueIconEdit {
+    svg: Some("<svg/>".to_owned()),
+    ..CatalogueIconEdit::default()
+  };
+
+  for (icon, kind, bytes) in [(svg, "image/svg+xml", "<svg/>"), (raster, "image/png", text.as_str())] {
+    let edit = CatalogueListingEdit {
+      icon: Some(Some(icon)),
+      ..CatalogueListingEdit::default()
+    };
+
+    catalogue::set_listing(ground, &maker, &installed.id, &edit).await.unwrap();
+
+    let offered = chosen.read("/supervisors/alpha/choices").await;
+    let served = reqwest::Client::new()
+      .get(format!("http://127.0.0.1:{}{}", chosen.port, at("alpha", &persona)))
+      .bearer_auth(TOKEN)
+      .header("Owner-Key", TEAMMATE.to_string())
+      .header("Owner-Role", "member")
+      .send()
+      .await
+      .unwrap();
+
+    assert_eq!(offered["persona"]["installed"][0]["picture"], json!(true));
+    assert_eq!(served.status(), 200, "{kind}");
+    assert_eq!(served.headers()["content-type"].to_str().unwrap(), kind);
+    assert_eq!(served.headers()["x-content-type-options"].to_str().unwrap(), "nosniff");
+    assert_eq!(served.text().await.unwrap(), bytes);
+  }
+
+  // Another account, its own supervisor, and an item that is no held persona.
+  for (account, path) in [
+    (NEIGHBOUR, at("alpha", &persona)),
+    (NEIGHBOUR, at("gamma", &persona)),
+    (TEAMMATE, at("alpha", &voice)),
+    (TEAMMATE, at("alpha", "nothing")),
+  ] {
+    assert_eq!(chosen.read_as(account, &path).await.0, 404, "{account} {path}");
+  }
 }

@@ -340,6 +340,7 @@ pub async fn choices(ground: &Ground, supervisor: &Supervisor) -> Result<Supervi
       personas.push(PersonaChoice {
         item: one.item,
         title,
+        picture: one.icon.is_some_and(|icon| icon.svg.is_some() || icon.picture.is_some()),
       });
     } else {
       let voice_name = installed_voice_name(account.as_deref().unwrap_or_default(), &one.item);

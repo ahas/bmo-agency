@@ -20,6 +20,7 @@ use std::sync::{Arc, LazyLock};
 use store::run;
 
 use super::agent_sampling;
+use super::catalogue_routes::picture_answer;
 use super::claude_accounts::Judging;
 use super::role_agents::{queue_told, queue_told_on};
 use super::sessions::asked_by;
@@ -28,6 +29,7 @@ use super::supervisor_reset::{reset_whole, rooms_named, to_its_end};
 use super::supervisor_settings::{Settings, written_in};
 use super::{Call, Refused, Route, answer, set_setting, setting};
 use crate::access::Acting;
+use crate::catalogue;
 use crate::conversational::Settings as Conversation;
 use crate::lines::plugged;
 use crate::now_ms;
@@ -270,6 +272,33 @@ impl Route for SupervisorChoicesRead {
 }
 
 crate::moved!(SupervisorChoicesRead);
+
+/// `GET /supervisors/{supervisorName}/choices/persona-picture`: the picture of a persona its owner holds.
+pub struct SupervisorPersonaPicture;
+
+impl Route for SupervisorPersonaPicture {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/supervisors/{supervisorName}/choices/persona-picture";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let name = call.param("supervisorName").unwrap_or_default().to_owned();
+    let item = call.query("item").unwrap_or_default();
+    let acting = Acting::of(&call).await?;
+    let supervisor = reached(call.ground(), &name, acting).await?;
+    let found = match supervisor.owner_account {
+      Some(owner) => catalogue::persona_picture(call.ground(), &owner.to_string(), &item).await?,
+      None => None,
+    };
+    let (kind, bytes) = found.ok_or_else(|| {
+      Refused::new(StatusCode::NOT_FOUND, "The supervisor's owner holds no picture of this persona.")
+        .with_code("not-found")
+    })?;
+
+    picture_answer(&kind, bytes)
+  }
+}
+
+crate::moved!(SupervisorPersonaPicture);
 
 /// `PUT /supervisors/{supervisorName}/choices`: a persona or a voice chosen for it, or its own again.
 pub struct SupervisorChoicesChoose;

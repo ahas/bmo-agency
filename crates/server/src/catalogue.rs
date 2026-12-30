@@ -235,8 +235,17 @@ pub async fn picture(
   sha256: &str,
 ) -> Result<(String, Vec<u8>), Fault> {
   seen_app(ground, reader, id).await?;
+  kept_picture(ground, reader.company(), id, sha256).await
+}
 
-  let company = reader.company().to_string();
+// A picture the record of a company's app names, as the tool host keeps it.
+async fn kept_picture(
+  ground: &Ground,
+  company: i64,
+  id: &str,
+  sha256: &str,
+) -> Result<(String, Vec<u8>), Fault> {
+  let company = company.to_string();
   let read = kept_json(ground, &["picture", "--company", &company, id, "--sha256", sha256]).await;
   let read = read.map_err(|fault| match fault {
     Fault::Picture("picture-missing", why) => Fault::NotFound(why),

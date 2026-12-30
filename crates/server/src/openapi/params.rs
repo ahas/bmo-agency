@@ -529,3 +529,11 @@ pub(super) const SHA256_IN_PATH: Param = Param {
   kind: "string",
   description: "the picture's SHA-256, 64 lower-case hex digits",
 };
+
+pub(super) const PERSONA_ITEM_IN_QUERY: Param = Param {
+  name: "item",
+  place: "query",
+  required: true,
+  kind: "string",
+  description: "the persona's item, as the choices name it",
+};

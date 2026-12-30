@@ -149,6 +149,9 @@ def apply_listing(record, edit):
     for key in ("category", "icon", "links", "developer"):
         if key in edit:
             listing[key] = edit[key]
+    # The tool host names a kept picture's type, which an edit keeping it by hash does not say.
+    if (listing.get("icon") or {}).get("picture"):
+        listing["icon"]["picture"].setdefault("type", "image/png")
 def source_hash(files):
     digest = hashlib.sha256()
     for path in sorted(files, key=lambda one: one.encode()):

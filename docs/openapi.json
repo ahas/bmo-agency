@@ -10030,6 +10030,59 @@
         }
       }
     },
+    "/supervisors/{supervisorName}/choices/persona-picture": {
+      "get": {
+        "operationId": "getSupervisorPersonaPicture",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "The picture of a persona the supervisor's owner holds, as its bytes under its type.",
+        "responses": {
+          "200": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "app-refused",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "item",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the persona's item, as the choices name it"
+            }
+          }
+        ]
+      }
+    },
     "/supervisors/{supervisorName}/road": {
       "get": {
         "operationId": "getSupervisorRoad",
@@ -30741,11 +30794,16 @@
           },
           "title": {
             "description": "one string, or one per language"
+          },
+          "picture": {
+            "type": "boolean",
+            "description": "whether its plugin has a picture to read"
           }
         },
         "required": [
           "item",
-          "title"
+          "title",
+          "picture"
         ]
       },
       "VoiceChoices": {

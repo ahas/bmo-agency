@@ -16,6 +16,7 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use sea_orm::ConnectionTrait;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 
 use crate::support::grounds::ground_with;
@@ -90,12 +91,32 @@ struct Stood {
   scratch: Scratch,
   ground: Arc<Ground>,
   files: Files,
+  pictures: Raw,
   _home: tempfile::TempDir,
+}
+
+// A repository's file as `raw.githubusercontent.com` answers it, each read counted.
+type Raw = Arc<Mutex<(BTreeMap<String, Vec<u8>>, Vec<String>)>>;
+
+async fn raw(State(raw): State<Raw>, Path(path): Path<String>) -> Response {
+  let mut raw = raw.lock().unwrap();
+
+  raw.1.push(path.clone());
+
+  match raw.0.get(&path) {
+    Some(bytes) => bytes.clone().into_response(),
+    None => StatusCode::NOT_FOUND.into_response(),
+  }
 }
 
 async fn stood(setting: Value) -> Stood {
   let files = Files::default();
-  let routes = Router::new().route("/{host}/index.json", get(file)).with_state(files.clone());
+  let pictures = Raw::default();
+  let routes = Router::new().route("/{host}/index.json", get(file)).with_state(files.clone()).merge(
+    Router::new()
+      .route("/raw.githubusercontent.com/{*path}", get(raw))
+      .with_state(pictures.clone()),
+  );
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let fake = format!("http://{}", listener.local_addr().unwrap());
 
@@ -106,7 +127,10 @@ async fn stood(setting: Value) -> Stood {
   let ground = Arc::new(ground_with(
     scratch.db().clone(),
     home.path(),
-    &BTreeMap::from([("BMO_CATALOGUE_INDEX_BASE".to_owned(), fake)]),
+    &BTreeMap::from([
+      ("BMO_CATALOGUE_INDEX_BASE".to_owned(), fake.clone()),
+      ("BMO_CATALOGUE_PICTURE_BASE".to_owned(), fake),
+    ]),
   ));
   let asked = catalogue_index::asked_setting(&setting).expect("the setting holds");
 
@@ -116,6 +140,7 @@ async fn stood(setting: Value) -> Stood {
     scratch,
     ground,
     files,
+    pictures,
     _home: home,
   }
 }
@@ -240,4 +265,65 @@ async fn a_list_that_fails_or_does_not_read_leaves_the_last_one_searched() {
     assert_eq!(repositories(&found.items), ["team/big"], "{broken:?}");
     assert!(found.sources[0].failure.is_some() && found.sources[0].read_at.is_some(), "{broken:?}");
   }
+}
+
+// A plugin naming an icon file of `bytes` by their hash.
+fn iconed(repository: &str, path: &str, bytes: &[u8]) -> Value {
+  let mut one = plugin(repository, "skill", 1, false);
+
+  one["icon"] = json!({ "path": path, "sha256": hex::encode(Sha256::digest(bytes)), "type": "image/png" });
+  one
+}
+
+#[tokio::test]
+async fn a_listed_icon_is_fetched_once_and_only_as_the_bytes_listed_of_a_repository_not_blocked() {
+  let stood = stood(json!({ "lists": [{ "address": FIRST, "on": true }], "blocked": ["banned"] })).await;
+  let commit = "0".repeat(40);
+  let at = |repository: &str| format!("{repository}/{commit}/art/icon.png");
+  let entries = vec![
+    iconed("team/good", "art/icon.png", b"good"),
+    iconed("team/changed", "art/icon.png", b"listed"),
+    iconed("banned/one", "art/icon.png", b"banned"),
+    plugin("team/plain", "skill", 1, false),
+  ];
+
+  stood.files.lock().unwrap().insert("first.test".to_owned(), list(entries, json!([])));
+  stood.pictures.lock().unwrap().0.extend([
+    (at("team/good"), b"good".to_vec()),
+    (at("team/changed"), b"other".to_vec()),
+    (at("banned/one"), b"banned".to_vec()),
+  ]);
+
+  let found = search(&stood, &[]).await;
+
+  assert_eq!(repositories(&found.items), ["team/changed", "team/good", "team/plain"]);
+  assert_eq!(found.items[1].icon.as_ref().unwrap().path, "art/icon.png");
+  assert_eq!(found.items[2].icon, None);
+
+  let picture = |bytes: &[u8]| {
+    let (ground, sha256) = (stood.ground.clone(), hex::encode(Sha256::digest(bytes)));
+
+    async move { catalogue_index::picture(&ground, &sha256).await.unwrap() }
+  };
+  let good = Some(("image/png".to_owned(), b"good".to_vec()));
+
+  assert_eq!(picture(b"good").await, good);
+  assert_eq!(picture(b"good").await, good);
+  assert_eq!(picture(b"listed").await, None);
+  assert_eq!(picture(b"listed").await, None);
+  assert_eq!(picture(b"banned").await, None);
+  assert_eq!(picture(b"unlisted").await, None);
+  assert_eq!(stood.pictures.lock().unwrap().1, [at("team/good"), at("team/changed")]);
+}
+
+#[tokio::test]
+async fn an_icon_reaching_outside_its_repository_refuses_the_list() {
+  let stood = stood(json!({ "lists": [{ "address": FIRST, "on": true }], "blocked": [] })).await;
+  let entries = vec![iconed("team/out", "../icon.png", b"out")];
+
+  stood.files.lock().unwrap().insert("first.test".to_owned(), list(entries, json!([])));
+
+  let found = search(&stood, &[]).await;
+
+  assert!(found.items.is_empty() && found.sources[0].failure.is_some(), "{found:?}");
 }
