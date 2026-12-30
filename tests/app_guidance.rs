@@ -18,11 +18,20 @@ struct Ours {
   exceptions: Vec<Exception>,
 }
 
-/// A line that names what is not agency's and still stands, by words of that line, with the reason.
+/// A name that is not agency's and still stands: in this file, inside these words, for this reason.
 #[derive(Deserialize)]
 struct Exception {
+  file: String,
   text: String,
   why: String,
+}
+
+impl Exception {
+  fn covers(&self, file: &str, line: &str, said: &Said) -> bool {
+    let last = said.name.rsplit('/').next().unwrap_or_default();
+
+    self.file == file && self.text.contains(last) && line.contains(&self.text)
+  }
 }
 
 /// A name a text says, on the line that says it.
@@ -36,6 +45,7 @@ struct Said {
 struct Names {
   called: Regex,
   tagged: Regex,
+  word: Regex,
   served: Regex,
   bare: Regex,
 }
@@ -47,7 +57,9 @@ impl Names {
     Self {
       called: shape(r"mcp__([a-z0-9-]+)__([a-z0-9_]+)"),
       tagged: shape(r"\[([a-z]+(?:-[a-z]+)*)(?::[^\]\n]*)?\](?:[^(]|$)"),
-      served: shape(r"^([a-z][a-z0-9-]*/[a-z0-9_]+)$"),
+      // A whole word, paths and file names among them, so that no part of one reads as a tool's name.
+      word: shape(r"[A-Za-z0-9_./-]+"),
+      served: shape(r"^[a-z][a-z0-9-]*/[a-z0-9_]+$"),
       bare: shape(r"^[a-z]+(?:_[a-z0-9]+)+$"),
     }
   }
@@ -65,37 +77,34 @@ impl Names {
       for found in self.tagged.captures_iter(line) {
         add(at + 1, "tag", found[1].to_owned());
       }
+
+      for found in self.word.find_iter(line) {
+        let word = found.as_str().trim_end_matches(['.', '-']);
+
+        if self.served.is_match(word) || self.bare.is_match(word) {
+          add(at + 1, "tool", word.to_owned());
+        }
+      }
     }
 
     for (event, span) in Parser::new(text).into_offset_iter() {
       let Event::Code(code) = event else {
         continue;
       };
-      let line = line_of(span.start);
       let mut words = code.split_whitespace();
-      let Some(first) = words.next() else {
+
+      if words.next() != Some("bmo") {
         continue;
+      }
+
+      let command = match words.next() {
+        Some("job") => words.next().map(|verb| format!("bmo job {verb}")),
+        Some(verb) if !verb.starts_with('-') => Some(format!("bmo {verb}")),
+        _ => None,
       };
 
-      if first == "bmo" {
-        match words.next() {
-          Some("use") => {
-            if let Some(tool) = words.find(|word| self.served.is_match(word)) {
-              add(line, "tool", tool.to_owned());
-            }
-          }
-          Some("job") => {
-            if let Some(verb) = words.next() {
-              add(line, "command", format!("bmo job {verb}"));
-            }
-          }
-          Some(verb) if !verb.starts_with('-') => add(line, "command", format!("bmo {verb}")),
-          _ => {}
-        }
-      } else if self.served.is_match(first) {
-        add(line, "tool", first.to_owned());
-      } else if self.bare.is_match(first) {
-        add(line, "tool", first.to_owned());
+      if let Some(command) = command {
+        add(line_of(span.start), "command", command);
       }
     }
 
@@ -185,9 +194,10 @@ fn agencys_texts_name_no_tool_command_or_tag_of_an_app() {
 
     for said in names.of(&text).into_iter().filter(|said| !ours.has(said)) {
       let here = lines[said.line - 1];
+      let covering = ours.exceptions.iter().find(|one| one.covers(&file, here, &said));
 
-      if ours.exceptions.iter().any(|one| here.contains(&one.text)) {
-        unused.retain(|one| !here.contains(&one.text));
+      if let Some(covering) = covering {
+        unused.retain(|one| !std::ptr::eq(*one, covering));
       } else {
         foreign.push(format!("{file}:{}: {} `{}`", said.line, said.kind, said.name));
       }
@@ -208,15 +218,35 @@ fn agencys_texts_name_no_tool_command_or_tag_of_an_app() {
 
 #[test]
 fn a_sentence_of_an_app_is_found_on_its_line() {
-  let text = "# Page\n\nAsked to translate, use `gate/translate`.\n[deploy]: tell, then `bmo job ask`.\n";
+  let text = "# Page\n\nAsked to translate, use gate/translate unless told to do it yourself.\n\
+              [deploy]: read brain_unconsolidated, then `bmo job done`.\n";
+  let ours = ours();
   let found: Vec<(usize, String)> = Names::new()
     .of(text)
     .into_iter()
-    .filter(|said| !ours().has(said))
+    .filter(|said| !ours.has(said))
     .map(|said| (said.line, said.name))
     .collect();
 
-  for said in [(3, "gate/translate"), (4, "deploy"), (4, "bmo job ask")] {
-    assert!(found.contains(&(said.0, said.1.to_owned())), "{said:?}: {found:?}");
+  for (line, name) in
+    [(3, "gate/translate"), (4, "deploy"), (4, "brain_unconsolidated"), (4, "bmo job done")]
+  {
+    assert!(found.contains(&(line, name.to_owned())), "{line} {name}: {found:?}");
   }
+}
+
+#[test]
+fn an_exception_covers_its_own_words_in_its_own_file_alone() {
+  let ours = ours();
+  let said = Said {
+    line: 1,
+    kind: "tool",
+    name: "bmo/say".into(),
+  };
+  let exception = ours.exceptions.iter().find(|one| one.text.contains("bmo/say")).unwrap();
+  let line = format!("- Where work overlaps, {} and go on.", exception.text);
+
+  assert!(exception.covers(&exception.file, &line, &said), "{line}");
+  assert!(!exception.covers("prompts/agents/chat/system.md", &line, &said));
+  assert!(!exception.covers(&exception.file, "- Answer it with `bmo/say`.", &said));
 }

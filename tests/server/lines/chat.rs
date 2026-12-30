@@ -1708,7 +1708,10 @@ fn the_owner_follows_the_page_and_the_reference_stands_last() {
   );
   assert!(owner.contains("4242, 5252") && !owner.contains("{owner}"), "{owner}");
   assert!(
-    told.contains(&format!("{}\n\n{owner}\n\n# Live talk\n", Guidance::default().fill(&page, &[], None).trim())),
+    told.contains(&format!(
+      "{}\n\n{owner}\n\n# Live talk\n",
+      Guidance::default().fill(&page, &[], None).trim()
+    )),
     "the owner stands right after the page, the live talk's rules after him"
   );
   assert!(told.find("the brain's discipline").unwrap() < told.find("## Reference").unwrap());
@@ -1722,8 +1725,22 @@ fn every_tag_agency_opens_a_line_on_is_told_by_the_page() {
   let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
 
   for tag in [
-    "machine", "workspace", "model", "tools", "support", "agency", "session", "relay", "typed", "restart",
-    "road", "rest", "outage", "worker", "handoff", "overtime",
+    "machine",
+    "workspace",
+    "model",
+    "tools",
+    "support",
+    "agency",
+    "session",
+    "relay",
+    "typed",
+    "restart",
+    "road",
+    "rest",
+    "outage",
+    "worker",
+    "handoff",
+    "overtime",
   ] {
     assert!(page.contains(&format!("[{tag}]")), "[{tag}] is not told: {page}");
   }

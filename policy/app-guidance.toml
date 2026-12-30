@@ -44,8 +44,6 @@ tools = [
   "worker_ask",
 ]
 commands = [
-  "bmo job borrow",
-  "bmo job done",
   "bmo paid-calls",
   "bmo repository",
   "bmo role",
@@ -81,10 +79,23 @@ tags = [
   "server",
   "tool",
 ]
-# Words of a tool's shape that name a field or a placeholder.
+# Words of a tool's shape that are no app's: a program's own tools and their parameters, fields and
+# placeholders.
 fields = [
   "after_deploy",
   "ask_again_seconds",
+  "call_names",
+  "file_path",
+  "issue_tracker",
+  "job_kill",
+  "job_output",
+  "line_number",
+  "new_string",
+  "old_string",
+  "replace_all",
+  "run_in_background",
+  "subagent_type",
+  "tracker_token",
   "method_name",
   "project_goal",
   "read_only",
@@ -93,25 +104,61 @@ fields = [
 ]
 
 [[exception]]
-text = "mcp__job__job_lease_next"
+file = "skills/bmo-agency/SKILL.md"
+text = "(`mcp__job__job_lease_next` and the rest)"
 why = "A seat's ask is agency's own, and the lease it asks about is taken in the job service."
 
 [[exception]]
-text = "mcp__job__job_reply"
-why = "A seat's ask is agency's own, and it reaches the supervisor as a question of the job service."
+file = "skills/bmo-agency/SKILL.md"
+text = "first (`mcp__job__job_lease_next`"
+why = "A seat's ask is agency's own, and the lease it asks about is taken in the job service."
 
 [[exception]]
-text = "bmo pocket"
+file = "skills/bmo-agency/SKILL.md"
+text = "| `mcp__job__job_reply` | Answers a seat's ask"
+why = "A seat's ask reaches the supervisor as a question of the job service."
+
+[[exception]]
+file = "skills/bmo-agency/SKILL.md"
+text = "Answer with `mcp__job__job_reply`"
+why = "A seat's ask reaches the supervisor as a question of the job service."
+
+[[exception]]
+file = "skills/bmo-agency/SKILL.md"
+text = "by you: `bmo pocket put"
 why = "Agency's procedure for a tool a supervisor makes ends at the tool host's registry."
 
 [[exception]]
-text = "bmo/say"
+file = "skills/bmo-agency/SKILL.md"
+text = "`bmo pocket list` prints"
+why = "Agency's procedure for a tool a supervisor makes ends at the tool host's registry."
+
+[[exception]]
+file = "skills/bmo-agency/SKILL.md"
+text = "ask with `bmo/say` naming that room"
 why = "The procedure for overlapping work, which is agency's, asks the other agent in a room."
 
 [[exception]]
-text = "bmo/todo_set"
+file = "skills/bmo-agency/SKILL.md"
+text = "`bmo/todo_set` with"
 why = "The procedure for overlapping work, which is agency's, orders the two items."
 
 [[exception]]
-text = "bmo/wait"
+file = "skills/bmo-agency/SKILL.md"
+text = "`bmo/wait`"
+why = "Waiting on background work is the tool host's, and the procedure for it is agency's."
+
+[[exception]]
+file = "prompts/agents/chat/system.md"
+text = "or `bmo/wait --async` on its log"
 why = "Waiting on background work is the tool host's, and the line that tells of it is agency's."
+
+[[exception]]
+file = "prompts/agents/chat/system.md"
+text = "consolidate, brain_fold, then write the handoff"
+why = "The session handover is agency's own line, and a supervisor that has a brain folds it there."
+
+[[exception]]
+file = "prompts/agents/pieces/frame.md"
+text = "so brain_fold is not called"
+why = "The session handover is agency's own, and the line keeps a supervisor from folding twice."
