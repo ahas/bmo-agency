@@ -4042,7 +4042,8 @@ service.
   to give it a seat still waits, and `said` the words that go with it. The code is the first of these that holds:
   1. `supervisor-answer`, the stage's own ask is open.
   2. `seat-wait`, the supervisor answered `wait` with a reason; `said` is that reason.
-  3. `launch-refused`, the stage's answer was refused less than `ask_again_seconds` ago.
+  3. `launch-refused`, the stage's answer was refused, or its question taken back
+     unanswered, less than `ask_again_seconds` ago.
   4. `take-failed`, the take's last look could not put the stage's ask.
   5. `supervisor-answer`, another ask is open under the job's item.
   6. `no-seat-of-place`, no switched-on seat may take it.
@@ -4117,7 +4118,8 @@ service.
 notices carry it」).
 
 `code` is the reason as one word, for a screen that has fixed words for it: `supervisor-answer`, an item an open
-ask holds; `launch-refused`, an item whose `start` answer could not be carried out, which keeps its place in the
+ask holds; `launch-refused`, an item whose `start` answer could not be carried out or whose ask's question was taken
+back unanswered, which keeps its place in the
 order and is asked about again once the span an unanswered ask is told of over has passed; `machine-room-held`, a
 seat held from asking about an item, or an item whose kept answer waits, while the machine has no room for a launch, each reason
 with its figure; `checkout-held`, an item whose kept answer waits for a checkout of its repository to free;

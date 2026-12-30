@@ -4287,7 +4287,8 @@ them run a browser, and whose a place is.
   stands on it. The reason and conditions are shown on the job in the item's states (`docs/api.md`, 「item states」),
   and the answer publishes `job.changed`.
   A stage ask whose wait is gone or whose seat no longer serves it is taken back. Waits of ended jobs are
-  forgotten. One seat holds one open ask and one item stands one ask, so a job's stage and its item never hold two
+  forgotten. A stage ask whose question was taken back unanswered ends as an item's does, and its stage rests
+  `ask_again_seconds` before it is asked about again. One seat holds one open ask and one item stands one ask, so a job's stage and its item never hold two
   open asks at once. A wait row that names a busy agent is a stage still in that agent's line: the question says it
   goes out there if that agent frees first, and `start` moves it as a stage under way is moved (`docs/job-review.md`,
   「A stage moved to another seat」).
@@ -4344,7 +4345,9 @@ them run a browser, and whose a place is.
   `question.due`; the notice is put again only past `ask_again_seconds` (`policy/queue-idle.toml`, ten minutes), in
   place of the one not yet read, so a supervisor inside one long send is told once and not every minute. An ask whose
   item was taken, changed state or was put on hold, or whose seat serves it no longer, is taken back: its
-  question is withdrawn, its seat's notice with it, and the seat asks the next item.
+  question is withdrawn, its seat's notice with it, and the seat asks the next item. An ask whose question somebody
+  else withdrew or closed `unsent`, or the job service holds no longer, ends on the take's next look: it is told no
+  more, its notice is let go, its seat may ask about other work, and its item rests `ask_again_seconds`.
 - **`start` is carried out by the agency's queue, on the same pass that reads the job service's events.** The
   event of an answer reaches that pass within its `check_seconds`, so an answered ask is worked out by the next
   pass and not by a wait of its own. It reads the item, its notes and its labels from the
