@@ -7,7 +7,7 @@ use harness_machine::app_guidance::Guidance;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
-use crate::support::grounds::{OrderEntry, set_provider_order};
+use crate::support::grounds::{OrderEntry, seeded_with, set_provider_order};
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::claude_accounts::{Account, Credential, EndpointModels};
@@ -17,8 +17,10 @@ use agency_server::lines::claude::{
 };
 use agency_server::lines::worker::{configured_pinned, pinned_model_on, role_run, worker_run};
 use agency_server::places::Ground;
+use agency_server::role_agents;
 use harness_providers::Machine;
 use sea_orm::Value;
+use serde_json::json;
 
 use crate::support::rows::{repository, supervisor, supports};
 use crate::support::scratch::Scratch;
@@ -746,4 +748,64 @@ async fn a_role_s_run_carries_the_apps_pieces_and_moves_only_as_they_do() {
   *said.lock().unwrap() = pieces("## Keeping to it closely");
 
   assert_ne!(run().await.harnessed, first.harnessed);
+}
+
+// A maintainer's scout and verifier runs carry their role's guidance; a run of a person who is not one, of a seat of
+// no account, or of a role with no guidance of its own carries none.
+#[tokio::test]
+async fn a_maintainer_s_runs_alone_carry_their_role_s_guidance() {
+  const MAINTAINER: i64 = 5801;
+  const USER: i64 = 5802;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let app = axum::Router::new().route(
+    "/chain/kinds/{key}/resolve",
+    axum::routing::get(
+      |axum::extract::Path(key): axum::extract::Path<String>,
+       axum::extract::Query(asked): axum::extract::Query<HashMap<String, String>>| async move {
+        let on = key == "agency.maintainer" && asked.get("person") == Some(&MAINTAINER.to_string());
+
+        axum::Json(if key == "agency.maintainer" { json!({ "value": on }) } else { json!({}) })
+      },
+    ),
+  );
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let variables = BTreeMap::from([
+    ("WEB_ADDRESS".to_owned(), format!("http://{}", listener.local_addr().unwrap())),
+    ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
+    ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+  ]);
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let ground = seeded_with(scratch.db(), home.path(), &variables).await;
+  let trees = Trees::of(&ground);
+  let cwd = home.path().to_string_lossy().into_owned();
+
+  for (role, owner, guided) in [
+    ("scout", Some(MAINTAINER), true),
+    ("verifier", Some(MAINTAINER), true),
+    ("verifier", Some(USER), false),
+    ("verifier", None, false),
+    ("coder", Some(MAINTAINER), false),
+  ] {
+    let mut seat = role_agents::of_role(scratch.db(), role).await.unwrap().remove(0);
+
+    seat.owner_account = owner;
+    role_agents::write(scratch.db(), &seat).await.unwrap();
+
+    let run = role_agents::composed_as(
+      seat.name,
+      role_run(&ground, &trees, role, None, None, "claude-opus-5", &cwd, "claude-code"),
+    )
+    .await
+    .unwrap();
+    let whole = std::fs::read_to_string(&run.harnessed).unwrap();
+    let carried =
+      whole.contains(&format!("RULEBOOK prompts/maintainer/roles/{role}.md:\n# Maintaining BMO"));
+
+    assert_eq!(carried, guided, "{role} of {owner:?}: {whole}");
+    assert_eq!(whole.contains("prompts/maintainer/"), guided, "{role} of {owner:?}");
+  }
 }

@@ -65,6 +65,7 @@ pub fn kinds() -> Vec<Kind> {
     own(&PROMPT_LAYERS.persona.kind),
     own(&PROMPT_LAYERS.personal.allowed),
     own(&PROMPT_LAYERS.personal.text),
+    own(&PROMPT_LAYERS.maintainer),
     own(&organisation.repositories),
     own(&organisation.personal_apps.make),
     own(&organisation.personal_apps.network),

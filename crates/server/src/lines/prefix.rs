@@ -271,7 +271,7 @@ const PREFIX_FILES: [&str; 16] = [
 
 // Directories everything under which shapes the prompt: the settings and skills a run is shown, and the
 // co-worker definitions.
-const PREFIX_DIRS: [&str; 7] = [
+const PREFIX_DIRS: [&str; 8] = [
   ".claude/",
   "prompts/agents/worker/plugin/",
   "prompts/agents/coder/plugin/",
@@ -279,6 +279,7 @@ const PREFIX_DIRS: [&str; 7] = [
   "prompts/agents/scout/plugin/",
   "prompts/agents/verifier/plugin/",
   "prompts/agents/worker/coworkers/",
+  "prompts/maintainer/roles/",
 ];
 
 static OWN_RULES: LazyLock<Regex> = LazyLock::new(|| {

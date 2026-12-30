@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 
 use agent_host::place::ResidentCommand;
 use harness_machine::app_guidance::{self, Guidance};
-use harness_machine::supervisor_prompt::{Layers, OVERRUNS_RULEBOOK};
+use harness_machine::supervisor_prompt::{Layers, MAINTAINER_SUPERVISOR, OVERRUNS_RULEBOOK};
 use harness_providers::claude_code::ClaudeCode;
 use policy::run_lines::RUN_LINES;
 use policy::supervisors::SUPERVISORS;
@@ -388,8 +388,12 @@ impl SystemParts {
     parts.extend(self.above.clone());
     parts.push(system);
 
-    if self.layers.overruns {
+    if self.layers.overruns || self.layers.maintainer {
       parts.push(super::worker::rulebook(trees, OVERRUNS_RULEBOOK)?);
+    }
+
+    if self.layers.maintainer {
+      parts.push(super::worker::maintainer_guidance(trees, MAINTAINER_SUPERVISOR)?);
     }
 
     parts.extend(self.layers.personal.of(&self.agent));
@@ -712,9 +716,10 @@ pub async fn composed_system(
     crate::prompt_layers::of_supervisor(&ground.db, &crate::apps::service(ground), owner, serves_platform)
       .await
       .map_err(fault)?;
-  // The rulebook on overruns is a supervisor's alone.
+  // The rulebook on overruns and the maintainer's guidance are a supervisor's alone.
   let layers = Layers {
     overruns: supervises && layers.overruns,
+    maintainer: supervises && layers.maintainer,
     ..layers
   };
   let layers = crate::supervisor_run::room_settings::layered(&ground.db, agent, place, layers)

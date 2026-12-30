@@ -24,7 +24,8 @@ use crate::lines::prefix::touches_prefix;
 pub const RELOAD_USAGE: &str = "usage: bmo-agency reload --path <file> [--path <file>...] [--now]";
 
 // The tree's document directories a session relies on, relative to its root.
-const DOCUMENT_DIRS: [&str; 3] = ["prompts/rules", "prompts/platform", "prompts/agents"];
+const DOCUMENT_DIRS: [&str; 4] =
+  ["prompts/rules", "prompts/platform", "prompts/agents", "prompts/maintainer"];
 
 // The platform's harness opening, a document of the tree standing outside those directories, relative to the
 // prompts.
@@ -33,7 +34,7 @@ const HARNESS: &str = "harness.md";
 // The rulebooks and the supervisor's own documents a chat session is given as its system prompt, the platform's
 // rulebooks a supervisor of the platform administrator's carries among them, and the rulebook of where its work
 // stands any other's carries in their place.
-const CHAT_DOCUMENTS: [&str; 10] = [
+const CHAT_DOCUMENTS: [&str; 11] = [
   "rules/answer-content.md",
   "rules/answer-shape.md",
   "rules/plain-writing.md",
@@ -44,6 +45,7 @@ const CHAT_DOCUMENTS: [&str; 10] = [
   "platform/preservation.md",
   "rules/own-node.md",
   "rules/overruns.md",
+  "maintainer/supervisor.md",
 ];
 const CHAT_SYSTEM_DOCUMENTS: [&str; 1] = ["agents/chat/system.md"];
 

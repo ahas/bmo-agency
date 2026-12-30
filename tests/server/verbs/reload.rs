@@ -41,6 +41,8 @@ fn a_chat_session_is_given_its_system_documents() {
   assert!(!is_chat_prompt_document("prompts/persona/base.md"));
   // The rulebook of a stored document the session files or rewrites is read into its system prompt.
   assert!(is_chat_prompt_document("prompts/rules/document-writing.md"));
+  assert!(is_chat_prompt_document("prompts/maintainer/supervisor.md"));
+  assert!(!is_chat_prompt_document("prompts/maintainer/roles/scout.md"));
 }
 
 // Every rulebook the chat line's policy names for a session stands among the documents whose move marks a

@@ -310,6 +310,12 @@ pub fn rulebook(trees: &Trees, name: &str) -> Result<String, Refusal> {
   ))
 }
 
+/// A file of the maintainer's guidance under the tree, named as a rulebook is (docs/prompt-layers.md, 「The
+/// maintainer's guidance」).
+pub fn maintainer_guidance(trees: &Trees, path: &str) -> Result<String, Refusal> {
+  Ok(format!("RULEBOOK {path}:\n{}", read_required(&trees.code.join(path))?))
+}
+
 /// One of the platform's rulebooks as an agent is given it: named, as every rulebook is (docs/prompt-layers.md).
 pub fn platform_rulebook(trees: &Trees, name: &str) -> Result<String, Refusal> {
   Ok(format!(
@@ -576,26 +582,35 @@ fn platform_run(seat: Option<&crate::role_agents::RoleAgent>) -> bool {
 }
 
 /// The role's prompt of a run seated on a person's agent, between that person's organisation's instructions and
-/// their own instructions for the agent (docs/prompt-layers.md, 「A role's agents of an account」); a run on an
-/// agent of no account keeps its role's prompt alone. Where the account service does not answer, the instructions
+/// their own instructions for the agent (docs/prompt-layers.md, 「A role's agents of an account」), a maintainer's
+/// guidance for the role after the role's prompt, and whether that person is one; a run on an agent of no account
+/// keeps its role's prompt alone. Where the account service does not answer, the instructions
 /// this process last read for the account stand, and with none read yet the run is refused.
 async fn around_role(
   ground: &Ground,
+  trees: &Trees,
+  role: Option<&str>,
   seat: Option<&crate::role_agents::RoleAgent>,
-  role: Option<String>,
-) -> Result<Option<String>, Refusal> {
+  prompt: Option<String>,
+) -> Result<(Option<String>, bool), Refusal> {
   let Some((seat, account)) = seat.and_then(|seat| Some((seat, seat.owner_account?))) else {
-    return Ok(role);
+    return Ok((prompt, false));
   };
   let layers = crate::prompt_layers::of(&ground.db, &crate::apps::service(ground), Some(account), false)
     .await
     .map_err(fault)?;
-  let parts: Vec<String> = [layers.organisation, role, layers.personal.of(&seat.name)]
+  let guidance = role
+    .filter(|_| layers.maintainer)
+    .map(|role| format!("prompts/maintainer/roles/{role}.md"))
+    .filter(|path| trees.code.join(path).exists())
+    .map(|path| maintainer_guidance(trees, &path))
+    .transpose()?;
+  let parts: Vec<String> = [layers.organisation, prompt, guidance, layers.personal.of(&seat.name)]
     .into_iter()
     .flatten()
     .collect();
 
-  Ok((!parts.is_empty()).then(|| parts.join("\n\n")))
+  Ok(((!parts.is_empty()).then(|| parts.join("\n\n")), layers.maintainer))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -655,7 +670,7 @@ async fn run_on_line(
     }
     None => None,
   };
-  let above = around_role(ground, seat.as_ref(), above).await?;
+  let (above, _) = around_role(ground, trees, role, seat.as_ref(), above).await?;
   let system_prompt = worker_system_prompt(
     ground,
     trees,

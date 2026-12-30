@@ -25,6 +25,9 @@ const SELF_PRESERVATION: &str = "self-preservation";
 /// The rulebook a supervisor is given while overruns are watched (docs/prompt-layers.md).
 pub const OVERRUNS_RULEBOOK: &str = "overruns";
 
+/// The guidance a maintainer's supervisors are given (docs/prompt-layers.md, 「The maintainer's guidance」).
+pub const MAINTAINER_SUPERVISOR: &str = "prompts/maintainer/supervisor.md";
+
 static VALUE: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"\{\{(\w+)\}\}").expect("the value mark reads"));
 
@@ -81,6 +84,9 @@ pub struct Layers {
   /// Whether overruns are watched, so the rulebook on answering their warnings is given.
   #[serde(default)]
   pub overruns: bool,
+  /// Whether the person served builds and mends the system itself, so the maintainer's guidance is given.
+  #[serde(default)]
+  pub maintainer: bool,
 }
 
 /// The instructions a person gives their own agents: one text for every agent of theirs, and one for a single
@@ -221,6 +227,13 @@ impl Roots {
     let text = Self::required(self.assets.join("prompts").join(folder).join(format!("{name}.md")))?;
 
     Ok(format!("RULEBOOK prompts/{folder}/{name}.md:\n{text}"))
+  }
+
+  /// The maintainer's guidance for a supervisor, named as a rulebook is.
+  pub fn maintainer_guidance(&self) -> io::Result<String> {
+    let text = Self::required(self.assets.join(MAINTAINER_SUPERVISOR))?;
+
+    Ok(format!("RULEBOOK {MAINTAINER_SUPERVISOR}:\n{text}"))
   }
 
   /// The ABSOLUTE RULES, bare, under their own heading line.
@@ -427,8 +440,12 @@ pub fn system(
     parts.extend(Some(piece(roots, supervisor, name, (settings, layers))?).filter(|text| !text.is_empty()));
   }
 
-  if layers.overruns {
+  if layers.overruns || layers.maintainer {
     parts.push(roots.rulebook(OVERRUNS_RULEBOOK)?);
+  }
+
+  if layers.maintainer {
+    parts.push(roots.maintainer_guidance()?);
   }
 
   parts.extend(layers.personal.of(supervisor.name));

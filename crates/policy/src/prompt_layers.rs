@@ -75,12 +75,20 @@ pub struct PromptLayers {
   pub persona: Persona,
   pub personal: Personal,
   pub project: Project,
+  /// Whether a person builds and mends the system itself.
+  pub maintainer: Kind,
 }
 
 impl PromptLayers {
   /// Every kind agency declares.
-  pub fn kinds(&self) -> [&Kind; 4] {
-    [&self.organisation.kind, &self.persona.kind, &self.personal.allowed, &self.personal.text]
+  pub fn kinds(&self) -> [&Kind; 5] {
+    [
+      &self.organisation.kind,
+      &self.persona.kind,
+      &self.personal.allowed,
+      &self.personal.text,
+      &self.maintainer,
+    ]
   }
 }
 

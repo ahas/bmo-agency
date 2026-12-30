@@ -7,7 +7,7 @@
 //! word up the person's path, the outermost first, cut at the farthest lock above the person; a `nearest` kind
 //! answers the nearest word still read, else its default. Person 7 stands in a company that delegates freely,
 //! person 8 in one that locks both settings at its own link, and person 9 holds a supervisor that may serve the
-//! platform.
+//! platform. Persons 10 and 11 differ in the maintainer's switch alone.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -33,6 +33,8 @@ use crate::support::scratch::Scratch;
 const FREE_PERSON: i64 = 7;
 const LOCKED_PERSON: i64 = 8;
 const ADMINISTRATOR: i64 = 9;
+const MAINTAINER: i64 = 10;
+const USER: i64 = 11;
 const PERSONA: &str = "PERSONA OF THE TESTER: a cheerful pirate who sings every answer.";
 
 // One link's entry: its value, and whether it locks the links below.
@@ -90,6 +92,13 @@ fn path(person: &str) -> Option<Vec<(&'static str, HashMap<&'static str, Entry>)
       ("person:8", held(&[(personal, (own("u8"), false))])),
     ]),
     "9" => Some(vec![platform, ("person:9", HashMap::new())]),
+    "10" => {
+      let maintainer: &'static str = PROMPT_LAYERS.maintainer.key.as_str();
+      let entries = [(personal, (own("u10"), false)), (maintainer, (json!(true), false))];
+
+      Some(vec![platform, ("person:10", held(&entries))])
+    }
+    "11" => Some(vec![platform, ("person:11", held(&[(personal, (own("u10"), false))]))]),
     _ => None,
   }
 }
@@ -338,6 +347,7 @@ async fn the_kinds_are_declared_as_the_policy_holds_them_and_again_where_found_u
       "agency.persona",
       "agency.personal-instructions",
       "agency.personal-instructions.text",
+      "agency.maintainer",
       "agency.unit-resources.manage",
       "agency.research-supervisor",
       "agency.deploy-flush-minutes",
@@ -377,6 +387,9 @@ async fn the_kinds_are_declared_as_the_policy_holds_them_and_again_where_found_u
   assert_eq!(declared["agency.org-instructions"]["shape"], "text");
   assert_eq!(declared["agency.persona"]["choices"], json!(["own", "none"]));
   assert_eq!(declared["agency.persona"]["default"], json!(["own"]));
+  assert_eq!(declared["agency.maintainer"]["levels"], json!(["person"]));
+  assert_eq!(declared["agency.maintainer"]["personWriter"], "self");
+  assert_eq!(declared["agency.maintainer"]["default"], json!(false));
   assert!(layers.organisation.is_some(), "{layers:?}");
 }
 
@@ -507,6 +520,51 @@ async fn the_overruns_rulebook_stands_for_a_supervisor_only_while_the_switch_is_
   switch("false").await;
 
   assert_eq!(supervisors(&gone).await, unset);
+}
+
+// A maintainer's supervisor is given the overruns rulebook and the maintainer's guidance before the person's own
+// instructions, on either shape; nobody else's prompt moves, and the rulebook stands once beside the watch.
+#[tokio::test]
+async fn a_maintainer_s_supervisor_alone_carries_the_maintainer_s_guidance() {
+  let scratch = store().await;
+  let (service, _) = account_service(true).await;
+  let read = async |person| prompt_layers::of(scratch.db(), &service, Some(person), false).await.unwrap();
+  let on = read(MAINTAINER).await;
+  let off = read(USER).await;
+  let nobody = prompt_layers::of(scratch.db(), &service, None, false).await.unwrap();
+
+  assert!(on.maintainer && !off.maintainer && !nobody.maintainer);
+
+  let document = |path: &str| {
+    let text = std::fs::read_to_string(checkout().join(path)).unwrap();
+
+    format!("\n\nRULEBOOK {path}:\n{}", text.trim())
+  };
+  let added = format!(
+    "{}{}",
+    document("prompts/rules/overruns.md"),
+    document("prompts/maintainer/supervisor.md")
+  );
+  let watched = Layers {
+    overruns: true,
+    ..on.clone()
+  };
+
+  for (shape, without, with, both) in [
+    ("pieces", pieces(&off), pieces(&on), pieces(&watched)),
+    ("window", window(&off), window(&on), window(&watched)),
+  ] {
+    assert!(!without.contains("prompts/maintainer/"), "{shape}: {without}");
+    assert_eq!(with.replacen(&added, "", 1), without, "{shape}");
+    assert_eq!(both, with, "{shape}");
+    assert_eq!(both.matches("RULEBOOK prompts/rules/overruns.md").count(), 1, "{shape}");
+    assert!(
+      with.find("RULEBOOK prompts/maintainer/") < with.find("Person: answer in short lines."),
+      "{shape}: {with}"
+    );
+  }
+
+  assert!(!pieces(&nobody).contains("prompts/maintainer/"));
 }
 
 // "An organisation's agent is never told it can reach the platform's own units, ports, stores and token files":

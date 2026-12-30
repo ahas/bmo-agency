@@ -35,6 +35,7 @@ pub struct Read {
   pub persona_none: bool,
   pub personal: Personal,
   pub personal_withheld: bool,
+  pub maintainer: bool,
 }
 
 /// The person's own instructions as their link keeps them, `{ all, agents }`; none where the value does not read.
@@ -42,15 +43,16 @@ pub fn personal_of(value: Option<&Value>) -> Personal {
   value.and_then(|value| serde_json::from_value(value.clone()).ok()).unwrap_or_default()
 }
 
-/// The organisation's instructions, the persona's choice and the person's own instructions the chain resolves for
-/// `person`, read afresh. The person's own stand only where the chain lets them give any.
+/// The organisation's instructions, the persona's choice, the person's own instructions and whether they maintain
+/// the system, as the chain resolves them for `person`, read afresh. The person's own stand only where the chain lets them give any.
 pub async fn read_chain(service: &AccountService, person: i64) -> Result<Read, String> {
   let words = &PROMPT_LAYERS;
-  let (instructions, persona, allowed, personal) = futures_util::join!(
+  let (instructions, persona, allowed, personal, maintainer) = futures_util::join!(
     resolved(service, &words.organisation.kind.key, person),
     resolved(service, &words.persona.kind.key, person),
     resolved(service, &words.personal.allowed.key, person),
     resolved(service, &words.personal.text.key, person),
+    resolved(service, &words.maintainer.key, person),
   );
   let texts: Vec<String> = instructions?
     .as_ref()
@@ -74,6 +76,7 @@ pub async fn read_chain(service: &AccountService, person: i64) -> Result<Read, S
     persona_none,
     personal,
     personal_withheld,
+    maintainer: crate::chain::flag(maintainer?.as_ref(), false),
   })
 }
 
@@ -132,6 +135,7 @@ pub async fn of<C: ConnectionTrait>(
         personal_withheld: read.personal_withheld,
         project: None,
         overruns: false,
+        maintainer: read.maintainer,
       };
 
       if let Ok(mut kept) = LAST_READ.lock() {
