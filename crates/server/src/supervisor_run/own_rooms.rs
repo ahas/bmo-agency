@@ -112,7 +112,7 @@ pub async fn room_place(db: &impl ConnectionTrait, agent: &str, chat_id: i64) ->
 
 /// A room's own or a live talk's place marked on the node its supervisor stands on, or unmarked where that is this
 /// machine, before anything is composed for it: the mark is what takes its program there and its hooks home. A
-/// place that moves lets go the program it held where it was. Answers whether it moved; a node that cannot be
+/// place leaving a node lets go the program it held there. Answers whether it moved; a node that cannot be
 /// told of the place leaves it unmarked, so the next ask tries again, and is refused with why.
 pub async fn mark_on_node(ground: &Ground, agent: &str, key: &str) -> Result<bool, Refusal> {
   let place = ground.roots.place(key);

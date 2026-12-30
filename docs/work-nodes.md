@@ -414,7 +414,7 @@ side of a remote agent, the rotation, and what a dropped node does.
   Once the words are taken the send is the program's, and no clock of this kind reads it again. The two
   bounds are the resident send's policy.
 - **A live talk's send is held to one short bound,** since a person waits to be answered: a minute for its node's
-  link to be heard, and a minute for its program to take the words, counted whether the link is heard or not on a
+  link to be heard, and a minute, on each road it tries, for its program to take the words, counted whether the link is heard or not on a
   node and as the record gains no line on this machine. The bound is the resident send's policy, and the send ends
   with the reason as above.
 - **A program on this machine is held to a bound too.** A program that stands here and never comes to rest to
