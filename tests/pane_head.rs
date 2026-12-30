@@ -566,9 +566,10 @@ fn a_program_in_a_loop_rests_with_the_view_until_its_place_changes() {
   root.write(
     "chat",
     "running.json",
-    json!({ "identity": "one", "pid": 0, "birth": null, "loop": { "pid": 0, "birth": "" }, "starts": 6, "startedAt": now - 5_000, "recent": [now - 200_000, now - 150_000, now - 100_000, now - 60_000, now - 30_000, now - 5_000] }),
+    json!({ "identity": "one", "pid": 0, "birth": null, "loop": { "pid": 0, "birth": "" }, "starts": 6, "startedAt": now - 5_000, "recent": [now - 100_000, now - 80_000, now - 60_000, now - 40_000, now - 20_000, now - 5_000] }),
   );
 
+  // All six stay remembered past the longest wait, so none lapses and ends the loop by itself.
   // The seventh start is not made: the head follows the view, and the place records the rest.
   let mut follower = root.spawn("chat", "p1", &[]);
   let pid = follower.pid();
@@ -590,7 +591,10 @@ fn a_program_in_a_loop_rests_with_the_view_until_its_place_changes() {
   let mut head = root.spawn("chat", "p1", &[]);
 
   head.until(&root, "chat", "the new program's start", || said.exists().then_some(()));
-  assert!(root.read("chat", "running.json")["restingSince"].is_null());
+
+  let running = root.read("chat", "running.json");
+
+  assert!(running["restingSince"].is_null() && running["pendingUntil"].is_null(), "{running}");
 }
 
 #[test]
