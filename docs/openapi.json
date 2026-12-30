@@ -15973,6 +15973,73 @@
         ]
       }
     },
+    "/catalogue/{ownerAccount}/apps/{appId}/pictures/{sha256}": {
+      "get": {
+        "operationId": "getCatalogueAppPicture",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "One picture of the app's listing, as its bytes under the recorded type, for a reader who sees the app.",
+        "responses": {
+          "200": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "access-unchecked",
+          "other-company",
+          "app-refused"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the app's id in its company's catalogue"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the picture's SHA-256, 64 lower-case hex digits"
+            }
+          }
+        ]
+      }
+    },
     "/catalogue/{ownerAccount}/apps/{appId}/source": {
       "get": {
         "operationId": "getCatalogueAppSource",
@@ -16109,7 +16176,11 @@
           "personal-apps-withheld",
           "voice-not-ready",
           "no-speech",
-          "upstream-failed"
+          "upstream-failed",
+          "picture-unreadable",
+          "picture-too-large",
+          "picture-too-many",
+          "picture-missing"
         ],
         "parameters": [
           {
@@ -16176,7 +16247,11 @@
           "app-refused",
           "access-unchecked",
           "other-company",
-          "repository-blocked"
+          "repository-blocked",
+          "picture-unreadable",
+          "picture-too-large",
+          "picture-too-many",
+          "picture-missing"
         ],
         "parameters": [
           {
@@ -16259,7 +16334,11 @@
           "repository-moved",
           "repository-blocked",
           "review-refused",
-          "review-unavailable"
+          "review-unavailable",
+          "picture-unreadable",
+          "picture-too-large",
+          "picture-too-many",
+          "picture-missing"
         ],
         "parameters": [
           {
@@ -16282,6 +16361,64 @@
             }
           }
         }
+      }
+    },
+    "/catalogue/{ownerAccount}/public/pictures/{sha256}": {
+      "get": {
+        "operationId": "getCataloguePublicPicture",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "A picture kept of what was read off a repository, as its bytes under the recorded type.",
+        "responses": {
+          "200": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "access-unchecked",
+          "other-company",
+          "app-refused"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the picture's SHA-256, 64 lower-case hex digits"
+            }
+          }
+        ]
       }
     },
     "/catalogue/{ownerAccount}/public": {
@@ -16600,7 +16737,11 @@
           "app-refused",
           "rate-limited",
           "access-unchecked",
-          "other-company"
+          "other-company",
+          "picture-unreadable",
+          "picture-too-large",
+          "picture-too-many",
+          "picture-missing"
         ],
         "parameters": [
           {
@@ -16689,7 +16830,11 @@
           "personal-apps-withheld",
           "install-withheld",
           "name-taken",
-          "locked"
+          "locked",
+          "picture-unreadable",
+          "picture-too-large",
+          "picture-too-many",
+          "picture-missing"
         ],
         "parameters": [
           {
@@ -17004,7 +17149,11 @@
           "permission-withheld",
           "repository-blocked",
           "review-refused",
-          "review-unavailable"
+          "review-unavailable",
+          "picture-unreadable",
+          "picture-too-large",
+          "picture-too-many",
+          "picture-missing"
         ],
         "parameters": [
           {
@@ -17611,7 +17760,11 @@
           "forbidden",
           "not-found",
           "access-unchecked",
-          "app-refused"
+          "app-refused",
+          "picture-unreadable",
+          "picture-too-large",
+          "picture-too-many",
+          "picture-missing"
         ],
         "parameters": [
           {
@@ -37326,6 +37479,7 @@
               "category": null,
               "details": {},
               "icon": null,
+              "pictures": [],
               "links": {},
               "developer": null
             }
@@ -37774,6 +37928,14 @@
             ],
             "default": null
           },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePicture"
+            },
+            "description": "The introduction pictures, in order.",
+            "default": []
+          },
           "links": {
             "$ref": "#/components/schemas/CatalogueLinks",
             "default": {}
@@ -37790,6 +37952,7 @@
           "category",
           "details",
           "icon",
+          "pictures",
           "links",
           "developer"
         ],
@@ -37809,9 +37972,51 @@
               "string",
               "null"
             ]
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CataloguePicture"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "description": "CatalogueIcon: an SVG's text, or the name of an icon the screen draws; one of the two."
+        "description": "CatalogueIcon: an SVG's text, the name of an icon the screen draws, or a PNG or JPEG; one of the three."
+      },
+      "CataloguePicture": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "sha256",
+          "type"
+        ],
+        "description": "CataloguePicture: a picture a listing names, its bytes read by its hash; `type` is `image/png`, `image/jpeg` or\n`image/svg+xml`, and an SVG may give no size."
       },
       "CatalogueLinks": {
         "type": "object",
@@ -38450,12 +38655,22 @@
           "icon": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CatalogueIcon"
+                "$ref": "#/components/schemas/CatalogueIconEdit"
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "pictures": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CataloguePictureEdit"
+            },
+            "description": "The introduction pictures whole, in order: an empty list takes all away."
           },
           "links": {
             "anyOf": [
@@ -38475,6 +38690,54 @@
           }
         },
         "description": "CatalogueListingEdit: what a publisher sets of a plugin's listing, texts in one language: a key left out stays as\nit is, `null` takes away what may be empty, and `links` replaces the links whole. What it names is the\npublisher's from then on, so only what they set or changed is sent."
+      },
+      "CatalogueIconEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "svg": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CataloguePictureEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "description": "CatalogueIconEdit: an icon as a listing edit gives it, one of the three."
+      },
+      "CataloguePictureEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "CataloguePictureEdit: a picture as a listing edit gives it, one of the two: new bytes in base64, or the hash of\none the listing holds."
       },
       "CataloguePreview": {
         "type": "object",
@@ -38554,6 +38817,7 @@
               "category": null,
               "details": {},
               "icon": null,
+              "pictures": [],
               "links": {},
               "developer": null
             }
@@ -38731,6 +38995,16 @@
             ],
             "default": null
           },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CataloguePublicIcon"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kinds": {
             "type": "object",
             "additionalProperties": {
@@ -38775,6 +39049,26 @@
           "source"
         ],
         "description": "CataloguePublicPlugin: one repository a public list names, as the list states it, with the address of the list it\ncame from. Its texts are the repository's own and are drawn as text alone."
+      },
+      "CataloguePublicIcon": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "type"
+        ],
+        "description": "CataloguePublicIcon: a public plugin's icon file in its repository, at the listed commit, with its hash and type."
       },
       "CataloguePublicSource": {
         "type": "object",
@@ -41820,6 +42114,46 @@
       },
       "PersonalLocalAiWithheld": {
         "description": "personal-local-ai-withheld",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PictureMissing": {
+        "description": "picture-missing",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PictureTooLarge": {
+        "description": "picture-too-large",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PictureTooMany": {
+        "description": "picture-too-many",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PictureUnreadable": {
+        "description": "picture-unreadable",
         "content": {
           "application/json": {
             "schema": {

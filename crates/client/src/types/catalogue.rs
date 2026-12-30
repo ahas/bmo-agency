@@ -220,19 +220,60 @@ pub struct CatalogueListing {
   pub details: BTreeMap<String, String>,
   #[serde(default)]
   pub icon: Option<CatalogueIcon>,
+  /// The introduction pictures, in order.
+  #[serde(default)]
+  pub pictures: Vec<CataloguePicture>,
   #[serde(default)]
   pub links: CatalogueLinks,
   #[serde(default)]
   pub developer: Option<String>,
 }
 
-/// CatalogueIcon: an SVG's text, or the name of an icon the screen draws; one of the two.
+/// CataloguePicture: a picture a listing names, its bytes read by its hash; `type` is `image/png`, `image/jpeg` or
+/// `image/svg+xml`, and an SVG may give no size.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CataloguePicture {
+  pub sha256: String,
+  #[serde(rename = "type")]
+  pub kind: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub width: Option<u32>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub height: Option<u32>,
+}
+
+/// CataloguePictureEdit: a picture as a listing edit gives it, one of the two: new bytes in base64, or the hash of
+/// one the listing holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CataloguePictureEdit {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub data: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub sha256: Option<String>,
+}
+
+/// CatalogueIconEdit: an icon as a listing edit gives it, one of the three.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogueIconEdit {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub svg: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub picture: Option<CataloguePictureEdit>,
+}
+
+/// CatalogueIcon: an SVG's text, the name of an icon the screen draws, or a PNG or JPEG; one of the three.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CatalogueIcon {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub svg: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub name: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub picture: Option<CataloguePicture>,
 }
 
 /// CatalogueLinks: the `https` addresses a listing names.
@@ -273,7 +314,10 @@ pub struct CatalogueListingEdit {
   #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
   pub category: Option<Option<String>>,
   #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
-  pub icon: Option<Option<CatalogueIcon>>,
+  pub icon: Option<Option<CatalogueIconEdit>>,
+  /// The introduction pictures whole, in order: an empty list takes all away.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub pictures: Option<Vec<CataloguePictureEdit>>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub links: Option<CatalogueLinks>,
   #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
@@ -585,6 +629,15 @@ pub struct CatalogueIndexes {
   pub blocked: Vec<String>,
 }
 
+/// CataloguePublicIcon: a public plugin's icon file in its repository, at the listed commit, with its hash and type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CataloguePublicIcon {
+  pub path: String,
+  pub sha256: String,
+  #[serde(rename = "type")]
+  pub kind: String,
+}
+
 /// CataloguePublicPlugin: one repository a public list names, as the list states it, with the address of the list it
 /// came from. Its texts are the repository's own and are drawn as text alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -605,6 +658,8 @@ pub struct CataloguePublicPlugin {
   pub developer: Option<String>,
   #[serde(default)]
   pub icon_name: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub icon: Option<CataloguePublicIcon>,
   /// The count of its items by kind.
   pub kinds: BTreeMap<String, u64>,
   pub stars: u64,

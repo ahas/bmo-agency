@@ -9,12 +9,15 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Stdio;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use bmo_agency_client::{CatalogueApp, CatalogueOrigin, CataloguePreview};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
 use crate::catalogue::{self, Asks, Fault, Part, Reader};
 use crate::catalogue_index::{self, Standing};
+use crate::catalogue_pictures;
 use crate::order::Entry;
 use crate::personal_apps;
 use crate::places::Ground;
@@ -26,6 +29,8 @@ const GITHUB: &str = "github.com";
 const WORD_MOST: usize = 100;
 pub(crate) const FILE_MOST: usize = 512 * 1024;
 pub(crate) const FILES_MOST: usize = 500;
+// A PNG or JPEG, an introduction picture at its largest.
+const PICTURE_MOST: usize = 2 * 1024 * 1024;
 
 // How long a row's look upstream stands before the store looks again.
 const LOOK_AFTER: i64 = 6 * 60 * 60 * 1000;
@@ -242,11 +247,24 @@ async fn unpack(folder: &Path) -> Result<BTreeSet<String>, Fault> {
   Ok(left)
 }
 
-// The repository's files, as the source bundle the catalogue keeps: every text file of the working tree by its path,
-// its `.git` and every binary left out, the whole held to the bundle's bounds. The paths of the files past the size
-// one may hold are answered beside it, none of them taken in.
-fn tree(folder: &Path) -> Result<(BTreeMap<String, String>, BTreeSet<String>), Fault> {
-  let mut files: BTreeMap<String, String> = BTreeMap::new();
+/// A repository's source bundle: its text files by path and its PNG and JPEG files in base64.
+#[derive(Default)]
+struct Sources {
+  files: BTreeMap<String, String>,
+  pictures: BTreeMap<String, String>,
+}
+
+fn raster_path(path: &str) -> bool {
+  path.rsplit_once('.').is_some_and(|(_, extension)| {
+    ["png", "jpg", "jpeg"].iter().any(|one| extension.eq_ignore_ascii_case(one))
+  })
+}
+
+// The repository's files, as the source bundle the catalogue keeps: every text file of the working tree by its path
+// and every PNG or JPEG among its pictures, its `.git` and other binaries left out, the whole held to the bundle's
+// bounds. The paths of the files past the size one may hold are answered beside it, none of them taken in.
+fn tree(folder: &Path) -> Result<(Sources, BTreeSet<String>), Fault> {
+  let mut sources = Sources::default();
   let mut large = BTreeSet::new();
   let mut next = vec![folder.to_path_buf()];
   let mut bytes = 0;
@@ -278,10 +296,6 @@ fn tree(folder: &Path) -> Result<(BTreeMap<String, String>, BTreeSet<String>), F
         continue;
       }
 
-      if files.len() >= FILES_MOST {
-        return Err(Fault::BadRequest(format!("the repository holds more than {FILES_MOST} files")));
-      }
-
       let inside = path
         .strip_prefix(folder)
         .map_err(|_| Fault::BadRequest("a file stands outside the repository".to_owned()))?
@@ -301,7 +315,9 @@ fn tree(folder: &Path) -> Result<(BTreeMap<String, String>, BTreeSet<String>), F
         return Err(Fault::BadRequest(format!("{} is no file of an item", path.display())));
       }
 
-      if held.len() as usize > FILE_MOST {
+      let raster = raster_path(&inside);
+
+      if held.len() as usize > if raster { PICTURE_MOST } else { FILE_MOST } {
         large.insert(inside);
         continue;
       }
@@ -315,16 +331,25 @@ fn tree(folder: &Path) -> Result<(BTreeMap<String, String>, BTreeSet<String>), F
         return Err(Fault::BadRequest(format!("the repository holds more than {BUNDLE_MOST} bytes")));
       }
 
+      if raster {
+        sources.pictures.insert(inside, STANDARD.encode(text));
+        continue;
+      }
+
       let Ok(text) = String::from_utf8(text) else {
         // An item's files are text; a binary the catalogue could not keep is left out rather than mangled.
         continue;
       };
 
-      files.insert(inside, text);
+      if sources.files.len() >= FILES_MOST {
+        return Err(Fault::BadRequest(format!("the repository holds more than {FILES_MOST} files")));
+      }
+
+      sources.files.insert(inside, text);
     }
   }
 
-  Ok((files, large))
+  Ok((sources, large))
 }
 
 // The paths a `voice.toml` names its files by (the tool host's `docs/catalogue.md`, 「Kinds」).
@@ -353,6 +378,10 @@ fn only_voices_large(files: &BTreeMap<String, String>, large: &BTreeSet<String>)
   let named = voice_paths(files);
 
   match large.iter().find(|path| !named.contains(*path)) {
+    Some(path) if raster_path(path) => Err(Fault::Picture(
+      "picture-too-large",
+      format!("picture-too-large: {path} holds more than {PICTURE_MOST} bytes"),
+    )),
     Some(path) => Err(Fault::BadRequest(format!(
       "{path} is past the {FILE_MOST} bytes one file of an item may hold"
     ))),
@@ -404,7 +433,7 @@ fn reading(word: &str) -> String {
 
 // The repository brought to a folder of the store's own, shallow and at the ref it names: its files as a bundle, and
 // the commit they stand on.
-async fn checkout(ground: &Ground, source: &Source) -> Result<(BTreeMap<String, String>, String), Fault> {
+async fn checkout(ground: &Ground, source: &Source) -> Result<(Sources, String), Fault> {
   let base = mirror(ground);
   let root = ground.roots.data.join(catalogue::STAGING).join("github");
   let said = READING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -423,7 +452,7 @@ async fn checkout(ground: &Ground, source: &Source) -> Result<(BTreeMap<String, 
   let address = source.address(base.as_deref());
   // Only the small files come with the clone: what is larger is a voice's, which its receiver fetches itself, or
   // nothing an item may hold.
-  let filter = format!("--filter=blob:limit={}", FILE_MOST + 1);
+  let filter = format!("--filter=blob:limit={}", PICTURE_MOST + 1);
   let into = folder.to_string_lossy();
   let shallow = ["clone", "-q", "--depth", "1", "--no-tags", "--single-branch", "--no-checkout", &filter];
 
@@ -444,13 +473,60 @@ async fn checkout(ground: &Ground, source: &Source) -> Result<(BTreeMap<String, 
 
   let commit = git(Some(&folder), &["rev-parse", "HEAD"]).await?;
   let left = unpack(&folder).await?;
-  let (mut files, mut large) = tree(&folder)?;
+  let (mut sources, mut large) = tree(&folder)?;
 
   large.extend(left);
-  only_voices_large(&files, &large)?;
-  say_origin(&mut files, source, &commit);
+  only_voices_large(&sources.files, &large)?;
+  say_origin(&mut sources.files, source, &commit);
   drop(staged);
-  Ok((files, commit))
+  Ok((sources, commit))
+}
+
+// A source bundle as the tool host reads it; `pictures` stands only where the source was read with its binaries.
+fn bundle_of(files: &BTreeMap<String, String>, pictures: Option<&BTreeMap<String, String>>) -> String {
+  let mut bundle = json!({ "files": files });
+
+  if let Some(pictures) = pictures {
+    bundle["pictures"] = json!(pictures);
+  }
+
+  bundle.to_string()
+}
+
+// The bytes a preview's listing names by hash, kept so that a screen can show them.
+async fn keep_previewed(
+  ground: &Ground,
+  files: &BTreeMap<String, String>,
+  pictures: Option<&BTreeMap<String, String>>,
+  read: &Value,
+) -> Result<(), Fault> {
+  let listing = &read["listing"];
+  let typed: BTreeMap<&str, &str> = listing["pictures"]
+    .as_array()
+    .into_iter()
+    .flatten()
+    .chain([&listing["icon"]["picture"]])
+    .filter_map(|picture| Some((picture["sha256"].as_str()?, picture["type"].as_str()?)))
+    .collect();
+
+  for (sha256, path) in read["pictureFiles"].as_object().into_iter().flatten() {
+    let Some(path) = path.as_str() else { continue };
+    let bytes = match pictures.and_then(|pictures| pictures.get(path)) {
+      Some(base64) => STANDARD.decode(base64).map_err(|why| Fault::BadRequest(format!("{path}: {why}")))?,
+      None => match files.get(path) {
+        Some(text) => text.clone().into_bytes(),
+        None => continue,
+      },
+    };
+    // An SVG icon stands inline in the listing, so no picture of it names its type.
+    let kind = typed.get(sha256.as_str()).copied().unwrap_or(catalogue_pictures::SVG);
+
+    catalogue_pictures::keep(ground, kind, &bytes)
+      .await
+      .map_err(|why| Fault::BadRequest(format!("{path} could not be kept: {why}")))?;
+  }
+
+  Ok(())
 }
 
 // The bundle handed to the tool host to read as an item, which keeps nothing of it (the tool host's
@@ -458,13 +534,14 @@ async fn checkout(ground: &Ground, source: &Source) -> Result<(BTreeMap<String, 
 pub(crate) async fn previewed(
   ground: &Ground,
   files: &BTreeMap<String, String>,
+  pictures: Option<&BTreeMap<String, String>>,
   name: Option<&str>,
 ) -> Result<Value, Fault> {
   let root = ground.roots.data.join(catalogue::STAGING);
   let file = root.join(reading("preview"));
 
   std::fs::create_dir_all(&root).map_err(|why| Fault::BadRequest(format!("{}: {why}", root.display())))?;
-  std::fs::write(&file, json!({ "files": files }).to_string())
+  std::fs::write(&file, bundle_of(files, pictures))
     .map_err(|why| Fault::BadRequest(format!("{}: {why}", file.display())))?;
 
   let bundle = file.to_string_lossy();
@@ -478,20 +555,17 @@ pub(crate) async fn previewed(
 
   std::fs::remove_file(&file).ok();
 
-  let said = read.map_err(Fault::App)?;
+  let said = read?;
 
   serde_json::from_str(&said).map_err(|why| Fault::BadRequest(format!("the preview does not read: {why}")))
 }
 
 // The repository read whole: its files, the commit they stand on and what the tool host says the item is.
-async fn read_of(
-  ground: &Ground,
-  source: &Source,
-) -> Result<(BTreeMap<String, String>, String, Value), Fault> {
-  let (files, commit) = checkout(ground, source).await?;
-  let read = previewed(ground, &files, Some(&source.name)).await?;
+async fn read_of(ground: &Ground, source: &Source) -> Result<(Sources, String, Value), Fault> {
+  let (sources, commit) = checkout(ground, source).await?;
+  let read = previewed(ground, &sources.files, Some(&sources.pictures), Some(&source.name)).await?;
 
-  Ok((files, commit, read))
+  Ok((sources, commit, read))
 }
 
 // How the repository stands with the public lists; one they or the installation leave out is read no further.
@@ -553,7 +627,9 @@ pub async fn preview(ground: &Ground, asked: &str) -> Result<CataloguePreview, F
 
   admitted(ground, &source).await?;
 
-  let (files, commit, read) = read_of(ground, &source).await?;
+  let (Sources { files, pictures }, commit, read) = read_of(ground, &source).await?;
+
+  keep_previewed(ground, &files, Some(&pictures), &read).await?;
 
   let one = json!({
     "repository": format!("https://{GITHUB}/{}/{}", source.owner, source.name),
@@ -583,6 +659,7 @@ pub(crate) async fn shared(
   ground: &Ground,
   reader: &Reader,
   files: &BTreeMap<String, String>,
+  pictures: Option<&BTreeMap<String, String>>,
   version: &str,
   language: &str,
   name: Option<&str>,
@@ -594,7 +671,7 @@ pub(crate) async fn shared(
   let file = root.join(reading("share"));
 
   std::fs::create_dir_all(&root).map_err(|why| Fault::BadRequest(format!("{}: {why}", root.display())))?;
-  std::fs::write(&file, json!({ "files": files }).to_string())
+  std::fs::write(&file, bundle_of(files, pictures))
     .map_err(|why| Fault::BadRequest(format!("{}: {why}", file.display())))?;
 
   let account = reader.account();
@@ -636,7 +713,7 @@ pub(crate) async fn shared(
 
   std::fs::remove_file(&file).ok();
 
-  let out = said.map_err(Fault::App)?;
+  let out = said?;
   let kept: Value = serde_json::from_str(&out)
     .map_err(|why| Fault::BadRequest(format!("the share does not read: {why}")))?;
   let id = kept["id"].as_str().unwrap_or_default();
@@ -682,7 +759,7 @@ pub async fn install(
   }
 
   let standing = admitted(ground, &source).await?;
-  let (files, commit, read) = read_of(ground, &source).await?;
+  let (Sources { files, pictures }, commit, read) = read_of(ground, &source).await?;
 
   if shown.is_some_and(|shown| !shown.trim().eq_ignore_ascii_case(&commit)) {
     return Err(Fault::Moved(format!(
@@ -716,7 +793,7 @@ pub async fn install(
   };
   let (id, key) = match held {
     Some(held) => held,
-    None => shared(ground, reader, &files, &version, language, Some(&source.name)).await?,
+    None => shared(ground, reader, &files, Some(&pictures), &version, language, Some(&source.name)).await?,
   };
 
   stand(&ground.db, reader.company(), &id, &source, &commit, &reader.account(), standing.listed).await?;
@@ -756,7 +833,7 @@ pub async fn share_newest(ground: &Ground, reader: &Reader, id: &str) -> Result<
     ..source
   };
   let standing = admitted(ground, &source).await?;
-  let (files, commit) = checkout(ground, &source).await?;
+  let (Sources { files, pictures }, commit) = checkout(ground, &source).await?;
   let newest = looked(&held.repository, &held.git_ref, mirror(ground).as_deref())
     .await
     .unwrap_or_else(|_| commit.clone());
@@ -773,7 +850,7 @@ pub async fn share_newest(ground: &Ground, reader: &Reader, id: &str) -> Result<
     ));
   }
 
-  let read = previewed(ground, &files, Some(&source.name)).await?;
+  let read = previewed(ground, &files, Some(&pictures), Some(&source.name)).await?;
   let now_named = format!("{}-{}", reader.account(), read["name"].as_str().unwrap_or_default());
 
   // A repository that renamed its plugin would share another item and leave this one's copy behind.
@@ -790,7 +867,7 @@ pub async fn share_newest(ground: &Ground, reader: &Reader, id: &str) -> Result<
   let language = catalogue::language_of(ground, reader.company(), id).await?;
   let version = source.version(&commit);
 
-  shared(ground, reader, &files, &version, &language, Some(&source.name)).await?;
+  shared(ground, reader, &files, Some(&pictures), &version, &language, Some(&source.name)).await?;
 
   if let Some(report) = &report {
     catalogue::write_review(ground, &reader.company().to_string(), id, &version, "written", report).await;

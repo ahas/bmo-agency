@@ -3006,6 +3006,8 @@ where the shell stands in an agent's program, else the owner.
 |---|---|---|
 | GET | `/catalogue/{ownerAccount}` | The apps of the account's company's catalogue the account sees, what each lets it do, its notices and its share ceiling; `company` names the company for the administrator. |
 | GET | `/catalogue/{ownerAccount}/apps/{appId}/source` | The newest version's source, checked against its hash, for a reader who sees the app; `version` names another. |
+| GET | `/catalogue/{ownerAccount}/apps/{appId}/pictures/{sha256}` | One picture of the app's listing, for a reader who sees the app (「Pictures」). |
+| GET | `/catalogue/{ownerAccount}/public/pictures/{sha256}` | A picture kept of what was read off a repository (「Pictures」). |
 | POST | `/catalogue/{ownerAccount}/apps` | Share a plugin of the account's items: `name`, `parts` (each `kind` and `name`), `targets`, `language` and `listing`; with no `parts`, the one item of `name` and `kind`. A `persona` part carries `text` and may carry `title` and `description`; a `voice` part names a voice of the account's own and may carry the two. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/install` | Install the app's newest version for the account. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/update` | Move the account's copy onto the newest version, confirming what it asks for. |
@@ -3016,7 +3018,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/withdraw` | Withdraw the app, for its owner or maker. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/approve` | Approve a version, `version`, for a head of the maker's home unit. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/promote` | Ask for the app to be made a platform app, with a `note`. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/listing` | Set the plugin's listing, with no new version, for its owner: `language`, `title`, `description`, `details`, `category`, `icon`, `links` and `developer`; a key left out stays, `null` takes away. |
+| POST | `/catalogue/{ownerAccount}/apps/{appId}/listing` | Set the plugin's listing, with no new version, for its owner: `language`, `title`, `description`, `details`, `category`, `icon`, `pictures`, `links` and `developer`; a key left out stays, `null` takes away. A new picture is sent as `data` in base64, one that stays as its `sha256`, and `pictures` is the whole list in order. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/text` | Set one locale's text, `locale`, `title` and `description`, or clear it with both null, for the owner. |
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/translate` | Fill each locale holding no text by the translator role, for the maker, the owner or a head of the maker's home unit. |
 | POST | `/catalogue/{ownerAccount}/github/preview` | Read an item of a GitHub repository and show it, keeping nothing: its kind, name, texts, publisher, icon, categories, what it contributes and asks for, the commit it would pin to, its README. |
@@ -3030,6 +3032,14 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/catalogue/{ownerAccount}/seen` | Keep that the account has looked at what was shared with it. |
 | GET | `/catalogue-promotions` | Every company's requests to make an app a platform app, for the administrator. |
 
+- **Pictures** are a listing's PNG or JPEG icon and its introduction pictures (the tool host's `docs/catalogue.md`,
+  「The listing」). A repository's PNG and JPEG files of up to 2 MiB are read with it. Previewing a repository keeps
+  the bytes its listing names under `agency/catalogue/pictures/` in the data root, bounded by `kept_bytes` of
+  `policy/catalogue.toml`, the longest unread dropped first. Both picture routes take the SHA-256 as 64 lower-case hex
+  digits and answer the bytes under the recorded type with `nosniff`, a content security policy that runs nothing and
+  a year's private caching.
+- **A refused picture** is answered 422 as `picture-unreadable`, `picture-too-large`, `picture-too-many` or
+  `picture-missing`, its message naming the file and the limit.
 - **What each does is `docs/person-nodes.md`, 「Shared apps」:** the company's catalogue through `bmo-pocket
   catalogue`, the account service's delegation chain in the account's name, and the runner its records name.
 - **Who acts:** as for 「personal-apps」, a caller naming a person with `Owner-Key` acts for that person's account

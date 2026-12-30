@@ -38,7 +38,7 @@ use crate::support::scratch::Scratch;
 // A stand-in of `bmo-pocket`: the owner verbs as the personal apps' tests keep them, `--app` kept on the pointer, and
 // the catalogue verbs agency speaks, each record and bundle kept as the tool host's catalogue keeps them.
 const POCKET: &str = r#"#!/usr/bin/env python3
-import fcntl, hashlib, json, os, shutil, sys, time, tomllib, urllib.parse
+import base64, fcntl, hashlib, json, os, shutil, sys, time, tomllib, urllib.parse
 args = sys.argv[1:]
 root = args[args.index("--data-root") + 1]
 # A record is written whole under a name of its own and moved into place, so a reader running beside it never
@@ -120,6 +120,24 @@ def plugin_of(files, language):
 def left_out(files):
     events = json.loads(files.get("hooks/hooks.json", "{}")).get("hooks", {})
     return [{"kind": "hook", "name": event, "path": "hooks/hooks.json"} for event in events]
+# The listing a manifest's pictures give and where each one's bytes stand, a PNG named by its path among the
+# bundle's pictures and an SVG among its files; a PNG icon past 512 KiB is refused as the tool host refuses it.
+def pictured(bundle, extension):
+    listing, held = {}, {}
+    def picture(path):
+        raster = path.endswith(".png")
+        data = base64.b64decode(bundle["pictures"][path]) if raster else bundle["files"][path].encode()
+        sha = hashlib.sha256(data).hexdigest()
+        held[sha] = path
+        return data, {"sha256": sha, "type": "image/png" if raster else "image/svg+xml"}
+    if (extension or {}).get("icon", "").endswith(".png"):
+        data, icon = picture(extension["icon"])
+        if len(data) > 512 * 1024:
+            sys.stderr.write("bmo-pocket: picture-too-large: the icon holds more than 524288 bytes\n"); sys.exit(1)
+        listing["icon"] = {"picture": icon}
+    if (extension or {}).get("pictures"):
+        listing["pictures"] = [picture(path)[1] for path in extension["pictures"]]
+    return listing, held
 def apply_listing(record, edit):
     language = edit.get("language") or record.get("language") or "en"
     for key, held in (("title", "titles"), ("description", "descriptions")):
@@ -144,7 +162,8 @@ if args[2] == "catalogue":
     # A read of a bundle names no company: it keeps nothing, so it needs no shelf to keep it in.
     if verb == "preview":
         # A read of a bundle names no company and keeps nothing.
-        files = json.load(open(opt("--bundle")))["files"]
+        bundle = json.load(open(opt("--bundle")))
+        files = bundle["files"]
         kind, name, title, description, permissions, extension, parts = plugin_of(files, "en")
         kept = {"name": name, "publisher": None, "version": None, "iconSvg": None, "iconName": None,
                 "categories": [], "repository": None, "engines": {}, "dependencies": [], "contributes": {}}
@@ -158,10 +177,13 @@ if args[2] == "catalogue":
         memories = []
         if "memory.toml" in files:
             memories = [{"key": one["key"], "type": one["type"], "text": one["text"], "situations": one["situations"], "importance": one.get("importance")} for one in tomllib.loads(files["memory.toml"])["memory"]]
+        listing, picture_files = pictured(bundle, extension)
+        if "icon" in listing:
+            kept["iconSvg"] = None
         print(json.dumps({"kind": kind, "name": name, "title": {"en": title}, "description": {"en": description},
                           "language": "en",
                           "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])},
-                          "memories": memories, "extension": kept, "parts": parts, "leftOut": left_out(files), "listing": None}))
+                          "memories": memories, "extension": kept, "parts": parts, "leftOut": left_out(files), "listing": listing or None, "pictureFiles": picture_files}))
         sys.exit(0)
     company = opt("--company")
     kept = os.path.join(root, "tool-host", "catalogue", company) if company else None
@@ -205,6 +227,9 @@ if args[2] == "catalogue":
         record["targets"] = json.loads(opt("--targets"))
         record["withdrawn"] = None
         record["versions"].append({"version": version, "sourceHash": source_hash(bundle["files"]), "permissions": {"network": permissions.get("network", []), "secrets": permissions.get("secrets", [])}, "sharedAt": int(time.time() * 1000), "review": {"state": "pending"}, "approval": {"required": "--review-required" in args, "by": None}, "parts": parts, "leftOut": left_out(files)})
+        listing = pictured(bundle, extension)[0]
+        if listing:
+            record["listing"] = listing
         if opt("--listing"):
             apply_listing(record, json.load(open(opt("--listing"))))
         if "memory.toml" in files:
@@ -214,7 +239,7 @@ if args[2] == "catalogue":
                 "name": extension.get("name", name),
                 "publisher": extension.get("publisher"),
                 "version": extension.get("version"),
-                "iconSvg": extension.get("icon"),
+                "iconSvg": None if "icon" in listing else extension.get("icon"),
                 "iconName": extension.get("icon_name"),
                 "categories": extension.get("categories", []),
                 "repository": extension.get("repository"),
@@ -240,6 +265,20 @@ if args[2] == "catalogue":
         shared = [one for one in record["versions"] if one["version"] == version][0]
         files = json.load(open(os.path.join(kept, "sources", record["id"], version + ".json")))["files"]
         print(json.dumps({"version": version, "sourceHash": shared["sourceHash"], "files": files}))
+    elif verb == "picture":
+        record = load(positional[0])
+        sha = opt("--sha256")
+        listing = record.get("listing", {})
+        named = [one for one in [(listing.get("icon") or {}).get("picture")] + listing.get("pictures", []) if one and one["sha256"] == sha]
+        if not named:
+            sys.stderr.write("bmo-pocket: picture-missing: the listing of %s holds no picture %s\n" % (record["id"], sha)); sys.exit(1)
+        folder = os.path.join(kept, "sources", record["id"])
+        for file in os.listdir(folder):
+            bundle = json.load(open(os.path.join(folder, file)))
+            for data in [base64.b64decode(one) for one in bundle.get("pictures", {}).values()] + [one.encode() for one in bundle["files"].values()]:
+                if hashlib.sha256(data).hexdigest() == sha:
+                    print(json.dumps({"type": named[0]["type"], "data": base64.b64encode(data).decode()})); sys.exit(0)
+        sys.exit(1)
     elif verb == "install":
         if os.path.exists(os.path.join(root, "refuse-install")):
             sys.stderr.write("bmo-pocket: the install is refused here\n"); sys.exit(1)

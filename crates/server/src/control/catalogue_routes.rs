@@ -2,8 +2,8 @@
 //! installed, moved, dropped, adopted, turned on, recalled, withdrawn, approved and put forward, each through
 //! `crate::catalogue`. A caller naming a person acts for that person's account alone.
 
-use axum::http::{Method, StatusCode};
-use axum::response::Response;
+use axum::http::{Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use bmo_agency_client::{
   CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CatalogueListingEdit, CataloguePromote,
   CataloguePromotions, CatalogueRecall, CatalogueRegistryPick, CatalogueReviewRoad, CatalogueSeen,
@@ -19,6 +19,7 @@ use crate::access::Acting;
 use crate::catalogue;
 use crate::catalogue_github;
 use crate::catalogue_index::{self, Search};
+use crate::catalogue_pictures;
 use crate::catalogue_registry::{self, Registry};
 use crate::order::Entry;
 use crate::places::Ground;
@@ -85,6 +86,79 @@ impl Route for ListCatalogue {
 }
 
 crate::moved!(ListCatalogue);
+
+// The picture's hash the path names, checked before it becomes part of a path.
+fn sha256_of(call: &Call) -> Result<String, Refused> {
+  let sha256 = call.param("sha256").unwrap_or_default();
+
+  if !catalogue_pictures::is_hash(sha256) {
+    return Err(
+      Refused::new(StatusCode::BAD_REQUEST, "sha256 is 64 lower-case hex digits").with_field("sha256"),
+    );
+  }
+
+  Ok(sha256.to_owned())
+}
+
+// A picture's bytes under its recorded type. An SVG opened by its own address runs nothing under these headers.
+fn picture_answer(kind: &str, bytes: Vec<u8>) -> Result<Response, Refused> {
+  let kind = catalogue_pictures::TYPES
+    .into_iter()
+    .find(|one| *one == kind)
+    .ok_or_else(|| Refused::failed(format!("{kind:?} is no picture's type")))?;
+  let headers = [
+    (header::CONTENT_TYPE, kind),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (
+      header::CONTENT_SECURITY_POLICY,
+      "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    ),
+    (header::CACHE_CONTROL, "private, max-age=31536000, immutable"),
+  ];
+
+  Ok((headers, bytes).into_response())
+}
+
+/// `GET /catalogue/{ownerAccount}/apps/{appId}/pictures/{sha256}`: one picture of the app's listing, for a reader
+/// who sees the app.
+pub struct CatalogueAppPicture;
+
+impl Route for CatalogueAppPicture {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/catalogue/{ownerAccount}/apps/{appId}/pictures/{sha256}";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let (account, company, ground) = asked_of(&call).await?;
+    let (id, sha256) = (app_of(&call), sha256_of(&call)?);
+    let reader = catalogue::reader(&ground, &account, company).await?;
+    let (kind, bytes) = catalogue::picture(&ground, &reader, &id, &sha256).await?;
+
+    picture_answer(&kind, bytes)
+  }
+}
+
+crate::moved!(CatalogueAppPicture);
+
+/// `GET /catalogue/{ownerAccount}/public/pictures/{sha256}`: a picture kept of what was read off a repository.
+pub struct CataloguePublicPicture;
+
+impl Route for CataloguePublicPicture {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/catalogue/{ownerAccount}/public/pictures/{sha256}";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let (account, company, ground) = asked_of(&call).await?;
+    let sha256 = sha256_of(&call)?;
+    let _reader = catalogue::reader(&ground, &account, company).await?;
+    let (kind, bytes) = catalogue_pictures::read(&ground, &sha256).await.ok_or_else(|| {
+      Refused::new(StatusCode::NOT_FOUND, "no picture of this hash is kept").with_code("not-found")
+    })?;
+
+    picture_answer(&kind, bytes)
+  }
+}
+
+crate::moved!(CataloguePublicPicture);
 
 /// `GET /catalogue/{ownerAccount}/apps/{appId}/source`: a version's source, for a reader who sees the app.
 pub struct CatalogueAppSource;

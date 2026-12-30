@@ -629,8 +629,8 @@ reaches another company.
   works: `https://github.com/<owner>/<name>`, that address with a `/tree/<ref>` part, or the short
   `<owner>/<name>@<ref>`. Only `github.com` is read; an address carrying a user, a port, a query or another host is
   refused. The repository is cloned shallowly at the ref it names — its default branch where none is named, a commit
-  fetched directly where the ref is one — and its files are read as the item's source: text files only, no `.git`,
-  within the bounds one bundle holds. A file past the size one may hold is not downloaded and refuses the repository,
+  fetched directly where the ref is one — and its files are read as the item's source: text files and PNG and JPEG
+  pictures, no other binary and no `.git`, within the bounds one bundle holds. A file past the size one may hold is not downloaded and refuses the repository,
   unless a `voice.toml` names it: a voice's files are fetched by the speech service of whoever installs it, so a
   `voice.toml` naming no origin is given the repository and commit it was read at. A repository holding several items, ours or another tool's, is one plugin,
   named by the repository where it names none itself; what it holds that has no place here, hooks among it, is shown

@@ -3655,6 +3655,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalogue/{ownerAccount}/apps/{appId}/pictures/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One picture of the app's listing, as its bytes under the recorded type, for a reader who sees the app. */
+        get: operations["getCatalogueAppPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalogue/{ownerAccount}/apps/{appId}/source": {
         parameters: {
             query?: never;
@@ -3717,6 +3734,23 @@ export interface paths {
         put?: never;
         /** An item of a GitHub repository installed for the account: shared into its company's catalogue aimed at it alone, offered at its home unit, and pinned to the commit it came from. */
         post: operations["installCatalogueGithub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{ownerAccount}/public/pictures/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A picture kept of what was read off a repository, as its bytes under the recorded type. */
+        get: operations["getCataloguePublicPicture"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11335,6 +11369,7 @@ export interface components {
              *       "category": null,
              *       "details": {},
              *       "icon": null,
+             *       "pictures": [],
              *       "links": {},
              *       "developer": null
              *     }
@@ -11504,15 +11539,33 @@ export interface components {
             };
             /** @default null */
             icon: components["schemas"]["CatalogueIcon"] | null;
+            /**
+             * @description The introduction pictures, in order.
+             * @default []
+             */
+            pictures: components["schemas"]["CataloguePicture"][];
             /** @default {} */
             links: components["schemas"]["CatalogueLinks"];
             /** @default null */
             developer: string | null;
         };
-        /** @description CatalogueIcon: an SVG's text, or the name of an icon the screen draws; one of the two. */
+        /** @description CatalogueIcon: an SVG's text, the name of an icon the screen draws, or a PNG or JPEG; one of the three. */
         CatalogueIcon: {
             svg?: string | null;
             name?: string | null;
+            picture?: components["schemas"]["CataloguePicture"] | null;
+        };
+        /**
+         * @description CataloguePicture: a picture a listing names, its bytes read by its hash; `type` is `image/png`, `image/jpeg` or
+         *     `image/svg+xml`, and an SVG may give no size.
+         */
+        CataloguePicture: {
+            sha256: string;
+            type: string;
+            /** Format: uint32 */
+            width?: number | null;
+            /** Format: uint32 */
+            height?: number | null;
         };
         /** @description CatalogueLinks: the `https` addresses a listing names. */
         CatalogueLinks: {
@@ -11785,9 +11838,25 @@ export interface components {
             description?: string | null;
             details?: string | null;
             category?: string | null;
-            icon?: components["schemas"]["CatalogueIcon"] | null;
+            icon?: components["schemas"]["CatalogueIconEdit"] | null;
+            /** @description The introduction pictures whole, in order: an empty list takes all away. */
+            pictures?: components["schemas"]["CataloguePictureEdit"][] | null;
             links?: components["schemas"]["CatalogueLinks"] | null;
             developer?: string | null;
+        };
+        /** @description CatalogueIconEdit: an icon as a listing edit gives it, one of the three. */
+        CatalogueIconEdit: {
+            svg?: string | null;
+            name?: string | null;
+            picture?: components["schemas"]["CataloguePictureEdit"] | null;
+        };
+        /**
+         * @description CataloguePictureEdit: a picture as a listing edit gives it, one of the two: new bytes in base64, or the hash of
+         *     one the listing holds.
+         */
+        CataloguePictureEdit: {
+            data?: string | null;
+            sha256?: string | null;
         };
         /**
          * @description CataloguePreview: what the store shows of a repository before it installs anything — the item as its own manifest
@@ -11822,6 +11891,7 @@ export interface components {
              *       "category": null,
              *       "details": {},
              *       "icon": null,
+             *       "pictures": [],
              *       "links": {},
              *       "developer": null
              *     }
@@ -11887,6 +11957,7 @@ export interface components {
             developer: string | null;
             /** @default null */
             iconName: string | null;
+            icon?: components["schemas"]["CataloguePublicIcon"] | null;
             /** @description The count of its items by kind. */
             kinds: {
                 [key: string]: number;
@@ -11898,6 +11969,12 @@ export interface components {
             adult: boolean;
             /** @default  */
             source: string;
+        };
+        /** @description CataloguePublicIcon: a public plugin's icon file in its repository, at the listed commit, with its hash and type. */
+        CataloguePublicIcon: {
+            path: string;
+            sha256: string;
+            type: string;
         };
         /**
          * @description CataloguePublicSource: one list read: its address, what its file says of itself where one was ever read, when it
@@ -13656,6 +13733,42 @@ export interface components {
         };
         /** @description personal-local-ai-withheld */
         PersonalLocalAiWithheld: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description picture-missing */
+        PictureMissing: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description picture-too-large */
+        PictureTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description picture-too-many */
+        PictureTooMany: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description picture-unreadable */
+        PictureUnreadable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -22517,6 +22630,33 @@ export interface operations {
             422: components["responses"]["AccessUnchecked"];
         };
     };
+    getCatalogueAppPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                appId: string;
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
     getCatalogueAppSource: {
         parameters: {
             query?: {
@@ -22643,6 +22783,32 @@ export interface operations {
             409: components["responses"]["NoRunner"];
             422: components["responses"]["AppRefused"];
             502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    getCataloguePublicPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
         };
     };
     searchCataloguePublic: {

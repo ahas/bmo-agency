@@ -24,6 +24,7 @@ pub mod cards;
 pub mod catalogue;
 pub mod catalogue_github;
 pub mod catalogue_index;
+pub mod catalogue_pictures;
 pub mod catalogue_registry;
 pub mod chain;
 pub mod chain_settings;

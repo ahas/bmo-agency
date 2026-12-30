@@ -521,3 +521,11 @@ pub(super) const FUNCTION_IN_PATH: Param = Param {
   kind: "string",
   description: "the feature's name",
 };
+
+pub(super) const SHA256_IN_PATH: Param = Param {
+  name: "sha256",
+  place: "path",
+  required: true,
+  kind: "string",
+  description: "the picture's SHA-256, 64 lower-case hex digits",
+};

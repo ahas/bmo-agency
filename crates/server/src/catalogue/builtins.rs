@@ -96,9 +96,11 @@ impl Built {
     let icon = (self.icon_svg.is_some() || self.icon_name.is_some()).then(|| CatalogueIcon {
       svg: self.icon_svg.clone(),
       name: self.icon_name.clone().filter(|_| self.icon_svg.is_none()),
+      picture: None,
     });
 
     CatalogueListing {
+      pictures: Vec::new(),
       category: self.category.clone(),
       details: self.details.clone(),
       icon,

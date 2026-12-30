@@ -4,7 +4,8 @@ use super::registry::{reviewing, served};
 use super::*;
 use crate::server::catalogue_index::{list, plugin};
 use crate::support::access::{front, send};
-use agency_server::catalogue_index;
+use agency_server::control::{Front, router};
+use agency_server::{catalogue_index, catalogue_pictures};
 use reqwest::Method;
 
 // ── An item of a repository, and the platform's own services as built-in extensions ─────────────────────
@@ -61,7 +62,12 @@ fn prompt_bundle() -> BTreeMap<String, String> {
 
 // A repository of the mirror: the files committed on `main`, and a bare clone of them standing where the store looks
 // for `<owner>/<name>.git`. The commit it stands on is what a caller pins to.
-pub(crate) fn repository(base: &Path, owner: &str, name: &str, files: &BTreeMap<String, String>) -> String {
+pub(crate) fn repository<T: AsRef<[u8]>>(
+  base: &Path,
+  owner: &str,
+  name: &str,
+  files: &BTreeMap<String, T>,
+) -> String {
   use crate::support::git::{at, git};
 
   let work = base.join(format!("work-{name}"));
@@ -672,4 +678,134 @@ async fn a_named_road_reviews_an_install_only_for_the_administrator_and_where_no
   let (status, unreviewed) = install(ADMINISTRATOR.to_owned(), true).await;
 
   assert_eq!((status, &unreviewed["code"]), (502, &json!("review-unavailable")), "{unreviewed}");
+}
+
+const SVG: &str =
+  r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><script>alert(1)</script></svg>"#;
+
+// Bytes no text is made of, which the store takes by the file's name alone.
+fn png(bytes: usize) -> Vec<u8> {
+  let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+
+  png.resize(bytes, 0xff);
+  png
+}
+
+// The persona's repository with a PNG icon of `bytes` bytes and one SVG introduction picture.
+fn pictured_bundle(bytes: usize) -> BTreeMap<String, Vec<u8>> {
+  let manifest = PERSONA_MANIFEST
+    .lines()
+    .map(|line| match line.starts_with("icon = ") {
+      true => "icon = \"icon.png\"\npictures = [\"shot.svg\"]",
+      false => line,
+    })
+    .collect::<Vec<_>>()
+    .join("\n");
+  let mut files: BTreeMap<String, Vec<u8>> =
+    persona_bundle().into_iter().map(|(path, text)| (path, text.into_bytes())).collect();
+
+  files.insert("bmo-extension.toml".to_owned(), manifest.into_bytes());
+  files.insert("icon.png".to_owned(), png(bytes));
+  files.insert("shot.svg".to_owned(), SVG.as_bytes().to_vec());
+  files
+}
+
+fn refused_as(refused: Result<impl std::fmt::Debug, Fault>, code: &str) {
+  assert!(matches!(&refused, Err(Fault::Picture(said, _)) if *said == code), "{refused:?}");
+}
+
+#[tokio::test]
+async fn a_repository_s_pictures_are_installed_and_served_to_whom_the_plugin_is_shown() {
+  let mirror = tempfile::tempdir().unwrap();
+  let base = mirror.path().to_path_buf();
+
+  repository(&base, "team", "minutes", &pictured_bundle(1024));
+  repository(&base, "team", "heavy", &pictured_bundle(600 * 1024));
+  repository(&base, "team", "huge", &pictured_bundle(3 * 1024 * 1024));
+
+  let filtered = filtering(&base, "team", "huge");
+  let stood = stood_with(BTreeMap::from([("BMO_CATALOGUE_GITHUB_BASE".to_owned(), filtered)])).await;
+  let ground = &stood.ground;
+  let teammate = reader(&stood, TEAMMATE).await;
+
+  // Past the icon's limit the tool host refuses, and past a picture's the store does, each under the same code.
+  refused_as(catalogue_github::preview(ground, "team/heavy").await, "picture-too-large");
+  refused_as(catalogue_github::preview(ground, "team/huge").await, "picture-too-large");
+
+  let preview = catalogue_github::preview(ground, "team/minutes").await.unwrap();
+  let icon = preview.listing.icon.and_then(|icon| icon.picture).expect("the PNG icon");
+  let shot = preview.listing.pictures[0].sha256.clone();
+  let installed = catalogue_github::install(ground, &teammate, "team/minutes", None, None, None).await.unwrap();
+  let front = Front::new("secret".to_owned(), ground.clone()).unwrap();
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+  let app = router(Arc::new(front));
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let get = |account: i64, path: String| async move {
+    reqwest::Client::new()
+      .get(format!("http://127.0.0.1:{port}/catalogue/{account}/{path}"))
+      .bearer_auth("secret")
+      .header("Owner-Key", account.to_string())
+      .send()
+      .await
+      .unwrap()
+  };
+  let own = |sha256: &str| format!("apps/{}/pictures/{sha256}", installed.id);
+
+  for path in [own(&shot), format!("public/pictures/{shot}")] {
+    let served = get(TEAMMATE, path.clone()).await;
+    let header = |name: &str| served.headers()[name].to_str().unwrap().to_owned();
+
+    assert_eq!(served.status(), 200, "{path}");
+    assert_eq!(header("content-type"), "image/svg+xml");
+    assert_eq!(header("x-content-type-options"), "nosniff");
+    assert_eq!(
+      header("content-security-policy"),
+      "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    );
+    assert_eq!(header("cache-control"), "private, max-age=31536000, immutable");
+    assert_eq!(served.bytes().await.unwrap(), SVG.as_bytes());
+  }
+
+  assert_eq!(get(TEAMMATE, own(&icon.sha256)).await.bytes().await.unwrap(), png(1024));
+  assert_eq!(get(NEIGHBOUR, own(&shot)).await.status(), 404);
+  assert_eq!(get(TEAMMATE, own(&"0".repeat(64))).await.status(), 404);
+
+  for malformed in [shot.to_uppercase(), "..%2Fshot".to_owned()] {
+    assert_eq!(get(TEAMMATE, own(&malformed)).await.status(), 400, "{malformed}");
+    assert_eq!(get(TEAMMATE, format!("public/pictures/{malformed}")).await.status(), 400, "{malformed}");
+  }
+}
+
+#[tokio::test]
+async fn the_kept_pictures_drop_the_longest_unread_past_their_bound() {
+  let stood = stood_with(BTreeMap::new()).await;
+  let ground = &stood.ground;
+  let mut kept = Vec::new();
+
+  for byte in [1_u8, 2, 3] {
+    kept.push(catalogue_pictures::keep(ground, "image/png", &[byte; 100]).await.unwrap());
+  }
+
+  let folder = ground.roots.data.join("agency/catalogue/pictures");
+
+  // The second was read longest ago.
+  for (sha256, age) in kept.iter().zip([2, 3, 1]) {
+    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(age * 60);
+
+    std::fs::File::options()
+      .write(true)
+      .open(folder.join(sha256))
+      .unwrap()
+      .set_modified(then)
+      .unwrap();
+  }
+
+  catalogue_pictures::trim(&folder, 200).await.unwrap();
+
+  assert!(catalogue_pictures::read(ground, &kept[1]).await.is_none());
+  assert!(catalogue_pictures::read(ground, &kept[0]).await.is_some());
+  assert!(catalogue_pictures::read(ground, &kept[2]).await.is_some());
 }

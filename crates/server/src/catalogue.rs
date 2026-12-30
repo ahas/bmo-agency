@@ -8,6 +8,8 @@
 use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use bmo_agency_client::{CatalogueApp, CatalogueSource};
 use serde_json::{Value, json};
 
@@ -106,13 +108,28 @@ pub enum Fault {
   BadRequest(String),
   /// An outside registry refused the call for now, said with its `Retry-After`.
   RateLimited(String),
+  /// A picture refused, by its code (`picture-unreadable`, `-too-large`, `-too-many` or `-missing`).
+  Picture(&'static str, String),
   Unchecked,
 }
+
+const PICTURE_CODES: [&str; 4] =
+  ["picture-unreadable", "picture-too-large", "picture-too-many", "picture-missing"];
 
 impl From<AppFault> for Fault {
   fn from(fault: AppFault) -> Self {
     match fault {
       AppFault::Refused(why) if why.contains("that is no copy of") => Self::NameTaken(why),
+      AppFault::Refused(why) => {
+        let code = why
+          .split_once(": ")
+          .and_then(|(said, _)| PICTURE_CODES.iter().find(|one| **one == said));
+
+        match code {
+          Some(code) => Self::Picture(code, why),
+          None => Self::App(AppFault::Refused(why)),
+        }
+      }
       other => Self::App(other),
     }
   }
@@ -186,6 +203,7 @@ impl From<Fault> for Refused {
       Fault::Forbidden(why) => Refused::new(StatusCode::FORBIDDEN, why).with_code("forbidden"),
       Fault::BadRequest(why) => Refused::new(StatusCode::BAD_REQUEST, why),
       Fault::RateLimited(why) => Refused::new(StatusCode::TOO_MANY_REQUESTS, why).with_code("rate-limited"),
+      Fault::Picture(code, why) => Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code(code),
       Fault::Unchecked => crate::organisation::unchecked(),
     }
   }
@@ -207,6 +225,28 @@ async fn seen_app(ground: &Ground, reader: &Reader, id: &str) -> Result<(Kept, C
 /// One app as the reader sees it.
 pub async fn entry(ground: &Ground, reader: &Reader, id: &str) -> Result<CatalogueApp, Fault> {
   seen_app(ground, reader, id).await.map(|(_, view)| view)
+}
+
+/// One picture of the app's listing, its type and bytes, for a reader who sees the app.
+pub async fn picture(
+  ground: &Ground,
+  reader: &Reader,
+  id: &str,
+  sha256: &str,
+) -> Result<(String, Vec<u8>), Fault> {
+  seen_app(ground, reader, id).await?;
+
+  let company = reader.company().to_string();
+  let read = kept_json(ground, &["picture", "--company", &company, id, "--sha256", sha256]).await;
+  let read = read.map_err(|fault| match fault {
+    Fault::Picture("picture-missing", why) => Fault::NotFound(why),
+    other => other,
+  })?;
+  let unread = || Fault::App(AppFault::Refused("the picture does not read".to_owned()));
+  let kind = read["type"].as_str().ok_or_else(unread)?.to_owned();
+  let bytes = read["data"].as_str().and_then(|data| STANDARD.decode(data).ok()).ok_or_else(unread)?;
+
+  Ok((kind, bytes))
 }
 
 /// A version's source, for a reader who sees the app.
