@@ -3342,7 +3342,10 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   holds — the holder's own last free slot of it, else its lowest-numbered free one — recorded where it was not
   (`docs/worker-slots.md`, 「A checkout for every launch」), and refuses only 422 `machine-room-held` where the
   machine has no room — its own readings beside any launcher's notice of launches held, the one reading the queue
-  asks the same question of — its sentence naming each reason; which
+  asks the same question of — its sentence naming each reason, and refuses 422 `test-line-held` where the testbed's
+  line or the gap between starts holds new jobs (`docs/agent-control.md`, 「A launch waits for the test line」; a
+  `GET /launch-room` judges neither); an item whose sent labels carry `start-now=true` is held by memory and disk
+  alone; which
   agent carries the job is the launch's to judge (`POST /jobs`). An assignee naming one
   checkout takes that one, and a repository whose base stands on a work node the first of its free checkouts,
   each refused 422 `checkout-held` where nothing is free, naming what it holds. A checkout is held now while
@@ -3501,6 +3504,8 @@ service.
   is its own, and a run that answers no room carries neither. The stops, moves and reviews and a
   `POST /jobs` with `resume` ask nothing of what the program is handling now.
 
+- **The label `start-now=true` is a supervisor's to set:** a filing that carries it under an `agentName` naming no
+  supervisor is refused 403 `start-now-supervisors`, nothing raised, so no job labels what it files.
 - **An item a supervisor files goes through agency,** `POST /item-filings`, so what the item says of where it
   was asked and who asked is agency's reading of the messages the request names rather than anything the model
   writes. It takes the
@@ -4150,7 +4155,8 @@ ask holds; `launch-refused`, an item whose `start` answer could not be carried o
 back unanswered, which keeps its place in the
 order and is asked about again once the span an unanswered ask is told of over has passed; `machine-room-held`, a
 seat held from asking about an item, or an item whose kept answer waits, while the machine has no room for a launch, each reason
-with its figure; `checkout-held`, an item whose kept answer waits for a checkout of its repository to free;
+with its figure; `test-line-held`, the same where the testbed's line or the gap between starts holds it, with the
+line's counts, the limit and the label that starts it now; `checkout-held`, an item whose kept answer waits for a checkout of its repository to free;
 `start-kept`, an item whose kept answer is being carried out on this very look; `seat-wait`, an item whose `wait`
 answer has not come; `server-concurrency`, a seat or a job held because its engine serves all of its runs at once;
 `no-seat-of-place`, an item whose place holds no seat that could

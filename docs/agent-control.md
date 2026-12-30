@@ -4230,7 +4230,7 @@ them run a browser, and whose a place is.
   figure.
 - **A held launch is no refusal of the item:** it keeps its place, its approval and its launch wait
   untouched, and no run is counted against it.
-- **While the room is held, no seat asks about a new item.** The ordered take reads the machine's room by this same
+- **While the room holds an item, no seat asks about it.** The ordered take reads the machine's room by this same
   reading — the machine's own reasons beside any notice a launcher left (`launch_room`) — and a seat puts no item's
   ask while it is held, so no supervisor's answer is spent on a launch that could not start. A stage of a job already
   under way launches nothing, and is asked about all the same. Each waiting item's reason in the
@@ -4241,7 +4241,8 @@ them run a browser, and whose a place is.
   it lets the notice go and publishes `launch-room.changed` on its event stream. A notice the launcher
   withdraws is let go without a word. The launcher's read — the machine's own reasons beside the notice it left —
   is the one the queue stands by: while it is held a checkout asked for is refused `machine-room-held` and no seat
-  puts an item's ask, and this is the queue's one reason of room; a repository's checkouts never stand in for it,
+  puts an item's ask save for an item labelled to start now that memory and disk let through, and this is the
+  queue's one reason of the machine's room; a repository's checkouts never stand in for it,
   since each launch is given a checkout of its own (`docs/worker-slots.md`, 「A checkout for every launch」).
 - **The machine's room is told to the owner only when a shortage lasts.** The same watch reads the room every
   `held_watch_seconds` whether or not a launcher held anything. A machine whose limits stay unmet for
@@ -4256,6 +4257,21 @@ them run a browser, and whose a place is.
   restart tells neither again, and the first read after none was kept tells nothing.
 - **The start of a work order is held the same way;** the stages its runner launches after it are
   the runner's own.
+
+### A launch waits for the test line
+
+- **A new job waits while the testbed's line is long** (`launch_line_per_running`), and while a run waits there,
+  until `launch_line_gap_seconds` have passed since a job last started. The launcher reads this machine's lines
+  alone (`bmo-testbed status`, asking no placed machine; a run placed elsewhere stands in them), and a line it
+  cannot read holds nothing.
+- **It holds as the machine's room does,** under the code `test-line-held`: no seat asks about the item, a kept
+  answer waits and goes out by itself, and a checkout asked for is refused. A stage of a job under way and a loan
+  to one are never held by it.
+- **An item labelled `start-now=true` passes it** and every limit of the machine's but memory and disk. A kept
+  answer of such an item stands through the item's changes, the labelling among them, and goes out at once. It is
+  still asked about, and a `wait` answer still holds it.
+- **The label is a supervisor's, or a person's who may change the item** (the job service judges a person's
+  change); a job holds no tool that writes labels, and `POST /item-filings` refuses it from a non-supervisor.
 
 ### A free seat asks for the top item of its place
 
