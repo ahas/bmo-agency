@@ -23,7 +23,7 @@ use crate::support::standing;
 use crate::support::waits::within;
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::herdr_backend::{HerdrSessions, agent_session};
+use agency_server::herdr_backend::{HerdrSessions, SystemPromptChanged, agent_session};
 use agency_server::lines::Trees;
 use agency_server::lines::chat::{ChatDocuments, chat_system};
 use agency_server::places::{Ground, Places};
@@ -311,10 +311,13 @@ async fn a_rooms_session_is_told_of_a_moved_prompt_in_its_next_send() {
     .run(r#"UPDATE "room_sessions" SET "system_hash" = 'the old hash'"#, vec![])
     .await;
 
+  let mut changed = stand.ground.events.subscribe::<SystemPromptChanged>();
   let (outcome, words) = sent(&stand).await;
 
   assert_eq!(outcome, Outcome::Answered);
   assert!(words.starts_with("[session]"), "{words}");
+  // The receiver reads this event as a new session.
+  assert!(tokio::time::timeout(Duration::ZERO, changed.next()).await.is_err());
   assert_eq!(
     agency_server::supervisor_run::replacement::room_owed(stand.scratch.db(), AGENT, -5)
       .await

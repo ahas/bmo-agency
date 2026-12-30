@@ -26,6 +26,7 @@ use agency_server::run_pickup::{
   HookEnd, InFlight, OwnPane, at_start, hook_round_end, hooked_round, keep, kept, waited,
 };
 use agency_server::send_keys::{Claim, Settled};
+use agency_server::supervisor_run::{prompt_change, sessions};
 use agency_testing::door::{answer, send_end};
 use agent_host::identity::ProcessIdentity;
 use agent_session::{Aside, FaultKind, SessionId, Sessions};
@@ -867,81 +868,128 @@ async fn a_word_put_into_a_picked_up_send_holds_its_run_open_until_the_record_ho
 
 // A chat send adopted at the start takes the words pushed into its session, its program working or resting
 // with its turn never ended, until its end is handed back.
+const CHAT_SESSION: &str = "chat-agent@-5";
+
+// A round of a room's session standing in its pane, kept in flight as agency's restart finds it.
+struct PickedUpChat {
+  ground: Arc<Ground>,
+  sessions: HerdrSessions,
+  place: Place,
+  transcript: std::path::PathBuf,
+  herdr_model: HerdrModel,
+  pane: String,
+  run: String,
+  hook: Value,
+  scratch: Scratch,
+  _program: Program,
+  _home: tempfile::TempDir,
+}
+
+async fn picked_up_chat(status: &str) -> PickedUpChat {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let config = home.path().join("config");
+  std::fs::create_dir_all(config.join("herdr")).unwrap();
+
+  let herdr_model = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+  let (_workspace, pane) = herdr_model.workspace("the supervisor", json!(null), None);
+  herdr_model.agent_status(&pane, status);
+  let at = |path: &Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ("XDG_CONFIG_HOME".to_owned(), at(&config)),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ],
+    home.path().join("data"),
+  );
+
+  store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
+  supervisor(scratch.db(), "chat-agent", &[("session_scope", "room".into())]).await;
+
+  let service = common::service(&scratch, &[]);
+  let places = Places::new(
+    Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr_model.socket.clone()))),
+    Arc::default(),
+  );
+  let ground = places.ground.clone();
+  let sessions = HerdrSessions::new(places);
+  let place = Place::of(&ground.roots.data, "chat-agent");
+  let started_at = now_ms() - 1_000;
+  let transcript = home.path().join("transcript.jsonl");
+  let run = format!("chat:-5:{status}");
+  let hook = json!({ "session_id": "harness", "transcript_path": at(&transcript) });
+
+  append(&transcript, &[handed("the round", now_ms())]);
+
+  let program = Program::stand();
+  let identity = program.identity();
+  std::fs::create_dir_all(&place.path).unwrap();
+  std::fs::write(
+    place.path.join("running.json"),
+    json!({ "identity": "old", "pid": identity.pid, "birth": identity.birth, "loop": identity,
+            "starts": 1, "startedAt": started_at, "paneId": pane, "recent": [] })
+    .to_string(),
+  )
+  .unwrap();
+  std::fs::write(
+    place.path.join("run.json"),
+    json!({ "name": run, "title": "a round", "person": false, "startedAt": started_at, "endedAt": null })
+      .to_string(),
+  )
+  .unwrap();
+  append(&place.path.join("status.jsonl"), &[json!({ "at": now_ms(), "payload": {} })]);
+  record_call(&place.path, "submit", &hook, now_ms(), false, None).unwrap();
+
+  keep(
+    scratch.db(),
+    &InFlight {
+      session: CHAT_SESSION.to_owned(),
+      run: run.clone(),
+      key: None,
+      agent: "chat-agent".to_owned(),
+      chat_id: Some(-5),
+      ledger: None,
+      job: None,
+      seat: None,
+      started_at,
+    },
+  )
+  .await;
+
+  PickedUpChat {
+    ground,
+    sessions,
+    place,
+    transcript,
+    herdr_model,
+    pane,
+    run,
+    hook,
+    scratch,
+    _program: program,
+    _home: home,
+  }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn words_pushed_into_a_picked_up_chat_session_reach_its_send() {
   for status in ["working", "done"] {
-    let scratch = Scratch::new().await;
-    let home = tempfile::tempdir().unwrap();
-    let config = home.path().join("config");
-    std::fs::create_dir_all(config.join("herdr")).unwrap();
-
-    let herdr_model = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
-    let (_workspace, pane) = herdr_model.workspace("the supervisor", json!(null), None);
-    herdr_model.agent_status(&pane, status);
-    let at = |path: &Path| path.to_string_lossy().into_owned();
-    let machine = Machine::with_env(
-      [
-        ("HOME".to_owned(), at(home.path())),
-        ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
-        ("XDG_CONFIG_HOME".to_owned(), at(&config)),
-        ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
-      ],
-      home.path().join("data"),
-    );
-
-    store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
-    supervisor(scratch.db(), "chat-agent", &[("session_scope", "room".into())]).await;
-
-    let service = common::service(&scratch, &[]);
-    let places = Places::new(
-      Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr_model.socket.clone()))),
-      Arc::default(),
-    );
-    let ground = places.ground.clone();
-    let sessions = HerdrSessions::new(places);
-    let place = Place::of(&ground.roots.data, "chat-agent");
-    let started_at = now_ms() - 1_000;
-    let transcript = home.path().join("transcript.jsonl");
-    let session = SessionId("chat-agent@-5".into());
-    let run = format!("chat:-5:{status}");
-    let hook = json!({ "session_id": "harness", "transcript_path": at(&transcript) });
-
-    append(&transcript, &[handed("the round", now_ms())]);
-
-    let program = Program::stand();
-    let identity = program.identity();
-    std::fs::create_dir_all(&place.path).unwrap();
-    std::fs::write(
-      place.path.join("running.json"),
-      json!({ "identity": "old", "pid": identity.pid, "birth": identity.birth, "loop": identity,
-              "starts": 1, "startedAt": started_at, "paneId": pane, "recent": [] })
-      .to_string(),
-    )
-    .unwrap();
-    std::fs::write(
-      place.path.join("run.json"),
-      json!({ "name": run, "title": "a round", "person": false, "startedAt": started_at, "endedAt": null })
-        .to_string(),
-    )
-    .unwrap();
-    append(&place.path.join("status.jsonl"), &[json!({ "at": now_ms(), "payload": {} })]);
-    record_call(&place.path, "submit", &hook, now_ms(), false, None).unwrap();
-
-    keep(
-      scratch.db(),
-      &InFlight {
-        session: session.0.clone(),
-        run: run.clone(),
-        key: None,
-        agent: "chat-agent".to_owned(),
-        chat_id: Some(-5),
-        ledger: None,
-        job: None,
-        seat: None,
-        started_at,
-      },
-    )
-    .await;
+    let PickedUpChat {
+      ground,
+      sessions,
+      place,
+      transcript,
+      herdr_model,
+      pane,
+      run,
+      hook,
+      scratch: _scratch,
+      _program,
+      _home,
+    } = picked_up_chat(status).await;
+    let session = SessionId(CHAT_SESSION.into());
 
     assert_eq!(at_start(&ground).await.unwrap(), 1);
     comes_to("the picked-up send listens for words", || aside::listens(&run)).await;
@@ -986,6 +1034,50 @@ async fn words_pushed_into_a_picked_up_chat_session_reach_its_send() {
 
     assert_eq!(refused.kind, FaultKind::RunEnded, "{status}: {refused}");
   }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_send_that_compacted_its_session_has_its_moved_prompt_told_again() {
+  let chat = picked_up_chat("done").await;
+  let db = chat.scratch.db();
+
+  prompt_change::keep_opened(db, "chat-agent", CHAT_SESSION, "harness", "the opening prompt")
+    .await
+    .unwrap();
+  chat
+    .scratch
+    .run(
+      r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "opened_at", "system_hash")
+         VALUES ('chat-agent', -5, 1, 1, 'told')"#,
+      vec![],
+    )
+    .await;
+  append(
+    &chat.transcript,
+    &[
+      stamped(json!({ "type": "system", "subtype": "compact_boundary" })),
+      stamped(
+        json!({ "type": "user", "isCompactSummary": true, "message": { "role": "user", "content": "a summary" } }),
+      ),
+      said("a", "done"),
+      stamped(json!({ "type": "system", "subtype": "turn_duration" })),
+    ],
+  );
+  record_call(&chat.place.path, "stop", &chat.hook, now_ms(), false, None).unwrap();
+
+  assert_eq!(at_start(&chat.ground).await.unwrap(), 1);
+  comes_to("the send's end is handed back", || {
+    chat
+      .ground
+      .outputs
+      .read(&SessionId(CHAT_SESSION.into()))
+      .is_some_and(|output| !output.running)
+  })
+  .await;
+
+  let room = sessions::session(db, "chat-agent", -5).await.unwrap().unwrap();
+
+  assert_eq!(room.system_hash, None);
 }
 
 // The role session the sends on a node are held under, and the place that session's id names.

@@ -201,7 +201,7 @@ impl Played {
 
 pub(crate) struct Stand {
   pub(crate) scratch: Scratch,
-  ground: Arc<Ground>,
+  pub(crate) ground: Arc<Ground>,
   pub(crate) sessions: Arc<HerdrSessions>,
   pub(crate) herdr: HerdrModel,
   pub(crate) place: Place,
