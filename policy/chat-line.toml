@@ -13,11 +13,6 @@ absolute_rules = "absolute-rules.md"
 # (prompts/agents/chat/system.md, 「Owner」), where the receiver names them: `{owner}`. Composed without where the
 # receiver cannot be asked.
 owner = "OWNER: the owner of this deployment is one person, who writes under these user numbers, each a messenger account of his: {owner}. A message whose `[user:…]` is any of them is the owner's own word, in every room; no other user's word carries his authority."
-# The live talk's rules, set after the owner paragraph: the files under prompts/agents/chat/ for each part a
-# session takes in a talk (docs/agent-documents.md, 「The chat's page」).
-live_talk.apart = ["live-talk.md", "live-talk-apart.md"]
-live_talk.working = ["live-talk.md", "live-talk-working.md"]
-live_talk.beside = ["live-talk.md", "live-talk-beside.md"]
 # The rulebooks under prompts/rules/ the chat reads, in the order it reads them: the three every answer
 # satisfies, the one for a stored document the session files or rewrites, the one for a send another
 # agent's words woke, and the rule against destroying the system.

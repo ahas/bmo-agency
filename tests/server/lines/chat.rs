@@ -1,3 +1,4 @@
+use harness_machine::app_guidance::{Guidance, Piece};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -17,7 +18,6 @@ use harness_providers::Machine;
 use policy::chat_line::{CHAT_LINE, TalkDuty};
 use policy::job_notices::JOB_NOTICES;
 
-use super::token::{PARAGRAPH, tool_host};
 use crate::support::bearers::{KEY, put_key};
 use crate::support::common::executable;
 use crate::support::plugged::{every_service, line_host, server_files};
@@ -114,8 +114,21 @@ fn tree() -> std::path::PathBuf {
   Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize().unwrap()
 }
 
+// A piece of the chat line as the brain answers one.
+fn piece(part: &str, order: i64, when: &[&str], text: &str) -> Piece {
+  Piece {
+    held_by: "app".into(),
+    key: format!("app.{part}-{order}"),
+    part: part.into(),
+    order,
+    when: when.iter().map(|one| (*one).to_owned()).collect(),
+    roles: Vec::new(),
+    text: text.into(),
+  }
+}
+
 #[test]
-fn the_tool_hosts_paragraph_stands_right_after_the_brains_discipline_and_the_persona_opens_the_role() {
+fn the_pieces_of_the_tools_paragraph_go_on_it_and_the_disciplines_close_the_role() {
   let home = tempfile::tempdir().unwrap();
   let trees = Trees {
     code: tree(),
@@ -125,39 +138,36 @@ fn the_tool_hosts_paragraph_stands_right_after_the_brains_discipline_and_the_per
     home: home.path().to_path_buf(),
   };
   let header = &CHAT_LINE.persona.header;
-  let carried = chat_system(
-    &trees,
-    &ChatDocuments::default(),
-    Some("the persona"),
-    [Some("the brain's discipline"), Some(PARAGRAPH)],
-    None,
-    None,
-    TalkDuty::Beside,
-  )
-  .unwrap();
-  let without = chat_system(
-    &trees,
-    &ChatDocuments::default(),
-    Some("the persona"),
-    [Some("the brain's discipline"), None],
-    None,
-    None,
-    TalkDuty::Beside,
-  )
-  .unwrap();
+  let guidance = Guidance(vec![
+    piece("disciplines", 10, &[], "The first discipline."),
+    piece("disciplines", 20, &[], "The second discipline."),
+    piece("tools", 10, &[], "One more sentence."),
+    piece("tools", 20, &[], "And another."),
+  ]);
+  let composed = |guidance: &Guidance| {
+    chat_system(
+      &trees,
+      &ChatDocuments::default(),
+      Some("the persona"),
+      guidance,
+      Some("TOOLS: the paragraph."),
+      None,
+      TalkDuty::Beside,
+    )
+    .unwrap()
+  };
+  let carried = composed(&guidance);
+  let without = composed(&Guidance::default());
 
   assert!(carried.starts_with(&format!("{header}\nthe persona\n\n")), "{carried}");
-  assert!(carried.ends_with(&format!("the brain's discipline\n\n{PARAGRAPH}")), "{carried}");
-  assert!(without.ends_with("the brain's discipline"));
-  assert!(!without.contains(PARAGRAPH));
-}
-
-// A chat launch's system prompt as the chat line composes it on a machine whose tool host is the socket
-// named.
-async fn launched_system(scratch: &Scratch, home: &Path, socket: &Path) -> String {
-  let run = launched(scratch, home, socket).await;
-
-  std::fs::read_to_string(&run.system_path).unwrap().trim_end().to_owned()
+  assert!(
+    carried.contains("TOOLS: the paragraph. One more sentence. And another.\n\n"),
+    "{carried}"
+  );
+  assert!(carried.ends_with("\n\nThe first discipline.\n\nThe second discipline."), "{carried}");
+  assert!(without.contains("TOOLS: the paragraph.\n\n"), "{without}");
+  assert!(!without.contains("discipline.") && !without.contains("{{app:"), "{without}");
+  assert_eq!(carried, composed(&guidance), "the same pieces compose the same prompt");
 }
 
 // A chat launch's run as the chat line composes it on a machine whose tool host is the socket named.
@@ -242,27 +252,7 @@ async fn a_chat_launch_opens_on_the_platform_s_harness_and_is_handed_whole() {
   assert!(!on_dsh.contains(harness.trim()));
 }
 
-#[tokio::test]
-async fn a_chat_launch_carries_the_tool_hosts_paragraph_where_the_host_answers() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let socket = home.path().join("mcp-host.sock");
-  let header = &CHAT_LINE.persona.header;
-
-  tool_host(&socket, "issuer");
-  chat_agent(&scratch, "room").await;
-
-  let answered = launched_system(&scratch, home.path(), &socket).await;
-  let unanswered = launched_system(&scratch, home.path(), &home.path().join("nobody.sock")).await;
-
-  assert!(answered.ends_with(PARAGRAPH), "{answered}");
-  assert!(answered.contains(&format!("{header}\nthe persona\n\n")), "{answered}");
-  assert!(!unanswered.contains(PARAGRAPH));
-  assert!(unanswered.contains(&format!("{header}\nthe persona\n\n")));
-}
-
-// The chat's system prompt as this checkout composes it, with no persona and no paragraph of the brain's or
-// the tool host's.
+// The chat's system prompt as this checkout composes it, with no persona and no app's piece.
 fn composed(talk: TalkDuty) -> String {
   let home = tempfile::tempdir().unwrap();
   let trees = Trees {
@@ -273,7 +263,7 @@ fn composed(talk: TalkDuty) -> String {
     home: home.path().to_path_buf(),
   };
 
-  chat_system(&trees, &ChatDocuments::default(), None, [None, None], None, None, talk).unwrap()
+  chat_system(&trees, &ChatDocuments::default(), None, &Guidance::default(), None, None, talk).unwrap()
 }
 
 // The session files and rewrites an artifact, so the rulebook of a stored document stands with the writing
@@ -1183,13 +1173,8 @@ async fn a_live_talk_s_launch_alone_thinks_less() {
   assert!(!ordinary.env.contains_key("MAX_THINKING_TOKENS"));
 
   // Its system prompt names the talk's tools, so they are called as tools.
-  for (run, named, duty) in [(&live, true, TalkDuty::Apart), (&ordinary, false, TalkDuty::Beside)] {
+  for (run, named) in [(&live, true), (&ordinary, false)] {
     let system = std::fs::read_to_string(&run.system_path).unwrap();
-    let own = CHAT_LINE.system.talk_files(duty).last().unwrap();
-    let rules = std::fs::read_to_string(tree().join("prompts/agents/chat").join(own)).unwrap();
-
-    assert!(system.contains(rules.trim()), "{duty:?}");
-
     assert_eq!(system.contains("mcp__bmo__speak"), named);
     assert_eq!(system.contains("mcp__bmo__talk_report"), named);
     assert_eq!(system.contains("mcp__bmo__held_line"), named);
@@ -1212,15 +1197,21 @@ async fn a_live_talk_s_launch_alone_thinks_less() {
 // Who answers the live talk picks the working session's talk rules; the talk's own program keeps its own.
 #[tokio::test]
 async fn a_saved_live_answer_moves_the_working_session_s_prompt_alone() {
+  use crate::server::app_guidance::{Said, brain, piece};
+
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
   home_chat_agent(&scratch).await;
 
   let machine = launch_machine(home.path());
-  let variables: HashMap<String, String> = HashMap::new();
-  let service =
-    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let talk_rules = ["talk-apart", "talk-working", "talk-beside"]
+    .map(|duty| piece("chat", "talk", &[], &[duty], &format!("The rules of {duty}.")));
+  let address = brain(&Said::new(std::sync::Mutex::new(Some(talk_rules.to_vec())))).await;
+  let service = Service::new(
+    scratch.db().clone(),
+    Config::read(|name| (name == "AGENCY_BRAIN_URL").then(|| address.clone())).unwrap(),
+  );
   let ground = Ground::new(&service, &machine, None);
   let cwd = home.path().to_string_lossy().into_owned();
   let hashes = async || {
@@ -1733,7 +1724,10 @@ fn the_owner_follows_the_page_and_the_reference_stands_last() {
       text: "what the brain keeps".into(),
       source: "memory".into(),
     }],
-    discipline: Some("the brain's discipline".into()),
+    guidance: Guidance(vec![
+      piece("talk", 10, &[], "# Live talk\nThe talk's rules."),
+      piece("disciplines", 10, &[], "the brain's discipline"),
+    ]),
     ..SystemParts::default()
   }
   .compose(&trees, &program)
@@ -1824,8 +1818,8 @@ fn the_page_and_the_whole_prompt_stay_within_their_size() {
   }
 }
 
-// The words a short line the system or the receiver puts into a chat or a live talk opens on, each of which
-// the prompt explains. The receiver's crates/receiver-policy/tests/notices.rs holds its lines to the same openers.
+// The words a short line the system puts into a chat or a live talk opens on, each of which the prompt
+// explains.
 #[test]
 fn every_short_line_a_chat_session_receives_is_told_whatever_its_talk_duty() {
   for talk in [TalkDuty::Apart, TalkDuty::Working, TalkDuty::Beside] {
@@ -1838,11 +1832,6 @@ fn every_short_line_a_chat_session_receives_is_told_whatever_its_talk_duty() {
       "`command ended for memory: …`",
       "`background unread: …`",
       "`background failing: …`",
-      "`answer owed: …`",
-      "`His turn is over`",
-      "`Held, unheard`",
-      "`The talk is quiet`",
-      "`That piece is said`",
     ] {
       assert!(system.contains(opener), "{talk:?}: {opener} is not told");
     }
@@ -1851,23 +1840,28 @@ fn every_short_line_a_chat_session_receives_is_told_whatever_its_talk_duty() {
 
 #[test]
 fn each_talk_duty_composes_the_shared_talk_rules_once_and_its_own_alone() {
-  let read = |file: &String| {
-    std::fs::read_to_string(tree().join("prompts/agents/chat").join(file))
+  let read = |name: &str| {
+    std::fs::read_to_string(tree().join("prompts/agents/chat").join(format!("{name}.md")))
       .unwrap()
       .trim()
       .to_owned()
   };
-  let duties = [TalkDuty::Apart, TalkDuty::Working, TalkDuty::Beside];
+  let duties = [
+    (TalkDuty::Apart, "talk-apart"),
+    (TalkDuty::Working, "talk-working"),
+    (TalkDuty::Beside, "talk-beside"),
+  ];
+  let mut pieces = vec![piece("talk", 10, &[], &read("live-talk"))];
 
-  for duty in duties {
-    let system = composed(duty);
+  pieces.extend(duties.map(|(_, moment)| piece("talk", 20, &[moment], &read(&format!("live-{moment}")))));
 
-    for other in duties {
-      for file in CHAT_LINE.system.talk_files(other) {
-        let held = usize::from(CHAT_LINE.system.talk_files(duty).contains(file));
+  let guidance = Guidance(pieces);
 
-        assert_eq!(system.matches(&read(file)).count(), held, "{duty:?}: {file}");
-      }
-    }
+  for (duty, moment) in duties {
+    assert_eq!(
+      guidance.block("talk", Some(duty)),
+      Some(format!("{}\n{}", read("live-talk"), read(&format!("live-{moment}")))),
+      "{duty:?}"
+    );
   }
 }

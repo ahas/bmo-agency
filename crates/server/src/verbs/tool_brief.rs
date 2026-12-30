@@ -155,16 +155,28 @@ pub fn skill_of(root: &Path, server: &str) -> Option<String> {
   skill_body(&found)
 }
 
-/// The skill a tool carries of its own, `bmo-tools-<name>` among the skills placed in agency's deploy tree under
-/// `root` (the home's `.local/share`), its front matter left out.
-pub fn tool_skill_of(root: &Path, tool: &str) -> Option<String> {
+// The folder name a tool's own skill stands under, ahead of the tool's name.
+const TOOL_SKILL: &str = "bmo-tools-";
+
+/// The skill a tool carries of its own, `bmo-tools-<name>` among the skills of the deploy tree of the service that
+/// registers it, under `root` (the home's `.local/share`), its front matter left out.
+pub fn tool_skill_of(root: &Path, server: &str, tool: &str) -> Option<String> {
   let entry = tool.rsplit('/').next()?;
 
   if entry.is_empty() || !entry.chars().all(|one| one.is_ascii_alphanumeric() || one == '-' || one == '_') {
     return None;
   }
 
-  skill_body(&root.join(format!("bmo-agency/deploy/prompts/skills/bmo-tools-{entry}/SKILL.md")))
+  let named = format!("{TOOL_SKILL}{entry}");
+  let found = skills_in(&root.join(format!("bmo-{server}")).join("deploy"))
+    .into_iter()
+    .find(|file| folder_of(file) == Some(named.as_str()))?;
+
+  skill_body(&found)
+}
+
+fn folder_of(skill: &Path) -> Option<&str> {
+  skill.parent().and_then(Path::file_name).and_then(|folder| folder.to_str())
 }
 
 fn skill_body(found: &Path) -> Option<String> {
@@ -183,13 +195,16 @@ fn skill_body(found: &Path) -> Option<String> {
 // (a research agent's own, a bench's), none of which says how the service's tools are used.
 fn service_skill(found: &[PathBuf], server: &str) -> Option<PathBuf> {
   let named = format!("bmo-{server}");
-  let own = found
+  // A tool's own skill says nothing of the service's other tools.
+  let shared: Vec<&PathBuf> = found
     .iter()
-    .find(|file| file.parent().and_then(Path::file_name).is_some_and(|folder| folder == named.as_str()));
+    .filter(|file| !folder_of(file).is_some_and(|folder| folder.starts_with(TOOL_SKILL)))
+    .collect();
+  let own = shared.iter().find(|file| folder_of(file) == Some(named.as_str()));
 
-  match (own, found) {
-    (Some(own), _) => Some(own.clone()),
-    (None, [only]) => Some(only.clone()),
+  match (own, shared.as_slice()) {
+    (Some(own), _) => Some((*own).clone()),
+    (None, [only]) => Some((*only).clone()),
     _ => None,
   }
 }
@@ -300,7 +315,7 @@ async fn tool_text(tool: &str) -> Reading<ToolText> {
   let server = skill_server(tool, raw.as_deref());
   let shared = std::env::home_dir().map(|home| home.join(".local/share"));
   let skill = shared.as_deref().and_then(|root| skill_of(root, &server));
-  let tool_skill = shared.as_deref().and_then(|root| tool_skill_of(root, tool));
+  let tool_skill = shared.as_deref().and_then(|root| tool_skill_of(root, &server, tool));
 
   Reading::Got(ToolText {
     own,

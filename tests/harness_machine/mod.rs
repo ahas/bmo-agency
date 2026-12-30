@@ -2,6 +2,7 @@
 //! health, the arbiter's master as a picture and a settings file show it, a model's use and a supervisor's
 //! system prompt, each stood in by what the machine holds.
 
+mod app_guidance;
 mod card_master;
 mod engine_health;
 mod gateway;

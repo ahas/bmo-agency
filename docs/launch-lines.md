@@ -125,8 +125,8 @@
   person the supervisor serves, where it gives any; then the chat role's documents with the tools paragraph composed for the program the
   session runs on, the rulebooks the line's policy names (the three answer rulebooks, the rulebook of a
   stored document, the rulebook for another agent's words and the one against destroying the system,
-  `prompts/rules/self-preservation.md`), the brain's discipline and the tool host's paragraph on finding
-  and using tools (`docs/api.md`, 「Calls agency makes」); then the persona — the base layer of the agent's
+  `prompts/rules/self-preservation.md`), with the apps' pieces in their places
+  (`docs/api.md`, 「Calls agency makes」); then the persona — the base layer of the agent's
   brain, or the one the send hands in where the brain gives none (`docs/sessions.md`, 「Document reload」),
   unless the chain chose none. On Claude Code the layers are handed over as one file, the whole system prompt
   in the CLI's own place (`--system-prompt-file`); on dsh, whose own prompt is its harness, every layer after

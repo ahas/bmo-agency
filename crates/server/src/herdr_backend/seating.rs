@@ -445,10 +445,15 @@ pub(super) async fn system_of(
       .await
       .map_err(|why| why.to_string())?;
 
+  let mut composition = settings.composition(&pinned.place, owner, persona);
+
+  composition.guidance =
+    crate::app_guidance::read(ground).await.map_err(|why| why.detail)?.chat.for_role(None);
+
   harness_machine::supervisor_prompt::system(
     &roots,
     supervisor,
-    &settings.composition(&pinned.place, owner, persona),
+    &composition,
     base.as_ref(),
     crate::lines::pieces::takes_harness(provider.name()),
     &layers,

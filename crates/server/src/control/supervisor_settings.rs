@@ -29,9 +29,11 @@ use crate::conversational::{Settings as Conversation, Shape, prompt_folder};
 use crate::hooks::Hooks;
 use crate::lines::plugged::Lines;
 use crate::now_ms;
+use crate::places::Ground;
 use crate::places::RoomTitle;
 use crate::supervisor_run::own_rooms::is_live_place;
 use crate::text::{grouped, length};
+use harness_machine::app_guidance::Guidance;
 use store::{all, one, run};
 
 /// Who answers a live talk where the settings name nobody, and the other answer.
@@ -301,6 +303,7 @@ impl Settings {
       persona: chosen_persona.or_else(|| self.persona.clone()),
       owner,
       talk: self.talk_duty(place),
+      guidance: Guidance::default(),
     }
   }
 }
@@ -443,6 +446,7 @@ async fn system<C: ConnectionTrait>(
   settings: &Settings,
   (provider, model): (&str, &str),
   deployment_owner: Option<Vec<i64>>,
+  guidance: Result<Guidance, String>,
 ) -> Result<String, Refused> {
   let chosen = one(
     db,
@@ -464,16 +468,17 @@ async fn system<C: ConnectionTrait>(
 
   let persona = crate::supervisor_choices::persona(db, supervisor.name, owner).await?;
 
+  let mut composition = settings.composition(supervisor.name, deployment_owner, persona);
+
+  // The screen shows why no prompt composes, in the prompt's place.
+  composition.guidance = match guidance {
+    Ok(guidance) => guidance,
+    Err(why) => return Ok(why),
+  };
+
   Ok(
-    supervisor_prompt::system(
-      roots,
-      supervisor,
-      &settings.composition(supervisor.name, deployment_owner, persona),
-      base.as_ref(),
-      harnessed,
-      &layers,
-    )
-    .unwrap_or_default(),
+    supervisor_prompt::system(roots, supervisor, &composition, base.as_ref(), harnessed, &layers)
+      .unwrap_or_default(),
   )
 }
 
@@ -491,6 +496,7 @@ async fn view(
   (roots, service): (&Roots, &AccountService),
   agent: &str,
   deployment_owner: Option<Vec<i64>>,
+  guidance: Result<Guidance, String>,
 ) -> Result<Value, Fault> {
   let row = supervisor_row(db, agent).await?;
   let prompts = prompt_folder(db, agent).await?;
@@ -550,6 +556,7 @@ async fn view(
         &settings,
         (&provider_now, &model_now),
         deployment_owner,
+        guidance,
       )
       .await?,
     )
@@ -1153,7 +1160,11 @@ pub async fn shown(
   let mode = tool_call::account_service::Mode::read(&roots.data);
   let service = AccountService::read(&roots.data, mode, |name| std::env::var(name).ok());
 
-  view(db, hooks, (roots, &service), agent, deployment_owner).await.map_err(said)
+  let guidance = Ok(crate::app_guidance::kept(&roots.data).unwrap_or_default().chat.for_role(None));
+
+  view(db, hooks, (roots, &service), agent, deployment_owner, guidance)
+    .await
+    .map_err(said)
 }
 
 /// A save of one supervisor's settings, read as a route's body is read and written whole or refused, by a
@@ -1183,6 +1194,14 @@ pub(super) async fn written_in(
   write(written, &row, agent, checked, by).await
 }
 
+// The apps' pieces the screen's prompt is composed with, or why none can be.
+async fn screen_guidance(ground: &Ground) -> Result<Guidance, String> {
+  match crate::app_guidance::read(ground).await {
+    Ok(read) => Ok(read.chat.for_role(None)),
+    Err(why) => Err(why.detail),
+  }
+}
+
 /// `GET /supervisors/{supervisorName}/settings`: one supervisor as its settings page shows it.
 pub struct SupervisorSettingsRead;
 
@@ -1197,7 +1216,10 @@ impl Route for SupervisorSettingsRead {
 
     let owner = crate::outbox::Receiver::owner_for_prompt(call.ground().env()).await;
 
-    match view(call.store(), &call.ground().hooks, (&roots(&call), &service), &agent, owner).await {
+    let guidance = screen_guidance(call.ground()).await;
+
+    match view(call.store(), &call.ground().hooks, (&roots(&call), &service), &agent, owner, guidance).await
+    {
       Ok(shown) => Ok(answer(StatusCode::OK, shown)),
       Err(fault) => fault.answer(),
     }
@@ -1273,7 +1295,9 @@ impl Route for SupervisorSettingsChange {
 
     let owner = crate::outbox::Receiver::owner_for_prompt(call.ground().env()).await;
 
-    match view(db, &call.ground().hooks, (&roots, &service), &agent, owner).await {
+    let guidance = screen_guidance(call.ground()).await;
+
+    match view(db, &call.ground().hooks, (&roots, &service), &agent, owner, guidance).await {
       Ok(shown) => Ok(answer(StatusCode::OK, shown)),
       Err(fault) => fault.answer(),
     }

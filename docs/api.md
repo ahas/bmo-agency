@@ -4622,7 +4622,7 @@ room the run answers, marked `ridesForGood` so it opens no send, no source left 
 /instructions/{instructionId}` once a run of that supervisor there goes out again (`docs/supply.md`, 「The facts
 told」).
 Of the brain it asks an agent's own brain made as the agent is registered, found by the agent's key,
-let go whole or only found for a preview, the discipline a chat launch's system prompt carries, and the
+let go whole or only found for a preview, the pieces apps declare for the agents' prompts, and the
 base layer of the agent's persona that prompt ends with; and for a supervisor's sleep (`docs/sleep.md`), the
 newest summary of its sleeps (`GET /brains/{brainId}/memories` by the type `reflection` and the label `sleep`),
 the tending started and read before a sleep (`POST` and `GET /brains/{brainId}/tending`),
@@ -4733,12 +4733,12 @@ asked」). It reaches the service filling the
   used.
 - **Making an agent's brain.** As a supervisor is registered (「supervisors」), the brain is asked for the agent's key first; where it answers one, nothing is made. A brain
   that cannot be reached, or refuses, leaves the agent registered and the failure logged.
-- **The tool discipline.** At a chat launch, the tool host's `GET /discipline` is read through its client
-  and its text, telling the session how to find and use a hosted tool with `bmo use`, is put into the
-  system prompt whole; agency writes nothing of its own about it. The control socket is the one
-  `BMO_MCP_HOST_SOCKET` names, else `bmo/mcp-host.sock` under the user's runtime directory. A host that
-  cannot be reached, or refuses,
-  leaves the paragraph out and the launch logs one sentence saying so.
+- **The apps' pieces.** As a prompt of the `chat` or `worker` line is composed, both lines' pieces are read
+  (`GET /prompts?line=`) and fill the places agency's texts hold for them (`{{app:<part>}}`), each held to the
+  talk duty and the role it names; a text with no line for a place of its own takes that place's pieces at its
+  end. The answer is kept in `agency/app-guidance.json` under the data folder and stands in while the brain does
+  not answer; with neither, the composition is refused with the reason. A deployment with no brain composes with
+  none.
 
 Each surface is a crate of its own repository, declared in the workspace manifest and allowed by
 the declaration's `base_libraries`, which the testbed's `dependencies` check holds; every other crate of another repository, a downstream's client among them,

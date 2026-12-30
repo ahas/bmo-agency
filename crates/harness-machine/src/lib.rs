@@ -5,6 +5,7 @@
 
 use serde::Serialize;
 
+pub mod app_guidance;
 pub mod card_master;
 pub mod engine_health;
 pub mod gateway;

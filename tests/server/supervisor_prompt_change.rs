@@ -3,6 +3,7 @@
 //! and the room's sends and logs stay whole, and a supervisor whose documents did not change keeps its
 //! session.
 
+use harness_machine::app_guidance::Guidance;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -74,8 +75,16 @@ fn the_next_send_is_composed_from_the_document_that_moved() {
   let dir = tempfile::tempdir().unwrap();
   let trees = trees(dir.path());
   let compose = || {
-    chat_system(&trees, &ChatDocuments::default(), None, [None, None], None, None, TalkDuty::Beside)
-      .unwrap()
+    chat_system(
+      &trees,
+      &ChatDocuments::default(),
+      None,
+      &Guidance::default(),
+      None,
+      None,
+      TalkDuty::Beside,
+    )
+    .unwrap()
   };
   let before = compose();
 

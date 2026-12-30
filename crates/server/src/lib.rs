@@ -13,6 +13,7 @@ mod agent_pictures;
 pub mod agent_roles;
 pub mod apart_places;
 pub mod apart_sessions;
+pub mod app_guidance;
 pub mod apps;
 pub mod asker;
 pub mod attachments;

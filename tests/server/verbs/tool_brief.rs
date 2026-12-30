@@ -383,17 +383,20 @@ fn a_skill_longer_than_one_hand_is_read_to_its_end() {
 #[test]
 fn a_tool_s_own_skill_comes_ahead_of_its_manual_with_its_first_call() {
   let root = tempfile::tempdir().unwrap();
-  let skill = root.path().join("bmo-agency/deploy/prompts/skills/bmo-tools-pc");
+  let skill = root.path().join("bmo-node/deploy/skills/bmo-tools-pc");
 
   std::fs::create_dir_all(&skill).unwrap();
   std::fs::write(skill.join("SKILL.md"), "---\nname: bmo-tools-pc\n---\n\n# Screen\n\nAct at once.\n")
     .unwrap();
 
-  let read = tool_skill_of(root.path(), "bmo/pc").unwrap();
+  let read = tool_skill_of(root.path(), "node", "bmo/pc").unwrap();
 
   assert!(read.starts_with("# Screen"), "{read}");
-  assert_eq!(tool_skill_of(root.path(), "bmo/say"), None);
-  assert_eq!(tool_skill_of(root.path(), "bmo/../pc_news"), None);
+  assert_eq!(tool_skill_of(root.path(), "node", "bmo/say"), None);
+  assert_eq!(tool_skill_of(root.path(), "receiver", "bmo/pc"), None);
+  assert_eq!(tool_skill_of(root.path(), "node", "bmo/../pc_news"), None);
+  // The one skill the tree holds is that tool's alone, so no other tool of the service is briefed with it.
+  assert_eq!(agency_server::verbs::tool_brief::skill_of(root.path(), "node"), None);
 
   let place = tempfile::tempdir().unwrap();
   let payload = call_of("pc");

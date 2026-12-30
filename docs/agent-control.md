@@ -5354,9 +5354,9 @@ Launch adapters require an installed archive before opening included work. Refus
 - **A brief is handed in pieces** of at most 3,000 UTF-16 units, head line included, which says what the text is,
   which part of it and whether more follows (`verbs/brief_pieces.rs`). A text is cut at its level-1 and level-2
   headings, a longer section at a block's end, a line's end or a character. Nothing of it is left out.
-- **A tool's own skill comes ahead of its manual.** A skill named `bmo-tools-<tool>` in agency's deploy tree,
-  `~/.local/share/bmo-agency/deploy/prompts/skills`, where the deployment places it from the skills repository, is
-  handed with the tool's first call, after the tool's own words and in its own order.
+- **A tool's own skill comes ahead of its manual.** A skill named `bmo-tools-<tool>` in a `skills` folder of the
+  deploy tree of the service that registers the tool is handed with the tool's first call, after the tool's own
+  words and in its own order. It is that tool's alone, never its service's skill.
 - **What the call needs goes first:** the lessons, the tool's own words, the tool's own skill, the preamble of the manual and the
   sections that name the tool, those naming it most first, then the same of the skill, then the rest; a text none
   of whose sections names the tool goes in its own order. What one hook holds of that goes with the call, and the

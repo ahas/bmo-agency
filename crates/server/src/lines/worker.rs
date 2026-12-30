@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use harness_machine::app_guidance::{self, Guidance};
 use harness_providers::Machine;
 use policy::base_prompts::BASE_PROMPTS;
 use regex::Regex;
@@ -146,7 +147,7 @@ fn change_rules_of<'a>(trees: &Trees, role: Option<&'a str>) -> (PathBuf, Option
 /// The report trailer every job is held to, the folders of the worker plugin's skills and of those the services
 /// offer and the plain-writing rulebook filled in as the deployments show them (docs/launch-lines.md): `shown` is
 /// the code root by the deployment's link, the documents being read out of `trees`.
-pub fn job_trailer(trees: &Trees, shown: &Trees) -> Result<String, Refusal> {
+pub fn job_trailer(trees: &Trees, shown: &Trees, guidance: &Guidance) -> Result<String, Refusal> {
   let documents = trees.agent_dir(LINE);
   let offered = super::plugged::skill_folders(&trees.data)
     .into_iter()
@@ -159,10 +160,12 @@ pub fn job_trailer(trees: &Trees, shown: &Trees) -> Result<String, Refusal> {
     .join(", ");
   let plain = shown.rulebook_path("plain-writing").to_string_lossy().into_owned();
 
-  Ok(super::render(
+  let trailer = super::render(
     &read_required(&documents.join("trailer.md"))?,
     &[("skills", &skills), ("plainWriting", &plain)],
-  ))
+  );
+
+  Ok(guidance.fill(&trailer, app_guidance::ENDING, None))
 }
 
 /// Every worker's rules, the notices piece and the result-language piece after them where the run's model names its languages, the
@@ -180,20 +183,23 @@ pub fn standing_rules(
   documents: Option<&str>,
   languages: Option<&str>,
   platform: bool,
+  guidance: &Guidance,
 ) -> Result<StandingRules, Refusal> {
   let own_path = folder.map(|folder| trees.agent_dir(folder).join("own-rules.md"));
   let own = match &own_path {
     Some(path) if path.exists() => Some(read_required(path)?),
     _ => None,
   };
+  let standing = read_required(&trees.agent_dir(LINE).join("standing-rules.md"))?;
   let mut parts = vec![
-    read_required(&trees.agent_dir(LINE).join("standing-rules.md"))?,
+    guidance.fill(&standing, app_guidance::STANDING, None),
     read_required(&trees.notices_path())?,
   ];
   let (change_path, change_role) = change_rules_of(trees, role);
+  let change_places = if change_role.is_some() { app_guidance::CLOSE } else { app_guidance::CHANGE };
 
   parts.extend(languages.map(str::to_owned));
-  parts.push(read_required(&change_path)?);
+  parts.push(guidance.fill(&read_required(&change_path)?, change_places, None));
   parts.push(rulebook(trees, SELF_PRESERVATION)?);
   if platform {
     for name in PLATFORM_RULEBOOKS {
@@ -222,7 +228,9 @@ pub fn standing_rules(
     (false, None) => format!("{name}-own-node"),
   };
   // Rules built from a role's own change rules never share a file with another role's.
-  let name = match change_role {
+  // Rules holding a piece of one role's are that role's alone too.
+  let ruled = [app_guidance::STANDING, app_guidance::CHANGE, app_guidance::ENDING].concat();
+  let name = match change_role.or(role.filter(|_| guidance.held_to_a_role(&ruled))) {
     Some(role) => format!("{name}-{role}"),
     None => name,
   };
@@ -617,8 +625,9 @@ async fn run_on_line(
     code: ground.shown_code_root(),
     ..trees.clone()
   };
+  let guidance = crate::app_guidance::read(ground).await?.worker.for_role(role);
   let trailer = match worker {
-    Some(_) => Some(job_trailer(trees, &shown)?),
+    Some(_) => Some(job_trailer(trees, &shown, &guidance)?),
     None => None,
   };
   let languages = result_languages(ground, trees, provider, model).await?;
@@ -636,17 +645,13 @@ async fn run_on_line(
     documents.as_deref(),
     languages.as_deref(),
     platform,
+    &guidance,
   )?;
   let above = match role {
     Some(role) => {
-      with_provider_prompt(
-        ground,
-        role,
-        seat.as_ref(),
-        provider,
-        super::role_prompt(&ground.db, role, Some(cwd)).await,
-      )
-      .await
+      let prompt = guidance.in_role_prompt(super::role_prompt(&ground.db, role, Some(cwd)).await);
+
+      with_provider_prompt(ground, role, seat.as_ref(), provider, prompt).await
     }
     None => None,
   };

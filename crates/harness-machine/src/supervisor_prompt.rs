@@ -17,6 +17,8 @@ use policy::supervisors::SUPERVISORS;
 use regex::{Captures, Regex};
 use serde::Deserialize;
 
+use crate::app_guidance::{self, Guidance};
+
 // The rulebook every agent that acts is given, which no setting leaves out.
 const SELF_PRESERVATION: &str = "self-preservation";
 
@@ -49,6 +51,9 @@ pub struct Composition {
   /// The part its session takes in a live talk, whose rules follow the page.
   #[serde(default)]
   pub talk: TalkDuty,
+  /// The apps' pieces of the chat line, which the composer reads and hands.
+  #[serde(skip)]
+  pub guidance: Guidance,
 }
 
 /// What stands between a supervisor's harness and its role, and whether its persona closes the prompt
@@ -262,7 +267,7 @@ pub fn folder(roots: &Roots, agent: &str) -> PathBuf {
 /// its folder. The folder is named by its path to a supervisor the
 /// platform's rules reach alone, since the path stands under the platform's own data root; any other is told it
 /// in the prompt layers' words (docs/prompt-layers.md).
-fn tools_text(roots: &Roots, agent: &str, layers: &Layers) -> io::Result<String> {
+fn tools_text(roots: &Roots, agent: &str, layers: &Layers, guidance: &Guidance) -> io::Result<String> {
   let template = roots.agent_file("pieces", "tools.md")?;
   let workplace = if layers.platform {
     folder(roots, agent).display().to_string()
@@ -270,7 +275,9 @@ fn tools_text(roots: &Roots, agent: &str, layers: &Layers) -> io::Result<String>
     PROMPT_LAYERS.workplace_unnamed.clone()
   };
 
-  Ok(render(&template, &BTreeMap::from([("workplace", workplace)])))
+  let said = render(&template, &BTreeMap::from([("workplace", workplace)]));
+
+  Ok(guidance.fill(&said, app_guidance::HANDS, None))
 }
 
 /// What a base prompt's values read on this machine for one run: the run's folder and model, and the
@@ -355,24 +362,19 @@ pub fn piece(
       let values = BTreeMap::from([
         ("label", supervisor.standing_name().to_owned()),
         ("call_names", supervisor.called_by()),
-        ("tools", tools_text(roots, supervisor.name, layers)?),
+        ("tools", tools_text(roots, supervisor.name, layers, &settings.guidance)?),
       ]);
 
-      Ok(render(&frame, &values))
+      Ok(settings.guidance.fill(&render(&frame, &values), app_guidance::FRAME, None))
     }
     "page" => {
       let system = &CHAT_LINE.system;
-      let mut parts = vec![roots.agent_file("chat", &system.page)?];
+      let talk = Some(settings.talk);
+      let page = roots.agent_file("chat", &system.page)?;
+      let mut parts = vec![settings.guidance.fill(&page, app_guidance::PAGE, talk)];
 
       parts.extend(settings.owner.as_deref().map(|owner| system.owner_paragraph(owner)));
-
-      let talk = system
-        .talk_files(settings.talk)
-        .iter()
-        .map(|file| roots.agent_file("chat", file))
-        .collect::<io::Result<Vec<_>>>()?;
-
-      parts.push(talk.join("\n"));
+      parts.extend(settings.guidance.block(app_guidance::TALK, talk));
 
       Ok(parts.join("\n\n"))
     }

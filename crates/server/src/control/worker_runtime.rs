@@ -87,7 +87,8 @@ impl Route for JobDocuments {
       code: ground.shown_code_root(),
       ..trees.clone()
     };
-    let trailer = crate::lines::worker::job_trailer(&trees, &shown)?;
+    let guidance = crate::app_guidance::read(ground).await?.worker.for_role(None);
+    let trailer = crate::lines::worker::job_trailer(&trees, &shown, &guidance)?;
     let handoff = rules_of(ground, &worker)
       .await?
       .and_then(|folder| std::fs::read_to_string(trees.agent_dir(&folder).join("handoff.md")).ok())

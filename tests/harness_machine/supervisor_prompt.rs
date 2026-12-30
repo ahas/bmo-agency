@@ -1,6 +1,7 @@
 //! A supervisor's system prompt: the role whole and the persona, the base prompt's values, and the persona read
 //! out of the prompt folder its row names rather than one named after it.
 
+use harness_machine::app_guidance::{Guidance, Piece};
 use std::path::Path;
 
 use harness_machine::supervisor_prompt::*;
@@ -16,6 +17,27 @@ const PAL: Supervisor = Supervisor {
   call_names: &[],
   prompts: Some("pal-prompts"),
 };
+
+// What composing reads where an app's live talk rules stand: the shared rules and each duty's own.
+fn talking() -> Composition {
+  let piece = |order: i64, when: Option<&str>, name: &str| Piece {
+    part: "talk".into(),
+    order,
+    when: when.into_iter().map(str::to_owned).collect(),
+    text: format!("- the {name} rules"),
+    ..Piece::default()
+  };
+  let mut pieces = vec![piece(10, None, "live-talk")];
+
+  for duty in ["apart", "working", "beside"] {
+    pieces.push(piece(20, Some(&format!("talk-{duty}")), &format!("live-talk-{duty}")));
+  }
+
+  Composition {
+    guidance: Guidance(pieces),
+    ..Composition::default()
+  }
+}
 
 // A tree of agent documents, each naming what it is, and the roots over it.
 fn roots(dir: &Path) -> Roots {
@@ -39,9 +61,6 @@ fn roots(dir: &Path) -> Roots {
     "frame of {{label}}, called {{call_names}}\n{{tools}}\n{{unknown}}",
   );
   write("prompts/agents/chat/system.md", "the page");
-  for name in ["live-talk", "live-talk-apart", "live-talk-working", "live-talk-beside"] {
-    write(&format!("prompts/agents/chat/{name}.md"), &format!("the {name} rules"));
-  }
   write("prompts/agents/pieces/tools.md", "tools at {{workplace}}");
   write("prompts/agents/pal-prompts/persona.md", "persona file");
   write("prompts/agents/tester-pal/persona.md", "the name's persona, never read");
@@ -95,12 +114,11 @@ fn a_prompt_folder_that_is_not_one_plain_name_is_refused() {
 #[test]
 fn the_prompt_is_the_rulebook_the_role_whole_then_the_persona() {
   let dir = tempfile::tempdir().unwrap();
-  let composed =
-    system(&roots(dir.path()), PAL, &Composition::default(), None, false, &Layers::default()).unwrap();
+  let composed = system(&roots(dir.path()), PAL, &talking(), None, false, &Layers::default()).unwrap();
 
   assert_eq!(
     composed,
-    "RULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{unknown}}\n\nthe page\n\nthe live-talk rules\nthe live-talk-beside rules\n\nRULEBOOK prompts/rules/plain-writing.md:\nplain words\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\npersona file"
+    "RULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{unknown}}\n\nthe page\n\n- the live-talk rules\n- the live-talk-beside rules\n\nRULEBOOK prompts/rules/plain-writing.md:\nplain words\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\npersona file"
   );
 }
 
@@ -141,7 +159,7 @@ fn the_base_prompt_is_the_harness_and_the_settings_persona_closes_the_prompt() {
   let roots = roots(dir.path());
   let settings = Composition {
     persona: Some("short".into()),
-    ..Composition::default()
+    ..talking()
   };
   let base = Base {
     text: "\nRun in {{cwd}} on {{model}} for {{nobody}}.\n".into(),
@@ -153,7 +171,7 @@ fn the_base_prompt_is_the_harness_and_the_settings_persona_closes_the_prompt() {
   assert_eq!(
     system(&roots, PAL, &settings, Some(&base), true, &Layers::default()).unwrap(),
     format!(
-      "Run in {home} on model-0-1 for {{{{nobody}}}}.\n\nRULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{{{unknown}}}}\n\nthe page\n\nthe live-talk rules\nthe live-talk-beside rules\n\nRULEBOOK prompts/rules/plain-writing.md:\nplain words\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\nshort"
+      "Run in {home} on model-0-1 for {{{{nobody}}}}.\n\nRULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{{{unknown}}}}\n\nthe page\n\n- the live-talk rules\n- the live-talk-beside rules\n\nRULEBOOK prompts/rules/plain-writing.md:\nplain words\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\nshort"
     )
   );
 }
@@ -297,14 +315,14 @@ fn the_page_piece_is_the_chat_page_with_the_owner_after_it_where_one_is_read() {
   let dir = tempfile::tempdir().unwrap();
   let roots = roots(dir.path());
   let layers = Layers::default();
-  let without = piece(&roots, PAL, "page", (&Composition::default(), &layers)).unwrap();
+  let without = piece(&roots, PAL, "page", (&talking(), &layers)).unwrap();
   let owned = Composition {
     owner: Some(vec![4242, 5252]),
-    ..Composition::default()
+    ..talking()
   };
   let with = piece(&roots, PAL, "page", (&owned, &layers)).unwrap();
 
-  assert_eq!(without, "the page\n\nthe live-talk rules\nthe live-talk-beside rules");
+  assert_eq!(without, "the page\n\n- the live-talk rules\n- the live-talk-beside rules");
   assert!(with.starts_with("the page\n\n"), "{with}");
   assert!(with.contains("4242, 5252"), "{with}");
   assert!(!with.contains("{owner}"), "{with}");
@@ -318,12 +336,9 @@ fn the_page_piece_holds_the_shared_talk_rules_and_its_duty_s_own_alone() {
   for (talk, own) in
     [(TalkDuty::Apart, "apart"), (TalkDuty::Working, "working"), (TalkDuty::Beside, "beside")]
   {
-    let settings = Composition {
-      talk,
-      ..Composition::default()
-    };
+    let settings = Composition { talk, ..talking() };
     let page = piece(&roots, PAL, "page", (&settings, &Layers::default())).unwrap();
 
-    assert_eq!(page, format!("the page\n\nthe live-talk rules\nthe live-talk-{own} rules"));
+    assert_eq!(page, format!("the page\n\n- the live-talk rules\n- the live-talk-{own} rules"));
   }
 }

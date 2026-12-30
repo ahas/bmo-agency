@@ -19,6 +19,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use agent_host::place::ResidentCommand;
+use harness_machine::app_guidance::{self, Guidance};
 use harness_machine::supervisor_prompt::{Layers, OVERRUNS_RULEBOOK};
 use harness_providers::claude_code::ClaudeCode;
 use policy::run_lines::RUN_LINES;
@@ -224,16 +225,15 @@ pub async fn documents(db: &impl sea_orm::ConnectionTrait) -> ChatDocuments {
 
 /// The chat's system prompt: the base persona under its header where one is handed, then the role — its one
 /// page, the absolute rules bare, the tools paragraph for the program the session runs on where one is
-/// composed, and the rulebooks it reads, each named, the brain's discipline where the brain answered one, and
-/// the tool host's paragraph on finding and using tools where the host answered one. The owner's paragraph, where
-/// the receiver named him, follows the page, and the live talk's rules for the session's duty follow that
-/// (docs/agent-documents.md, 「The chat's page」). A document the owner
-/// keeps a text of stands as that text, and its file stands where none is kept.
+/// composed, and the rulebooks it reads, each named, with the apps' pieces in their places. The owner's
+/// paragraph, where the receiver named him, follows the page, and the live talk's rules for the session's duty
+/// follow that (docs/agent-documents.md, 「The chat's page」). A document the owner keeps a text of stands as
+/// that text, and its file stands where none is kept.
 pub fn chat_system(
   trees: &Trees,
   documents: &ChatDocuments,
   base_persona: Option<&str>,
-  disciplines: [Option<&str>; 2],
+  guidance: &Guidance,
   tools: Option<&str>,
   owner: Option<&[i64]>,
   talk: TalkDuty,
@@ -246,36 +246,30 @@ pub fn chat_system(
       None => read_required(&path),
     }
   };
-  let mut parts = vec![document("page", chat.join(&system.page))?];
+  let page = document("page", chat.join(&system.page))?;
+  let mut parts = vec![guidance.fill(&page, app_guidance::PAGE, Some(talk))];
 
   if let Some(owner) = owner {
     parts.push(system.owner_paragraph(owner));
   }
 
-  let talk_rules = system
-    .talk_files(talk)
-    .iter()
-    .map(|file| read_required(&chat.join(file)))
-    .collect::<Result<Vec<_>, _>>()?;
-
-  parts.push(talk_rules.join("\n"));
+  parts.extend(guidance.block(app_guidance::TALK, Some(talk)));
   parts.push(document(
     "absolute-rules",
     trees.code.join("prompts").join("rules").join(&system.absolute_rules),
   )?);
 
   if let Some(tools) = tools.map(str::trim).filter(|text| !text.is_empty()) {
-    parts.push(tools.to_owned());
+    parts.push(match guidance.sentences(app_guidance::TOOLS) {
+      Some(more) => format!("{tools} {more}"),
+      None => tools.to_owned(),
+    });
   }
 
   for name in &system.rulebooks {
     parts.push(rulebook(trees, name)?);
   }
-  for discipline in disciplines {
-    if let Some(discipline) = discipline.map(str::trim).filter(|text| !text.is_empty()) {
-      parts.push(discipline.to_owned());
-    }
-  }
+  parts.extend(guidance.block(app_guidance::DISCIPLINES, Some(talk)));
 
   let system = parts.join("\n\n");
 
@@ -325,8 +319,8 @@ pub struct SystemParts {
   pub agent: String,
   pub above: Option<String>,
   pub persona: Option<String>,
-  pub discipline: Option<String>,
-  pub tool_discipline: Option<String>,
+  /// The apps' pieces of the chat line the supervisor is given.
+  pub guidance: Guidance,
   pub servers: Vec<String>,
   /// The tool host's entries shown by name beside the line policy's own: what the placed tools show on the line, a
   /// live talk's, and where the program stands on a node, those standing in for its servers (docs/person-nodes.md,
@@ -373,7 +367,7 @@ impl SystemParts {
       trees,
       &self.documents,
       None,
-      [self.discipline.as_deref(), self.tool_discipline.as_deref()],
+      &self.guidance,
       Some(&tools),
       self.owner.as_deref(),
       self.talk,
@@ -658,9 +652,8 @@ pub struct ComposedSystem {
   pub persona: super::persona::BasePersona,
 }
 
-/// The system prompt a chat session of `agent` is composed with: the harness opening, the brain's and the tool
-/// host's disciplines, the base persona, the role's prompt where the agent holds a role, the documents and the
-/// servers it is handed. Composed for a send, and on its own to tell whether the prompt a session holds has
+/// The system prompt a chat session of `agent` is composed with: the harness opening, the apps' pieces, the base
+/// persona, the role's prompt where the agent holds a role, the documents and the servers it is handed. Composed for a send, and on its own to tell whether the prompt a session holds has
 /// moved (docs/sessions.md, 「Session replacement」).
 pub async fn composed_system(
   ground: &Ground,
@@ -670,29 +663,13 @@ pub async fn composed_system(
   cwd: Option<&str>,
   base_persona: Option<&str>,
 ) -> Result<ComposedSystem, Refusal> {
-  // The four reads of other services, none resting on another, go out together.
-  let (discipline, tool_discipline, reference, receiver_owner) = tokio::join!(
-    ground.peers.brain.discipline(),
-    super::token::discipline(ground),
+  // The reads of other services, none resting on another, go out together.
+  let (guidance, reference, receiver_owner) = tokio::join!(
+    crate::app_guidance::read(ground),
     ground.peers.gate.reference(agent, vec![]),
     crate::outbox::Receiver::owner_for_prompt(ground.env()),
   );
-  let discipline = match discipline {
-    Ok(text) => Some(text),
-    Err(why) => {
-      eprintln!("agency: the brain's discipline could not be read; the chat launches without it: {why}");
-      None
-    }
-  };
-  let tool_discipline = match tool_discipline {
-    Ok(text) => Some(text),
-    Err(why) => {
-      eprintln!(
-        "agency: the tool host's discipline could not be read; the chat launches without it: {why}"
-      );
-      None
-    }
-  };
+  let guidance = guidance?;
   // The account the supervisor serves, none for one of no account and for an agent that is no supervisor, and
   // whether it serves the platform.
   let row = crate::supervisors::named(&ground.db, agent)
@@ -722,7 +699,11 @@ pub async fn composed_system(
   };
   let role = crate::conversational::role_of(&ground.db, agent).await.ok().flatten();
   let above = match role.as_deref() {
-    Some(role) => super::role_prompt(&ground.db, role, cwd).await,
+    Some(role) => {
+      let prompt = super::role_prompt(&ground.db, role, cwd).await;
+
+      guidance.worker.for_role(Some(role)).in_role_prompt(prompt)
+    }
     None => None,
   };
   let talk = Settings::of(&ground.db, agent).await.map_err(|why| fault(why.error))?.talk_duty(place);
@@ -753,8 +734,7 @@ pub async fn composed_system(
     talk,
     above,
     persona: persona.text.clone(),
-    discipline,
-    tool_discipline,
+    guidance: guidance.chat.for_role(role.as_deref()),
     documents,
     owner: receiver_owner,
     reference,

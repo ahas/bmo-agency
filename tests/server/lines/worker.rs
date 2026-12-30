@@ -3,6 +3,7 @@
 //! base it chose, and an account naming none with no choice made hands the platform's harness opening
 //! with the same rules after it (docs/base-prompts.md, 「What each agent is sent」).
 
+use harness_machine::app_guidance::Guidance;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -574,9 +575,12 @@ async fn a_run_of_another_account_is_told_its_own_node_in_the_platform_s_rules_p
   let home = tempfile::tempdir().unwrap();
   let ground = ground(&scratch, &home).await;
   let trees = Trees::of(&ground);
-  let platform = standing_rules(&trees, None, None, None, None, None, None, true).unwrap();
-  let account = standing_rules(&trees, None, None, None, None, None, None, false).unwrap();
-  let job = standing_rules(&trees, None, Some("repo"), None, None, None, None, false).unwrap();
+  let platform =
+    standing_rules(&trees, None, None, None, None, None, None, true, &Guidance::default()).unwrap();
+  let account =
+    standing_rules(&trees, None, None, None, None, None, None, false, &Guidance::default()).unwrap();
+  let job = standing_rules(&trees, None, Some("repo"), None, None, None, None, false, &Guidance::default())
+    .unwrap();
 
   assert!(platform.text.contains("RULEBOOK prompts/platform/environment.md"), "{}", platform.text);
   assert!(!platform.text.contains("RULEBOOK prompts/rules/own-node.md"), "{}", platform.text);
@@ -607,8 +611,9 @@ async fn the_verifier_carries_its_own_short_change_rules_and_every_other_run_the
   let home = tempfile::tempdir().unwrap();
   let ground = ground(&scratch, &home).await;
   let trees = Trees::of(&ground);
-  let rules =
-    |role: Option<&str>| standing_rules(&trees, None, Some("repo"), role, None, None, None, true).unwrap();
+  let rules = |role: Option<&str>| {
+    standing_rules(&trees, None, Some("repo"), role, None, None, None, true, &Guidance::default()).unwrap()
+  };
   let verifier = rules(Some("verifier"));
   let all = [rules(Some("scout")), rules(Some("coder")), rules(None)];
 
@@ -692,4 +697,52 @@ async fn a_default_run_and_a_listed_role_s_run_each_keep_their_own_skills() {
   assert!(held.contains(&"dives".to_owned()), "{held:?}");
   assert_eq!(held_in(&listed.plugin_dir), ["bmo-asking"]);
   assert_eq!(held_in(&default.plugin_dir), held);
+}
+
+// The apps' pieces stand in a role's run: the role's own after its prompt, the standing rules' in the rules.
+// The same pieces compose the same files, and a changed piece another.
+#[tokio::test]
+async fn a_role_s_run_carries_the_apps_pieces_and_moves_only_as_they_do() {
+  use crate::server::app_guidance::{Said, brain, piece};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let pieces = |ruled: &str| {
+    Some(vec![
+      piece("worker", "role", &["tracer"], &[], "The tracer's piece."),
+      piece("worker", "role", &["other"], &[], "Another role's piece."),
+      piece("worker", "item", &[], &[], ruled),
+    ])
+  };
+  let said: Said = std::sync::Arc::new(std::sync::Mutex::new(pieces("## Keeping to it")));
+  let address = brain(&said).await;
+  let machine = Machine::with_env(
+    [("HOME".to_owned(), home.path().to_string_lossy().into_owned())],
+    home.path().join("data"),
+  );
+  let service = Service::new(
+    scratch.db().clone(),
+    Config::read(|name| (name == "AGENCY_BRAIN_URL").then(|| address.clone())).unwrap(),
+  );
+  let ground = Ground::new(&service, &machine, None);
+
+  tracer(&scratch).await;
+
+  let trees = Trees::of(&ground);
+  let run = || async {
+    role_run(&ground, &trees, "tracer", None, None, "claude-sonnet-5", "/work", "claude-code")
+      .await
+      .unwrap()
+  };
+  let first = run().await;
+  let system = std::fs::read_to_string(&first.harnessed).unwrap();
+
+  assert!(system.contains("Trace the road.\n\nThe tracer's piece."), "{system}");
+  assert!(system.contains("## Keeping to it"), "{system}");
+  assert!(!system.contains("Another role's piece."), "{system}");
+  assert_eq!(run().await.harnessed, first.harnessed);
+
+  *said.lock().unwrap() = pieces("## Keeping to it closely");
+
+  assert_ne!(run().await.harnessed, first.harnessed);
 }

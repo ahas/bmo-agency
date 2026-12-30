@@ -195,8 +195,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   It names the read path too: what
   the send does not already hold of a person, a room or a thing is looked up with the brain's
   `brain_list`, by its subject and type, or `brain_similar`, by the question's words, and a document or a
-  rule with the gate's `reference_search` and then `reference_piece`. The brain's own discipline for
-  writing and reading stands in the brain's own document, which the prompt hands in. A server that does not attach
+  rule with the gate's `reference_search` and then `reference_piece`. How the brain is written and read
+  is the brain's own piece, which the prompt takes in. A server that does not attach
   is told to the session afterwards (`docs/agent-control.md`, 「What a resident send reads」).
 - **The rulebooks the role carries hold rules, never past cases:** a rulebook states what an answer
   is, and no example answer or account of a send that went wrong stands in one, since an example becomes
@@ -266,11 +266,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   and `prompts/rules/plain-writing.md`; then the rulebook of a stored document the session files or
   rewrites, `prompts/rules/document-writing.md`, which carries plain writing into a document's shape,
   diagrams and language; then `prompts/rules/agent-words.md`, for a send another agent's words woke; then
-  the rule against destroying the system, `prompts/rules/self-preservation.md`; then the brain's
-  discipline, how the agent reads and writes its long-term memory every send, read from the brain at
-  the launch through its client and left out where no brain answers; then the tool host's paragraph on
-  finding and using tools with `bmo use`, read from the tool host at the launch through its client, whole
-  and as the host words it, and left out where the host does not answer. The persona that opens the prompt is
+  the rule against destroying the system, `prompts/rules/self-preservation.md`; then the pieces apps declare for
+  what follows the rulebooks (`docs/api.md`, 「Calls agency makes」). The persona that opens the prompt is
   the base layer of the agent's own brain, or the one the send hands in where the brain gives none
   (`docs/sessions.md`, 「Document reload」), left out where the delegation chain chose none for the person
   the supervisor serves (`docs/prompt-layers.md`, 「The persona's choice」).

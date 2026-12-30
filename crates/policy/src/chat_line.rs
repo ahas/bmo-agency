@@ -10,22 +10,12 @@ pub struct System {
   pub absolute_rules: String,
   /// The paragraph the owner's user numbers are told in, after the page; `{owner}` is filled.
   pub owner: String,
-  /// The live talk's rule files for each part a session takes in a talk.
-  pub live_talk: LiveTalk,
   pub rulebooks: Vec<String>,
   /// The platform's rulebooks a supervisor of no account, or one serving the platform, reads on this line.
   pub platform: Vec<String>,
   /// The rulebooks under prompts/rules/ any other supervisor of an account reads on this line in the platform's
   /// rulebooks' place: where its work stands.
   pub account: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LiveTalk {
-  pub apart: Vec<String>,
-  pub working: Vec<String>,
-  pub beside: Vec<String>,
 }
 
 /// The part a session takes in its supervisor's live talk.
@@ -42,15 +32,6 @@ pub enum TalkDuty {
 }
 
 impl System {
-  /// The files under the chat's prompt folder that hold the live talk's rules for a session of this duty.
-  pub fn talk_files(&self, duty: TalkDuty) -> &[String] {
-    match duty {
-      TalkDuty::Apart => &self.live_talk.apart,
-      TalkDuty::Working => &self.live_talk.working,
-      TalkDuty::Beside => &self.live_talk.beside,
-    }
-  }
-
   /// The owner paragraph for every user number the owner writes as.
   pub fn owner_paragraph(&self, owner: &[i64]) -> String {
     let numbers = owner.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");

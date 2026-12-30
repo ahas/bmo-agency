@@ -9,8 +9,9 @@ use std::sync::Arc;
 use bmo_brain_client::{
   Brain as BrainMember, BrainClient, BrainKind, BrainsQuery, ClientFailure, ConsolidationQuery,
   Declaration, DeclaredMemory, HolderReach, Learning, MemoriesQuery, NewBrain, NewMemory, PersonaQuery,
-  RecallHealth, SubjectsQuery, Tending,
+  PromptLine, RecallHealth, SubjectsQuery, Tending,
 };
+use harness_machine::app_guidance::Piece;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -141,6 +142,10 @@ pub trait Brain: Send + Sync {
   fn reset<'a>(&'a self, agent: &'a str, preview: bool) -> Asking<'a, BrainReset>;
   /// The discipline a supervisor's system prompt carries: how it reads and writes its brain every send.
   fn discipline(&self) -> Asking<'_, String>;
+  /// The pieces apps declare for one line's prompt; none where no brain is deployed.
+  fn prompts(&self, _line: PromptLine) -> Asking<'_, Option<Vec<Piece>>> {
+    Box::pin(async { Ok(None) })
+  }
   /// The persona the agent's brain renders of the layers named, comma-separated.
   fn persona<'a>(&'a self, agent: &'a str, layers: &'a str) -> Asking<'a, Rendered>;
   /// How the brain's recalls of the last quarter hour went; none where no brain is deployed or it does not say.
@@ -539,6 +544,20 @@ impl Brain for PublishedBrain {
 
   fn reset<'a>(&'a self, agent: &'a str, preview: bool) -> Asking<'a, BrainReset> {
     Box::pin(async move { self.let_go(agent, preview).await })
+  }
+
+  fn prompts(&self, line: PromptLine) -> Asking<'_, Option<Vec<Piece>>> {
+    Box::pin(async move {
+      let answered = keyed_call!(self.client, client => client.prompts(line)).await.map_err(fault)?;
+
+      serde_json::to_value(answered.items)
+        .and_then(serde_json::from_value)
+        .map(Some)
+        .map_err(|why| PeerFault::Malformed {
+          peer: PEER,
+          detail: format!("the pieces: {why}"),
+        })
+    })
   }
 
   fn discipline(&self) -> Asking<'_, String> {

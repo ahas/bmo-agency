@@ -148,20 +148,6 @@ pub async fn holder_of(ground: &Ground, token: &str) -> Option<(String, BTreeSet
   }
 }
 
-/// The tool host's paragraph on finding and using tools, as it words it, or why the host gave none: the
-/// issuer token is not there, the socket does not answer, or the host refused.
-pub async fn discipline(ground: &Ground) -> Result<String, String> {
-  let socket = host_socket(ground);
-  let Some(token) = issuer_token(ground) else {
-    return Err(format!("mcp-host at {}: the issuer token is not there", socket.display()));
-  };
-
-  pocket(ground, token)
-    .discipline()
-    .await
-    .map_err(|why| format!("mcp-host at {}: {why}", socket.display()))
-}
-
 /// Whether a record issued for `holder` now would hold `capability` among the capabilities that operate the
 /// platform: a supervisor, the holder by its own name, the administrator's grant reaches, its tool limit naming the
 /// capability where it names any. A record keeps what was true when it was issued, so a route that lets such a
