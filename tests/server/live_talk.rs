@@ -429,3 +429,57 @@ async fn a_talk_reads_the_settings_of_the_room_its_start_names() {
   forget(stand.scratch.db(), HOME, false).await.unwrap();
   assert_eq!(pointers().await, 0, "a forgotten room is read by no talk");
 }
+
+// The talk's standing program: the advisor and effort it was launched with, and its thinking budget.
+fn launched_on(stand: &Stand) -> (Option<String>, Option<String>, Option<String>) {
+  let command = Place::of(&stand.ground.roots.data, &lane().place())
+    .program()
+    .expect("the talk's program stands")
+    .command;
+  let after = |flag: &str| command.args.windows(2).find(|pair| pair[0] == flag).map(|pair| pair[1].clone());
+
+  (after("--advisor"), after("--effort"), command.env.get("MAX_THINKING_TOKENS").cloned())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_talk_goes_out_on_its_own_settings_and_not_the_supervisor_s_road_in_both_prompt_shapes() {
+  let fastest = (None, Some("low".to_owned()), Some("0".to_owned()));
+
+  for (scope, shape) in [("agent", "window"), ("room", "pieces")] {
+    let stand = stand(None).await;
+
+    stand
+      .scratch
+      .run(
+        r#"UPDATE "supervisors" SET "session_scope" = $2, "prompt_shape" = $3, "model" = 'claude-sonnet-4-6',
+                                    "effort" = 'high', "thinking" = 'on', "advisor" = 'claude-opus-5-5'
+           WHERE "name" = $1"#,
+        vec![AGENT.into(), scope.into(), shape.into()],
+      )
+      .await;
+    played(&stand);
+    started(&stand).await;
+    answered(&stand).await;
+    assert_eq!(launched_on(&stand), fastest, "{shape}");
+    assert!(started(&stand).await, "{shape}: unchanged settings go on in the session");
+
+    stand
+      .scratch
+      .run(
+        r#"INSERT INTO "supervisor_settings" ("agent", "live_advisor") VALUES ($1, 'claude-opus-5-5')"#,
+        vec![AGENT.into()],
+      )
+      .await;
+    answered(&stand).await;
+    answered(&stand).await;
+    assert_eq!(launched_on(&stand), fastest, "{shape}: the talk under way keeps what it opened on");
+
+    assert!(!started(&stand).await, "{shape}: the next talk opens anew");
+    answered(&stand).await;
+    assert_eq!(
+      launched_on(&stand),
+      (Some("claude-opus-5-5".to_owned()), Some("low".to_owned()), Some("0".to_owned())),
+      "{shape}: the chosen advisor is the talk's"
+    );
+  }
+}

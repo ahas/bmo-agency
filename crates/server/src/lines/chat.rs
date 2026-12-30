@@ -23,7 +23,6 @@ use harness_machine::app_guidance::{self, Guidance};
 use harness_machine::supervisor_prompt::{Layers, MAINTAINER_SUPERVISOR, OVERRUNS_RULEBOOK};
 use harness_providers::claude_code::ClaudeCode;
 use policy::run_lines::RUN_LINES;
-use policy::supervisors::SUPERVISORS;
 
 use super::claude::{Command, Runs, Session, command_env, handed, line_environment};
 use super::codex::{Shape, resident_command_of};
@@ -47,6 +46,7 @@ use crate::run_log::RunLog;
 use crate::run_log::lines::Line;
 use crate::stand_in::Step;
 use crate::supervisor_limits::Limits;
+use crate::supervisor_run::live_road;
 use crate::supervisor_run::room_settings;
 use crate::verbs::CONTROL_TOKEN;
 
@@ -98,6 +98,9 @@ pub struct ChatLaunch<'a> {
   pub model: Option<&'a str>,
   /// The folder the send works in where the caller names one.
   pub cwd: Option<&'a str>,
+  /// The entry a live talk's own session goes out on, which gives the run its model, effort, thinking and
+  /// advisor in place of the supervisor's road (`supervisor_run::live_road`).
+  pub talk: Option<&'a crate::order::Entry>,
 }
 
 /// The run composed.
@@ -753,7 +756,7 @@ pub async fn composed_system(
       .shown(LINE)
       .into_iter()
       .chain(
-        live_reasoning(place)
+        crate::supervisor_run::own_rooms::live_place_room(place)
           .map(|_| RUN_LINES.live_shown(LINE))
           .unwrap_or_default()
           .iter()
@@ -784,15 +787,6 @@ pub fn acting(own: &[(String, String)]) -> Vec<(String, String)> {
     .collect()
 }
 
-/// The thinking a live talk's own program goes out with, whatever its road and row name; none for any other
-/// place.
-pub(super) fn live_reasoning(place: &str) -> Option<Reasoning> {
-  crate::supervisor_run::own_rooms::live_place_room(place).map(|_| Reasoning {
-    thinking: Some(SUPERVISORS.live_thinking),
-    level: Some(SUPERVISORS.live_effort.clone()),
-  })
-}
-
 pub async fn chat_run(
   ground: &Ground,
   machine: &Machine,
@@ -802,10 +796,8 @@ pub async fn chat_run(
 ) -> Result<ChatRun, Refusal> {
   let trees = Trees::of(ground);
   let agent = launch.agent;
-  let talk = live_reasoning(launch.place);
-  let live = talk.is_some();
-  let reasoning = match talk {
-    Some(reasoning) => reasoning,
+  let reasoning = match launch.talk {
+    Some(talk) => live_road::reasoning(talk),
     None => reasoning_of(ground, agent).await?,
   };
   let named = launch.model.map(str::trim).filter(|model| !model.is_empty());
@@ -817,13 +809,13 @@ pub async fn chat_run(
   let kept = room_settings::at(&ground.db, agent, launch.place)
     .await
     .map_err(|why| fault(why.detail))?;
-  let taken = if named.is_none() || kept.is_some() {
-    room_settings::supervisor_at(ground, agent, launch.place)
+  let taken = match launch.talk {
+    Some(talk) => Some(talk.clone()),
+    None if named.is_none() || kept.is_some() => room_settings::supervisor_at(ground, agent, launch.place)
       .await
       .map_err(|why| fault(why.detail))?
-      .and_then(|held| held.roads().into_iter().find(|road| named.is_none_or(|model| road.model == model)))
-  } else {
-    None
+      .and_then(|held| held.roads().into_iter().find(|road| named.is_none_or(|model| road.model == model))),
+    None => None,
   };
   let (model, effort, tier) = match (named, taken) {
     // A model the caller named belongs to the provider it named beside it, which this line does not
@@ -837,13 +829,11 @@ pub async fn chat_run(
           .await?
           .unwrap_or_default()
       } else {
-        let held = road.effort.clone().filter(|_| !live);
-
-        held.or_else(|| reasoning.level.clone()).unwrap_or_default()
+        road.effort.clone().or_else(|| reasoning.level.clone()).unwrap_or_default()
       };
 
-      held_thinking = road.thinks().filter(|_| !live);
-      held_budget = road.thinking_budget.filter(|_| !live);
+      held_thinking = road.thinks();
+      held_budget = road.thinking_budget;
       advisor = road.advisor_taken();
 
       (road.model, effort, None)

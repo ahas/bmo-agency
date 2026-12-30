@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::road::Road;
+use crate::order::Entry;
 
 /// What a session holds for its next send. Its number names the latest preparation, so one overtaken by a
 /// later send or a clearing stores nothing.
@@ -14,8 +14,7 @@ pub(super) struct Slot {
 
 /// A run and what it was composed for.
 pub(super) struct Made {
-  pub road: Road,
-  pub named: Option<String>,
+  pub talk: Entry,
   pub base_persona: Option<String>,
   pub run: ChatRun,
 }
@@ -36,16 +35,6 @@ impl Made {
 
     run
   }
-}
-
-/// The model a talk's launch names: the road's, where it is not the supervisor's own, whose row otherwise
-/// gives its effort and advisor with it.
-pub(super) fn named_model<'a>(pinned: &Pinned, road: &'a Road) -> Option<&'a str> {
-  pinned
-    .supervisor
-    .road()
-    .is_none_or(|own| (own.provider.as_str(), own.model.as_str()) != (&road.provider, &road.model))
-    .then_some(road.model.as_str())
 }
 
 impl HerdrSessions {
@@ -74,7 +63,7 @@ impl HerdrSessions {
     &self,
     agent: &str,
     chat_id: i64,
-    road: Road,
+    talk: Entry,
     base_persona: Option<String>,
     number: u64,
   ) {
@@ -83,10 +72,10 @@ impl HerdrSessions {
     match self.shared() {
       Some(backend) => {
         tokio::spawn(async move {
-          backend.compose_ahead(&agent, chat_id, road, base_persona, number).await;
+          backend.compose_ahead(&agent, chat_id, talk, base_persona, number).await;
         });
       }
-      None => crate::on_heap(|| self.compose_ahead(&agent, chat_id, road, base_persona, number)).await,
+      None => crate::on_heap(|| self.compose_ahead(&agent, chat_id, talk, base_persona, number)).await,
     }
   }
 
@@ -94,19 +83,13 @@ impl HerdrSessions {
     &self,
     agent: &str,
     chat_id: i64,
-    road: Road,
+    talk: Entry,
     base_persona: Option<String>,
     number: u64,
   ) {
     let ground = self.ground();
     let lane = Lane::Live { agent, chat_id };
     let (place, session) = (lane.place(), lane.session());
-    let pinned = match pinned(ground, agent, &place).await {
-      Ok(Some(pinned)) => pinned,
-      Ok(None) => return,
-      Err(why) => return eprintln!("{session}: the next send was not prepared: {}", why.message),
-    };
-    let named = named_model(&pinned, &road).map(str::to_owned);
     let room = RoomBlock {
       chat_id,
       text: String::new(),
@@ -116,7 +99,7 @@ impl HerdrSessions {
       base_persona,
       ..SendContext::default()
     };
-    let launch = launch_on(agent, &place, &session, &room, &context, None, named.as_deref(), None);
+    let launch = launch_on(agent, &place, &session, &room, &context, None, None, None, Some(&talk));
     let run = match crate::lines::chat::chat_run(ground, &ground.machine(), &launch, "", false).await {
       Ok(run) => run,
       Err(why) => return eprintln!("{session}: the next send was not prepared: {}", why.detail),
@@ -126,8 +109,7 @@ impl HerdrSessions {
       && slot.number == number
     {
       slot.made = Some(Made {
-        road,
-        named,
+        talk,
         base_persona: context.base_persona,
         run,
       });

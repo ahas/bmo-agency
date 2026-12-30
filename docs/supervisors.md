@@ -420,12 +420,14 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 - **It is a third lane beside the supervisor's rooms,** one per room, at the scope `live-talk`, on the road
   `liveRoad` names or else the supervisor's own, in the shape of the supervisor's own scope.
-- **Its program answers at once.** It goes out at `live_effort` and thinks as `live_thinking` says
-  (`policy/supervisors.toml`), whatever the road, the row or the room names, and lists `bmo/speak`,
-  `bmo/talk_report` and `bmo/held_line` by name (`live_shown` in `policy/run-lines.toml`).
+- **Its program answers at once.** It takes its model from the road the session opens on, and its effort,
+  thinking and advisor from the settings alone (「Its settings」), whatever the road, the row or the room names, so
+  a talk whose settings name nothing runs at the lowest level its model takes, without thinking or an advisor. It
+  lists `bmo/speak`, `bmo/talk_report` and `bmo/held_line` by name (`live_shown` in `policy/run-lines.toml`).
 - **A start decides whether the talk goes on in the session kept.** It does while the model's cache is warm (an
-  hour where its provider declares no lifetime), the road and login are those it opened on, what its prefix is
-  composed of has not changed and its window is under the fold ratio. Otherwise what was kept is cleared and a
+  hour where its provider declares no lifetime), the road and login are those it opened on, the settings give it
+  the model, effort, thinking and advisor it opened with, what its prefix is composed of has not changed and its
+  window is under the fold ratio. Otherwise what was kept is cleared and a
   new session opens. The start answers which (`resumed`).
 - **A send takes the launch composed ahead of it.** A start and each answered send of a supervisor with one
   session across its rooms compose the next send's launch, so a setting or a tool limit changed mid-talk may

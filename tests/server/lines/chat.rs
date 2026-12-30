@@ -203,6 +203,7 @@ async fn launched(scratch: &Scratch, home: &Path, socket: &Path) -> ChatRun {
     base_persona: Some("the persona"),
     model: Some("claude-model"),
     cwd: Some(&at(home)),
+    talk: None,
   };
   chat_run(&ground, &machine, &launch, "hello", false).await.unwrap()
 }
@@ -488,6 +489,7 @@ async fn a_chat_with_no_folder_of_its_own_works_in_the_deploy_link() {
     base_persona: None,
     model: Some("claude-model"),
     cwd: None,
+    talk: None,
   };
   let run = chat_run(&ground, &machine, &launch, "hello", false).await.unwrap();
 
@@ -918,6 +920,7 @@ fn chat_launch(cwd: &str) -> ChatLaunch<'_> {
     base_persona: Some("the persona"),
     model: Some("claude-model"),
     cwd: Some(cwd),
+    talk: None,
   }
 }
 
@@ -1040,6 +1043,7 @@ async fn launched_supervisor(scratch: &Scratch, home: &Path) -> Launched {
       answers: &[],
       generation: &generation,
       began: 1,
+      talk: None,
     },
   )
   .await
@@ -1127,13 +1131,26 @@ async fn a_live_talk_s_launch_alone_thinks_less() {
   let ground = Ground::new(&service, &machine, None);
   let cwd = home.path().to_string_lossy().into_owned();
   let ordinary = chat_run(&ground, &machine, &chat_launch(&cwd), "hello", false).await.unwrap();
+  let fastest = agency_server::order::Entry {
+    provider: "claude-code".into(),
+    account: None,
+    model: "claude-model".into(),
+    effort: Some("low".into()),
+    thinking: Some("off".into()),
+    thinking_budget: None,
+    answer_tokens: None,
+    advisor: None,
+    subagent_model: None,
+  };
   let talk = ChatLaunch {
     place: "live--5_chat-agent",
+    model: None,
+    talk: Some(&fastest),
     ..chat_launch(&cwd)
   };
   let live = chat_run(&ground, &machine, &talk, "hello", false).await.unwrap();
 
-  assert_eq!((live.effort.as_str(), live.thinking), ("low", false));
+  assert_eq!((live.effort.as_str(), live.thinking, live.advisor.as_deref()), ("low", false, None));
   assert_eq!(live.env.get("MAX_THINKING_TOKENS").map(String::as_str), Some("0"));
   assert_ne!(ordinary.effort, "low");
   assert!(ordinary.thinking);
@@ -1147,18 +1164,29 @@ async fn a_live_talk_s_launch_alone_thinks_less() {
     assert_eq!(system.contains("mcp__bmo__held_line"), named);
   }
 
-  // The same on the supervisor's own road, which names no model to the launch.
+  // Nothing of the supervisor's road reaches it.
   scratch
-    .run(r#"UPDATE "supervisors" SET "effort" = 'high' WHERE "name" = 'chat-agent'"#, vec![])
+    .run(
+      r#"UPDATE "supervisors" SET "effort" = 'high', "thinking" = 'on' WHERE "name" = 'chat-agent'"#,
+      vec![],
+    )
     .await;
 
-  let road = ChatLaunch {
-    model: None,
-    ..talk
-  };
-  let own = chat_run(&ground, &machine, &road, "hello", false).await.unwrap();
+  let own = chat_run(&ground, &machine, &talk, "hello", false).await.unwrap();
 
   assert_eq!((own.effort.as_str(), own.thinking), ("low", false));
+
+  let launch = ChatLaunch {
+    model: None,
+    ..chat_launch(&cwd)
+  };
+  let working = chat_run(&ground, &machine, &launch, "hello", false).await.unwrap();
+
+  assert_eq!(
+    (working.effort.as_str(), working.thinking),
+    ("high", true),
+    "the working line keeps its road's"
+  );
 }
 
 // Who answers the live talk picks the working session's talk rules; the talk's own program keeps its own.
@@ -1539,17 +1567,6 @@ async fn pieces_command(
   model: &str,
   session: &str,
 ) -> ResidentCommand {
-  pieces_command_in(scratch, machine, provider, model, session, "chat-agent").await
-}
-
-async fn pieces_command_in(
-  scratch: &Scratch,
-  machine: &Machine,
-  provider: &str,
-  model: &str,
-  session: &str,
-  place: &str,
-) -> ResidentCommand {
   let variables: HashMap<String, String> = HashMap::new();
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
@@ -1561,7 +1578,7 @@ async fn pieces_command_in(
     machine,
     &agency_server::lines::pieces::SupervisorSend {
       agent: "chat-agent",
-      place,
+      place: "chat-agent",
       session,
       chat_id: -5,
       provider,
@@ -1575,6 +1592,7 @@ async fn pieces_command_in(
       answers: &[],
       generation: &generation,
       began: 1,
+      talk: None,
     },
   )
   .await
@@ -1655,12 +1673,6 @@ async fn a_pieces_send_goes_out_at_its_road_s_effort_and_names_none_where_the_ro
   let words = pieces_words(&scratch, home.path()).await;
 
   assert_eq!(after(&words, "--effort"), Some("high"), "{words:?}");
-
-  let machine = launch_machine(home.path());
-  let talk =
-    pieces_command_in(&scratch, &machine, "claude-code", "claude-model", "talk", "live--5_chat-agent");
-
-  assert_eq!(after(&talk.await.args, "--effort"), Some("low"));
 
   scratch
     .run(r#"UPDATE "supervisors" SET "effort" = NULL WHERE "name" = 'chat-agent'"#, vec![])

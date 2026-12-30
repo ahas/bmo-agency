@@ -700,6 +700,7 @@ pub(super) fn launch_on<'a>(
   resume: Option<String>,
   model: Option<&'a str>,
   cwd: Option<&'a str>,
+  talk: Option<&'a crate::order::Entry>,
 ) -> ChatLaunch<'a> {
   ChatLaunch {
     agent,
@@ -717,5 +718,6 @@ pub(super) fn launch_on<'a>(
     base_persona: context.base_persona.as_deref(),
     model,
     cwd,
+    talk,
   }
 }

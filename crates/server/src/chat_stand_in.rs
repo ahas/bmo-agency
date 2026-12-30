@@ -97,6 +97,7 @@ pub async fn road_send(
   began: i64,
   shown: Option<OutputWatch<'_>>,
   on: Option<&road::Road>,
+  talk: Option<&crate::order::Entry>,
 ) -> Result<Option<Reply>, NoAnswer> {
   let machine = ground.machine();
   let agent = run.agent.as_str();
@@ -141,15 +142,18 @@ pub async fn road_send(
 
   run.note_persona(ground, log).await;
 
-  // A room with settings of its own steps out on the entry its roads hold, never on the supervisor's row.
+  // A live talk steps out on its own entry, and a room with settings of its own on the entry its roads hold,
+  // never on the supervisor's row.
   let kept = room_settings::at(&ground.db, agent, &run.place)
     .await
     .map_err(|why| failed(why.detail))?;
-  let entry = kept.and_then(|_| {
-    supervisor
-      .roads()
-      .into_iter()
-      .find(|road| road.provider == taken.provider && road.model == taken.model)
+  let entry = talk.cloned().or_else(|| {
+    kept.and_then(|_| {
+      supervisor
+        .roads()
+        .into_iter()
+        .find(|road| road.provider == taken.provider && road.model == taken.model)
+    })
   });
   let step = match entry {
     Some(entry) => step_from(ground, &machine, key, &taken.provider, entry, &run.reasoning).await,

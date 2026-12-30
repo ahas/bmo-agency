@@ -33,7 +33,9 @@ use crate::control::registry::{self, Registration};
 use crate::order::Entry;
 use crate::places::Ground;
 use crate::places::trust::config_file;
+use crate::supervisor_run::live_road;
 use crate::supervisor_run::room_settings;
+use crate::supervisors::Supervisor;
 
 /// The line a supervisor's send goes out on: the chat line, as every conversational agent's does.
 pub const LINE: &str = super::chat::LINE;
@@ -82,6 +84,9 @@ pub struct SupervisorSend<'a> {
   /// The moment the send took its words, in unix milliseconds, which a reset begun after it overtakes
   /// (docs/supervisors.md, 「What the reset cuts off」).
   pub began: i64,
+  /// The entry a live talk's own session goes out on, which gives the send its effort, thinking and advisor in
+  /// place of the supervisor's road (`supervisor_run::live_road`).
+  pub talk: Option<&'a Entry>,
 }
 
 /// The send composed: the command the supervisor's program stands on, the send's own variables among its
@@ -324,6 +329,32 @@ pub fn takes_harness(provider: &str) -> bool {
   !crate::chat_stand_in::inbox_declared(provider)
 }
 
+// The road a send goes out on, as the supervisor's row names it, with the thinking and effort it asks and the
+// advisor it consults: the road's (docs/launch-lines.md, 「The model, the effort and the thinking are the road's」),
+// the advisor on the supervisor's own road alone, where its provider takes one (docs/provider-order.md, 「The
+// advisor」). A live talk's own entry stands in for all of it.
+fn road_taken(
+  supervisor: Option<&Supervisor>,
+  send: &SupervisorSend<'_>,
+) -> (Option<Entry>, Reasoning, Option<String>) {
+  if let Some(talk) = send.talk {
+    return (Some(talk.clone()), live_road::reasoning(talk), talk.advisor_taken());
+  }
+
+  let same = |road: &Entry| road.provider == send.provider && road.model == send.model;
+  let road = supervisor.and_then(|supervisor| supervisor.roads().into_iter().find(same));
+  let reasoning = Reasoning {
+    thinking: road.as_ref().and_then(Entry::thinks),
+    level: None,
+  };
+  let advisor = supervisor
+    .and_then(|supervisor| supervisor.road())
+    .filter(same)
+    .and_then(|road| road.advisor_taken());
+
+  (road, reasoning, advisor)
+}
+
 /// The send of one supervisor, composed.
 pub async fn compose(
   ground: &Ground,
@@ -335,20 +366,8 @@ pub async fn compose(
   let supervisor = room_settings::supervisor_at(ground, send.agent, send.place)
     .await
     .map_err(|why| fault(why.detail))?;
-  // The road the send goes out on, as the supervisor's row names it: the effort and the thinking are that
-  // road's (docs/launch-lines.md, 「The model, the effort and the thinking are the road's」).
-  let road = supervisor.as_ref().and_then(|supervisor| {
-    supervisor
-      .roads()
-      .into_iter()
-      .find(|road| road.provider == send.provider && road.model == send.model)
-  });
-  let talk = super::chat::live_reasoning(send.place);
-  let mapped = road.as_ref().and_then(|road| road.effort.as_deref()).filter(|_| talk.is_none());
-  let reasoning = talk.unwrap_or_else(|| Reasoning {
-    thinking: road.as_ref().and_then(Entry::thinks),
-    level: None,
-  });
+  let (road, reasoning, advisor) = road_taken(supervisor.as_ref(), send);
+  let mapped = road.as_ref().and_then(|road| road.effort.as_deref());
   let effort = effort_of(ground, machine, send.provider, send.model, mapped, Some(&reasoning))
     .await?
     .unwrap_or_default();
@@ -466,13 +485,6 @@ pub async fn compose(
   };
   let denied = limits.denied(&denied());
   let kept = limits.kept();
-  // The advisor goes out on the supervisor's own road alone, where its provider takes one
-  // (docs/provider-order.md, 「The advisor」).
-  let advisor = supervisor
-    .as_ref()
-    .and_then(|supervisor| supervisor.road())
-    .filter(|road| road.provider == send.provider && road.model == send.model)
-    .and_then(|road| road.advisor_taken());
   let plugin = crate::attachments::supervisor_plugin(ground, send.agent, send.place).await?;
   let room_skills = super::agent_plugin::room_skills_variable(&trees, plugin.as_deref());
   let line = |model: &str, effort: &str, advisor: Option<&str>, settings: &std::path::Path| {

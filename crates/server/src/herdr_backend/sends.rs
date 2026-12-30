@@ -277,6 +277,7 @@ impl HerdrSessions {
         began,
         context,
         shown,
+        None,
       )
       .await;
 
@@ -287,20 +288,7 @@ impl HerdrSessions {
       && lost_session(said)
     {
       session = sessions::open_generation(&db, agent, chat_id).await.map_err(store_fault)?;
-      self
-        .handed_off(
-          &mut log,
-          Lane::Main(agent),
-          false,
-          Asking {
-            reason: &HANDOFF.reasons.lost,
-            room: Some(chat_id),
-            cause: Cause::Other,
-            clean: false,
-            by: None,
-          },
-        )
-        .await;
+      self.hand_off_lost(&mut log, agent, chat_id).await;
       asked = self
         .room_run(
           &mut log,
@@ -319,6 +307,7 @@ impl HerdrSessions {
           began,
           context,
           shown,
+          None,
         )
         .await;
     }
@@ -436,6 +425,19 @@ impl HerdrSessions {
     Ok(Came::answered(&reply))
   }
 
+  // A room's session its harness lost, handed over before the send is asked again on a fresh one.
+  async fn hand_off_lost(&self, log: &mut RunLog, agent: &str, chat_id: i64) {
+    let asking = Asking {
+      reason: &HANDOFF.reasons.lost,
+      room: Some(chat_id),
+      cause: Cause::Other,
+      clean: false,
+      by: None,
+    };
+
+    self.handed_off(log, Lane::Main(agent), false, asking).await;
+  }
+
   #[allow(clippy::too_many_arguments)]
   pub(super) async fn room_run(
     &self,
@@ -457,6 +459,7 @@ impl HerdrSessions {
     began: i64,
     context: &SendContext,
     shown: OutputWatch<'_>,
+    talk: Option<&crate::order::Entry>,
   ) -> Result<(Reply, Option<String>), NoAnswer> {
     let ground = self.ground();
 
@@ -506,6 +509,7 @@ impl HerdrSessions {
           answers: &context.answers,
           generation,
           began,
+          talk,
         },
       )
       .await
@@ -700,10 +704,10 @@ impl HerdrSessions {
     // the send, and Claude Code's session stays as it stands; on Claude Code its own session carries it. The run
     // is the chat line's (docs/cache-fallback.md, 「A supervisor's send on a road other than Claude Code」).
     let session = lane.session();
-    let line_run = match crate::lines::chat::chat_run(
+    let mut line_run = match crate::lines::chat::chat_run(
       ground,
       &ground.machine(),
-      &launch_on(agent, &place, &session, room, context, road_resume, handoff_model, None),
+      &launch_on(agent, &place, &session, room, context, road_resume, handoff_model, None, None),
       prompt,
       false,
     )
@@ -733,7 +737,6 @@ impl HerdrSessions {
     note_change(&mut log, &db, &change).await;
 
     let told_prompt = change.ahead_of(prompt);
-    let mut line_run = line_run;
 
     line_run.prompt.clone_from(&told_prompt);
 
@@ -747,6 +750,7 @@ impl HerdrSessions {
         began,
         Some(shown),
         handoff_road.as_ref(),
+        None,
       )
     })
     .await
@@ -912,6 +916,7 @@ impl HerdrSessions {
       held.clone(),
       Some(&conversation.model),
       Some(&conversation.cwd),
+      None,
     );
     let mut log = RunLog::new(Target {
       agent: agent.to_owned(),
@@ -940,6 +945,7 @@ impl HerdrSessions {
         None,
         Some(&conversation.model),
         Some(&conversation.cwd),
+        None,
       );
       asked = self.conversation_asked(&mut log, agent, &fresh, conversation, send, began, shown).await;
     }
@@ -1199,7 +1205,7 @@ impl HerdrSessions {
   ) -> Result<Reply, NoAnswer> {
     let place = lane.place();
     let session = lane.session();
-    let launch = launch_on(lane.agent(), &place, &session, room, context, resume, model, None);
+    let launch = launch_on(lane.agent(), &place, &session, room, context, resume, model, None, None);
     self
       .agent_run_launched(log, &place, &launch, prompt, &context.answers, began, shown)
       .await

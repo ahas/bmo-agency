@@ -665,7 +665,8 @@ async fn a_road_that_cannot_answer_fails_the_send_and_nothing_stands_in() {
   let home = tempfile::tempdir().unwrap();
   let scratch = store_on("codex", &[("claude-code", true), ("codex", false), ("openrouter", true)]).await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
-  let sent = road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None).await;
+  let sent =
+    road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None, None).await;
 
   assert!(
     matches!(&sent, Err(NoAnswer::Failed(said)) if said.contains("codex") || said.contains("Codex")),
@@ -680,7 +681,8 @@ async fn a_road_on_claude_code_leaves_the_send_to_claude_s_own_session() {
   // The supervisor's owner's login is the machine's own.
   crate::support::grounds::owned_machine_login(scratch.db(), home.path()).await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
-  let sent = road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None).await;
+  let sent =
+    road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None, None).await;
 
   assert!(matches!(sent, Ok(None)), "{sent:?}");
 }
@@ -698,8 +700,18 @@ async fn a_handoff_send_goes_out_on_the_road_it_is_named_onto() {
     model: "gpt-5".to_owned(),
     account: None,
   };
-  let sent =
-    road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, Some(&last)).await;
+  let sent = road_send(
+    &ground,
+    &mut log(),
+    &chat_run(home.path()),
+    "chat-agent",
+    &[],
+    1,
+    None,
+    Some(&last),
+    None,
+  )
+  .await;
 
   assert!(!matches!(sent, Ok(None)), "the send did not stay on Claude Code: {sent:?}");
 }
@@ -721,7 +733,8 @@ async fn a_send_stopped_from_outside_does_not_go_out() {
   .await
   .unwrap();
 
-  let sent = road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None).await;
+  let sent =
+    road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None, None).await;
 
   assert!(
     matches!(&sent, Err(NoAnswer::Failed(said)) if said.contains("stopped from outside")),
@@ -1023,7 +1036,7 @@ async fn a_rooms_model_on_another_provider_is_stepped_from_the_rooms_own_entry()
   )
   .await;
 
-  let sent = road_send(&ground, &mut log(), &run, "chat-agent", &[], 1, None, Some(&road)).await;
+  let sent = road_send(&ground, &mut log(), &run, "chat-agent", &[], 1, None, Some(&road), None).await;
   let Err(NoAnswer::Failed(why)) = sent else {
     panic!("the test holds no model on that road")
   };

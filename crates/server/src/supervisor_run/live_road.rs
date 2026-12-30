@@ -8,6 +8,7 @@ use policy::supervisors::SUPERVISORS;
 use crate::control::claude_accounts::Judging;
 use crate::control::harness;
 use crate::control::supervisor_settings::Settings;
+use crate::lines::worker::Reasoning;
 use crate::order::Entry;
 use crate::places::Ground;
 use crate::road::Road;
@@ -60,6 +61,14 @@ pub async fn entry_on(ground: &Ground, supervisor: &Supervisor, settings: &Setti
     answer_tokens: supervisor.ranked().into_iter().find(same).and_then(|held| held.answer_tokens),
     advisor,
     subagent_model: None,
+  }
+}
+
+/// The thinking and effort a program on the talk's entry goes out with, in place of the deployment's and the row's.
+pub fn reasoning(entry: &Entry) -> Reasoning {
+  Reasoning {
+    thinking: entry.thinks(),
+    level: entry.effort.clone(),
   }
 }
 

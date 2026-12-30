@@ -179,6 +179,15 @@ pub async fn hand_over(
   opened
 }
 
+// The id a room's session goes by: the supervisor's main program's, or the room's own program's.
+fn room_session_id(supervisor: &str, place: &str, chat_id: i64) -> String {
+  if place == supervisor {
+    format!("{supervisor}@{chat_id}")
+  } else {
+    super::own_rooms::session_id(supervisor, &chat_id.to_string())
+  }
+}
+
 async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id: i64, due: Due) -> bool {
   let began = crate::now_ms();
   let db = ground.db.clone();
@@ -243,11 +252,7 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
       supervisor.name.clone()
     }
   };
-  let session = if place == supervisor.name {
-    format!("{}@{chat_id}", supervisor.name)
-  } else {
-    super::own_rooms::session_id(&supervisor.name, &chat_id.to_string())
-  };
+  let session = room_session_id(&supervisor.name, &place, chat_id);
   let composed = compose(
     ground,
     &machine,
@@ -267,6 +272,7 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
       answers: &[],
       generation: &due.generation,
       began,
+      talk: None,
     },
   )
   .await;

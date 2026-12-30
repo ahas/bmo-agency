@@ -1167,6 +1167,7 @@ async fn a_send_in_a_room_with_a_model_of_its_own_goes_out_on_it_and_leaves_the_
       base_persona: None,
       model,
       cwd: None,
+      talk: None,
     };
     chat_run(&stand.ground, &stand.ground.machine(), &launch, "", false).await.unwrap()
   };
