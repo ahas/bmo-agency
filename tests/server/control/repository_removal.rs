@@ -189,6 +189,46 @@ async fn a_removal_answers_what_goes_and_removes_only_at_the_call_naming_its_tok
   assert!(said(&gone).contains("There is no repository free."), "{}", said(&gone));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repository_leaves_its_node_only_while_no_job_holds_a_checkout_of_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+  repository(scratch.db(), "far", "/checkouts/far", &[("node", "node-a".into())]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+                             "state", "started_at", "prompt")
+         VALUES (1, 20, 7, 'harness', 1, 'far', 'running', $1, 'work')"#,
+      vec![agency_server::now_ms().into()],
+    )
+    .await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let brought_back = || async {
+    reqwest::Client::new()
+      .patch(format!("http://127.0.0.1:{}/repositories/far", server.port))
+      .bearer_auth(TOKEN)
+      .json(&json!({ "nodeName": null }))
+      .send()
+      .await
+      .unwrap()
+      .status()
+      .as_u16()
+  };
+  let placed = r#"SELECT COUNT(*) FROM "repositories" WHERE "name" = 'far' AND "node" = 'node-a'"#;
+
+  assert_eq!(brought_back().await, 409);
+  assert_eq!(scratch.count(placed, vec![]).await, 1);
+
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'done'"#, vec![]).await;
+
+  assert_eq!(brought_back().await, 200);
+  assert_eq!(scratch.count(placed, vec![]).await, 0);
+}
+
 // A run of each agent open in the ledger, and the tuple that stands for it as its owner's.
 pub(super) async fn open_runs(scratch: &Scratch, stub: &crate::support::relations::Stub, agents: &[&str]) {
   use agency_server::relations::{Relation, Subject, Tuple};

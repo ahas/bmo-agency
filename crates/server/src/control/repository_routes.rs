@@ -576,6 +576,16 @@ impl Route for RepositoryChange {
 
     umbrella_refusal(umbrella, keeps_node_checkouts)?;
 
+    // A job on a node is told by the node its repository stands on (`node_seats`), so that stays while one is held.
+    if fields.node.as_ref().is_some_and(|next| held.node.is_some() && *next != held.node)
+      && let Some(checkout) = held_checkout(call.ground(), &name).await?
+    {
+      return Err(
+        Refused::new(StatusCode::CONFLICT, format!("A job holds {checkout}, a checkout of {name}."))
+          .with_code("conflict"),
+      );
+    }
+
     let node_checkouts = match &node_checkouts {
       Some(asked) => {
         let base_node = fields.node.clone().unwrap_or(held.node.clone());

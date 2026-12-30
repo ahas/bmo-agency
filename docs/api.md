@@ -2675,7 +2675,9 @@ new login the same way where it names neither, a name another account here holds
 - **A change that names a node other than the one the repository stands on places it there,** and one that
   names none brings it back: the node must be one the node service keeps and that takes jobs (「nodes」), refused
   400 `nodeName` otherwise, and the path is written as the node reads it. The checkout this machine reads the
-  repository through follows the placement.
+  repository through follows the placement. A repository standing on a node leaves it only while no job holds a
+  checkout of it, refused 409 `conflict` otherwise, since a job there is told by that node
+  (`docs/person-nodes.md`, 「Who reaches a node」).
 - **A change may name `nodeCheckouts`,** the repository's checkouts on the work nodes, the list whole, each
   `nodeName` and `path`, a path written from the node's home or absolute, or null for the default beside the
   base's folder (`docs/worker-slots.md`, 「Checkouts on the nodes」). A node the list adds must be one that takes
