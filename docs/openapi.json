@@ -8277,6 +8277,7 @@
           "no-host-repository",
           "checkout-held",
           "machine-room-held",
+          "test-line-held",
           "agent-busy",
           "upstream-failed"
         ],
@@ -43747,6 +43748,16 @@
       },
       "SuppliedAgent": {
         "description": "supplied-agent",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TestLineHeld": {
+        "description": "test-line-held",
         "content": {
           "application/json": {
             "schema": {

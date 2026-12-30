@@ -4286,8 +4286,9 @@ them run a browser, and whose a place is.
   work, read as the launch reads it (`docs/role-agents.md`, 「When an agent is busy」); it belongs to a place and is not
   at rest (`docs/role-agents.md`, 「The place a seat belongs to」 and 「A seat at rest」); and it holds no ask already,
   save that a seat whose `start` answer is kept (「A kept answer is carried out when the block has passed」) may put a
-  stage's ask beside it. To ask about an item the machine has room for a launch too (「A launch waits for room」 above);
-  a stage of a job under way is asked about whether or not it has. An item it could take stands open (approved, or
+  stage's ask beside it. To ask about an item, nothing holds that item's launch either (「A launch waits for room」
+  and 「A launch waits for the test line」 above: an item labelled `start-now=true` is held by memory and disk alone);
+  a stage of a job under way is asked about whether or not anything does. An item it could take stands open (approved, or
   raised with an unattended label), its queue is open and holds nothing, and it is the seat's: the seat's place serves
   the item (below), and its `agent`, `role` and `model` labels admit the seat (`docs/repositories.md`, 「An agent an
   item names」). What a job of agency's is at work on, what its close merged and only waits to go live, unless a run

@@ -307,6 +307,7 @@ pub(in crate::openapi) const ASSIGNMENTS: &[Operation] = &[
       "no-host-repository",
       "checkout-held",
       "machine-room-held",
+      "test-line-held",
       "agent-busy",
       "upstream-failed",
     ],

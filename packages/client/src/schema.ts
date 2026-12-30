@@ -14482,6 +14482,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description test-line-held */
+        TestLineHeld: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description text-only */
         TextOnly: {
             headers: {
