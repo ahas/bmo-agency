@@ -20,6 +20,7 @@ use agency_server::prompt_layers;
 use agency_server::queue::settings;
 use agency_server::supervisor_run::room_settings::layered;
 use axum::extract::{Path as Route, Query, State};
+use harness_machine::app_guidance::Guidance;
 use harness_machine::supervisor_prompt::{self, Composition, Layers, Roots, Supervisor};
 use policy::prompt_layers::PROMPT_LAYERS;
 use policy::supervisors::SUPERVISORS;
@@ -536,7 +537,7 @@ fn an_organisation_s_agent_s_prompt_names_nothing_of_the_platform_s_own() {
   // The chat's one page, which every supervisor shares, quotes the system's own lines word for word, so it is
   // read out before the rest is held to name none of the platform's units.
   let page = std::fs::read_to_string(checkout().join("prompts/agents/chat/system.md")).unwrap();
-  let own = composed.replace(page.trim(), "");
+  let own = composed.replace(Guidance::default().fill(&page, &[], None).trim(), "");
 
   assert!(own.len() < composed.len(), "the page stands in the pieces role's prompt");
 
