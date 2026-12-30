@@ -250,6 +250,10 @@ async fn a_clash_between_two_items_is_told_once_and_again_only_for_a_new_clashin
   told.work(8, "running", "apart.txt", "eight\n").await;
   assert!(told.look().await.is_empty(), "a new file of one side alone");
 
+  told.work(7, "running", "shared.txt", "same\n").await;
+  told.work(8, "running", "shared.txt", "same\n").await;
+  assert!(told.look().await.is_empty(), "a new shared file that merges cleanly");
+
   told.work(8, "running", "new.txt", "eight\n").await;
   assert_eq!(told.look().await, ["Job#7 and Job#8 clash in repo: file.txt, new.txt"]);
 }
