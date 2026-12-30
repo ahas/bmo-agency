@@ -12,7 +12,9 @@ none of it.
 events, the tools of the harness plugin, and the removed and moved-out members. It is generated from
 the service's own types by `bmo-agency openapi`, each route saying what it is where it registers
 (`moved!`; the catalogue's in a short table beside the generator), over what the committed document holds of the routes this binary does not link; a test fails
-where the committed document differs from what the code generates. The committed document is compiled
+where the committed document differs from what the code generates. The pipeline's routes are linked into
+bmo-pipeline's program alone, so after a change of one the document is written by `bmo-pipeline openapi`,
+and bmo-pipeline's tests hold the committed document to every route of both. The committed document is compiled
 into the program, so write a new one to another file and move it over; redirecting into `docs/openapi.json`
 empties it before the build reads it. This document states what the routes are for and how the pieces fit; where
 a field's exact shape matters, the OpenAPI document is the one to read.
@@ -1204,7 +1206,8 @@ migrate. Every migration, the jobs' tables' among them, runs in agency's server 
 process, so a change of a schema is deployed to agency before the pipeline. The pipeline's testbed declaration names
 agency upstream, which runs its suite only as agency's version major moves (bmo-testbed's `docs/suite.md`, 「The
 dependents of a major change」), and the nightly round runs it once a day. A change of `crates/store`, `crates/store-read`,
-`crates/client`, `crates/testing`, or the hook points and routes the pipeline reaches (`job_listener`, `job_facts`,
+`crates/client`, `crates/testing`, `crates/server-base`, `crates/peers`, `crates/command-reading`,
+`crates/run-log`, `crates/run-groups`, or the hook points and routes the pipeline reaches (`job_listener`, `job_facts`,
 `/kept-runs`, which the handoff of a job's kept shells is read from) therefore borrows
 bmo-pipeline in the same job, whose checkout then builds against the job's agency tree (`docs/worker-slots.md`,
 「The job's checkouts reach one another」), and runs its tests there:
