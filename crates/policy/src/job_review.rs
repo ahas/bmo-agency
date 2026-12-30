@@ -369,6 +369,12 @@ pub struct JobReview {
   pub paid_calls_told: String,
   /// One permit's line there: `{permit}`, `{model}`, `{key_file}`, `{used}`, `{calls}`, `{spent}`, `{limit}`
   /// and `{unknown}`.
+  pub stage_times_told: String,
+  pub stage_time_one: String,
+  pub stage_time_target: String,
+  pub stage_time_why: String,
+  pub stage_time_causes: [String; 5],
+  pub stage_time_close: String,
   pub paid_call_one: String,
   /// What that line says of a permit's money bound: `{usd}`.
   pub paid_call_limit: String,

@@ -13,6 +13,8 @@ pub struct StageTime {
   pub first_minutes: u64,
   pub second_minutes: u64,
   pub every_minutes: u64,
+  /// How many times its target a stage takes before it is far over it.
+  pub far_over: u64,
   pub longest_runs: usize,
   pub command_chars: usize,
   /// The seconds a reading of the testbed's line may take.

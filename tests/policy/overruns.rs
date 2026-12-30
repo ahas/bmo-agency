@@ -1,6 +1,7 @@
 //! The kinds of time that may be overrun (docs/api.md, 「settings」): every check and merge word the stage clock
 //! knows belongs to a kind, and every mark of each sentence is filled.
 
+use agency_server::overrun_settings::Limits;
 use policy::job_checks::JOB_CHECKS;
 use policy::overruns::{OVERRUNS, Source};
 use policy::stage_time::STAGE_TIME;
@@ -29,6 +30,19 @@ fn every_kind_has_a_limit_and_only_a_command_kind_has_words() {
     assert!(kind.minutes > 0, "{}", kind.name);
     assert_eq!(kind.source == Source::Command, !kind.words.is_empty(), "{}", kind.name);
   }
+}
+
+#[test]
+fn a_stage_s_target_stands_by_the_policy_until_the_owner_sets_one() {
+  let held = |name: &str| OVERRUNS.kind(name).map(|kind| (kind.source, kind.minutes));
+
+  assert_eq!(held("investigation"), Some((Source::Target, 3)));
+  assert_eq!(held("implementation"), Some((Source::Target, 10)));
+  assert_eq!(held("verification"), Some((Source::Target, 3)));
+  assert_eq!(
+    Limits::stored(r#"[{"kind":"verification","minutes":5}]"#).minutes("verification", None),
+    Some(5)
+  );
 }
 
 #[test]

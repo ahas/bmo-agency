@@ -11,6 +11,10 @@ first_minutes = 40
 second_minutes = 60
 every_minutes = 60
 
+# A stage that took more than this many times its target (`policy/overruns.toml`) is far over it, and its report
+# says where most of the time went.
+far_over = 3
+
 # How many of a stage's longest ended runs a notice names, and how many characters of a command it writes.
 longest_runs = 3
 command_chars = 120

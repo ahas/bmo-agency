@@ -176,10 +176,10 @@ plan_amended = "{plan}\n\n## Amended since\n\nThe investigation wrote what follo
 plan_whole_share = 0.5
 # What the investigation is told of parts, closed after its own step: `{parts_most}` may be named. Parts hand a
 # coder one piece of the work at a time; the verification checks the whole once, after the last part.
-part_ask = "\n\nThe list is carried out by a coder on a cheaper model, which keeps to a short instruction better than a long one. Where it is more than one coder send carries well, more than about five steps or steps across several modules or repositories, group the steps in order into parts, each a piece the coder carries out and commits on its own, and name each with `bmo job done --part '<the steps it covers>'`, at most {parts_most}. Name the repository each part is meant for with `--part-in '<repository>'`, once for each part in the order of `--part`; for a part that touches several, the one with most of its change. Keep a part to one repository where you can, and put the parts of one repository next to each other: a part in the repository of the one before it goes on in that coder's session, and one in another repository opens a new session. Each part is one coder send; the verifier checks the whole work once, after the last. A piece that has to be live before the rest can start is an item of its own: put that to your supervisor with `bmo job ask` before you end this send. Put the parts that change a screen last where the order allows, and write looking at screens and running browser tests into the last part's steps alone."
+part_ask = "\n\nOne coder send carries out the whole list, across several repositories too: name no part. Only where the list runs past about twelve steps or cannot fit in one session, group the steps in order into parts, each a piece the coder carries out and commits on its own, and name each with `bmo job done --part '<the steps it covers>'`, at most {parts_most}. Name the repository each part is meant for with `--part-in '<repository>'`, once for each part in the order of `--part`; for a part that touches several, the one with most of its change. Keep a part to one repository where you can, and put the parts of one repository next to each other: a part in the repository of the one before it goes on in that coder's session, and one in another repository opens a new session. Each part is one coder send; the verifier checks the whole work once, after the last. A piece that has to be live before the rest can start is an item of its own: put that to your supervisor with `bmo job ask` before you end this send. Put the parts that change a screen last where the order allows, and write looking at screens and running browser tests into the last part's steps alone."
 # What a part's send is told in place of `next_stage`, under the head that already names its number of how many and
 # its step: `{index}`, `{count}` and `{part}`. The plan above names every part, so this says which one is this send's.
-next_part = "The plan above holds {count} parts, and this send is part {index} of them: {part}. Do the steps of this part alone and none of another part's: the rest of the plan is the work of other sends. Where parts follow this one, end it with its fast tests and one `bmo check --leave-browser --checkout <path>`, looking at no screen and running no browser test. The last part takes those once for the whole work, the screens earlier parts changed in other repositories among them, and names in its check every checkout the job changed. Where the plan above holds no body of this part's steps, do not start from their title alone: change nothing, and tell your supervisor what is missing with `bmo job done --blocked '<what is missing>'`."
+next_part = "The plan above holds {count} parts, and this send is part {index} of them: {part}. Do the steps of this part alone and none of another part's: the rest of the plan is the work of other sends. Where parts follow this one, end it with the tests its steps name and `bmo check quick`, commit, and look at no screen and run no browser test. The last part takes the screens and browser tests once for the whole work, the screens earlier parts changed in other repositories among them, and runs one `bmo check` naming with `--checkout` every checkout the job changed. Where the plan above holds no body of this part's steps, do not start from their title alone: change nothing, and tell your supervisor what is missing with `bmo job done --blocked '<what is missing>'`."
 # What a part's send is told last, after `run_on_ask`: `{part}` its own part. It says which part to name, and the
 # number is the one of the part really carried out.
 part_done_ask = "\n\nThis send's part is {part}. Before you end, say with `bmo job done` which part you carried out, by its number in the plan: add `--did-part <the part's number>` to the command. Say it only for a part you really carried out; a part that changes no file is carried out all the same, and needs no commit. Where you could not carry out this part, do what you can of it yourself; where only a decision of your supervisor's lets it go on, commit what you did and run `bmo job done --blocked '<what blocks it and the answer needed>'`, with no part's number. Work that you cannot or will not do, and another worker has to take, is said with `--blocked` too, naming the work and why, even where no answer would change that."
@@ -253,6 +253,16 @@ live_checks_told = "\n\n## Checks owed once it is live\n\nThe worker named these
 # 「In the report」): `{permits}`, a line for each permit that was granted. A line is `paid_call_one`, with
 # `paid_call_limit` where the permit bounds its money and `paid_call_unknown` where calls have no known cost.
 paid_calls_told = "\n\n## Paid calls\n\n{permits}"
+# How long each stage of the job took, written under its report in the job's record (docs/job-review.md, 「The
+# record」): `{stages}`, a line for each. A line is `stage_time_one`, with `stage_time_target` where the stage has a
+# target and `stage_time_why` where it is far over it, `{cause}` one of `stage_time_causes`, which stand in the
+# order of the line's five parts. The close of a stage is a line of its own, named `stage_time_close`.
+stage_times_told = "\n\n## Time by stage\n\n{stages}"
+stage_time_one = "- {stage}: {total}m{target} (model {model}m, checks {checks}m, waiting in line {queue}m, other commands {other}m, other waiting {idle}m), waited {before}m before it began{why}"
+stage_time_target = " of a target {minutes}m"
+stage_time_why = "; far over its target, mostly {cause}"
+stage_time_causes = ["the model", "checks", "waiting in line", "other commands", "other waiting"]
+stage_time_close = "{stage}, close"
 paid_call_one = "- Permit {permit}: {model} on `{key_file}`, {used} of {calls} calls, about ${spent}{limit}{unknown}"
 paid_call_limit = " of at most ${usd}"
 paid_call_unknown = "; the cost of {calls} of the calls is not known, so the sum leaves them out"
@@ -262,7 +272,7 @@ live_check_chars = 600
 # How many files made for whoever asked one word that the work is done may name.
 results_most = 16
 # How many parts one investigation may name, and how many characters one part's words may hold.
-parts_most = 8
+parts_most = 4
 # The share of the room a model's window leaves after its answer ceiling that a session may hold at a part's first
 # send before the part opens on a handoff in a new session (docs/job-review.md, 「Parts」).
 part_room_share = 0.75

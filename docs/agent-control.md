@@ -2041,7 +2041,9 @@ reads have changed. So each finished check of a job is kept (bmo-pipeline, `crat
 
 A stage should take about twenty minutes, may take thirty to forty, and one past an hour has gone wrong. Its time
 is counted while it runs, so its orderer mends the cause then rather than auditing it afterwards (bmo-pipeline,
-`crates/jobs`); the numbers, words and sentence are `policy/stage-time.toml`.
+`crates/jobs`); the numbers, words and sentence are `policy/stage-time.toml`. Each stage of a job's pipeline has a
+target of its own beside that, a `target` kind of `overrunLimits` that warns nobody: the job's report names it,
+and past `far_over` times it names where most of the time went (`docs/job-review.md`, 「The record」).
 
 - **What a stage is.** One ledger stage number; rework sent back to it adds to it. A run of the `close` or `final`
   step is counted apart, as `<stage>:<step>`.

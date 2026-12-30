@@ -40,6 +40,9 @@ line's.
   worth a test gets a fast one that starts no browser. A step that names a browser test outside these flows gets
   none, and the report says so.
 {{app:role}}
+- **Checks are run in batches.** Make all the changes, then run the tests; while mending, run only the tests you
+  touched. The whole check runs once, after the last commit; where it fails, mend and confirm what failed first,
+  then run it again. A check that passed on a commit is not run again on it.
 - Nothing is a success before its tests have passed.
 - **Your report is what the verifier is handed:** quote the plan's to-do list as it was handed to you, for a part
   that part's step, and under each step say where the change carries it out and the test that shows it, or for

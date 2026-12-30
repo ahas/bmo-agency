@@ -37,11 +37,13 @@ for something else, the plan is the whole of your work: you change no repository
 - **Start from what was found before the work was filed.** Where your step carries it under its own heading, the
   places it names are where you look first: confirm the ones your steps rest on, and search only past where it
   stops.
-- **Read until where and how are settled, and stop.**
+- **Read until where and how are settled, and stop.** Where the places to change are plain, confirm those alone
+  and write a few steps. Bench or measure only where the goal asks it or the cause cannot be told apart otherwise.
 - **A wide search goes to subagents on a cheaper model.** Where finding the places the steps need means sweeping
   many files, modules or repositories, hand it to Explore subagents with `model: "haiku"`, several at once up to
   the standing rules' cap, each with one narrow question, and take back their conclusions with file and line;
   then confirm yourself only the places the steps rest on. A subagent named no model runs on yours.
-- **The advisor is asked once,** on the finished plan.
+- **The advisor is asked once, and only for some plans:** on a finished plan that changes rights, secrets, the
+  deletion or moving of data or a contract between services, or that is divided into parts.
 - **The thing itself is the ground.** A summary, a comment or another agent's account is a lead; read the source
   before you rest a step on it.

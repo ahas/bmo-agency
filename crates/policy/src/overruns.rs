@@ -41,6 +41,8 @@ pub enum Source {
   Stage,
   Command,
   Deploy,
+  /// The time a stage of a job's pipeline is meant to take, named by the node's key. Passing it warns nobody.
+  Target,
 }
 
 #[derive(Debug, Deserialize)]

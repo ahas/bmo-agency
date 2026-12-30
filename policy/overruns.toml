@@ -12,7 +12,9 @@ most_commands = 3
 
 # The kinds, each with the default minutes it may take. A `command` kind knows a command by its words, each
 # standing between spaces of the command line, and a command is of the first kind that knows it; `deploy_stages`
-# names the stages of a deployment whose time under way is held against the kind too.
+# names the stages of a deployment whose time under way is held against the kind too. A `target` kind, named by a
+# node of a job's pipeline, is what that stage is meant to take: a report says how long each stage took against
+# it, and it warns nobody.
 [[kinds]]
 name = "merge-check"
 source = "command"
@@ -41,6 +43,21 @@ words = [
 name = "stage"
 source = "stage"
 minutes = 40
+
+[[kinds]]
+name = "investigation"
+source = "target"
+minutes = 3
+
+[[kinds]]
+name = "implementation"
+source = "target"
+minutes = 10
+
+[[kinds]]
+name = "verification"
+source = "target"
+minutes = 3
 
 [[kinds]]
 name = "deploy"

@@ -235,9 +235,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## Parts
 
-- **Parts hand the coder the work a piece at a time.** The coder runs on a cheaper model, which keeps to a short
-  instruction better than a long one, so an investigation whose list is more than one coder send carries well
-  divides it into parts: its send names each with `bmo job done --part '<the steps it covers>'`, two or more, at
+- **One coder send is the rule, and parts are the exception.** One send carries the whole list, across repositories
+  too. Only an investigation whose list runs past about twelve steps or cannot fit in one session divides it into
+  parts: its send names each with `bmo job done --part '<the steps it covers>'`, two or more, at
   most the policy's `parts_most`, each at most `part_chars`. One part, or none, is the work as one line. The parts
   are the investigation's alone; no later stage names or changes one. Each part may name the repository it is meant
   for with `--part-in '<repository>'`, once for each part in the order of `--part`; the job keeps the list beside
@@ -300,7 +300,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   («The checks»).
 - **Screens are looked at in the last part alone.** `part_ask` has the investigation put the parts that change a
   screen last and write screen looks and browser tests into the last part, and `next_part` has a part that others
-  follow end with its fast tests and one check that leaves the browser files out.
+  follow end with the tests its steps name and the quick checks, the last part running the one whole check over
+  every checkout the job changed.
 - **A verification after the last part is the stage's first or a re-verification as any other is:** the verdict it
   stands on is the latest of the stage's verifications, whichever part's implementation the work went back to, and
   the change since is the whole job's branch since it.
@@ -919,6 +920,11 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   - `escalation` and `ruling` for the work put to the owner and the owner's word; the answer to a blocked word is
     a `ruling` under the label `blocked`;
   - `accepted` as the job's work is taken whole, before the job ends.
+- **A report says how long each stage took.** Below its words stands a line per stage the job's time was counted
+  on: the time from its first send to its last, its target (the `overrunLimits` kind named by its node), the
+  model, the checks, the testbed's line, other commands, other waiting and the wait before it began; a stage past
+  `far_over` times its target names its largest part. The section is written anew with every report, and a reading
+  that fails leaves the report without it.
 - **A label's value is one string, and what the review holds per repository or per step is written under a key of
   its own.** The job service keeps an entry's labels as the caller's metadata of strings (its `docs/api.md`,
   「Reviews」) and refuses an entry whose label value is anything else, so a record entry carrying a structure

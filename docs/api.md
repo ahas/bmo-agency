@@ -2595,7 +2595,8 @@ new login the same way where it names neither, a name another account here holds
   refused 400 with `field`.
 - **`overrunLimits`** is the target time of each kind of work in minutes, the settings row `overrun_limits`. The
   kinds, the command words each is known by and their defaults are `policy/overruns.toml`'s. A target time is no
-  ceiling: passing it stops and returns nothing. The read answers a list of every kind, each `kind`,
+  ceiling: passing it stops and returns nothing. A `target` kind is the time a stage of a job's pipeline is meant to
+  take, named by the node's key; it warns nobody and the job's report measures the stage against it. The read answers a list of every kind, each `kind`,
   `defaultMinutes`, `minutes`, the owner's or null, and `repositories`, minutes by repository name. A
   repository's minutes stand before the kind's, and the kind's before the default; names are compared without a
   leading `bmo-`. `PATCH /settings` takes such a list, which replaces what was set, `defaultMinutes` being
