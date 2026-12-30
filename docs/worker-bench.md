@@ -169,7 +169,8 @@ Each repository holds three things beside the work of its jobs:
 - **What goes there:** things a job has no reason to remake each time, such as a check copy of the
   data, check logins and the dev-server log.
 - **Not the session scratchpad:** that is made fresh per session and never reused, so it is no place for
-  these.
+  these. Its temporary folder is removed a period after the session ends (`docs/sessions.md`, 「A session's
+  temporary folders」).
 
 ### How it is kept
 

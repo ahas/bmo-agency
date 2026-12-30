@@ -19,6 +19,8 @@ use crate::now_ms;
 use crate::places::Ground;
 use crate::queue::leftovers::sweep_everywhere;
 use crate::queue::running::Running;
+use crate::session_temps;
+use ::session_temps::temp_base;
 
 /// How often the line raises its reservations' head slots.
 pub const POOL_PASS: Duration = Duration::from_secs(5);
@@ -93,13 +95,25 @@ pub async fn keep_card_demands(ground: Arc<Ground>) {
 }
 
 /// The leftovers' clock, from the process's start: what runs and places left in herdr swept on this machine and
-/// every ready node. It is started once the sends the last process left in flight are picked up, so a run
-/// adopted is carried by this process before the first pass reads what carries it.
+/// every ready node, and the ended sessions' temporary folders removed. It is started once the sends the last
+/// process left in flight are picked up, so a run adopted is carried by this process before the first pass reads
+/// what carries it.
 pub async fn keep_leftovers(ground: Arc<Ground>) {
   every("leftover sweep", Duration::ZERO, LEFTOVERS_PASS, move || {
     let ground = ground.clone();
 
-    async move { sweep_everywhere(&ground).await.map_err(|refusal| refusal.detail) }
+    async move {
+      let swept = sweep_everywhere(&ground).await.map_err(|refusal| refusal.detail);
+
+      // The two are apart: a failure of either leaves the other to run.
+      if let Err(why) =
+        session_temps::pass(&ground, &temp_base(), now_ms(), ::session_temps::Running::read).await
+      {
+        eprintln!("session temps: {why}");
+      }
+
+      swept
+    }
   })
   .await;
 }

@@ -114,6 +114,25 @@ pub fn ground_with(
   home: &std::path::Path,
   more: &BTreeMap<String, String>,
 ) -> Ground {
+  ground_at(db, home, home.join("data"), more)
+}
+
+/// A ground as `ground_with` stands it, on the home's own data root: no copy of one, as what a machine's
+/// own passes ask.
+pub fn ground_of_own_data(
+  db: DatabaseConnection,
+  home: &std::path::Path,
+  more: &BTreeMap<String, String>,
+) -> Ground {
+  ground_at(db, home, home.join(".local/share/bmo/data"), more)
+}
+
+fn ground_at(
+  db: DatabaseConnection,
+  home: &std::path::Path,
+  data: std::path::PathBuf,
+  more: &BTreeMap<String, String>,
+) -> Ground {
   let variables: HashMap<String, String> = HashMap::new();
   let service = Service::new(db, Config::read(|name| variables.get(name).cloned()).unwrap());
   let home_path = home.to_string_lossy().into_owned();
@@ -125,7 +144,7 @@ pub fn ground_with(
 
   env.extend(more.iter().map(|(name, value)| (name.clone(), value.clone())));
 
-  Ground::new(&service, &Machine::with_env(env, home.join("data")), None)
+  Ground::new(&service, &Machine::with_env(env, data), None)
 }
 
 /// DeepSeek's road standing under the home: its key and its flash model as a member of the gateway.

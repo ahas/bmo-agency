@@ -61,6 +61,14 @@ pub struct JobNotices {
   pub machine_held_order: String,
   /// The machine's room returned.
   pub machine_returned_order: String,
+  /// A session's temporary folder past the size named: `{path}`, `{size}`, `{runs}` and `{stood}`.
+  pub session_temp_large_order: String,
+  /// What `{stood}` says of a folder the pass removed.
+  pub session_temp_removed: String,
+  /// What `{stood}` says of a folder that stays: `{why}`.
+  pub session_temp_kept: String,
+  /// What `{runs}` reads where no run is on record.
+  pub session_temp_no_run: String,
   /// A support checkout the idle pass cannot take away: `{checkout}`, `{path}`, `{base}` and `{why}`.
   pub support_cleanup_failed_order: String,
   /// A folder at a support checkout's path that is no worktree of its base: `{checkout}`, `{path}`, `{base}` and

@@ -28734,6 +28734,26 @@
             "description": "The share of the machine's memory the background work is capped at, in percent.",
             "default": null
           },
+          "sessionTempKeepHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "How many hours an ended session's temporary folder stays past the latest change in it.",
+            "default": null
+          },
+          "sessionTempLargeGb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The size in GB past which such a folder is told to the owner.",
+            "default": null
+          },
           "backgroundSparedUnits": {
             "type": "array",
             "items": {
@@ -28783,6 +28803,8 @@
           "maxSubagents",
           "backgroundProcessorPercent",
           "backgroundMemoryPercent",
+          "sessionTempKeepHours",
+          "sessionTempLargeGb",
           "backgroundSparedUnits",
           "unswappedUnits",
           "catalogueIndexes",
@@ -28911,6 +28933,12 @@
           },
           "backgroundMemoryPercent": {
             "description": "The share of the machine's memory the background work is capped at, in percent, 100 or more being no cap: a\npositive whole number, or null for the policy's."
+          },
+          "sessionTempKeepHours": {
+            "description": "How many hours an ended session's temporary folder stays past the latest change in it: a positive whole\nnumber, or null for the policy's."
+          },
+          "sessionTempLargeGb": {
+            "description": "The size in GB past which such a folder is told to the owner: a positive whole number, or null for the\npolicy's."
           },
           "backgroundSparedUnits": {
             "description": "Unit name patterns spared from the background work's bounds beside the policy's own, each matching a whole\nunit name: a list, or null for none."

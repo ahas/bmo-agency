@@ -268,6 +268,27 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
 
   assert_eq!(switches["backgroundMemoryPercent"], share);
 
+  // The temporary folders' period and large size, alike.
+  let settings = &policy::session_temps::SESSION_TEMPS;
+
+  for (field, default) in
+    [("sessionTempKeepHours", settings.keep_hours), ("sessionTempLargeGb", settings.large_gb)]
+  {
+    assert_eq!(get(port, token, "/settings").await.1[field], default);
+
+    let (status, switches) = patch(port, token, "/settings", json!({ field: 1 })).await;
+
+    assert_eq!((status, &switches[field]), (200, &json!(1)), "{switches}");
+
+    let (status, refused) = patch(port, token, "/settings", json!({ field: 0 })).await;
+
+    assert_eq!((status, refused["field"].as_str()), (400, Some(field)), "{refused}");
+
+    let (_, switches) = patch(port, token, "/settings", json!({ field: null })).await;
+
+    assert_eq!(switches[field], default);
+  }
+
   // The spared units: none at first, a list of name patterns once set, anything else refused, null for none.
   assert_eq!(get(port, token, "/settings").await.1["backgroundSparedUnits"], json!([]));
 

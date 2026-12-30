@@ -60,6 +60,7 @@ pub mod run_lines;
 pub mod run_stop;
 pub mod seeds;
 pub mod send_keys;
+pub mod session_temps;
 pub mod shell_waits;
 pub mod sleep;
 pub mod stage_time;

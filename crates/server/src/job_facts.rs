@@ -108,6 +108,26 @@ pub async fn state_of(db: &DatabaseConnection, job: i64) -> Result<Option<String
   Ok(row.and_then(|row| row.try_get::<String>("", "state").ok()))
 }
 
+/// The programs' sessions of the jobs at work or under review: every one the job's runs named and the one its
+/// review holds to continue.
+pub async fn live_sessions<C: ConnectionTrait>(db: &C) -> Result<Vec<String>, Fault> {
+  all(
+    db,
+    &format!(
+      r#"SELECT "run_liveness"."session" AS "session" FROM "run_liveness" JOIN "jobs"
+           ON "run_liveness"."run" IN ('job-' || "jobs"."id", "jobs"."run_name")
+         WHERE "jobs"."state" IN {LIVE}
+         UNION
+         SELECT "review_session"::jsonb ->> 'session' FROM "jobs" WHERE "state" IN {LIVE}"#
+    ),
+    vec![],
+  )
+  .await?
+  .iter()
+  .filter_map(|row| row.try_get::<Option<String>>("", "session").map_err(Fault::from).transpose())
+  .collect()
+}
+
 /// The session a job's sends go on, as its row names it; none where it names none.
 pub async fn session_of(db: &DatabaseConnection, job: i64) -> Result<Option<String>, Refusal> {
   let row = one(db, r#"SELECT "session_id" FROM "jobs" WHERE "id" = $1"#, vec![job.into()]).await?;

@@ -137,6 +137,7 @@ pub mod seeds;
 pub mod send_keys;
 pub mod session_output;
 pub mod session_questions;
+pub mod session_temps;
 pub mod session_tools;
 pub mod skills;
 pub mod sleep;

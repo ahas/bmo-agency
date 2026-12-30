@@ -746,6 +746,31 @@ statements below about either are kept for a rollback to the road a deployment l
   A job's send that goes out again after agency's restart carries the words it was composed with, the
   handoff among them.
 
+## A session's temporary folders
+
+A program writes a session's temporary files under `claude-<uid>` in the system's temporary folder, or in the one
+`CLAUDE_CODE_TMPDIR` names: `s/<name>`, the name being the session id's SHA-256 cut to twelve digits, and
+`<project>/<session id>`. Agency removes them once the session is over (`crates/session-temps`,
+`crates/server/src/session_temps.rs`).
+
+- **When a folder goes:** nothing in either of its session's folders changed for the kept period (the setting
+  `sessionTempKeepHours`), and nothing below holds it.
+- **What holds a folder whatever its age:**
+  - a session of a job at work or under review;
+  - a session a run has open or ended within the period, or a role answered on within it;
+  - a supervisor's session, a worker's held and set-aside sessions, and the session a role's next run would
+    resume, while its record stands;
+  - a process that runs the session, or that names, stands in or holds a file of the folder.
+- **Doubt keeps:** a pass removes nothing where the store or the processes were not read whole, or where the kept
+  list is empty while sessions run; a folder not wholly readable, or with another mount in it, stays. No link is
+  followed.
+- **When a pass runs:** on the leftovers' clock, once the span `policy/session-temps.toml` names has gone by, never
+  on a copy of the data root. The first pass judges what has piled up by the same rules.
+- **Record:** each pass logs how many folders and GB it removed and kept, and the settings row
+  `session_temps:this-machine` holds its whole report.
+- **A large folder:** one past `sessionTempLargeGb`, removed or kept, is told to the owner once, with its path,
+  size, runs and why it stays.
+
 ## Session replacement
 
 - Folding a session is what happens when its window fills. Replacing it is what happens when the next send should not go on in the session the agent holds: the documents its prompt is composed from

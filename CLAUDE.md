@@ -105,7 +105,8 @@ them.
 - `crates/`: the Rust crates. `agent-session`, `herdr`, `agent-host`, `pane-head`, `harness-machine`,
   `harness-providers`, `node-link`, `llm-gateway`, `policy`, `store`, `tool-call`, `credential` (the credential a unit is
   called with, `docs/account-isolation.md`, 「A unit's key」), `usage-windows` (the
-  accounts' usage windows and the cache-lifetime judgement, `docs/usage-windows.md`), `server` and `testing`
+  accounts' usage windows and the cache-lifetime judgement, `docs/usage-windows.md`), `session-temps` (the
+  temporary folders of ended sessions, `docs/sessions.md`, 「A session's temporary folders」), `server` and `testing`
   (`agency-testing`: what the tests of agency and of the job pipeline share, taken only as a development
   dependency).
 - `tools/`: the tools agency provides to the tool host, `worker_ask`, `secret_request`, `app_put`, `skill_put`, `relay`,

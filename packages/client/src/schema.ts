@@ -8223,6 +8223,18 @@ export interface components {
              */
             backgroundMemoryPercent: number | null;
             /**
+             * Format: uint64
+             * @description How many hours an ended session's temporary folder stays past the latest change in it.
+             * @default null
+             */
+            sessionTempKeepHours: number | null;
+            /**
+             * Format: uint64
+             * @description The size in GB past which such a folder is told to the owner.
+             * @default null
+             */
+            sessionTempLargeGb: number | null;
+            /**
              * @description The unit name patterns spared from the background work's bounds beside the policy's own.
              * @default []
              */
@@ -8313,6 +8325,16 @@ export interface components {
              *     positive whole number, or null for the policy's.
              */
             backgroundMemoryPercent?: unknown;
+            /**
+             * @description How many hours an ended session's temporary folder stays past the latest change in it: a positive whole
+             *     number, or null for the policy's.
+             */
+            sessionTempKeepHours?: unknown;
+            /**
+             * @description The size in GB past which such a folder is told to the owner: a positive whole number, or null for the
+             *     policy's.
+             */
+            sessionTempLargeGb?: unknown;
             /**
              * @description Unit name patterns spared from the background work's bounds beside the policy's own, each matching a whole
              *     unit name: a list, or null for none.

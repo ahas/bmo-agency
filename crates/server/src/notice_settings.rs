@@ -8,6 +8,7 @@ use policy::background_processors::BACKGROUND_PROCESSORS;
 use policy::job_notices::JOB_NOTICES;
 use policy::job_review::JOB_REVIEW;
 use policy::providers::claude_code::CLAUDE_CODE;
+use policy::session_temps::SESSION_TEMPS;
 use sea_orm::ConnectionTrait;
 
 use crate::queue::settings;
@@ -144,8 +145,24 @@ pub const BACKGROUND_MEMORY_PERCENT: NoticeSetting = NoticeSetting {
   least: ONE,
 };
 
+/// How many hours a session's temporary folder stays past the latest change in it.
+pub const SESSION_TEMP_KEEP_HOURS: NoticeSetting = NoticeSetting {
+  field: "sessionTempKeepHours",
+  row: "session_temp_keep_hours",
+  default: || Some(SESSION_TEMPS.keep_hours),
+  least: ONE,
+};
+
+/// The size in GB past which a session's temporary folder is named to the owner.
+pub const SESSION_TEMP_LARGE_GB: NoticeSetting = NoticeSetting {
+  field: "sessionTempLargeGb",
+  row: "session_temp_large_gb",
+  default: || Some(SESSION_TEMPS.large_gb),
+  least: ONE,
+};
+
 /// Every setting, in the order the settings route answers them.
-pub const ALL: [NoticeSetting; 12] = [
+pub const ALL: [NoticeSetting; 14] = [
   NOTICE_RETELL_SECONDS,
   NOTICE_OWE_GRACE_SECONDS,
   WAIT_RETELL_SECONDS,
@@ -158,6 +175,8 @@ pub const ALL: [NoticeSetting; 12] = [
   MAX_SUBAGENTS,
   BACKGROUND_PROCESSOR_PERCENT,
   BACKGROUND_MEMORY_PERCENT,
+  SESSION_TEMP_KEEP_HOURS,
+  SESSION_TEMP_LARGE_GB,
 ];
 
 impl NoticeSetting {
@@ -174,12 +193,21 @@ impl NoticeSetting {
   /// The value in force: the row's where it says one a caller may set, else the default; a store that cannot be
   /// read leaves the default standing.
   pub async fn in_force(&self, db: &impl ConnectionTrait) -> Option<u64> {
-    let held = settings::get(db, self.row).await.ok().flatten();
+    self.read(db).await.unwrap_or_else(|_| (self.default)())
+  }
 
-    held
-      .and_then(|text| text.trim().parse::<u64>().ok())
-      .filter(|value| self.takes(*value))
-      .or_else(self.default)
+  /// The value in force, or why the store cannot say: for a caller the default must not stand in for.
+  pub async fn read(&self, db: &impl ConnectionTrait) -> Result<Option<u64>, String> {
+    let held = settings::get(db, self.row)
+      .await
+      .map_err(|why| format!("the setting {} cannot be read: {}", self.field, why.detail))?;
+
+    Ok(
+      held
+        .and_then(|text| text.trim().parse::<u64>().ok())
+        .filter(|value| self.takes(*value))
+        .or_else(self.default),
+    )
   }
 
   /// The value in force where the setting always has one, as milliseconds.

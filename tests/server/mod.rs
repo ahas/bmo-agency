@@ -283,6 +283,7 @@ mod run_clock;
 mod run_groups;
 mod run_list;
 mod secret_spaces;
+mod session_temps;
 mod seeds;
 mod send_close;
 mod send_keys;

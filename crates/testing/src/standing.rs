@@ -235,6 +235,8 @@ fn program(binaries: &Binaries, name: &str, home: &Path, data: &Path, store: &st
     .env("BMO_ARCHIVE_URL", store)
     .env("AGENCY_CONTROL_TOKEN", token)
     .env("BMO_TEST_GROUND", "1")
+    // The server removes old session folders from its temporary folder: never the machine's own.
+    .env("CLAUDE_CODE_TMPDIR", home.join("tmp"))
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());

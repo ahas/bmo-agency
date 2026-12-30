@@ -1,0 +1,8 @@
+# The temporary folders of agents' sessions (docs/sessions.md, 「A session's temporary folders」).
+
+# How many hours a folder stays past the latest change in it, where no setting says.
+keep_hours = 72
+# The size in GB past which a folder is named to the owner, where no setting says.
+large_gb = 10
+# The span between two passes over the folders, in seconds.
+pass_seconds = 3600

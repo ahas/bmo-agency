@@ -119,6 +119,12 @@ pub struct Settings {
   /// The share of the machine's memory the background work is capped at, in percent.
   #[serde(default)]
   pub background_memory_percent: Option<u64>,
+  /// How many hours an ended session's temporary folder stays past the latest change in it.
+  #[serde(default)]
+  pub session_temp_keep_hours: Option<u64>,
+  /// The size in GB past which such a folder is told to the owner.
+  #[serde(default)]
+  pub session_temp_large_gb: Option<u64>,
   /// The unit name patterns spared from the background work's bounds beside the policy's own.
   #[serde(default)]
   pub background_spared_units: Vec<String>,
@@ -281,6 +287,14 @@ pub struct SettingsAsk {
   /// positive whole number, or null for the policy's.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub background_memory_percent: Option<Value>,
+  /// How many hours an ended session's temporary folder stays past the latest change in it: a positive whole
+  /// number, or null for the policy's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub session_temp_keep_hours: Option<Value>,
+  /// The size in GB past which such a folder is told to the owner: a positive whole number, or null for the
+  /// policy's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub session_temp_large_gb: Option<Value>,
   /// Unit name patterns spared from the background work's bounds beside the policy's own, each matching a whole
   /// unit name: a list, or null for none.
   #[serde(default, skip_serializing_if = "Option::is_none")]

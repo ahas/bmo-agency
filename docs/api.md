@@ -2570,6 +2570,12 @@ new login the same way where it names neither, a name another account here holds
   percent, the settings row `background_memory_percent`, the policy's forty
   (`policy/background-memory.toml`) where no row says one; 100 or more is no cap. `PATCH /settings` takes a
   positive whole number, or null to return to the policy's; anything else is refused 400 with `field`.
+- **`sessionTempKeepHours`** is how many hours an ended session's temporary folder stays past the latest change
+  in it (`docs/sessions.md`, 「A session's temporary folders」), the settings row `session_temp_keep_hours`, the
+  policy's (`policy/session-temps.toml`) where no row says one. `PATCH /settings` takes a positive whole number,
+  or null to return to the policy's; anything else is refused 400 with `field`.
+- **`sessionTempLargeGb`** is the size in GB past which such a folder is told to the owner, the settings row
+  `session_temp_large_gb`, read and written the same way.
 - **`backgroundSparedUnits`** lists systemd unit name patterns left out of the background work's bounds, of
   processors, of memory and of disk writes, beside those `policy/background-processors.toml` names, each matching a whole unit
   name, suffix included; the settings row `background_spared_units`, none where no row says any.
