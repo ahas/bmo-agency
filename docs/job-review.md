@@ -522,6 +522,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   once for each part in the order of `--part` or for none: a count that differs from the parts', an empty name and a
   repository agency does not know are `400 bad-request` too. The route answers the parts it kept, and a word that names one part
   says the work still runs as one line.
+- **The investigation names the code files its steps change,** `--changes '<repository>:<path>'` once for each, the
+  path from the repository's root; a document that only follows the change is left out. Jobs changing one file are
+  ordered by it: the later one's implementation starts once the earlier one's change is merged. An investigation
+  that names none is kept all the same, and its job waits for no other's.
 - **A part's send names the part it carried out,** with `--did-part <number>` counted from 1, and the route refuses
   `409 not-this-part` a word that names no part or another than the send's own, saying the part it was handed (a blocked word carries no part's number), and
   `409 no-part` a number said by a send that was handed no part. The number is the send's word of what it did and

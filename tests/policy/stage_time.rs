@@ -10,6 +10,7 @@ fn a_stage_is_told_at_growing_minutes_and_read_within_its_cap() {
   assert!(STAGE_TIME.every_minutes > 0);
   assert!(STAGE_TIME.read_seconds > 0 && STAGE_TIME.read_seconds < STAGE_TIME.read_cap_seconds);
   assert!(STAGE_TIME.longest_runs > 0 && STAGE_TIME.command_chars > 0 && STAGE_TIME.testbed_seconds > 0);
+  assert!(STAGE_TIME.ended_keep_days > 0);
 }
 
 #[test]

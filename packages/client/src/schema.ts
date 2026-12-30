@@ -8690,6 +8690,16 @@ export interface components {
              * @default []
              */
             results: components["schemas"]["JobResult"][];
+            /**
+             * @description the files an investigation's word named as its steps' changes, empty where it named none; absent for a word of
+             *     any other stage
+             */
+            changes?: components["schemas"]["PlannedChange"][] | null;
+        };
+        /** @description One file a job's steps will change: its repository, and its path from that repository's root. */
+        PlannedChange: {
+            repository: string;
+            path: string;
         };
         /**
          * @description The body that says, from a running job, that the step its send works is done: the job named by the run it works
@@ -8713,6 +8723,8 @@ export interface components {
              * @description the number, counted from 1, of the part this send carried out, where its work was handed one part of several
              */
             didPart?: number | null;
+            /** @description the code files an investigation's steps change */
+            changes?: components["schemas"]["PlannedChange"][];
             /** @description the files this send made for whoever asked for the work */
             results?: components["schemas"]["ResultFile"][];
         };

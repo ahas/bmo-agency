@@ -30069,6 +30069,16 @@
             },
             "description": "the result files this word named",
             "default": []
+          },
+          "changes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PlannedChange"
+            },
+            "description": "the files an investigation's word named as its steps' changes, empty where it named none; absent for a word of\nany other stage"
           }
         },
         "required": [
@@ -30079,6 +30089,22 @@
           "results"
         ],
         "description": "The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, the checks\nowed once the change is live, and the parts the investigation named."
+      },
+      "PlannedChange": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "path"
+        ],
+        "description": "One file a job's steps will change: its repository, and its path from that repository's root."
       },
       "WorkDoneAsk": {
         "type": "object",
@@ -30121,6 +30147,13 @@
             ],
             "format": "int64",
             "description": "the number, counted from 1, of the part this send carried out, where its work was handed one part of several"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedChange"
+            },
+            "description": "the code files an investigation's steps change"
           },
           "results": {
             "type": "array",

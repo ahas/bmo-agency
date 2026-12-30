@@ -101,12 +101,20 @@ fn changed_files(base: &str, main: &str, branch: &str, path: Option<&str>) -> Ve
   let Ok(parted) = git_at(base, &["merge-base", main, branch]) else {
     return vec![];
   };
-  let mut files =
-    numstat(&git_at(base, &["diff", "--numstat", &parted, branch]).unwrap_or_default(), false);
+  // Every path as it is on disk: no rename folded into one `{old => new}` word, no letter outside ASCII escaped.
+  let numbered = |cwd: &str, range: &[&str]| {
+    let mut args = vec!["-c", "core.quotePath=false", "diff", "--numstat", "--no-renames"];
+
+    args.extend(range);
+    git_at(cwd, &args).unwrap_or_default()
+  };
+  let mut files = numstat(&numbered(base, &[&parted, branch]), false);
 
   if let Some(path) = path {
-    let open = numstat(&git_at(path, &["diff", "--numstat", "HEAD"]).unwrap_or_default(), true);
-    let untracked = git_at(path, &["ls-files", "--others", "--exclude-standard"]).unwrap_or_default();
+    let open = numstat(&numbered(path, &["HEAD"]), true);
+    let untracked =
+      git_at(path, &["-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard"])
+        .unwrap_or_default();
 
     for file in open.into_iter().chain(untracked.lines().map(|path| ChangedFile {
       path: path.to_owned(),
@@ -287,6 +295,34 @@ pub(crate) fn same_place(one: &str, other: &str) -> bool {
     (Ok(one), Ok(other)) => one == other,
     _ => one == other,
   }
+}
+
+/// The files each of `items` branches itself changes, open ones among them, as the clash reading tells them
+/// (`branch_clashes`), by item and repository; a repository or item that changes none is left out.
+pub async fn item_files(
+  ground: &Ground,
+  items: &BTreeSet<i64>,
+) -> Result<BTreeMap<i64, BTreeMap<String, Vec<String>>>, Refusal> {
+  let bases = bases(ground).await?;
+  let items = items.clone();
+
+  tokio::task::spawn_blocking(move || {
+    let mut found: BTreeMap<i64, BTreeMap<String, Vec<String>>> = BTreeMap::new();
+
+    for base in bases {
+      let branches = branch_clashes::branches(&base.path, &compared_main(&base.path), &items)
+        .map_err(|why| format!("{}: its branches could not be read: {why}", base.name))?;
+
+      for (item, branch) in branches.into_iter().filter(|(_, branch)| !branch.own.is_empty()) {
+        found.entry(item).or_default().insert(base.name.clone(), branch.own.into_iter().collect());
+      }
+    }
+
+    Ok(found)
+  })
+  .await
+  .map_err(|why| Refusal::failed(why.to_string()))?
+  .map_err(Refusal::failed)
 }
 
 // The items with a live job, one parked on a hold or a wait among them.

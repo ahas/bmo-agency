@@ -17,6 +17,8 @@ pub struct StageTime {
   pub far_over: u64,
   pub longest_runs: usize,
   pub command_chars: usize,
+  /// The days an ended job's time record and named files are kept.
+  pub ended_keep_days: u64,
   /// The seconds a reading of the testbed's line may take.
   pub testbed_seconds: u64,
   /// The words that mark a standing command, each standing between spaces of the command line. Wait words are

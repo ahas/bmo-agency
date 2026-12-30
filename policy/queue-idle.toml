@@ -80,3 +80,22 @@ ask_running_job = "- job {job} on {agent} ({state})"
 # resting」).
 ask_running_resting = "- job {job} on {agent} ({state}, {wait})"
 ask_choices = ["start", "wait"]
+
+# The same-file order (docs/job-review.md, 「The worker's word that the work is done」): a job's implementation waits
+# for an earlier job changing the same files to be merged. The paths passed over are dependency lock files, which
+# two changes rewrite without depending on each other; the settings row `same_files_passed`, a JSON array of glob
+# patterns, replaces the list. `{item}` of the wait's words is the job waited for and `{files}` the shared paths.
+same_files_passed = [
+  "**/Cargo.lock",
+  "**/bun.lock",
+  "**/bun.lockb",
+  "**/package-lock.json",
+  "**/pnpm-lock.yaml",
+  "**/yarn.lock",
+  "**/uv.lock",
+  "**/poetry.lock",
+  "**/Gemfile.lock",
+  "**/composer.lock",
+  "**/go.sum",
+]
+same_files_held = "waits for Job#{item} to be merged: both change {files}"

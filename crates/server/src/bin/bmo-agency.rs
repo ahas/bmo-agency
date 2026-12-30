@@ -365,6 +365,9 @@ enum JobVerb {
     /// The number, counted from 1, of the part this send carried out, where its work was handed one part of several.
     #[arg(long = "did-part", value_name = "number")]
     did_part: Option<i64>,
+    /// A code file an investigation's steps change, its path from the repository's root; given once for each.
+    #[arg(long = "changes", value_name = "repository:path", allow_hyphen_values = true)]
+    changes: Vec<String>,
     /// A file made for whoever asked for the work, kept by what it holds so it can be sent to the room that asked;
     /// given once for each.
     #[arg(long = "result", value_name = "path", allow_hyphen_values = true)]
@@ -882,10 +885,11 @@ async fn run(verb: Verb) -> ExitCode {
           part_repositories,
           blocked,
           did_part,
+          changes,
           results,
         },
     } => ended(
-      job_done::run(live_checks, parts, part_repositories, blocked, did_part, results)
+      job_done::run(live_checks, parts, part_repositories, blocked, did_part, changes, results)
         .await
         .map(Answer::from),
     ),

@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use bmo_agency_client::{ResultFile, WorkDone, WorkDoneAsk};
+use bmo_agency_client::{PlannedChange, ResultFile, WorkDone, WorkDoneAsk};
 use policy::job_review::JOB_REVIEW;
 use reqwest::Method;
 use sha2::{Digest, Sha256};
@@ -45,14 +45,27 @@ fn result_file(given: &Path) -> Result<ResultFile, VerbError> {
   })
 }
 
+// A `--changes` word read at its first colon, which no repository's name holds.
+fn planned_change(given: &str) -> Result<PlannedChange, VerbError> {
+  given
+    .split_once(':')
+    .filter(|(repository, path)| !repository.is_empty() && !path.is_empty())
+    .map(|(repository, path)| PlannedChange {
+      repository: repository.to_owned(),
+      path: path.to_owned(),
+    })
+    .ok_or_else(|| refused(format!("--changes takes <repository>:<path>, not {given}")))
+}
+
 /// The lines saying the word was kept: for which job, where each checkout stood, the checks owed once the change is
-/// live, the result files it named, and the parts the investigation named.
+/// live, the result files it named, and the parts and changed files the investigation named.
 pub async fn run(
   live_checks: Vec<String>,
   parts: Vec<String>,
   part_repositories: Vec<String>,
   blocked: Option<String>,
   did_part: Option<i64>,
+  changes: Vec<String>,
   results: Vec<PathBuf>,
 ) -> Result<Vec<String>, VerbError> {
   // A standing program keeps no run's own variables: the run standing in its place names the job's.
@@ -63,6 +76,7 @@ pub async fn run(
     return Err(refused(format!("neither {CONTROL_TOKEN} nor {TOKEN_VARIABLE} is set in this process")));
   };
   let results = results.iter().map(|given| result_file(given)).collect::<Result<Vec<_>, _>>()?;
+  let changes = changes.iter().map(|given| planned_change(given)).collect::<Result<Vec<_>, _>>()?;
   let ask = WorkDoneAsk {
     run_name,
     live_checks,
@@ -70,6 +84,7 @@ pub async fn run(
     part_repositories,
     blocked,
     did_part,
+    changes,
     results,
   };
   let body = serde_json::to_value(&ask).map_err(refused)?;
@@ -109,6 +124,18 @@ pub async fn run(
 
   for result in &said.results {
     lines.push(format!("  result kept: {} (sha256 {})", result.name, result.sha256));
+  }
+
+  match said.changes.as_deref() {
+    None => {}
+    Some([]) => lines.push(
+      "  no changed file named: the implementation starts without waiting for another job's".to_owned(),
+    ),
+    Some(changes) => {
+      for change in changes {
+        lines.push(format!("  changes named: {}:{}", change.repository, change.path));
+      }
+    }
   }
 
   match said.parts.as_slice() {

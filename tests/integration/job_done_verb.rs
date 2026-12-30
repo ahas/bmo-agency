@@ -157,12 +157,40 @@ async fn a_job_s_shell_in_a_standing_program_s_place_says_its_work_is_done_for_t
   assert!(said.contains("the job waits for the answer: which of the two keys to keep"), "{said}");
   assert_eq!(told.lock().unwrap()[2]["blocked"], json!("which of the two keys to keep"));
 
+  // The files an investigation says its steps change go to the server by repository and path, and a word that
+  // names no repository is refused before anything is told.
+  let changing = |given: &str| {
+    std::process::Command::new(binary::path("bmo-agency"))
+      .args(["job", "done", "--changes", given])
+      .env("BMO_DATA_DIR", data.path())
+      .env("AGENCY_CONTROL_PORT", port.to_string())
+      .env("BMO_MCP_TOKEN", "a-job-token")
+      .env("BMO_AGENT_PLACE", place.path())
+      .env_remove("BMO_RUN_NAME")
+      .env_remove("AGENCY_CONTROL_TOKEN")
+      .env_remove("AGENCY_CONTROL_TOKEN_FILE")
+      .stdin(std::process::Stdio::null())
+      .output()
+      .unwrap()
+  };
+
+  assert!(changing("bmo-agency:src/a:b.rs").status.success());
+  assert_eq!(
+    told.lock().unwrap()[3]["changes"],
+    json!([{ "repository": "bmo-agency", "path": "src/a:b.rs" }])
+  );
+  assert!(told.lock().unwrap()[0].get("changes").is_none(), "no file named, no field");
+
+  for wrong in ["src/lib.rs", ":src/lib.rs", "bmo-agency:"] {
+    assert!(!changing(wrong).status.success(), "{wrong}");
+  }
+
   // A process in no run of a job is refused, and nothing is told.
   let (code, said) = done(data.path(), port, &[], &[], &[], None);
 
   assert_ne!(code, 0, "{said}");
   assert!(said.contains("not run inside one"), "{said}");
-  assert_eq!(told.lock().unwrap().len(), 3);
+  assert_eq!(told.lock().unwrap().len(), 4);
 }
 
 #[tokio::test(flavor = "multi_thread")]

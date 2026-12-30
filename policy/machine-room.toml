@@ -21,6 +21,26 @@ held = "load {value} >= {threads} threads x {limit}"
 default = 20
 held = "disk free {value}GB < {limit}GB"
 
+# The two limits over the testbed's line, set and overridden as the four above are; the launcher judges them,
+# since it starts the jobs. New work waits while the runs waiting in the line number at least this many for each
+# run going, one run counted where none goes. A reason marks {waiting} and {running} with the line's counts,
+# {limit} with the limit and, for the gap, {value} with the seconds since a job last started.
+[launch_line_per_running]
+default = 1
+held = "test line: {waiting} waiting, {running} running, limit {limit} waiting for each running"
+
+# The seconds between two starts while any run waits: a new job reaches the line late, so without a gap every
+# held job would start the moment the line shortens.
+[launch_line_gap_seconds]
+default = 120
+held = "test line: {waiting} waiting, {running} running, a job started {value}s ago, under {limit}s between starts"
+
+# The item label, set to `true`, under which a new job starts past every limit but memory and disk, and the
+# sentence that says so, {label} marking the label.
+[start_now]
+label = "start-now"
+hint = "label the item {label}=true to start it now"
+
 # Each job-count limit: no fixed count holds a launch, so it stands only where the owner wrote a positive
 # number in a row of the settings table keyed `machine_limit:<name>`; and the reason a launch held by it is
 # written as, beside the machine's own; {jobs} is the count and {limit} the limit. The job count is of the jobs

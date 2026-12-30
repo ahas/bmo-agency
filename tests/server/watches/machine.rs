@@ -8,8 +8,8 @@ use agency_server::peers::machines::{
 };
 use agency_server::peers::{Asking, PeerFault};
 use agency_server::watches::machine::{
-  AtWork, LaunchHeld, MachineRoomReturned, ROOM_TOLD, at_work, keep_worker_job, launch_held, room,
-  tell_launch_held, watch_held, watch_room,
+  AtWork, LaunchHeld, MachineRoomReturned, ROOM_TOLD, at_work, keep_worker_job, launch_held, loan_room,
+  room, tell_launch_held, urgent_room, watch_held, watch_room,
 };
 use agent_session::JobMark;
 use serde_json::json;
@@ -518,6 +518,38 @@ async fn the_job_count_leaves_out_the_jobs_waiting_on_a_road_a_seat_a_review_or_
     2,
     "a checkout with a job going on counts, though a job in it waits for a seat"
   );
+}
+
+#[tokio::test]
+async fn a_job_to_start_now_is_held_by_memory_and_disk_alone() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let machine = |reading| Machine {
+    standing: standing(reading),
+    down: false,
+  };
+
+  workers(&scratch).await;
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('machine_limit:launch_jobs', '1')"#,
+      vec![],
+    )
+    .await;
+
+  let busy = machine(reading(Some(1.0), 12.0, 50.0, 100.0));
+
+  assert_eq!(room(db, &busy).await.unwrap().held.len(), 2, "the load and the job count");
+  assert_eq!(loan_room(db, &busy).await.unwrap().reasons, ["load 50 >= 24 threads x 2"]);
+  assert!(!urgent_room(db, &busy).await.unwrap().held, "neither load nor job count holds it");
+
+  for (short, reason) in [
+    (reading(Some(6.0), 12.0, 50.0, 100.0), "memory pressure 6% >= 5%"),
+    (reading(Some(1.0), 3.0, 50.0, 100.0), "available memory 3GB < 4GB"),
+    (reading(Some(1.0), 12.0, 50.0, 12.0), "disk free 12GB < 20GB"),
+  ] {
+    assert_eq!(urgent_room(db, &machine(short)).await.unwrap().reasons, [reason]);
+  }
 }
 
 #[tokio::test]

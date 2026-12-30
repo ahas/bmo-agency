@@ -165,9 +165,8 @@ async fn count_limit(db: &DatabaseConnection, name: &str, of: &CountLimit) -> Re
   )
 }
 
-// A machine limit as the settings table holds it, its default where the row is missing or no positive
-// number.
-async fn machine_limit(db: &DatabaseConnection, name: &str, of: &MachineLimit) -> Result<f64, Refusal> {
+/// A limit as the settings table holds it, its default where the row is missing or no positive number.
+pub async fn machine_limit(db: &DatabaseConnection, name: &str, of: &MachineLimit) -> Result<f64, Refusal> {
   let held = settings::get(db, &format!("{LIMIT_PREFIX}{name}")).await?;
 
   Ok(
@@ -202,26 +201,33 @@ pub fn counted(at_work: &[AtWork], standing: &Standing) -> (u64, u64) {
 /// agency's own job-count limits met. A standing that cannot be read holds nothing of the machine's part
 /// and counts no browser.
 pub async fn room(db: &DatabaseConnection, nodes: &dyn Machines) -> Result<Room, Refusal> {
-  room_counting(db, nodes, true).await
+  room_counting(db, nodes, Scope::All).await
 }
 
 /// The machine's room for a checkout lent to a job already running: its memory, load and disk, but not its count
 /// of jobs, which a loan does not raise.
 pub async fn loan_room(db: &DatabaseConnection, nodes: &dyn Machines) -> Result<LaunchRoom, Refusal> {
-  let room = room_counting(db, nodes, false).await?;
+  Ok(room_counting(db, nodes, Scope::NoJobCounts).await?.into())
+}
 
-  Ok(LaunchRoom {
-    held: !room.held.is_empty(),
-    reasons: room.held,
-    job_count: room.jobs,
-    browser_job_count: room.browser_jobs,
-  })
+/// The machine's room for a job labelled to start now: its memory and disk alone, which running short of fails the
+/// jobs going on with it.
+pub async fn urgent_room(db: &DatabaseConnection, nodes: &dyn Machines) -> Result<LaunchRoom, Refusal> {
+  Ok(room_counting(db, nodes, Scope::MemoryAndDisk).await?.into())
+}
+
+// Which limits a reading of the room judges.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+  All,
+  NoJobCounts,
+  MemoryAndDisk,
 }
 
 async fn room_counting(
   db: &DatabaseConnection,
   nodes: &dyn Machines,
-  counts: bool,
+  scope: Scope,
 ) -> Result<Room, Refusal> {
   let standing = nodes.machine_standing().await.unwrap_or_else(|fault| {
     eprintln!("agency: the machine's standing: {fault}");
@@ -256,7 +262,10 @@ async fn room_counting(
 
     let limit = machine_limit(db, "launch_load_per_thread", &MACHINE_ROOM.launch_load_per_thread).await?;
 
-    if reading.threads > 0 && reading.load1 / reading.threads as f64 >= limit {
+    if scope != Scope::MemoryAndDisk
+      && reading.threads > 0
+      && reading.load1 / reading.threads as f64 >= limit
+    {
       held.push(fill_marks(
         &MACHINE_ROOM.launch_load_per_thread.held,
         &[
@@ -289,7 +298,7 @@ async fn room_counting(
     ("launch_jobs", &MACHINE_ROOM.launch_jobs, jobs),
     ("launch_browser_jobs", &MACHINE_ROOM.launch_browser_jobs, browser_jobs),
   ] {
-    if !counts {
+    if scope != Scope::All {
       continue;
     }
 
@@ -317,6 +326,17 @@ pub struct LaunchRoom {
   pub reasons: Vec<String>,
   pub job_count: u64,
   pub browser_job_count: u64,
+}
+
+impl From<Room> for LaunchRoom {
+  fn from(room: Room) -> Self {
+    LaunchRoom {
+      held: !room.held.is_empty(),
+      reasons: room.held,
+      job_count: room.jobs,
+      browser_job_count: room.browser_jobs,
+    }
+  }
 }
 
 /// The room the launcher reads: the machine's own reasons, and the reasons the launcher itself left.

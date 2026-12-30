@@ -398,7 +398,8 @@ pub struct JobReview {
   pub branch_seats_most: usize,
   /// How many characters one part's words may hold.
   pub part_chars: usize,
-  /// What the investigation is told of naming the parts its work divides into: `{parts_most}`.
+  /// What the investigation is told of naming the parts its work divides into, `{parts_most}` of them, and the
+  /// files its steps change.
   pub part_ask: String,
   /// The step of one part's implementation: `{index}`, `{count}` and `{part}`.
   pub part_work: String,

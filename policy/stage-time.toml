@@ -19,6 +19,9 @@ far_over = 3
 longest_runs = 3
 command_chars = 120
 
+# How many days an ended job's time record, and the files its investigation named, are kept.
+ended_keep_days = 30
+
 # How long the testbed may take to say where a checkout stands in its line.
 testbed_seconds = 5
 

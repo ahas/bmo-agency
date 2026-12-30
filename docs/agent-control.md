@@ -4034,7 +4034,7 @@ and what the person launched.
 Jobs, their closes, their browsers and model training share one machine, and nothing about a free
 checkout says the machine has room for another job. So the machine itself is read before a job is
 launched, and watched while jobs run. The node service reads the machine and reports its standing (the
-node service's `docs/machine.md`); agency judges the six limits below, which jobs are open, which of
+node service's `docs/machine.md`); agency judges the limits below, which jobs are open, which of
 them run a browser, and whose a place is.
 
 ### What is read
@@ -4068,7 +4068,7 @@ them run a browser, and whose a place is.
 
 ### The limits
 
-- **The six limits are rows of agency's settings table**, keyed `machine_limit:<name>`; for the four judged
+- **The limits are rows of agency's settings table**, keyed `machine_limit:<name>`; for the four judged
   over the machine's reading a missing row, or one that is not a positive number, reads as the default, and
   the two job counts have none: no fixed number of jobs holds a launch, so a count holds only where the
   owner wrote one, and otherwise how many jobs run is bounded by the roles' caps (`docs/role-slots.md`, 「The
@@ -4085,6 +4085,13 @@ them run a browser, and whose a place is.
   | `launch_disk_free_gb` | 20 | the free space of the data root's disk is under it, in gigabytes |
   | `launch_jobs` | none | the jobs in progress number at least the owner's count |
   | `launch_browser_jobs` | none | the jobs with a browser running number at least the owner's count |
+  | `launch_line_per_running` | 1 | the runs waiting in the testbed's line number at least this many for each run going, one counted where none goes |
+  | `launch_line_gap_seconds` | 120 | a run waits in the line and a job started fewer seconds ago than this |
+
+- **The two limits over the testbed's line are the launcher's to judge,** since it starts the jobs: agency holds
+  their numbers and words, and `GET /launch-room` answers without them. A row holding 0 reads as the default.
+- **An item labelled `start-now=true` starts past every limit but memory and disk** (`urgent_room`): running short
+  of either fails the jobs going on with it.
 
 - **`launch_jobs` holds new work alone.** A stage of a job already under way is asked about and goes out while the
   count is met. A stage coming back can therefore take the jobs in progress past the count, and new work stays held
@@ -4218,7 +4225,7 @@ them run a browser, and whose a place is.
 
 - **The launcher is the job unit.** Before it launches a job on this machine, after every refusal an
   item is owed and before any row is opened, it asks agency for the room (`docs/api.md`, 「road-blocks
-  and launch-room」), and agency asks the node service for the standing and judges the six limits.
+  and launch-room」), and agency asks the node service for the standing and judges its limits.
   Where anything is held nothing is launched, and the launcher's answer names each reason with its
   figure.
 - **A held launch is no refusal of the item:** it keeps its place, its approval and its launch wait

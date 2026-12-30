@@ -350,6 +350,42 @@ async fn a_pair_clashing_in_two_repositories_is_told_of_each() {
   assert_eq!(kinds, ["workspace-overlap-7:8:repo", "workspace-overlap-7:8:second"]);
 }
 
+// What the same-file order reads of an item: the paths its branch changes, committed or open, both ends of a
+// rename, and none once main holds them.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_item_s_changed_files_are_its_committed_and_open_paths_and_none_once_landed() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let base = home.path().join("repo");
+  let standing = home.path().join("repo-w2");
+  let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
+  let ground = ground_over(home.path(), &service);
+  let files = || async { agency_server::places::workspace::item_files(&ground, 7).await.unwrap() };
+
+  git(&["init", "-q", "-b", "main", &at(&base)]);
+  std::fs::write(base.join("file.txt"), "one\n").unwrap();
+  git(&["-C", &at(&base), "add", "file.txt"]);
+  git(&["-C", &at(&base), "commit", "-q", "-m", "start"]);
+  repository(scratch.db(), "repo", &at(&base), &[]).await;
+  git(&["-C", &at(&base), "worktree", "add", "-q", "-b", "work/7", &at(&standing), "main"]);
+
+  assert!(files().await.is_empty(), "a branch just cut changes nothing");
+
+  std::fs::write(standing.join("café.txt"), "new\n").unwrap();
+
+  assert_eq!(files().await["repo"], ["café.txt"], "an untracked file is a change");
+
+  git(&["-C", &at(&standing), "mv", "file.txt", "moved.txt"]);
+  git(&["-C", &at(&standing), "add", "-A"]);
+  git(&["-C", &at(&standing), "commit", "-q", "-m", "seven"]);
+
+  assert_eq!(files().await["repo"], ["café.txt", "file.txt", "moved.txt"]);
+
+  git(&["-C", &at(&base), "merge", "-q", "--ff-only", "work/7"]);
+
+  assert!(files().await.is_empty(), "main holds it all");
+}
+
 fn ground_over(home: &std::path::Path, service: &Service) -> Ground {
   Ground::new(
     service,

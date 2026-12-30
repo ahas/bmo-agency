@@ -1203,6 +1203,9 @@ pub struct WorkDoneAsk {
   /// the number, counted from 1, of the part this send carried out, where its work was handed one part of several
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub did_part: Option<i64>,
+  /// the code files an investigation's steps change
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub changes: Vec<PlannedChange>,
   /// the files this send made for whoever asked for the work
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub results: Vec<ResultFile>,
@@ -1225,6 +1228,18 @@ pub struct WorkDone {
   /// the result files this word named
   #[serde(default)]
   pub results: Vec<JobResult>,
+  /// the files an investigation's word named as its steps' changes, empty where it named none; absent for a word of
+  /// any other stage
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub changes: Option<Vec<PlannedChange>>,
+}
+
+/// One file a job's steps will change: its repository, and its path from that repository's root.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedChange {
+  pub repository: String,
+  pub path: String,
 }
 
 /// A file a job left for whoever asked for the work, by what it holds: its name and its SHA-256 in lowercase hex.

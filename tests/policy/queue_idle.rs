@@ -38,6 +38,7 @@ fn an_ask_s_line_the_question_it_puts_and_every_queue_line_carry_their_marks_and
     (&QUEUE_IDLE.take_failed_order, &["{items}"][..]),
     (&QUEUE_IDLE.take_failed_item, &["{item}", "{why}"][..]),
     (&QUEUE_IDLE.room_order, &["{item}", "{minutes}", "{why}"][..]),
+    (&QUEUE_IDLE.same_files_held, &["{item}", "{files}"][..]),
   ] {
     for mark in marks {
       assert!(order.contains(mark), "{mark} in {order}");
