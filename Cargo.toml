@@ -299,6 +299,7 @@ llm-gateway = { path = "crates/llm-gateway" }
 node-link = { path = "crates/node-link" }
 policy = { path = "crates/policy" }
 procfs.workspace = true
+pulldown-cmark.workspace = true
 agents-tool = { path = "tools/agents" }
 app-put-tool = { path = "tools/app_put" }
 skill-put-tool = { path = "tools/skill_put" }

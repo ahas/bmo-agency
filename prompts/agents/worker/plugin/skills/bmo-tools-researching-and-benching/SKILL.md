@@ -64,8 +64,8 @@ flowchart TD
 
 ## The final document
 
-- **A deep dive in the deployment's document store,** filed as the `bmo-asking` skill says, with its narration
-  where that skill gives it one: what the maker states first, then the method, the raw material,
+- **A deep dive in the deployment's document store,** filed as the job's own rules say, with its narration
+  where they give it one: what the maker states first, then the method, the raw material,
   the tables and figures, the reasoning behind the verdict, the configuration adopted, and the
   options for later.
 - **What was collected and what was made is shown in it.** Every reference gathered beforehand and every

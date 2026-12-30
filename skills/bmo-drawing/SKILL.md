@@ -46,8 +46,3 @@ with one round eye, asked for in watercolour and sitting down, stays boxy with o
 
 Open the result beside the references and go through your list part by part. Where a part differs, correct the
 prompt or the references and draw again. A drawing tool's own check is not this comparison.
-
-## With `bmo/paint`
-
-Pass `subject` (or `subjects`) with `references: "required"`, and give the pictures you gathered as
-`referenceSets` `images`. The tool's manual says which of them reach the model and what each argument takes.

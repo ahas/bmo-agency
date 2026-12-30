@@ -54,6 +54,7 @@ dependencies = [
  "person-nodes-tool",
  "policy",
  "procfs",
+ "pulldown-cmark",
  "regex",
  "relay-tool",
  "reqwest",

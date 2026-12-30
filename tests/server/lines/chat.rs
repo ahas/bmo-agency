@@ -16,7 +16,6 @@ use agent_host::place::ResidentCommand;
 use agent_session::Scope;
 use harness_providers::Machine;
 use policy::chat_line::{CHAT_LINE, TalkDuty};
-use policy::job_notices::JOB_NOTICES;
 
 use crate::support::bearers::{KEY, put_key};
 use crate::support::common::executable;
@@ -382,14 +381,13 @@ fn a_platform_fault_is_neither_sent_out_nor_mended_unasked() {
     "only where his own message asks for that and its checkout stands here; never fetch one",
     "His own order, standing ones too, to mend BMO at once outranks this, in every send.",
     "a project's fault, or an order that says what to do, is filed",
-    "(a cause outside the item, BMO's source aside, is a repair item put first)",
   ] {
     assert!(page.contains(said), "{said}: {page}");
   }
 }
 
 #[test]
-fn the_deploy_waits_on_plain_quiet_and_a_worker_never_deploys() {
+fn the_deploy_waits_on_plain_quiet() {
   let trees = tree();
   let text = std::fs::read_to_string(trees.join("testbed.toml")).unwrap();
   let declaration: toml::Value = toml::from_str(&text).unwrap();
@@ -399,30 +397,6 @@ fn the_deploy_waits_on_plain_quiet_and_a_worker_never_deploys() {
   let script = std::fs::read_to_string(trees.join("deploy/quiet")).unwrap();
   assert!(script.contains("bmo-agency quiet"), "agency's own quiet is asked: {script}");
   assert!(!script.contains("bmo-receiver"), "the receiver's quiet is its own: {script}");
-  // A job's close ends at the merge, and the supervisor puts a repository's batch live through the hosted deploy
-  // tool; a batch that fails comes back to the item whose commit broke it.
-  let rules = std::fs::read_to_string(trees.join("prompts/agents/worker/change-rules.md")).unwrap();
-
-  assert!(rules.contains("Nothing a job wrote reaches main before its review examined it."));
-  assert!(rules.contains("A job never deploys."));
-  assert!(rules.contains("that item comes back to be mended"));
-}
-
-#[test]
-fn a_repository_is_added_to_the_live_machine_by_the_supervisor_alone_on_the_owner_s_approval() {
-  let rules = std::fs::read_to_string(tree().join("prompts/agents/worker/change-rules.md")).unwrap();
-
-  // The supervisor's side stands in the testbed's deploy tool manual, handed with the tool's first call.
-  assert!(rules.contains("**A job never installs.**"), "{rules}");
-  assert!(rules.contains("`--status`\n  and a `--dry-run` change nothing"), "{rules}");
-  assert!(
-    rules.contains(concat!(
-      "goes to the supervisor with `bmo job ask` as a\n",
-      "  choice of two options or more, and what depends on it waits on the answer"
-    )),
-    "{rules}"
-  );
-  assert!(rules.contains("repository to be added"), "{rules}");
 }
 
 #[test]
@@ -431,8 +405,7 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
   let rules = read("prompts/agents/worker/change-rules.md");
   let manual = read("tools/secret_request/manual.md");
 
-  // A job looks among the owner's saved secrets first, hands one to its consumer by its path, never shows it,
-  // and asks its supervisor only where none fits.
+  // A job looks among the owner's saved secrets first, hands one to its consumer by its path and never shows it.
   for said in [
     "is first looked for among the secrets the owner has\n  saved",
     "`ls \"$BMO_DATA_DIR\"/env`",
@@ -441,9 +414,6 @@ fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
     "Hand the consumer the file's path",
     "never write it into the repository, a commit, a note, a report",
     "is handed it by name, through that tool's own argument",
-    "nor typing or signing in for what a saved secret covers.**",
-    "a secret no saved one fits, named by the file and keys its consumer reads and what for",
-    "a password or an account of theirs that no saved secret",
   ] {
     assert!(rules.contains(said), "{said}");
   }
@@ -537,11 +507,8 @@ fn the_tools_paragraph_names_the_programs_own_tools_the_servers_and_the_entries_
   assert!(paragraph.contains("bmo, job"), "{paragraph}");
   assert!(paragraph.contains("mcp__bmo__say, mcp__web__web_fetch"), "{paragraph}");
 
-  // The read path is named exactly, by the names this program calls the tools.
+  // The read path is named exactly.
   for named in [
-    "mcp__bmo__brain_list with its subject and type",
-    "mcp__bmo__brain_similar with the question's own words",
-    "mcp__gate__reference_search, then mcp__gate__reference_piece",
     "A tool shown to you by name is called as that tool, never through your shell or `bmo use`",
     "only a hosted tool not shown to you is reached with `bmo use`, as the opening says",
   ] {
@@ -1741,67 +1708,27 @@ fn the_owner_follows_the_page_and_the_reference_stands_last() {
   );
   assert!(owner.contains("4242, 5252") && !owner.contains("{owner}"), "{owner}");
   assert!(
-    told.contains(&format!("{}\n\n{owner}\n\n# Live talk\n", page.trim())),
+    told.contains(&format!("{}\n\n{owner}\n\n# Live talk\n", Guidance::default().fill(&page, &[], None).trim())),
     "the owner stands right after the page, the live talk's rules after him"
   );
   assert!(told.find("the brain's discipline").unwrap() < told.find("## Reference").unwrap());
   assert!(told.trim_end().ends_with("what the brain keeps"), "the reference stands last: {told}");
 }
 
-// Every tag a line of the system can open on stands in the page with what it calls for: the tags the receiver
-// opens its lines on, the first word of each kind of notice agency tells, and the tag a kind is published under
-// where that differs (`policy/job-notices.toml`, `[tags]`).
+// Every tag one of agency's own lines opens on stands in the page with what it calls for. A line an app
+// opens is told by that app's piece, which the app's own tests read.
 #[test]
-fn every_tag_a_line_opens_on_is_told_by_the_page() {
+fn every_tag_agency_opens_a_line_on_is_told_by_the_page() {
   let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
-  let mut tags: Vec<String> = [
-    "job",
-    "queue",
-    "agents",
-    "item",
-    "question",
-    "deploy",
-    "deployments",
-    "machine",
-    "workspace",
-    "model",
-    "node",
-    "tools",
-    "support",
-    "agency",
-    "session",
-    "voice",
-    "handed",
-    "relay",
-    "typed",
-    "talk",
-    "restart",
-    "road",
-    "rest",
-    "outage",
-    "worker",
-    "handoff",
-    "overtime",
-    "language",
-    "elsewhere",
-    "voice-briefing",
-  ]
-  .map(str::to_owned)
-  .into();
 
-  tags.extend(JOB_NOTICES.tags.publisher.values().cloned());
-
-  for tag in tags {
+  for tag in [
+    "machine", "workspace", "model", "tools", "support", "agency", "session", "relay", "typed", "restart",
+    "road", "rest", "outage", "worker", "handoff", "overtime",
+  ] {
     assert!(page.contains(&format!("[{tag}]")), "[{tag}] is not told: {page}");
   }
 
   assert!(page.contains("[bmo:<name>]"), "{page}");
-
-  for said in ["[again]", "[room:<id>]", "[time:<MM-DD HH:MM>]"] {
-    assert!(page.contains(said), "{said}");
-  }
-
-  assert!(!page.contains("[whisper]"), "{page}");
 }
 
 // The chat's whole prompt stays within its set size, and the page within its share of it.
@@ -1809,12 +1736,12 @@ fn every_tag_a_line_opens_on_is_told_by_the_page() {
 fn the_page_and_the_whole_prompt_stay_within_their_size() {
   let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
 
-  assert!(page.len() <= 22_000, "the page is {} bytes", page.len());
+  assert!(page.len() <= 8_500, "the page is {} bytes", page.len());
 
   for talk in [TalkDuty::Apart, TalkDuty::Working, TalkDuty::Beside] {
     let system = composed(talk);
 
-    assert!(system.len() <= 41_500, "{talk:?}: the prompt is {} bytes", system.len());
+    assert!(system.len() <= 24_000, "{talk:?}: the prompt is {} bytes", system.len());
   }
 }
 
@@ -1835,33 +1762,5 @@ fn every_short_line_a_chat_session_receives_is_told_whatever_its_talk_duty() {
     ] {
       assert!(system.contains(opener), "{talk:?}: {opener} is not told");
     }
-  }
-}
-
-#[test]
-fn each_talk_duty_composes_the_shared_talk_rules_once_and_its_own_alone() {
-  let read = |name: &str| {
-    std::fs::read_to_string(tree().join("prompts/agents/chat").join(format!("{name}.md")))
-      .unwrap()
-      .trim()
-      .to_owned()
-  };
-  let duties = [
-    (TalkDuty::Apart, "talk-apart"),
-    (TalkDuty::Working, "talk-working"),
-    (TalkDuty::Beside, "talk-beside"),
-  ];
-  let mut pieces = vec![piece("talk", 10, &[], &read("live-talk"))];
-
-  pieces.extend(duties.map(|(_, moment)| piece("talk", 20, &[moment], &read(&format!("live-{moment}")))));
-
-  let guidance = Guidance(pieces);
-
-  for (duty, moment) in duties {
-    assert_eq!(
-      guidance.block("talk", Some(duty)),
-      Some(format!("{}\n{}", read("live-talk"), read(&format!("live-{moment}")))),
-      "{duty:?}"
-    );
   }
 }

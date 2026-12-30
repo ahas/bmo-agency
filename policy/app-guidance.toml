@@ -1,0 +1,117 @@
+# What agency's own texts may name: the tools it registers, the `bmo` commands it serves and the tags its own
+# lines open on. Anything else belongs to an app and stands in that app's piece (docs/prompt-layers.md,
+# 「What an app says」); a line that names it all the same stands below with the reason.
+
+tools = [
+  "agent_road_add",
+  "agent_road_move",
+  "agent_road_remove",
+  "agent_road_set",
+  "app_put",
+  "assign_worker",
+  "chat",
+  "close_overrun",
+  "deepseek_top_up",
+  "file_item",
+  "live_waits",
+  "move_job",
+  "person_node_add",
+  "person_node_list",
+  "person_node_remove",
+  "person_node_set",
+  "person_node_show",
+  "provider_add",
+  "provider_list",
+  "provider_remove",
+  "provider_set",
+  "relay",
+  "release_worker",
+  "review_job",
+  "rewrite_item",
+  "role_agent_add",
+  "role_agent_list",
+  "role_agent_remove",
+  "role_agent_set",
+  "role_agent_show",
+  "run_job",
+  "secret_request",
+  "skill_put",
+  "stop_job",
+  "supervisor_account_add",
+  "supervisor_account_list",
+  "supervisor_account_remove",
+  "supervisor_account_set",
+  "worker_ask",
+]
+commands = [
+  "bmo job borrow",
+  "bmo job done",
+  "bmo paid-calls",
+  "bmo repository",
+  "bmo role",
+  "bmo role-agent",
+  "bmo saved-keys",
+  "bmo supervisor",
+  "bmo use",
+]
+# The last six are the tables of a personal app's manifest, which the app guide names.
+tags = [
+  "again",
+  "agency",
+  "bmo",
+  "handoff",
+  "machine",
+  "model",
+  "outage",
+  "overtime",
+  "relay",
+  "rest",
+  "restart",
+  "road",
+  "session",
+  "support",
+  "tools",
+  "typed",
+  "worker",
+  "workspace",
+  "app",
+  "entry",
+  "permissions",
+  "screen",
+  "server",
+  "tool",
+]
+# Words of a tool's shape that name a field or a placeholder.
+fields = [
+  "after_deploy",
+  "ask_again_seconds",
+  "method_name",
+  "project_goal",
+  "read_only",
+  "weekly_notes",
+  "weekly_summary",
+]
+
+[[exception]]
+text = "mcp__job__job_lease_next"
+why = "A seat's ask is agency's own, and the lease it asks about is taken in the job service."
+
+[[exception]]
+text = "mcp__job__job_reply"
+why = "A seat's ask is agency's own, and it reaches the supervisor as a question of the job service."
+
+[[exception]]
+text = "bmo pocket"
+why = "Agency's procedure for a tool a supervisor makes ends at the tool host's registry."
+
+[[exception]]
+text = "bmo/say"
+why = "The procedure for overlapping work, which is agency's, asks the other agent in a room."
+
+[[exception]]
+text = "bmo/todo_set"
+why = "The procedure for overlapping work, which is agency's, orders the two items."
+
+[[exception]]
+text = "bmo/wait"
+why = "Waiting on background work is the tool host's, and the line that tells of it is agency's."

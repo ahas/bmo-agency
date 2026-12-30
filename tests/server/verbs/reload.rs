@@ -36,7 +36,6 @@ fn only_the_rulebooks_and_the_agent_documents_ship_with_the_code() {
 fn a_chat_session_is_given_its_system_documents() {
   assert!(is_chat_prompt_document("prompts/rules/answer-shape.md"));
   assert!(is_chat_prompt_document("prompts/agents/chat/system.md"));
-  assert!(is_chat_prompt_document("prompts/agents/chat/live-talk.md"));
   // The platform's harness opening opens the chat session's system prompt.
   assert!(is_chat_prompt_document("prompts/harness.md"));
   assert!(!is_chat_prompt_document("prompts/persona/base.md"));

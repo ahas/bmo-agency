@@ -488,6 +488,7 @@ async fn a_run_on_a_registration_naming_its_languages_is_told_them_after_the_sta
                English and Japanese, write every result for a person in English instead";
 
   let notices = std::fs::read_to_string(trees.notices_path()).unwrap();
+  let standing = Guidance::default().fill(&standing, &[], None);
   let before = format!("{}\n\n{}\n\n{piece}", standing.trim_end(), notices.trim_end());
 
   assert!(rules.starts_with(&before), "{rules}");
@@ -617,7 +618,7 @@ async fn the_verifier_carries_its_own_short_change_rules_and_every_other_run_the
   let verifier = rules(Some("verifier"));
   let all = [rules(Some("scout")), rules(Some("coder")), rules(None)];
 
-  for left_out in ["BMO_DATA_DIR", "A job never deploys", "What goes into git"] {
+  for left_out in ["BMO_DATA_DIR", "What goes into git"] {
     assert!(!verifier.text.contains(left_out), "{left_out}: {}", verifier.text);
 
     for other in &all {
@@ -625,7 +626,7 @@ async fn the_verifier_carries_its_own_short_change_rules_and_every_other_run_the
     }
   }
 
-  assert!(verifier.text.contains("bmo-closing-a-job"), "{}", verifier.text);
+  assert!(verifier.text.contains("the rules for a job that reads"), "{}", verifier.text);
 
   for other in &all {
     assert_ne!(verifier.file, other.file);
@@ -684,7 +685,7 @@ async fn a_default_run_and_a_listed_role_s_run_each_keep_their_own_skills() {
     .run(
       r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "prompt", "position", "created_at",
            "updated_at", "description", "line", "skills")
-         VALUES ('worker', 'Worker', '[]', 1, 'Work.', 0, 0, 0, 'Works', 'worker', '["bmo-asking"]')
+         VALUES ('worker', 'Worker', '[]', 1, 'Work.', 0, 0, 0, 'Works', 'worker', '["bmo-docs-eli5"]')
          ON CONFLICT ("name") DO UPDATE SET "skills" = excluded."skills""#,
       vec![],
     )
@@ -695,7 +696,7 @@ async fn a_default_run_and_a_listed_role_s_run_each_keep_their_own_skills() {
   let listed = worker_run(&ground, &trees, Some("worker"), None, "claude-opus-5", &cwd).await.unwrap();
 
   assert!(held.contains(&"dives".to_owned()), "{held:?}");
-  assert_eq!(held_in(&listed.plugin_dir), ["bmo-asking"]);
+  assert_eq!(held_in(&listed.plugin_dir), ["bmo-docs-eli5"]);
   assert_eq!(held_in(&default.plugin_dir), held);
 }
 

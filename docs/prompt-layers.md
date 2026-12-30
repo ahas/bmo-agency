@@ -164,6 +164,27 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
 - **Resolved for the person the supervisor serves,** as the organisation's instructions are; a supervisor of
   no account keeps its own.
 
+## What an app says
+
+- **One question places a sentence:** is it of no use where one app is not installed? Then it is that app's,
+  and agency's texts do not hold it. A sentence that stands whatever is installed, or that speaks of agency's
+  own tools, commands and lines, is agency's.
+- **An app declares its pieces to the brain,** in the `[[prompt]]` entries of its `deploy/brain-holder.toml`:
+  `key`, `line` (`chat` or `worker`), `part`, `order`, the text's `file`, and where it is held to them `when`
+  (the talk duty) and `roles`. Its deployment declares them and its removal withdraws them
+  (the brain's `docs/boundary-api.md`, 「Declarations and holders」).
+- **A place is a line `{{app:<part>}}` in agency's text,** filled with the line's pieces of that part, in their
+  order; a place with no piece goes with its blank line, and a text with no line for a place it owns takes the
+  pieces at its end. The live talk's rules (`talk`), the tools paragraph's further sentences (`tools`) and what
+  follows the chat line's rulebooks (`disciplines`) are placed with no line. The same pieces compose the same
+  text, so a session's cached prefix moves only when a piece does.
+- **The brain bounds a line's pieces** at 32,000 bytes together.
+- **A new instruction of an app's goes in that app's repository,** in a piece where every prompt needs it and in a
+  skill the app offers where a task does (`docs/launch-lines.md`, 「What plugs into a line」); a tool's own goes in
+  its manual. Agency takes a new place only as a `{{app:<part>}}` line, with its name in the composer.
+- **A check holds it:** agency's prompts, skills, tool manuals and tools paragraph name only the tools, commands
+  and tags of `policy/app-guidance.toml`, an exception standing there with the words of its line and its reason.
+
 ## The installed pieces
 
 - **A plugin installed from the store can leave instructions with a person,** one of each system prompt it holds (a

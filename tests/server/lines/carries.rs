@@ -28,6 +28,8 @@ use policy::run_lines::{Carries, McpSource, RUN_LINES, SkillSource};
 use policy::tool_clock::TOOL_CLOCK;
 use policy::worker_words::WORKER_WORDS;
 
+use harness_machine::app_guidance::Guidance;
+
 use crate::support::scratch::Scratch;
 
 const MODEL: &str = "claude-opus-5-5";
@@ -88,7 +90,7 @@ fn notices(trees: &Trees) -> String {
 // The words a short line the system puts in opens on, each of which the prompt of a run that receives it
 // explains, once.
 const NOTICE_OPENERS: [&str; 3] = ["`call cut: …`", "`repeated call ×N`", "`compacted`"];
-const WORKER_OPENERS: [&str; 9] = [
+const WORKER_OPENERS: [&str; 8] = [
   "`command ended for memory: …`",
   "`check failed ×N …`",
   "`background unread`",
@@ -96,7 +98,6 @@ const WORKER_OPENERS: [&str; 9] = [
   "`background failing: …`",
   "`background held: …`",
   "`program restarted`",
-  "`Note on the item`",
   "`<task-notification>`",
 ];
 
@@ -128,9 +129,11 @@ fn every_opener_a_prompt_explains_opens_the_line_agency_says() {
   ];
 
   for (opener, line) in said {
-    // `answer owed` is the live talk's alone, which the chat's prompt tests look for.
+    // `answer owed` is the live talk's alone and `Note on the item` the job's: each app's tests look for its own.
     assert!(
-      opener == "`answer owed: …`" || NOTICE_OPENERS.contains(&opener) || WORKER_OPENERS.contains(&opener),
+      ["`answer owed: …`", "`Note on the item`"].contains(&opener)
+        || NOTICE_OPENERS.contains(&opener)
+        || WORKER_OPENERS.contains(&opener),
       "{opener} is looked for in no prompt"
     );
 
@@ -266,6 +269,8 @@ async fn worker(ground: &Ground, trees: &Trees, role: &str, carries: &Carries) {
     (Some(own), Some(added)) => Some(format!("{}\n\n{}", own.trim_end(), added.trim())),
     (own, added) => own.or(added),
   };
+  // No piece stands here, so the prompt's places are only taken out.
+  let prompt = prompt.map(|one| Guidance::default().fill(&one, &[], None));
   let opening = harness(trees);
 
   told_once(&whole, NOTICE_OPENERS.into_iter().chain(WORKER_OPENERS), role);

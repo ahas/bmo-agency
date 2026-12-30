@@ -396,11 +396,11 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **Who answers is the supervisor's setting:** a session of the talk's own, or the supervisor's own session,
   the one that takes its typed lines. Either is a full session of the supervisor, and no turn waits on an answer.
 - **The words go to the answering session as they are said** (`docs/agent-control.md`, 「Words that arrive while
-  a send is working」), and the live talk's rules say how each session answers them: every session reads
-  `prompts/agents/chat/live-talk.md`, then `live-talk-apart.md` as the talk's own session,
-  `live-talk-working.md` as a working session that answers the talk, or `live-talk-beside.md` as one beside
-  the talk's session. A saved `liveAnswer` changes a working session's prompt: its next send finds the prompt
-  moved and owes the session's replacement (「A session in each room」).
+  a send is working」), and the live talk's rules say how each session answers them: the `talk` pieces apps
+  declare (`docs/prompt-layers.md`, 「What an app says」), some for every session of a talk and some for the
+  talk's own session, a working session that answers the talk, or one beside the talk's session. A saved
+  `liveAnswer` changes a working session's prompt: its next send finds the prompt moved and owes the session's
+  replacement (「A session in each room」).
 
 ### The live talk's own session
 

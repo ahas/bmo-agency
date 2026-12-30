@@ -6,6 +6,7 @@
 mod support;
 
 mod agent_host;
+mod app_guidance;
 mod brain_holder;
 mod credential;
 mod deploy_quiet;

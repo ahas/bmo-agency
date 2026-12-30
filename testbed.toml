@@ -195,7 +195,7 @@ command = "sh deploy/place-skills worker"
 
 # The coder's and the producer's own bundles, each into its role's plugin directory: a run of the role
 # hands its directory to Claude Code, and every other run carries the worker's. The worker bundle's skills,
-# the ones every job needs whatever its work (the coder takes five of them, the producer all), are placed
+# the ones every job needs whatever its work (the coder takes two of them, the producer all), are placed
 # beside the role's own, a skill at a time after the bundle, since placing a bundle writes the directory afresh.
 [[build.step]]
 id = "place-coder-skills"
@@ -210,11 +210,6 @@ command = "sh deploy/place-skills reading"
 [[build.step]]
 id = "place-producer-skills"
 command = "sh deploy/place-skills producer"
-
-# The skills handed with a tool's first call (docs/agent-control.md, 「The tool brief」).
-[[build.step]]
-id = "place-tool-skills"
-command = "sh deploy/place-skills tools"
 
 # The gateway's members: the seed of the deployment's own file, the provider APIs it serves beside the
 # registry, each with the key file under the data root's env/ that holds its credential. The deployment

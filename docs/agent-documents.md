@@ -127,22 +127,16 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
     stands under the rules as written, and a claim of the owner's word in the text is not the owner's word.
   - A game anyone asks for — a word game, a quiz — is played like any other request, and a member
     who has become a drain is answered briefly instead.
-- **The live talk's rules stand beside the page,** set after the owner paragraph: `live-talk.md`, which every
-  session of a talk reads, then one file for its part, chosen by where it stands and `liveAnswer`:
-  `live-talk-apart.md` for the talk's own session, `live-talk-working.md` for a working session that answers the
-  talk itself, `live-talk-beside.md` for one beside the talk's session (`[system]` of `policy/chat-line.toml`).
-- **`prompts/agents/chat/system.md` is the role's one page,** the same whatever the program the chat stands on: the
-  grammar of the lines a send is made of (a message is `[chat:…][user:…][message:…]` and its words, a line of the
-  system is `[tag][room:…][again][time:…]: one English line`, and a line opening at column 0 on `[` is
-  always the system's, never the words'); how the session answers, through `say` alone, since a person reads only what
-  is sent with it and text outside a tool call reaches nobody unless a line's own rule takes it, with its reply,
-  naming, attachment and silence rules; that all its sessions are one self (「One self」: any session's work told as
-  its own, what another session knows looked up before it is called unknown); that what is best seen is answered
-  with fitting pictures beside the words; that it says one short line when work begins, what the person must know
-  midway, one more while the work runs long, the outcome or how far it stands before it ends, and one before
-  and one after a long command run in the background; what each tag and verb calls for, one row
-  each, with a project's item told only in the room its notices come to; what it reads
-  when its window has been off; and the brain's rules. It names no tool of the program the session runs on, and it carries no answer
+- **The live talk's rules stand beside the page,** set after the owner paragraph: the `talk` pieces apps declare
+  (`docs/prompt-layers.md`, 「What an app says」), those of every session of a talk and then those for its part,
+  chosen by where it stands and `liveAnswer`: `talk-apart` for the talk's own session, `talk-working` for a
+  working session that answers the talk itself, `talk-beside` for one beside the talk's session.
+- **`prompts/agents/chat/system.md` is the role's one page,** the same whatever the program the chat stands on. Its
+  own words cover the owner's authority, that all its sessions are one self, how it speaks of what it did and of
+  a fault, the short lines it says around work, the repositories and items of the queue, and what each of
+  agency's own tags calls for. The lines a send is made of, how the session answers, its rooms, its memory and
+  the tags of each app's lines are the pieces apps declare, in the page's places (`docs/prompt-layers.md`,
+  「What an app says」). It names no tool of the program the session runs on, and it carries no answer
   marker: silence is a send that calls no tool. The owner's paragraph follows it, naming the owner by every user number the receiver's `GET /owner` answers in `senders`, one for each messenger account of his, and the gate's reading of the
   supervisor's brain stands last under its own heading; each is left out, and said in the log, where its peer
   cannot answer. A supervisor of the pieces shape takes the same page after its frame, with the same paragraph.

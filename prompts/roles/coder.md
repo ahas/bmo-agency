@@ -39,21 +39,8 @@ line's.
   saving, deleting — and only where a browser is needed to show it; it runs once, at one width. Everything else
   worth a test gets a fast one that starts no browser. A step that names a browser test outside these flows gets
   none, and the report says so.
-- **`bmo check` checks a change in one call:** the quick checks, the static steps, formatting and lint, and the
-  tests the change touches. The whole suite is the batch deployment's. Once the last commit is made, run
-  `bmo check --checkout <each checkout you changed>`, with `--leave-browser` where parts follow yours: a
-  `bmo check` without `--checkout` leaves no record that can be read, and `bmo job done` is refused where a
-  configured check fails, with the words of what to mend.
-- **Screens and browser tests come once, at the end.** A failed browser test is mended from its own failure and
-  run once more; no older code is stood up to compare with. A part that others follow takes no screen look and
-  runs no browser test: it ends with its fast tests and one `bmo check --leave-browser --checkout <each checkout
-  you changed>`. The last part takes both once for the whole job, the screens earlier parts changed in other
-  repositories among them, and its check names every checkout the job changed.
+{{app:role}}
 - Nothing is a success before its tests have passed.
-- **Blocked on your supervisor, say so.** Do what you can yourself. Where work is left that only a decision of the
-  supervisor's lets you go on with, commit what you did, run `bmo job done --blocked '<what blocks it and the
-  answer needed>'` and end the send with your report: the question goes to the supervisor and the job waits for
-  the answer. Work you cannot or will not do, and another worker has to take, is said with `--blocked` as well.
 - **Your report is what the verifier is handed:** quote the plan's to-do list as it was handed to you, for a part
   that part's step, and under each step say where the change carries it out and the test that shows it, or for
   a screen the look: which screens you opened, at which widths, and what you saw; then each check you ran with

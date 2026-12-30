@@ -1,6 +1,5 @@
 #!/bin/sh
-# Places a role's skills into the release's plugin directories, and the skills a tool's brief hands into its
-# prompts/skills: place-skills worker|coder|reading|producer|tools
+# Places a role's skills into the release's plugin directories: place-skills worker|coder|reading|producer
 set -eu
 bundle="$1"
 common="$(git rev-parse --path-format=absolute --git-common-dir)"
@@ -22,7 +21,7 @@ place() {
 }
 
 # The worker skills every job needs whatever its work, which a role short of the whole bundle takes singly.
-shared="bmo-asking bmo-beyond-the-checkout bmo-closing-a-job bmo-docs-plain-writing bmo-tools-researching-and-benching"
+shared="bmo-docs-plain-writing bmo-tools-researching-and-benching"
 
 case "$bundle" in
   worker)
@@ -43,7 +42,7 @@ case "$bundle" in
       plugin="$agents/$role/plugin"
       case "$role" in
         scout) names="$shared" ;;
-        verifier) names="bmo-closing-a-job bmo-code-clean bmo-code-test-writing bmo-docs-plain-writing" ;;
+        verifier) names="bmo-code-clean bmo-code-test-writing bmo-docs-plain-writing" ;;
       esac
       place --bundle worker --into "$plugin"
       rm -rf "$plugin/skills"
@@ -57,9 +56,6 @@ case "$bundle" in
     "$target/release/bmo-skills" list --from "$skills" | awk -F '\t' '$2 == "worker" { print $1 }' | while read -r name; do
       place --skill "$name" --into "$agents/producer/plugin/skills"
     done
-    ;;
-  tools)
-    place --skill bmo-tools-pc --into "${agents%/agents}/skills"
     ;;
   *)
     echo "place-skills: no bundle named $bundle" >&2

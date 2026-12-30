@@ -41,6 +41,8 @@ them.
   the testbed's `dependencies` check and `tests/packages/dependencies.test.ts` fail on any other. Another service is
   reached through its API; a call upward is an event agency publishes or a hook the consumer registers,
   with a default that does nothing; data a higher service holds is handed in by the caller.
+- **An app's instructions are the app's.** A sentence of no use without one app stands in that app's piece or
+  skill, never in agency's texts (`docs/prompt-layers.md`, 「What an app says」).
 - **A variation belongs to its member.** A value that differs per provider, model or consumer is
   answered by that member, never by a central table in the layer below.
 - **No hand-written parser for a general format.** TOML, JSON, YAML, markdown, shell lines and command

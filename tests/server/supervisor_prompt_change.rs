@@ -43,9 +43,6 @@ fn trees(dir: &std::path::Path) -> Trees {
   };
 
   write("prompts/agents/chat/system.md", "the supervisor's page");
-  for name in ["live-talk", "live-talk-apart", "live-talk-working", "live-talk-beside"] {
-    write(&format!("prompts/agents/chat/{name}.md"), &format!("the {name} rules"));
-  }
   write("prompts/agents/pieces/frame.md", "the frame\n\n{{tools}}");
   write("prompts/agents/pieces/tools.md", "tools for the send");
   write("prompts/rules/absolute-rules.md", "the absolute rules");
