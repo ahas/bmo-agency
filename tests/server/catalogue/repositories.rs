@@ -282,6 +282,8 @@ license_url = "https://creativecommons.org/licenses/by/4.0/"
 [reading]
 reference_words = "A short sentence."
 top_p = 0.7
+speed = 1.2
+pauses = 0.5
 
 [[file]]
 name = "reference.wav"

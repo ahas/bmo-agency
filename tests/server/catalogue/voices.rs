@@ -204,7 +204,7 @@ async fn an_installed_voice_stands_at_the_speech_service_while_the_copy_holds_it
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
       "repository": "https://github.com/team/narrator",
       "commit": narrator.commit,
-      "reading": { "referenceWords": "A short sentence.", "topP": 0.7 },
+      "reading": { "referenceWords": "A short sentence.", "topP": 0.7, "speed": 1.2, "pauses": 0.5 },
       "files": [{
         "name": "reference.wav",
         "path": "voices/narrator/reference.wav",
