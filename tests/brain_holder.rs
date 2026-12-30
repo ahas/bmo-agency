@@ -10,7 +10,7 @@ const FILE: &str = "deploy/brain-holder.toml";
 fn memories() -> Vec<toml::Value> {
   let read =
     std::fs::read_to_string(Path::new(FILE)).unwrap_or_else(|why| panic!("{FILE} was not read: {why}"));
-  let held: toml::Value = read.parse().unwrap_or_else(|why| panic!("{FILE} does not read: {why}"));
+  let held: toml::Value = toml::from_str(&read).unwrap_or_else(|why| panic!("{FILE} does not read: {why}"));
 
   held["memory"].as_array().unwrap_or_else(|| panic!("{FILE} holds no memories")).clone()
 }
