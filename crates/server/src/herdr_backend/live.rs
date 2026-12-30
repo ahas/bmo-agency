@@ -263,10 +263,12 @@ impl HerdrSessions {
         answered_on(&ground.db, lane, &opening, None).await.map_err(store_fault)?;
       }
 
+      // A road tried before may have taken words the send's consumer was told are in it.
+      let prompt = aside::carried(run, prompt);
       let send_of = crate::on_heap(|| {
         let on = (&road, &talk, &opened.placement);
 
-        self.live_send(&pinned, lane, &kept, on, last, run, prompt, context, shown)
+        self.live_send(&pinned, lane, &kept, on, last, run, &prompt, context, shown)
       });
       let came = crate::on_heap(|| {
         supplied_send(ground, agent, Some(chat_id), &place, Some(road.clone()), run, ledger, send_of)
