@@ -645,7 +645,7 @@ async fn a_named_road_reviews_an_install_only_for_the_administrator_and_where_no
 
   let (status, forbidden) = install(TEAMMATE.to_string(), true).await;
 
-  assert_eq!(status, 403, "{forbidden}");
+  assert_eq!((status, &forbidden["code"]), (403, &json!("forbidden")), "{forbidden}");
 
   let (status, refused) = install(ADMINISTRATOR.to_owned(), true).await;
 
