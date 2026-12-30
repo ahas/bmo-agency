@@ -921,10 +921,12 @@ them unless it is held off, and the listing of 「Attaching skills and MCP serve
     holds and no account is designated onto is owned and reached by nobody;
   - **the account the caller acts for,** read off its agent: the supervisor it is and its `ownerAccount`; else the
     role agent of that name and its `ownerAccount`; else the seat its run holds at its role and folder
-    (`docs/role-agents.md`, 「What a run reads off its agent」) and that seat's `ownerAccount`. A caller none of
-    these names an account of is the deployment's own: its supervisors of no account, its jobs, its runs. A
-    supervisor holding the administrator's grant is an owner where its account is among the node's owners, as that
-    account's own caller is;
+    (`docs/role-agents.md`, 「What a run reads off its agent」) and that seat's `ownerAccount`. A job on a work node
+    is told by the shadow this machine keeps of its checkout, so its seat is that of the job's run at the
+    checkout on that node, and none where two checkouts there share the shadow's name. A caller none of these names
+    an account of is the deployment's own: its supervisors of no account, its jobs, its runs. A supervisor holding
+    the administrator's grant is an owner where its account is among the node's owners, as that account's own caller
+    is;
   - **the administrator's grant,** which a supervisor of an account the account service's relations answer `admin`
     on the platform holds, and no other caller does: not a supervisor of no account, not one filed under an
     organisation unit, which names no account yet is the unit's, not one whose account's standing goes unanswered,
