@@ -14,9 +14,9 @@ use serde_json::{Value, json};
 use store::{all, one, run};
 
 use super::claude_account_changes::plain_secret;
+use super::gateway_keys::{self, Key, Owner};
 use super::{Call, Refused, Route, answer, forbidden, whole};
 use crate::access::Acting;
-use crate::now_ms;
 
 /// The road a person's Claude account serves, as the people's roads name it.
 const CLAUDE_CODE_ROAD: &str = "claude-code";
@@ -37,37 +37,24 @@ fn unknown(id: &str) -> Refused {
     .with_code("unknown-supply")
 }
 
-const COLUMNS: &str = r#""id", "road", "secret", "place", "enabled", "refused_at", "added_at""#;
-
-// One key as a person reads it; its secret is a name, never a value.
-fn item(row: &sea_orm::QueryResult) -> Result<Value, Refused> {
-  Ok(json!({
-    "id": row.try_get::<i64>("", "id")?,
-    "road": row.try_get::<String>("", "road")?,
-    "secret": row.try_get::<String>("", "secret")?,
-    "place": row.try_get::<i64>("", "place")?,
-    "enabled": row.try_get::<bool>("", "enabled")?,
-    "refusedAt": row.try_get::<Option<i64>>("", "refused_at")?,
-    "addedAt": row.try_get::<i64>("", "added_at")?,
-  }))
+// One key as a person reads it.
+fn item(key: &Key) -> Value {
+  json!({
+    "id": key.id,
+    "road": key.road,
+    "secret": key.secret,
+    "place": key.place,
+    "enabled": key.enabled,
+    "refusedAt": key.refused_at,
+    "addedAt": key.added_at,
+  })
 }
 
 // One of the person's keys by the id the path names, none where it is no key of theirs.
-async fn own_key(
-  db: &impl sea_orm::ConnectionTrait,
-  user: i64,
-  id: &str,
-) -> Result<Option<sea_orm::QueryResult>, Refused> {
+async fn own_key(db: &impl sea_orm::ConnectionTrait, user: i64, id: &str) -> Result<Option<Key>, Refused> {
   let Ok(id) = id.trim().parse::<i64>() else { return Ok(None) };
 
-  Ok(
-    one(
-      db,
-      &format!(r#"SELECT {COLUMNS} FROM "personal_supply" WHERE "id" = $1 AND "owner_account" = $2"#),
-      vec![id.into(), user.into()],
-    )
-    .await?,
-  )
+  gateway_keys::find(db, Owner::Person(user), id).await
 }
 
 /// Each person whose supply serves a road now, with the roads it serves:
@@ -111,15 +98,7 @@ impl Route for PersonalSupplyList {
     let Acting::Person(user) = Acting::of(&call).await? else {
       return Ok(answer(StatusCode::OK, json!({ "people": people(db).await? })));
     };
-    let rows = all(
-      db,
-      &format!(
-        r#"SELECT {COLUMNS} FROM "personal_supply" WHERE "owner_account" = $1 ORDER BY "road", "place", "id""#
-      ),
-      vec![user.into()],
-    )
-    .await?;
-    let items = rows.iter().map(item).collect::<Result<Vec<_>, _>>()?;
+    let items: Vec<Value> = gateway_keys::list(db, Owner::Person(user)).await?.iter().map(item).collect();
 
     Ok(answer(StatusCode::OK, json!({ "items": items })))
   }
@@ -143,21 +122,14 @@ async fn free_secret(
   secret: &str,
   but: Option<i64>,
 ) -> Result<(), Refused> {
-  let taken = one(
-    db,
-    r#"SELECT 1 AS "taken" FROM "personal_supply"
-       WHERE "owner_account" = $1 AND "road" = $2 AND "secret" = $3 AND "id" IS DISTINCT FROM $4"#,
-    vec![user.into(), road.into(), secret.into(), but.into()],
-  )
-  .await?;
-
-  match taken {
-    Some(_) => Err(
+  if gateway_keys::secret_taken(db, Owner::Person(user), road, secret, but).await? {
+    return Err(
       Refused::new(StatusCode::CONFLICT, fill_marks(&words().taken, &[("road", road)]))
         .with_code("conflict"),
-    ),
-    None => Ok(()),
+    );
   }
+
+  Ok(())
 }
 
 /// Whether a road is one some member of the gateway serves, as the deployment's members file names them.
@@ -200,20 +172,7 @@ impl Route for PersonalSupplyAdd {
     let written = db.begin().await?;
     free_secret(&written, user, road, secret, None).await?;
 
-    let added = one(
-      &written,
-      &format!(
-        r#"INSERT INTO "personal_supply" ("owner_account", "road", "secret", "place", "added_at")
-           VALUES ($1, $2, $3,
-             (SELECT COALESCE(MAX("place"), 0) + 1 FROM "personal_supply" WHERE "owner_account" = $1 AND "road" = $2),
-             $4)
-           RETURNING {COLUMNS}"#
-      ),
-      vec![user.into(), road.into(), secret.into(), now_ms().into()],
-    )
-    .await?
-    .ok_or_else(|| Refused::failed("the key was not written"))?;
-    let key = item(&added)?;
+    let key = item(&gateway_keys::add(&written, Owner::Person(user), road, secret).await?);
 
     written.commit().await?;
 
@@ -261,40 +220,29 @@ impl Route for PersonalSupplyChange {
 
     let written = call.store().begin().await?;
     let key = own_key(&written, user, &id).await?.ok_or_else(|| unknown(&id))?;
-    let key_id: i64 = key.try_get("", "id")?;
 
     if let Some(secret) = secret {
-      let road: String = key.try_get("", "road")?;
-
-      free_secret(&written, user, &road, secret, Some(key_id)).await?;
+      free_secret(&written, user, &key.road, secret, Some(key.id)).await?;
       run(
         &written,
         r#"UPDATE "personal_supply" SET "secret" = $2,
              "refused_at" = CASE WHEN "secret" = $2 THEN "refused_at" ELSE NULL END
            WHERE "id" = $1"#,
-        vec![key_id.into(), secret.into()],
+        vec![key.id.into(), secret.into()],
       )
       .await?;
     }
 
     if let Some(enabled) = enabled {
-      run(
-        &written,
-        r#"UPDATE "personal_supply" SET "enabled" = $2,
-             "refused_at" = CASE WHEN $2 THEN NULL ELSE "refused_at" END
-           WHERE "id" = $1"#,
-        vec![key_id.into(), enabled.into()],
-      )
-      .await?;
+      gateway_keys::set_enabled(&written, Owner::Person(user), key.id, enabled).await?;
     }
 
     if let Some(place) = place {
-      let road: String = key.try_get("", "road")?;
       let mut order: Vec<i64> = all(
         &written,
         r#"SELECT "id" FROM "personal_supply" WHERE "owner_account" = $1 AND "road" = $2 AND "id" <> $3
            ORDER BY "place", "id""#,
-        vec![user.into(), road.into(), key_id.into()],
+        vec![user.into(), key.road.as_str().into(), key.id.into()],
       )
       .await?
       .iter()
@@ -302,7 +250,7 @@ impl Route for PersonalSupplyChange {
       .collect::<Result<_, _>>()?;
       let at = usize::try_from(place - 1).unwrap_or(usize::MAX).min(order.len());
 
-      order.insert(at, key_id);
+      order.insert(at, key.id);
 
       for (place, id) in order.iter().enumerate() {
         run(
@@ -315,7 +263,7 @@ impl Route for PersonalSupplyChange {
     }
 
     let changed = own_key(&written, user, &id).await?.ok_or_else(|| unknown(&id))?;
-    let changed = item(&changed)?;
+    let changed = item(&changed);
 
     written.commit().await?;
 
@@ -339,12 +287,7 @@ impl Route for PersonalSupplyRemove {
     let db = call.store();
     let key = own_key(db, user, &id).await?.ok_or_else(|| unknown(&id))?;
 
-    run(
-      db,
-      r#"DELETE FROM "personal_supply" WHERE "id" = $1"#,
-      vec![key.try_get::<i64>("", "id")?.into()],
-    )
-    .await?;
+    gateway_keys::remove(db, Owner::Person(user), key.id).await?;
 
     Ok(StatusCode::NO_CONTENT.into_response())
   }

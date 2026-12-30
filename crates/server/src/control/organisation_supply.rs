@@ -11,12 +11,13 @@ use policy::fill_marks;
 use policy::organisation::ORGANISATION;
 use sea_orm::TransactionTrait;
 use serde_json::{Value, json};
-use store::{all, one, run};
+use store::one;
 
 use super::claude_account_changes::{
   self as changes, BasePromptGiven, CredentialGiven, Owning, plain_secret,
 };
 use super::claude_accounts::{CredentialKind, accounts};
+use super::gateway_keys::{self, Key, Owner};
 use super::personal_supply::road_served;
 use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
@@ -81,17 +82,15 @@ fn unknown(id: &str) -> Refused {
     .with_code("unknown-supply")
 }
 
-const COLUMNS: &str = r#""id", "road", "secret", "place", "enabled", "refused_at", "added_at""#;
-
-// One gateway key as a head reads it; its secret is a name, never a value.
-fn key_item(row: &sea_orm::QueryResult) -> Result<Value, Refused> {
-  Ok(json!({
-    "id": format!("{KEY}{}", row.try_get::<i64>("", "id")?),
-    "road": row.try_get::<String>("", "road")?,
-    "secret": row.try_get::<String>("", "secret")?,
-    "enabled": row.try_get::<bool>("", "enabled")?,
-    "refusedAt": row.try_get::<Option<i64>>("", "refused_at")?,
-  }))
+// One gateway key as a head reads it.
+fn key_item(key: &Key) -> Value {
+  json!({
+    "id": format!("{KEY}{}", key.id),
+    "road": key.road,
+    "secret": key.secret,
+    "enabled": key.enabled,
+    "refusedAt": key.refused_at,
+  })
 }
 
 // The secret an `api-key` account's key file names, as the unit's space holds it.
@@ -105,17 +104,8 @@ fn secret_of(key_file: Option<&std::path::Path>) -> String {
 /// Every item of the unit's own supply: its gateway keys by road and place, then its Claude accounts.
 async fn items(ground: &Ground, unit: i64) -> Result<Vec<Value>, Refused> {
   let db = &ground.db;
-  let mut items = all(
-    db,
-    &format!(
-      r#"SELECT {COLUMNS} FROM "personal_supply" WHERE "owner_unit" = $1 ORDER BY "road", "place", "id""#
-    ),
-    vec![unit.into()],
-  )
-  .await?
-  .iter()
-  .map(key_item)
-  .collect::<Result<Vec<_>, _>>()?;
+  let mut items: Vec<Value> =
+    gateway_keys::list(db, Owner::Unit(unit)).await?.iter().map(key_item).collect();
 
   for account in accounts(db).await?.into_iter().filter(|one| one.owner_unit == Some(unit)) {
     items.push(json!({
@@ -207,31 +197,11 @@ impl Route for OrganisationSupplyAdd {
     }
 
     let written = ground.db.begin().await?;
-    let taken = one(
-      &written,
-      r#"SELECT 1 AS "taken" FROM "personal_supply" WHERE "owner_unit" = $1 AND "road" = $2 AND "secret" = $3"#,
-      vec![unit.into(), road.clone().into(), secret.clone().into()],
-    )
-    .await?;
-
-    if taken.is_some() {
+    if gateway_keys::secret_taken(&written, Owner::Unit(unit), &road, &secret, None).await? {
       return Err(taken_refusal(&road));
     }
 
-    let added = one(
-      &written,
-      &format!(
-        r#"INSERT INTO "personal_supply" ("owner_unit", "road", "secret", "place", "added_at")
-           VALUES ($1, $2, $3,
-             (SELECT COALESCE(MAX("place"), 0) + 1 FROM "personal_supply" WHERE "owner_unit" = $1 AND "road" = $2),
-             $4)
-           RETURNING {COLUMNS}"#
-      ),
-      vec![unit.into(), road.into(), secret.into(), now_ms().into()],
-    )
-    .await?
-    .ok_or_else(|| Refused::failed("the key was not written"))?;
-    let key = key_item(&added)?;
+    let key = key_item(&gateway_keys::add(&written, Owner::Unit(unit), &road, &secret).await?);
 
     written.commit().await?;
 
@@ -293,12 +263,7 @@ enum Item {
 
 async fn item_of(ground: &Ground, named: &str, unit: i64) -> Result<Item, Refused> {
   if let Some(id) = named.strip_prefix(KEY).and_then(|id| id.parse::<i64>().ok()) {
-    let held = one(
-      &ground.db,
-      r#"SELECT 1 AS "held" FROM "personal_supply" WHERE "id" = $1 AND "owner_unit" = $2"#,
-      vec![id.into(), unit.into()],
-    )
-    .await?;
+    let held = gateway_keys::find(&ground.db, Owner::Unit(unit), id).await?;
 
     return held.map(|_| Item::Key(id)).ok_or_else(|| unknown(named));
   }
@@ -352,13 +317,9 @@ impl Route for OrganisationSupplyChange {
         return Err(Refused::failed(&words().key_name).with_field("name"));
       }
       Item::Key(id) => {
-        run(
-          &ground.db,
-          r#"UPDATE "personal_supply" SET "enabled" = $2,
-               "refused_at" = CASE WHEN $2 THEN NULL ELSE "refused_at" END WHERE "id" = $1"#,
-          vec![id.into(), enabled.into()],
-        )
-        .await?;
+        if let Some(enabled) = enabled {
+          gateway_keys::set_enabled(&ground.db, Owner::Unit(unit), id, enabled).await?;
+        }
       }
       Item::Account(id) => {
         changes::update(&ground.db, &id, name, None, enabled, BasePromptGiven::Keep).await?;
@@ -386,9 +347,7 @@ impl Route for OrganisationSupplyRemove {
     head_of(&ground, acting, unit).await?;
 
     match item_of(&ground, &named, unit).await? {
-      Item::Key(id) => {
-        run(&ground.db, r#"DELETE FROM "personal_supply" WHERE "id" = $1"#, vec![id.into()]).await?;
-      }
+      Item::Key(id) => gateway_keys::remove(&ground.db, Owner::Unit(unit), id).await?,
       Item::Account(id) => changes::remove(&ground.db, &id).await?,
     }
 
@@ -409,13 +368,7 @@ async fn any_supply(ground: &Ground, units: &[i64]) -> Result<bool, Refused> {
     harness_machine::members::read(&harness_machine::members::path(&ground.roots.data)).unwrap_or_default();
 
   for unit in units {
-    let keyed = one(
-      &ground.db,
-      r#"SELECT 1 AS "held" FROM "personal_supply" WHERE "owner_unit" = $1 AND "enabled" LIMIT 1"#,
-      vec![(*unit).into()],
-    )
-    .await?
-    .is_some();
+    let keyed = gateway_keys::any_enabled(&ground.db, Owner::Unit(*unit)).await?;
 
     let registered = one(
       &ground.db,
@@ -443,13 +396,7 @@ async fn any_supply(ground: &Ground, units: &[i64]) -> Result<bool, Refused> {
 /// Whether the person holds a credential of their own that is on: a Claude login or key, a gateway key, or a local
 /// AI.
 async fn own_supply(ground: &Ground, person: i64) -> Result<bool, Refused> {
-  let keyed = one(
-    &ground.db,
-    r#"SELECT 1 AS "held" FROM "personal_supply" WHERE "owner_account" = $1 AND "enabled" LIMIT 1"#,
-    vec![person.into()],
-  )
-  .await?
-  .is_some();
+  let keyed = gateway_keys::any_enabled(&ground.db, Owner::Person(person)).await?;
 
   let local = crate::local_ai::of_person(&ground.db, person).await?.iter().any(|one| one.enabled);
 
