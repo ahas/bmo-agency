@@ -320,6 +320,7 @@ const EXEMPT: &[Exempt] = &[
       "stage_diff",
       "run_on_heading",
       "carried",
+      "carried_checkout",
       "live_checks_told",
       "paid_calls_told",
       "stage_times_told",
@@ -359,7 +360,7 @@ const EXEMPT: &[Exempt] = &[
   },
   Exempt {
     file: "job-review.toml",
-    keys: &["plan_amended", "parts_planned"],
+    keys: &["plan_amended", "parts_planned", "carried_commits"],
     rules: &[Long, Lines],
     why: "a stage's instruction, sent once and different from stage to stage",
   },
