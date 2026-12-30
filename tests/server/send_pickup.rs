@@ -205,7 +205,7 @@ struct PlacedJob {
   send: InFlight,
 }
 
-async fn stopped_placed_job(said: &[Value]) -> PlacedJob {
+async fn stopped_placed_job(said: impl FnOnce() -> Vec<Value>) -> PlacedJob {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let config = home.path().join("config");
@@ -235,7 +235,8 @@ async fn stopped_placed_job(said: &[Value]) -> PlacedJob {
   let session = "worker-session".to_owned();
   let run = "job-51-1".to_owned();
 
-  append(&transcript, said);
+  // Said only now, so no line is stamped before the send began, however long the setup above took.
+  append(&transcript, &said());
 
   let program = Program::stand();
   let identity = ProcessIdentity::of(program.0.id() as i32).unwrap();
@@ -338,12 +339,14 @@ async fn waited_within_bound(job: PlacedJob) -> (Scratch, HerdrModel, String) {
 // Its transcript ends on the error a failed request wrote in the answer's place.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_picked_up_job_send_read_off_its_place_ends_stopped_at_once() {
-  let job = stopped_placed_job(&[
-    handed("the work", now_ms()),
-    json!({ "type": "assistant", "timestamp": stamp(now_ms()), "isApiErrorMessage": true,
-      "message": { "id": "e", "model": "<synthetic>",
-        "content": [{ "type": "text", "text": "API Error: 503 Service Unavailable" }] } }),
-  ])
+  let job = stopped_placed_job(|| {
+    vec![
+      handed("the work", now_ms()),
+      json!({ "type": "assistant", "timestamp": stamp(now_ms()), "isApiErrorMessage": true,
+        "message": { "id": "e", "model": "<synthetic>",
+          "content": [{ "type": "text", "text": "API Error: 503 Service Unavailable" }] } }),
+    ]
+  })
   .await;
   let run = job.send.run.clone();
   let (scratch, herdr_model, pane) = waited_within_bound(job).await;
@@ -366,11 +369,13 @@ async fn a_picked_up_job_send_read_off_its_place_ends_stopped_at_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_picked_up_job_send_that_had_answered_when_its_stop_landed_hands_that_answer_back() {
-  let job = stopped_placed_job(&[
-    handed("the work", now_ms()),
-    stamped(answer("Where the next run picks up.")),
-    stamped(send_end()),
-  ])
+  let job = stopped_placed_job(|| {
+    vec![
+      handed("the work", now_ms()),
+      stamped(answer("Where the next run picks up.")),
+      stamped(send_end()),
+    ]
+  })
   .await;
   let told = Arc::new(std::sync::Mutex::new(Vec::<(i64, Moment)>::new()));
   let taken = told.clone();
