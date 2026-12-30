@@ -24,6 +24,7 @@ mod plan_words;
 mod policy;
 mod processor_delegation;
 mod server;
+mod session_temps;
 mod store;
 mod tools;
 mod usage;

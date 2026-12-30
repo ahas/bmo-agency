@@ -116,13 +116,6 @@ pub enum OutputRefused {
   NoOutput,
 }
 
-/// The folder the programs on this machine write their background shells' output under, the system's temporary
-/// folder's `claude-<uid>`.
-pub fn programs_temp_root() -> PathBuf {
-  // SAFETY: `getuid` reads the process's own user id and cannot fail.
-  std::env::temp_dir().join(format!("claude-{}", unsafe { libc::getuid() }))
-}
-
 // A name the program gave that stands as one path component of its own.
 fn plain(name: &str) -> bool {
   !name.is_empty()

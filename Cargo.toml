@@ -18,6 +18,7 @@ members = [
   "crates/policy",
   "crates/store",
   "crates/store-read",
+  "crates/session-temps",
   "crates/testing",
   "crates/tool-call",
   "crates/usage-windows",
@@ -96,6 +97,8 @@ rev_lines = "0.3.0"
 # Reads Firefox's profiles.ini, the list of the owner's Firefox profiles (the DeepSeek top-up, docs/tools.md), and
 # the service units the tests check against the policy.
 rust-ini = "0.21.3"
+# The folder walk that follows no link and enters no mount (the sessions' temporary folders).
+rustix = { version = "1.1.5", features = ["fs", "process"] }
 # Hears the stop's signal on the server's stop guard, a thread outside its async runtime (docs/sessions.md).
 signal-hook-registry = "1.4.8"
 sea-orm = { version = "1.1.17", default-features = false, features = ["macros", "runtime-tokio-rustls", "sqlx-postgres"] }
@@ -149,6 +152,7 @@ reads = [
   "crates/policy/**",
   "crates/programs/**",
   "crates/server/**",
+  "crates/session-temps/**",
   "crates/store/**",
   "crates/store-read/**",
   "crates/testing/**",
@@ -316,6 +320,7 @@ schemars.workspace = true
 sea-orm.workspace = true
 sea-orm-migration.workspace = true
 serde.workspace = true
+session-temps = { path = "crates/session-temps" }
 jsonschema.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
