@@ -1043,3 +1043,45 @@ async fn a_rooms_model_on_another_provider_is_stepped_from_the_rooms_own_entry()
 
   assert!(why.contains("gpt-5.6-sol"), "{why}");
 }
+
+// A live talk's send is stepped from the talk's own entry, never from the one the supervisor's roads hold.
+#[tokio::test]
+async fn a_talk_s_send_is_stepped_from_the_talk_s_own_entry() {
+  let home = tempfile::tempdir().unwrap();
+  let scratch = store_on("codex", &[("codex", true)]).await;
+  let ground = ground_on(scratch.db().clone(), home.path(), &[]);
+  let road = agency_server::road::Road {
+    provider: "codex".into(),
+    model: "gpt-5.6-sol".into(),
+    account: None,
+  };
+  let talk = agency_server::order::Entry {
+    provider: "codex".into(),
+    account: None,
+    model: "talk-model".into(),
+    effort: Some("low".into()),
+    thinking: Some("off".into()),
+    thinking_budget: None,
+    answer_tokens: None,
+    advisor: None,
+    subagent_model: None,
+  };
+
+  let sent = road_send(
+    &ground,
+    &mut log(),
+    &chat_run(home.path()),
+    "chat-agent",
+    &[],
+    1,
+    None,
+    Some(&road),
+    Some(&talk),
+  )
+  .await;
+  let Err(NoAnswer::Failed(why)) = sent else {
+    panic!("the test holds no model on that road")
+  };
+
+  assert!(why.contains("talk-model"), "{why}");
+}

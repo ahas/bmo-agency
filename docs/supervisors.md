@@ -431,7 +431,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   new session opens. The start answers which (`resumed`).
 - **A send takes the launch composed ahead of it.** A start and each answered send of a supervisor with one
   session across its rooms compose the next send's launch, so a setting or a tool limit changed mid-talk may
-  reach the talk one send late.
+  reach the talk one send late. The model, effort, thinking and advisor are those the session opened with until
+  the next talk opens.
 - **A send stays on the road its session opened on.** Only the send that opens it goes out on the supervisor's
   road where the chosen one does not answer. A send of a session no start made ready is refused.
 - **It does the work it is asked itself:** it files, rewrites and stops items, does short work and runs longer
