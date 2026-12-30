@@ -102,3 +102,51 @@ async fn a_deployment_with_no_brain_composes_with_no_piece() {
 
   assert!(read.chat.0.is_empty() && read.worker.0.is_empty());
 }
+
+// Every place of agency's texts, each with one piece and the role's own where a text is one role's.
+fn every_piece() -> Vec<Value> {
+  let chat = "lines self answering rooms memory tags frame hands talk tools disciplines";
+  let worker = "reaches item memory language session asking checks live ending";
+  let mut pieces: Vec<Value> = chat.split(' ').map(|part| piece("chat", part, &[], &[], "Said.")).collect();
+
+  pieces.extend(worker.split(' ').map(|part| piece("worker", part, &[], &[], "Said.")));
+  pieces.extend(["scout", "coder", "verifier"].map(|role| piece("worker", "role", &[role], &[], "Said.")));
+  pieces.push(piece("worker", "close", &["verifier"], &[], "Said."));
+  pieces
+}
+
+#[tokio::test]
+async fn a_first_release_with_places_waits_for_a_piece_at_each_and_keeps_them() {
+  use agency_server::verbs::app_guidance_ready::run;
+
+  let home = tempfile::tempdir().unwrap();
+  let (data, live) = (home.path().join("data"), home.path().join("live"));
+  let mut pieces = every_piece();
+
+  pieces.retain(|one| one["part"] != "session" && one["roles"] != json!(["coder"]));
+
+  let said: Said = Arc::new(Mutex::new(Some(pieces)));
+  let address = brain(&said).await;
+  let named = |name: &str| (name == "AGENCY_BRAIN_URL").then(|| address.clone());
+
+  std::fs::create_dir_all(live.join("prompts")).unwrap();
+  std::fs::write(live.join("prompts/page.md"), "the page\n").unwrap();
+
+  let refused = run(&data, &live, named).await.err().unwrap().to_string();
+
+  assert!(refused.contains("for: worker session, worker role (coder)."), "{refused}");
+  assert!(agency_server::app_guidance::kept(&data).is_none());
+
+  *said.lock().unwrap() = Some(every_piece());
+  run(&data, &live, named).await.unwrap();
+
+  assert!(agency_server::app_guidance::kept(&data).is_some());
+
+  *said.lock().unwrap() = None;
+
+  assert!(run(&data, &live, named).await.is_err(), "a failing brain holds the deployment");
+  std::fs::write(live.join("prompts/page.md"), "{{app:lines}}\n").unwrap();
+  run(&data, &live, named).await.unwrap();
+  run(&data, &home.path().join("none"), named).await.unwrap();
+  run(&data, &live, |_| None).await.unwrap();
+}

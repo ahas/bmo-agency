@@ -6,6 +6,7 @@
 
 pub mod agent_status;
 pub mod agents;
+pub mod app_guidance_ready;
 pub mod behind;
 pub mod borrow;
 pub mod brief_pieces;

@@ -238,6 +238,17 @@ if ! grep -qs '^AGENCY_MACHINE_HUB=' "$env" && [ "$(grep -cs '^AGENCY_[A-Z]*_HUB
 fi
 '''
 
+# The first release whose prompts hold places for the apps' guidance stands only where the brain holds a piece
+# for each, so no run goes without an instruction the release before it said (docs/prompt-layers.md, 「What an
+# app says」).
+[[deploy.step]]
+id = "app-guidance-ready"
+phase = "before-flip"
+command = '''
+set -eu
+bin/bmo-agency app-guidance-ready --live "$HOME/.local/share/bmo-agency/deploy"
+'''
+
 # Every agent's place rewritten to hand agency's tokens as the files they stand in, once the new server stands
 # and has written them (docs/agent-control.md, 「A token is handed as the file it stands in」): a place no
 # launch composes again keeps what it was written with otherwise. A program standing goes on as it is.

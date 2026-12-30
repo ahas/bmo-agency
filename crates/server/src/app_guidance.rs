@@ -5,12 +5,12 @@
 use std::path::{Path, PathBuf};
 
 use bmo_brain_client::PromptLine;
-use harness_machine::app_guidance::{Guidance, Piece};
+use harness_machine::app_guidance::{self, Guidance, Piece};
 use serde::{Deserialize, Serialize};
 
 use crate::Refusal;
 use crate::lines::fault;
-use crate::peers::brain::ADDRESS;
+use crate::peers::brain::{ADDRESS, Brain};
 use crate::places::Ground;
 
 /// Both lines' pieces.
@@ -65,18 +65,71 @@ fn keep(data: &Path, answered: &Kept) {
   }
 }
 
-// Both lines as the brain answers them; none where no brain is deployed.
-async fn answered(ground: &Ground) -> Result<Option<Kept>, String> {
-  let brain = ground.peers.brain.as_ref();
+// Both lines as `brain` answers them; none where it is no client.
+async fn lines(brain: &dyn Brain) -> Result<Option<Kept>, String> {
   let (chat, worker) = tokio::try_join!(brain.prompts(PromptLine::Chat), brain.prompts(PromptLine::Worker))
     .map_err(|why| why.to_string())?;
 
-  match (chat, worker) {
-    (Some(chat), Some(worker)) => Ok(Some(Kept { chat, worker })),
-    _ if ground.vars().get(ADDRESS.url).is_some_and(|url| !url.trim().is_empty()) => {
+  Ok(chat.zip(worker).map(|(chat, worker)| Kept { chat, worker }))
+}
+
+/// The places of agency's texts `read` holds no piece for, each as its line and part, and its role where the
+/// text is one role's.
+fn unfilled(read: &Read) -> Vec<String> {
+  let talk = [app_guidance::TALK, app_guidance::TOOLS, app_guidance::DISCIPLINES];
+  let role = [app_guidance::ROLE];
+  let chat = [app_guidance::PAGE, app_guidance::FRAME, app_guidance::HANDS, &talk].concat();
+  let worker = [app_guidance::STANDING, app_guidance::CHANGE, app_guidance::ENDING].concat();
+  let held = [
+    ("chat", &read.chat, None, chat),
+    ("worker", &read.worker, None, worker),
+    ("worker", &read.worker, Some("scout"), role.to_vec()),
+    ("worker", &read.worker, Some("coder"), role.to_vec()),
+    ("worker", &read.worker, Some("verifier"), [&role, app_guidance::CLOSE].concat()),
+  ];
+
+  held
+    .into_iter()
+    .flat_map(|(line, guidance, role, parts)| {
+      let guidance = role.map_or_else(|| guidance.clone(), |role| guidance.for_role(Some(role)));
+
+      parts
+        .into_iter()
+        .filter(move |part| guidance.block(part, None).is_none())
+        .map(move |part| {
+          role.map_or_else(|| format!("{line} {part}"), |role| format!("{line} {part} ({role})"))
+        })
+    })
+    .collect()
+}
+
+/// Whether `brain` holds a piece for every place of agency's texts, asked once as a deployment first stands
+/// them: what it answered is kept, so a brain failing right after finds it; else why not.
+pub async fn filled(brain: &dyn Brain, data: &Path) -> Result<(), String> {
+  let answer = lines(brain).await?.ok_or_else(|| "no client could be made for the brain".to_owned())?;
+  let read = Read::from(Kept {
+    chat: answer.chat.clone(),
+    worker: answer.worker.clone(),
+  });
+  let unfilled = unfilled(&read);
+
+  if !unfilled.is_empty() {
+    return Err(format!("the brain holds no piece for: {}", unfilled.join(", ")));
+  }
+
+  keep(data, &answer);
+
+  Ok(())
+}
+
+// Both lines as the brain answers them; none where no brain is deployed.
+async fn answered(ground: &Ground) -> Result<Option<Kept>, String> {
+  match lines(ground.peers.brain.as_ref()).await? {
+    Some(answer) => Ok(Some(answer)),
+    None if ground.vars().get(ADDRESS.url).is_some_and(|url| !url.trim().is_empty()) => {
       Err(format!("no client could be made for the brain {} names", ADDRESS.url))
     }
-    _ => Ok(None),
+    None => Ok(None),
   }
 }
 

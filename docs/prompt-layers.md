@@ -184,6 +184,9 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
   its manual. Agency takes a new place only as a `{{app:<part>}}` line, with its name in the composer.
 - **A check holds it:** agency's prompts, skills, tool manuals and tools paragraph name only the tools, commands
   and tags of `policy/app-guidance.toml`, an exception standing there with the words of its line and its reason.
+- **The first release with places waits for the pieces.** Where the release serving holds no place, the
+  deployment's `app-guidance-ready` step stops unless the brain holds a piece for every place of agency's texts,
+  and keeps what the brain answered. It asks by place, not by app, so the apps go live first, in their order.
 
 ## The installed pieces
 

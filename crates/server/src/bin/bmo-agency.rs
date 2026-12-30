@@ -16,6 +16,7 @@ use agency_server::lines::place::SHELL_KIND;
 use agency_server::run_groups;
 use agency_server::verbs::agents;
 use agency_server::verbs::agents::AgentsArgs;
+use agency_server::verbs::app_guidance_ready;
 use agency_server::verbs::claude_batch;
 use agency_server::verbs::claude_batch::ClaudeBatch;
 use agency_server::verbs::dev_servers;
@@ -264,6 +265,14 @@ enum Verb {
   Model(ModelsArgs),
   /// Every place's program rewritten to hand agency's tokens as the files they stand in.
   HandTokens,
+  /// A deployment's question before it stands prompts with places: whether the brain holds a piece for each
+  /// (docs/prompt-layers.md, 「What an app says」).
+  #[command(hide = true)]
+  AppGuidanceReady {
+    /// The deploy tree of the release now serving.
+    #[arg(long)]
+    live: PathBuf,
+  },
   /// Every place's records read for secrets as a record is written now, and rewritten where a line changed.
   RedactRecords,
   /// The digests an earlier pass took out of the sessions' own records under every login home, counted, and set
@@ -929,6 +938,9 @@ async fn run(verb: Verb) -> ExitCode {
     }
     Verb::DevPane { worker, .. } => ended(dev_servers::dev_pane(&data_root, &worker).await),
     Verb::Model(args) => ended(models::models(&data_root, args).await),
+    Verb::AppGuidanceReady { live } => {
+      ended(app_guidance_ready::run(&data_root, &live, |name| std::env::var(name).ok()).await)
+    }
     Verb::HandTokens => ended(agency_server::verbs::hand_tokens::hand_tokens(&data_root)),
     Verb::RedactRecords => ended(agency_server::verbs::redact_records::redact_records(
       &data_root,
