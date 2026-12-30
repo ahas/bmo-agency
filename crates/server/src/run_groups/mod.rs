@@ -21,7 +21,7 @@ use processes::Members;
 pub use processes::{Seen, ticks_now};
 
 /// The variable a run is told its own name in.
-pub const RUN_NAME: &str = "BMO_RUN_NAME";
+pub use server_base::RUN_NAME;
 /// The variable a standing program's place is named in.
 pub const PLACE_VARIABLE: &str = "BMO_AGENT_PLACE";
 

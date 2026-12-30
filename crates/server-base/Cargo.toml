@@ -1,0 +1,25 @@
+[package]
+name = "server-base"
+description = "What agency's server and the job pipeline both stand on: the refusal, the store rows they share and the declarations a room's forgetting reads."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The crate's tests stand in the root package's harness, so the library's own test target holds none: left
+# on, every test build compiles the whole library a second time for an empty binary.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+axum.workspace = true
+inventory.workspace = true
+policy = { path = "../policy" }
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+store = { path = "../store" }
+tokio.workspace = true
+tool-call = { path = "../tool-call" }
+toml.workspace = true

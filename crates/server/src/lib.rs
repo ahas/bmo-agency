@@ -1,6 +1,5 @@
 //! The agency service: sessions, places, lines, the co-worker pool, control routes and verbs (docs/api.md).
-//! This is its ground: what every handler stands on, the refusal it answers with, the store's place, the
-//! clock helper, the deployment's configuration, the clients of the services agency calls, the bus its
+//! This is its ground: what every handler stands on, the store's place, the deployment's configuration, the clients of the services agency calls, the bus its
 //! events and hooks go through, and its readiness; the conversational agents' settings as their rows
 //! declare them; and the members of the places and the watches that stand on nothing but this.
 
@@ -30,7 +29,6 @@ pub mod catalogue_registry;
 pub mod chain;
 pub mod chain_settings;
 pub mod chat_stand_in;
-pub mod clock;
 pub mod command_reading;
 pub mod command_scope;
 pub mod credentials;
@@ -60,9 +58,7 @@ pub mod supervisor_run {
 pub mod config;
 pub mod control;
 pub mod conversational;
-pub mod deployed;
 pub mod door;
-pub mod drain;
 pub mod events;
 pub mod gate_kinds;
 pub mod handoff;
@@ -71,8 +67,6 @@ pub mod hooks;
 pub mod host_run;
 pub mod installed_items;
 pub mod item_words;
-pub mod job_facts;
-pub mod job_hold;
 pub mod job_listener;
 pub mod label_values;
 
@@ -124,7 +118,6 @@ pub mod queue;
 pub mod readiness;
 pub mod relations;
 pub mod relays;
-pub mod repositories;
 pub mod rest;
 pub mod road;
 pub mod role_roads;
@@ -182,13 +175,13 @@ pub mod worker_session;
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use axum::Json;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use sea_orm::DatabaseConnection;
-use serde_json::json;
+
+pub use server_base::{
+  Refusal, clock, deployed, drain, job_facts, job_hold, now_ms, repositories, room_stays, room_unmoved,
+};
 
 use crate::config::Config;
 use crate::events::Bus;
@@ -234,61 +227,6 @@ impl Service {
   }
 }
 
-/// A refusal: the status it is answered with, its kebab-case code, and an English sentence naming why.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Refusal {
-  pub status: StatusCode,
-  pub code: String,
-  pub detail: String,
-}
-
-impl Refusal {
-  pub fn new(status: StatusCode, code: impl Into<String>, detail: impl Into<String>) -> Self {
-    Self {
-      status,
-      code: code.into(),
-      detail: detail.into(),
-    }
-  }
-
-  pub fn bad(code: impl Into<String>, detail: impl Into<String>) -> Self {
-    Self::new(StatusCode::BAD_REQUEST, code, detail)
-  }
-
-  pub fn forbidden(code: impl Into<String>, detail: impl Into<String>) -> Self {
-    Self::new(StatusCode::FORBIDDEN, code, detail)
-  }
-
-  pub fn absent(code: impl Into<String>, detail: impl Into<String>) -> Self {
-    Self::new(StatusCode::NOT_FOUND, code, detail)
-  }
-
-  /// A failure the service did not expect, said in its own words.
-  pub fn failed(detail: impl Into<String>) -> Self {
-    Self::new(StatusCode::INTERNAL_SERVER_ERROR, "failed", detail)
-  }
-}
-
-impl std::fmt::Display for Refusal {
-  fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    out.write_str(&self.detail)
-  }
-}
-
-impl std::error::Error for Refusal {}
-
-impl From<store::Fault> for Refusal {
-  fn from(fault: store::Fault) -> Self {
-    Self::new(StatusCode::INTERNAL_SERVER_ERROR, "store-failed", format!("the store: {fault}"))
-  }
-}
-
-impl From<sea_orm::DbErr> for Refusal {
-  fn from(error: sea_orm::DbErr) -> Self {
-    store::Fault::from(error).into()
-  }
-}
-
 impl From<PeerFault> for Refusal {
   fn from(fault: PeerFault) -> Self {
     let (status, code) = match &fault {
@@ -298,12 +236,6 @@ impl From<PeerFault> for Refusal {
     };
 
     Self::new(status, code, fault.to_string())
-  }
-}
-
-impl IntoResponse for Refusal {
-  fn into_response(self) -> Response {
-    (self.status, Json(json!({ "code": self.code, "error": self.detail }))).into_response()
   }
 }
 
@@ -322,11 +254,4 @@ pub fn archive_place(data_root: &Path) -> Option<String> {
 #[inline(never)]
 pub(crate) fn on_heap<F: Future>(make: impl FnOnce() -> F) -> std::pin::Pin<Box<F>> {
   Box::pin(make())
-}
-
-/// Now, in the epoch milliseconds agency's own columns keep.
-pub fn now_ms() -> i64 {
-  SystemTime::now()
-    .duration_since(UNIX_EPOCH)
-    .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }

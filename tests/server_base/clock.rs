@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use agency_server::clock::every;
+use server_base::clock::every;
 
 #[tokio::test(start_paused = true)]
 async fn a_clock_passes_after_its_first_wait_and_goes_on_past_a_failure() {

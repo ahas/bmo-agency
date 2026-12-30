@@ -17,7 +17,7 @@ pub mod reconcile;
 pub mod room_queue;
 pub mod routes;
 pub mod running;
-pub mod settings;
+pub use server_base::settings;
 pub mod stalls;
 pub mod stops;
 pub mod workers;

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use agency_server::deployed::{declared_name, deploy_root};
+use server_base::deployed::{declared_name, deploy_root};
 
 fn declare(checkout: &Path, text: &str) {
   std::fs::write(checkout.join("testbed.toml"), text).unwrap();

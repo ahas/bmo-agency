@@ -14,6 +14,7 @@ use herdr::Herdr;
 use policy::fill_marks;
 use policy::place_words::PLACE_WORDS;
 use sea_orm::{DatabaseConnection, QueryResult};
+use server_base::RUN_NAME;
 use store::{all, one};
 use usage_windows::Keeping;
 
@@ -28,9 +29,7 @@ use crate::usage_windows::LoginRenewals;
 use crate::watches::links::{self, Roots};
 use crate::{Refusal, Service};
 
-// The variable a run is told its own name in, and the job runner's marker, which a run apart never
-// carries (docs/live-claude-guard.md).
-const RUN_NAME: &str = "BMO_RUN_NAME";
+// The job runner's marker, which a run apart never carries (docs/live-claude-guard.md).
 const JOB_RUNNER_MARKER: &str = "BMO_TASK_LOCKED";
 
 // The address of agency's own store, which no program it starts is handed (docs/store.md, 「Connecting」):

@@ -23,6 +23,7 @@ members = [
   "crates/tool-call",
   "crates/usage-windows",
   "crates/server",
+  "crates/server-base",
   "tools/agents",
   "tools/app_put",
   "tools/deepseek_top_up",
@@ -152,6 +153,7 @@ reads = [
   "crates/policy/**",
   "crates/programs/**",
   "crates/server/**",
+  "crates/server-base/**",
   "crates/session-temps/**",
   "crates/store/**",
   "crates/store-read/**",
@@ -275,6 +277,7 @@ bmo-text.workspace = true
 bmo-app-transport = { workspace = true, features = ["serve"] }
 agency-checks = { path = ".", features = ["test-binaries"] }
 agency-server = { path = "crates/server" }
+server-base = { path = "crates/server-base" }
 bmo-agency-client = { path = "crates/client" }
 bmo-brain-client.workspace = true
 credential.workspace = true

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use harness_providers::claude_code::ClaudeCode;
 use policy::providers::claude_code::CLAUDE_CODE;
 use policy::run_lines::RUN_LINES;
+use server_base::RUN_NAME;
 
 use super::fault;
 use super::worker::{LINE, WorkerRun};
@@ -17,7 +18,6 @@ use crate::notice_settings::CONCURRENT_SUBAGENTS_VARIABLE;
 use crate::watches::links::place_node;
 
 // The variable a run is told its own name in, and the job runner's marker.
-const RUN_NAME: &str = "BMO_RUN_NAME";
 const JOB_RUNNER_MARKER: &str = "BMO_TASK_LOCKED";
 // Where the user's own service manager is reached, and the bus address that names none.
 const RUNTIME_DIR: &str = "XDG_RUNTIME_DIR";

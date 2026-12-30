@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use policy::providers::Resident;
 use policy::resident_run::RESIDENT_RUN;
+use server_base::RUN_NAME;
 
 use super::record::Reply;
 use super::resident::{Ending, ResidentRun, Seat, Timings, Watch, pasted_lead, put};
@@ -15,7 +16,6 @@ use super::surface::{SurfaceEnding, SurfaceSend, interrupt_of};
 use crate::places::Ground;
 use crate::places::trust::{config_file, ready_config};
 
-const RUN_NAME: &str = "BMO_RUN_NAME";
 // The line whose sends are a room's rounds, which carry no typed lead.
 const ROUND_LINE: &str = "chat";
 

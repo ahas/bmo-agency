@@ -1,6 +1,6 @@
 //! Agency's own settings rows: a value set, read, taken once, and the numbers a family of marks is kept for.
 
-use agency_server::queue::settings::{forget, get, numbered, set, take};
+use server_base::settings::{forget, get, numbered, set, take};
 
 use crate::support::scratch::Scratch;
 

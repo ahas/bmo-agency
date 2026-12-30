@@ -12,6 +12,7 @@ use std::time::Duration;
 use policy::providers::Resident;
 use policy::resident_run::RESIDENT_RUN;
 use serde_json::{Value, json};
+use server_base::RUN_NAME;
 
 use super::place_run::{begin_run, end_run, run_variables};
 use super::record::{ModelSpend, Reply};
@@ -24,7 +25,6 @@ use crate::now_ms;
 use crate::places::Ground;
 use crate::session_tools;
 
-const RUN_NAME: &str = "BMO_RUN_NAME";
 /// The gateway address a send's tap stands at, which travels with the send rather than the pane program.
 pub const LOCAL_URL: &str = "BMO_DSH_LOCAL_URL";
 

@@ -15,27 +15,11 @@ use serde::Serialize;
 use store::migration::OWN_TABLES;
 use store::{all, one, run};
 
+pub use server_base::rooms::{Stays, Unmoved};
+
 use crate::Refusal;
 use crate::queue::settings;
 use crate::supervisor_run::sessions;
-
-/// Rows of a swept table that stay as its room is forgotten: those matching `stays`, a condition on the
-/// table's own columns, for the reason given.
-pub struct Stays {
-  pub table: &'static str,
-  pub stays: &'static str,
-  pub why: &'static str,
-}
-
-inventory::collect!(Stays);
-
-/// Declares which rows of a table stay as a room is forgotten, beside the code that owns the table.
-#[macro_export]
-macro_rules! room_stays {
-  ($stays:expr) => {
-    ::inventory::submit! { $stays }
-  };
-}
 
 /// Every declaration linked into this binary.
 pub fn stays() -> impl Iterator<Item = &'static Stays> {
@@ -168,22 +152,6 @@ where
   }
 
   Ok(forgotten)
-}
-
-/// A table whose rows keep the number they were written under as their room is moved, for the reason given.
-pub struct Unmoved {
-  pub table: &'static str,
-  pub why: &'static str,
-}
-
-inventory::collect!(Unmoved);
-
-/// Declares a table whose rows stay as a room is moved, beside the code that owns the table.
-#[macro_export]
-macro_rules! room_unmoved {
-  ($unmoved:expr) => {
-    ::inventory::submit! { $unmoved }
-  };
 }
 
 /// A table holding one row an agent and a room that is no session's: where the room moved to holds the agent's

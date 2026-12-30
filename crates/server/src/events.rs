@@ -18,7 +18,7 @@ use store::{Fault, all, one, run};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 
-use crate::queue::settings;
+use server_base::settings;
 
 /// One kind of event, with the name a consumer knows it by.
 pub trait Event: Clone + Send + serde::Serialize + 'static {

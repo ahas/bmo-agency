@@ -12,6 +12,7 @@ use agent_host::place::ResidentCommand;
 use policy::providers::Resident;
 use policy::resident_run::RESIDENT_RUN;
 use serde_json::{Value, json};
+use server_base::RUN_NAME;
 use usage_windows::codex::{newest_first, windows_of_rollout};
 
 use super::guard::prompt_refusal;
@@ -25,7 +26,6 @@ use crate::lines::place::{Place, Program, command_digest};
 use crate::now_ms;
 use crate::places::Ground;
 
-const RUN_NAME: &str = "BMO_RUN_NAME";
 // How many of the newest days' rollouts are looked through for the thread a program opened now.
 const OPENED_DAYS: usize = 2;
 static NOTHING: Value = Value::Null;

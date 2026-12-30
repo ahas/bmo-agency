@@ -343,7 +343,7 @@ pub async fn keep<C: sea_orm::ConnectionTrait>(
     token_file,
   };
 
-  crate::queue::settings::set(db, &format!("{KEPT_PREFIX}{point}"), &json!(kept).to_string()).await
+  server_base::settings::set(db, &format!("{KEPT_PREFIX}{point}"), &json!(kept).to_string()).await
 }
 
 /// A kept registration let go: its setting and its token file.
@@ -352,7 +352,7 @@ pub async fn forget<C: sea_orm::ConnectionTrait>(
   data_root: &std::path::Path,
   point: &str,
 ) -> Result<(), crate::Refusal> {
-  crate::queue::settings::forget(db, &format!("{KEPT_PREFIX}{point}")).await?;
+  server_base::settings::forget(db, &format!("{KEPT_PREFIX}{point}")).await?;
 
   match std::fs::remove_file(kept_token_path(data_root, point)) {
     Err(why) if why.kind() != std::io::ErrorKind::NotFound => Err(crate::Refusal::failed(why.to_string())),
@@ -362,7 +362,7 @@ pub async fn forget<C: sea_orm::ConnectionTrait>(
 
 /// Whether the store keeps a registration at a point.
 pub async fn is_kept<C: sea_orm::ConnectionTrait>(db: &C, point: &str) -> Result<bool, crate::Refusal> {
-  Ok(crate::queue::settings::get(db, &format!("{KEPT_PREFIX}{point}")).await?.is_some())
+  Ok(server_base::settings::get(db, &format!("{KEPT_PREFIX}{point}")).await?.is_some())
 }
 
 /// Every kept registration registered again, as the server starts: how many were.
@@ -398,7 +398,7 @@ async fn restored_of<C: sea_orm::ConnectionTrait>(
   let mut restored = 0;
 
   for point in points {
-    let Some(text) = crate::queue::settings::get(db, &format!("{KEPT_PREFIX}{}", point.name)).await? else {
+    let Some(text) = server_base::settings::get(db, &format!("{KEPT_PREFIX}{}", point.name)).await? else {
       continue;
     };
     let Ok(kept) = serde_json::from_str::<Kept>(&text) else {

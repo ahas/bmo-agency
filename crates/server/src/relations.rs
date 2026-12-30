@@ -5,13 +5,12 @@
 
 use std::collections::BTreeSet;
 
-use axum::http::StatusCode;
 use sea_orm::ConnectionTrait;
 use store::{all, run};
 pub use tool_call::relations::{Kind, PLATFORM, Relation, Relations, Subject, Tuple, Unanswered};
 
+use crate::now_ms;
 use crate::places::Ground;
-use crate::{Refusal, now_ms};
 
 /// The account service's relations, as the ground names the service.
 pub fn of(ground: &Ground) -> Relations {
@@ -36,19 +35,6 @@ pub async fn edits(ground: &Ground, user: i64, object: &str) -> Result<bool, Una
 /// Whether a person may see or use an object: `viewer` on it, which its owner holds.
 pub async fn views(ground: &Ground, user: i64, object: &str) -> Result<bool, Unanswered> {
   holds(ground, &Tuple::new(Subject::User(user), Relation::Viewer, object)).await
-}
-
-/// A check the account service did not answer: nothing is allowed on it, and the call is no fault of the caller's.
-impl From<Unanswered> for Refusal {
-  fn from(why: Unanswered) -> Self {
-    eprintln!("agency: {why}");
-
-    Refusal::new(
-      StatusCode::SERVICE_UNAVAILABLE,
-      "access-unchecked",
-      "Whether the signed-in person may do this could not be checked: the account service did not answer",
-    )
-  }
 }
 
 /// The owner a row is filed under, as a subject: its unit where a unit owns it, else its account.

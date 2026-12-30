@@ -4,7 +4,6 @@ mod account_isolation;
 mod account_mark;
 mod agent_answers;
 mod app_guidance;
-mod deployed;
 mod live_review;
 mod live_talk;
 mod one_road_send;
@@ -26,7 +25,6 @@ mod attachments;
 mod background_tasks;
 mod chat_runs;
 mod chat_stand_in;
-mod clock;
 mod command_scope;
 mod composition;
 mod conversation_session;
@@ -272,7 +270,6 @@ mod queue {
   mod paths;
   mod reconcile;
   mod routes;
-  mod settings;
 }
 mod keepalive_agents;
 mod readiness;

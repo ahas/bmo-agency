@@ -80,6 +80,7 @@ serde.workspace = true
 session-temps = { path = "../session-temps" }
 serde_json.workspace = true
 serde_norway.workspace = true
+server-base = { path = "../server-base" }
 sha2.workspace = true
 sse-stream.workspace = true
 store = { path = "../store" }
