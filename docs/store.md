@@ -164,6 +164,12 @@ none of another repository's.
   - the live Claude guard: `live_claude_openings`, `live_claude_runs`; an opening is kept under the run
     it was opened for, `run`, and carries its job and item only where a caller names them, since a
     job's rows are the job unit's (`docs/live-claude-guard.md`);
+  - the overruns (`docs/api.md`, 「settings」): `job_overruns`, one row a job or a deployment unit found past a
+    target time — the job or the unit, one of them, its item and repository or none, `kinds`, a JSON list of each
+    kind passed with its limit and the time taken in minutes, when it was opened and last told, and, once closed,
+    when and by whom, what was found, the cause, what was done, the evidence and the item filed to mend it. A job
+    and a unit each hold one open row at most; and `job_overrun_recipients`, one row a supervisor and room told of an
+    overrun, the supervisor empty where the orderer names none;
   - the moves of the cache prefix: `prefix_moves`;
   - the work a harness hands over: `assignments`, one row an item held for a repository — the item, the
     holder, the repository, the role it runs as and its state, and for a loan when its give-back began
@@ -338,6 +344,8 @@ none of another repository's.
     in snake case (`notice_retell_seconds`,
     `notice_owe_grace_seconds`, `wait_retell_seconds`, `wait_raise_seconds`, `starting_seconds`,
     `deploy_stale_minutes`), a positive whole number, absent where the default stands;
+  - the overrun watch of `docs/api.md`, 「settings」: `overrun_watch`, `true` or `false`, and `overrun_limits`, a
+    JSON list of each kind's minutes and its repositories', each absent where the policy's stands;
   - the background work's bounds of `docs/api.md`, 「settings」: `background_processor_percent` and
     `background_memory_percent`, each a positive whole number, and `background_spared_units` and
     `unswapped_units`, each a JSON array of unit name patterns, each absent where the default stands;

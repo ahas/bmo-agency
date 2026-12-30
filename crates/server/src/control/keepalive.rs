@@ -1,7 +1,7 @@
 //! Agency's own switches (docs/api.md, 「settings」): the research supervisor, the downgrade return, the
 //! console secrets the DeepSeek top-up reads its card from and signs in with, and the minutes between two flushes
-//! of the deploy queue, read and changed, and the unit pattern lists and numbers of `crate::notice_settings`,
-//! each in its own settings row. The first four each stand
+//! of the deploy queue, read and changed, the overrun switch and limits of `crate::overrun_settings`, and the
+//! unit pattern lists and numbers of `crate::notice_settings`, each in its own settings row. The first four each stand
 //! on the delegation chain's platform link, which the administrator's account writes; where no account service
 //! is named, the settings row it stood under before the value moved is its ground. No switch warms
 //! or stops everything at once: a supervisor's warming is its own row's (docs/keepalive-schedule.md).
@@ -20,6 +20,7 @@ use crate::catalogue_index;
 use crate::chain_settings::{self, Standing};
 use crate::lines::token::research_supervisor;
 use crate::notice_settings::{self, NoticeSetting, UnitsSetting};
+use crate::overrun_settings::{self, Limits};
 use crate::places::Ground;
 
 /// A switch naming a console secret by its file name: the field a caller reads and writes it by, the chain kind
@@ -68,6 +69,9 @@ async fn view(ground: &Ground) -> Result<Value, Refused> {
 
   switches["deployFlushMinutes"] = json!(notice_settings::deploy_flush_minutes(ground).await);
   switches["ordererExamines"] = json!(crate::notice_settings::orderer_examines(&ground.db).await);
+
+  switches["overrunWatch"] = json!(overrun_settings::watch(&ground.db).await);
+  switches["overrunLimits"] = Limits::in_force(&ground.db).await.view();
 
   for setting in &notice_settings::UNIT_LISTS {
     switches[setting.field] = json!(setting.in_force(&ground.db).await);
@@ -217,6 +221,39 @@ async fn change_units_setting(
   written.map_err(|why| Refused::failed(why.to_string()).with_field(setting.field))
 }
 
+// The overrun switch written as asked.
+async fn change_overrun_watch(ground: &Ground, asked: &Value) -> Result<(), Refused> {
+  let Some(watch) = asked.as_bool() else {
+    return Err(
+      Refused::new(StatusCode::BAD_REQUEST, "overrunWatch is true or false").with_field("overrunWatch"),
+    );
+  };
+
+  crate::queue::settings::set(&ground.db, overrun_settings::WATCH_ROW, &watch.to_string())
+    .await
+    .map_err(|why| Refused::failed(why.to_string()).with_field("overrunWatch"))
+}
+
+// The overrun limits replaced by the list asked, or given back to the policy's by null.
+async fn change_overrun_limits(ground: &Ground, asked: &Value) -> Result<(), Refused> {
+  let written = match asked {
+    Value::Null => crate::queue::settings::forget(&ground.db, overrun_settings::LIMITS_ROW)
+      .await
+      .map_err(|why| why.to_string()),
+    _ => match Limits::read_from(asked) {
+      Some(limits) => limits.write(&ground.db).await,
+      None => {
+        return Err(
+          Refused::new(StatusCode::BAD_REQUEST, overrun_settings::LIMITS_REFUSAL)
+            .with_field("overrunLimits"),
+        );
+      }
+    },
+  };
+
+  written.map_err(|why| Refused::failed(why).with_field("overrunLimits"))
+}
+
 // The public plugin lists written as asked: lists and blocks that hold, or null for the policy's.
 async fn change_catalogue_indexes(ground: &Ground, asked: &Value) -> Result<(), Refused> {
   let field = "catalogueIndexes";
@@ -242,7 +279,8 @@ fn is_unit_pattern(text: &str) -> bool {
 /// Agency's own switches changed as the body names them: the research supervisor, a supervisor the store
 /// holds, or null for none; the DeepSeek top-up's card and login secrets, each a console secret's name, or null
 /// for none; the minutes between two flushes of the deploy queue, a positive whole number, or null for the
-/// policy's; the spared and the unswapped unit patterns, each a list, or null for none; and the subagent cap, the
+/// policy's; whether overruns are watched, true or false, and the overrun limits, a list that replaces what was
+/// set, or null for the policy's; the spared and the unswapped unit patterns, each a list, or null for none; and the subagent cap, the
 /// background work's processor and memory shares and each of the queue notices' spans and sizes, a whole number
 /// no smaller than its least, or null for its default; and the public plugin lists, or null for the policy's. Each of the first four is written on the chain's platform link in the administrator's name, or into the
 /// settings row where no account service is named; each of the rest into its own settings row, the queue's standing
@@ -286,6 +324,14 @@ impl Route for SettingsWrite {
       )
       .await
       .map_err(|why| Refused::failed(why.to_string()))?;
+    }
+
+    if let Some(asked) = body.get("overrunWatch") {
+      change_overrun_watch(&ground, asked).await?;
+    }
+
+    if let Some(asked) = body.get("overrunLimits") {
+      change_overrun_limits(&ground, asked).await?;
     }
 
     for setting in &notice_settings::UNIT_LISTS {

@@ -110,6 +110,7 @@ async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
       "stop_job",
       "move_job",
       "review_job",
+      "close_overrun",
       "agent_road_add",
       "agent_road_set",
       "agent_road_remove",

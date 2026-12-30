@@ -20,6 +20,9 @@ use serde::Deserialize;
 // The rulebook every agent that acts is given, which no setting leaves out.
 const SELF_PRESERVATION: &str = "self-preservation";
 
+/// The rulebook a supervisor is given while overruns are watched (docs/prompt-layers.md).
+pub const OVERRUNS_RULEBOOK: &str = "overruns";
+
 static VALUE: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"\{\{(\w+)\}\}").expect("the value mark reads"));
 
@@ -70,6 +73,9 @@ pub struct Layers {
   /// The instructions of the project whose room the session answers in, as composed, or none.
   #[serde(default)]
   pub project: Option<String>,
+  /// Whether overruns are watched, so the rulebook on answering their warnings is given.
+  #[serde(default)]
+  pub overruns: bool,
 }
 
 /// The instructions a person gives their own agents: one text for every agent of theirs, and one for a single
@@ -417,6 +423,10 @@ pub fn system(
 
   for name in &SUPERVISORS.pieces_role {
     parts.extend(Some(piece(roots, supervisor, name, (settings, layers))?).filter(|text| !text.is_empty()));
+  }
+
+  if layers.overruns {
+    parts.push(roots.rulebook(OVERRUNS_RULEBOOK)?);
   }
 
   parts.extend(layers.personal.of(supervisor.name));

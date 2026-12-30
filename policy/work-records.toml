@@ -12,6 +12,7 @@ moves = [
 
 # The calls that are a record.
 records = [
+  "agency/close_overrun",
   "job/job_note_add",
   "job/job_report",
   "bmo/todo_append",

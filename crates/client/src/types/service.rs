@@ -127,6 +127,25 @@ pub struct Settings {
   pub unswapped_units: Vec<String>,
   /// The public plugin lists read and what is left out of them: the owner's, else the policy's.
   pub catalogue_indexes: CatalogueIndexes,
+  /// Whether a job or a deployment running past its target time is watched.
+  #[serde(default)]
+  pub overrun_watch: bool,
+  /// The target time of every kind of work.
+  #[serde(default)]
+  pub overrun_limits: Vec<OverrunLimit>,
+}
+
+/// OverrunLimit: the target time of one kind of work.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OverrunLimit {
+  pub kind: String,
+  /// The policy's minutes.
+  pub default_minutes: u64,
+  /// The owner's minutes, or null for the default.
+  pub minutes: Option<u64>,
+  /// Minutes by repository name, standing before the kind's.
+  pub repositories: BTreeMap<String, u64>,
 }
 
 /// PrefixCheckAsk:
@@ -270,6 +289,12 @@ pub struct SettingsAsk {
   /// null for none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub unswapped_units: Option<Value>,
+  /// Whether overruns are watched: true or false.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub overrun_watch: Option<Value>,
+  /// The target times, a list of kinds that replaces what was set, or null for the policy's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub overrun_limits: Option<Value>,
   /// The public plugin lists, `{lists: [{address, on}], blocked: [...]}`, or null for the policy's.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub catalogue_indexes: Option<Value>,

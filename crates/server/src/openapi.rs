@@ -283,7 +283,7 @@ fn status_of(code: &str) -> u16 {
     "no-route" | "not-found" | "no-job" | "unknown-session" | "unknown-repository" | "unknown-worker"
     | "unknown-account" | "unknown-supply" | "unknown-source" | "unknown-member" | "not-supplied"
     | "unknown-model" | "no-recommendation" | "no-output" | "no-running-job" | "no-pipeline"
-    | "no-work-check" | "no-lines" => 404,
+    | "no-work-check" | "no-lines" | "no-overrun" => 404,
     "not-the-sender"
     | "personal-apps-withheld"
     | "permission-withheld"
@@ -320,6 +320,7 @@ fn status_of(code: &str) -> u16 {
     | "running"
     | "not-listening"
     | "stage-passed"
+    | "fix-already-filed"
     | "no-seats"
     | "no-run"
     | "session-busy"

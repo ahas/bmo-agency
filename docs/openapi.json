@@ -5830,6 +5830,64 @@
         }
       }
     },
+    "/overrun-closings": {
+      "post": {
+        "operationId": "createOverrunClosings",
+        "tags": [
+          "assignments-and-jobs"
+        ],
+        "summary": "Close an overrun a supervisor was warned of: what it found, the cause, what it did and the evidence.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverrunClosed"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoOverrun"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "no-overrun",
+          "conflict",
+          "fix-already-filed",
+          "upstream-failed"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrunCloseAsk"
+              }
+            }
+          }
+        }
+      }
+    },
     "/jobs/{jobId}/owner-pass": {
       "post": {
         "operationId": "createJobsByJobIdOwnerPass",
@@ -26354,6 +26412,86 @@
         ],
         "description": "JobReviewAsk: a supervisor's move on a job's report under review; the agent is the one its harness plugin was\nstarted for (docs/job-review.md, 「What the orderer may do」)."
       },
+      "OverrunClosed": {
+        "type": "object",
+        "properties": {
+          "overrunId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "done": {
+            "type": "string"
+          },
+          "fixItem": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "closedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds"
+          }
+        },
+        "required": [
+          "overrunId",
+          "done",
+          "fixItem",
+          "closedAt"
+        ],
+        "description": "OverrunClosed: an overrun as its closing left it."
+      },
+      "OverrunCloseAsk": {
+        "type": "object",
+        "properties": {
+          "agentName": {
+            "type": "string"
+          },
+          "overrunId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "found": {
+            "type": "string",
+            "description": "What was checked and found."
+          },
+          "cause": {
+            "type": "string",
+            "description": "Why the time went."
+          },
+          "done": {
+            "type": "string",
+            "description": "`optimised`, `fixed`, `told-job`, `filed` or `left`."
+          },
+          "evidence": {
+            "type": "string",
+            "description": "The records, times and counts the finding rests on."
+          },
+          "fixItem": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The item that mends it, for `filed`."
+          },
+          "separate": {
+            "type": "boolean",
+            "description": "For `filed` only: the cause is another than that of the fix already open for this kind and repository."
+          }
+        },
+        "required": [
+          "agentName",
+          "overrunId",
+          "found",
+          "cause",
+          "done",
+          "evidence"
+        ],
+        "description": "OverrunCloseAsk: what a supervisor found of an overrun it was warned of and what it did; the agent is the one its\nharness plugin was started for."
+      },
       "Workspace": {
         "type": "object",
         "properties": {
@@ -28256,6 +28394,19 @@
           "catalogueIndexes": {
             "$ref": "#/components/schemas/CatalogueIndexes",
             "description": "The public plugin lists read and what is left out of them: the owner's, else the policy's."
+          },
+          "overrunWatch": {
+            "type": "boolean",
+            "description": "Whether a job or a deployment running past its target time is watched.",
+            "default": false
+          },
+          "overrunLimits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverrunLimit"
+            },
+            "description": "The target time of every kind of work.",
+            "default": []
           }
         },
         "required": [
@@ -28275,7 +28426,9 @@
           "backgroundMemoryPercent",
           "backgroundSparedUnits",
           "unswappedUnits",
-          "catalogueIndexes"
+          "catalogueIndexes",
+          "overrunWatch",
+          "overrunLimits"
         ],
         "description": "Settings:"
       },
@@ -28318,6 +28471,45 @@
           "on"
         ],
         "description": "CatalogueIndexList: a public plugin list an installation reads: a GitHub repository's address or an `https`\n`.json` address, and whether it is read."
+      },
+      "OverrunLimit": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "defaultMinutes": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The policy's minutes."
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The owner's minutes, or null for the default."
+          },
+          "repositories": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "description": "Minutes by repository name, standing before the kind's."
+          }
+        },
+        "required": [
+          "kind",
+          "defaultMinutes",
+          "minutes",
+          "repositories"
+        ],
+        "description": "OverrunLimit: the target time of one kind of work."
       },
       "SettingsAsk": {
         "type": "object",
@@ -28366,6 +28558,12 @@
           },
           "unswappedUnits": {
             "description": "Unit name patterns never swapped out beside the policy's own, each matching a whole unit name: a list, or\nnull for none."
+          },
+          "overrunWatch": {
+            "description": "Whether overruns are watched: true or false."
+          },
+          "overrunLimits": {
+            "description": "The target times, a list of kinds that replaces what was set, or null for the policy's."
           },
           "catalogueIndexes": {
             "description": "The public plugin lists, `{lists: [{address, on}], blocked: [...]}`, or null for the policy's."
@@ -39875,6 +40073,52 @@
         ],
         "description": "ReviewJob: a move on a job's report under review as the supervisor asks it, everything but the agent its\nplugin was started for."
       },
+      "CloseOverrun": {
+        "type": "object",
+        "properties": {
+          "overrunId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The overrun, by the number its warning names."
+          },
+          "found": {
+            "type": "string",
+            "description": "What was checked and found in the records."
+          },
+          "cause": {
+            "type": "string",
+            "description": "Why the time went."
+          },
+          "done": {
+            "type": "string",
+            "description": "`optimised`, `fixed`, `told-job` where the running job was told what to mend, `filed` where an item mends\nit, or `left` where the time is what the work costs."
+          },
+          "evidence": {
+            "type": "string",
+            "description": "The records, times and counts the finding rests on."
+          },
+          "fixItem": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The item that mends it, for `filed`."
+          },
+          "separate": {
+            "type": "boolean",
+            "description": "For `filed` only: the cause is another than that of the fix already open for this kind and repository."
+          }
+        },
+        "required": [
+          "overrunId",
+          "found",
+          "cause",
+          "done",
+          "evidence"
+        ],
+        "description": "CloseOverrun: an overrun to close as the supervisor asks it, everything but the agent its plugin was started\nfor."
+      },
       "AddRoad": {
         "type": "object",
         "properties": {
@@ -40540,6 +40784,16 @@
           }
         }
       },
+      "FixAlreadyFiled": {
+        "description": "fix-already-filed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "Forbidden": {
         "description": "forbidden",
         "content": {
@@ -40822,6 +41076,16 @@
       },
       "NoOutput": {
         "description": "no-output",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NoOverrun": {
+        "description": "no-overrun",
         "content": {
           "application/json": {
             "schema": {
@@ -41934,6 +42198,17 @@
         "$ref": "#/components/schemas/JobReviewed"
       },
       "route": "POST /job-reviews"
+    },
+    {
+      "name": "close_overrun",
+      "description": "Close an overrun a warning told of, once its records are read: what was found, why the time went, what was done and the evidence, none empty; it is told again until closed. A refusal `fix-already-filed` names the open item mending the same kind of overrun on the repository: name that item in `fixItem`, or say `separate` for another cause.",
+      "input": {
+        "$ref": "#/components/schemas/CloseOverrun"
+      },
+      "output": {
+        "$ref": "#/components/schemas/OverrunClosed"
+      },
+      "route": "POST /overrun-closings"
     },
     {
       "name": "agent_road_add",

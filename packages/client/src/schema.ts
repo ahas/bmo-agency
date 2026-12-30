@@ -1349,6 +1349,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/overrun-closings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close an overrun a supervisor was warned of: what it found, the cause, what it did and the evidence. */
+        post: operations["createOverrunClosings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs/{jobId}/owner-pass": {
         parameters: {
             query?: never;
@@ -7301,6 +7318,43 @@ export interface components {
              */
             report?: string | null;
         };
+        /** @description OverrunClosed: an overrun as its closing left it. */
+        OverrunClosed: {
+            /** Format: int64 */
+            overrunId: number;
+            done: string;
+            /** Format: int64 */
+            fixItem: number | null;
+            /**
+             * Format: int64
+             * @description epoch milliseconds
+             */
+            closedAt: number;
+        };
+        /**
+         * @description OverrunCloseAsk: what a supervisor found of an overrun it was warned of and what it did; the agent is the one its
+         *     harness plugin was started for.
+         */
+        OverrunCloseAsk: {
+            agentName: string;
+            /** Format: int64 */
+            overrunId: number;
+            /** @description What was checked and found. */
+            found: string;
+            /** @description Why the time went. */
+            cause: string;
+            /** @description `optimised`, `fixed`, `told-job`, `filed` or `left`. */
+            done: string;
+            /** @description The records, times and counts the finding rests on. */
+            evidence: string;
+            /**
+             * Format: int64
+             * @description The item that mends it, for `filed`.
+             */
+            fixItem?: number | null;
+            /** @description For `filed` only: the cause is another than that of the fix already open for this kind and repository. */
+            separate?: boolean;
+        };
         /**
          * @description Workspace: an item's job branch in every repository it stands in, its jobs, and the overlaps with other items
          *     at work.
@@ -8073,6 +8127,16 @@ export interface components {
             unswappedUnits: string[];
             /** @description The public plugin lists read and what is left out of them: the owner's, else the policy's. */
             catalogueIndexes: components["schemas"]["CatalogueIndexes"];
+            /**
+             * @description Whether a job or a deployment running past its target time is watched.
+             * @default false
+             */
+            overrunWatch: boolean;
+            /**
+             * @description The target time of every kind of work.
+             * @default []
+             */
+            overrunLimits: components["schemas"]["OverrunLimit"][];
         };
         /**
          * @description CatalogueIndexes: the public plugin lists read, and the owners and `<owner>/<name>` repositories this
@@ -8089,6 +8153,24 @@ export interface components {
         CatalogueIndexList: {
             address: string;
             on: boolean;
+        };
+        /** @description OverrunLimit: the target time of one kind of work. */
+        OverrunLimit: {
+            kind: string;
+            /**
+             * Format: uint64
+             * @description The policy's minutes.
+             */
+            defaultMinutes: number;
+            /**
+             * Format: uint64
+             * @description The owner's minutes, or null for the default.
+             */
+            minutes: number | null;
+            /** @description Minutes by repository name, standing before the kind's. */
+            repositories: {
+                [key: string]: number;
+            };
         };
         /** @description The body that changes agency's own switches. */
         SettingsAsk: {
@@ -8134,6 +8216,10 @@ export interface components {
              *     null for none.
              */
             unswappedUnits?: unknown;
+            /** @description Whether overruns are watched: true or false. */
+            overrunWatch?: unknown;
+            /** @description The target times, a list of kinds that replaces what was set, or null for the policy's. */
+            overrunLimits?: unknown;
             /** @description The public plugin lists, `{lists: [{address, on}], blocked: [...]}`, or null for the policy's. */
             catalogueIndexes?: unknown;
         };
@@ -12359,6 +12445,35 @@ export interface components {
              */
             report?: string | null;
         };
+        /**
+         * @description CloseOverrun: an overrun to close as the supervisor asks it, everything but the agent its plugin was started
+         *     for.
+         */
+        CloseOverrun: {
+            /**
+             * Format: int64
+             * @description The overrun, by the number its warning names.
+             */
+            overrunId: number;
+            /** @description What was checked and found in the records. */
+            found: string;
+            /** @description Why the time went. */
+            cause: string;
+            /**
+             * @description `optimised`, `fixed`, `told-job` where the running job was told what to mend, `filed` where an item mends
+             *     it, or `left` where the time is what the work costs.
+             */
+            done: string;
+            /** @description The records, times and counts the finding rests on. */
+            evidence: string;
+            /**
+             * Format: int64
+             * @description The item that mends it, for `filed`.
+             */
+            fixItem?: number | null;
+            /** @description For `filed` only: the cause is another than that of the fix already open for this kind and repository. */
+            separate?: boolean;
+        };
         /** @description One road added to an agent's list (docs/role-agents.md, 「An agent's roads」). */
         AddRoad: {
             /** @description the agent's name */
@@ -12801,6 +12916,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description fix-already-filed */
+        FixAlreadyFiled: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description forbidden */
         Forbidden: {
             headers: {
@@ -13055,6 +13179,15 @@ export interface components {
         };
         /** @description no-output */
         NoOutput: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description no-overrun */
+        NoOverrun: {
             headers: {
                 [name: string]: unknown;
             };
@@ -17005,6 +17138,36 @@ export interface operations {
             404: components["responses"]["NoJob"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["NotReviewing"];
+            502: components["responses"]["UpstreamFailed"];
+        };
+    };
+    createOverrunClosings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverrunCloseAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverrunClosed"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NoOverrun"];
+            409: components["responses"]["Conflict"];
             502: components["responses"]["UpstreamFailed"];
         };
     };

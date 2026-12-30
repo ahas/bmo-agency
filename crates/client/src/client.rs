@@ -1119,6 +1119,11 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["job-reviews"]).json(body)).await
   }
 
+  /// `POST /overrun-closings`: Close an overrun a supervisor was warned of, for the send it is carrying now.
+  pub async fn create_overrun_closings(&self, body: &OverrunCloseAsk) -> Answer<OverrunClosed> {
+    self.answered(self.request(Method::POST, &["overrun-closings"]).json(body)).await
+  }
+
   /// `GET /road-blocks`: Roads blocked now, by model or worker; none means open.
   pub async fn list_road_blocks(&self, query: &ListRoadBlocksQuery) -> Answer<RoadBlockPage> {
     self.answered(self.request(Method::GET, &["road-blocks"]).query(query)).await

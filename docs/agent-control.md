@@ -2064,7 +2064,30 @@ is counted while it runs, so its orderer mends the cause then rather than auditi
 - **What is told.** The notice `job-stage-long:<item>` with the event `job-stage-long:#<item>`, to the job's
   orderer: the job, the stage, the worked minutes, the four parts of them, the sum of the steps' waits, the
   longest runs and what runs now.
-  Nothing is stopped or sent back for time alone.
+  Nothing is stopped or sent back for time alone. While overruns are watched this notice is not sent, and each
+  threshold still passes, so none is owed late once the switch is off.
+
+### A job or a deployment past its target time is warned of
+
+While overruns are watched (`docs/api.md`, 「settings」), a job or a running deployment past the target time of a
+kind of its work is warned of to its supervisors. Nothing is stopped or sent back for it.
+
+- **What is measured.** A job's stage is its worked time on one stage; a command is the time since it began,
+  its wait in the testbed's line included, under the job's first checkout's repository. A held job measures
+  nothing. While a question about a run past its time is open for one of the job's runs, no command kind opens.
+  A deployment is the time since its first stage, and its `check` or `build` stage under way the time since that
+  stage began.
+- **One open row a job and a deployment.** A kind newly past its time joins the open row and is told at once;
+  once somebody has closed a row, each of its kinds opens again only after its limit has passed from the
+  closing.
+- **What is told.** A warning under `job-overrun:<row>`: the times past their limits, what runs with its time run
+  and waited, where the time went, the tests that ran long, what failed and came back, the runs ahead in the
+  testbed's lines with their long tests, the fixes already filed for the same kind and repository, and the
+  records to read. A part the testbed does not tell is left out.
+- **Told again until closed,** every `retell_minutes` with what stands then, the job or the deployment ended or
+  not.
+- **The switch off closes every open row** and drops the warnings not yet taken; one the receiver already took
+  stays.
 
 ### What standing costs
 
@@ -4852,6 +4875,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A background command a job's round rests on whose own log keeps reporting failures while the run goes (「A command the round rests on is held to the same clock」) | the orderer | instruction, from the rest's own watch, told once a command and kept until the send ends | `job-run-failing:<item>:<task>`, `job-run-failing:#<item>` |
 | A job whose same check failed again past the policy's runs and minutes over checkouts that did not change (「A check run again over a checkout that did not change」) | the orderer | instruction, from the job's checks, standing until a checkout changes, the check passes or the send ends | `job-looping:<item>`, `job-looping:#<item>` |
 | A job whose worked time on one stage passed the policy's minutes (「A stage that runs long is told while it runs」) | the orderer | instruction, from the stage-time clock, once a threshold | `job-stage-long:<item>`, `job-stage-long:#<item>` |
+| A job or a running deployment past a target time while overruns are watched (「A job or a deployment past its target time is warned of」) | the job's orderer; the orderer of each item a deployment carries, the owner's private room where it carries none | instruction, from the overrun clock, again each `retell_minutes` until closed | `job-overrun:<row>`, `job-overrun:#<item>` |
 | A job's report awaiting the one check of its review (`docs/job-review.md`, 「The checks」) | the orderer | instruction, as the report, the answer or the owner's word comes, standing until the orderer moves | `job-review:<item>`, `job-review:#<item>` |
 | A job whose work waits on the owner's question past its due time, its checkout given up (`docs/job-review.md`, 「The owner's word」) | the orderer | instruction, from the events | `job-review-parked:<item>`, `job-review-parked:#<item>` |
 | A job's end, however it came | the orderer; the private room of the ordering supervisor's account where the item names no room | instruction (`docs/api.md`, 「assignments and jobs」) | `job-ended:<item>`, `job-ended:#<item>` |

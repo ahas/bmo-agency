@@ -6,13 +6,14 @@ use std::pin::Pin;
 
 use bmo_agency_client::{
   AGENT_ROAD_ADD, AGENT_ROAD_MOVE, AGENT_ROAD_REMOVE, AGENT_ROAD_SET, AddRoad, AddSupervisorAccount,
-  AgencyClient, Answer, AssignWorker, Assignment, AssignmentChange, AssignmentState, ClientFailure,
-  FILE_ITEM, FallbackMove, FileItem, ItemFiled, ItemFilingAsk, ItemRewrite, ItemRewriteAsk, ItemRewritten,
-  Job, JobMoveAsk, JobMoved, JobReviewAsk, JobReviewed, JobStopAsk, ListSupervisorAccounts, MOVE_JOB,
-  Method, MoveJob, MoveRoad, REVIEW_JOB, REWRITE_ITEM, ReleaseWorker, RemoveRoad, RemoveSupervisorAccount,
-  ReviewJob, RoadAdd, RoleAgent, RunJob, STOP_JOB, SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST,
-  SUPERVISOR_ACCOUNT_REMOVE, SUPERVISOR_ACCOUNT_SET, SetRoad, SetSupervisorAccount, StopJob,
-  SupervisorAccount, SupervisorAccountChange, SupervisorAccountRemoved, SupervisorAccounts,
+  AgencyClient, Answer, AssignWorker, Assignment, AssignmentChange, AssignmentState, CLOSE_OVERRUN,
+  ClientFailure, CloseOverrun, FILE_ITEM, FallbackMove, FileItem, ItemFiled, ItemFilingAsk, ItemRewrite,
+  ItemRewriteAsk, ItemRewritten, Job, JobMoveAsk, JobMoved, JobReviewAsk, JobReviewed, JobStopAsk,
+  ListSupervisorAccounts, MOVE_JOB, Method, MoveJob, MoveRoad, OverrunCloseAsk, OverrunClosed, REVIEW_JOB,
+  REWRITE_ITEM, ReleaseWorker, RemoveRoad, RemoveSupervisorAccount, ReviewJob, RoadAdd, RoleAgent, RunJob,
+  STOP_JOB, SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST, SUPERVISOR_ACCOUNT_REMOVE,
+  SUPERVISOR_ACCOUNT_SET, SetRoad, SetSupervisorAccount, StopJob, SupervisorAccount,
+  SupervisorAccountChange, SupervisorAccountRemoved, SupervisorAccounts,
 };
 use bmo_app_mcp::{About, McpTool, Server};
 use schemars::generate::{Contract, SchemaGenerator};
@@ -211,8 +212,8 @@ fn chosen_messages(held: Vec<i64>, answering: &[i64], answers_none: bool) -> Res
 }
 
 /// The tools the server lists, and the document states under `x-tools`: `file_item`, `rewrite_item`, `stop_job`,
-/// `move_job` and `review_job` where the server was started for an agent, whose items they file and whose jobs
-/// they stop, move and review.
+/// `move_job`, `review_job` and `close_overrun` where the server was started for an agent, whose items they file,
+/// whose jobs they stop, move and review and whose overruns they close.
 pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
   let mut tools = vec![];
 
@@ -221,6 +222,7 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
     let mover = agent.clone();
     let reviewer = agent.clone();
     let rewriter = agent.clone();
+    let closer = agent.clone();
 
     tools.push(checked_tool::<FileItem, ItemFiled, _, _>(
       "file_item",
@@ -349,6 +351,26 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
         };
 
         async move { client.relayed(Method::POST, &["job-reviews"], Some(&ask)).await }
+      },
+    ));
+
+    tools.push(tool::<CloseOverrun, OverrunClosed, _, _>(
+      "close_overrun",
+      CLOSE_OVERRUN,
+      "POST /overrun-closings",
+      move |client, close: CloseOverrun| {
+        let ask = OverrunCloseAsk {
+          agent_name: closer.clone(),
+          overrun_id: close.overrun_id,
+          found: close.found,
+          cause: close.cause,
+          done: close.done,
+          evidence: close.evidence,
+          fix_item: close.fix_item,
+          separate: close.separate,
+        };
+
+        async move { client.relayed(Method::POST, &["overrun-closings"], Some(&ask)).await }
       },
     ));
   }

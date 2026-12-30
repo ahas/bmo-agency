@@ -131,6 +131,7 @@ pub async fn of<C: ConnectionTrait>(
         personal: installed(read.personal, db, account).await,
         personal_withheld: read.personal_withheld,
         project: None,
+        overruns: false,
       };
 
       if let Ok(mut kept) = LAST_READ.lock() {
@@ -154,4 +155,20 @@ pub async fn of<C: ConnectionTrait>(
         })
     }
   }
+}
+
+/// A supervisor's layers: those of `of`, with whether overruns are watched as the settings say now. The switch is
+/// read at each composition and is no part of what is kept for an account.
+pub async fn of_supervisor<C: ConnectionTrait>(
+  db: &C,
+  service: &AccountService,
+  owner: Option<i64>,
+  serves_platform: bool,
+) -> Result<Layers, String> {
+  let layers = of(db, service, owner, serves_platform).await?;
+
+  Ok(Layers {
+    overruns: crate::overrun_settings::watch(db).await,
+    ..layers
+  })
 }

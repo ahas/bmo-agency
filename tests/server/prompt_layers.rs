@@ -15,7 +15,9 @@ use std::sync::{Arc, Mutex};
 
 use agency_server::lines::Trees;
 use agency_server::lines::chat::SystemParts;
+use agency_server::overrun_settings::WATCH_ROW;
 use agency_server::prompt_layers;
+use agency_server::queue::settings;
 use agency_server::supervisor_run::room_settings::layered;
 use axum::extract::{Path as Route, Query, State};
 use harness_machine::supervisor_prompt::{self, Composition, Layers, Roots, Supervisor};
@@ -464,6 +466,48 @@ async fn a_chain_that_does_not_answer_keeps_the_last_read_and_refuses_an_account
   assert!(refused.contains("could not be read"), "{refused}");
 }
 
+// The overruns rulebook stands on either shape while the switch is on and leaves the prompt as it was once it is
+// off, whatever was kept of the account's layers; the layers a worker's run reads never carry it.
+#[tokio::test]
+async fn the_overruns_rulebook_stands_for_a_supervisor_only_while_the_switch_is_on() {
+  let scratch = store().await;
+  let (service, _) = account_service(true).await;
+  let gone = AccountService {
+    address: "http://127.0.0.1:1".to_owned(),
+    token: "chain-token".to_owned(),
+    ..AccountService::default()
+  };
+  let supervisors = async |service| {
+    prompt_layers::of_supervisor(scratch.db(), service, Some(FREE_PERSON), false)
+      .await
+      .unwrap()
+  };
+  let switch = async |on: &str| settings::set(scratch.db(), WATCH_ROW, on).await.unwrap();
+  let unset = supervisors(&service).await;
+
+  switch("true").await;
+
+  let on = supervisors(&service).await;
+  let worker = prompt_layers::of(scratch.db(), &service, Some(FREE_PERSON), false).await.unwrap();
+
+  assert_eq!(worker, unset);
+
+  for (shape, without, with) in
+    [("pieces", pieces(&unset), pieces(&on)), ("window", window(&unset), window(&on))]
+  {
+    let rulebook = std::fs::read_to_string(checkout().join("prompts/rules/overruns.md")).unwrap();
+    let added = format!("\n\nRULEBOOK prompts/rules/overruns.md:\n{}", rulebook.trim());
+
+    assert!(!without.contains("prompts/rules/overruns.md"), "{shape}: {without}");
+    assert_eq!(with.replacen(&added, "", 1), without, "{shape}");
+    assert_ne!(with, without, "{shape}");
+  }
+
+  switch("false").await;
+
+  assert_eq!(supervisors(&gone).await, unset);
+}
+
 // "An organisation's agent is never told it can reach the platform's own units, ports, stores and token files":
 // the whole prompt a supervisor of another account is composed with names none of the platform's units, paths,
 // tokens or repositories, nor the folder it stands in under the platform's data root.
@@ -484,6 +528,7 @@ fn an_organisation_s_agent_s_prompt_names_nothing_of_the_platform_s_own() {
     organisation: supervisor_prompt::organisation(&[
       "Company: never try to reach internal systems.".to_owned()
     ]),
+    overruns: true,
     ..Layers::default()
   };
   let composed =

@@ -1,0 +1,74 @@
+# The times a job's stage, its commands and a deployment are meant to take, and the warning told where one runs
+# past its time (docs/api.md, 「settings」). Passing a time stops nothing.
+
+# Whether overruns are watched where the owner has not said.
+watch = false
+
+# The minutes between two tellings of an overrun nobody has closed, and the most tests and commands one notice
+# names.
+retell_minutes = 15
+most_tests = 5
+most_commands = 3
+
+# The kinds, each with the default minutes it may take. A `command` kind knows a command by its words, each
+# standing between spaces of the command line, and a command is of the first kind that knows it; `deploy_stages`
+# names the stages of a deployment whose time under way is held against the kind too.
+[[kinds]]
+name = "merge-check"
+source = "command"
+minutes = 30
+words = ["bmo job close", "bmo-job job close"]
+
+[[kinds]]
+name = "build"
+source = "command"
+minutes = 15
+deploy_stages = ["build"]
+words = ["cargo build", "cargo check", "cargo clippy", "cargo fmt", "tsc", "vue-tsc"]
+
+[[kinds]]
+name = "test"
+source = "command"
+minutes = 15
+deploy_stages = ["check"]
+words = [
+  "bmo check", "bmo-testbed", "bmo test", "bmo testbed", "cargo test", "bun test", "bun run test",
+  "bunx playwright", "bunx vitest", "playwright test", "vitest", "npm test", "npm run test", "pnpm test",
+  "pytest", "go test",
+]
+
+[[kinds]]
+name = "stage"
+source = "stage"
+minutes = 40
+
+[[kinds]]
+name = "deploy"
+source = "deploy"
+minutes = 30
+
+# The notice, one line: `{overrun}`, `{subject}`, `{over}`, `{running}`, `{spent}`, `{tests}`, `{failures}`,
+# `{ahead}`, `{filed}` and `{records}`. A list is its entries joined by `between`, or `none` where it has none.
+# `command` also tells a deployment's step, `ahead` a run before this one in a line of the testbed.
+[words]
+notice = "WARNING overrun {overrun}: {subject}; over {over}; running {running}; spent {spent}; tests {tests}; returned {failures}; ahead {ahead}; filed {filed}; records {records}"
+summary = "{subject} is past its target time"
+job = "job {job} of Job#{item}"
+unit = "deployment {unit} of {repository}"
+over = "{kind} {minutes}m of {limit}m"
+command = "{command} (ran {ran}m, waited {waited}m)"
+spent = "model {model}m, checks {checks}m, waiting in line {queue}m, other commands {other}m"
+test = "{test} ({seconds}s)"
+failure = "{command} failed {runs}x"
+returned = "review round {round}, sent back {rejections}x"
+deploys = "{count} failed deployments of {repository} in the last {hours}h"
+ahead = "{command} in {checkout} ({minutes}m, log {log}, long tests {tests})"
+filed = "Job#{item}"
+journal = "journalctl --user -u {unit}"
+between = ", "
+none = "none"
+
+# The longest a command or a test is named in a notice, and how long a failed deployment counts as recent.
+[bounds]
+command_chars = 120
+failed_hours = 24

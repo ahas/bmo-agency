@@ -606,6 +606,64 @@ pub struct ReviewJob {
   pub report: Option<String>,
 }
 
+/// OverrunCloseAsk: what a supervisor found of an overrun it was warned of and what it did; the agent is the one its
+/// harness plugin was started for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OverrunCloseAsk {
+  pub agent_name: String,
+  pub overrun_id: i64,
+  /// What was checked and found.
+  pub found: String,
+  /// Why the time went.
+  pub cause: String,
+  /// `optimised`, `fixed`, `told-job`, `filed` or `left`.
+  pub done: String,
+  /// The records, times and counts the finding rests on.
+  pub evidence: String,
+  /// The item that mends it, for `filed`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub fix_item: Option<i64>,
+  /// For `filed` only: the cause is another than that of the fix already open for this kind and repository.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub separate: bool,
+}
+
+/// CloseOverrun: an overrun to close as the supervisor asks it, everything but the agent its plugin was started
+/// for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CloseOverrun {
+  /// The overrun, by the number its warning names.
+  pub overrun_id: i64,
+  /// What was checked and found in the records.
+  pub found: String,
+  /// Why the time went.
+  pub cause: String,
+  /// `optimised`, `fixed`, `told-job` where the running job was told what to mend, `filed` where an item mends
+  /// it, or `left` where the time is what the work costs.
+  pub done: String,
+  /// The records, times and counts the finding rests on.
+  pub evidence: String,
+  /// The item that mends it, for `filed`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub fix_item: Option<i64>,
+  /// For `filed` only: the cause is another than that of the fix already open for this kind and repository.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub separate: bool,
+}
+
+/// OverrunClosed: an overrun as its closing left it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OverrunClosed {
+  pub overrun_id: i64,
+  pub done: String,
+  pub fix_item: Option<i64>,
+  /// epoch milliseconds
+  pub closed_at: i64,
+}
+
 /// JobMoveAsk: the seat of one stage of a running job changed as a supervisor asks, the job named by its id or by
 /// its item; the agent is the one its harness plugin was started for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

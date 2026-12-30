@@ -108,6 +108,7 @@ mod m20280201_000001_supervisor_live_review;
 mod m20280202_000001_job_results;
 mod m20280203_000001_catalogue_index;
 mod m20280204_000001_paid_call_permits;
+mod m20280205_000001_job_overruns;
 
 use bmo_app_store::adopt;
 use sea_orm::DatabaseConnection;
@@ -290,6 +291,8 @@ pub const SUPERVISOR_CHOICES: &str = m20280131_000001_supervisor_choices::NAME;
 pub const SUPERVISOR_LIVE_REVIEW: &str = m20280201_000001_supervisor_live_review::NAME;
 /// The migration that keeps the result files a job named.
 pub const JOB_RESULTS: &str = m20280202_000001_job_results::NAME;
+/// The migration that keeps the overruns of a job or a deployment and what closed each.
+pub const JOB_OVERRUNS: &str = m20280205_000001_job_overruns::NAME;
 
 /// The migration that keeps the public plugin lists as last read.
 pub const CATALOGUE_INDEX: &str = m20280203_000001_catalogue_index::NAME;
@@ -365,7 +368,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 94] = [
+pub const OWN_TABLES: [&str; 96] = [
   "paid_call_permits",
   "paid_calls",
   "supervisors",
@@ -456,6 +459,8 @@ pub const OWN_TABLES: [&str; 94] = [
   "pipeline_versions",
   "work_checks",
   "work_check_seeded",
+  "job_overruns",
+  "job_overrun_recipients",
   "provider_peak_seeded",
   "rest_windows",
   "rest_window_providers",
@@ -687,6 +692,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280202_000001_job_results::Migration),
       Box::new(m20280203_000001_catalogue_index::Migration),
       Box::new(m20280204_000001_paid_call_permits::Migration),
+      Box::new(m20280205_000001_job_overruns::Migration),
     ]
   }
 

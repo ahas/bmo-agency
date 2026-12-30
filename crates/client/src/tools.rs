@@ -29,6 +29,9 @@ pub const MOVE_JOB: &str = "Change the seat one stage of a starting, running or 
 /// What `review_job` does, as its server and the document both say it.
 pub const REVIEW_JOB: &str = "Answer the check due on a job\'s report under review: ask the worker, send the work back, pass it, or put it to the owner.";
 
+/// What `close_overrun` does, as its server and the document both say it.
+pub const CLOSE_OVERRUN: &str = "Close an overrun a warning told of, once its records are read: what was found, why the time went, what was done and the evidence, none empty; it is told again until closed. A refusal `fix-already-filed` names the open item mending the same kind of overrun on the repository: name that item in `fixItem`, or say `separate` for another cause.";
+
 /// What `agent_road_add` does, as its server and the document both say it.
 pub const AGENT_ROAD_ADD: &str = "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, thinkingBudget, answerTokens, advisor and subagentModel where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a send met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.";
 
@@ -55,7 +58,7 @@ pub const SUPERVISOR_ACCOUNT_REMOVE: &str =
   "Remove a supervisor's own account on a chat service; the saved secret it named stays.";
 
 /// The tools the agency's MCP server lists.
-pub const TOOLS: [Tool; 16] = [
+pub const TOOLS: [Tool; 17] = [
   Tool {
     name: "file_item",
     description: FILE_ITEM,
@@ -90,6 +93,13 @@ pub const TOOLS: [Tool; 16] = [
     input: "ReviewJob",
     output: "JobReviewed",
     route: "POST /job-reviews",
+  },
+  Tool {
+    name: "close_overrun",
+    description: CLOSE_OVERRUN,
+    input: "CloseOverrun",
+    output: "OverrunClosed",
+    route: "POST /overrun-closings",
   },
   Tool {
     name: "agent_road_add",

@@ -4,6 +4,7 @@
 //! passed silenced the deployment, words pushed into a session's working send, and a run of the ledger read
 //! by its id and listed by its search beside its opening and closing, on a store the server settled itself.
 
+use agency_server::overrun_settings::Limits;
 use serde_json::{Value, json};
 
 use crate::support::requests::{delete, get, patch, post};
@@ -311,6 +312,78 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
   let (_, switches) = patch(port, token, "/settings", json!({ "unswappedUnits": null })).await;
 
   assert_eq!(switches["unswappedUnits"], json!([]));
+
+  // The overrun watch: off at first, and only a boolean turns it.
+  assert_eq!(get(port, token, "/settings").await.1["overrunWatch"], false);
+
+  let (status, switches) = patch(port, token, "/settings", json!({ "overrunWatch": true })).await;
+
+  assert_eq!((status, &switches["overrunWatch"]), (200, &json!(true)), "{switches}");
+
+  for wrong in [json!("true"), json!(1), json!(null)] {
+    let (status, refused) = patch(port, token, "/settings", json!({ "overrunWatch": wrong })).await;
+
+    assert_eq!((status, refused["field"].as_str()), (400, Some("overrunWatch")), "{wrong}: {refused}");
+  }
+
+  // The overrun limits: every kind with its default; a repository's minutes stand before the kind's, and the
+  // kind's before the default.
+  let kinds = &policy::overruns::OVERRUNS.kinds;
+  let (_, switches) = get(port, token, "/settings").await;
+  let listed = switches["overrunLimits"].as_array().unwrap();
+
+  assert_eq!(listed.len(), kinds.len(), "{switches}");
+  for (answered, kind) in listed.iter().zip(kinds) {
+    assert_eq!(
+      answered,
+      &json!({ "kind": kind.name, "defaultMinutes": kind.minutes, "minutes": null, "repositories": {} })
+    );
+  }
+
+  let limits = json!([{ "kind": "test", "minutes": 20, "repositories": { "bmo-agency": 45 } }]);
+  let (status, switches) = patch(port, token, "/settings", json!({ "overrunLimits": limits })).await;
+
+  assert_eq!(status, 200, "{switches}");
+
+  let read_back = switches["overrunLimits"].clone();
+  let in_force = Limits::read_from(&read_back).unwrap();
+  let default = |name: &str| policy::overruns::OVERRUNS.kind(name).unwrap().minutes;
+
+  assert_eq!(in_force.minutes("test", Some("agency")), Some(45));
+  assert_eq!(in_force.minutes("test", Some("web")), Some(20));
+  assert_eq!(in_force.minutes("test", None), Some(20));
+  assert_eq!(in_force.minutes("build", Some("agency")), Some(default("build")));
+  assert_eq!(in_force.minutes("lunch", None), None);
+
+  // A stored kind the policy no longer names leaves the other limits standing.
+  let stored = r#"[{ "kind": "lunch", "minutes": 5 }, { "kind": "test", "minutes": 25 }]"#;
+
+  assert_eq!(Limits::stored(stored).minutes("test", None), Some(25));
+
+  for wrong in [
+    json!([{ "kind": "lunch", "minutes": 5 }]),
+    json!([{ "kind": "test", "minutes": 0 }]),
+    json!([{ "kind": "test", "minutes": 1.5 }]),
+    json!([{ "kind": "test", "repositories": { "web": 0 } }]),
+    json!([{ "kind": "test", "repositories": { "web": 5, "bmo-web": 6 } }]),
+    json!([{ "kind": "test" }, { "kind": "test" }]),
+    json!([{ "kind": "test", "minute": 5 }]),
+    json!({ "test": 5 }),
+  ] {
+    let (status, refused) = patch(port, token, "/settings", json!({ "overrunLimits": wrong })).await;
+
+    assert_eq!((status, refused["field"].as_str()), (400, Some("overrunLimits")), "{wrong}: {refused}");
+  }
+
+  // A read list is handed back as it is, and null returns to the policy's.
+  let (status, switches) = patch(port, token, "/settings", json!({ "overrunLimits": read_back })).await;
+
+  assert_eq!((status, &switches["overrunLimits"]), (200, &read_back), "{switches}");
+
+  let (_, switches) =
+    patch(port, token, "/settings", json!({ "overrunLimits": null, "overrunWatch": false })).await;
+
+  assert_eq!(switches["overrunLimits"][2]["minutes"], json!(null), "{switches}");
 
   // The queue notices' spans and sizes: each its default at first; the owner's once set,
   // anything but a whole number at least its least refused by its field, and null returning to its default.

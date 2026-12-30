@@ -19,7 +19,8 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
   4. **the role** — the prompt shape's role: on the window shape the chat's documents, rulebooks and disciplines,
      after the role prompt of an agent that holds a role; on the pieces shape the pieces role. Every role
      opens its rulebooks or its pieces with, or carries among them, the rule against destroying the system,
-     `prompts/rules/self-preservation.md`, which binds every agent;
+     `prompts/rules/self-preservation.md`, which binds every agent. While overruns are watched (`docs/api.md`,
+     「settings」), a supervisor's role also carries `prompts/rules/overruns.md`, after the role's own documents;
   5. **the person's instructions** — what the person the supervisor serves asks of their own agents, where their
      organisation lets them give any (「The person's instructions」 below);
   6. **the project's instructions** — what a room's settings add for the sessions answering in it
@@ -72,6 +73,13 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
   (`docs/launch-lines.md`): a run of no seat, or seated on an agent of no account. A run seated on an agent of any
   account, a platform administrator's among them, or of a unit carries `own-node.md` in their place, except a job in a repository's checkout, which
   carries neither: its work stands in the checkout and the rules for changing things (`change-rules.md`).
+
+## The overruns rulebook
+
+- **It tells a supervisor how to answer an overrun's warning,** and stands only while the switch is on: read at each
+  composition, apart from what is kept of an account's layers, so a prompt composed with it off is the same bytes
+  as one of a deployment without it.
+- **Supervisors alone are given it,** on either prompt shape; a worker's run is not.
 
 ## What every agent is told
 

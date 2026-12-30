@@ -19,7 +19,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use agent_host::place::ResidentCommand;
-use harness_machine::supervisor_prompt::Layers;
+use harness_machine::supervisor_prompt::{Layers, OVERRUNS_RULEBOOK};
 use harness_providers::claude_code::ClaudeCode;
 use policy::run_lines::RUN_LINES;
 use policy::supervisors::SUPERVISORS;
@@ -393,6 +393,11 @@ impl SystemParts {
     parts.extend(self.layers.organisation.clone());
     parts.extend(self.above.clone());
     parts.push(system);
+
+    if self.layers.overruns {
+      parts.push(super::worker::rulebook(trees, OVERRUNS_RULEBOOK)?);
+    }
+
     parts.extend(self.layers.personal.of(&self.agent));
     parts.extend(self.layers.project.clone());
 
@@ -694,6 +699,7 @@ pub async fn composed_system(
     .await
     .map_err(|why| fault(format!("{agent}: its supervisor row was not read: {why}")))?;
   let owner = row.as_ref().and_then(|row| row.owner_account);
+  let supervises = row.is_some();
   let serves_platform = row.is_some_and(|row| row.serves_platform);
   // A persona chosen for the supervisor is worn as written, over the one it would otherwise launch with.
   let persona = match crate::supervisor_choices::persona(&ground.db, agent, owner)
@@ -721,9 +727,15 @@ pub async fn composed_system(
   };
   let talk = Settings::of(&ground.db, agent).await.map_err(|why| fault(why.error))?.talk_duty(place);
   let documents = documents(&ground.db).await;
-  let layers = crate::prompt_layers::of(&ground.db, &crate::apps::service(ground), owner, serves_platform)
-    .await
-    .map_err(fault)?;
+  let layers =
+    crate::prompt_layers::of_supervisor(&ground.db, &crate::apps::service(ground), owner, serves_platform)
+      .await
+      .map_err(fault)?;
+  // The rulebook on overruns is a supervisor's alone.
+  let layers = Layers {
+    overruns: supervises && layers.overruns,
+    ..layers
+  };
   let layers = crate::supervisor_run::room_settings::layered(&ground.db, agent, place, layers)
     .await
     .map_err(|why| fault(why.detail))?;

@@ -441,7 +441,7 @@ async fn system<C: ConnectionTrait>(
   });
 
   let harnessed = crate::lines::pieces::takes_harness(provider);
-  let Ok(layers) = crate::prompt_layers::of(db, service, owner, serves_platform).await else {
+  let Ok(layers) = crate::prompt_layers::of_supervisor(db, service, owner, serves_platform).await else {
     return Ok(String::new());
   };
 

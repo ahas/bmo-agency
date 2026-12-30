@@ -428,7 +428,7 @@ pub(super) async fn system_of(
     prompts: pinned.prompts.as_deref(),
   };
 
-  let layers = crate::prompt_layers::of(
+  let layers = crate::prompt_layers::of_supervisor(
     &ground.db,
     &crate::apps::service(ground),
     pinned.supervisor.owner_account,

@@ -2501,7 +2501,7 @@ new login the same way where it names neither, a name another account here holds
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/settings` | Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, the background work's processor and memory shares and spared units, the unswapped units, and the public plugin lists. |
+| GET | `/settings` | Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, the background work's processor and memory shares and spared units, the unswapped units, the public plugin lists, and the overrun switch and limits. |
 | PATCH | `/settings` | Change agency's switches. |
 
 - **These switches are agency's own settings rows**, read and written here; the read and the write ask
@@ -2553,6 +2553,17 @@ new login the same way where it names neither, a name another account here holds
 - **`unswappedUnits`** lists systemd unit name patterns never swapped out, adding to those
   `policy/background-memory.toml` names, which the read does not answer; the settings row `unswapped_units`, none
   where no row says any. `PATCH /settings` takes and refuses it as it does `backgroundSparedUnits`.
+- **`overrunWatch`** says whether a job or a deployment running past its target time is watched, the settings
+  row `overrun_watch`, false where no row says one. `PATCH /settings` takes true or false; anything else is
+  refused 400 with `field`.
+- **`overrunLimits`** is the target time of each kind of work in minutes, the settings row `overrun_limits`. The
+  kinds, the command words each is known by and their defaults are `policy/overruns.toml`'s. A target time is no
+  ceiling: passing it stops and returns nothing. The read answers a list of every kind, each `kind`,
+  `defaultMinutes`, `minutes`, the owner's or null, and `repositories`, minutes by repository name. A
+  repository's minutes stand before the kind's, and the kind's before the default; names are compared without a
+  leading `bmo-`. `PATCH /settings` takes such a list, which replaces what was set, `defaultMinutes` being
+  ignored, or null to return to the policy's. A kind the policy does not name or named twice, minutes that are
+  no whole number of at least 1, two names of one repository and an unknown field are refused 400 with `field`.
 - **`catalogueIndexes`** is the public plugin lists the installation reads and what it leaves out of them,
   `{lists: [{address, on}], blocked: []}`, the settings row `catalogue_indexes`; `policy/catalogue.toml`'s where no row
   says any. An `address` is a GitHub repository's, `https://github.com/<owner>/<name>`, whose list is read from its
@@ -3192,6 +3203,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/job-stops` | Stop a job, by its id or by its item, as a supervisor asks. |
 | POST | `/job-moves` | Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, as a supervisor asks. |
 | POST | `/job-reviews` | Examine a job's report under review, as a supervisor asks: ask the worker, send the work back, pass the check due, or put the work to the owner. |
+| POST | `/overrun-closings` | Close an overrun a supervisor was warned of: what it found, the cause, what it did and the evidence. |
 | POST | `/jobs/{jobId}/owner-pass` | The owner passes the stage of a job under review himself, from the console, as its orderer would; a pass at the last stage hands the job its close. |
 | GET | `/items/{itemId}/workspace` | An item's workspace: its job branch in every repository it stands in, the item's jobs and its overlaps with other items at work (`docs/worker-slots.md`, 「An item's workspace」). |
 | POST | `/items/{itemId}/workspace/clean` | Clean an item's workspace once no job of it is at work; refused `job-at-work` before. |
@@ -3631,6 +3643,19 @@ service.
   examination has passed;
   `rejections`; `question`, the owner's question while the work waits on it, else null; and `parked`, whether
   the job gave its checkout up while that question waited.
+- **A supervisor closes an overrun,** `POST /overrun-closings`, once it has read the records the warning
+  names. It takes the `agentName` its harness plugin was started for; `overrunId`, the number the warning names;
+  `found`, what was checked and found; `cause`, why the time went; `done`, one of `optimised`, `fixed`,
+  `told-job`, `filed` and `left`; `evidence`, the records, times and counts that rests on; and for `filed`,
+  `fixItem`, the item that mends it, with `separate` where needed.
+  - an empty `found`, `cause` or `evidence`, another word in `done`, or `filed` naming no item that stands and
+    is not finished, is 400 `bad-request`;
+  - only a supervisor the overrun was told to and the platform owner's close it, another is 403 `forbidden`, and
+    a supervisor bound to a room closes only what that room was told;
+  - a number naming no overrun is 404 `no-overrun`, and one closed already 409 `conflict`;
+  - `filed` while a fix for the same kind of overrun on the same repository is open under another number is 409
+    `fix-already-filed`, naming that item, and is taken with `separate` for another cause.
+  It answers 200 with `OverrunClosed`: `overrunId`, `done`, `fixItem` and `closedAt`.
 - **A job is stopped by cutting its send at once.** `PATCH /jobs/{jobId}` with `state` `stopped` and
   `POST /job-stops` stop a job alike:
   - the reason, the `report` the stop names, is kept as the job's stop mark, and the job's run is cancelled:
@@ -4436,6 +4461,7 @@ as a failure. The jobs tool on a node answers the same way.
 - `move_job` calls `POST /job-moves` the same way, and is listed beside them on the same terms.
 - `review_job` calls `POST /job-reviews` the same way, and is listed beside them on the same terms. Its
   description names the four actions and that `escalate` is refused before the review policy's ceiling.
+- `close_overrun` calls `POST /overrun-closings` the same way, and is listed beside them on the same terms.
 - `assign_worker` calls `POST /assignments`, naming the repository and the role.
 - `release_worker` calls `PATCH /assignments/{assignmentId}` with `state` `released`, giving back a hold the
   harness will not run.
