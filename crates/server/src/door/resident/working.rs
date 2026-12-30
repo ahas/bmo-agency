@@ -212,7 +212,13 @@ fn stands_still(
 // Whether a send has finished its answer: its prompt taken, an answer with a send's end after it, and nothing of
 // its round still going or still to come. A prompt put behind the program's own work is asked about only once
 // the record shows it taken.
-fn answer_finished(records: &[Value], from: usize, answer_from: usize, behind: bool, notices: Notices) -> bool {
+fn answer_finished(
+  records: &[Value],
+  from: usize,
+  answer_from: usize,
+  behind: bool,
+  notices: Notices,
+) -> bool {
   (behind || prompted_since(records, from))
     && answer_written(records, answer_from)
     && read_round(records.get(from..).unwrap_or_default(), notices).state == RoundState::Ended
