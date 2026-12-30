@@ -77,7 +77,12 @@ impl Route for ListExecutions {
   }
 }
 
-crate::moved!(ListExecutions);
+crate::moved!(ListExecutions {
+  id: "listExecutions",
+  summary: "Executions, latest first.",
+  params: [OPEN_IN_QUERY, BEFORE_IN_QUERY, LIMIT_IN_QUERY],
+  answers: [200: ExecutionPage],
+});
 
 /// One execution by its id.
 pub struct ReadExecution;
@@ -100,7 +105,13 @@ impl Route for ReadExecution {
   }
 }
 
-crate::moved!(ReadExecution);
+crate::moved!(ReadExecution {
+  id: "getExecution",
+  summary: "One execution.",
+  params: [EXECUTION_ID_IN_PATH],
+  answers: [200: Execution],
+  codes: ["not-found"],
+});
 
 /// With `cancelled` true, the name and every execution it owns cancelled and each one still going ended by what
 /// can reach it; otherwise, a call with no body included, the cancellations a stop stood over them taken back.
@@ -139,4 +150,11 @@ impl Route for ChangeExecution {
   }
 }
 
-crate::moved!(ChangeExecution);
+crate::moved!(ChangeExecution {
+  id: "changeExecution",
+  summary: "Cancel an execution or take the cancel back.",
+  params: [EXECUTION_ID_IN_PATH],
+  body: ExecutionChange,
+  answers: [200: ExecutionChanged],
+  codes: ["bad-request", "not-found"],
+});

@@ -67,7 +67,11 @@ impl Route for Health {
   }
 }
 
-crate::moved!(Health);
+crate::moved!(Health {
+  id: "getHealth",
+  summary: "Readiness and version.",
+  answers: [200: Health],
+});
 
 /// The work the server holds that the next server could not pick up, which the deployment's quiet waits on
 /// (docs/api.md, 「health」; docs/sessions.md, 「A restart hands the session over」).
@@ -97,4 +101,9 @@ impl Route for Quiet {
   }
 }
 
-crate::moved!(Quiet);
+crate::moved!(Quiet {
+  id: "getQuiet",
+  tag: "health",
+  summary: "The work the server holds that the next server could not pick up.",
+  answers: [200: Quiet],
+});

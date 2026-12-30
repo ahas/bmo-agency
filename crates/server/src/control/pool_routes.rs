@@ -177,7 +177,14 @@ impl Route for SlotAsk {
   }
 }
 
-crate::moved!(SlotAsk);
+crate::moved!(SlotAsk {
+  id: "createSlotRequest",
+  tag: "slots",
+  summary: "Ask for a slot of a role; its provider and model are the role's order's.",
+  body: SlotRequestAsk,
+  answers: [201: SlotRequest],
+  codes: ["bad-request", "forbidden", "unknown-role", "unprocessable-entity"],
+});
 
 /// `POST /slot-judgements`: whether a slot asked as this body states it would wait at its first ask, with
 /// nothing written.
@@ -197,7 +204,14 @@ impl Route for SlotJudge {
   }
 }
 
-crate::moved!(SlotJudge);
+crate::moved!(SlotJudge {
+  id: "judgeSlotRequest",
+  tag: "slots",
+  summary: "Whether a slot asked so would wait at its first ask; nothing is written.",
+  body: SlotRequestAsk,
+  answers: [200: SlotJudgement],
+  codes: ["bad-request", "forbidden", "unknown-role", "unprocessable-entity"],
+});
 
 /// `PATCH /slot-requests/{token}`: a slot request asked for its admission, bound to the run it launched, or
 /// given back.
@@ -296,7 +310,15 @@ impl Route for SlotMove {
   }
 }
 
-crate::moved!(SlotMove);
+crate::moved!(SlotMove {
+  id: "moveSlotRequest",
+  tag: "slots",
+  summary: "Move a slot request: admitted, bound to its launched run, finished.",
+  params: [TOKEN_IN_PATH],
+  body: SlotRequestMove,
+  answers: [200: SlotRequestMoved],
+  codes: ["bad-request", "not-found", "unprocessable-entity"],
+});
 
 /// `POST /reservations`: slots of a role held for an owner.
 pub struct SlotReserve;
@@ -327,7 +349,12 @@ impl Route for SlotReserve {
   }
 }
 
-crate::moved!(SlotReserve);
+crate::moved!(SlotReserve {
+  id: "createReservations",
+  summary: "Reserve seats for an owner.",
+  body: ReservationAsk,
+  answers: [201: Reservation],
+});
 
 /// `PATCH /reservations/{token}`: a reservation given back.
 pub struct SlotReservationRelease;
@@ -348,7 +375,14 @@ impl Route for SlotReservationRelease {
   }
 }
 
-crate::moved!(SlotReservationRelease);
+crate::moved!(SlotReservationRelease {
+  id: "changeReservation",
+  summary: "Release a reservation with its outcome.",
+  params: [TOKEN_IN_PATH],
+  body: ReservationChange,
+  answers: [200: Reservation],
+  codes: ["not-found"],
+});
 
 /// `GET /reservations`: the reservations an owner holds, or every one held where none is named.
 pub struct SlotReservations;
@@ -365,7 +399,12 @@ impl Route for SlotReservations {
   }
 }
 
-crate::moved!(SlotReservations);
+crate::moved!(SlotReservations {
+  id: "listReservations",
+  summary: "Held seat reservations.",
+  params: [OWNER_IN_QUERY],
+  answers: [200: ReservationPage],
+});
 
 // The request states that are still open: asked, reserved, or let in.
 const OPEN: [&str; 3] = ["waiting", "reserved", "active"];
@@ -388,7 +427,14 @@ impl Route for SlotRequestRead {
   }
 }
 
-crate::moved!(SlotRequestRead);
+crate::moved!(SlotRequestRead {
+  id: "getSlotRequest",
+  tag: "slots",
+  summary: "One slot request.",
+  params: [TOKEN_IN_PATH],
+  answers: [200: SlotRequest],
+  codes: ["not-found"],
+});
 
 /// `DELETE /slot-requests`: an owner's release — every request, reservation and bound role session the owner
 /// holds given back as its owner's, kept with the `outcome` the owner gives where it gives one (docs/role-slots.md, 「An owner's release」).
@@ -423,7 +469,29 @@ impl Route for SlotOwnerRelease {
   }
 }
 
-crate::moved!(SlotOwnerRelease);
+crate::moved!(SlotOwnerRelease {
+  id: "releaseOwnerSlots",
+  tag: "slots",
+  summary: "An owner's release: every request, reservation and bound role session the owner holds given back.",
+  params: [
+    Param {
+      name: "owner",
+      place: "query",
+      required: true,
+      kind: "string",
+      description: "the owner whose holds are given back",
+    },
+    Param {
+      name: "outcome",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "the words each request and reservation given back is kept with",
+    },
+  ],
+  answers: [200: OwnerRelease],
+  codes: ["bad-request", "unprocessable-entity"],
+});
 
 /// `GET /slot-requests`: the requests still open, in the order they came, narrowed by role, by owner, or to
 /// the ones waiting.
@@ -450,7 +518,23 @@ impl Route for SlotOpenRequests {
   }
 }
 
-crate::moved!(SlotOpenRequests);
+crate::moved!(SlotOpenRequests {
+  id: "listSlotRequests",
+  tag: "slots",
+  summary: "Open slot requests, by role, by owner or waiting.",
+  params: [
+    ROLE_IN_QUERY,
+    OWNER_IN_QUERY,
+    Param {
+      name: "waiting",
+      place: "query",
+      required: false,
+      kind: "boolean",
+      description: "",
+    },
+  ],
+  answers: [200: SlotRequestPage],
+});
 
 /// `GET /slots`: every role's slots — its cap, the runs let in, reserved and waiting, what holds each active
 /// one, and the seated runs that hold none.
@@ -539,7 +623,11 @@ impl Route for Slots {
   }
 }
 
-crate::moved!(Slots);
+crate::moved!(Slots {
+  id: "listSlots",
+  summary: "Every role's slots: the runs let in, reserved and waiting.",
+  answers: [200: Slots],
+});
 
 /// A branch's place in its order's pool of standing checkouts, taken.
 pub struct PlaceTake;
@@ -569,7 +657,12 @@ impl Route for PlaceTake {
   }
 }
 
-crate::moved!(PlaceTake);
+crate::moved!(PlaceTake {
+  id: "createPlaces",
+  summary: "Take a branch place and its folder.",
+  body: PlaceAsk,
+  answers: [201: Place],
+});
 
 /// The places the agency holds, by node and checkout.
 pub struct PlaceList;
@@ -607,7 +700,27 @@ impl Route for PlaceList {
   }
 }
 
-crate::moved!(PlaceList);
+crate::moved!(PlaceList {
+  id: "listPlaces",
+  summary: "Branch places, by node and checkout.",
+  params: [
+    Param {
+      name: "nodeName",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "",
+    },
+    Param {
+      name: "checkout",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "",
+    },
+  ],
+  answers: [200: PlacePage],
+});
 
 /// One place by its key.
 pub struct ReadPlace;
@@ -656,7 +769,13 @@ impl Route for ReadPlace {
   }
 }
 
-crate::moved!(ReadPlace);
+crate::moved!(ReadPlace {
+  id: "getPlace",
+  summary: "One place.",
+  params: [PLACE_ID_IN_PATH],
+  answers: [200: Place],
+  codes: ["not-found"],
+});
 
 /// One place as the boundary answers it.
 fn place_at(
@@ -908,7 +1027,14 @@ impl Route for ChangePlace {
   }
 }
 
-crate::moved!(ChangePlace);
+crate::moved!(ChangePlace {
+  id: "changePlace",
+  summary: "Prepare, remember or retire a place, or record its last write.",
+  params: [PLACE_ID_IN_PATH],
+  body: PlaceChange,
+  answers: [200: Place],
+  codes: ["not-found"],
+});
 
 /// A worker's workbench folder, with every item's scratch folder standing under it now, in item order.
 pub struct Workbench;
@@ -946,4 +1072,10 @@ impl Route for Workbench {
   }
 }
 
-crate::moved!(Workbench);
+crate::moved!(Workbench {
+  id: "getWorkersWorkbench",
+  summary: "The worker's workbench and scratch folders.",
+  params: [REPOSITORY_NAME_IN_PATH],
+  answers: [200: Workbench],
+  codes: ["not-found"],
+});

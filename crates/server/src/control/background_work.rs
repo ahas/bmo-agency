@@ -42,7 +42,13 @@ impl Route for BackgroundWorkList {
   }
 }
 
-crate::moved!(BackgroundWorkList);
+crate::moved!(BackgroundWorkList {
+  id: "listBackgroundWork",
+  summary: "The background work supervisors' programs still run.",
+  params: [ROOM_ID_IN_QUERY],
+  answers: [200: BackgroundWorkPage],
+  codes: ["bad-request"],
+});
 
 fn task_of(call: &Call) -> Result<String, Refused> {
   call
@@ -101,7 +107,14 @@ impl Route for BackgroundWorkStop {
   }
 }
 
-crate::moved!(BackgroundWorkStop);
+crate::moved!(BackgroundWorkStop {
+  id: "stopBackgroundWork",
+  summary: "Stop one task of a supervisor's background work outside any send: a shell on this machine alone, any other task by ending its program, which takes every task of the program with it.",
+  params: [TASK_IN_PATH],
+  body: BackgroundWorkStopAsk,
+  answers: [200: BackgroundWorkStopped],
+  codes: ["bad-request", "not-found", "run-working"],
+});
 
 /// What one task has written: its last lines, or the whole of it within a bound.
 pub struct BackgroundWorkOutputRead;
@@ -135,7 +148,29 @@ impl Route for BackgroundWorkOutputRead {
   }
 }
 
-crate::moved!(BackgroundWorkOutputRead);
+crate::moved!(BackgroundWorkOutputRead {
+  id: "readBackgroundWorkOutput",
+  summary: "What one task of a supervisor's background work has written: its last lines, or the whole of it within a bound.",
+  params: [
+    TASK_IN_PATH,
+    Param {
+      name: "lines",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "how many of the last lines",
+    },
+    Param {
+      name: "all",
+      place: "query",
+      required: false,
+      kind: "boolean",
+      description: "the whole output, within a bound",
+    },
+  ],
+  answers: [200: BackgroundWorkOutput],
+  codes: ["bad-request", "not-found", "no-output"],
+});
 
 // Which lines a read of a subagent's record asks for, and how many at most, as the agent log's query says it.
 fn page_of(call: &Call) -> Result<(Option<Cursor>, usize), Refused> {
@@ -244,4 +279,27 @@ impl Route for BackgroundWorkLinesRead {
   }
 }
 
-crate::moved!(BackgroundWorkLinesRead);
+crate::moved!(BackgroundWorkLinesRead {
+  id: "readBackgroundWorkLines",
+  summary: "A background subagent's record as log lines: the newest page, or a page before or after an id.",
+  params: [
+    TASK_IN_PATH,
+    Param {
+      name: "before",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "read the page before this line id",
+    },
+    Param {
+      name: "after",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "read the page after this line id",
+    },
+    LIMIT_IN_QUERY,
+  ],
+  answers: [200: AgentLogPage],
+  codes: ["bad-request", "not-found", "no-output", "no-lines"],
+});

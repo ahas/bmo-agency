@@ -209,4 +209,19 @@ impl Route for RepositoryDelete {
   }
 }
 
-crate::moved!(RepositoryDelete);
+crate::moved!(RepositoryDelete {
+  id: "deleteRepository",
+  summary: "Remove a repository no job holds a checkout of, in two calls: what goes and a token, then the removal naming it.",
+  params: [
+    REPOSITORY_NAME_IN_PATH,
+    Param {
+      name: "confirmation",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "the token the first call answered; without it the call removes nothing",
+    },
+  ],
+  answers: [204, 428: RepositoryRemoval],
+  codes: ["not-found", "conflict", "removal-withheld", "confirmation-mismatch"],
+});

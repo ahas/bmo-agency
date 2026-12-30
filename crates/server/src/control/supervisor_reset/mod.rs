@@ -289,7 +289,14 @@ impl Route for SupervisorReset {
   }
 }
 
-crate::moved!(SupervisorReset);
+crate::moved!(SupervisorReset {
+  id: "createSupervisorReset",
+  summary: "Start a supervisor afresh in the ranges named; dryRun counts it first.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  body: SupervisorResetAsk,
+  answers: [200: SupervisorReset],
+  codes: ["bad-request", "not-found"],
+});
 
 /// Work carried out apart from the request that asked it, so a caller that stops waiting loses only the
 /// answer: a request's own future is dropped when its connection closes, which would leave a reset or a

@@ -104,7 +104,13 @@ impl Route for PersonalSupplyList {
   }
 }
 
-crate::moved!(PersonalSupplyList);
+crate::moved!(PersonalSupplyList {
+  id: "listPersonalSupply",
+  tag: "accounts",
+  summary: "A person's own gateway keys, or each person's roads for the administrator.",
+  answers: [200: PersonalSupplyPage],
+  codes: ["forbidden"],
+});
 
 // The secret a key names, one plain file name, or the refusal of anything else.
 fn secret_given(secret: &Value) -> Result<&str, Refused> {
@@ -180,7 +186,14 @@ impl Route for PersonalSupplyAdd {
   }
 }
 
-crate::moved!(PersonalSupplyAdd);
+crate::moved!(PersonalSupplyAdd {
+  id: "createPersonalSupply",
+  tag: "accounts",
+  summary: "Add a key of the signed-in person's for a gateway road.",
+  body: PersonalSupplyAsk,
+  answers: [201: PersonalSupplyKey],
+  codes: ["bad-request", "forbidden", "unknown-road", "conflict"],
+});
 
 /// `PATCH /personal-supply/{supplyId}`: one of the person's keys moved to another place among their keys of its
 /// road, named by another secret, or turned on or off; a refused key turned on or given another secret is no
@@ -271,7 +284,15 @@ impl Route for PersonalSupplyChange {
   }
 }
 
-crate::moved!(PersonalSupplyChange);
+crate::moved!(PersonalSupplyChange {
+  id: "changePersonalSupply",
+  tag: "accounts",
+  summary: "Change one of the person's keys: its place, its secret or its switch.",
+  params: [SUPPLY_ID_IN_PATH_NUMBER],
+  body: PersonalSupplyChange,
+  answers: [200: PersonalSupplyKey],
+  codes: ["bad-request", "forbidden", "unknown-supply", "conflict"],
+});
 
 /// `DELETE /personal-supply/{supplyId}`: one of the person's keys removed; its secret stays where the console
 /// keeps it.
@@ -293,7 +314,14 @@ impl Route for PersonalSupplyRemove {
   }
 }
 
-crate::moved!(PersonalSupplyRemove);
+crate::moved!(PersonalSupplyRemove {
+  id: "deletePersonalSupply",
+  tag: "accounts",
+  summary: "Remove one of the person's keys.",
+  params: [SUPPLY_ID_IN_PATH_NUMBER],
+  answers: [204],
+  codes: ["forbidden", "unknown-supply"],
+});
 
 /// What off-boarding turned off: the person's Claude accounts, keys, local AIs and usage sources that were on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -375,4 +403,19 @@ impl Route for OffBoarding {
   }
 }
 
-crate::moved!(OffBoarding);
+crate::moved!(OffBoarding {
+  id: "offBoardPerson",
+  tag: "accounts",
+  summary: "Switch a person's supply off and revoke their call key.",
+  params: [
+    Param {
+      name: "user",
+      place: "path",
+      required: true,
+      kind: "integer",
+      description: "the person's user id",
+    },
+  ],
+  answers: [200: OffBoarded],
+  codes: ["bad-request", "forbidden"],
+});

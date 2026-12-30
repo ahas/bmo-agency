@@ -384,7 +384,14 @@ impl Route for RoomList {
   }
 }
 
-crate::moved!(RoomList);
+crate::moved!(RoomList {
+  id: "listOwnRoomSettings",
+  tag: "supervisors",
+  summary: "The supervisors a room keeps settings of, and what each sets.",
+  params: [ROOM_ID_IN_PATH],
+  answers: [200: OwnRoomList],
+  codes: ["bad-request"],
+});
 
 /// `GET /own-room-settings/{roomId}/{supervisorName}`: the room's settings of one supervisor.
 pub struct RoomRead;
@@ -403,7 +410,14 @@ impl Route for RoomRead {
   }
 }
 
-crate::moved!(RoomRead);
+crate::moved!(RoomRead {
+  id: "getOwnRoomSettings",
+  tag: "supervisors",
+  summary: "A room's settings of one supervisor, each beside the supervisor's.",
+  params: [ROOM_ID_IN_PATH, SUPERVISOR_NAME_IN_PATH],
+  answers: [200: OwnRoomSettings],
+  codes: ["bad-request", "not-found", "app-refused"],
+});
 
 /// `GET /own-room-settings/{roomId}/{supervisorName}/models`: the models the room may be given.
 pub struct RoomModels;
@@ -436,7 +450,14 @@ impl Route for RoomModels {
   }
 }
 
-crate::moved!(RoomModels);
+crate::moved!(RoomModels {
+  id: "listOwnRoomModels",
+  tag: "supervisors",
+  summary: "The models a room may be given.",
+  params: [ROOM_ID_IN_PATH, SUPERVISOR_NAME_IN_PATH],
+  answers: [200: OwnRoomModels],
+  codes: ["bad-request", "not-found"],
+});
 
 // A text field of a change: none where the body does not name it, the text or null where it does.
 pub(super) fn text(body: &Value, field: &str) -> Result<Option<Option<String>>, Refused> {
@@ -737,7 +758,26 @@ impl Route for RoomChange {
   }
 }
 
-crate::moved!(RoomChange);
+crate::moved!(RoomChange {
+  id: "changeOwnRoomSettings",
+  tag: "supervisors",
+  summary: "Set what a room keeps over one supervisor's settings, null giving a field back. Takes a person's Owner-Key.",
+  params: [ROOM_ID_IN_PATH, SUPERVISOR_NAME_IN_PATH],
+  body: OwnRoomSettingsChange,
+  answers: [200: OwnRoomSettings],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "road-not-supplied",
+    "bad-effort",
+    "bad-instructions",
+    "instructions-withheld",
+    "agent-extensions-withheld",
+    "changed-meanwhile",
+    "app-refused",
+  ],
+});
 
 // What the room keeps of one supervisor taken away and its session told.
 async fn forgotten(
@@ -771,7 +811,14 @@ impl Route for RoomForget {
   }
 }
 
-crate::moved!(RoomForget);
+crate::moved!(RoomForget {
+  id: "forgetOwnRoomSettings",
+  tag: "supervisors",
+  summary: "A room follows one supervisor in everything again.",
+  params: [ROOM_ID_IN_PATH, SUPERVISOR_NAME_IN_PATH],
+  answers: [200: OwnRoomList],
+  codes: ["bad-request"],
+});
 
 /// `DELETE /own-room-settings/{roomId}`: every supervisor's settings of the room taken away.
 pub struct RoomForgetAll;
@@ -793,4 +840,11 @@ impl Route for RoomForgetAll {
   }
 }
 
-crate::moved!(RoomForgetAll);
+crate::moved!(RoomForgetAll {
+  id: "forgetAllOwnRoomSettings",
+  tag: "supervisors",
+  summary: "A room follows every supervisor in everything again.",
+  params: [ROOM_ID_IN_PATH],
+  answers: [200: OwnRoomList],
+  codes: ["bad-request"],
+});

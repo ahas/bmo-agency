@@ -25,7 +25,11 @@ impl Route for MachineRoom {
   }
 }
 
-crate::moved!(MachineRoom);
+crate::moved!(MachineRoom {
+  id: "getLaunchRoom",
+  summary: "Whether a launch may start, why not, and the jobs and browsers running.",
+  answers: [200: LaunchRoom],
+});
 
 /// The launcher's notice that launches are held and on what, or its withdrawal where it holds nothing.
 pub struct LaunchHeldTold;
@@ -68,4 +72,9 @@ impl Route for LaunchHeldTold {
   }
 }
 
-crate::moved!(LaunchHeldTold);
+crate::moved!(LaunchHeldTold {
+  id: "changeLaunchRoom",
+  summary: "Record that launches are held, and why.",
+  body: LaunchHeldAsk,
+  answers: [200: LaunchRoom],
+});

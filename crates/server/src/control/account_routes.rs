@@ -89,7 +89,14 @@ impl Route for UsageRest {
   }
 }
 
-crate::moved!(UsageRest);
+crate::moved!(UsageRest {
+  id: "changeAccount",
+  summary: "Record an account's usage and its rest.",
+  params: [Param { name: "accountId", place: "path", required: true, kind: "string", description: "" }],
+  body: AccountUsage,
+  answers: [200: Account],
+  codes: ["not-found"],
+});
 
 /// Whether a user holds a login that is on. A person's call reads their own accounts, and every one where the
 /// relations answer them `admin` on the platform; the deployment's own hand reads every account. `owned=true` reads
@@ -169,4 +176,19 @@ impl Route for AccountHeld {
   }
 }
 
-crate::moved!(AccountHeld);
+crate::moved!(AccountHeld {
+  id: "listAccounts",
+  summary: "Accounts: held, kind, home, usage window, rest.",
+  params: [
+    PROVIDER_IN_QUERY,
+    Param {
+      name: "userName",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "",
+    },
+    OWNED_IN_QUERY,
+  ],
+  answers: [200: AccountPage],
+});

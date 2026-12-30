@@ -57,4 +57,9 @@ impl Route for TypedLineRoute {
   }
 }
 
-crate::moved!(TypedLineRoute);
+crate::moved!(TypedLineRoute {
+  id: "makeTypedLineContexts",
+  summary: "The context the submit hook would add to a typed line.",
+  body: TypedLineContextAsk,
+  answers: [200: TypedLineContext],
+});

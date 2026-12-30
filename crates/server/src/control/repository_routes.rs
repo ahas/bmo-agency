@@ -286,7 +286,12 @@ impl Route for RepositoryList {
   }
 }
 
-crate::moved!(RepositoryList);
+crate::moved!(RepositoryList {
+  id: "listRepositories",
+  summary: "Every repository the caller reaches. A run's session token takes it.",
+  params: [OWNER_ACCOUNT_IN_QUERY, UNIT_IN_QUERY, UNIT_SUBTREE_IN_QUERY, PLATFORM_IN_QUERY],
+  answers: [200: RepositoryList],
+});
 
 /// `GET /repositories/{repositoryName}`: one repository.
 pub struct RepositoryRead;
@@ -313,7 +318,13 @@ impl Route for RepositoryRead {
   }
 }
 
-crate::moved!(RepositoryRead);
+crate::moved!(RepositoryRead {
+  id: "getRepository",
+  summary: "One repository: checkouts, node, prefix documents, preamble, rules, pin. A run's session token takes it.",
+  params: [REPOSITORY_NAME_IN_PATH],
+  answers: [200: Repository],
+  codes: ["not-found"],
+});
 
 /// The fields a body names, each judged.
 #[derive(Default)]
@@ -512,7 +523,13 @@ impl Route for RepositoryCreate {
   }
 }
 
-crate::moved!(RepositoryCreate);
+crate::moved!(RepositoryCreate {
+  id: "createRepository",
+  summary: "Add a repository.",
+  body: RepositoryAsk,
+  answers: [201: Repository],
+  codes: ["bad-request", "name-taken"],
+});
 
 /// `PATCH /repositories/{repositoryName}`: the fields the body names changed, its sampling saved.
 pub struct RepositoryChange;
@@ -691,7 +708,14 @@ impl Route for RepositoryChange {
   }
 }
 
-crate::moved!(RepositoryChange);
+crate::moved!(RepositoryChange {
+  id: "changeRepository",
+  summary: "Change a repository: fields, checkouts, node placement, pin, sampling. A run's session token takes it.",
+  params: [REPOSITORY_NAME_IN_PATH],
+  body: RepositoryAsk,
+  answers: [200: Repository],
+  codes: ["bad-request", "not-found"],
+});
 
 // A repository marked to take host work or not (docs/worker-slots.md, 「Host work」): marking it takes the mark off
 // the row that held it, in the same write, so one row at most holds it.

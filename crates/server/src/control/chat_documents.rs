@@ -82,7 +82,11 @@ impl Route for ChatDocuments {
   }
 }
 
-crate::moved!(ChatDocuments);
+crate::moved!(ChatDocuments {
+  id: "listChatDocuments",
+  summary: "The supervisor's own documents the owner may keep, each as it stands now.",
+  answers: [200: ChatDocumentPage],
+});
 
 /// One document saved or reset, answered as it then stands.
 pub struct ChangeChatDocument;
@@ -136,4 +140,11 @@ impl Route for ChangeChatDocument {
   }
 }
 
-crate::moved!(ChangeChatDocument);
+crate::moved!(ChangeChatDocument {
+  id: "changeChatDocument",
+  summary: "Save the owner's text of one chat document, or reset it to its file.",
+  params: [DOCUMENT_NAME_IN_PATH],
+  body: ChatDocumentChange,
+  answers: [200: ChatDocument],
+  codes: ["not-found"],
+});

@@ -727,7 +727,13 @@ impl Route for RoleAgentList {
   }
 }
 
-crate::moved!(RoleAgentList);
+crate::moved!(RoleAgentList {
+  id: "listRoleAgents",
+  tag: "roles",
+  summary: "Every agent of every role the caller reaches, by role and name, or one role's. A run's session token takes it.",
+  params: [ROLE_IN_QUERY, OWNER_ACCOUNT_IN_QUERY, UNIT_IN_QUERY, UNIT_SUBTREE_IN_QUERY, PLATFORM_IN_QUERY],
+  answers: [200: RoleAgentPage],
+});
 
 /// `GET /role-agents/{agentName}`: one agent, as the list answers it.
 pub struct RoleAgentRead;
@@ -762,7 +768,14 @@ impl Route for RoleAgentRead {
   }
 }
 
-crate::moved!(RoleAgentRead);
+crate::moved!(RoleAgentRead {
+  id: "getRoleAgent",
+  tag: "roles",
+  summary: "One agent of a role. A run's session token takes it.",
+  params: [AGENT_NAME_IN_PATH],
+  answers: [200: RoleAgent],
+  codes: ["not-found"],
+});
 
 /// `POST /role-agents`: an agent added to a role.
 pub struct RoleAgentCreate;
@@ -858,7 +871,25 @@ impl Route for RoleAgentCreate {
   }
 }
 
-crate::moved!(RoleAgentCreate);
+crate::moved!(RoleAgentCreate {
+  id: "createRoleAgent",
+  tag: "roles",
+  summary: "Add an agent to a role. A run's session token takes it.",
+  body: RoleAgentAsk,
+  answers: [201: RoleAgent],
+  codes: [
+    "unprocessable-entity",
+    "unknown-role",
+    "conflict",
+    "label-taken",
+    "unit-holds-no-seat",
+    "declared-fixed",
+    "road-choice-withheld",
+    "own-roles-withheld",
+    "agent-extensions-withheld",
+    "access-unchecked",
+  ],
+});
 
 /// `POST /role-agents/{agentName}/copies`: the seat copied into a place under its own owner, the copy already there
 /// answered where one stands (docs/role-agents.md, 「A seat copied into a place」). Whether the caller may change
@@ -918,7 +949,15 @@ impl Route for RoleAgentCopy {
   }
 }
 
-crate::moved!(RoleAgentCopy);
+crate::moved!(RoleAgentCopy {
+  id: "copyRoleAgent",
+  tag: "roles",
+  summary: "Copy a seat into a place under its owner, answering the copy already there where one stands.",
+  params: [AGENT_NAME_IN_PATH],
+  body: RoleAgentCopyAsk,
+  answers: [200: RoleAgent, 201: RoleAgent],
+  codes: ["not-found", "unprocessable-entity", "forbidden", "label-taken", "place-use-off"],
+});
 
 /// `PATCH /role-agents/{agentName}`: any field of an agent changed.
 pub struct RoleAgentChange;
@@ -1047,7 +1086,27 @@ fn own_asked(held: &RoleAgent, body: &Value, follow: &[String]) -> Result<Vec<St
 /// (docs/change-branches.md).
 pub const RUN_TO_END: &str = "run-to-end";
 
-crate::moved!(RoleAgentChange);
+crate::moved!(RoleAgentChange {
+  id: "changeRoleAgent",
+  tag: "roles",
+  summary: "Change any field of an agent. A run's session token takes it.",
+  params: [AGENT_NAME_IN_PATH],
+  body: RoleAgentChange,
+  answers: [200: RoleAgent],
+  codes: [
+    "not-found",
+    "unprocessable-entity",
+    "label-taken",
+    "unit-holds-no-seat",
+    "declared-fixed",
+    "place-use-off",
+    "not-peak-resting",
+    "road-choice-withheld",
+    "own-roles-withheld",
+    "agent-extensions-withheld",
+    "access-unchecked",
+  ],
+});
 
 /// `DELETE /role-agents/{agentName}`: an agent that carries no run, removed.
 pub struct RoleAgentDelete;
@@ -1075,7 +1134,14 @@ impl Route for RoleAgentDelete {
   }
 }
 
-crate::moved!(RoleAgentDelete);
+crate::moved!(RoleAgentDelete {
+  id: "deleteRoleAgent",
+  tag: "roles",
+  summary: "Remove an agent that carries no run. A run's session token takes it.",
+  params: [AGENT_NAME_IN_PATH],
+  answers: [204],
+  codes: ["not-found", "conflict"],
+});
 
 // A run's change of the agent `name`, judged here since the front judges a console caller's alone.
 fn run_may_change(call: &Call, name: &str) -> impl Future<Output = Result<(), Refused>> + Send + 'static {
@@ -1364,7 +1430,15 @@ impl Route for RoleAgentRoadAdd {
   }
 }
 
-crate::moved!(RoleAgentRoadAdd);
+crate::moved!(RoleAgentRoadAdd {
+  id: "addRoleAgentRoad",
+  tag: "roles",
+  summary: "Add one road to an agent's list, at a position.",
+  params: [AGENT_NAME_IN_PATH],
+  body: RoadAdd,
+  answers: [200: RoleAgent],
+  codes: ["not-found", "unprocessable-entity", "declared-fixed", "road-choice-withheld"],
+});
 
 /// `PATCH /role-agents/{agentName}/roads/{position}`: one road of an agent's list changed, a field given as null
 /// cleared.
@@ -1397,7 +1471,15 @@ impl Route for RoleAgentRoadChange {
   }
 }
 
-crate::moved!(RoleAgentRoadChange);
+crate::moved!(RoleAgentRoadChange {
+  id: "changeRoleAgentRoad",
+  tag: "roles",
+  summary: "Change one road of an agent's list.",
+  params: [AGENT_NAME_IN_PATH, POSITION_IN_PATH],
+  body: RoadChange,
+  answers: [200: RoleAgent],
+  codes: ["not-found", "unprocessable-entity", "declared-fixed", "road-choice-withheld"],
+});
 
 /// `DELETE /role-agents/{agentName}/roads/{position}`: one road of an agent's list removed.
 pub struct RoleAgentRoadRemove;
@@ -1422,7 +1504,14 @@ impl Route for RoleAgentRoadRemove {
   }
 }
 
-crate::moved!(RoleAgentRoadRemove);
+crate::moved!(RoleAgentRoadRemove {
+  id: "removeRoleAgentRoad",
+  tag: "roles",
+  summary: "Remove one road of an agent's list.",
+  params: [AGENT_NAME_IN_PATH, POSITION_IN_PATH],
+  answers: [200: RoleAgent],
+  codes: ["not-found", "unprocessable-entity", "declared-fixed", "road-choice-withheld"],
+});
 
 /// `POST /role-agents/{agentName}/roads/{position}/move`: one road of an agent's list moved to `to`.
 pub struct RoleAgentRoadMove;
@@ -1458,7 +1547,15 @@ impl Route for RoleAgentRoadMove {
   }
 }
 
-crate::moved!(RoleAgentRoadMove);
+crate::moved!(RoleAgentRoadMove {
+  id: "moveRoleAgentRoad",
+  tag: "roles",
+  summary: "Move one road of an agent's list to another position.",
+  params: [AGENT_NAME_IN_PATH, POSITION_IN_PATH],
+  body: FallbackMove,
+  answers: [200: RoleAgent],
+  codes: ["not-found", "unprocessable-entity", "declared-fixed", "road-choice-withheld"],
+});
 
 // A road as a sentence names it: its provider and model, and its account where it names one.
 fn road_words(road: &order::Entry) -> String {

@@ -49,4 +49,26 @@ impl Route for RoadVerbsRoute {
   }
 }
 
-crate::moved!(RoadVerbsRoute);
+crate::moved!(RoadVerbsRoute {
+  id: "readRoadVerbs",
+  tag: "hooks",
+  summary: "The verbs a room's road performs, as the consumer answers them.",
+  params: [
+    Param {
+      name: "chat",
+      place: "query",
+      required: true,
+      kind: "integer",
+      description: "",
+    },
+    Param {
+      name: "via",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "",
+    },
+  ],
+  answers: [200: Value],
+  codes: ["bad-request"],
+});

@@ -496,7 +496,29 @@ impl Route for DeclarationList {
   }
 }
 
-crate::moved!(DeclarationList);
+crate::moved!(DeclarationList {
+  id: "declarations",
+  tag: "roles",
+  summary: "The declarations of a unit, of the platform where none is named, or of a service.",
+  params: [
+    Param {
+      name: "unit",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "the unit whose declarations are read; none for the platform's",
+    },
+    Param {
+      name: "declaredBy",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "the service whose declarations are read, by the platform's own call alone",
+    },
+  ],
+  answers: [200: Declarations],
+  codes: ["bad-request", "forbidden", "access-unchecked"],
+});
 
 // The link's declarations, the oldest first, as people's seats are numbered by.
 async fn declarations_of(ground: &Ground, unit: Option<i64>) -> Result<Vec<RoleAgent>, Refused> {
@@ -581,7 +603,14 @@ impl Route for DeclarationCreate {
   }
 }
 
-crate::moved!(DeclarationCreate);
+crate::moved!(DeclarationCreate {
+  id: "createDeclaration",
+  tag: "roles",
+  summary: "Declare an agent for a unit's people or the platform's, or for a service that brings it.",
+  body: DeclarationAsk,
+  answers: [201: RoleAgent],
+  codes: ["unprocessable-entity", "unknown-role", "forbidden", "declaration-locked", "access-unchecked"],
+});
 
 /// A declaration changed by a body's fields, laid on the agents given of it where it is fixed after the change.
 pub async fn change_declaration(
@@ -649,7 +678,15 @@ impl Route for DeclarationChange {
   }
 }
 
-crate::moved!(DeclarationChange);
+crate::moved!(DeclarationChange {
+  id: "changeDeclaration",
+  tag: "roles",
+  summary: "Change any field of a declaration, laid on the agents given of it where it is fixed.",
+  params: [DECLARATION_NAME_IN_PATH],
+  body: RoleAgentChange,
+  answers: [200: RoleAgent],
+  codes: ["not-found", "unprocessable-entity", "forbidden", "declaration-locked", "access-unchecked"],
+});
 
 /// `DELETE /declarations/{declarationName}`: a declaration removed; the agents given of it stay their people's,
 /// naming it no more, and the declarations that stand for its role now reach its people.
@@ -702,7 +739,14 @@ impl Route for DeclarationRemove {
   }
 }
 
-crate::moved!(DeclarationRemove);
+crate::moved!(DeclarationRemove {
+  id: "deleteDeclaration",
+  tag: "roles",
+  summary: "Remove a declaration; the agents given of it stand on as their people's own, or go with it where a service brought it.",
+  params: [DECLARATION_NAME_IN_PATH],
+  answers: [204],
+  codes: ["not-found", "forbidden", "conflict", "access-unchecked"],
+});
 
 /// `POST /declarations/{declarationName}/seats`: the seat of a declaration a service brought, made for the account
 /// named or for none, the platform's own call alone; answers the seat, 201 where it was made and 200 where it stood.
@@ -740,7 +784,15 @@ impl Route for DeclarationSeat {
   }
 }
 
-crate::moved!(DeclarationSeat);
+crate::moved!(DeclarationSeat {
+  id: "createDeclarationSeat",
+  tag: "roles",
+  summary: "Give a service's declaration a seat for an account, answering the seat already there where one stands.",
+  params: [DECLARATION_NAME_IN_PATH],
+  body: DeclarationSeatAsk,
+  answers: [200: RoleAgent, 201: RoleAgent],
+  codes: ["not-found", "unprocessable-entity", "forbidden"],
+});
 
 /// `POST /composed-agents/{ownerAccount}`: the person's agents made as the declarations standing for them give, the
 /// deployment's own call alone; answers the agents made, none where the person holds one of every role already.
@@ -781,4 +833,11 @@ impl Route for ComposedAgents {
   }
 }
 
-crate::moved!(ComposedAgents);
+crate::moved!(ComposedAgents {
+  id: "composeAgents",
+  tag: "roles",
+  summary: "Make a person's agents as the declarations standing for them give.",
+  params: [Param { name: "ownerAccount", place: "path", required: true, kind: "integer", description: "" }],
+  answers: [200: ComposedAgents],
+  codes: ["forbidden", "not-found", "access-unchecked"],
+});

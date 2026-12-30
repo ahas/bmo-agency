@@ -45,7 +45,22 @@ impl Route for RoomForget {
   }
 }
 
-crate::moved!(RoomForget);
+crate::moved!(RoomForget {
+  id: "deleteRoomHolding",
+  summary: "Let a room's data go; dryRun says what would go.",
+  params: [
+    ROOM_ID_IN_PATH,
+    Param {
+      name: "dryRun",
+      place: "query",
+      required: false,
+      kind: "boolean",
+      description: "",
+    },
+  ],
+  answers: [204],
+  codes: ["not-found"],
+});
 
 /// What the agency holds of a room, counted without letting go.
 pub struct RoomHolding;
@@ -66,7 +81,13 @@ impl Route for RoomHolding {
   }
 }
 
-crate::moved!(RoomHolding);
+crate::moved!(RoomHolding {
+  id: "getRoomHolding",
+  summary: "What the agency holds of a room.",
+  params: [ROOM_ID_IN_PATH],
+  answers: [200: RoomHolding],
+  codes: ["not-found"],
+});
 
 /// A room moved to another number, with how its messages' numbers changed.
 pub struct RoomMove;
@@ -122,4 +143,11 @@ impl Route for RoomMove {
   }
 }
 
-crate::moved!(RoomMove);
+crate::moved!(RoomMove {
+  id: "makeRoomMove",
+  tag: "room-holdings",
+  summary: "Move what names a room to another room's number, its messages' numbers with it.",
+  body: RoomMoveAsk,
+  answers: [200: RoomMoved],
+  codes: ["bad-request", "conflict"],
+});

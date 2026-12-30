@@ -94,4 +94,11 @@ impl Route for CreateGreetingRun {
   }
 }
 
-crate::moved!(CreateGreetingRun);
+crate::moved!(CreateGreetingRun {
+  id: "createGreetingRuns",
+  tag: "greetings",
+  summary: "One sentence a supervisor about to be registered would greet with, on the road and persona named.",
+  body: GreetingRunAsk,
+  answers: [200: GreetingRun],
+  codes: ["bad-request", "forbidden", "not-found", "no-login-open", "no-answer"],
+});

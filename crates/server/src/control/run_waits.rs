@@ -21,4 +21,8 @@ impl Route for ReadRunWaits {
   }
 }
 
-crate::moved!(ReadRunWaits);
+crate::moved!(ReadRunWaits {
+  id: "listRunWaits",
+  summary: "What each run waits on.",
+  answers: [200: RunWaitList],
+});

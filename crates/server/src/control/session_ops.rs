@@ -900,7 +900,12 @@ impl Route for SessionStart {
   }
 }
 
-crate::moved!(SessionStart);
+crate::moved!(SessionStart {
+  id: "createSessions",
+  summary: "Start a session for an agent at a scope, readable at once before its first send; a throwaway one is scope apart with its own options. A run on a runner line (search, browse, plain) is such a session naming the line and handing its instructions in whole as systemPrompt; on search and browse it calls the upstreams it needs through their own MCP servers, and on plain it is told the notices piece and those instructions and reaches nothing. A start may name continues, the session an earlier send's end named, and continuesElse, the words a send goes out with where that session cannot be resumed.",
+  body: SessionStart,
+  answers: [201: Session],
+});
 
 /// The room whose settings a live talk's start names to read in place of its own; no other scope names one.
 pub fn settings_room_asked(body: &Value, scope: &Scope) -> Result<Option<i64>, Refused> {
@@ -1505,7 +1510,14 @@ fn stopping(key: Option<&str>) -> Response {
   answered
 }
 
-crate::moved!(SessionSend);
+crate::moved!(SessionSend {
+  id: "createSessionsMessages",
+  summary: "Send a message into a session and be answered with its end.",
+  params: [SESSION_ID_IN_PATH],
+  body: SendAsk,
+  answers: [201: SendEnd],
+  codes: ["bad-request", "not-found", "session-busy", "stopping"],
+});
 
 /// Words pushed into the run a session is working, answered with what became of them.
 pub struct SessionWords;
@@ -1529,7 +1541,14 @@ impl Route for SessionWords {
   }
 }
 
-crate::moved!(SessionWords);
+crate::moved!(SessionWords {
+  id: "createSessionsWords",
+  summary: "Push words into a session's working run.",
+  params: [SESSION_ID_IN_PATH],
+  body: SendWords,
+  answers: [201: WordsTaken],
+  codes: ["bad-request", "not-found", "no-run", "run-ended"],
+});
 
 /// The words pushed into a session's run that its program has not read.
 pub struct SessionWordsUnread;
@@ -1548,7 +1567,13 @@ impl Route for SessionWordsUnread {
   }
 }
 
-crate::moved!(SessionWordsUnread);
+crate::moved!(SessionWordsUnread {
+  id: "getSessionsWords",
+  summary: "Read which words pushed into a session's working run its program has not read.",
+  params: [SESSION_ID_IN_PATH],
+  answers: [200: WordsUnread],
+  codes: ["not-found", "no-run", "run-ended"],
+});
 
 /// Where a session's program opens one file of this machine.
 pub struct SessionFilePlaced;
@@ -1682,7 +1707,13 @@ impl Route for SessionState {
   }
 }
 
-crate::moved!(SessionState);
+crate::moved!(SessionState {
+  id: "getSession",
+  summary: "A session's state: provider, model, place, holder, why the prefix changed, its agent's tier and the fold ratio for its provider at that tier, and the send it carries now. A room's answers from its start, before its first send, at generation 0.",
+  params: [SESSION_ID_IN_PATH],
+  answers: [200: Session],
+  codes: ["not-found"],
+});
 
 /// The block a session's answer is writing right now, as the model gateway counts it: read for a supervisor's
 /// session by the program session it holds, 204 wherever none is to be read.
@@ -1711,7 +1742,12 @@ impl Route for SessionStreaming {
   }
 }
 
-crate::moved!(SessionStreaming);
+crate::moved!(SessionStreaming {
+  id: "getSessionStreaming",
+  summary: "The block the session's answer is writing right now, as the model gateway counts it.",
+  params: [SESSION_ID_IN_PATH],
+  answers: [200: StreamingBlock, 204],
+});
 
 // Where a session's holder and the reason its prefix last changed are kept, by the session's id.
 const HOLDER: &str = "session_holder:";
@@ -1872,7 +1908,14 @@ fn with_holder(member: Value, holder: Option<String>, reason: Option<String>) ->
   member
 }
 
-crate::moved!(SessionHandover);
+crate::moved!(SessionHandover {
+  id: "changeSession",
+  summary: "Hand a session over to another holder.",
+  params: [SESSION_ID_IN_PATH],
+  body: SessionChange,
+  answers: [200: Session],
+  codes: ["not-found", "job-pipeline-unanswered"],
+});
 
 /// The answer a body gives the question a session's run stands on, or why it does not read as one.
 pub fn answer_read(body: &Value) -> Result<Answer, Refused> {
@@ -1919,7 +1962,14 @@ impl Route for SessionAnswer {
   }
 }
 
-crate::moved!(SessionAnswer);
+crate::moved!(SessionAnswer {
+  id: "createSessionsAnswers",
+  summary: "Answer a question a send asked.",
+  params: [SESSION_ID_IN_PATH],
+  body: AnswerAsk,
+  answers: [201: Answer],
+  codes: ["not-found"],
+});
 
 /// What a session's run going now, or its last one, has written so far.
 pub struct SessionOutput;
@@ -1938,7 +1988,13 @@ impl Route for SessionOutput {
   }
 }
 
-crate::moved!(SessionOutput);
+crate::moved!(SessionOutput {
+  id: "getSessionsOutput",
+  summary: "What the session's current or last run has written so far.",
+  params: [SESSION_ID_IN_PATH],
+  answers: [200: RunOutput],
+  codes: ["not-found"],
+});
 
 /// Whether a send has ended, asked with `ended` every `look` until it has or `bound` has passed.
 pub async fn ended_within<Look, Looking>(mut ended: Look, bound: Duration, look: Duration) -> bool
@@ -2032,7 +2088,13 @@ impl Route for SessionInterrupt {
   }
 }
 
-crate::moved!(SessionInterrupt);
+crate::moved!(SessionInterrupt {
+  id: "createSessionsInterrupt",
+  summary: "Interrupt the run a session is carrying.",
+  params: [SESSION_ID_IN_PATH],
+  answers: [200: RunInterrupted, 202: RunInterrupted],
+  codes: ["not-found", "no-run", "run-ended"],
+});
 
 /// A session carried past its window as its provider declares.
 pub struct SessionFold;
@@ -2056,7 +2118,14 @@ impl Route for SessionFold {
   }
 }
 
-crate::moved!(SessionFold);
+crate::moved!(SessionFold {
+  id: "createSessionsFolds",
+  summary: "Fold a session, compacting its context.",
+  params: [SESSION_ID_IN_PATH],
+  body: FoldAsk,
+  answers: [201: Fold],
+  codes: ["not-found"],
+});
 
 /// A live talk's session put to rest.
 pub struct SessionRestAsk;
@@ -2100,4 +2169,10 @@ impl Route for SessionEnd {
   }
 }
 
-crate::moved!(SessionEnd);
+crate::moved!(SessionEnd {
+  id: "deleteSession",
+  summary: "End a session, or clear a room's session.",
+  params: [SESSION_ID_IN_PATH],
+  answers: [204],
+  codes: ["not-found"],
+});

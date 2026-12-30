@@ -148,7 +148,13 @@ impl Route for UsageSourceList {
   }
 }
 
-crate::moved!(UsageSourceList);
+crate::moved!(UsageSourceList {
+  id: "listUsageSources",
+  tag: "accounts",
+  summary: "The signed-in person's own usage sources with their last readings.",
+  answers: [200: UsageSourcePage],
+  codes: ["forbidden"],
+});
 
 /// `POST /usage-sources`: a usage source of the signed-in person's added, read at once.
 pub struct UsageSourceAdd;
@@ -202,7 +208,14 @@ impl Route for UsageSourceAdd {
   }
 }
 
-crate::moved!(UsageSourceAdd);
+crate::moved!(UsageSourceAdd {
+  id: "createUsageSource",
+  tag: "accounts",
+  summary: "Add a usage source of the signed-in person's.",
+  body: UsageSourceAsk,
+  answers: [201: UsageSource],
+  codes: ["bad-request", "forbidden", "private-address", "too-many-sources"],
+});
 
 /// `PATCH /usage-sources/{sourceId}`: one of the person's usage sources renamed, moved to another address, given
 /// another key or none, or turned on or off. A new address or key drops the last reading and reads it at once.
@@ -274,7 +287,15 @@ impl Route for UsageSourceChange {
   }
 }
 
-crate::moved!(UsageSourceChange);
+crate::moved!(UsageSourceChange {
+  id: "changeUsageSource",
+  tag: "accounts",
+  summary: "Change one of the person's usage sources: its name, address, key or switch.",
+  params: [SOURCE_ID_IN_PATH],
+  body: UsageSourceChange,
+  answers: [200: UsageSource],
+  codes: ["bad-request", "forbidden", "private-address", "unknown-source"],
+});
 
 /// `DELETE /usage-sources/{sourceId}`: one of the person's usage sources removed with its reading; its secret
 /// stays where the console keeps it.
@@ -301,4 +322,11 @@ impl Route for UsageSourceRemove {
   }
 }
 
-crate::moved!(UsageSourceRemove);
+crate::moved!(UsageSourceRemove {
+  id: "deleteUsageSource",
+  tag: "accounts",
+  summary: "Remove one of the person's usage sources.",
+  params: [SOURCE_ID_IN_PATH],
+  answers: [204],
+  codes: ["forbidden", "unknown-source"],
+});

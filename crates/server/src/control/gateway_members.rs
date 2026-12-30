@@ -235,7 +235,13 @@ impl Route for ListGatewayMembers {
   }
 }
 
-crate::moved!(ListGatewayMembers);
+crate::moved!(ListGatewayMembers {
+  id: "listGatewayMembers",
+  tag: "providers",
+  summary: "The gateway's members, each with its road, label and owner.",
+  answers: [200: GatewayMemberPage],
+  codes: ["forbidden", "members-unread"],
+});
 
 /// `PATCH /gateway-members/{memberName}`: a member's owner set to a user's id or to an organisation unit —
 /// one, never both — or taken away with the owner named null. The administrator's and the deployment's own.
@@ -277,4 +283,12 @@ impl Route for ChangeGatewayMember {
   }
 }
 
-crate::moved!(ChangeGatewayMember);
+crate::moved!(ChangeGatewayMember {
+  id: "changeGatewayMember",
+  tag: "providers",
+  summary: "Set or take away a member's owner.",
+  params: [Param { name: "memberName", place: "path", required: true, kind: "string", description: "" }],
+  body: GatewayMemberChange,
+  answers: [200: GatewayMember],
+  codes: ["bad-request", "forbidden", "unknown-member", "members-unread", "members-unwritten"],
+});

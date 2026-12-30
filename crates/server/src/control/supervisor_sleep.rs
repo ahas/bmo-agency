@@ -44,7 +44,13 @@ impl Route for SupervisorSleepRead {
   }
 }
 
-crate::moved!(SupervisorSleepRead);
+crate::moved!(SupervisorSleepRead {
+  id: "getSupervisorSleep",
+  summary: "Whether a supervisor sleeps, at what hour, and its record.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: SupervisorSleep],
+  codes: ["not-found"],
+});
 
 /// `PUT /supervisors/{supervisorName}/sleep`: whether the supervisor sleeps and its own hour, none for the
 /// policy's; answered with the setting as it then stands.
@@ -77,4 +83,11 @@ impl Route for SupervisorSleepChange {
   }
 }
 
-crate::moved!(SupervisorSleepChange);
+crate::moved!(SupervisorSleepChange {
+  id: "setSupervisorSleep",
+  summary: "Set whether a supervisor sleeps and its own hour.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  body: SupervisorSleepChange,
+  answers: [200: SupervisorSleep],
+  codes: ["bad-request", "not-found"],
+});

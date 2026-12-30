@@ -71,7 +71,29 @@ impl Route for WithheldModelsRead {
   }
 }
 
-crate::moved!(WithheldModelsRead);
+crate::moved!(WithheldModelsRead {
+  id: "withheldModels",
+  tag: "accounts",
+  summary: "The models of every provider the chain withholds for a unit or a person.",
+  params: [
+    Param {
+      name: "unit",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "",
+    },
+    Param {
+      name: "person",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "",
+    },
+  ],
+  answers: [200: WithheldModels],
+  codes: ["bad-request"],
+});
 
 /// `POST /withheld-models/judge`: one provider's list judged — each a model the provider lists now, named once, in
 /// its own order — and answered as it would stand, null to follow the links above. The console writes it on its
@@ -120,4 +142,11 @@ impl Route for WithheldModelsJudge {
   }
 }
 
-crate::moved!(WithheldModelsJudge);
+crate::moved!(WithheldModelsJudge {
+  id: "judgeWithheldModels",
+  tag: "accounts",
+  summary: "Judge one provider's list of withheld models and answer it as the front writes it on its chain.",
+  body: WithheldModelsAsk,
+  answers: [200: WithheldModelsJudged],
+  codes: ["unknown-provider", "unknown-model", "bad-value"],
+});

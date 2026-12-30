@@ -275,7 +275,39 @@ impl Route for RunLogLines {
   }
 }
 
-crate::moved!(RunLogLines);
+crate::moved!(RunLogLines {
+  id: "listLogLines",
+  summary: "Log lines across runs: by run, job or agent, kinds, stage, before or after.",
+  params: [
+    Param {
+      name: "runId",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "",
+    },
+    Param {
+      name: "jobId",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "",
+    },
+    Param {
+      name: "stage",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "only the lines of this stage of the job's plan, counted from 1",
+    },
+    AGENT_NAME_IN_QUERY,
+    KINDS_IN_QUERY,
+    AFTER_IN_QUERY,
+    BEFORE_IN_QUERY,
+    LIMIT_IN_QUERY,
+  ],
+  answers: [200: LogLinePage],
+});
 
 // The lines that are one agent's: those standing under its name, and, for a role, those of every agent of the role
 // (docs/run-records.md, 「Agent log」). As one filter it suits a read another index already narrows, such as the
@@ -531,7 +563,44 @@ impl Route for AgentLogLines {
   }
 }
 
-crate::moved!(AgentLogLines);
+crate::moved!(AgentLogLines {
+  id: "listAgentLogLines",
+  tag: "log-lines",
+  summary: "One agent's log across its runs: the newest page, a page before or after an id, or the page at a moment.",
+  params: [
+    AGENT_NAME_IN_PATH,
+    Param {
+      name: "before",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "read the page before this line id",
+    },
+    Param {
+      name: "after",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "read the page after this line id",
+    },
+    Param {
+      name: "at",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "open at a moment, in epoch milliseconds",
+    },
+    Param {
+      name: "chat",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "with at, the room the moment is read in",
+    },
+    LIMIT_IN_QUERY,
+  ],
+  answers: [200: AgentLogPage],
+});
 
 /// A note as whoever carries a run writes it.
 #[derive(Deserialize)]
@@ -632,4 +701,9 @@ impl Route for WriteNote {
   }
 }
 
-crate::moved!(WriteNote);
+crate::moved!(WriteNote {
+  id: "createLogLines",
+  summary: "Add a note in the bot's own words to a run's log, beside the run's own lines.",
+  body: LogLineAsk,
+  answers: [201: LogLine],
+});

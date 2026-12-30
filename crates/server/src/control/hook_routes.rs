@@ -63,7 +63,14 @@ impl Route for HookRegister {
   }
 }
 
-crate::moved!(HookRegister);
+crate::moved!(HookRegister {
+  id: "putHook",
+  summary: "Register a downstream's URL at a hook point.",
+  params: [POINT_IN_PATH],
+  body: HookRegistration,
+  answers: [200: Hook, 201: Hook],
+  codes: ["not-found"],
+});
 
 /// A point's registration taken away.
 pub struct HookRemove;
@@ -90,7 +97,13 @@ impl Route for HookRemove {
   }
 }
 
-crate::moved!(HookRemove);
+crate::moved!(HookRemove {
+  id: "deleteHook",
+  summary: "Take a registration away.",
+  params: [POINT_IN_PATH],
+  answers: [204],
+  codes: ["not-found"],
+});
 
 /// The points a consumer may register at.
 pub struct HookPoints;
@@ -116,4 +129,8 @@ impl Route for HookPoints {
   }
 }
 
-crate::moved!(HookPoints);
+crate::moved!(HookPoints {
+  id: "listHooks",
+  summary: "The hook points and what is registered at each.",
+  answers: [200: HookPage],
+});

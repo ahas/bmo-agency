@@ -212,5 +212,15 @@ impl Route for RegisterGateKinds {
   }
 }
 
-crate::moved!(GateKinds);
-crate::moved!(RegisterGateKinds);
+crate::moved!(GateKinds {
+  id: "listGateKinds",
+  summary: "The gate kinds and the order the gate declared them in.",
+  answers: [200: GateKindPage],
+});
+crate::moved!(RegisterGateKinds {
+  id: "putGateKinds",
+  summary: "The gate declares its kinds and their order, over the declaration standing.",
+  body: GateKindDeclaration,
+  answers: [200: GateKindPage],
+  codes: ["bad-request"],
+});

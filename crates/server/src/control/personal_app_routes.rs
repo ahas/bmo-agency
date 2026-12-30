@@ -29,7 +29,13 @@ impl Route for ListPersonalApps {
   }
 }
 
-crate::moved!(ListPersonalApps);
+crate::moved!(ListPersonalApps {
+  id: "listPersonalApps",
+  summary: "An account's personal apps, as the tool host holds them and the PC keeps their versions.",
+  params: [OWNER_ACCOUNT_IN_PATH],
+  answers: [200: PersonalAppList],
+  codes: ["bad-request", "forbidden", "app-refused"],
+});
 
 /// `POST /personal-apps/{ownerAccount}/{name}/put`: the app's folder on the PC built into a new version and put.
 pub struct PutPersonalApp;
@@ -46,7 +52,23 @@ impl Route for PutPersonalApp {
   }
 }
 
-crate::moved!(PutPersonalApp);
+crate::moved!(PutPersonalApp {
+  id: "putPersonalApp",
+  summary: "Build the app's folder on the account's PC into a new version, put it at home and point at it.",
+  params: [OWNER_ACCOUNT_IN_PATH, APP_NAME_IN_PATH],
+  answers: [200: PersonalAppDone],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "no-runner",
+    "runner-unreached",
+    "app-refused",
+    "personal-apps-withheld",
+    "permission-withheld",
+    "access-unchecked",
+    "secret-missing",
+  ],
+});
 
 /// `POST /personal-apps/{ownerAccount}/{name}/back`: the app sent back to a version its PC keeps.
 pub struct BackPersonalApp;
@@ -73,7 +95,22 @@ impl Route for BackPersonalApp {
   }
 }
 
-crate::moved!(BackPersonalApp);
+crate::moved!(BackPersonalApp {
+  id: "backPersonalApp",
+  summary: "Send the app back to a version its PC keeps.",
+  params: [OWNER_ACCOUNT_IN_PATH, APP_NAME_IN_PATH],
+  body: PersonalAppBack,
+  answers: [200: PersonalAppDone],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "no-runner",
+    "runner-unreached",
+    "app-refused",
+    "no-older-version",
+  ],
+});
 
 /// `POST /personal-apps/{ownerAccount}/screen-session`: a short-lived tool session a console reads and calls the
 /// account's personal screens under.
@@ -93,7 +130,13 @@ impl Route for ScreenSession {
   }
 }
 
-crate::moved!(ScreenSession);
+crate::moved!(ScreenSession {
+  id: "issueScreenSession",
+  summary: "Issue a short-lived tool session a console reads and calls the account's personal screens under.",
+  params: [OWNER_ACCOUNT_IN_PATH],
+  answers: [201: ScreenSession],
+  codes: ["bad-request", "forbidden", "no-runner", "screen-session-unissued"],
+});
 
 /// `DELETE /personal-apps/{ownerAccount}/{name}`: the app taken out at home and on the PC.
 pub struct RemovePersonalApp;
@@ -110,4 +153,10 @@ impl Route for RemovePersonalApp {
   }
 }
 
-crate::moved!(RemovePersonalApp);
+crate::moved!(RemovePersonalApp {
+  id: "removePersonalApp",
+  summary: "Take the app out at home and on the PC.",
+  params: [OWNER_ACCOUNT_IN_PATH, APP_NAME_IN_PATH],
+  answers: [200: PersonalAppDone],
+  codes: ["bad-request", "forbidden", "not-found", "app-refused"],
+});

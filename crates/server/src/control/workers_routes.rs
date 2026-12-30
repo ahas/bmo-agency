@@ -52,7 +52,14 @@ impl Route for JobStopMark {
   }
 }
 
-crate::moved!(JobStopMark);
+crate::moved!(JobStopMark {
+  id: "putStopMark",
+  summary: "Mark a job to stop.",
+  params: [JOB_ID_IN_PATH],
+  body: StopMarkAsk,
+  answers: [200: StopMark, 201: StopMark],
+  codes: ["not-found"],
+});
 
 /// A job's stop mark, where one stands.
 pub struct JobStopRead;
@@ -75,7 +82,13 @@ impl Route for JobStopRead {
   }
 }
 
-crate::moved!(JobStopRead);
+crate::moved!(JobStopRead {
+  id: "getStopMark",
+  summary: "Why a job is to stop, if it is.",
+  params: [JOB_ID_IN_PATH],
+  answers: [200: StopMark],
+  codes: ["not-found"],
+});
 
 /// A job's stop mark taken away with its record.
 pub struct JobStopClear;
@@ -96,7 +109,13 @@ impl Route for JobStopClear {
   }
 }
 
-crate::moved!(JobStopClear);
+crate::moved!(JobStopClear {
+  id: "deleteStopMark",
+  summary: "Clear a job's stop mark.",
+  params: [JOB_ID_IN_PATH],
+  answers: [204],
+  codes: ["not-found"],
+});
 
 /// A selection's road blocked until a moment, in epoch milliseconds.
 pub struct RoadBlock;
@@ -129,7 +148,12 @@ impl Route for RoadBlock {
   }
 }
 
-crate::moved!(RoadBlock);
+crate::moved!(RoadBlock {
+  id: "createRoadBlocks",
+  summary: "Block a road until a time.",
+  body: RoadBlockAsk,
+  answers: [201: RoadBlock],
+});
 
 /// Every road blocked now, by the model or the worker that would walk it; none means open.
 pub struct RoadOpen;
@@ -172,7 +196,21 @@ impl Route for RoadOpen {
   }
 }
 
-crate::moved!(RoadOpen);
+crate::moved!(RoadOpen {
+  id: "listRoadBlocks",
+  summary: "Roads blocked now, by model or worker; none means open.",
+  params: [
+    Param {
+      name: "model",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "",
+    },
+    REPOSITORY_NAME_IN_QUERY,
+  ],
+  answers: [200: RoadBlockPage],
+});
 
 /// A road opened again before its block ran out.
 pub struct RoadUnblock;
@@ -194,7 +232,19 @@ impl Route for RoadUnblock {
   }
 }
 
-crate::moved!(RoadUnblock);
+crate::moved!(RoadUnblock {
+  id: "deleteRoadBlock",
+  summary: "Open a road again.",
+  params: [Param {
+    name: "blockId",
+    place: "path",
+    required: true,
+    kind: "integer",
+    description: ""
+  }],
+  answers: [204],
+  codes: ["not-found"],
+});
 
 /// Whether the deployment rests now, until when and why.
 pub struct RestRead;
@@ -218,7 +268,11 @@ impl Route for RestRead {
   }
 }
 
-crate::moved!(RestRead);
+crate::moved!(RestRead {
+  id: "getRest",
+  summary: "Whether the deployment rests, until when, of what kind.",
+  answers: [200: Rest],
+});
 
 /// A rest written down: an account's limit or the service's outage, until a moment in epoch seconds.
 pub struct RestWrite;
@@ -280,7 +334,12 @@ impl Route for RestWrite {
   }
 }
 
-crate::moved!(RestWrite);
+crate::moved!(RestWrite {
+  id: "changeRest",
+  summary: "Set the rest, or clear a rest that has passed.",
+  body: RestAsk,
+  answers: [200: Rest],
+});
 
 /// The administrator's end of the rest: every written rest of the platform's own logins, the outage and the
 /// models' rests cleared and the full windows set aside, answered with the rest as it stands after.
@@ -307,7 +366,11 @@ impl Route for RestEnd {
   }
 }
 
-crate::moved!(RestEnd);
+crate::moved!(RestEnd {
+  id: "endRest",
+  summary: "End the rest by hand.",
+  answers: [200: Rest],
+});
 
 /// Usage by model, checkout, repository, holder, room or round over a span, with session contexts.
 pub struct UsageRoute;
@@ -660,7 +723,22 @@ impl Route for UsageRoute {
   }
 }
 
-crate::moved!(UsageRoute);
+crate::moved!(UsageRoute {
+  id: "getUsage",
+  summary: "Usage by model, checkout, repository, holder, room or round over a span, with session contexts.",
+  params: [
+    Param {
+      name: "groupBy",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "model, agent, repository, user, room or round; model where absent",
+    },
+    AFTER_IN_QUERY,
+    BEFORE_IN_QUERY,
+  ],
+  answers: [200: Usage],
+});
 
 // The owner pairs standing over the span's work: the runs' own, and the holders' of jobs that opened no run.
 // A member's usage read judges these once and filters every grouping by what it reaches.

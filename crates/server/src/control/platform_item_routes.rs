@@ -42,4 +42,11 @@ impl Route for ListPlatformItems {
   }
 }
 
-crate::moved!(ListPlatformItems);
+crate::moved!(ListPlatformItems {
+  id: "listPlatformItems",
+  tag: "platform items",
+  summary: "Every app, tool and skill, with the roles, supervisors and agents the caller reaches that use each, and an account's own skills and MCP servers.",
+  params: [OWNER_ACCOUNT_IN_QUERY, UNIT_IN_QUERY, UNIT_SUBTREE_IN_QUERY, PLATFORM_IN_QUERY],
+  answers: [200: PlatformItems],
+  codes: ["tool-host-unread", "apps-unread"],
+});

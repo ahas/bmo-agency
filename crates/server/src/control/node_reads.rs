@@ -67,4 +67,9 @@ impl Route for ListNodes {
   }
 }
 
-crate::moved!(ListNodes);
+crate::moved!(ListNodes {
+  id: "listNodes",
+  summary: "The nodes the node service keeps, each with whether it takes jobs.",
+  answers: [200: WorkNodeList],
+  codes: ["upstream-failed"],
+});

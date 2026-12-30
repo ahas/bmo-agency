@@ -27,7 +27,14 @@ impl Route for PutSupplyChoice {
   }
 }
 
-crate::moved!(PutSupplyChoice);
+crate::moved!(PutSupplyChoice {
+  id: "putSupplyChoice",
+  summary: "Keep the supply a run was chosen.",
+  params: [AGENT_NAME_IN_PATH],
+  body: SupplyChoice,
+  answers: [204],
+  codes: ["bad-request"],
+});
 
 impl From<SupplyChoice> for Chosen {
   fn from(choice: SupplyChoice) -> Self {

@@ -190,7 +190,13 @@ impl Route for Choices {
   }
 }
 
-crate::moved!(Choices);
+crate::moved!(Choices {
+  id: "getRoomSupervisorChoices",
+  tag: "supervisors",
+  summary: "What the caller may choose for a supervisor of one room. Takes a person's Owner-Key.",
+  answers: [200: RoomSupervisorChoices],
+  codes: ["forbidden", "app-refused"],
+});
 
 // The road a body names, over the one held where there is one: a model both people may use, of a provider whose
 // sends can be held to a tool limit, and an effort the model takes.
@@ -597,7 +603,23 @@ impl Route for Create {
   }
 }
 
-crate::moved!(Create);
+crate::moved!(Create {
+  id: "createRoomSupervisor",
+  tag: "supervisors",
+  summary: "Make a supervisor of one room, its maker its owner. Takes a person's Owner-Key.",
+  body: RoomSupervisorCreate,
+  answers: [201: RoomSupervisorCreated],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "road-not-supplied",
+    "bad-effort",
+    "agent-extensions-withheld",
+    "app-refused",
+    "upstream-failed",
+  ],
+});
 
 /// `GET /room-supervisors/{supervisorName}`: one supervisor of one room.
 pub struct Read;
@@ -615,7 +637,14 @@ impl Route for Read {
   }
 }
 
-crate::moved!(Read);
+crate::moved!(Read {
+  id: "getRoomSupervisor",
+  tag: "supervisors",
+  summary: "One supervisor of one room.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: RoomSupervisor],
+  codes: ["not-found", "app-refused"],
+});
 
 /// `PATCH /room-supervisors/{supervisorName}`: the fields the body names changed; only its owner adds to what it
 /// is handed.
@@ -803,7 +832,23 @@ impl Route for Change {
   }
 }
 
-crate::moved!(Change);
+crate::moved!(Change {
+  id: "changeRoomSupervisor",
+  tag: "supervisors",
+  summary: "Change a supervisor of one room; only its owner adds to what it is handed. Takes a person's Owner-Key.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  body: RoomSupervisorChange,
+  answers: [200: RoomSupervisor],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "road-not-supplied",
+    "bad-effort",
+    "agent-extensions-withheld",
+    "app-refused",
+  ],
+});
 
 /// `PUT /room-supervisors/{supervisorName}/rest`: its nightly sleep turned off while it rests and on again after.
 pub struct Rest;
@@ -835,4 +880,12 @@ impl Route for Rest {
   }
 }
 
-crate::moved!(Rest);
+crate::moved!(Rest {
+  id: "restRoomSupervisor",
+  tag: "supervisors",
+  summary: "Turn a supervisor of one room's nightly sleep off while it rests, and on again.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  body: RoomSupervisorRest,
+  answers: [200: RoomSupervisor],
+  codes: ["bad-request", "not-found"],
+});

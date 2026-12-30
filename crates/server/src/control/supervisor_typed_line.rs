@@ -48,7 +48,13 @@ impl Route for SupervisorTypedLineRead {
   }
 }
 
-crate::moved!(SupervisorTypedLineRead);
+crate::moved!(SupervisorTypedLineRead {
+  id: "getSupervisorTypedLine",
+  summary: "The line a person typed into a supervisor's program that it is on now.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: SupervisorTypedLine],
+  codes: ["not-found"],
+});
 
 /// The account that alone reaches the pane a supervisor's program stands in: on this machine, the account the
 /// supervisor is filed under, none for one of no account; on a node, none, since who reaches a node's herdr session

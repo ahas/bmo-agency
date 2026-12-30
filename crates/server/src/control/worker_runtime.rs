@@ -72,7 +72,13 @@ impl Route for SweepServers {
   }
 }
 
-crate::moved!(SweepServers);
+crate::moved!(SweepServers {
+  id: "deleteWorkersServers",
+  summary: "Take down what the ended runs in the checkout left running.",
+  params: [REPOSITORY_NAME_IN_PATH],
+  answers: [204],
+  codes: ["not-found"],
+});
 
 /// What a worker's agent definition gives a job: the trailer with its paths filled in as the
 /// deployment shows them, and the worker's own handoff instruction where its folder holds one.
@@ -103,7 +109,13 @@ impl Route for JobDocuments {
   }
 }
 
-crate::moved!(JobDocuments);
+crate::moved!(JobDocuments {
+  id: "getWorkersDefinition",
+  summary: "The worker's agent definition: trailer, handoff.",
+  params: [REPOSITORY_NAME_IN_PATH],
+  answers: [200: WorkerDefinition],
+  codes: ["not-found"],
+});
 
 /// The files a change moved, as the job's runner names them.
 #[derive(Deserialize)]
@@ -133,4 +145,9 @@ impl Route for PrefixTouched {
   }
 }
 
-crate::moved!(PrefixTouched);
+crate::moved!(PrefixTouched {
+  id: "makePrefixChecks",
+  summary: "Which of these files are in a worker's session prefix.",
+  body: PrefixCheckAsk,
+  answers: [200: PrefixCheck],
+});

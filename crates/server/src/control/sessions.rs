@@ -663,7 +663,22 @@ impl Route for Sessions {
   }
 }
 
-crate::moved!(Sessions);
+crate::moved!(Sessions {
+  id: "listSessions",
+  summary: "Every session, by agent or scope.",
+  params: [
+    AGENT_NAME_IN_QUERY,
+    Param {
+      name: "scope",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "",
+    },
+    ROOM_ID_IN_QUERY,
+  ],
+  answers: [200: SessionPage],
+});
 
 /// The session a body names: an agent, and a room or none.
 pub struct Asked {
@@ -786,4 +801,10 @@ impl Route for SessionResetAsk {
   }
 }
 
-crate::moved!(SessionResetAsk);
+crate::moved!(SessionResetAsk {
+  id: "resetSession",
+  tag: "sessions",
+  summary: "Ask to clear one agent's session in a room — `agent`, `chatId?`, `by?`, `clean?` (`docs/session-resets.md`) — answered with the session as it stands after; the next round opens a new one.",
+  answers: [200: Session],
+  codes: ["bad-request"],
+});

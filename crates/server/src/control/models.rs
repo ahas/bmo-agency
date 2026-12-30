@@ -782,7 +782,12 @@ impl Route for Catalogue {
   }
 }
 
-crate::moved!(Catalogue);
+crate::moved!(Catalogue {
+  id: "listModelCatalogue",
+  tag: "models",
+  summary: "The model files the deployment's engines serve, and each engine's latest choice.",
+  answers: [200: ModelCatalogueView],
+});
 
 /// One change: an entry saved or removed, or chosen for its engine, answered with the catalogue as it
 /// then stands.
@@ -821,7 +826,14 @@ impl Route for CatalogueChange {
   }
 }
 
-crate::moved!(CatalogueChange);
+crate::moved!(CatalogueChange {
+  id: "changeModelCatalogue",
+  tag: "models",
+  summary: "Save or remove an entry, or choose one for its engine.",
+  body: ModelCatalogueChange,
+  answers: [200: ModelCatalogueView],
+  codes: ["bad-request"],
+});
 
 // A model changed, so every supervisor whose standing program names a model or an address its pin and its
 // registration no longer holds has its sessions replaced through their handoff while it is quiet
@@ -887,7 +899,25 @@ impl Route for ListModels {
   }
 }
 
-crate::moved!(ListModels);
+crate::moved!(ListModels {
+  id: "listModels",
+  summary: "Registered models the caller reaches, by provider or tier.",
+  params: [
+    PROVIDER_IN_QUERY,
+    Param {
+      name: "tier",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "",
+    },
+    OWNER_ACCOUNT_IN_QUERY,
+    UNIT_IN_QUERY,
+    UNIT_SUBTREE_IN_QUERY,
+    PLATFORM_IN_QUERY,
+  ],
+  answers: [200: ModelPage],
+});
 
 /// A model registered: its name from the key, the model behind it, and the registry's smallest window,
 /// answer and wait until the owner sizes it.
@@ -992,7 +1022,13 @@ impl Route for CreateModel {
   }
 }
 
-crate::moved!(CreateModel);
+crate::moved!(CreateModel {
+  id: "createModels",
+  summary: "Register a model.",
+  body: ModelChange,
+  answers: [201: Model],
+  codes: ["conflict"],
+});
 
 // Refuses a registration `name` none stands as, or one a unit owns where the caller does not head it: heading
 // the unit is the whole of who may change it or take it away (docs/api.md, 「Who a caller acts for」).
@@ -1144,7 +1180,14 @@ impl Route for ChangeModel {
   }
 }
 
-crate::moved!(ChangeModel);
+crate::moved!(ChangeModel {
+  id: "changeModel",
+  summary: "Change a model's registration.",
+  params: [MODEL_KEY_IN_PATH],
+  body: ModelChange,
+  answers: [200: Model],
+  codes: ["bad-request", "forbidden", "not-found"],
+});
 
 /// A model's registration taken away.
 pub struct DeleteModel;
@@ -1180,7 +1223,13 @@ impl Route for DeleteModel {
   }
 }
 
-crate::moved!(DeleteModel);
+crate::moved!(DeleteModel {
+  id: "deleteModel",
+  summary: "Take a model's registration away.",
+  params: [MODEL_KEY_IN_PATH],
+  answers: [204],
+  codes: ["not-found"],
+});
 
 /// One address of a model's registration set, as the command's `--register-address` sets it, its key named by a file
 /// in the platform's space of the console's secret store rather than given (docs/own-llm.md, 「Where it is set」 and
@@ -1251,4 +1300,20 @@ impl Route for SetModelAddress {
   }
 }
 
-crate::moved!(SetModelAddress);
+crate::moved!(SetModelAddress {
+  id: "setModelAddress",
+  summary: "Set one address of a model's registration, its key named by a file.",
+  params: [
+    MODEL_KEY_IN_PATH,
+    Param {
+      name: "node",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "the address's node label",
+    },
+  ],
+  body: ModelAddressAsk,
+  answers: [200: Model],
+  codes: ["bad-request", "forbidden", "not-found"],
+});

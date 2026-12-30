@@ -86,7 +86,12 @@ impl Route for OpenRun {
   }
 }
 
-crate::moved!(OpenRun);
+crate::moved!(OpenRun {
+  id: "createRuns",
+  summary: "Open a run in the ledger.",
+  body: RunOpen,
+  answers: [201: Run],
+});
 
 /// The runs that carried a search, or the runs a list narrows to by agent, room, round and names. Only the runs
 /// the caller reaches are answered: the platform's call, every one; a member's, the runs whose agent sits on
@@ -183,7 +188,62 @@ fn list_search(call: &Call) -> Result<run_ledger::Search, Refused> {
   })
 }
 
-crate::moved!(SearchRuns);
+crate::moved!(SearchRuns {
+  id: "listRuns",
+  summary: "Runs newest first, of the owners the caller reaches: open or closed, by agent, room, round, names or the search they carried; with the tokens spent so far.",
+  params: [
+    Param {
+      name: "live",
+      place: "query",
+      required: false,
+      kind: "boolean",
+      description: "true the runs still open, false the closed ones",
+    },
+    Param {
+      name: "search",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "the search a run carried; answers every run that carried it, the other filters aside",
+    },
+    NAMES_IN_QUERY,
+    AGENT_NAME_IN_QUERY,
+    ROOM_ID_IN_QUERY,
+    Param {
+      name: "round",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "the round a chat send's context named",
+    },
+    Param {
+      name: "after",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "a run's id: the runs after it, nearest to it",
+    },
+    Param {
+      name: "before",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "a run's id: the runs before it",
+    },
+    Param {
+      name: "limit",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "how many runs a page holds: 50 where none is named, at most 500",
+    },
+    OWNER_ACCOUNT_IN_QUERY,
+    UNIT_IN_QUERY,
+    UNIT_SUBTREE_IN_QUERY,
+    PLATFORM_IN_QUERY,
+  ],
+  answers: [200: RunPage],
+});
 
 /// A run read by its id.
 pub struct ReadRun;
@@ -216,7 +276,13 @@ impl Route for ReadRun {
   }
 }
 
-crate::moved!(ReadRun);
+crate::moved!(ReadRun {
+  id: "getRun",
+  summary: "One run, its clock among its fields.",
+  params: [RUN_ID_IN_PATH],
+  answers: [200: Run],
+  codes: ["not-found"],
+});
 
 /// A run closed.
 pub struct CloseRun;
@@ -287,7 +353,14 @@ impl Route for CloseRun {
   }
 }
 
-crate::moved!(CloseRun);
+crate::moved!(CloseRun {
+  id: "changeRun",
+  summary: "Close a run, or stop it, or attach the message its answer went out as.",
+  params: [RUN_ID_IN_PATH],
+  body: RunClose,
+  answers: [200: Run],
+  codes: ["not-found"],
+});
 
 /// A run's runner launched in its agent's host.
 pub struct LaunchRun;
@@ -334,4 +407,9 @@ impl Route for LaunchRun {
   }
 }
 
-crate::moved!(LaunchRun);
+crate::moved!(LaunchRun {
+  id: "createExecutions",
+  summary: "Launch a run's program in the agent host.",
+  body: ExecutionLaunch,
+  answers: [201: Execution],
+});

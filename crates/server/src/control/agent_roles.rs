@@ -622,7 +622,11 @@ impl Route for RoleList {
   }
 }
 
-crate::moved!(RoleList);
+crate::moved!(RoleList {
+  id: "listRoles",
+  summary: "Every role, every bundle a role may give and every line a role may name. A run's session token takes it.",
+  answers: [200: RoleList],
+});
 
 /// `GET /roles/{roleName}`: one role, with how many of its runs go and wait.
 pub struct RoleRead;
@@ -668,7 +672,22 @@ impl Route for RoleRead {
   }
 }
 
-crate::moved!(RoleRead);
+crate::moved!(RoleRead {
+  id: "getRole",
+  summary: "One role, with how many of its runs go and wait. A run's session token takes it.",
+  params: [
+    ROLE_NAME_IN_PATH,
+    Param {
+      name: "askedBy",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "a supervisor: the role read as that supervisor's runs see it",
+    },
+  ],
+  answers: [200: Role],
+  codes: ["not-found", "unprocessable-entity"],
+});
 
 // The features told with the role, each with whether it is on, why it rests and the roads it goes out on.
 async fn tell_functions(ground: &Ground, role: &str, shown: &mut Value) -> Result<(), Refused> {
@@ -804,7 +823,13 @@ impl Route for RoleCreate {
   }
 }
 
-crate::moved!(RoleCreate);
+crate::moved!(RoleCreate {
+  id: "createRole",
+  summary: "Add a role.",
+  body: RoleAsk,
+  answers: [201: Role],
+  codes: ["unprocessable-entity"],
+});
 
 /// `PATCH /roles/{roleName}`: any field of a role changed; a raised cap lets in at once the reserved slots it
 /// frees.
@@ -895,7 +920,14 @@ impl Route for RoleChange {
   }
 }
 
-crate::moved!(RoleChange);
+crate::moved!(RoleChange {
+  id: "changeRole",
+  summary: "Change any field of a role.",
+  params: [ROLE_NAME_IN_PATH],
+  body: RoleChange,
+  answers: [200: Role],
+  codes: ["not-found", "unprocessable-entity"],
+});
 
 /// `POST /roles/{roleName}/move`: one role moved to `to` in the order the roles are listed in, counted from 0, the
 /// others keeping their order around it (docs/agent-roles.md, 「Changing the roles」).
@@ -950,7 +982,14 @@ impl Route for RoleMove {
   }
 }
 
-crate::moved!(RoleMove);
+crate::moved!(RoleMove {
+  id: "moveRole",
+  summary: "Move one role to another position in the roles' order.",
+  params: [ROLE_NAME_IN_PATH],
+  body: FallbackMove,
+  answers: [200: Role],
+  codes: ["not-found", "unprocessable-entity"],
+});
 
 /// `DELETE /roles/{roleName}`: a role no run holds or waits for and no default names, removed.
 pub struct RoleDelete;
@@ -979,7 +1018,13 @@ impl Route for RoleDelete {
   }
 }
 
-crate::moved!(RoleDelete);
+crate::moved!(RoleDelete {
+  id: "deleteRole",
+  summary: "Remove a role no run holds or waits for and no default names.",
+  params: [ROLE_NAME_IN_PATH],
+  answers: [204],
+  codes: ["not-found", "conflict"],
+});
 
 // The unit a body names as a role's declarer: none where the body names none, null where it names null, and refused
 // where it is no unit's name (docs/agent-roles.md, 「A role a unit declares」).
@@ -1038,7 +1083,21 @@ impl Route for DeclaredRolesDelete {
   }
 }
 
-crate::moved!(DeclaredRolesDelete);
+crate::moved!(DeclaredRolesDelete {
+  id: "removeDeclaredRoles",
+  summary: "Remove every role a unit declared, with its agents, as the unit is removed.",
+  params: [
+    Param {
+      name: "declaredBy",
+      place: "query",
+      required: true,
+      kind: "string",
+      description: "the unit whose roles go",
+    },
+  ],
+  answers: [200: DeclaredRolesRemoved],
+  codes: ["unprocessable-entity", "conflict"],
+});
 
 // The most sessions a history page holds.
 const HISTORY_PAGE: i64 = 50;
@@ -1098,4 +1157,20 @@ impl Route for RoleSessions {
   }
 }
 
-crate::moved!(RoleSessions);
+crate::moved!(RoleSessions {
+  id: "listRoleSessions",
+  summary: "The sessions the role's runs opened, newest first.",
+  params: [
+    ROLE_NAME_IN_PATH,
+    Param {
+      name: "before",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "",
+    },
+    LIMIT_IN_QUERY,
+  ],
+  answers: [200: RoleSessionPage],
+  codes: ["not-found"],
+});

@@ -93,7 +93,13 @@ impl Route for SupervisorAccountsRead {
   }
 }
 
-crate::moved!(SupervisorAccountsRead);
+crate::moved!(SupervisorAccountsRead {
+  id: "listSupervisorAccounts",
+  summary: "A supervisor's accounts on chat services, by service.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: SupervisorAccounts],
+  codes: ["not-found"],
+});
 
 /// `PUT /supervisors/{supervisorName}/accounts/{service}`: the account of that service stood whole.
 pub struct SupervisorAccountStand;
@@ -127,7 +133,14 @@ impl Route for SupervisorAccountStand {
   }
 }
 
-crate::moved!(SupervisorAccountStand);
+crate::moved!(SupervisorAccountStand {
+  id: "standSupervisorAccount",
+  summary: "Stand a supervisor's account on a chat service: its number and its secret's name.",
+  params: [SUPERVISOR_NAME_IN_PATH, SERVICE_IN_PATH],
+  body: SupervisorAccountChange,
+  answers: [200: SupervisorAccount],
+  codes: ["bad-request", "not-found", "room-bound"],
+});
 
 /// `PATCH /supervisors/{supervisorName}/accounts/{service}`: the fields the body names changed.
 pub struct SupervisorAccountChange;
@@ -165,7 +178,14 @@ impl Route for SupervisorAccountChange {
   }
 }
 
-crate::moved!(SupervisorAccountChange);
+crate::moved!(SupervisorAccountChange {
+  id: "changeSupervisorAccount",
+  summary: "Change the fields named of a supervisor's account on a chat service.",
+  params: [SUPERVISOR_NAME_IN_PATH, SERVICE_IN_PATH],
+  body: SupervisorAccountChange,
+  answers: [200: SupervisorAccount],
+  codes: ["bad-request", "not-found", "room-bound"],
+});
 
 /// `DELETE /supervisors/{supervisorName}/accounts/{service}`: the account of that service removed.
 pub struct SupervisorAccountRemove;
@@ -195,4 +215,10 @@ impl Route for SupervisorAccountRemove {
   }
 }
 
-crate::moved!(SupervisorAccountRemove);
+crate::moved!(SupervisorAccountRemove {
+  id: "removeSupervisorAccount",
+  summary: "Remove a supervisor's account on a chat service.",
+  params: [SUPERVISOR_NAME_IN_PATH, SERVICE_IN_PATH],
+  answers: [200: SupervisorAccountRemoved],
+  codes: ["not-found"],
+});

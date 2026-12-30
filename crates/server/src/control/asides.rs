@@ -35,4 +35,10 @@ impl Route for OfferAside {
   }
 }
 
-crate::moved!(OfferAside);
+crate::moved!(OfferAside {
+  id: "createAsides",
+  summary: "Offer words to a run's working session.",
+  body: AsideAsk,
+  answers: [200: AsideTaken],
+  codes: ["bad-request", "not-listening"],
+});

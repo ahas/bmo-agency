@@ -232,7 +232,13 @@ impl Route for OwnAgentList {
   }
 }
 
-crate::moved!(OwnAgentList);
+crate::moved!(OwnAgentList {
+  id: "ownAgents",
+  summary: "The agents supplied to a person, their own changes over them, and what they may change.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON],
+  answers: [200: OwnAgents],
+  codes: ["bad-request", "forbidden", "access-unchecked"],
+});
 
 /// The models of a provider the person may stand a road on: those the provider offers, a model another person
 /// owns and a model filed under a unit the person does not stand on left out. The inner error says why the
@@ -305,7 +311,22 @@ impl Route for OwnAgentModels {
   }
 }
 
-crate::moved!(OwnAgentModels);
+crate::moved!(OwnAgentModels {
+  id: "ownAgentModels",
+  summary: "The models of a provider a person may stand an agent on, each with whether their supply carries it now.",
+  params: [
+    OWNER_ACCOUNT_IN_PATH_PERSON,
+    Param {
+      name: "providerName",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "the provider",
+    },
+  ],
+  answers: [200: OwnModels],
+  codes: ["bad-request", "forbidden"],
+});
 
 /// `POST /own-agents/{ownerAccount}`: an agent of the person's own added to a role the organisation leaves on, on
 /// the road named or on the road of the role's agent of no account.
@@ -414,7 +435,27 @@ impl Route for OwnAgentCreate {
   }
 }
 
-crate::moved!(OwnAgentCreate);
+crate::moved!(OwnAgentCreate {
+  id: "createOwnAgent",
+  summary: "Add an agent of the person's own to a role their organisation leaves on.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON],
+  body: OwnAgentAsk,
+  answers: [201: OwnAgent],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "own-agents-withheld",
+    "road-choice-withheld",
+    "role-off",
+    "unknown-role",
+    "too-many-agents",
+    "agent-added-meanwhile",
+    "bad-label",
+    "label-taken",
+    "road-not-supplied",
+    "access-unchecked",
+  ],
+});
 
 // The person's agent the path names, with its role as the person's supply says it and its seat where it is one.
 async fn theirs(
@@ -515,7 +556,28 @@ impl Route for OwnAgentChange {
   }
 }
 
-crate::moved!(OwnAgentChange);
+crate::moved!(OwnAgentChange {
+  id: "changeOwnAgent",
+  summary: "Lay a person's agent on another road, switch it on or off, or give it settings of its own.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON, AGENT_NAME_IN_PATH_TOLD],
+  body: OwnAgentChange,
+  answers: [200: OwnAgent],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "own-agents-withheld",
+    "road-choice-withheld",
+    "own-roles-withheld",
+    "agent-extensions-withheld",
+    "unprocessable-entity",
+    "road-not-supplied",
+    "declared-fixed",
+    "place-use-off",
+    "access-unchecked",
+    "not-peak-resting",
+  ],
+});
 
 /// `POST /own-agents/{ownerAccount}/{agentName}/back`: a seat supplied to the person stands again as supplied —
 /// every group as its declaration's — made where it no longer stands. Open whatever the chain withholds, since it only takes the
@@ -552,7 +614,13 @@ impl Route for OwnAgentBack {
   }
 }
 
-crate::moved!(OwnAgentBack);
+crate::moved!(OwnAgentBack {
+  id: "ownAgentBack",
+  summary: "Stand a seat supplied to the person again as supplied, made where it no longer stands.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON, AGENT_NAME_IN_PATH_TOLD],
+  answers: [200: OwnAgent],
+  codes: ["bad-request", "forbidden", "not-found", "not-supplied", "access-unchecked"],
+});
 
 /// `DELETE /own-agents/{ownerAccount}/{agentName}`: an agent of the person's own removed. A seat supplied to them is
 /// switched off, never removed.
@@ -592,7 +660,20 @@ impl Route for OwnAgentDelete {
   }
 }
 
-crate::moved!(OwnAgentDelete);
+crate::moved!(OwnAgentDelete {
+  id: "removeOwnAgent",
+  summary: "Remove an agent of the person's own; a supplied one is switched off instead.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON, AGENT_NAME_IN_PATH_TOLD],
+  answers: [204],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "supplied-agent",
+    "agent-busy",
+    "access-unchecked"
+  ],
+});
 
 // --- The person's instructions ---
 
@@ -665,7 +746,14 @@ impl Route for OwnInstructionsRead {
   }
 }
 
-crate::moved!(OwnInstructionsRead);
+crate::moved!(OwnInstructionsRead {
+  id: "ownInstructions",
+  tag: "own-agents",
+  summary: "A person's own instructions, whether they may give any, and the organisation's, which stand before them.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON],
+  answers: [200: OwnInstructions],
+  codes: ["bad-request", "forbidden", "access-unchecked"],
+});
 
 fn bad_instructions(error: impl Into<String>, field: &str) -> Refused {
   Refused::new(StatusCode::UNPROCESSABLE_ENTITY, error)
@@ -745,7 +833,15 @@ impl Route for OwnInstructionsWrite {
   }
 }
 
-crate::moved!(OwnInstructionsWrite);
+crate::moved!(OwnInstructionsWrite {
+  id: "judgeOwnInstructions",
+  tag: "own-agents",
+  summary: "Judge a person's own instructions and answer the value the front writes on its chain.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON],
+  body: OwnInstructionsAsk,
+  answers: [200],
+  codes: ["bad-request", "forbidden", "instructions-withheld", "bad-instructions", "unknown-agent"],
+});
 
 // Whether a person may be told of a custom provider: not another person's, nor a unit's they do not stand on.
 async fn told_of(ground: &Ground, custom: &Custom, person: i64) -> bool {
@@ -833,7 +929,13 @@ impl Route for OwnRestHoursList {
   }
 }
 
-crate::moved!(OwnRestHoursList);
+crate::moved!(OwnRestHoursList {
+  id: "ownRestHours",
+  summary: "A person's own rest windows, the platform's they add to, and the providers that may be chosen.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON],
+  answers: [200: OwnRestHours],
+  codes: ["bad-request", "forbidden", "access-unchecked"],
+});
 
 /// `POST /own-agents/{ownerAccount}/rest-hours`: a window added to the person's own.
 pub struct OwnRestHoursAdd;
@@ -856,7 +958,14 @@ impl Route for OwnRestHoursAdd {
   }
 }
 
-crate::moved!(OwnRestHoursAdd);
+crate::moved!(OwnRestHoursAdd {
+  id: "addOwnRestHours",
+  summary: "Add a rest window of a person's own.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON],
+  body: PeakHoursWrite,
+  answers: [201: PeakHours],
+  codes: ["bad-request", "forbidden", "access-unchecked"],
+});
 
 /// `PUT /own-agents/{ownerAccount}/rest-hours`: the providers the person takes none of the platform's windows for.
 pub struct OwnRestDefaultsSet;
@@ -879,7 +988,14 @@ impl Route for OwnRestDefaultsSet {
   }
 }
 
-crate::moved!(OwnRestDefaultsSet);
+crate::moved!(OwnRestDefaultsSet {
+  id: "setOwnRestDefaults",
+  summary: "Write the providers a person takes none of the platform's windows for.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON],
+  body: OwnRestHoursWrite,
+  answers: [200: OwnRestHours],
+  codes: ["bad-request", "forbidden", "access-unchecked"],
+});
 
 /// `PUT /own-agents/{ownerAccount}/rest-hours/{id}`: a window of the person's own written anew.
 pub struct OwnRestHoursChange;
@@ -903,7 +1019,14 @@ impl Route for OwnRestHoursChange {
   }
 }
 
-crate::moved!(OwnRestHoursChange);
+crate::moved!(OwnRestHoursChange {
+  id: "changeOwnRestHours",
+  summary: "Write a rest window of a person's own anew.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON, PEAK_HOURS_ID_IN_PATH],
+  body: PeakHoursWrite,
+  answers: [200: PeakHours],
+  codes: ["bad-request", "forbidden", "not-found", "access-unchecked"],
+});
 
 /// `DELETE /own-agents/{ownerAccount}/rest-hours/{id}`: a window of the person's own taken away.
 pub struct OwnRestHoursDrop;
@@ -923,4 +1046,10 @@ impl Route for OwnRestHoursDrop {
   }
 }
 
-crate::moved!(OwnRestHoursDrop);
+crate::moved!(OwnRestHoursDrop {
+  id: "dropOwnRestHours",
+  summary: "Remove a rest window of a person's own.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON, PEAK_HOURS_ID_IN_PATH],
+  answers: [204],
+  codes: ["bad-request", "forbidden", "not-found", "access-unchecked"],
+});

@@ -126,7 +126,13 @@ impl Route for SupervisorMemorySharesRead {
   }
 }
 
-crate::moved!(SupervisorMemorySharesRead);
+crate::moved!(SupervisorMemorySharesRead {
+  id: "getSupervisorMemoryShares",
+  summary: "The supervisors a supervisor shares its memories with.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: SupervisorMemoryShares],
+  codes: ["not-found"],
+});
 
 // The names `with` lists.
 fn listed(body: &Value) -> Result<BTreeSet<String>, Refused> {
@@ -257,4 +263,11 @@ impl Route for SupervisorMemorySharesChange {
   }
 }
 
-crate::moved!(SupervisorMemorySharesChange);
+crate::moved!(SupervisorMemorySharesChange {
+  id: "setSupervisorMemoryShares",
+  summary: "Set whom a supervisor shares its memories with.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  body: SupervisorMemorySharesChange,
+  answers: [200: SupervisorMemoryShares],
+  codes: ["bad-request", "forbidden", "not-found", "access-unchecked", "room-bound"],
+});

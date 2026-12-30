@@ -50,4 +50,11 @@ impl Route for GetUnitGround {
   }
 }
 
-crate::moved!(GetUnitGround);
+crate::moved!(GetUnitGround {
+  id: "getUnitGround",
+  tag: "person-ground",
+  summary: "An organisation unit's own ground as agency keeps it: each of its agents' work folder.",
+  params: [Param { name: "unit", place: "path", required: true, kind: "integer", description: "the unit" }],
+  answers: [200: UnitGround],
+  codes: ["bad-request", "forbidden"],
+});

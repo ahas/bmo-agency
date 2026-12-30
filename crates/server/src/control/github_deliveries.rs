@@ -63,4 +63,11 @@ impl Route for GithubDelivery {
   }
 }
 
-crate::moved!(GithubDelivery);
+crate::moved!(GithubDelivery {
+  id: "createGithubDeliveries",
+  tag: "pull-request-reviews",
+  summary: "One GitHub delivery of a pull request event, checked against the webhook secret and acted on after the answer.",
+  body: GithubEvent,
+  answers: [202: GithubDeliveryTaken],
+  codes: ["bad-signature", "no-webhook-secret"],
+});

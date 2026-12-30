@@ -140,7 +140,13 @@ impl Route for PersonalModelList {
   }
 }
 
-crate::moved!(PersonalModelList);
+crate::moved!(PersonalModelList {
+  id: "listPersonalModels",
+  tag: "accounts",
+  summary: "The signed-in person's own local AIs, and whether their chain lets them add one.",
+  answers: [200: PersonalModels],
+  codes: ["forbidden"],
+});
 
 /// `PUT /personal-models/{name}`: a local AI of the signed-in person's own made, or the one of that name changed.
 pub struct PersonalModelPut;
@@ -277,7 +283,23 @@ impl Route for PersonalModelPut {
   }
 }
 
-crate::moved!(PersonalModelPut);
+crate::moved!(PersonalModelPut {
+  id: "putPersonalModel",
+  tag: "accounts",
+  summary: "Add or change a local AI of the signed-in person's own, served on their PC.",
+  params: [NAME_IN_PATH_LOCAL_AI],
+  body: PersonalModelAsk,
+  answers: [200: PersonalModel, 201: PersonalModel],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "personal-local-ai-withheld",
+    "no-pc",
+    "no-port",
+    "unknown-model",
+    "access-unchecked",
+  ],
+});
 
 /// `PATCH /personal-models/{name}`: one of the person's local AIs turned on or off.
 pub struct PersonalModelChange;
@@ -316,7 +338,15 @@ impl Route for PersonalModelChange {
   }
 }
 
-crate::moved!(PersonalModelChange);
+crate::moved!(PersonalModelChange {
+  id: "changePersonalModel",
+  tag: "accounts",
+  summary: "Turn one of the person's local AIs on or off.",
+  params: [NAME_IN_PATH_LOCAL_AI],
+  body: PersonalModelChange,
+  answers: [200: PersonalModel],
+  codes: ["bad-request", "forbidden", "personal-local-ai-withheld", "unknown-model", "access-unchecked"],
+});
 
 /// `DELETE /personal-models/{name}`: one of the person's local AIs removed, as the registry removes a registration;
 /// their secret stays where the console keeps it.
@@ -344,7 +374,14 @@ impl Route for PersonalModelRemove {
   }
 }
 
-crate::moved!(PersonalModelRemove);
+crate::moved!(PersonalModelRemove {
+  id: "deletePersonalModel",
+  tag: "accounts",
+  summary: "Remove one of the person's local AIs.",
+  params: [NAME_IN_PATH_LOCAL_AI],
+  answers: [204],
+  codes: ["forbidden", "unknown-model", "conflict"],
+});
 
 /// A person's local AIs switched off as they are off-boarded (docs/supply.md, 「What a person brings」): how many
 /// were on.

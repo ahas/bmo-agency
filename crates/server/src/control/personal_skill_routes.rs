@@ -61,7 +61,13 @@ impl Route for ListPersonalSkills {
   }
 }
 
-crate::moved!(ListPersonalSkills);
+crate::moved!(ListPersonalSkills {
+  id: "listPersonalSkills",
+  summary: "The account's skills at home, its own and its installed copies.",
+  params: [OWNER_ACCOUNT_IN_PATH],
+  answers: [200: PersonalSkillList],
+  codes: ["bad-request", "forbidden"],
+});
 
 /// `GET /personal-skills/{ownerAccount}/{name}`: one skill's files.
 pub struct GetPersonalSkill;
@@ -87,7 +93,13 @@ impl Route for GetPersonalSkill {
   }
 }
 
-crate::moved!(GetPersonalSkill);
+crate::moved!(GetPersonalSkill {
+  id: "getPersonalSkill",
+  summary: "One skill's files.",
+  params: [OWNER_ACCOUNT_IN_PATH, SKILL_NAME_IN_PATH],
+  answers: [200: PersonalSkillFiles],
+  codes: ["bad-request", "forbidden", "not-found"],
+});
 
 /// `PUT /personal-skills/{ownerAccount}/{name}`: one of the account's own skills saved whole.
 pub struct PutPersonalSkill;
@@ -108,7 +120,14 @@ impl Route for PutPersonalSkill {
   }
 }
 
-crate::moved!(PutPersonalSkill);
+crate::moved!(PutPersonalSkill {
+  id: "putPersonalSkill",
+  summary: "Save one of the account's own skills whole.",
+  params: [OWNER_ACCOUNT_IN_PATH, SKILL_NAME_IN_PATH],
+  body: PersonalSkillSave,
+  answers: [200: PersonalSkill],
+  codes: ["bad-request", "forbidden", "name-taken", "personal-apps-withheld", "access-unchecked"],
+});
 
 /// `DELETE /personal-skills/{ownerAccount}/{name}`: one of the account's own skills removed, with its attachments.
 pub struct RemovePersonalSkill;
@@ -128,4 +147,10 @@ impl Route for RemovePersonalSkill {
   }
 }
 
-crate::moved!(RemovePersonalSkill);
+crate::moved!(RemovePersonalSkill {
+  id: "removePersonalSkill",
+  summary: "Remove one of the account's own skills and every attachment of it.",
+  params: [OWNER_ACCOUNT_IN_PATH, SKILL_NAME_IN_PATH],
+  answers: [200: PersonalSkillRemoved],
+  codes: ["bad-request", "forbidden", "not-found", "installed-copy"],
+});

@@ -199,7 +199,13 @@ impl Route for Relays {
   }
 }
 
-crate::moved!(Relays);
+crate::moved!(Relays {
+  id: "createRelay",
+  summary: "Hand a line from one BMO to another person's BMO, recorded for both sides; a line the receiving BMO will not take is refused and the sender told.",
+  body: RelayAsk,
+  answers: [201: Relay],
+  codes: ["bad-request", "not-found", "conflict", "room-bound"],
+});
 
 /// `POST /chats`: open a chat into another person's room and hand it a line (docs/relays.md).
 pub struct Chats;
@@ -216,7 +222,14 @@ impl Route for Chats {
   }
 }
 
-crate::moved!(Chats);
+crate::moved!(Chats {
+  id: "createChat",
+  tag: "relays",
+  summary: "Open a chat into another person's room and hand it a line, answered with the receiving BMO's answer; a refusal is reported to the sender.",
+  body: RelayAsk,
+  answers: [201: Relay],
+  codes: ["bad-request", "not-found", "conflict", "room-bound"],
+});
 
 /// `GET /relays`: the relays one BMO sent or received, the latest first (docs/relays.md).
 pub struct RelayList;
@@ -246,4 +259,19 @@ impl Route for RelayList {
   }
 }
 
-crate::moved!(RelayList);
+crate::moved!(RelayList {
+  id: "listRelays",
+  summary: "The relays one BMO sent or received, the latest first.",
+  params: [
+    Param {
+      name: "agent",
+      place: "query",
+      required: true,
+      kind: "string",
+      description: "the BMO's name",
+    },
+    LIMIT_IN_QUERY,
+  ],
+  answers: [200: RelayPage],
+  codes: ["bad-request"],
+});

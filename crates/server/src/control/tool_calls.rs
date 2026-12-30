@@ -88,4 +88,10 @@ pub async fn tool_called(ground: &Ground, asked: ToolCallAsk) -> Result<ToolCall
   }
 }
 
-crate::moved!(CallTool);
+crate::moved!(CallTool {
+  id: "createToolCalls",
+  summary: "Call one tool under a worker session of a job's run.",
+  body: ToolCallAsk,
+  answers: [200: ToolCalled],
+  codes: ["bad-request", "no-tools", "tool-host-unreached"],
+});

@@ -90,7 +90,12 @@ impl Route for DocumentsReload {
   }
 }
 
-crate::moved!(DocumentsReload);
+crate::moved!(DocumentsReload {
+  id: "createDocumentMoves",
+  summary: "Word that session documents moved, so sessions read them again.",
+  body: DocumentMoveAsk,
+  answers: [201: DocumentMove],
+});
 
 /// The shared rulebooks named, as the deploy tree holds them.
 pub struct Rulebooks;
@@ -131,4 +136,19 @@ impl Route for Rulebooks {
   }
 }
 
-crate::moved!(Rulebooks);
+crate::moved!(Rulebooks {
+  id: "getRulebooks",
+  tag: "prompt-documents",
+  summary: "The shared rulebooks named, as the deploy tree holds them.",
+  params: [
+    Param {
+      name: "names",
+      place: "query",
+      required: true,
+      kind: "string",
+      description: "a comma-separated list",
+    },
+  ],
+  answers: [200: Rulebooks],
+  codes: ["bad-request", "not-found"],
+});

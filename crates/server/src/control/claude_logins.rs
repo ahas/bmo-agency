@@ -485,7 +485,26 @@ impl Route for StartClaudeLogin {
   }
 }
 
-crate::moved!(StartClaudeLogin);
+crate::moved!(StartClaudeLogin {
+  id: "startClaudeLogin",
+  tag: "fallback",
+  summary: "Start a Claude account's sign-in through the CLI: an account there, or a new one by name.",
+  body: ClaudeLoginStart,
+  answers: [201: ClaudeLoginStarted],
+  codes: [
+    "account-or-name",
+    "unknown-account",
+    "not-a-directory",
+    "directory-taken",
+    "name-taken",
+    "no-link",
+    "node-not-attached",
+    "node-not-ready",
+    "login-elsewhere",
+    "no-cli",
+    "pane-unread",
+  ],
+});
 
 fn no_sign_in(login: &str) -> Refused {
   Refused::new(StatusCode::NOT_FOUND, fill_marks(&words().none, &[("login", login)]))
@@ -572,7 +591,15 @@ impl Route for ClaudeLoginCode {
   }
 }
 
-crate::moved!(ClaudeLoginCode);
+crate::moved!(ClaudeLoginCode {
+  id: "codeClaudeLogin",
+  tag: "fallback",
+  summary: "Hand a sign-in the code its page showed; the accounts once the login is written.",
+  params: [LOGIN_IN_PATH],
+  body: ClaudeLoginCode,
+  answers: [200: Fallback],
+  codes: ["no-sign-in", "sign-in-refused"],
+});
 
 /// `DELETE /claude-logins/{login}`: a sign-in given up, its CLI ended and a new account's empty directory taken
 /// away.
@@ -597,7 +624,14 @@ impl Route for GiveUpClaudeLogin {
   }
 }
 
-crate::moved!(GiveUpClaudeLogin);
+crate::moved!(GiveUpClaudeLogin {
+  id: "giveUpClaudeLogin",
+  tag: "fallback",
+  summary: "Give a sign-in up, ending the CLI it holds.",
+  params: [LOGIN_IN_PATH],
+  answers: [204],
+  codes: ["no-sign-in"],
+});
 
 /// The pane a person's sign-in runs in on their node, in that node's herdr session.
 struct NodePane {

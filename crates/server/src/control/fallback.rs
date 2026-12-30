@@ -254,7 +254,12 @@ impl Route for FallbackView {
   }
 }
 
-crate::moved!(FallbackView);
+crate::moved!(FallbackView {
+  id: "getFallback",
+  summary: "The fallback roads, the Claude accounts and whether the fallback is answering.",
+  params: [OWNED_IN_QUERY],
+  answers: [200: Fallback],
+});
 
 // An account's secret not resolved: a name the caller fixes.
 fn secret_refused(refused: SecretRefused) -> Refused {
@@ -599,4 +604,10 @@ impl Route for FallbackChange {
   }
 }
 
-crate::moved!(FallbackChange);
+crate::moved!(FallbackChange {
+  id: "changeFallback",
+  summary: "Change the fallback roads and the Claude accounts.",
+  body: FallbackChange,
+  answers: [200: Fallback],
+  codes: ["forbidden", "unknown-account"],
+});

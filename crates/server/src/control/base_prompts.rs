@@ -447,7 +447,22 @@ impl Route for BasePrompts {
   }
 }
 
-crate::moved!(BasePrompts);
+crate::moved!(BasePrompts {
+  id: "listPromptDocuments",
+  summary: "Deployed prompt documents: base prompts, rulebooks, personas, agent definitions, system prompts.",
+  params: [
+    Param {
+      name: "kind",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "",
+    },
+    AGENT_NAME_IN_QUERY,
+    NAMES_IN_QUERY,
+  ],
+  answers: [200: PromptDocumentPage],
+});
 
 /// One change: a prompt made, saved or removed, or an agent's choice, answered with the prompts as
 /// they then stand.
@@ -503,7 +518,14 @@ impl Route for BasePromptChange {
   }
 }
 
-crate::moved!(BasePromptChange);
+crate::moved!(BasePromptChange {
+  id: "changePromptDocument",
+  summary: "Change a base prompt or its chooser.",
+  params: [DOCUMENT_NAME_IN_PATH],
+  body: PromptDocumentChange,
+  answers: [200: PromptDocument],
+  codes: ["not-found"],
+});
 
 /// One prompt document, by its name.
 pub struct PromptDocument;
@@ -542,4 +564,10 @@ impl Route for PromptDocument {
   }
 }
 
-crate::moved!(PromptDocument);
+crate::moved!(PromptDocument {
+  id: "getPromptDocument",
+  summary: "One prompt document with its version.",
+  params: [DOCUMENT_NAME_IN_PATH],
+  answers: [200: PromptDocument],
+  codes: ["not-found"],
+});

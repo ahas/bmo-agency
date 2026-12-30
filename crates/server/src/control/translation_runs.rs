@@ -59,4 +59,11 @@ impl Route for CreateTranslationRun {
   }
 }
 
-crate::moved!(CreateTranslationRun);
+crate::moved!(CreateTranslationRun {
+  id: "createTranslationRuns",
+  tag: "translations",
+  summary: "Translate one text on the translator runner's road, answered whole.",
+  body: TranslationRunAsk,
+  answers: [200: TranslationRun],
+  codes: ["bad-request", "no-login-open", "too-large", "no-answer"],
+});

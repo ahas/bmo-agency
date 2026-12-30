@@ -78,4 +78,10 @@ pub fn workspace(data_root: &std::path::Path, agent: &str) -> String {
   tool_call::agent_workspace(data_root, agent).to_string_lossy().into_owned()
 }
 
-crate::moved!(GetPersonGround);
+crate::moved!(GetPersonGround {
+  id: "getPersonGround",
+  summary: "The account's own ground as agency keeps it: its isolation home, and each of its agents' work folder.",
+  params: [OWNER_ACCOUNT_IN_PATH],
+  answers: [200: PersonGround],
+  codes: ["bad-request", "forbidden"],
+});

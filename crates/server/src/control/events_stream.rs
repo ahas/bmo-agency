@@ -161,7 +161,12 @@ impl Route for EventStream {
   }
 }
 
-crate::moved!(EventStream);
+crate::moved!(EventStream {
+  id: "streamEvents",
+  summary: "The agency's one stream.",
+  params: [AFTER_IN_QUERY, KINDS_IN_QUERY, AGENT_NAME_IN_QUERY],
+  answers: [200: EventPage + stream],
+});
 
 /// Whether a word is an event's kind as agency names one: lowercase letters, digits and hyphens, between
 /// dots, as `session.created` and `job.ended`.
@@ -205,4 +210,9 @@ impl Route for EventPublish {
   }
 }
 
-crate::moved!(EventPublish);
+crate::moved!(EventPublish {
+  id: "createEvents",
+  summary: "A process of the agency's own publishes an event.",
+  body: PublishedEvent,
+  answers: [201: PublishedEvent],
+});

@@ -51,7 +51,13 @@ impl Route for ListAttachments {
   }
 }
 
-crate::moved!(ListAttachments);
+crate::moved!(ListAttachments {
+  id: "listAttachments",
+  summary: "The account's holders, what each line takes, the built-ins each is handed and what is attached to each, the skills and MCP servers that may be, and whether the person may change them.",
+  params: [OWNER_ACCOUNT_IN_PATH],
+  answers: [200: AttachmentList],
+  codes: ["bad-request", "forbidden", "app-refused"],
+});
 
 /// `PUT /attachments/{ownerAccount}/{holderKind}/{holder}`: one holder's attached skills and MCP servers set whole.
 pub struct SetAttachments;
@@ -82,4 +88,36 @@ impl Route for SetAttachments {
   }
 }
 
-crate::moved!(SetAttachments);
+crate::moved!(SetAttachments {
+  id: "setAttachments",
+  summary: "Set one holder's attached skills and MCP servers whole, and the built-ins it uses where the body names them.",
+  params: [
+    OWNER_ACCOUNT_IN_PATH,
+    Param {
+      name: "holderKind",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "supervisor or agent",
+    },
+    Param {
+      name: "holder",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "the holder's name",
+    },
+  ],
+  body: AttachmentSet,
+  answers: [200: AttachmentHolder],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "line-takes-none",
+    "app-refused",
+    "agent-extensions-withheld",
+    "declared-fixed",
+    "access-unchecked",
+  ],
+});

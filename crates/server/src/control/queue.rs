@@ -20,4 +20,8 @@ impl Route for QueueStanding {
   }
 }
 
-crate::moved!(QueueStanding);
+crate::moved!(QueueStanding {
+  id: "getQueueStanding",
+  summary: "The queue as the last minute pass read it, each subject with why it does not start.",
+  answers: [200: QueueStanding],
+});

@@ -457,4 +457,11 @@ impl Route for SupplyTest {
   }
 }
 
-crate::moved!(SupplyTest);
+crate::moved!(SupplyTest {
+  id: "testSupply",
+  tag: "accounts",
+  summary: "Test whether a supply source of a road answers now: the person's own, or the platform's.",
+  body: SupplyTestAsk,
+  answers: [200: SupplyTested],
+  codes: ["bad-request", "forbidden"],
+});

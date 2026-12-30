@@ -173,7 +173,13 @@ impl Route for OwnRoleList {
   }
 }
 
-crate::moved!(OwnRoleList);
+crate::moved!(OwnRoleList {
+  id: "ownRoles",
+  summary: "The platform's roles as a person reads them, their own roles, and what they may change.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON],
+  answers: [200: OwnRoleList],
+  codes: ["bad-request", "forbidden", "access-unchecked"],
+});
 
 fn refuse_platforms(body: &Map<String, Value>) -> Result<(), Refused> {
   match PLATFORMS.iter().find(|field| body.contains_key(**field)) {
@@ -292,7 +298,21 @@ impl Route for OwnRoleCreate {
   }
 }
 
-crate::moved!(OwnRoleCreate);
+crate::moved!(OwnRoleCreate {
+  id: "createOwnRole",
+  summary: "Add a role of the person's own, with one agent of it.",
+  params: [OWNER_ACCOUNT_IN_PATH_PERSON],
+  body: OwnRoleAsk,
+  answers: [201: OwnMadeRole],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "own-roles-withheld",
+    "too-many-roles",
+    "agent-added-meanwhile",
+    "access-unchecked",
+  ],
+});
 
 async fn change_own(ground: &Ground, held: AgentRole, body: &Value) -> Result<(), Refused> {
   let named = body_fields(body)?;
@@ -472,7 +492,32 @@ impl Route for OwnRoleChange {
   }
 }
 
-crate::moved!(OwnRoleChange);
+crate::moved!(OwnRoleChange {
+  id: "changeOwnRole",
+  summary: "Change a role of the person's own, or what they lay over one of the platform's.",
+  params: [
+    OWNER_ACCOUNT_IN_PATH_PERSON,
+    Param {
+      name: "roleName",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "the role",
+    },
+  ],
+  body: OwnRoleChange,
+  answers: [200: OwnRoleShown],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "own-roles-withheld",
+    "declaration-locked",
+    "declared-fixed",
+    "role-needed",
+    "access-unchecked",
+  ],
+});
 
 /// `DELETE /own-roles/{ownerAccount}/{roleName}`: the person's own role removed with its agents, or a role of the
 /// platform's put back as it stands there. Open whatever the chain withholds, since it only takes the person's own
@@ -509,4 +554,19 @@ impl Route for OwnRoleDelete {
   }
 }
 
-crate::moved!(OwnRoleDelete);
+crate::moved!(OwnRoleDelete {
+  id: "removeOwnRole",
+  summary: "Remove a role of the person's own, or put a role of the platform's back as it stands there.",
+  params: [
+    OWNER_ACCOUNT_IN_PATH_PERSON,
+    Param {
+      name: "roleName",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "the role",
+    },
+  ],
+  answers: [204],
+  codes: ["bad-request", "forbidden", "not-found", "conflict", "access-unchecked"],
+});

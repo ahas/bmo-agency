@@ -1303,7 +1303,13 @@ impl Route for SupervisorSettingsRead {
   }
 }
 
-crate::moved!(SupervisorSettingsRead);
+crate::moved!(SupervisorSettingsRead {
+  id: "getSupervisorSettings",
+  summary: "A supervisor's settings, its system prompt and its room sessions.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: SupervisorSettings],
+  codes: ["not-found"],
+});
 
 /// A save of one supervisor's settings, answered with the supervisor as it then stands.
 pub struct SupervisorSettingsChange;
@@ -1395,4 +1401,11 @@ impl Route for SupervisorSettingsChange {
   }
 }
 
-crate::moved!(SupervisorSettingsChange);
+crate::moved!(SupervisorSettingsChange {
+  id: "changeSupervisorSettings",
+  summary: "Change a supervisor's reference switch, persona, generation settings, registration or thinking.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  body: SupervisorSettingsChange,
+  answers: [200: SupervisorSettings],
+  codes: ["bad-request", "not-found"],
+});

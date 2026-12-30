@@ -183,7 +183,11 @@ impl Route for ListProviders {
   }
 }
 
-crate::moved!(ListProviders);
+crate::moved!(ListProviders {
+  id: "listProviders",
+  summary: "Providers in walk order.",
+  answers: [200: ProviderPage],
+});
 
 /// `POST /providers`: a custom provider added from its whole form (docs/providers.md).
 pub struct AddProvider;
@@ -209,7 +213,13 @@ impl Route for AddProvider {
   }
 }
 
-crate::moved!(AddProvider);
+crate::moved!(AddProvider {
+  id: "addProvider",
+  summary: "Add a custom provider from its form.",
+  body: ProviderAdd,
+  answers: [201: Provider],
+  codes: ["provider-name-taken", "forbidden"],
+});
 
 /// `DELETE /providers/{providerName}`: a custom provider removed; a built-in one is refused.
 pub struct RemoveProvider;
@@ -235,7 +245,13 @@ impl Route for RemoveProvider {
   }
 }
 
-crate::moved!(RemoveProvider);
+crate::moved!(RemoveProvider {
+  id: "removeProvider",
+  summary: "Remove a custom provider; a built-in one is refused.",
+  params: [PROVIDER_NAME_IN_PATH],
+  answers: [204],
+  codes: ["not-found", "built-in", "forbidden"],
+});
 
 /// `GET /providers/{providerName}`: one provider.
 pub struct ProviderRoute;
@@ -251,7 +267,13 @@ impl Route for ProviderRoute {
   }
 }
 
-crate::moved!(ProviderRoute);
+crate::moved!(ProviderRoute {
+  id: "getProvider",
+  summary: "One provider.",
+  params: [PROVIDER_NAME_IN_PATH],
+  answers: [200: Provider],
+  codes: ["not-found"],
+});
 
 /// `PATCH /providers/{providerName}`: the owner's switch on a provider thrown; the last provider left on is not
 /// turned off.
@@ -371,7 +393,14 @@ async fn going_on(db: &sea_orm::DatabaseConnection, provider: &str) -> Result<bo
   Ok(row.is_some())
 }
 
-crate::moved!(ChangeProvider);
+crate::moved!(ChangeProvider {
+  id: "changeProvider",
+  summary: "Change a provider.",
+  params: [PROVIDER_NAME_IN_PATH],
+  body: ProviderChange,
+  answers: [200: Provider],
+  codes: ["not-found", "built-in", "forbidden"],
+});
 
 // The names a platform window may be for: every provider there is.
 async fn every_name(db: &sea_orm::DatabaseConnection) -> Result<BTreeSet<String>, Refused> {
@@ -400,7 +429,14 @@ impl Route for AddPeakHours {
   }
 }
 
-crate::moved!(AddPeakHours);
+crate::moved!(AddPeakHours {
+  id: "addPeakHours",
+  tag: "providers",
+  summary: "Add a window to the platform's peak hours, for every provider or those it names. A platform administrator's alone.",
+  body: PeakHoursWrite,
+  answers: [201: PeakHours],
+  codes: ["bad-request", "forbidden"],
+});
 
 /// `PUT /peak-hours/{id}`: a window of the platform's written anew.
 pub struct ChangePeakHours;
@@ -423,7 +459,15 @@ impl Route for ChangePeakHours {
   }
 }
 
-crate::moved!(ChangePeakHours);
+crate::moved!(ChangePeakHours {
+  id: "changePeakHours",
+  tag: "providers",
+  summary: "Write a window of the platform's peak hours anew. A platform administrator's alone.",
+  params: [PEAK_HOURS_ID_IN_PATH],
+  body: PeakHoursWrite,
+  answers: [200: PeakHours],
+  codes: ["bad-request", "forbidden", "not-found"],
+});
 
 /// `DELETE /peak-hours/{id}`: a window of the platform's taken away.
 pub struct RemovePeakHours;
@@ -443,7 +487,14 @@ impl Route for RemovePeakHours {
   }
 }
 
-crate::moved!(RemovePeakHours);
+crate::moved!(RemovePeakHours {
+  id: "removePeakHours",
+  tag: "providers",
+  summary: "Remove a window of the platform's peak hours, a seeded one included: a removed seed is not given again. A platform administrator's alone.",
+  params: [PEAK_HOURS_ID_IN_PATH],
+  answers: [204],
+  codes: ["forbidden", "not-found"],
+});
 
 /// `GET /provider-models/{providerName}`: the models an order's entry may name on a provider, as its own
 /// catalogue offers them; a catalogue that cannot be read answers the provider's refusal.
@@ -485,7 +536,14 @@ impl Route for ProviderModels {
   }
 }
 
-crate::moved!(ProviderModels);
+crate::moved!(ProviderModels {
+  id: "listProviderModels",
+  tag: "providers",
+  summary: "The models a provider holds, for an order's chooser.",
+  params: [PROVIDER_NAME_IN_PATH],
+  answers: [200: ProviderModels],
+  codes: ["service-unavailable"],
+});
 
 /// Each model's window, answer ceiling and thinking default, where its provider states them: the registry's
 /// registrations, and a gateway road's members; none for a provider whose catalogue states none. A registration
@@ -550,7 +608,12 @@ impl Route for CheckPin {
   }
 }
 
-crate::moved!(CheckPin);
+crate::moved!(CheckPin {
+  id: "makePinChecks",
+  summary: "Read a worker pin value: auto, a provider, or a provider's model.",
+  body: PinCheckAsk,
+  answers: [200: PinCheck],
+});
 
 /// A model of a provider, by the name the path and the query give it: the provider and the model apart.
 pub fn model_key(key: &str, provider: Option<&str>) -> (String, String) {
@@ -621,4 +684,10 @@ impl Route for ModelHealth {
   }
 }
 
-crate::moved!(ModelHealth);
+crate::moved!(ModelHealth {
+  id: "getModel",
+  summary: "One model and its health.",
+  params: [MODEL_KEY_IN_PATH],
+  answers: [200: Model],
+  codes: ["not-found"],
+});

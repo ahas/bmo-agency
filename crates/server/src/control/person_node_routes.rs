@@ -47,7 +47,11 @@ impl Route for ListPersonNodes {
   }
 }
 
-crate::moved!(ListPersonNodes);
+crate::moved!(ListPersonNodes {
+  id: "listPersonNodes",
+  summary: "Every account's node, by account.",
+  answers: [200: PersonNodeList],
+});
 
 /// Who a call sets a record or gives a unit a node as, read as every caller is (docs/api.md, 「Who a caller acts
 /// for」): the person `Owner-Key` names, an administrator where the account service's relations answer them `admin`
@@ -248,7 +252,21 @@ impl Route for SetPersonNode {
   }
 }
 
-crate::moved!(SetPersonNode);
+crate::moved!(SetPersonNode {
+  id: "putPersonNode",
+  summary: "Set one node an account owns, beside its others: co-owned, its own machine, its default.",
+  params: [OWNER_ACCOUNT_IN_PATH],
+  body: PersonNodeAsk,
+  answers: [200: PersonNode],
+  codes: [
+    "not-a-hub-node",
+    "node-taken",
+    "not-in-unit",
+    "forbidden",
+    "access-unchecked",
+    "upstream-failed",
+  ],
+});
 
 /// `DELETE /person-nodes/{ownerAccount}`: an account's node taken away.
 pub struct ClearPersonNode;
@@ -280,7 +298,22 @@ impl Route for ClearPersonNode {
   }
 }
 
-crate::moved!(ClearPersonNode);
+crate::moved!(ClearPersonNode {
+  id: "deletePersonNode",
+  summary: "Take an account's nodes away, or one of them.",
+  params: [
+    OWNER_ACCOUNT_IN_PATH,
+    Param {
+      name: "node",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "the one node taken away, the rest standing",
+    },
+  ],
+  answers: [204],
+  codes: ["not-found", "forbidden", "access-unchecked"],
+});
 
 /// `GET /nodes/{nodeName}/access`: whose node it is, and whether a caller named as `agent` reaches it. The
 /// `agent` may stand out: the node service's owners' read wants the owners alone and names no tool session.
@@ -318,7 +351,42 @@ impl Route for NodeAccess {
   }
 }
 
-crate::moved!(NodeAccess);
+crate::moved!(NodeAccess {
+  id: "getNodeAccess",
+  tag: "person-nodes",
+  summary: "Whether a caller reaches a node: its owners, whether it is shared, its units, the caller's account and the administrator's grant.",
+  params: [
+    Param {
+      name: "nodeName",
+      place: "path",
+      required: true,
+      kind: "string",
+      description: "the node",
+    },
+    Param {
+      name: "agent",
+      place: "query",
+      required: true,
+      kind: "string",
+      description: "the caller's tool session's holder",
+    },
+    Param {
+      name: "role",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "the role its record's labels name",
+    },
+    Param {
+      name: "checkout",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "the folder its record's labels name",
+    },
+  ],
+  answers: [200: NodeAccess],
+});
 
 /// `GET /nodes/reach?account=`: the nodes one account reaches, the whole rule of `docs/person-nodes.md`,
 /// 「Who reaches a node」 in one read for a service above that lists machines for a person: the nodes its
@@ -350,7 +418,22 @@ impl Route for NodeReach {
   }
 }
 
-crate::moved!(NodeReach);
+crate::moved!(NodeReach {
+  id: "getNodeReach",
+  tag: "person-nodes",
+  summary: "The nodes an account reaches: its records' nodes, and the platform's shared nodes besides for a platform administrator's account.",
+  params: [
+    Param {
+      name: "account",
+      place: "query",
+      required: true,
+      kind: "string",
+      description: "the account's id, written out as a decimal number",
+    },
+  ],
+  answers: [200: NodeReach],
+  codes: ["bad-request", "upstream-failed"],
+});
 
 fn unit_of(call: &Call) -> Result<i64, Refused> {
   call
@@ -401,7 +484,11 @@ impl Route for ListUnitNodes {
   }
 }
 
-crate::moved!(ListUnitNodes);
+crate::moved!(ListUnitNodes {
+  id: "listUnitNodes",
+  summary: "Every unit's nodes, by unit and node.",
+  answers: [200: UnitNodeList],
+});
 
 /// `PUT /unit-nodes/{unit}`: a node given to a unit.
 pub struct SetUnitNode;
@@ -443,7 +530,14 @@ impl Route for SetUnitNode {
   }
 }
 
-crate::moved!(SetUnitNode);
+crate::moved!(SetUnitNode {
+  id: "putUnitNode",
+  summary: "Give a unit a node, beside the ones it holds.",
+  params: [UNIT_IN_PATH_TEXT],
+  body: UnitNodeAsk,
+  answers: [200: UnitNode],
+  codes: ["not-a-hub-node", "node-taken", "forbidden", "access-unchecked", "upstream-failed"],
+});
 
 /// `DELETE /unit-nodes/{unit}?node=`: a node taken from a unit, the designations onto it standing.
 pub struct ClearUnitNode;
@@ -471,4 +565,19 @@ impl Route for ClearUnitNode {
   }
 }
 
-crate::moved!(ClearUnitNode);
+crate::moved!(ClearUnitNode {
+  id: "deleteUnitNode",
+  summary: "Take a node from a unit.",
+  params: [
+    UNIT_IN_PATH_TEXT,
+    Param {
+      name: "node",
+      place: "query",
+      required: true,
+      kind: "string",
+      description: "the node taken away",
+    },
+  ],
+  answers: [204],
+  codes: ["not-found", "forbidden", "access-unchecked"],
+});

@@ -73,7 +73,12 @@ impl Route for FunctionList {
   }
 }
 
-crate::moved!(FunctionList);
+crate::moved!(FunctionList {
+  id: "getAgentFunctions",
+  summary: "Every feature an agent is picked for, and how each stands.",
+  answers: [200: AgentFunctionList],
+  codes: ["forbidden"],
+});
 
 /// `PUT /agent-functions/{name}`: the feature's agent picked, switched off or left to the default.
 pub struct FunctionPick;
@@ -118,4 +123,11 @@ impl Route for FunctionPick {
   }
 }
 
-crate::moved!(FunctionPick);
+crate::moved!(FunctionPick {
+  id: "putAgentFunctions",
+  summary: "The agent of one feature picked, switched off or left to the default.",
+  params: [FUNCTION_IN_PATH],
+  body: AgentFunctionChange,
+  answers: [200: AgentFunction],
+  codes: ["forbidden", "not-found", "bad-request", "unknown-agent"],
+});

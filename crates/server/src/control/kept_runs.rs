@@ -31,7 +31,20 @@ impl Route for ReadKeptRuns {
   }
 }
 
-crate::moved!(ReadKeptRuns);
+crate::moved!(ReadKeptRuns {
+  id: "listKeptRuns",
+  summary: "The shells jobs left running past their ends.",
+  params: [
+    Param {
+      name: "run",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "the run's name whose kept shells are read, every run's without it",
+    },
+  ],
+  answers: [200: KeptRunList],
+});
 
 fn told(shell: KeptShell) -> KeptRun {
   KeptRun {

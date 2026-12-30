@@ -101,7 +101,11 @@ impl Route for SettingsRead {
   }
 }
 
-crate::moved!(SettingsRead);
+crate::moved!(SettingsRead {
+  id: "getSettings",
+  summary: "Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, the subagent cap, the background work's processor and memory shares and spared units, and the unswapped units.",
+  answers: [200: Settings],
+});
 
 // The platform's word written, the refusal of a chain that cannot be reached kept in the route's words.
 async fn write(ground: &Ground, standing: &Standing, value: Value, field: &str) -> Result<(), Refused> {
@@ -373,4 +377,10 @@ impl Route for SettingsWrite {
   }
 }
 
-crate::moved!(SettingsWrite);
+crate::moved!(SettingsWrite {
+  id: "changeSettings",
+  summary: "Change the agency's switches.",
+  body: SettingsAsk,
+  answers: [200: Settings],
+  codes: ["room-bound"],
+});

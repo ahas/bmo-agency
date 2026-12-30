@@ -22,7 +22,12 @@ impl Route for RunOvertime {
   }
 }
 
-crate::moved!(RunOvertime);
+crate::moved!(RunOvertime {
+  id: "listOvertimeRequests",
+  summary: "Runs asking for more time.",
+  params: [OPEN_IN_QUERY],
+  answers: [200: OvertimeRequestPage],
+});
 
 /// A verdict on an ask.
 pub struct RunOvertimeVerdict;
@@ -80,4 +85,11 @@ impl Route for RunOvertimeVerdict {
   }
 }
 
-crate::moved!(RunOvertimeVerdict);
+crate::moved!(RunOvertimeVerdict {
+  id: "changeOvertimeRequest",
+  summary: "Answer an overtime request.",
+  params: [Param { name: "requestId", place: "path", required: true, kind: "integer", description: "" }],
+  body: OvertimeAnswer,
+  answers: [200: OvertimeRequest],
+  codes: ["not-found"],
+});

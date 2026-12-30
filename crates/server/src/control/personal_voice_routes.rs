@@ -35,7 +35,13 @@ impl Route for ListPersonalVoices {
   }
 }
 
-crate::moved!(ListPersonalVoices);
+crate::moved!(ListPersonalVoices {
+  id: "listPersonalVoices",
+  summary: "The voices the account added.",
+  params: [OWNER_ACCOUNT_IN_PATH],
+  answers: [200: PersonalVoices],
+  codes: ["bad-request", "forbidden"],
+});
 
 /// `PUT /personal-voices/{ownerAccount}/{name}`: a voice added from a public GitHub repository, or changed.
 pub struct PutPersonalVoice;
@@ -56,7 +62,21 @@ impl Route for PutPersonalVoice {
   }
 }
 
-crate::moved!(PutPersonalVoice);
+crate::moved!(PutPersonalVoice {
+  id: "putPersonalVoice",
+  summary: "Add or change a voice from the files of a public GitHub repository.",
+  params: [OWNER_ACCOUNT_IN_PATH, VOICE_NAME_IN_PATH],
+  body: PersonalVoiceSave,
+  answers: [200: PersonalVoice],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "no-speech",
+    "upstream-failed",
+    "personal-apps-withheld",
+    "access-unchecked",
+  ],
+});
 
 /// `DELETE /personal-voices/{ownerAccount}/{name}`: a voice the account added removed, with every choice of it.
 pub struct RemovePersonalVoice;
@@ -76,7 +96,13 @@ impl Route for RemovePersonalVoice {
   }
 }
 
-crate::moved!(RemovePersonalVoice);
+crate::moved!(RemovePersonalVoice {
+  id: "removePersonalVoice",
+  summary: "Remove a voice the account added and every choice of it.",
+  params: [OWNER_ACCOUNT_IN_PATH, VOICE_NAME_IN_PATH],
+  answers: [200: PersonalVoiceRemoved],
+  codes: ["bad-request", "forbidden", "not-found", "no-speech", "upstream-failed"],
+});
 
 // The persona a supervisor wears of its own, whatever is chosen over it: a window-shaped one's is its brain's base
 // layer, a pieces-shaped one's its settings' text, else its prompt folder's.
@@ -140,4 +166,11 @@ impl Route for ListPersonalPersonas {
   }
 }
 
-crate::moved!(ListPersonalPersonas);
+crate::moved!(ListPersonalPersonas {
+  id: "listPersonalPersonas",
+  tag: "personal-voices",
+  summary: "The personas the account's supervisors wear of their own.",
+  params: [OWNER_ACCOUNT_IN_PATH],
+  answers: [200: PersonalPersonas],
+  codes: ["bad-request", "forbidden", "upstream-failed"],
+});

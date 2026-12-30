@@ -144,7 +144,14 @@ impl Route for OrganisationSupplyList {
   }
 }
 
-crate::moved!(OrganisationSupplyList);
+crate::moved!(OrganisationSupplyList {
+  id: "listOrganisationSupply",
+  tag: "accounts",
+  summary: "An organisation unit's own keys and Claude accounts, and whether its supply stands open.",
+  params: [UNIT_IN_PATH_NUMBER],
+  answers: [200: OrganisationSupplyPage],
+  codes: ["forbidden", "access-unchecked"],
+});
 
 /// `POST /organisation-supply/{unit}`: a key of the unit's added, last of its keys of the road: for a gateway road a
 /// key the gateway lays as the unit's own member, for `claude-code` an Anthropic API key standing as a Claude
@@ -209,7 +216,22 @@ impl Route for OrganisationSupplyAdd {
   }
 }
 
-crate::moved!(OrganisationSupplyAdd);
+crate::moved!(OrganisationSupplyAdd {
+  id: "createOrganisationSupply",
+  tag: "accounts",
+  summary: "Add a key of an organisation unit's for a gateway road, or an Anthropic API key.",
+  params: [UNIT_IN_PATH_NUMBER],
+  body: OrganisationSupplyAsk,
+  answers: [201: OrganisationSupplyItem],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "unknown-road",
+    "conflict",
+    "organisation-supply-closed",
+    "access-unchecked",
+  ],
+});
 
 fn taken_refusal(road: &str) -> Refused {
   Refused::new(StatusCode::CONFLICT, fill_marks(&words().taken, &[("road", road)])).with_code("conflict")
@@ -330,7 +352,15 @@ impl Route for OrganisationSupplyChange {
   }
 }
 
-crate::moved!(OrganisationSupplyChange);
+crate::moved!(OrganisationSupplyChange {
+  id: "changeOrganisationSupply",
+  tag: "accounts",
+  summary: "Turn one of an organisation unit's keys or accounts on or off, or rename an account.",
+  params: [UNIT_IN_PATH_NUMBER, SUPPLY_ID_IN_PATH_TEXT],
+  body: OrganisationSupplyChange,
+  answers: [200: OrganisationSupplyPage],
+  codes: ["bad-request", "forbidden", "unknown-supply", "access-unchecked"],
+});
 
 /// `DELETE /organisation-supply/{unit}/{supplyId}`: one of the unit's keys or accounts removed.
 pub struct OrganisationSupplyRemove;
@@ -355,7 +385,14 @@ impl Route for OrganisationSupplyRemove {
   }
 }
 
-crate::moved!(OrganisationSupplyRemove);
+crate::moved!(OrganisationSupplyRemove {
+  id: "deleteOrganisationSupply",
+  tag: "accounts",
+  summary: "Remove one of an organisation unit's keys or accounts.",
+  params: [UNIT_IN_PATH_NUMBER, SUPPLY_ID_IN_PATH_TEXT],
+  answers: [204],
+  codes: ["forbidden", "unknown-supply", "access-unchecked"],
+});
 
 /// Whether any unit of `units` holds supply of its own that is on: a gateway key, a Claude account, a member
 /// of a gateway road or a registration (`docs/supply.md`, 「Organisation supply」).
@@ -474,4 +511,10 @@ impl Route for SupplySources {
   }
 }
 
-crate::moved!(SupplySources);
+crate::moved!(SupplySources {
+  id: "supplySources",
+  tag: "accounts",
+  summary: "The supply sources the signed-in person's delegation chain leaves open.",
+  answers: [200: SupplySources],
+  codes: ["forbidden", "access-unchecked"],
+});

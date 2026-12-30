@@ -208,7 +208,21 @@ impl Route for SupervisorList {
   }
 }
 
-crate::moved!(SupervisorList);
+crate::moved!(SupervisorList {
+  id: "listSupervisors",
+  summary: "Every supervisor the caller reaches, each with the account that owns it. A run's session token takes it.",
+  params: [
+    OWNER_ACCOUNT_IN_QUERY,
+    Param {
+      name: "bound",
+      place: "query",
+      required: false,
+      description: "`all` lists the supervisors of one room beside the others; they are left out otherwise.",
+      kind: "string",
+    },
+  ],
+  answers: [200: SupervisorList],
+});
 
 /// `GET /supervisors/{supervisorName}`: one supervisor.
 pub struct SupervisorRead;
@@ -235,7 +249,13 @@ impl Route for SupervisorRead {
   }
 }
 
-crate::moved!(SupervisorRead);
+crate::moved!(SupervisorRead {
+  id: "getSupervisor",
+  summary: "One supervisor: its road, warming, threshold, gates, voice. A run's session token takes it.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: Supervisor],
+  codes: ["not-found"],
+});
 
 // The supervisor of a route's path where the caller reaches its row; one they do not is answered as none stood.
 async fn reached(ground: &Ground, name: &str, acting: Acting) -> Result<Supervisor, Refused> {
@@ -276,7 +296,13 @@ impl Route for SupervisorChoicesRead {
   }
 }
 
-crate::moved!(SupervisorChoicesRead);
+crate::moved!(SupervisorChoicesRead {
+  id: "getSupervisorChoices",
+  summary: "The personas and voices to choose from for a supervisor, and what is chosen.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: SupervisorChoices],
+  codes: ["not-found"],
+});
 
 /// `GET /supervisors/{supervisorName}/choices/persona-picture`: the picture of a persona its owner holds.
 pub struct SupervisorPersonaPicture;
@@ -303,7 +329,13 @@ impl Route for SupervisorPersonaPicture {
   }
 }
 
-crate::moved!(SupervisorPersonaPicture);
+crate::moved!(SupervisorPersonaPicture {
+  id: "getSupervisorPersonaPicture",
+  summary: "The picture of a persona the supervisor's owner holds, as its bytes under its type.",
+  params: [SUPERVISOR_NAME_IN_PATH, PERSONA_ITEM_IN_QUERY],
+  answers: [200],
+  codes: ["bad-request", "not-found", "app-refused", "access-unchecked"],
+});
 
 /// `PUT /supervisors/{supervisorName}/choices`: a persona or a voice chosen for it, or its own again.
 pub struct SupervisorChoicesChoose;
@@ -333,7 +365,14 @@ impl Route for SupervisorChoicesChoose {
   }
 }
 
-crate::moved!(SupervisorChoicesChoose);
+crate::moved!(SupervisorChoicesChoose {
+  id: "setSupervisorChoices",
+  summary: "Choose a supervisor's persona or voice, or return it to its own.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  body: SupervisorChoicesChange,
+  answers: [200: SupervisorChoices],
+  codes: ["bad-request", "not-found", "voice-not-ready", "no-speech", "upstream-failed"],
+});
 
 /// `GET /supervisors/{supervisorName}/reset-point`: a supervisor's reset point alone, read from the store the
 /// reset writes it to.
@@ -356,7 +395,13 @@ impl Route for SupervisorResetPoint {
   }
 }
 
-crate::moved!(SupervisorResetPoint);
+crate::moved!(SupervisorResetPoint {
+  id: "getSupervisorResetPoint",
+  summary: "A supervisor's reset point alone.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: SupervisorResetPoint],
+  codes: ["not-found"],
+});
 
 /// `GET /supervisors/{supervisorName}/live-review`: whether a supervisor's ended live talks are reviewed.
 pub struct SupervisorLiveReview;
@@ -452,7 +497,13 @@ impl Route for SupervisorRoad {
   }
 }
 
-crate::moved!(SupervisorRoad);
+crate::moved!(SupervisorRoad {
+  id: "getSupervisorRoad",
+  summary: "A supervisor's roads, the one its next send goes out on, and whether it can take a send now.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: SupervisorRoad],
+  codes: ["not-found"],
+});
 
 /// `GET /supervisors/{supervisorName}/rooms`: every room the supervisor's sends went into, as the run ledger
 /// records them, each with its latest run there, the latest first.
@@ -499,7 +550,13 @@ impl Route for SupervisorRooms {
   }
 }
 
-crate::moved!(SupervisorRooms);
+crate::moved!(SupervisorRooms {
+  id: "listSupervisorRooms",
+  summary: "The rooms a supervisor's sends went into, each with its last run there, the latest first.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: SupervisorRoomList],
+  codes: ["not-found"],
+});
 
 // The fields a supervisor's body may no longer name: a supervisor holds no order and nothing is forced over its
 // road (docs/api.md, 「supervisors」).
@@ -941,7 +998,13 @@ impl Route for SupervisorCreate {
   }
 }
 
-crate::moved!(SupervisorCreate);
+crate::moved!(SupervisorCreate {
+  id: "createSupervisor",
+  summary: "Register a supervisor; it is given its brain.",
+  body: SupervisorAsk,
+  answers: [201: SupervisorRegistered],
+  codes: ["bad-request", "forbidden", "name-taken", "unit-holds-no-seat"],
+});
 
 /// The registered supervisor's own brain asked of the brain, under its name, with its label, filed under its
 /// owner. The supervisor stands whatever the brain answers, so what it could not do is logged.
@@ -1201,7 +1264,14 @@ impl Route for SupervisorChange {
   }
 }
 
-crate::moved!(SupervisorChange);
+crate::moved!(SupervisorChange {
+  id: "changeSupervisor",
+  summary: "Change a supervisor's road, warming, threshold, gates, sampling or voice.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  body: SupervisorChange,
+  answers: [200: Supervisor],
+  codes: ["bad-request", "not-found", "room-bound"],
+});
 
 // A road a body names for a supervisor's list, judged as its first road is, its account against its owner.
 async fn supervisor_road(ground: &Ground, held: &Supervisor, body: &Value) -> Result<Entry, Refused> {
@@ -1314,7 +1384,14 @@ impl Route for SupervisorRoadAdd {
   }
 }
 
-crate::moved!(SupervisorRoadAdd);
+crate::moved!(SupervisorRoadAdd {
+  id: "addSupervisorRoad",
+  summary: "Add one road to a supervisor's list, at a position.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  body: RoadAdd,
+  answers: [200: Supervisor],
+  codes: ["not-found", "bad-request"],
+});
 
 /// `PATCH /supervisors/{supervisorName}/roads/{position}`: one road of a supervisor's list changed.
 pub struct SupervisorRoadChange;
@@ -1343,7 +1420,14 @@ impl Route for SupervisorRoadChange {
   }
 }
 
-crate::moved!(SupervisorRoadChange);
+crate::moved!(SupervisorRoadChange {
+  id: "changeSupervisorRoad",
+  summary: "Change one road of a supervisor's list.",
+  params: [SUPERVISOR_NAME_IN_PATH, POSITION_IN_PATH],
+  body: RoadChange,
+  answers: [200: Supervisor],
+  codes: ["not-found", "bad-request"],
+});
 
 /// `DELETE /supervisors/{supervisorName}/roads/{position}`: one road of a supervisor's list removed, never its last.
 pub struct SupervisorRoadRemove;
@@ -1369,7 +1453,13 @@ impl Route for SupervisorRoadRemove {
   }
 }
 
-crate::moved!(SupervisorRoadRemove);
+crate::moved!(SupervisorRoadRemove {
+  id: "removeSupervisorRoad",
+  summary: "Remove one road of a supervisor's list, never its last.",
+  params: [SUPERVISOR_NAME_IN_PATH, POSITION_IN_PATH],
+  answers: [200: Supervisor],
+  codes: ["not-found", "bad-request"],
+});
 
 /// `POST /supervisors/{supervisorName}/roads/{position}/move`: one road of a supervisor's list moved to `to`.
 pub struct SupervisorRoadMove;
@@ -1399,7 +1489,14 @@ impl Route for SupervisorRoadMove {
   }
 }
 
-crate::moved!(SupervisorRoadMove);
+crate::moved!(SupervisorRoadMove {
+  id: "moveSupervisorRoad",
+  summary: "Move one road of a supervisor's list to another position.",
+  params: [SUPERVISOR_NAME_IN_PATH, POSITION_IN_PATH],
+  body: FallbackMove,
+  answers: [200: Supervisor],
+  codes: ["not-found", "bad-request"],
+});
 
 /// `POST /supervisors/{supervisorName}/roads/{position}/use`: the road at that position made the one in use, its
 /// list's order unchanged.
@@ -1419,7 +1516,13 @@ impl Route for SupervisorRoadUse {
   }
 }
 
-crate::moved!(SupervisorRoadUse);
+crate::moved!(SupervisorRoadUse {
+  id: "useSupervisorRoad",
+  summary: "Run a supervisor on one road of its list now, the list's order unchanged.",
+  params: [SUPERVISOR_NAME_IN_PATH, POSITION_IN_PATH],
+  answers: [200: Supervisor],
+  codes: ["not-found", "bad-request"],
+});
 
 // Whether the query switches a flag on.
 fn switched(call: &Call, name: &str) -> bool {
@@ -1486,4 +1589,33 @@ impl Route for SupervisorDelete {
   }
 }
 
-crate::moved!(SupervisorDelete);
+crate::moved!(SupervisorDelete {
+  id: "deleteSupervisor",
+  summary: "End a supervisor's registration; forgetBrain lets its brain go with it.",
+  params: [
+    SUPERVISOR_NAME_IN_PATH,
+    Param {
+      name: "force",
+      place: "query",
+      required: false,
+      kind: "boolean",
+      description: "",
+    },
+    Param {
+      name: "forgetBrain",
+      place: "query",
+      required: false,
+      kind: "boolean",
+      description: "",
+    },
+    Param {
+      name: "rooms",
+      place: "query",
+      required: false,
+      kind: "string",
+      description: "",
+    },
+  ],
+  answers: [204],
+  codes: ["not-found", "seeded", "running"],
+});

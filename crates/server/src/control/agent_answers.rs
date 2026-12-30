@@ -38,7 +38,22 @@ impl Route for CreateAgentAnswer {
   }
 }
 
-crate::moved!(CreateAgentAnswer);
+crate::moved!(CreateAgentAnswer {
+  id: "createAgentAnswers",
+  summary: "One OpenAI chat completion answered by the agent its model `agent:<name>` names, on its roads.",
+  body: Value,
+  answers: [200: Value],
+  codes: [
+    "bad-request",
+    "text-only",
+    "function-off",
+    "unknown-agent",
+    "agent-off",
+    "no-road",
+    "road-closed",
+    "no-answer",
+  ],
+});
 
 // What a call's headers say of its question.
 fn marks_of(call: &Call) -> Marks {
@@ -70,7 +85,13 @@ impl Route for ReadAgentAnswerer {
   }
 }
 
-crate::moved!(ReadAgentAnswerer);
+crate::moved!(ReadAgentAnswerer {
+  id: "getAgentAnswers",
+  summary: "The provider and model the agent of a name would answer on now, or why none would.",
+  params: [AGENT_ASKED_IN_PATH],
+  answers: [200: Value],
+  codes: ["function-off", "unknown-agent", "agent-off", "no-road", "road-closed"],
+});
 
 fn refused_as_openai(refused: Refusal) -> Response {
   answer(

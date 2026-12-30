@@ -763,7 +763,14 @@ impl Route for OwnerRemovalCount {
   }
 }
 
-crate::moved!(OwnerRemovalCount);
+crate::moved!(OwnerRemovalCount {
+  id: "countOwnerRemoval",
+  tag: "accounts",
+  summary: "Count what removing a login account for good would take, changing nothing.",
+  params: [ACCOUNT_IN_PATH],
+  answers: [200: RemovalCounts],
+  codes: ["bad-request", "forbidden"],
+});
 
 /// `DELETE /owners/{account}`: everything agency keeps of the account removed for good.
 pub struct OwnerRemoval;
@@ -817,7 +824,14 @@ impl Route for OwnerRemoval {
   }
 }
 
-crate::moved!(OwnerRemoval);
+crate::moved!(OwnerRemoval {
+  id: "removeOwner",
+  tag: "accounts",
+  summary: "Remove everything agency keeps of a login account, for good.",
+  params: [ACCOUNT_IN_PATH],
+  answers: [200: RemovalDone],
+  codes: ["bad-request", "forbidden", "conflict", "failed"],
+});
 
 /// `GET /org-units/{unit}/removal`: what a removal of the unit for good would take now, changing nothing.
 pub struct UnitRemovalCount;
@@ -834,7 +848,14 @@ impl Route for UnitRemovalCount {
   }
 }
 
-crate::moved!(UnitRemovalCount);
+crate::moved!(UnitRemovalCount {
+  id: "countOrgUnitRemoval",
+  tag: "accounts",
+  summary: "Count what removing an organisation unit for good would take, changing nothing.",
+  params: [UNIT_IN_PATH_TOLD, COMPANY_IN_QUERY_NUMBER],
+  answers: [200: RemovalCounts],
+  codes: ["bad-request", "forbidden"],
+});
 
 /// `DELETE /org-units/{unit}`: everything agency keeps of the unit removed for good.
 pub struct UnitRemoval;
@@ -877,4 +898,11 @@ impl Route for UnitRemoval {
   }
 }
 
-crate::moved!(UnitRemoval);
+crate::moved!(UnitRemoval {
+  id: "removeOrgUnit",
+  tag: "accounts",
+  summary: "Remove everything agency keeps of an organisation unit, for good.",
+  params: [UNIT_IN_PATH_TOLD, COMPANY_IN_QUERY_NUMBER],
+  answers: [200: RemovalDone],
+  codes: ["bad-request", "forbidden", "conflict", "failed"],
+});

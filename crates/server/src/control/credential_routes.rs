@@ -214,4 +214,26 @@ impl Route for CredentialList {
   }
 }
 
-crate::moved!(CredentialList);
+crate::moved!(CredentialList {
+  id: "credentials",
+  tag: "accounts",
+  summary: "Every credential the caller's rows, or a unit's declarations, may name on a road.",
+  params: [
+    Param {
+      name: "unit",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "the unit whose declarations' credentials are read; its head's or the platform's call",
+    },
+    Param {
+      name: "account",
+      place: "query",
+      required: false,
+      kind: "integer",
+      description: "the person whose rows' credentials are read; the platform's or the administrator's call",
+    },
+  ],
+  answers: [200: Credentials],
+  codes: ["forbidden", "unprocessable-entity", "access-unchecked"],
+});
