@@ -18,8 +18,8 @@ use crate::binary::Binaries;
 use crate::connections::Seat;
 use crate::grounds::signed_in;
 
-/// A port kept for a pipeline for as long as this stands: bound and never listened on, so the machine hands it
-/// to nobody else, while a program that binds with SO_REUSEADDR, as the pipeline does, still opens it.
+/// A port kept for a program the test starts, for as long as this stands: bound and never listened on, so the
+/// machine hands it to nobody else, while a program that binds with SO_REUSEADDR still opens it.
 pub struct HeldPort {
   _socket: TcpSocket,
   pub number: u16,
@@ -27,10 +27,14 @@ pub struct HeldPort {
 
 impl HeldPort {
   pub fn take() -> Self {
+    Self::take_at(Ipv4Addr::LOCALHOST)
+  }
+
+  pub fn take_at(host: Ipv4Addr) -> Self {
     let socket = TcpSocket::new_v4().unwrap();
 
     socket.set_reuseaddr(true).unwrap();
-    socket.bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).unwrap();
+    socket.bind(SocketAddr::from((host, 0))).unwrap();
 
     let number = socket.local_addr().unwrap().port();
 

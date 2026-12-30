@@ -6,6 +6,8 @@ use node_link::frame::{Identity, Pull};
 use node_link::serve::*;
 
 use crate::support::common::executable;
+use crate::support::standing::HeldPort;
+use crate::support::waits::within;
 
 #[test]
 fn a_tree_names_every_file_under_it() {
@@ -189,41 +191,37 @@ fn a_mirror_session_of_an_earlier_connection_that_speaks_late_ends_no_later_one(
 }
 
 /// A far end serving `root` on the loopback, the port it listens on, and the first near end's stream to it, the
-/// socket `socket` makes. The port is found free and let go for the far end to bind, so another process may take
-/// it meanwhile; a far end that could not bind its port has ended, and it is served again on another. Every wait
-/// is a timer's, so the far end's task runs between tries, and the whole is bounded.
+/// socket `socket` makes. The port is held until that stream stands, so no other process takes it first.
 async fn served(
   root: &std::path::Path,
   socket: impl Fn() -> tokio::net::TcpSocket,
 ) -> (u16, tokio::task::JoinHandle<std::io::Result<()>>, tokio::net::TcpStream) {
-  for _ in 0..20 {
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let serving = tokio::spawn(serve(Serve {
-      root: root.to_path_buf(),
-      bridge: None,
-      herdr_session: None,
-      herdr_socket: None,
-      listen: Some(format!("127.0.0.1:{port}")),
-      herdr_listen: None,
-      herdr_unix: None,
-    }));
-
-    for _ in 0..500 {
-      if serving.is_finished() {
-        break;
-      }
-
+  let held = HeldPort::take();
+  let port = held.number;
+  let mut serving = tokio::spawn(serve(Serve {
+    root: root.to_path_buf(),
+    bridge: None,
+    herdr_session: None,
+    herdr_socket: None,
+    listen: Some(format!("127.0.0.1:{port}")),
+    herdr_listen: None,
+    herdr_unix: None,
+  }));
+  let connecting = within("the far end listening on its port", async {
+    loop {
       if let Ok(stream) = socket().connect(([127, 0, 0, 1], port).into()).await {
-        return (port, serving, stream);
+        return stream;
       }
 
       tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
+  });
+  let stream = tokio::select! {
+    ended = &mut serving => panic!("the far end ended before it listened: {ended:?}"),
+    stream = connecting => stream,
+  };
 
-    serving.abort();
-  }
-
-  panic!("the far end listened on no port of the loopback");
+  (port, serving, stream)
 }
 
 // "on a person's PC a near end that connects closes the mirror an earlier near end left standing"

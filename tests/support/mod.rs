@@ -12,6 +12,7 @@ pub mod resident;
 pub mod screen;
 pub mod shell;
 pub mod tool_server;
+pub mod waits;
 pub use agency_testing::{access, attached, bearers, gates, git, grounds, peers, relations, rows, scratch};
 pub use agency_testing::{supply, wording};
 

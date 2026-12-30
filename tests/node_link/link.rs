@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::io::{BufRead, Write};
+use std::net::Ipv4Addr;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
@@ -14,19 +15,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::support::common::executable;
-
-/// Waits, bounded, until the condition holds.
-fn wait_for(what: &str, mut holds: impl FnMut() -> bool) {
-  for _ in 0..200 {
-    if holds() {
-      return;
-    }
-
-    sleep(Duration::from_millis(50));
-  }
-
-  panic!("{what} never came");
-}
+use crate::support::standing::HeldPort;
+use crate::support::waits::{TRY_LIMIT, wait_for, wait_for_try};
 
 fn read_json(path: &Path) -> Option<Value> {
   serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
@@ -235,9 +225,8 @@ fn a_link_to_a_persons_pc_mirrors_and_carries_home_over_the_hubs_connect_program
 
   // The far end stands on the PC as its own service, listening at the loopback for the mirror. The PC's loopback is
   // another address of this machine's, so a port it carries home stands apart from the same port here.
-  let mirror = std::net::TcpListener::bind("127.0.0.2:0").expect("a port");
-  let mirror_port = mirror.local_addr().expect("its address").port();
-  drop(mirror);
+  let mirror = HeldPort::take_at(Ipv4Addr::new(127, 0, 0, 2));
+  let mirror_port = mirror.number;
 
   // Here, a stand-in for the tool host, answering a line with its name; and a port the PC already holds, which its
   // far end cannot listen on. The home bridge is the near end's own.
@@ -481,11 +470,10 @@ fn a_link_to_a_node_of_this_machine_starts_its_far_end_under_its_own_words_with_
   // The herdr socket here reaches the node's session through the far end.
   let mut answer = String::new();
 
-  wait_for("herdr through the far end", || {
+  wait_for_try("herdr through the far end", |left| {
     UnixStream::connect(&herdr_here).is_ok_and(|mut stream| {
       answer.clear();
-      stream.set_read_timeout(Some(Duration::from_secs(5))).is_ok()
-        && stream.read_to_string(&mut answer).is_ok()
+      stream.set_read_timeout(Some(left)).is_ok() && stream.read_to_string(&mut answer).is_ok()
     }) && answer == "herdr answers\n"
   });
 
@@ -501,12 +489,12 @@ fn a_link_to_a_node_of_this_machine_starts_its_far_end_under_its_own_words_with_
 /// or held open for as long as the call runs: its exit code, or none where the bridge cannot be reached or the
 /// call ended with no exit code. A refused call is answered on its request line alone, so the end of its input
 /// may meet a bridge that already closed: as the CLI's asker does, that write's failure ends nothing.
-fn ask_bridge(socket: &Path, args: &[&str], input_ends: bool) -> Option<i32> {
+fn ask_bridge(socket: &Path, args: &[&str], input_ends: bool, limit: Duration) -> Option<i32> {
   use std::io::{Read, Write};
 
   let mut stream = std::os::unix::net::UnixStream::connect(socket).ok()?;
 
-  stream.set_read_timeout(Some(Duration::from_secs(10))).expect("a bounded read");
+  stream.set_read_timeout(Some(limit)).expect("a bounded read");
   writeln!(stream, "{}", json!({ "script": "bin/bmo", "args": args })).ok()?;
 
   if input_ends {
@@ -607,19 +595,19 @@ fn the_bridge_s_verbs_hold_from_the_next_call_and_across_the_link_killed_mid_cal
   let link = bridge_only_link(&binary, &spec, &ssh);
 
   wait_for("the bridge", || socket.exists());
-  assert_eq!(ask_bridge(&socket, &["node", "work"], true), Some(0));
+  assert_eq!(ask_bridge(&socket, &["node", "work"], true, TRY_LIMIT), Some(0));
 
   // An account's record comes to name the node while the link runs: its next call is held to the verbs, and
   // refused on its request line alone, its input still open.
   write_spec(Some(&["agent-status"]));
-  assert_eq!(ask_bridge(&socket, &["node", "work"], false), Some(2));
-  assert_eq!(ask_bridge(&socket, &["agent-status"], true), Some(0));
+  assert_eq!(ask_bridge(&socket, &["node", "work"], false, TRY_LIMIT), Some(2));
+  assert_eq!(ask_bridge(&socket, &["agent-status"], true, TRY_LIMIT), Some(0));
 
   // The link program killed in the middle of a call: the asker gets no exit code and the run ends with it.
   let asker = {
     let socket = socket.clone();
 
-    std::thread::spawn(move || ask_bridge(&socket, &["agent-status", "--hold"], false))
+    std::thread::spawn(move || ask_bridge(&socket, &["agent-status", "--hold"], false, TRY_LIMIT))
   };
 
   // The stand-in creates the file before it writes its pid into it, so the run is known once the pid is.
@@ -636,8 +624,8 @@ fn the_bridge_s_verbs_hold_from_the_next_call_and_across_the_link_killed_mid_cal
   // Started again on the same spec, it refuses what it refused and runs what it ran.
   let _link = bridge_only_link(&binary, &spec, &ssh);
 
-  wait_for("the bridge again", || ask_bridge(&socket, &["agent-status"], true).is_some());
-  assert_eq!(ask_bridge(&socket, &["node", "work"], true), Some(2));
+  wait_for_try("the bridge again", |left| ask_bridge(&socket, &["agent-status"], true, left).is_some());
+  assert_eq!(ask_bridge(&socket, &["node", "work"], true, TRY_LIMIT), Some(2));
   assert_eq!(
     fs::read_to_string(&ran).expect("ran"),
     "node work\nagent-status\nagent-status --hold\nagent-status\n",
@@ -964,9 +952,8 @@ fn a_link_whose_agent_was_refused_comes_back_and_stays_beside_another_link_to_th
 
   fs::create_dir_all(there.join("data").join("run")).expect("made");
 
-  let mirror = std::net::TcpListener::bind("127.0.0.2:0").expect("a port");
-  let mirror_port = mirror.local_addr().expect("its address").port();
-  drop(mirror);
+  let mirror = HeldPort::take_at(Ipv4Addr::new(127, 0, 0, 2));
+  let mirror_port = mirror.number;
 
   let _far = Link(
     Command::new(&binary)

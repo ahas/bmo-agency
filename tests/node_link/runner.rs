@@ -6,27 +6,16 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::thread::sleep;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use crate::support::common::executable;
-
-/// Waits, bounded, until the condition holds.
-fn wait_for(what: &str, mut holds: impl FnMut() -> bool) {
-  for _ in 0..400 {
-    if holds() {
-      return;
-    }
-
-    sleep(Duration::from_millis(50));
-  }
-
-  panic!("{what} never came");
-}
+use crate::support::standing::HeldPort;
+use crate::support::waits::{wait_for, wait_for_try};
 
 /// A process the test started, killed and waited on as the test ends.
 struct Started(Child);
@@ -284,12 +273,8 @@ while True:
     stream.sendall(data)
 "#;
 
-/// A free port on the PC's stand-in loopback address.
-fn free_port() -> u16 {
-  let listener = std::net::TcpListener::bind("127.0.0.2:0").unwrap();
-
-  listener.local_addr().unwrap().port()
-}
+// The PC's loopback, stood in for by another address of this machine's.
+const PC: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
 
 // "a call asked on the near end's runner socket is carried through the hub to the far end's runner and answered; one
 // for another account is refused at the near end; and a call whose caller goes away ends the tool's process on the PC"
@@ -303,7 +288,8 @@ fn a_call_is_carried_to_the_pc_s_runner_and_ends_with_its_caller() {
   let connect = dir.path().join("hub-connect");
   let hub_env = dir.path().join("hub.env");
   let pid_file = dir.path().join("tool.pid");
-  let mirror_port = free_port();
+  let mirror = HeldPort::take_at(PC);
+  let mirror_port = mirror.number;
 
   executable(&fake_bwrap, FAKE_BWRAP);
   executable(&connect, FAKE_CONNECT);
@@ -716,9 +702,11 @@ fn a_local_ai_on_the_pc_is_reached_from_here_through_the_link() {
   let there = dir.path().join("there");
   let connect = dir.path().join("hub-connect");
   let hub_env = dir.path().join("hub.env");
-  let mirror_port = free_port();
+  let mirror = HeldPort::take_at(PC);
+  let mirror_port = mirror.number;
   let served = local_ai_on_the_pc();
-  let here = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+  let held_here = HeldPort::take();
+  let here = held_here.number;
 
   executable(&connect, FAKE_CONNECT);
   fs::write(&hub_env, "STAND_IN_PORT=1\nSTAND_IN_TOKEN=t\nSTAND_IN_KEY=k\n").unwrap();
@@ -787,12 +775,12 @@ fn a_local_ai_on_the_pc_is_reached_from_here_through_the_link() {
   // A request at the port here is answered by the server on the PC.
   let mut answered = String::new();
 
-  wait_for("the local AI reached from here", || {
+  wait_for_try("the local AI reached from here", |left| {
     let Ok(mut stream) = std::net::TcpStream::connect(("127.0.0.1", here)) else {
       return false;
     };
 
-    stream.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    stream.set_read_timeout(Some(left)).unwrap();
     let _ = stream.write_all(b"POST /v1/chat/completions HTTP/1.1\r\nhost: x\r\ncontent-length: 0\r\n\r\n");
     answered.clear();
     let _ = std::io::Read::read_to_string(&mut stream, &mut answered);
@@ -807,13 +795,18 @@ fn a_local_ai_on_the_pc_is_reached_from_here_through_the_link() {
     stream.write_all(format!("{line}\n").as_bytes()).unwrap();
     stream
   };
-  let first_line = |stream: &std::os::unix::net::UnixStream| -> Value {
+  let first_line = |stream: &std::os::unix::net::UnixStream, what: &str| -> Value {
     let mut line = Vec::new();
     let mut byte = [0u8; 1];
     let mut reading = stream;
 
-    while std::io::Read::read(&mut reading, &mut byte).unwrap_or(0) == 1 && byte[0] != b'\n' {
-      line.push(byte[0]);
+    loop {
+      match std::io::Read::read(&mut reading, &mut byte) {
+        Ok(0) => panic!("the runner socket closed before {what}"),
+        Ok(_) if byte[0] == b'\n' => break,
+        Ok(_) => line.push(byte[0]),
+        Err(why) => panic!("{what} never came: {why}"),
+      }
     }
 
     serde_json::from_slice(&line).unwrap()
@@ -821,7 +814,7 @@ fn a_local_ai_on_the_pc_is_reached_from_here_through_the_link() {
 
   let mut reached = ask(json!({ "owner": "a1", "reach": format!("127.0.0.2:{served}") }));
 
-  assert_eq!(first_line(&reached), json!({ "t": "reached" }));
+  assert_eq!(first_line(&reached, "the word that the PC was reached"), json!({ "t": "reached" }));
   reached.write_all(b"GET /v1/models HTTP/1.1\r\nhost: x\r\n\r\n").unwrap();
 
   let mut said = String::new();
@@ -832,11 +825,12 @@ fn a_local_ai_on_the_pc_is_reached_from_here_through_the_link() {
   // Another account's ask is refused here, and an address the PC does not reach is refused with why.
   let other = ask(json!({ "owner": "b2", "reach": format!("127.0.0.2:{served}") }));
 
-  assert_eq!(first_line(&other)["t"], "refused");
+  assert_eq!(first_line(&other, "the refusal of another account")["t"], "refused");
 
-  let closed = free_port();
+  let held_closed = HeldPort::take_at(PC);
+  let closed = held_closed.number;
   let unreached = ask(json!({ "owner": "a1", "reach": format!("127.0.0.2:{closed}") }));
-  let refusal = first_line(&unreached);
+  let refusal = first_line(&unreached, "the refusal of an address the PC does not reach");
 
   assert_eq!(refusal["t"], "refused", "{refusal}");
   assert!(refusal["why"].as_str().unwrap().contains(&closed.to_string()), "{refusal}");
