@@ -6,44 +6,16 @@
 //! back. A guard that goes as its test fails first prints how the program ended and what it said.
 
 use std::io::{BufRead, BufReader};
-use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use tokio::net::TcpSocket;
+pub use bmo_app_testing::HeldPort;
 
 use crate::binary::Binaries;
 use crate::connections::Seat;
 use crate::grounds::signed_in;
-
-/// A port kept for a program the test starts, for as long as this stands: bound and never listened on, so the
-/// machine hands it to nobody else, while a program that binds with SO_REUSEADDR still opens it.
-pub struct HeldPort {
-  _socket: TcpSocket,
-  pub number: u16,
-}
-
-impl HeldPort {
-  pub fn take() -> Self {
-    Self::take_at(Ipv4Addr::LOCALHOST)
-  }
-
-  pub fn take_at(host: Ipv4Addr) -> Self {
-    let socket = TcpSocket::new_v4().unwrap();
-
-    socket.set_reuseaddr(true).unwrap();
-    socket.bind(SocketAddr::from((host, 0))).unwrap();
-
-    let number = socket.local_addr().unwrap().port();
-
-    Self {
-      _socket: socket,
-      number,
-    }
-  }
-}
 
 /// A server standing, and the port its control routes listen on.
 pub struct Standing {

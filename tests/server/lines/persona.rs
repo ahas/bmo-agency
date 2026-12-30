@@ -2,6 +2,7 @@
 //! of a stand-in brain over HTTP, its placeholders filled from the values file, and the persona the send
 //! handed in wherever the brain's cannot be used, with one sentence saying why.
 
+use std::net::Ipv6Addr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -13,6 +14,8 @@ use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use tokio::net::TcpListener;
+
+use crate::support::standing::HeldPort;
 
 type Asked = Arc<Mutex<Vec<String>>>;
 
@@ -142,11 +145,7 @@ async fn the_handed_persona_stands_where_the_brain_gives_none() {
 
 #[tokio::test]
 async fn the_handed_persona_stands_where_a_brain_does_not_answer() {
-  let listener = TcpListener::bind("[::1]:0").await.unwrap();
-  let address = format!("http://{}/", listener.local_addr().unwrap());
-
-  drop(listener);
-
+  let address = format!("{}/", HeldPort::take_at(Ipv6Addr::LOCALHOST).url());
   let config = Config::read(|name| (name == "AGENCY_BRAIN_URL").then(|| address.clone())).unwrap();
   let persona = base_persona(Peers::of(&config.peers).brain.as_ref(), "held", None, Some("handed")).await;
 

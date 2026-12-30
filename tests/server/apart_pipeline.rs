@@ -99,11 +99,7 @@ async fn an_ended_job_s_run_is_closed_only_once_the_pipeline_apart_says_it_carri
 #[tokio::test(flavor = "multi_thread")]
 async fn an_ended_job_s_run_is_left_where_the_pipeline_apart_does_not_answer() {
   let scratch = Scratch::new().await;
-  let dead = {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-
-    format!("http://{}", listener.local_addr().unwrap())
-  };
+  let dead = standing::HeldPort::take().url();
 
   two_ended_jobs(&scratch).await;
 

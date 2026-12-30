@@ -32,6 +32,7 @@ use sea_orm::DatabaseConnection;
 use sha2::{Digest, Sha256};
 
 use crate::support::scratch::Scratch;
+use crate::support::standing::HeldPort;
 
 // The mark the job runner sets on a job's send.
 const JOB_MARK: &str = "BMO_TASK_LOCKED";
@@ -595,13 +596,7 @@ async fn a_job_s_send_its_gateway_cannot_serve_ends_on_an_answer_that_holds_its_
     SendEnd::failed("job-7", reason, engine)
   };
   // A gateway nothing listens on, as while it restarts.
-  let closed = {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-
-    drop(listener);
-    address
-  };
+  let closed = HeldPort::take().url();
   let down = ground_on(scratch.db().clone(), home.path(), &[("BMO_LLM_GATEWAY_URL", &closed)]);
 
   let no = job_send_failed(&down, &registered, why.to_owned()).await;

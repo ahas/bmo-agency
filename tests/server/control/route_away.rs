@@ -127,10 +127,7 @@ async fn a_route_sent_to_a_front_that_does_not_answer_is_refused_503() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground: Arc<Ground> = Arc::new(seeded(scratch.db(), home.path()).await);
-  let gone = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let to = Url::parse(&format!("http://{}", gone.local_addr().unwrap())).unwrap();
-
-  drop(gone);
+  let to = Url::parse(&standing::HeldPort::take().url()).unwrap();
 
   let front = Front::new(TOKEN.to_owned(), ground).unwrap().sending_away(None, to).unwrap();
   let base = served(router(Arc::new(front))).await;
