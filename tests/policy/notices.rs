@@ -322,6 +322,7 @@ const EXEMPT: &[Exempt] = &[
       "carried",
       "live_checks_told",
       "paid_calls_told",
+      "stage_times_told",
     ],
     rules: &[Lines],
     why: "a stage's instruction, sent once and different from stage to stage",
