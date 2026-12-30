@@ -11,7 +11,6 @@ pub struct OpenRouter {
   pub presence: Presence,
   pub gateway: Gateway,
   pub cache: Cache,
-  pub catalogue: Catalogue,
   pub balance: super::Balance,
   /// The Claude Code effort word a run of each OpenRouter word goes out with.
   #[serde(default)]
@@ -75,14 +74,6 @@ pub struct Presence {
   pub missing_code: String,
   pub missing: String,
   pub not_held: String,
-}
-
-/// Where the model listing is read from, and the variable a stand-in's address is named in.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Catalogue {
-  pub url: String,
-  pub url_env: String,
 }
 
 crate::part!(pub OPENROUTER: OpenRouter = "providers/openrouter.toml");

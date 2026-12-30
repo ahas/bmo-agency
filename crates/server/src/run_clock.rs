@@ -169,41 +169,6 @@ pub async fn close(db: &DatabaseConnection, events: &Bus, run_name: &str) -> Res
   Ok(())
 }
 
-/// A name's clock as a consumer reads it: when the latest clock of the runs standing under it passes, and
-/// until when the latest keep on them stands, each none where none stands. Neither ends a run.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClockRead {
-  pub cap_ends: Option<i64>,
-  pub kept_until: Option<i64>,
-}
-
-/// The clock of the runs standing under a name: the run of that name, and those that name it as the unit
-/// they run under.
-pub async fn clock_of<C: ConnectionTrait>(db: &C, name: &str) -> Result<ClockRead, Refusal> {
-  let row = one(
-    db,
-    r#"SELECT MAX(c."started_at" + c."bound_ms") AS "cap_ends",
-         MAX(CASE WHEN a."verdict" = 'keep' THEN a."kept_until" END) AS "kept_until"
-       FROM "run_clocks" c LEFT JOIN "clock_asks" a ON a."run" = c."run"
-       WHERE c."ended_at" IS NULL AND (c."run" = $1 OR c."parent" = $1)"#,
-    vec![name.into()],
-  )
-  .await?;
-  let now = now_ms();
-  let read = |column: &str| -> Result<Option<i64>, Refusal> {
-    Ok(match &row {
-      Some(row) => row.try_get::<Option<i64>>("", column)?,
-      None => None,
-    })
-  };
-
-  Ok(ClockRead {
-    cap_ends: read("cap_ends")?,
-    kept_until: read("kept_until")?.filter(|until| *until > now),
-  })
-}
-
 /// An ask still open, as a list shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -49,7 +49,6 @@ pub struct PoolWords {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StopWords {
-  pub not_ended: String,
   /// Why a job is stopped when a new job of its item launches over it: `{item}` names the item.
   pub superseded: String,
 }

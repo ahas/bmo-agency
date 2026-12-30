@@ -96,19 +96,6 @@ pub struct NodeRead {
   pub checked_at: Option<i64>,
 }
 
-/// How SSH reaches an ssh node, as the service's reads answer it.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct SshReach {
-  pub host: String,
-  pub port: u16,
-  pub user: String,
-  #[serde(default)]
-  pub key_path: Option<String>,
-  #[serde(default)]
-  pub shell: Option<String>,
-}
-
 /// How a hub node is reached, as the service's reads answer it: the hub's control address, the file its
 /// control token is kept in, and the name the hub knows the node's agent by.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -255,10 +242,6 @@ pub trait Machines: Send + Sync {
   fn node_reads(&self) -> Asking<'_, Vec<NodeRead>> {
     Box::pin(async { Ok(vec![]) })
   }
-  /// How SSH reaches a node, or none where it has no SSH reach or is not listed; none by default.
-  fn ssh_reach<'a>(&'a self, _node: &'a str) -> Asking<'a, Option<SshReach>> {
-    Box::pin(async { Ok(None) })
-  }
   /// How a hub reaches a node, or none where it is no hub node or is not listed; none by default.
   fn hub_reach<'a>(&'a self, _node: &'a str) -> Asking<'a, Option<HubReach>> {
     Box::pin(async { Ok(None) })
@@ -324,16 +307,6 @@ struct NodePage {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Target {
-  #[serde(default)]
-  host: Option<String>,
-  #[serde(default)]
-  port: Option<u16>,
-  #[serde(default)]
-  user: Option<String>,
-  #[serde(default)]
-  key_path: Option<String>,
-  #[serde(default)]
-  shell: Option<String>,
   #[serde(default)]
   ssh_args: Vec<String>,
   #[serde(default)]
@@ -589,25 +562,6 @@ impl Machines for SlotMachines {
 
   fn node_reads(&self) -> Asking<'_, Vec<NodeRead>> {
     Box::pin(async move { Ok(self.listed().await?.into_iter().map(read_of).collect()) })
-  }
-
-  fn ssh_reach<'a>(&'a self, node: &'a str) -> Asking<'a, Option<SshReach>> {
-    Box::pin(async move {
-      let Some(target) = self.target(node).await? else {
-        return Ok(None);
-      };
-      let (Some(host), Some(port), Some(user)) = (target.host, target.port, target.user) else {
-        return Ok(None);
-      };
-
-      Ok(Some(SshReach {
-        host,
-        port,
-        user,
-        key_path: target.key_path,
-        shell: target.shell,
-      }))
-    })
   }
 
   fn hub_reach<'a>(&'a self, node: &'a str) -> Asking<'a, Option<HubReach>> {

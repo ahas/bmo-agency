@@ -1,11 +1,10 @@
 //! OpenRouter: present where the gateway's key file and its members' key files stand private under the data
 //! root, and its models the members of its road (docs/provider-presence.md). Its program is Claude Code on
-//! agency's gateway. The public listing is still read for the chooser that declares a member.
+//! agency's gateway.
 
 use harness_machine::members::Member;
 use policy::providers::Declared;
 use policy::providers::openrouter::OPENROUTER;
-use serde::Serialize;
 use serde_json::Value;
 
 use crate::balance::{Balance, OffersBalance, Requests, figure, key_in_file};
@@ -101,84 +100,4 @@ impl Provider for OpenRouter {
   fn run_thinks(&self, switch: Option<bool>, effort: &str, held: Option<bool>) -> bool {
     switch.unwrap_or_else(|| effort != NO_THINKING && crate::level_thinks(effort, held))
   }
-}
-
-/// What a chooser needs to know about one model: which, what it is called, how much it can be told,
-/// and whether it costs anything.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Model {
-  pub id: String,
-  pub name: String,
-  pub context_length: Option<i64>,
-  pub free: bool,
-}
-
-/// A price as the listing writes it, read as a number the way a person reads one; nothing where it
-/// is none.
-fn price(value: Option<&Value>) -> Option<f64> {
-  match value? {
-    Value::Number(number) => number.as_f64(),
-    Value::String(text) => text.trim().parse().ok(),
-    _ => None,
-  }
-}
-
-/// Whether a listed model costs nothing: a `:free` id, priced at zero for both prompt and completion.
-fn free(id: &str, pricing: Option<&Value>) -> bool {
-  let zero = |name: &str| price(pricing.and_then(|pricing| pricing.get(name))) == Some(0.0);
-
-  id.ends_with(FREE_SUFFIX) && zero("prompt") && zero("completion")
-}
-
-/// The listing as the gateway answers it.
-pub fn read_models(payload: &Value) -> Vec<Model> {
-  payload
-    .get("data")
-    .and_then(Value::as_array)
-    .into_iter()
-    .flatten()
-    .filter_map(|row| {
-      let id = row.get("id")?.as_str().filter(|id| !id.is_empty())?;
-
-      Some(Model {
-        id: id.to_owned(),
-        name: row.get("name").and_then(Value::as_str).unwrap_or(id).to_owned(),
-        context_length: row.get("context_length").and_then(Value::as_f64).map(|length| length as i64),
-        free: free(id, row.get("pricing")),
-      })
-    })
-    .collect()
-}
-
-/// Where the listing is read from: the stand-in's address where the environment names one.
-fn listing(machine: &Machine) -> &str {
-  machine.var(&OPENROUTER.catalogue.url_env).unwrap_or(&OPENROUTER.catalogue.url)
-}
-
-/// Every model OpenRouter offers, for a screen to choose a stand-in from.
-pub async fn models(machine: &Machine) -> Result<Vec<Model>, String> {
-  let response = reqwest::Client::new()
-    .get(listing(machine))
-    .header(reqwest::header::ACCEPT, "application/json")
-    .send()
-    .await
-    .map_err(|error| format!("openrouter models: {error}"))?;
-  let status = response.status();
-
-  if !status.is_success() {
-    return Err(
-      format!(
-        "openrouter models: HTTP {} {}",
-        status.as_u16(),
-        status.canonical_reason().unwrap_or("")
-      )
-      .trim_end()
-      .to_owned(),
-    );
-  }
-
-  let payload: Value = response.json().await.map_err(|error| format!("openrouter models: {error}"))?;
-
-  Ok(read_models(&payload))
 }

@@ -58,12 +58,6 @@ upstreams = [
   { upstream = "OpenAI", prefix = "openai/gpt-6", ttl_minutes = 30, keepalive_idle_minutes = 20 },
 ]
 
-[catalogue]
-# Where the model listing is read from; the request waits for its answer. It needs no key, so a machine given
-# none can still show the choice. A test names a stand-in's address in the variable below.
-url = "https://openrouter.ai/api/v1/models"
-url_env = "BMO_OPENROUTER_LISTING_URL"
-
 [resident]
 # The keys typed into the pane of its standing program, Claude Code, that cut a working send short
 # (docs/agent-control.md, 「Stopping」).

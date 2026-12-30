@@ -16,8 +16,7 @@ use agency_server::events::Bus;
 use agency_server::now_ms;
 use agency_server::queue::orderer::JobService;
 use agency_server::run_clock::{
-  Asked, CallAsks, ClockAskClosed, ClockAsked, Clocked, NotSettled, Verdict, clock_of, close, open,
-  open_asks, settle,
+  Asked, CallAsks, ClockAskClosed, ClockAsked, Clocked, NotSettled, Verdict, close, open, open_asks, settle,
 };
 
 use crate::support::scratch::Scratch;
@@ -42,6 +41,33 @@ fn overdue() -> Overrun {
   }
 }
 
+// The clock of the runs standing under a name: the latest clock's end and the latest keep still standing.
+#[derive(Debug, PartialEq, Eq)]
+struct ClockRead {
+  cap_ends: Option<i64>,
+  kept_until: Option<i64>,
+}
+
+async fn clock_of(db: &sea_orm::DatabaseConnection, name: &str) -> ClockRead {
+  let row = store::one(
+    db,
+    r#"SELECT MAX(c."started_at" + c."bound_ms") AS "cap_ends",
+         MAX(CASE WHEN a."verdict" = 'keep' THEN a."kept_until" END) AS "kept_until"
+       FROM "run_clocks" c LEFT JOIN "clock_asks" a ON a."run" = c."run"
+       WHERE c."ended_at" IS NULL AND (c."run" = $1 OR c."parent" = $1)"#,
+    vec![name.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  let read = |column: &str| row.try_get::<Option<i64>>("", column).unwrap();
+
+  ClockRead {
+    cap_ends: read("cap_ends"),
+    kept_until: read("kept_until").filter(|until| *until > now_ms()),
+  }
+}
+
 #[tokio::test]
 async fn a_clocked_run_is_asked_about_kept_and_cut_on_the_chat_agents_verdict() {
   let scratch = Scratch::new().await;
@@ -53,12 +79,12 @@ async fn a_clocked_run_is_asked_about_kept_and_cut_on_the_chat_agents_verdict() 
 
   open(db, &clock).await.unwrap();
 
-  let read = clock_of(db, "batch-unit").await.unwrap();
+  let read = clock_of(db, "batch-unit").await;
 
-  assert_eq!(read, clock_of(db, "run-one").await.unwrap());
+  assert_eq!(read, clock_of(db, "run-one").await);
   assert!(read.cap_ends.unwrap() >= now_ms() + 50_000);
   assert_eq!(read.kept_until, None);
-  assert_eq!(clock_of(db, "another").await.unwrap().cap_ends, None);
+  assert_eq!(clock_of(db, "another").await.cap_ends, None);
 
   let mut watch = Asked::new(Quiet, db, &bus, &clock);
 
@@ -70,7 +96,7 @@ async fn a_clocked_run_is_asked_about_kept_and_cut_on_the_chat_agents_verdict() 
     (ask.run.as_str(), ask.agent.as_str(), ask.verb.as_str()),
     ("run-one", "supervisor", "bmo-agency overtime")
   );
-  assert_eq!(clock_of(db, "run-one").await.unwrap().kept_until, None);
+  assert_eq!(clock_of(db, "run-one").await.kept_until, None);
   assert_eq!(open_asks(db).await.unwrap().len(), 1);
 
   let kept = settle(db, &bus, ask.ask, &Verdict::Keep(Some(20)), "still reading").await.unwrap();
@@ -84,7 +110,7 @@ async fn a_clocked_run_is_asked_about_kept_and_cut_on_the_chat_agents_verdict() 
   ));
   assert!(matches!(settle(db, &bus, 999_999, &Verdict::Cut, "").await, Err(NotSettled::Unknown)));
   assert_eq!(watch.overtime(&overdue()).await, Overtime::AskAgainAt(until));
-  assert_eq!(clock_of(db, "batch-unit").await.unwrap().kept_until, Some(until));
+  assert_eq!(clock_of(db, "batch-unit").await.kept_until, Some(until));
 
   // The keep run out, the run is asked again, and cut on the verdict with the supervisor's reason.
   scratch.run(r#"UPDATE "clock_asks" SET "kept_until" = 1"#, vec![]).await;
@@ -100,7 +126,7 @@ async fn a_clocked_run_is_asked_about_kept_and_cut_on_the_chat_agents_verdict() 
 
   close(db, &bus, "run-one").await.unwrap();
 
-  assert_eq!(clock_of(db, "run-one").await.unwrap().cap_ends, None);
+  assert_eq!(clock_of(db, "run-one").await.cap_ends, None);
 }
 
 #[tokio::test]
@@ -187,10 +213,7 @@ async fn a_silent_call_is_asked_about_with_its_facts_and_kept_or_cut_on_the_verd
   assert_eq!(ask.bound_ms, 300_000);
   assert_eq!(ask.last_activity_at, Some(call.output_changed_at), "when its output last grew");
   assert_eq!(ask.last_activity.as_deref(), Some("waiting for the other job to close"));
-  assert!(
-    clock_of(db, "job-run-7").await.unwrap().cap_ends.is_some(),
-    "the send's run reads its clock"
-  );
+  assert!(clock_of(db, "job-run-7").await.cap_ends.is_some(), "the send's run reads its clock");
 
   // With no verdict the ask stands, and no second one is opened.
   assert_eq!(asks.hear(db, &bus, &call).await, CallVerdict::Waiting);
@@ -203,7 +226,7 @@ async fn a_silent_call_is_asked_about_with_its_facts_and_kept_or_cut_on_the_verd
   let until = kept.kept_until.unwrap();
 
   assert_eq!(asks.hear(db, &bus, &call).await, CallVerdict::Kept(until));
-  assert_eq!(clock_of(db, "job-run-7").await.unwrap().kept_until, Some(until));
+  assert_eq!(clock_of(db, "job-run-7").await.kept_until, Some(until));
 
   // Handed over again once the keep ran out, a new ask is opened; a cut answers with the reason.
   assert_eq!(asks.hear(db, &bus, &call).await, CallVerdict::Waiting);
@@ -235,7 +258,7 @@ async fn a_silent_call_is_asked_about_with_its_facts_and_kept_or_cut_on_the_verd
   asks.ended(db, &bus, None).await;
   assert_eq!(closed_events.ready().map(|closed| closed.ask), Some(nothing.ask));
   assert!(open_asks(db).await.unwrap().is_empty());
-  assert_eq!(clock_of(db, "job-run-7").await.unwrap().cap_ends, None);
+  assert_eq!(clock_of(db, "job-run-7").await.cap_ends, None);
 }
 
 #[tokio::test]

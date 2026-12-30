@@ -74,8 +74,7 @@ flowchart TD
 ## Which models a provider offers
 
 - **Codex, OpenRouter and DeepSeek:** the members of their road, each with its window, answer ceiling and
-  thinking default. The installed Codex CLI's catalogue and the public OpenRouter listing are still read for
-  the chooser that declares a member; neither is what a run is offered.
+  thinking default.
 - **Claude Code:** the catalogue the CLI keeps under the configuration directory of the login the caller
   names (`docs/provider-order.md`, 「The Claude catalogue」).
   - The newest fetch among the files of the surface answers, and an unreadable neighbour is passed over.
@@ -88,10 +87,8 @@ flowchart TD
 ## Stand-ins
 
 - **A test stands a provider in by what the machine holds, never by replacing a function:**
-  - a stand-in `codex` on the `PATH` that prints a catalogue;
   - the gateway's key file written, or not, under the test's scratch data root;
   - the OpenRouter key in the environment, or not;
-  - the listing's stand-in address in `BMO_OPENROUTER_LISTING_URL`;
   - a balance's stand-in address in `BMO_DEEPSEEK_BALANCE_URL` or `BMO_OPENROUTER_BALANCE_URL`, and the
     stand-in address of OpenRouter's request allowance in `BMO_OPENROUTER_REQUESTS_URL`
     (`docs/usage-windows.md`, 「Balances」);

@@ -9,7 +9,6 @@ pub struct Codex {
   #[serde(flatten)]
   pub declared: Declared,
   pub presence: Presence,
-  pub catalogue: Catalogue,
   pub cache: Cache,
   pub usage: Usage,
   /// The Claude Code effort word a run of each Codex word goes out with.
@@ -65,14 +64,6 @@ pub struct Presence {
   pub missing_code: String,
   pub missing: String,
   pub not_held: String,
-}
-
-/// How the catalogue bundled with the executable is asked for.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Catalogue {
-  pub program: String,
-  pub args: Vec<String>,
 }
 
 crate::part!(pub CODEX: Codex = "providers/codex.toml");

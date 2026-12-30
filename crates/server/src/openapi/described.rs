@@ -48,7 +48,7 @@ macro_rules! described {
     $(,)?
   ) => {{
     #[allow(unused_imports)]
-    use $crate::openapi::params::*;
+    use $crate::openapi::{Param, params::*};
 
     $crate::openapi::Described {
       id: $id,

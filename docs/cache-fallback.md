@@ -744,7 +744,7 @@ When a demotion first catches — when a healthy session first drops — two thi
 ### The OpenRouter road is a member of the gateway
 
 - **How it runs:** Claude Code on agency's gateway under the member named for the OpenRouter model, with the
-  key its key file holds. The public listing is still read for the chooser that declares a member.
+  key its key file holds.
 - **The models:** the members the deployment names for the OpenRouter road, each with its window, answer
   ceiling, thinking default and request wait. The road publishes no cache lifetime, and no run of it is
   warmed.

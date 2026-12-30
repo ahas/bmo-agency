@@ -1,4 +1,4 @@
-//! Codex: its member road, the CLI catalogue a chooser still reads, and its failures.
+//! Codex: its member road and its presence by the key files.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -6,8 +6,6 @@ use std::path::Path;
 use harness_providers::codex::*;
 use harness_providers::{Headline, Machine, Provider, Window};
 use serde_json::{Value, json};
-
-use crate::support::common::executable;
 
 fn private(path: &Path, text: &str) {
   std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -49,75 +47,6 @@ fn a_member_road_reads_no_window() {
 
   assert_eq!(Codex.headline(&[window("codex:codex:primary", Some(300))]), Headline::default());
   assert_eq!(Codex.headline(&[]), Headline::default());
-}
-
-/// keeps visible chooser fields and leaves hidden compatibility slugs out
-#[test]
-fn keeps_visible_chooser_fields_and_leaves_hidden_compatibility_slugs_out() {
-  let read = read_models(
-    r#"{"models":[
-      {"slug":"gpt-6-astra","display_name":"GPT-6-Astra","description":"Most capable","context_window":1050000,
-       "default_reasoning_level":"low","supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"other":1}],"visibility":"list"},
-      {"slug":"old-alias","visibility":"hide"},{"slug":""},{"display_name":"no slug"},{"slug":"bare"}]}"#,
-  )
-  .unwrap();
-
-  assert_eq!(
-    read,
-    [
-      Model {
-        id: "gpt-6-astra".into(),
-        name: "GPT-6-Astra".into(),
-        description: "Most capable".into(),
-        context_length: Some(1_050_000),
-        default_reasoning_effort: "low".into(),
-        supported_reasoning_efforts: vec!["low".into(), "medium".into()],
-      },
-      Model {
-        id: "bare".into(),
-        name: "bare".into(),
-        description: String::new(),
-        context_length: None,
-        default_reasoning_effort: "medium".into(),
-        supported_reasoning_efforts: vec![],
-      },
-    ]
-  );
-}
-
-/// refuses an output with no catalogue rather than showing an empty lie
-#[test]
-fn refuses_an_output_with_no_catalogue_rather_than_showing_an_empty_lie() {
-  assert_eq!(read_models("{}").unwrap_err(), "codex models: the CLI returned no model list");
-}
-
-#[test]
-fn a_failure_names_the_last_error_reported_then_the_last_word_said() {
-  assert_eq!(
-    failure(
-      "{\"type\":\"error\",\"message\":\"one\"}\n{\"type\":\"turn.failed\",\"error\":{\"message\":\"two\"}}",
-      "x",
-      Some(1)
-    ),
-    "two"
-  );
-  assert_eq!(failure("", "first\nlast\n\n", Some(1)), "last");
-  assert_eq!(failure("", "", Some(3)), "exit 3");
-}
-
-#[tokio::test]
-async fn the_cli_catalogue_is_read_for_the_chooser_that_declares_a_member() {
-  let dir = tempfile::tempdir().unwrap();
-  let program = dir.path().join("codex");
-
-  executable(
-    &program,
-    "#!/bin/sh\n[ \"$*\" = \"debug models --bundled\" ] || exit 2\necho '{\"models\":[{\"slug\":\"gpt-5.6-sol\"}]}'\n",
-  );
-
-  let machine = Machine::with_env([("PATH".to_owned(), dir.path().display().to_string())], dir.path());
-
-  assert_eq!(models(&machine).await.unwrap()[0].id, "gpt-5.6-sol");
 }
 
 #[tokio::test]

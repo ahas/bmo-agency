@@ -1,21 +1,17 @@
 //! A run asked to stop from outside (docs/agent-control.md, 「Stopping」; docs/api.md, 「Workers」, stopping
 //! runs), on agency's server: the cancellation of its execution and every execution it owns, a run in a
-//! pane asked to end and waited on until it has, a unit stopped by systemd, and the runs a change to a work
-//! order ended, confirmed gone before their pool places are given back; and a job's stop mark, kept for
-//! whoever closes the job's record.
+//! pane asked to end and waited on until it has, and a unit stopped by systemd; and a job's stop mark, kept
+//! for whoever closes the job's record.
 //!
 //! The asking that reaches the panes goes on by itself: whoever asked for the stop has already decided
 //! what to record, and a run that reaches its own ending writes that ending over whatever was written
 //! for it.
 
-use std::collections::HashSet;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use herdr::Herdr;
-use policy::fill_marks;
-use policy::queue_words::QUEUE_WORDS;
 use policy::run_stop::RUN_STOP;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
@@ -26,14 +22,6 @@ use super::{cancels, settings};
 use crate::deployed::read_json;
 use crate::places::Ground;
 use crate::{Refusal, now_ms};
-
-/// One run a change to a work order ended, as the consumer that owns the order names it: the unit it ran
-/// under, and the pool place it held.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StoppedRun {
-  pub unit: Option<String>,
-  pub pool_request: Option<String>,
-}
 
 // The settings key a job's stop mark stands under.
 fn job_stop_key(job_id: i64) -> String {
@@ -179,7 +167,6 @@ pub enum RunStop {
 #[derive(Clone)]
 pub struct Stops {
   db: DatabaseConnection,
-  events: crate::events::Bus,
   herdr: Option<Herdr>,
   held: Option<herdr::picture::Watch>,
   executions: PathBuf,
@@ -210,7 +197,6 @@ impl Stops {
 
     Self {
       db: ground.db.clone(),
-      events: ground.events.clone(),
       herdr: ground.herdr.clone(),
       held: held.clone(),
       executions: ground.roots.data.join("executions"),
@@ -523,42 +509,5 @@ impl Stops {
       ),
       Err(why) => eprintln!("agency: failed to stop {unit}: {why}"),
     }
-  }
-
-  /// The runs a change to a work order ended: every unit asked and confirmed gone first, so a slow stop
-  /// cannot overlap the work replacing it; then each place in the pool given back and each cancellation
-  /// taken back. Refused, writing nothing, where a unit still stands. Closing the jobs those runs were is
-  /// the consumer's, which owns their records, once this answers.
-  pub async fn stop_runs(&self, runs: &[StoppedRun], why: &str) -> Result<(), String> {
-    let units: Vec<String> = runs.iter().filter_map(|run| run.unit.clone()).collect();
-
-    for unit in &units {
-      self.stop(unit).await;
-    }
-
-    let alive: HashSet<String> = self.running.active(&units).await.map_err(|refusal| refusal.detail)?;
-
-    if !alive.is_empty() {
-      let mut named: Vec<&str> =
-        units.iter().filter(|unit| alive.contains(*unit)).map(String::as_str).collect();
-
-      named.dedup();
-
-      return Err(fill_marks(&QUEUE_WORDS.stops.not_ended, &[("units", &named.join(", "))]));
-    }
-
-    for run in runs {
-      if let Some(request) = &run.pool_request {
-        crate::order_run::dispatch::finish(&self.db, &self.events, request, why, true).await?;
-      }
-    }
-
-    // The stop is over: every unit is gone and every place it held given back, so the cancellation has
-    // nothing left to refuse.
-    for unit in &units {
-      cancels::take_back(&self.db, unit).await.map_err(|refusal| refusal.detail)?;
-    }
-
-    Ok(())
   }
 }

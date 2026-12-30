@@ -8,12 +8,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use agency_server::places::Ground;
-use agency_server::queue::stops::{RunStop, StoppedRun, Stops};
+use agency_server::queue::stops::{RunStop, Stops};
 use common::herdr::HerdrModel;
 use common::{Scratch, UNIT, systemd_stand_in};
 use harness_providers::Machine;
-use policy::fill_marks;
-use policy::queue_words::QUEUE_WORDS;
 use policy::run_stop::RUN_STOP;
 use serde_json::{Value, json};
 
@@ -218,37 +216,6 @@ async fn a_cancellation_reaches_each_run_it_owns_by_what_can_reach_it() {
   );
   assert!(!bench.herdr.prompts().iter().any(|(pane, _)| *pane == job_pane));
   assert!(!bench.herdr.keys().iter().any(|(pane, _)| *pane == job_pane));
-}
-
-#[tokio::test]
-async fn the_runs_a_change_ended_are_confirmed_gone_before_their_cancellation_is_taken_back() {
-  let bench = Bench::new().await;
-  let stops = bench.stops();
-  let runs = [StoppedRun {
-    unit: Some("bmo-task-a".into()),
-    pool_request: None,
-  }];
-
-  bench
-    .scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('execution_cancel:bmo-task-a', '1')"#,
-      vec![],
-    )
-    .await;
-
-  // A unit systemd still holds refuses the change, and the cancellation stands.
-  std::fs::write(bench.home.path().join("bin").join("alive"), "bmo-task-a\n").unwrap();
-
-  let refused = stops.stop_runs(&runs, "task skipped").await.unwrap_err();
-
-  assert_eq!(refused, fill_marks(&QUEUE_WORDS.stops.not_ended, &[("units", "bmo-task-a")]));
-  assert!(bench.marked("bmo-task-a").await);
-
-  std::fs::remove_file(bench.home.path().join("bin").join("alive")).unwrap();
-  stops.stop_runs(&runs, "task skipped").await.unwrap();
-
-  assert!(!bench.marked("bmo-task-a").await);
 }
 
 #[tokio::test]

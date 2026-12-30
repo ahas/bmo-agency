@@ -37,13 +37,6 @@ not_held = "Not a Codex model"
 # The Claude Code effort word a run goes out with, by the word its tier mapping or its agent named.
 effort = { none = "low", minimal = "low", low = "low", medium = "medium", high = "high", xhigh = "xhigh", max = "max", ultra = "max" }
 
-[catalogue]
-# The catalogue bundled with the installed executable, which needs neither a network request nor a
-# model run; its answer is waited for until the run ends. The executable is read by the chooser that declares a
-# member; no run of this build goes out on it.
-program = "codex"
-args = ["debug", "models", "--bundled"]
-
 [cache]
 # How long a prefix its models hold stays cached, and how long a thread may stand idle before a ping
 # warms it again, by the longest model name each entry begins: OpenAI publishes 30 minutes for GPT-5.6

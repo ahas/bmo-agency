@@ -40,7 +40,7 @@ static PROBE: Moved = Moved(
   Some(described!(
     id: "probeRoom",
     summary: "A probe.",
-    params: [ROOM_ID_IN_PATH],
+    params: [ROOM_ID_IN_PATH, Param { name: "since", place: "query", required: false, kind: "integer", description: "" }],
     body: RoomMoveAsk,
     answers: [200: EventPage + stream, 204],
     codes: ["not-found"],
