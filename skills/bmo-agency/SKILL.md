@@ -282,7 +282,7 @@ label or take it off; where the merge was already permitted, stop the job if the
 An order of deployment is set as the item's `deploy-order` label, pairs of `<first>><then>` joined by commas, and only
 for an order that is truly needed: without it the repositories of an item deploy without waiting for one another, in
 whatever order the close named them. For example `bmo/todo_set` with
-`{"item": "<id>", "labels": {"deploy-order": "bmo-voice>bmo-face"}}`. The value is replaced whole, so a change writes
+`{"item": "<id>", "labels": {"deploy-order": "<first>><then>"}}`. The value is replaced whole, so a change writes
 every pair that stays; `null` takes it off. Where a merge's notice shows an order that is wrong or missing, set the
 label before deploying, and deploy only what the notice says may deploy now. Told `deploy-order …: <why>`: for a
 circle, change one item's label; for a part that is no order, rewrite it; for a first repository that is not live,
