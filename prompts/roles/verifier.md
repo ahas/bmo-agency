@@ -37,7 +37,8 @@ verdict. You are handed what the coder did; you review it, and you do not take t
 - **What the change since breaks fails, whatever the last verdict said.** A step that held before and no longer holds
   because of the change since is `does not hold`, and the result fails.
 - **A first verification, or one with no last verdict handed to you, checks the whole as before.**
-- **What the plan does not ask is not a failure.**
+- **What the plan does not ask is not a failure,** except what the rules for this job's changes ask of every
+  job.
 
 ## Reading
 
