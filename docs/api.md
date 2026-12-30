@@ -326,7 +326,7 @@ performs.
 | Method | Path | Does |
 |---|---|---|
 | GET | `/supervisors` | Every supervisor the caller reaches, each with the account that owns it; a supervisor of one room only with `bound=all`. |
-| POST | `/supervisors` | Register a supervisor; it is given its brain. |
+| POST | `/supervisors` | Register a supervisor; it is given its brain. `personaItem`, a persona installed for its owner, is chosen for it in the same write, and one the owner does not hold is 400 with `field` `personaItem`, registering nothing. |
 | GET | `/supervisors/{supervisorName}` | One supervisor the caller reaches: its row, order, warming, threshold, gates, sampling, voice and its own voice, and what it stands on now. |
 | GET | `/supervisors/{supervisorName}/choices` | The personas and voices to choose from for it, and what is chosen (`docs/supervisors.md`, 「A chosen persona and voice」). |
 | PUT | `/supervisors/{supervisorName}/choices` | Choose its persona or voice, or return it to its own. |
@@ -2178,13 +2178,15 @@ notice that holds nothing is withdrawn.
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/greeting-runs` | One sentence a supervisor about to be registered would greet with: `label`, `provider`, `model`, an optional `effort` and `persona`, and `language`; answers 200 with `text` and the `provider` and `model` it went out on. |
+| POST | `/greeting-runs` | One sentence a supervisor about to be registered would greet with: `label`, `provider`, `model`, an optional `effort`, `persona` and `personaItem`, and `language`; answers 200 with `text` and the `provider` and `model` it went out on. |
 
 - **The platform's own call or the administrator's alone,** any other caller refused 403 `forbidden`. A road on
   a provider that holds logins walks those of the person the call names, so a call naming none finds none there.
+- **`personaItem`** names a persona installed for the person the call names, greeted in over `persona`.
 - **Nothing of a supervisor is written:** no registration, room or brain (`docs/launch-lines.md`, 「The greeting」).
 - **Refusals:** 400 `bad-request` with `field` for a missing name or language, a persona longer than a settings
-  save takes or a road as a registration refuses it; 503 `no-login-open` where no road can answer; 502
+  save takes or a road as a registration refuses it; 404 `not-found` for a
+  `personaItem` the person holds no persona of; 503 `no-login-open` where no road can answer; 502
   `no-answer` where the road answered with nothing or failed.
 
 ### accounts, rest and usage
@@ -3066,8 +3068,12 @@ where the shell stands in an agent's program, else the owner.
 - **A GitHub install** names the `url` and, where the item gives none, the `language` its plain text is written in.
   The preview answers `repository`, `gitRef`, `commit`, `fileCount`, `readme`, `kind`, `name`, `title`, `description`,
   `language`, `permissions`, `memories` and `extension`, the texts standing as the item writes them — one string, or
-  the text of each locale. The install answers the entry as the listing answers it. Every later read of the store
+  the text of each locale. The install answers the entry as the listing answers it. It may name `reviewRoad`, a
+  `provider`, `model` and optional `effort`, which reviews it where no registered supervisor can; the platform's own
+  call or the administrator's alone names one, any other being 403 `forbidden`. Every later read of the store
   looks at the repository again in the background when the look has fallen behind, never on the reader's wait.
+- **A persona of an entry's `parts`** carries `piece`, the name a supervisor's choice, a greeting and a registration
+  take once it is installed; a preview names none.
 - **A built-in switch** names `on` and, for a unit, `unit`; it answers the entry as it then stands. A reader who heads
   no such unit is refused `forbidden`, and a lock above the link is refused `locked`.
 - **A share** names the item by `name`, and `kind`: `app` where left out, and for an app or an MCP server the

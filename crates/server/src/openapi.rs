@@ -199,7 +199,7 @@ const GATE_KINDS_AND_TRANSLATIONS: &[Operation] = &[
     params: &[],
     body: Some("GreetingRunAsk"),
     answers: &[(200, Some("GreetingRun"), false)],
-    codes: &["bad-request", "forbidden", "no-login-open", "no-answer"],
+    codes: &["bad-request", "forbidden", "not-found", "no-login-open", "no-answer"],
   },
 ];
 

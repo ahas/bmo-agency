@@ -154,9 +154,10 @@ pub(crate) async fn narrator() -> Narrator {
 impl Narrator {
   pub(crate) async fn install(&self) -> (Reader, CatalogueApp, String) {
     let teammate = reader(&self.stood, TEAMMATE).await;
-    let installed = catalogue_github::install(&self.stood.ground, &teammate, "team/narrator", None, None)
-      .await
-      .unwrap();
+    let installed =
+      catalogue_github::install(&self.stood.ground, &teammate, "team/narrator", None, None, None)
+        .await
+        .unwrap();
     let name =
       catalogue::installed_voice_name(&teammate.account(), &format!("{}/voice/narrator", installed.key));
 
@@ -229,7 +230,11 @@ async fn a_voice_goes_as_its_copy_is_dropped_or_recalled_and_a_failed_install_le
 
   let teammate = reader(&narrator.stood, TEAMMATE).await;
 
-  assert!(catalogue_github::install(ground, &teammate, "team/narrator", None, None).await.is_err());
+  assert!(
+    catalogue_github::install(ground, &teammate, "team/narrator", None, None, None)
+      .await
+      .is_err()
+  );
   assert_eq!(narrator.speech.of(TEAMMATE), Vec::<String>::new());
   std::fs::remove_file(&refuse).unwrap();
 

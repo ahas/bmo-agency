@@ -3,7 +3,9 @@
 use super::registry::{reviewing, served};
 use super::*;
 use crate::server::catalogue_index::{list, plugin};
+use crate::support::access::{front, send};
 use agency_server::catalogue_index;
+use reqwest::Method;
 
 // ── An item of a repository, and the platform's own services as built-in extensions ─────────────────────
 
@@ -171,7 +173,9 @@ async fn an_item_of_a_repository_is_read_pinned_and_its_piece_stands_while_the_c
   }
 
   // Installed for the reader alone, pinned to the commit it was read at, and shown with what it came from.
-  let installed = catalogue_github::install(ground, &teammate, "team/minutes", None, None).await.unwrap();
+  let installed = catalogue_github::install(ground, &teammate, "team/minutes", None, None, None)
+    .await
+    .unwrap();
 
   assert_eq!(installed.kind, "persona");
   assert!(!installed.built_in);
@@ -192,7 +196,7 @@ async fn an_item_of_a_repository_is_read_pinned_and_its_piece_stands_while_the_c
   );
 
   // A system prompt's piece composes into the account's instruction layer while its copy stands.
-  let prompt = catalogue_github::install(ground, &teammate, "team/house-rules@main", None, None)
+  let prompt = catalogue_github::install(ground, &teammate, "team/house-rules@main", None, None, None)
     .await
     .unwrap();
 
@@ -239,7 +243,9 @@ async fn a_repository_of_several_skills_installs_as_one_plugin_and_its_hook_is_l
   assert_eq!((preview.name.as_str(), preview.parts.len()), ("powers", 2));
   assert_eq!(left, ["SessionStart"]);
 
-  let installed = catalogue_github::install(ground, &teammate, "team/powers", None, None).await.unwrap();
+  let installed = catalogue_github::install(ground, &teammate, "team/powers", None, None, None)
+    .await
+    .unwrap();
 
   assert_eq!(installed.name, "powers");
   assert_eq!(held_parts(&installed), [("skill", "plan-work"), ("skill", "test-first")]);
@@ -427,7 +433,7 @@ async fn a_listed_repository_is_installed_and_updated_only_past_the_review() {
   .await;
   let ground = &stood.ground;
   let teammate = reader(&stood, TEAMMATE).await;
-  let install = || catalogue_github::install(ground, &teammate, "team/powers", None, None);
+  let install = || catalogue_github::install(ground, &teammate, "team/powers", None, None, None);
 
   listing(ground, &["Team/Powers"], json!([])).await;
 
@@ -491,7 +497,7 @@ async fn an_install_is_held_to_the_commit_shown_and_a_blocked_repository_is_refu
   let install = |shown: String| {
     let teammate = &teammate;
 
-    async move { catalogue_github::install(ground, teammate, "team/minutes", None, Some(&shown)).await }
+    async move { catalogue_github::install(ground, teammate, "team/minutes", None, Some(&shown), None).await }
   };
 
   listing(ground, &[], json!([])).await;
@@ -531,9 +537,137 @@ async fn an_install_is_held_to_the_commit_shown_and_a_blocked_repository_is_refu
 
   for refused in [
     catalogue_github::preview(ground, "team/minutes").await.map(drop),
-    catalogue_github::install(ground, &teammate, "team/minutes", None, None).await.map(drop),
+    catalogue_github::install(ground, &teammate, "team/minutes", None, None, None)
+      .await
+      .map(drop),
     catalogue::update(ground, &teammate, &installed.id).await.map(drop),
   ] {
     assert!(matches!(&refused, Err(Fault::Blocked(_))), "{refused:?}");
   }
+}
+
+// Two personas of one repository, each in a folder of its own.
+fn cast_bundle() -> BTreeMap<String, String> {
+  ["guide", "coach"]
+    .into_iter()
+    .map(|name| {
+      (
+        format!("personas/{name}/persona.md"),
+        format!("---\nname: {name}\ndescription: A character.\n---\nYou are a {name}.\n"),
+      )
+    })
+    .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_installed_persona_answers_the_name_it_is_chosen_by() {
+  let mirror = tempfile::tempdir().unwrap();
+  let base = mirror.path().to_path_buf();
+
+  repository(&base, "team", "cast", &cast_bundle());
+
+  let stood = stood_with(BTreeMap::from([(
+    "BMO_CATALOGUE_GITHUB_BASE".to_owned(),
+    base.to_string_lossy().into_owned(),
+  )]))
+  .await;
+  let ground = &stood.ground;
+  let teammate = reader(&stood, TEAMMATE).await;
+  let preview = catalogue_github::preview(ground, "team/cast").await.unwrap();
+
+  assert!(preview.parts.iter().all(|part| part.piece.is_none()));
+
+  let installed = catalogue_github::install(ground, &teammate, "team/cast", None, None, None)
+    .await
+    .unwrap();
+
+  crate::support::rows::supervisor(&ground.db, "alpha", &[("owner_account", TEAMMATE.into())]).await;
+
+  let port = front(ground.clone()).await;
+  let person = TEAMMATE.to_string();
+
+  assert_eq!(installed.parts.len(), 2);
+
+  for part in installed.parts {
+    let piece = part.piece.expect("an installed persona names itself");
+    let body = json!({ "persona": piece });
+    let path = "/supervisors/alpha/choices";
+    let (status, shown) = send(port, Method::PUT, path, Some(&person), Some("member"), body).await;
+
+    assert_eq!(status, 200, "{shown}");
+    assert_eq!(shown["persona"]["chosen"], json!(piece), "{shown}");
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_named_road_reviews_an_install_only_for_the_administrator_and_where_no_supervisor_stands() {
+  let mirror = tempfile::tempdir().unwrap();
+  let base = mirror.path().to_path_buf();
+  let files: BTreeMap<String, String> = skill_item("plan-work").into_iter().collect();
+  let first = "skills/plan-work/SKILL.md";
+  let clean = files[first].clone();
+  let changed = |text: String| BTreeMap::from([(first.to_owned(), text)]);
+
+  repository(&base, "team", "powers", &changed(format!("{clean}REFUSE ME\n")));
+
+  let gateway =
+    served(axum::Router::new().route("/v1/chat/completions", axum::routing::post(reviewing))).await;
+  let stood = stood_with(BTreeMap::from([
+    ("BMO_CATALOGUE_GITHUB_BASE".to_owned(), base.to_string_lossy().into_owned()),
+    ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ("BMO_LLM_GATEWAY_URL".to_owned(), gateway),
+  ]))
+  .await;
+  let ground = &stood.ground;
+  let administrator: i64 = ADMINISTRATOR.parse().unwrap();
+  let admin = catalogue::reader(ground, ADMINISTRATOR, Some(5)).await.unwrap();
+
+  listing(ground, &["team/powers"], json!([])).await;
+  crate::support::rows::own_key(&ground.db, administrator, "deepseek").await;
+  crate::support::rows::own_key(&ground.db, TEAMMATE, "deepseek").await;
+
+  let port = front(ground.clone()).await;
+  let install = |person: String, road: bool| async move {
+    let mut body = json!({ "url": "team/powers" });
+
+    if road {
+      body["reviewRoad"] = json!({ "provider": "deepseek", "model": "deepseek-flash" });
+    }
+
+    let path = format!("/catalogue/{person}/github/install?company=5");
+
+    send(port, Method::POST, &path, Some(&person), Some("member"), body).await
+  };
+
+  let (status, unreviewed) = install(ADMINISTRATOR.to_owned(), false).await;
+
+  assert_eq!((status, &unreviewed["code"]), (502, &json!("review-unavailable")), "{unreviewed}");
+
+  let (status, forbidden) = install(TEAMMATE.to_string(), true).await;
+
+  assert_eq!(status, 403, "{forbidden}");
+
+  let (status, refused) = install(ADMINISTRATOR.to_owned(), true).await;
+
+  assert_eq!((status, &refused["code"]), (403, &json!("review-refused")), "{refused}");
+  assert_eq!(brought(&stood, &admin).await, (0, 0));
+
+  moved(&base, "team", "powers", &changed(clean));
+
+  let (status, installed) = install(ADMINISTRATOR.to_owned(), true).await;
+
+  assert_eq!(status, 200, "{installed}");
+  assert_eq!(installed["review"]["state"], json!("written"), "{installed}");
+
+  // A registered supervisor reviews, and its road that opens on no key is not swapped for the one named.
+  crate::support::rows::supervisor(
+    &ground.db,
+    "reviewer-own",
+    &[("owner_account", administrator.into()), ("provider", "moonshot".into())],
+  )
+  .await;
+
+  let (status, unreviewed) = install(ADMINISTRATOR.to_owned(), true).await;
+
+  assert_eq!((status, &unreviewed["code"]), (502, &json!("review-unavailable")), "{unreviewed}");
 }

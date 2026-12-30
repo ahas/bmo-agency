@@ -350,8 +350,8 @@ async fn judged(ground: &Ground, reader: &Reader, read: &Read) -> Result<String,
     .map_err(|why| Fault::BadRequest(format!("the preview does not read: {why}")))?;
   let lessons = read.item["memories"].as_array().map_or(0, Vec::len);
   let input = catalogue::review_input(read.word("kind"), &asks, lessons, &json!(read.files));
-  let reviewed = match crate::translate::reviewer(ground, Some(reader.person())).await {
-    Ok(supervisor) => crate::translate::review_app(ground, &supervisor, &input).await,
+  let reviewed = match crate::translate::reviewer(ground, Some(reader.person()), None).await {
+    Ok(reviewer) => crate::translate::review_app(ground, &reviewer, &input).await,
     Err(why) => Err(why),
   };
   let report = reviewed.map_err(|why| {

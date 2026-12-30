@@ -26,6 +26,7 @@ use agency_server::translate::{
   KEY, LINE, Purpose, Refused, gateway_request, input, noted_system, spent_of, system_prompt, too_large,
   translate,
 };
+use agency_server::translate::{Reviewer, reviewer};
 use agency_testing::door::{answer, append, handed, send_end};
 use agency_testing::herdr::ModelPane;
 use axum::Json;
@@ -797,12 +798,12 @@ async fn a_shared_items_review_goes_out_as_the_makers_own_supervisor() {
     crate::support::rows::supervisor(&ground.db, name, &[("owner_account", account.into())]).await;
   }
 
-  assert_eq!(agency_server::translate::reviewer(&ground, Some(7)).await.unwrap(), "amy-own");
-  assert_eq!(agency_server::translate::reviewer(&ground, Some(8)).await.unwrap(), "other-own");
+  assert_eq!(reviewer(&ground, Some(7), None).await, Ok(Reviewer::Supervisor("amy-own".to_owned())));
+  assert_eq!(reviewer(&ground, Some(8), None).await, Ok(Reviewer::Supervisor("other-own".to_owned())));
 
-  let none = agency_server::translate::reviewer(&ground, Some(9)).await;
+  let none = reviewer(&ground, Some(9), None).await;
 
-  assert!(none.is_err() || none.as_deref() != Ok("amy-own"), "{none:?}");
+  assert!(none != Ok(Reviewer::Supervisor("amy-own".to_owned())), "{none:?}");
 }
 
 // A translation whose seat's first road cannot answer goes out on that seat's fallback road, as that road holds it:

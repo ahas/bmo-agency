@@ -9548,6 +9548,9 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "503": {
             "$ref": "#/components/responses/NoLoginOpen"
           },
@@ -9559,6 +9562,7 @@
           "unauthorized",
           "bad-request",
           "forbidden",
+          "not-found",
           "no-login-open",
           "no-answer"
         ],
@@ -29742,6 +29746,13 @@
               "null"
             ]
           },
+          "personaItem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An installed persona of the asking account's to greet in, over `persona`."
+          },
           "language": {
             "type": "string"
           }
@@ -30399,6 +30410,13 @@
               "null"
             ],
             "description": "The persona it starts with, as its settings keep it; none where it has none."
+          },
+          "personaItem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An installed persona of the owner's chosen for it as it is registered."
           }
         },
         "required": [
@@ -37586,6 +37604,13 @@
               }
             ],
             "description": "What is shown of a voice."
+          },
+          "piece": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name a persona of a kept version is chosen by once installed; a preview names none."
           }
         },
         "required": [
@@ -38561,6 +38586,17 @@
               "null"
             ],
             "default": null
+          },
+          "reviewRoad": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueReviewRoad"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The road an install is reviewed on where no registered supervisor can review it; the administrator's and the\nservice's alone to name. A preview reads it not."
           }
         },
         "required": [
@@ -38569,6 +38605,28 @@
           "language"
         ],
         "description": "CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to\npin where the address names none, and the language its plain text is written in where the item names none."
+      },
+      "CatalogueReviewRoad": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ],
+        "description": "CatalogueReviewRoad: the provider and model a review is asked of, and the effort it takes."
       },
       "CataloguePublicPage": {
         "type": "object",

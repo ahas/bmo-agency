@@ -6,19 +6,22 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::{
   CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CatalogueListingEdit, CataloguePromote,
-  CataloguePromotions, CatalogueRecall, CatalogueRegistryPick, CatalogueSeen, CatalogueShare,
-  CatalogueText, CatalogueUnitSwitch,
+  CataloguePromotions, CatalogueRecall, CatalogueRegistryPick, CatalogueReviewRoad, CatalogueSeen,
+  CatalogueShare, CatalogueText, CatalogueUnitSwitch,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::personal_skill_routes::{account_of, json};
+use super::supervisor_routes::road_of;
 use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::catalogue;
 use crate::catalogue_github;
 use crate::catalogue_index::{self, Search};
 use crate::catalogue_registry::{self, Registry};
+use crate::order::Entry;
+use crate::places::Ground;
 
 const OWN_CATALOGUE: &str = "The signed-in person acts on their own account's catalogue alone";
 
@@ -142,6 +145,27 @@ impl Route for PreviewCatalogueGithub {
 
 crate::moved!(PreviewCatalogueGithub);
 
+// The road an install names for its review, the platform's alone to name, so no member picks a lax reviewer.
+async fn review_road(
+  ground: &Ground,
+  acting: Acting,
+  named: &CatalogueReviewRoad,
+) -> Result<Entry, Refused> {
+  if !acting.with_platform(ground).await? {
+    return Err(
+      Refused::new(StatusCode::FORBIDDEN, "Only a platform administrator names the road of a review.")
+        .with_code("forbidden"),
+    );
+  }
+
+  let bad = |why: &str| Refused::new(StatusCode::BAD_REQUEST, why).with_code("bad-request");
+
+  road_of(ground, &json(named), None)
+    .await
+    .and_then(|road| road.ok_or_else(|| bad("A review's road names its provider and its model.")))
+    .map_err(|refused| refused.with_field("reviewRoad"))
+}
+
 /// `POST /catalogue/{ownerAccount}/github/install`: an item of a GitHub repository installed for the account.
 pub struct InstallCatalogueGithub;
 
@@ -152,9 +176,14 @@ impl Route for InstallCatalogueGithub {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let (account, company, ground) = asked_of(&call).await?;
     let asked: CatalogueGithub = body_of(&mut call).await?;
+    let acting = Acting::of(&call);
+    let road = match &asked.review_road {
+      Some(named) => Some(review_road(&ground, acting.await?, named).await?),
+      None => None,
+    };
     let reader = catalogue::reader(&ground, &account, company).await?;
     let (language, shown) = (asked.language.as_deref(), asked.commit.as_deref());
-    let installed = catalogue_github::install(&ground, &reader, &asked.url, language, shown).await?;
+    let installed = catalogue_github::install(&ground, &reader, &asked.url, language, shown, road).await?;
 
     Ok(answer(StatusCode::OK, json(&installed)))
   }

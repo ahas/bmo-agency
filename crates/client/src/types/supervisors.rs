@@ -456,6 +456,9 @@ pub struct SupervisorAsk {
   /// The persona it starts with, as its settings keep it; none where it has none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub persona: Option<String>,
+  /// An installed persona of the owner's chosen for it as it is registered.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub persona_item: Option<String>,
 }
 
 /// SupervisorRegistered: a supervisor registered, and what became of its brain.

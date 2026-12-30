@@ -331,6 +331,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   any change of the supervisor. Both are judged before either is written. An item its owner does not hold is
   `not-found`, a voice not yet ready `voice-not-ready`, a voice where nothing speaks `no-speech`, and a speech
   service that does not answer `upstream-failed`; returning to its own needs no speech service.
+- **A registration may choose a persona** of its owner's by `personaItem`, written with the supervisor itself.
 
 ## The bundles a supervisor holds
 

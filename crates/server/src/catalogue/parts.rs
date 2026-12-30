@@ -36,7 +36,7 @@ pub struct Part {
 }
 
 impl Part {
-  pub(super) fn wire(&self) -> CataloguePart {
+  pub(super) fn wire(&self, app_key: &str) -> CataloguePart {
     CataloguePart {
       kind: self.kind.clone(),
       name: self.name.clone(),
@@ -48,6 +48,7 @@ impl Part {
       hooks: self.hooks.clone(),
       server: None,
       voice: self.voice.clone(),
+      piece: (self.kind == PERSONA).then(|| self.piece(app_key)),
     }
   }
 

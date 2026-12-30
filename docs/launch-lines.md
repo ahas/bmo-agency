@@ -446,11 +446,12 @@
   `POST /greeting-runs` (`docs/api.md`, 「greetings」), goes out on the same runner and its key on the one road the
   ask names, on the logins of the person asking, under no role and with no supervisor behind it, so nothing is
   kept of its road. Its system prompt is `prompts/platform/greeting.md` and, where the ask names a persona, that
-  persona under the header a supervisor's prompt carries it under; its input is the name and the language.
+  persona under the header a supervisor's prompt carries it under (the ask's text, or the installed one it names); its input is the name and the language.
 - **The app review**: the review of each item a shared plugin holds (`docs/person-nodes.md`, 「Shared apps」) goes out as a translation
   does, on the same runner and its key, as a supervisor: the maker's own, the first of theirs by name, else the
   research supervisor in force for the maker; on the first of that supervisor's roads the line carries that can
-  answer. Its whole system prompt is the platform's review prompt, `prompts/platform/app-review.md`, and its input
+  answer. Where neither is registered and an install names a road for its review, it goes out on that road, on the
+  maker's logins, and nothing is kept of it. Its whole system prompt is the platform's review prompt, `prompts/platform/app-review.md`, and its input
   the item's kind, the permissions it asks for, how many lessons its memory pack leaves, and every file of its
   source; it answers the report alone, saying what the item does, in a few sentences a receiver reads before
   installing it, and what it reaches for, each named with the file it stands in:

@@ -157,6 +157,9 @@ pub struct CataloguePart {
   /// What is shown of a voice.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub voice: Option<CataloguePartVoice>,
+  /// The name a persona of a kept version is chosen by once installed; a preview names none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub piece: Option<String>,
 }
 
 /// CataloguePartVoice: what a voice is shown by before it is installed: the language it speaks, where it comes from,
@@ -548,6 +551,20 @@ pub struct CatalogueGithub {
   pub commit: Option<String>,
   #[serde(default)]
   pub language: Option<String>,
+  /// The road an install is reviewed on where no registered supervisor can review it; the administrator's and the
+  /// service's alone to name. A preview reads it not.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub review_road: Option<CatalogueReviewRoad>,
+}
+
+/// CatalogueReviewRoad: the provider and model a review is asked of, and the effort it takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueReviewRoad {
+  pub provider: String,
+  pub model: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub effort: Option<String>,
 }
 
 /// CatalogueIndexList: a public plugin list an installation reads: a GitHub repository's address or an `https`

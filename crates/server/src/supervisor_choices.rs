@@ -90,9 +90,44 @@ enum Write {
   },
 }
 
-fn not_found(item: &str) -> Refused {
+pub(crate) fn not_found(item: &str) -> Refused {
   Refused::new(StatusCode::NOT_FOUND, format!("The supervisor's owner holds no {item} to choose."))
     .with_code("not-found")
+}
+
+/// The text of a persona installed for `account`, refused where it holds none of that name.
+pub async fn installed_persona<C: ConnectionTrait>(
+  db: &C,
+  account: i64,
+  item: &str,
+) -> Result<String, Refused> {
+  let row = one(
+    db,
+    r#"SELECT "text" FROM "catalogue_pieces" WHERE "account" = $1 AND "kind" = $2 AND "item" = $3"#,
+    vec![account.to_string().into(), PERSONA.into(), item.into()],
+  )
+  .await?;
+
+  row
+    .map(|row| row.try_get("", "text"))
+    .transpose()
+    .map_err(Fault::from)?
+    .ok_or_else(|| not_found(item))
+}
+
+/// An installed persona of `account`'s chosen for a supervisor being registered, on the registration's own write.
+pub(crate) async fn choose_persona<C: ConnectionTrait>(
+  db: &C,
+  supervisor: &str,
+  account: i64,
+  item: &str,
+) -> Result<(), Refused> {
+  let chosen = Write::Installed {
+    item: item.to_owned(),
+    voice_name: None,
+  };
+
+  write(db, supervisor, &account.to_string(), PERSONA, chosen).await
 }
 
 // The account's voices at the speech service, refused where there is none to speak with or it does not answer.

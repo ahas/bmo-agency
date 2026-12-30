@@ -8646,6 +8646,8 @@ export interface components {
             model: string;
             effort?: string | null;
             persona?: string | null;
+            /** @description An installed persona of the asking account's to greet in, over `persona`. */
+            personaItem?: string | null;
             language: string;
         };
         /** @description SupervisorList: every supervisor. */
@@ -8935,6 +8937,8 @@ export interface components {
             foldRatio?: number | null;
             /** @description The persona it starts with, as its settings keep it; none where it has none. */
             persona?: string | null;
+            /** @description An installed persona of the owner's chosen for it as it is registered. */
+            personaItem?: string | null;
         };
         /** @description SupervisorRoomList: the rooms a supervisor's sends went into, the latest first. */
         SupervisorRoomList: {
@@ -11435,6 +11439,8 @@ export interface components {
             server: components["schemas"]["CatalogueServer"] | null;
             /** @description What is shown of a voice. */
             voice?: components["schemas"]["CataloguePartVoice"] | null;
+            /** @description The name a persona of a kept version is chosen by once installed; a preview names none. */
+            piece?: string | null;
         };
         /** @description CataloguePartTool: one tool an item serves. */
         CataloguePartTool: {
@@ -11827,6 +11833,17 @@ export interface components {
             commit: string | null;
             /** @default null */
             language: string | null;
+            /**
+             * @description The road an install is reviewed on where no registered supervisor can review it; the administrator's and the
+             *     service's alone to name. A preview reads it not.
+             */
+            reviewRoad?: components["schemas"]["CatalogueReviewRoad"] | null;
+        };
+        /** @description CatalogueReviewRoad: the provider and model a review is asked of, and the effort it takes. */
+        CatalogueReviewRoad: {
+            provider: string;
+            model: string;
+            effort?: string | null;
         };
         /** @description CataloguePublicPage: a page of the public plugins found, with how many there are and the next page's cursor. */
         CataloguePublicPage: {
@@ -19286,6 +19303,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["NoAnswer"];
             503: components["responses"]["NoLoginOpen"];
         };

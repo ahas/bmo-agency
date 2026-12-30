@@ -190,9 +190,22 @@ const GREETING: &str = "greeting";
 /// The greeting's system prompt, a file of the platform's prompts.
 const GREETING_PROMPT: &str = "prompts/platform/greeting.md";
 
-/// The supervisor a shared item's review goes out as (docs/launch-lines.md, 「The app review」): the maker's own, the
-/// first of theirs by name, else the research supervisor in force for them; none where neither stands.
-pub async fn reviewer(ground: &Ground, maker: Option<i64>) -> Result<String, String> {
+/// Who a shared item's review goes out as.
+#[derive(Debug, PartialEq)]
+pub enum Reviewer {
+  Supervisor(String),
+  /// A road named for it where no registered supervisor can review, walked on the maker's logins.
+  Road(Entry, Option<i64>),
+}
+
+/// The reviewer of a shared item (docs/launch-lines.md, 「The app review」): the maker's own supervisor, the first of
+/// theirs by name, else the research supervisor in force for them. `road` stands in only where neither is
+/// registered; an error where nothing can be asked.
+pub async fn reviewer(
+  ground: &Ground,
+  maker: Option<i64>,
+  road: Option<&Entry>,
+) -> Result<Reviewer, String> {
   if let Some(maker) = maker {
     let mut own: Vec<String> = crate::supervisors::unbound(&ground.db)
       .await
@@ -205,39 +218,70 @@ pub async fn reviewer(ground: &Ground, maker: Option<i64>) -> Result<String, Str
     own.sort();
 
     if let Some(name) = own.into_iter().next() {
-      return Ok(name);
+      return Ok(Reviewer::Supervisor(name));
     }
   }
 
-  crate::lines::token::research_supervisor(ground, maker)
+  let named = crate::lines::token::research_supervisor(ground, maker)
     .await
-    .map_err(|why| why.detail)?
-    .ok_or_else(|| "no supervisor stands to review the item".to_owned())
+    .map_err(|why| why.detail)?;
+
+  let Some(road) = road else {
+    return named
+      .map(Reviewer::Supervisor)
+      .ok_or_else(|| "no supervisor stands to review the item".to_owned());
+  };
+
+  if let Some(name) = named
+    && crate::supervisors::named(&ground.db, &name).await.map_err(|why| why.detail)?.is_some()
+  {
+    return Ok(Reviewer::Supervisor(name));
+  }
+
+  Ok(Reviewer::Road(road.clone(), maker))
 }
 
 /// A shared app's review (docs/launch-lines.md, 「The app review」): one send on the translate runner, on the first
-/// road of the reviewing supervisor that can answer, its system prompt the platform's review prompt and its input
-/// the app's manifest, permissions and source; answers the report.
-pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Result<String, String> {
-  let held = crate::supervisors::named(&ground.db, supervisor)
-    .await
-    .map_err(|why| why.detail)?
-    .ok_or_else(|| format!("no supervisor named {supervisor} is held"))?;
-  let order = held.order();
-  // A supervisor's send walks the logins its supply took, its owner's otherwise.
-  let carrying = crate::supply::carrying(
-    crate::supply::chosen_for(&ground.roots.data, &held.name).as_ref(),
-    crate::control::claude_accounts::Carrying::of_owner(held.owner_account, None),
-  );
-  let ask = Ask::of(road::Row::Supervisor(&held.name), LINE, &order).carrying(carrying);
+/// road of the reviewer that can answer, its system prompt the platform's review prompt and its input the app's
+/// manifest, permissions and source; answers the report. Nothing is kept of a road named for the review alone.
+pub async fn review_app(ground: &Ground, reviewer: &Reviewer, input: &str) -> Result<String, String> {
+  let (order, row, carrying) = match reviewer {
+    Reviewer::Supervisor(name) => {
+      let held = crate::supervisors::named(&ground.db, name)
+        .await
+        .map_err(|why| why.detail)?
+        .ok_or_else(|| format!("no supervisor named {name} is held"))?;
+      // A supervisor's send walks the logins its supply took, its owner's otherwise.
+      let carrying = crate::supply::carrying(
+        crate::supply::chosen_for(&ground.roots.data, &held.name).as_ref(),
+        Carrying::of_owner(held.owner_account, None),
+      );
+
+      (held.order(), road::Row::Supervisor(name), carrying)
+    }
+    Reviewer::Road(entry, maker) => {
+      let order = Order {
+        entries: vec![entry.clone()],
+        forced: None,
+      };
+
+      (order, road::Row::Role(REVIEW), Carrying::from(*maker))
+    }
+  };
+  let kept = matches!(reviewer, Reviewer::Supervisor(_));
+  let ask = Ask::of(row, LINE, &order).carrying(carrying);
   let resolution = road::resolve(ground, &ask).await?;
   let Some(taken) = resolution.road().cloned() else {
-    road::went(ground, &resolution, None, &[]).await;
+    if kept {
+      road::went(ground, &resolution, None, &[]).await;
+    }
 
     return Err(resolution.sentence());
   };
 
-  road::went(ground, &resolution, Some(&taken), &[]).await;
+  if kept {
+    road::went(ground, &resolution, Some(&taken), &[]).await;
+  }
 
   let trees = Trees::of(ground);
   let prompt = read_required(&trees.code.join(REVIEW_PROMPT)).map_err(|why| why.detail)?;
@@ -269,7 +313,7 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
     Err(format!("{} carries no review", taken.provider))
   };
 
-  if answer.is_ok() {
+  if kept && answer.is_ok() {
     road::answered(ground, &resolution, &taken).await;
   }
 

@@ -486,7 +486,7 @@ pub async fn share(
   owners::file(ground, maker.company, &[(id.as_str(), shared["owner"].as_str().unwrap_or(&account))]).await;
   offer_to_company(ground, &key, maker.company, maker.person).await?;
 
-  spawn_review(ground, maker.company, account.parse().ok(), &id, &version);
+  spawn_review(ground, maker.company, account.parse().ok(), &id, &version, None);
 
   let holders: Vec<String> = shared["installs"]
     .as_object()

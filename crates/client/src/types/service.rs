@@ -404,6 +404,9 @@ pub struct GreetingRunAsk {
   pub effort: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub persona: Option<String>,
+  /// An installed persona of the asking account's to greet in, over `persona`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub persona_item: Option<String>,
   pub language: String,
 }
 

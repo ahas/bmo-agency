@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
-use super::{Asked, Fault, Kept, MCP, Part, Place, Reader, adoptable, builtins, kept_json, listed, owners};
+use super::{Asked, Fault, Kept, MCP, Place, Reader, adoptable, builtins, kept_json, listed, owners};
 use crate::chain;
 use crate::places::Ground;
 
@@ -146,7 +146,7 @@ pub(super) async fn view(
   may.recall = headed.to_vec();
   may.turn_on = if open && !administrator { headed.to_vec() } else { Vec::new() };
 
-  let mut parts: Vec<CataloguePart> = app.parts(latest).iter().map(Part::wire).collect();
+  let mut parts: Vec<CataloguePart> = app.parts(latest).iter().map(|part| part.wire(&app.key)).collect();
 
   if parts.iter().any(|part| part.kind == MCP) {
     let mut servers = servers_of(ground, reader.company(), &app.id, &latest.version).await;
@@ -189,7 +189,7 @@ pub(super) async fn view(
         permissions: one.permissions.wire(),
         memories: one.lessons(),
         review: review_of(&one.review),
-        parts: app.parts(one).iter().map(Part::wire).collect(),
+        parts: app.parts(one).iter().map(|part| part.wire(&app.key)).collect(),
         left_out: one.left_out.clone(),
       })
       .collect(),

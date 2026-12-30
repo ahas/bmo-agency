@@ -13,6 +13,7 @@ use super::supervisor_routes::road_of;
 use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::control::claude_accounts::Carrying;
+use crate::supervisor_choices;
 use crate::text::{grouped, length};
 use crate::translate::{self, Greeting, Refused as Greeted};
 
@@ -53,6 +54,15 @@ impl Route for CreateGreetingRun {
 
       return Err(bad("persona", fill_marks(&CONTROL_WORDS.supervisors.persona, &[("most", &most)])));
     }
+
+    let installed = match asked.persona_item.as_deref() {
+      Some(item) => Some(match acting.person() {
+        Some(person) => supervisor_choices::installed_persona(call.store(), person, item).await?,
+        None => return Err(supervisor_choices::not_found(item)),
+      }),
+      None => None,
+    };
+    let persona = installed.as_deref().or(persona);
 
     let road = json!({ "provider": asked.provider, "model": asked.model, "effort": asked.effort });
     let road = road_of(call.ground(), &road, None)

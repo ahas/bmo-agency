@@ -791,6 +791,7 @@ impl Route for SupervisorCreate {
       .ok_or_else(|| bad("provider", "A supervisor's road names its provider and its model."))?;
     let repository = repository_of(call.store(), &body).await?.flatten();
     let fold_ratio = fold_ratio_of(&body)?;
+    let persona_item = persona_item_of(&body)?;
 
     let written = call.store().begin().await?;
 
@@ -817,6 +818,16 @@ impl Route for SupervisorCreate {
       if let Err(fault) = written_in(&written, &lines, &settings, &asked_by(&body)).await {
         return fault.answer();
       }
+    }
+
+    // Chosen on the registration's own write, so an item the owner holds none of leaves nothing registered.
+    if let (Some(item), Some(owner)) = (persona_item, owner) {
+      supervisor_choices::choose_persona(&written, &name, owner, item)
+        .await
+        .map_err(|refused| match refused.status {
+          StatusCode::NOT_FOUND => bad("personaItem", &refused.error),
+          _ => refused,
+        })?;
     }
 
     written.commit().await?;
@@ -860,6 +871,17 @@ async fn born(brain: &dyn Brain, supervisor: &Supervisor, label: &str) -> BrainB
 
       BrainBirth::Failed
     }
+  }
+}
+
+// The installed persona a registration names, none for a body without one.
+fn persona_item_of(body: &Value) -> Result<Option<&str>, Refused> {
+  match body.get("personaItem") {
+    None | Some(Value::Null) => Ok(None),
+    Some(named) => match named.as_str().map(str::trim).filter(|item| !item.is_empty()) {
+      Some(item) => Ok(Some(item)),
+      None => Err(bad("personaItem", "A persona item is the name an installed persona is chosen by.")),
+    },
   }
 }
 

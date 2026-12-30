@@ -12,6 +12,7 @@ use super::{
   review_inputs,
 };
 use crate::control::Refused;
+use crate::order::Entry;
 use crate::personal_apps::Fault as AppFault;
 use crate::places::Ground;
 
@@ -23,12 +24,13 @@ pub(crate) fn spawn_review(
   maker: Option<i64>,
   id: &str,
   version: &str,
+  road: Option<Entry>,
 ) {
   let ground = ground.clone();
   let (id, version) = (id.to_owned(), version.to_owned());
 
   tokio::spawn(async move {
-    let (state, report) = match reviewed(&ground, company, maker, &id, &version).await {
+    let (state, report) = match reviewed(&ground, company, maker, &id, &version, road.as_ref()).await {
       Ok(report) => ("written", report),
       Err(why) => ("failed", why),
     };
@@ -46,6 +48,7 @@ async fn reviewed(
   maker: Option<i64>,
   id: &str,
   version: &str,
+  road: Option<&Entry>,
 ) -> Result<String, String> {
   let said = |fault: Fault| Refused::from(fault).error;
   let (_, files) = source_files(ground, &company.to_string(), id, version).await.map_err(said)?;
@@ -53,7 +56,7 @@ async fn reviewed(
   let kept = app.version(version).ok_or_else(|| format!("the app {id} has no version {version}"))?;
   let inputs = review_inputs(&app.parts(kept), &kept.permissions, kept.memories.len(), &files);
 
-  joined(reviews(ground, maker, inputs).await?)
+  joined(reviews(ground, maker, road, inputs).await?)
 }
 
 /// Each item's review by its heading: the report, or why none came.
@@ -63,14 +66,15 @@ pub(crate) type Reviews = Vec<(String, Result<String, String>)>;
 pub(crate) async fn reviews(
   ground: &Ground,
   maker: Option<i64>,
+  road: Option<&Entry>,
   inputs: Vec<(String, String)>,
 ) -> Result<Reviews, String> {
-  let supervisor = &crate::translate::reviewer(ground, maker).await?;
+  let reviewer = &crate::translate::reviewer(ground, maker, road).await?;
 
   Ok(
     stream::iter(inputs)
       .map(|(heading, input)| async move {
-        (heading, crate::translate::review_app(ground, supervisor, &input).await)
+        (heading, crate::translate::review_app(ground, reviewer, &input).await)
       })
       .buffered(REVIEWS_AT_ONCE)
       .collect()

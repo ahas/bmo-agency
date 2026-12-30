@@ -649,7 +649,7 @@ reaches another company.
   (`docs/api.md`, 「The public plugin lists」): no preview, install or update. A preview, install or update looks at the
   lists due a look, the first time waiting for them.
 - **A repository a public list names is installed only past the review:** each item it holds is reviewed before
-  anything is kept, and every report must end on `Verdict: install`; where no report comes back, nothing is
+  anything is kept, by the reviewer or, where no registered supervisor can, on the road the install names, and every report must end on `Verdict: install`; where no report comes back, nothing is
   installed. The reports are written onto the version. The copy is marked `listed`, and every update of it passes the
   same review, listed still or not, as does an update of one listed since it was installed. A list that was never
   read names nothing.

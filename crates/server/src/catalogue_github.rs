@@ -15,6 +15,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::catalogue::{self, Asks, Fault, Part, Reader};
 use crate::catalogue_index::{self, Standing};
+use crate::order::Entry;
 use crate::personal_apps;
 use crate::places::Ground;
 
@@ -513,6 +514,7 @@ async fn judged(
   source: &Source,
   files: &BTreeMap<String, String>,
   read: &Value,
+  road: Option<&Entry>,
 ) -> Result<String, Fault> {
   let named = format!("{}/{}", source.owner, source.name);
   let unread = |why: serde_json::Error| Fault::BadRequest(format!("the preview does not read: {why}"));
@@ -528,7 +530,9 @@ async fn judged(
   }
 
   let inputs = catalogue::review_inputs(&parts, &asks, lessons, files);
-  let reports = catalogue::reviews(ground, Some(reader.person()), inputs).await.map_err(&unreviewed)?;
+  let reports = catalogue::reviews(ground, Some(reader.person()), road, inputs)
+    .await
+    .map_err(&unreviewed)?;
   let every = reports
     .iter()
     .all(|(_, report)| report.as_ref().is_ok_and(|report| catalogue::review_installs(report)));
@@ -651,13 +655,14 @@ pub(crate) async fn shared(
 /// alone and offered to that company by the platform's own rule as every share is, then installed, with what it came
 /// from pinned to its commit (docs/person-nodes.md, 「Installing from a repository」). `shown` is the commit the
 /// reader was shown, refused where the ref stands elsewhere now. A repository a public list names is installed only
-/// past the review; any other is reviewed once installed.
+/// past the review; any other is reviewed once installed. `road` reviews it where no registered supervisor can.
 pub async fn install(
   ground: &std::sync::Arc<Ground>,
   reader: &Reader,
   asked: &str,
   language: Option<&str>,
   shown: Option<&str>,
+  road: Option<Entry>,
 ) -> Result<CatalogueApp, Fault> {
   let source = parse(asked).map_err(Fault::BadRequest)?;
   let language = language
@@ -699,7 +704,7 @@ pub async fn install(
       )));
     }
 
-    let report = judged(ground, reader, &source, &files, &read).await?;
+    let report = judged(ground, reader, &source, &files, &read, road.as_ref()).await?;
     let hash = node_link::keeping::source_hash(&files);
     let same = held
       .filter(|held| !held.withdrawn && held.version == version && held.source_hash == hash)
@@ -727,7 +732,7 @@ pub async fn install(
 
   if installed.is_ok() {
     if report.is_none() {
-      catalogue::spawn_review(ground, reader.company(), Some(reader.person()), &id, &version);
+      catalogue::spawn_review(ground, reader.company(), Some(reader.person()), &id, &version, road);
     }
 
     catalogue::spawn_keep(ground, vec![reader.account()]);
@@ -779,7 +784,7 @@ pub async fn share_newest(ground: &Ground, reader: &Reader, id: &str) -> Result<
   // What was once found in a public list is reviewed at every update, listed still or not.
   let listed = held.listed || standing.listed;
   let report = match listed {
-    true => Some(judged(ground, reader, &source, &files, &read).await?),
+    true => Some(judged(ground, reader, &source, &files, &read, None).await?),
     false => None,
   };
   let language = catalogue::language_of(ground, reader.company(), id).await?;
