@@ -5,23 +5,28 @@
 //! is also given a place on such a node by itself, and what the node's program wrote there is read back.
 
 use std::path::{Component, Path};
-use std::process::{Output, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 use agent_session::FileUse;
 use node_link::spec::{Local, Spec};
 use policy::account_isolation::ACCOUNT_ISOLATION;
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
 /// The shell line the account's user writes one file with, `$1` its path on the node: its folder made, the stream
 /// written beside it and renamed into place, so the program never meets half a file.
 const WRITE_LINE: &str = r#"mkdir -p -- "${1%/*}" && cat > "$1.laying" && mv -f -- "$1.laying" "$1""#;
 
-/// The shell line making the folder a file at `$1` is to be written in.
-const FOLDER_LINE: &str = r#"mkdir -p -- "${1%/*}""#;
+/// The shell line readying `$1` to be written: its folder made and nothing left standing at it, so only what is
+/// written from now on is read back.
+const FOLDER_LINE: &str = r#"mkdir -p -- "${1%/*}" && rm -f -- "$1""#;
 
 /// The shell line reading at most `$2` bytes of the file at `$1`, a regular one alone.
 const READ_LINE: &str = r#"[ -f "$1" ] && exec head -c "$2" -- "$1""#;
+
+/// The most of a command's error output kept for the word on why it failed.
+const SAID_BYTES: u64 = 4096;
 
 /// The words with each of `files` laid on `node` named at its path there. The words stand as they are where no node
 /// is named, where the node's link record under the data root `data` names no node of this machine, and for each
@@ -78,7 +83,7 @@ pub async fn placed_on(data: &Path, node: &str, path: &str, usage: FileUse) -> R
   match usage {
     FileUse::Read => write(&local.run_as, Path::new(path), &there, bound).await?,
     FileUse::Write => {
-      ran(&local.run_as, FOLDER_LINE, &[&there], Stdio::null(), bound).await?;
+      ran(&local.run_as, FOLDER_LINE, &[&there], Stdio::null(), bound, 0).await?;
     }
   }
 
@@ -93,11 +98,9 @@ pub async fn fetched_from(data: &Path, node: &str, path: &str) -> Result<String,
   let bound = Duration::from_secs(ACCOUNT_ISOLATION.lay_seconds);
   let most = ACCOUNT_ISOLATION.fetch_bytes;
   let taken = (most + 1).to_string();
-  let read = ran(&local.run_as, READ_LINE, &[&there, &taken], Stdio::null(), bound).await?.stdout;
-
-  if read.len() as u64 > most {
-    return Err(format!("{there} is longer than {most} bytes"));
-  }
+  let read = ran(&local.run_as, READ_LINE, &[&there, &taken], Stdio::null(), bound, most)
+    .await
+    .map_err(|why| format!("{there}: {why}"))?;
 
   String::from_utf8(read).map_err(|_| format!("{there} is no UTF-8 text"))
 }
@@ -170,22 +173,23 @@ fn goes(spec: &Spec, path: &Path) -> bool {
 async fn write(run_as: &[String], here: &Path, there: &str, bound: Duration) -> Result<(), String> {
   let source = std::fs::File::open(here).map_err(|why| format!("{}: {why}", here.display()))?;
 
-  ran(run_as, WRITE_LINE, &[there], Stdio::from(source), bound).await?;
+  ran(run_as, WRITE_LINE, &[there], Stdio::from(source), bound, 0).await?;
   Ok(())
 }
 
-// A shell line run as the node's own user with `args` as its `$1` and on, waited on up to `bound`; its output where
-// it ended well.
+// A shell line run as the node's own user with `args` as its `$1` and on, waited on up to `bound`; what it printed
+// where it ended well and printed no more than `most` bytes, past which nothing further is taken in.
 async fn ran(
   run_as: &[String],
   line: &str,
   args: &[&str],
   input: Stdio,
   bound: Duration,
-) -> Result<Output, String> {
+  most: u64,
+) -> Result<Vec<u8>, String> {
   let (program, words) =
     run_as.split_first().ok_or("the link record names no words to run a command under")?;
-  let child = Command::new(program)
+  let mut child = Command::new(program)
     .args(words)
     .args(["/bin/sh", "-c", line, "sh"])
     .args(args)
@@ -195,11 +199,32 @@ async fn ran(
     .kill_on_drop(true)
     .spawn()
     .map_err(|why| format!("{program}: {why}"))?;
+  let (printed, complained) = (child.stdout.take(), child.stderr.take());
+  let done = async {
+    let (printed, complained) = tokio::join!(taken(printed, most + 1), taken(complained, SAID_BYTES));
+    let status = child.wait().await?;
 
-  match tokio::time::timeout(bound, child.wait_with_output()).await {
+    Ok::<_, std::io::Error>((status, printed?, complained?))
+  };
+
+  match tokio::time::timeout(bound, done).await {
     Err(_) => Err(format!("it ran past {} seconds on the node", bound.as_secs())),
     Ok(Err(why)) => Err(why.to_string()),
-    Ok(Ok(done)) if done.status.success() => Ok(done),
-    Ok(Ok(done)) => Err(format!("{}: {}", done.status, String::from_utf8_lossy(&done.stderr).trim())),
+    Ok(Ok((_, printed, _))) if printed.len() as u64 > most => Err(format!("longer than {most} bytes")),
+    Ok(Ok((status, printed, _))) if status.success() => Ok(printed),
+    Ok(Ok((status, _, complained))) => {
+      Err(format!("{status}: {}", String::from_utf8_lossy(&complained).trim()))
+    }
   }
+}
+
+// At most `most` bytes of a pipe, which is closed once they are read.
+async fn taken(pipe: Option<impl AsyncRead + Unpin>, most: u64) -> std::io::Result<Vec<u8>> {
+  let mut read = Vec::new();
+
+  if let Some(pipe) = pipe {
+    pipe.take(most).read_to_end(&mut read).await?;
+  }
+
+  Ok(read)
 }
