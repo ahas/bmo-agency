@@ -739,6 +739,23 @@ fn standing_input() -> String {
   std::io::read_to_string(std::io::stdin()).unwrap_or_default()
 }
 
+async fn repository_verb(what: RepositoryVerb) -> ExitCode {
+  match what {
+    RepositoryVerb::Add {
+      name,
+      path,
+      label,
+      umbrella,
+    } => ended(repository::add(&name, &path, label.as_deref(), umbrella).await),
+    RepositoryVerb::Remove { name, confirm } => ended(repository::run(&name, confirm.as_deref()).await),
+    RepositoryVerb::List => ended(crud::run(crud::REPOSITORIES, crud::Step::List).await),
+    RepositoryVerb::Show { name } => ended(crud::run(crud::REPOSITORIES, crud::Step::Show(name)).await),
+    RepositoryVerb::Set { name, fields } => {
+      ended(crud::run(crud::REPOSITORIES, crud::Step::Set(name, fields)).await)
+    }
+  }
+}
+
 async fn run(verb: Verb) -> ExitCode {
   let data_root = match agency_server::verbs::data_root() {
     Ok(data_root) => data_root,
@@ -893,20 +910,7 @@ async fn run(verb: Verb) -> ExitCode {
         .await
         .map(Answer::from),
     ),
-    Verb::Repository { what } => match what {
-      RepositoryVerb::Add {
-        name,
-        path,
-        label,
-        umbrella,
-      } => ended(repository::add(&name, &path, label.as_deref(), umbrella).await),
-      RepositoryVerb::Remove { name, confirm } => ended(repository::run(&name, confirm.as_deref()).await),
-      RepositoryVerb::List => ended(crud::run(crud::REPOSITORIES, crud::Step::List).await),
-      RepositoryVerb::Show { name } => ended(crud::run(crud::REPOSITORIES, crud::Step::Show(name)).await),
-      RepositoryVerb::Set { name, fields } => {
-        ended(crud::run(crud::REPOSITORIES, crud::Step::Set(name, fields)).await)
-      }
-    },
+    Verb::Repository { what } => repository_verb(what).await,
     Verb::RoleAgent {
       what: RowVerb::Road { what },
     } => ended(crud::road(crud::ROLE_AGENTS, what.change()).await),
