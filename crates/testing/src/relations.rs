@@ -15,7 +15,6 @@ use agency_server::relations::{PLATFORM, Relation, Relations, Subject, Tuple};
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
@@ -345,13 +344,13 @@ async fn write(
   State(state): State<Shared>,
   headers: HeaderMap,
   Json(body): Json<Value>,
-) -> Result<Json<Value>, Response> {
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
   let tuple = tuple_of(&body);
 
   state.asked.lock().unwrap().extend(tuple.clone());
-  authorised(&state, &headers).map_err(IntoResponse::into_response)?;
+  authorised(&state, &headers).map_err(|status| (status, Json(json!({}))))?;
 
-  let tuple = tuple.ok_or_else(|| StatusCode::BAD_REQUEST.into_response())?;
+  let tuple = tuple.ok_or_else(|| (StatusCode::BAD_REQUEST, Json(json!({}))))?;
 
   if let Some(coded) = state.missing.lock().unwrap().get(&tuple.subject) {
     let code = match tuple.subject {
@@ -360,7 +359,7 @@ async fn write(
     };
     let said = if *coded { json!({ "code": code }) } else { json!({}) };
 
-    return Err((StatusCode::NOT_FOUND, Json(said)).into_response());
+    return Err((StatusCode::NOT_FOUND, Json(said)));
   }
 
   state.written.lock().unwrap().insert(tuple);
