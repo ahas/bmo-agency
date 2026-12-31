@@ -360,7 +360,11 @@ async fn an_item_s_changed_files_are_its_committed_and_open_paths_and_none_once_
   let standing = home.path().join("repo-w2");
   let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
   let ground = ground_over(home.path(), &service);
-  let files = || async { agency_server::places::workspace::item_files(&ground, 7).await.unwrap() };
+  let files = || async {
+    let mut read = agency_server::places::workspace::item_files(&ground, &[7].into()).await.unwrap();
+
+    read.remove(&7).unwrap_or_default()
+  };
 
   git(&["init", "-q", "-b", "main", &at(&base)]);
   std::fs::write(base.join("file.txt"), "one\n").unwrap();

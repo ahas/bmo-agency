@@ -318,7 +318,7 @@ pub async fn item_files(
       }
     }
 
-    Ok(found)
+    Ok::<_, String>(found)
   })
   .await
   .map_err(|why| Refusal::failed(why.to_string()))?
