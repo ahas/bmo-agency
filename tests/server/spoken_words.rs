@@ -1,7 +1,7 @@
 //! Words said aloud are handed to an agent marked, and the record of what it was handed keeps none of them.
 
-use agency_server::item_words::{spoken, unspoken};
 use agency_server::run_log::{AgentKind, RunLog, Target};
+use server_base::spoken_words::{spoken, unspoken};
 
 use crate::support::scratch::Scratch;
 

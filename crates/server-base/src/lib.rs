@@ -1,6 +1,6 @@
 //! What agency's server and the job pipeline both stand on, below either: the refusal a handler answers with, the
 //! clock helpers, the drain, agency's settings rows, the repositories' rows and deployments, what a job waits for
-//! and what is read of the jobs, and the declarations of what stays as a room is forgotten or moved.
+//! and what is read of the jobs, the mark of words said aloud, and the declarations of what stays as a room is forgotten or moved.
 
 pub mod clock;
 pub mod deployed;
@@ -10,6 +10,7 @@ pub mod job_hold;
 pub mod repositories;
 pub mod rooms;
 pub mod settings;
+pub mod spoken_words;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
