@@ -717,6 +717,9 @@ reaches another company.
     not, and is left for the receiver to confirm otherwise, the console asking them again for what grew;
   - an app turned on for them by a unit's link, offered, not withdrawn and approved where it must be, is installed
     where they hold no copy and may install received apps.
+- **The tool host keeps them where it can.** As a PC is heard again or a brain is newly made, agency asks
+  `POST /catalogue/{account}/keep` of the tool host first and keeps the copies itself where that answers anything
+  but success within `keep_wait_seconds`.
 - **A PC that cannot be reached is kept next time,** and nothing at home waits on it. A person's skills are kept
   whether or not their PC is heard, since they stand at home.
 - **An item's memory pack stands in its holder's agents' brains while they hold a copy** (the tool host's

@@ -356,7 +356,7 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     Err(why) => eprintln!("agency: the notices owed: {why}"),
   }
 
-  clocks(&ground, &above);
+  clocks(&ground, &above, address);
   above.keep(&ground, &front);
   tokio::spawn(crate::order_run::clocks::keep_bound(
     ground.db.clone(),
@@ -499,7 +499,7 @@ fn job_routes(said: Option<&str>) -> JobRoutes {
 // given back, the pool's warming, the accounts' usage windows read, the notices owed sent, the queue's
 // reconciliation, the logins' watch on the keepalive pass, the held launch's watch and the node service's pressures
 // listened to.
-fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
+fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::SocketAddr) {
   tokio::spawn(crate::run_log::prune::keep(ground.db.clone()));
 
   let gated = ground.clone();
@@ -610,20 +610,7 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
     .await
   });
 
-  let copies = ground.clone();
-
-  // The shared apps' copies kept on each PC heard again since the last look (docs/person-nodes.md, 「Keeping the
-  // copies」).
-  tokio::spawn(async move {
-    let period = Duration::from_secs(policy::person_nodes::PERSON_NODES.copies_seconds);
-
-    every("shared apps' copies", period, period, move || {
-      let ground = copies.clone();
-
-      async move { crate::catalogue::pass(&ground).await }
-    })
-    .await
-  });
+  crate::pocket_catalogue::stand(ground, address);
 
   let (owed, owing) = (ground.clone(), above.clone());
 

@@ -925,7 +925,7 @@ impl Route for SupervisorCreate {
     // reach takes in no brain yet, so its copies are kept again to stand them there (docs/person-nodes.md,
     // 「Shared apps」); a brain made beside others of the account is given them by the brain itself.
     if let Some(account) = crate::catalogue::kept_on_birth(brain, owner) {
-      crate::catalogue::spawn_keep(&call.shared_ground(), vec![account]);
+      crate::pocket_catalogue::spawn_keep(&call.shared_ground(), vec![account]);
     }
 
     if platform && brain == BrainBirth::Made {

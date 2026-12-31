@@ -78,6 +78,11 @@ fn pocket(ground: &Ground, issuer: String) -> Pocket {
   }
 }
 
+/// The client the host is asked with as the issuer, none where the issuer token is not there.
+pub(crate) fn issuer_pocket(ground: &Ground) -> Option<Pocket> {
+  issuer_token(ground).map(|token| pocket(ground, token))
+}
+
 /// What the placed tools say the run line of this name takes, asked as the issuer.
 pub async fn line_part(ground: &Ground, line: &str) -> Result<bmo_pocket_client::Line, String> {
   let socket = host_socket(ground);

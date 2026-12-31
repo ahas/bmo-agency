@@ -4590,7 +4590,11 @@ as a failure. The jobs tool on a node answers the same way.
 
 Agency reaches upstreams through what their repositories publish (the machines and the master of cards through
 the slots they fill, below): brain,
-pocket, testbed, gate and chat through their clients. Each skill registry the store is attached to is read over its public HTTP API
+pocket, testbed, gate and chat through their clients.
+The tool host that serves the marketplace is registered with agency's loopback address as the receiver of installed
+items (`PUT /item-receiver`) as the server of the machine's own data root stands and every
+`copies_seconds` after, and then handed the origins of the installs and the kept list setting
+(`PUT /catalogue-handover`); a host with no such route is left be. Each skill registry the store is attached to is read over its public HTTP API
 (`docs/person-nodes.md`, 「Installing from a registry」). The job service's bodies and answers are the same kind of published thing: agency
 sends and reads the types `bmo-job-client` holds, so a body is shaped by the contract it is handed to rather than by
 a copy of it kept here, and a body the route cannot read is never written by accident. These routes below it are

@@ -36,6 +36,7 @@ pub mod command_scope;
 pub mod credentials;
 pub mod designed;
 pub mod peak_hours;
+pub mod pocket_catalogue;
 pub mod role_agents;
 pub mod stop_guard;
 pub mod supply;

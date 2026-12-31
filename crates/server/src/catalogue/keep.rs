@@ -217,7 +217,7 @@ pub async fn pass(ground: &Arc<Ground>) -> Result<(), String> {
 
     PERSONAS_KEPT.store(true, Ordering::Relaxed);
   }
-  spawn_keep(ground, fresh);
+  crate::pocket_catalogue::spawn_keep(ground, fresh);
   Ok(())
 }
 

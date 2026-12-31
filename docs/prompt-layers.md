@@ -226,6 +226,10 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
 
 ## The settings agency declares
 
+- **The kinds the tool host judges the marketplace by** — `personal-apps.share-scope`,
+  `personal-apps.share-review`, `personal-apps.install` and each `catalogue.registry.<id>.attached` — are declared
+  as `pocket`'s, with `Declared-By: agency`, so one agency declared before changes hands. A refusal leaves the other
+  kinds declared, and the registration's clock asks again until they are taken.
 - **Agency declares the kinds of its layers on the account service** (`PUT /chain/kinds/{key}`, under the unit
   name `agency`) as its server stands, from the declarations `policy/prompt-layers.toml` holds — the organisation's
   instructions, the persona's choice, the person's instructions with whether they may give them, and the
@@ -233,7 +237,7 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
   resolution finds a kind undeclared. A process on a copy of the data root declares nothing as it stands. Its
   other kinds are declared with them, from `policy/organisation.toml`: repository management (`docs/repositories.md`, 「Who may add and change a
   repository」), a person's own changes over the agents supplied to them (`docs/role-agents.md`, 「A person's own
-  agents」), personal apps (`docs/person-nodes.md`, 「Personal apps」), the sharing of them (`docs/person-nodes.md`, 「Shared apps」), a
+  agents」), personal apps (`docs/person-nodes.md`, 「Personal apps」), a
   person's own local AI (`docs/supply.md`, 「A person's local AI」) and the head check for the resources filed
   under a unit, `agency.unit-resources.manage` (`docs/api.md`, 「Who a caller acts for」). With them agency
   declares its own settings — the research supervisor `agency.research-supervisor`, the deploy queue's flush
@@ -244,9 +248,7 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
   `provider.<code>.withheld-models` list beside it, which withholds the models it names below a link that names
   them — and a person's supply reads say so
   of it, naming the link, rather than leaving the provider out of the reads altogether
-  (`docs/supply.md`, 「A closed provider is read as closed, not as absent」). It declares one
-  `catalogue.registry.<id>.attached` flag for every registry adapter the build carries too (`docs/person-nodes.md`,
-  「Installing from a registry」). A `json` kind's value agency judges on its own route, and the console writes it on its chain.
+  (`docs/supply.md`, 「A closed provider is read as closed, not as absent」). A `json` kind's value agency judges on its own route, and the console writes it on its chain.
 - **Every value is read afresh** as a supervisor's prompt is composed — each send, and each read of its prompt
   on the console — and as a run of an account's role agent starts, with `GET /chain/kinds/{key}/resolve?person=`,
   every kind side by side. A changed answer

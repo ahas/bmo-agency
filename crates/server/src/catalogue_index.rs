@@ -78,13 +78,17 @@ fn default_setting() -> CatalogueIndexes {
 /// The lists in force: the owner's, else the policy's. A row that does not read is an error, since what it blocks
 /// is not known.
 pub async fn setting(db: &impl ConnectionTrait) -> Result<CatalogueIndexes, String> {
+  Ok(kept_setting(db).await?.unwrap_or_else(default_setting))
+}
+
+/// The owner's lists, none where the policy's are in force.
+pub async fn kept_setting(db: &impl ConnectionTrait) -> Result<Option<CatalogueIndexes>, String> {
   let unread = |why: String| format!("the setting catalogueIndexes cannot be read: {why}");
   let held = settings::get(db, ROW).await.map_err(|why| unread(why.to_string()))?;
 
-  held.map_or_else(
-    || Ok(default_setting()),
-    |text| serde_json::from_str(&text).map_err(|why| unread(why.to_string())),
-  )
+  held
+    .map(|text| serde_json::from_str(&text).map_err(|why| unread(why.to_string())))
+    .transpose()
 }
 
 /// The setting as a caller asks it, or none where it does not hold.

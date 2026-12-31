@@ -218,6 +218,7 @@ mod person_nodes;
 mod personal_apps;
 mod platform_items;
 mod platform_reads;
+mod pocket_catalogue;
 
 mod lines {
   mod advisor;

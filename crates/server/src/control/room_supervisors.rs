@@ -609,7 +609,7 @@ impl Route for Create {
     super::role_agents::queue_told(&call);
 
     if let Some(account) = crate::catalogue::kept_on_birth(brain, Some(owner)) {
-      crate::catalogue::spawn_keep(&call.shared_ground(), vec![account]);
+      crate::pocket_catalogue::spawn_keep(&call.shared_ground(), vec![account]);
     }
 
     eprintln!("agency: the supervisor {name} was registered for one room");
