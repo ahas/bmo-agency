@@ -609,9 +609,21 @@ impl AgencyClient {
     self.answered(self.request(Method::GET, &["sessions", session_id, "output"])).await
   }
 
-  /// `POST /sessions/{sessionId}/interrupt`: Interrupt the run a session is carrying.
-  pub async fn create_sessions_interrupt(&self, session_id: &str) -> Answer<RunInterrupted> {
-    self.answered(self.request(Method::POST, &["sessions", session_id, "interrupt"])).await
+  /// `POST /sessions/{sessionId}/interrupt`: Interrupt the run a session is carrying, or the send standing under a
+  /// key.
+  pub async fn create_sessions_interrupt(
+    &self,
+    session_id: &str,
+    body: Option<&InterruptAsk>,
+  ) -> Answer<RunInterrupted> {
+    let request = self.request(Method::POST, &["sessions", session_id, "interrupt"]);
+
+    self
+      .answered(match body {
+        Some(body) => request.json(body),
+        None => request,
+      })
+      .await
   }
 
   /// `POST /sessions/{sessionId}/words`: Push words into a working run.

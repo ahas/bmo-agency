@@ -74,7 +74,7 @@ async fn an_interrupt_answered_for_a_run_still_going_reads_as_the_run() {
   let over_address = tokio::spawn(async move { axum::serve(listener, router).await });
 
   let client = AgencyClient::new(&base, "the-token").expect("the client takes the address");
-  let run = client.create_sessions_interrupt("a-session").await;
+  let run = client.create_sessions_interrupt("a-session", None).await;
 
   assert_eq!(run.expect("a 202 answers the run").state, "running");
 
