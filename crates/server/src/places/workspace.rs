@@ -314,7 +314,10 @@ pub async fn item_files(
         .map_err(|why| format!("{}: its branches could not be read: {why}", base.name))?;
 
       for (item, branch) in branches.into_iter().filter(|(_, branch)| !branch.own.is_empty()) {
-        found.entry(item).or_default().insert(base.name.clone(), branch.own.into_iter().collect());
+        found
+          .entry(item)
+          .or_default()
+          .insert(base.name.clone(), branch.own.into_iter().collect());
       }
     }
 
