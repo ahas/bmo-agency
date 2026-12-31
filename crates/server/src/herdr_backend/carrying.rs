@@ -31,6 +31,17 @@ impl HerdrSessions {
     crate::word_files::laid(&ground.roots.data, node.as_deref(), words, files).await
   }
 
+  // When a room's own or a talk's program last took a send.
+  fn note_used(&self, agent: &str, scope: &Scope) {
+    if matches!(scope, Scope::OwnRoom(_) | Scope::LiveTalk(_)) {
+      self
+        .own_used
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(program_place(agent, scope), Instant::now());
+    }
+  }
+
   // A send's end published as `session.changed`, before its send is answered with it.
   // One send put into a session and carried to its end.
   pub(super) async fn sent(&self, mut send: Send) -> Result<SendEnd, Fault> {
@@ -421,13 +432,7 @@ impl HerdrSessions {
 
     self.ended(&send.session, &run);
 
-    if matches!(scope, Scope::OwnRoom(_) | Scope::LiveTalk(_)) {
-      self
-        .own_used
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(program_place(&agent, &scope), Instant::now());
-    }
+    self.note_used(&agent, &scope);
 
     // A session opened without its handoff is told so until a send begun after it has answered.
     if matches!(came, Ok(Came::Answered(..)))

@@ -296,6 +296,15 @@ fn read_progress<W: Watch>(
   }
 }
 
+// The line a resident program's send is typed behind, none where the send has no lead.
+fn typed_lead(send: &ResidentRun, prompted_at: i64) -> String {
+  if send.lead.is_empty() {
+    String::new()
+  } else {
+    format!("{} {}", run_header(&send.name, &send.title, prompted_at), send.lead)
+  }
+}
+
 pub(super) async fn watch_run<W: Watch>(
   door: &mut Door<'_, W>,
   pane: &str,
@@ -464,11 +473,7 @@ pub(super) async fn watch_run<W: Watch>(
     } else if door.standing.is_some() {
       // A resident program's send is typed behind the line naming the run. A chat round's lead is nothing and
       // so is its head: the lines it pastes are all it is handed.
-      let lead = if send.lead.is_empty() {
-        String::new()
-      } else {
-        format!("{} {}", run_header(&send.name, &send.title, prompted_at), send.lead)
-      };
+      let lead = typed_lead(send, prompted_at);
 
       if behind {
         door.type_behind(pane, from, &lead, &typed).await
