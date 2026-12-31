@@ -67,6 +67,12 @@ async fn job(scratch: &Scratch, id: i64, item: i64, state: &str) {
     .await;
 }
 
+async fn park(scratch: &Scratch, item: i64) {
+  scratch
+    .run(r#"UPDATE "jobs" SET "review_parked" = true WHERE "item_id" = $1"#, vec![item.into()])
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_item_s_branch_is_read_its_overlap_named_and_its_landed_branch_cleaned_once_no_job_works() {
   let scratch = Scratch::new().await;
@@ -89,6 +95,7 @@ async fn an_item_s_branch_is_read_its_overlap_named_and_its_landed_branch_cleane
   job(&scratch, 1, 7, "running").await;
   job(&scratch, 2, 8, "running").await;
   job(&scratch, 3, 6, "reviewing").await;
+  park(&scratch, 6).await;
 
   let port = front(&scratch, home.path()).await;
   let (status, workspace) = ask(port, reqwest::Method::GET, "/items/7/workspace").await;
@@ -274,6 +281,7 @@ async fn a_branch_clashing_with_main_is_told_once_however_many_items_share_the_f
   let mut told = Told::new("one\n").await;
 
   told.work(6, "reviewing", "other.txt", "six\n").await;
+  park(&told.scratch, 6).await;
   told.commit("main", "other.txt", "main\n");
 
   for item in [7, 8, 9] {
