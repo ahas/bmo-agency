@@ -264,6 +264,17 @@ sessions = "fresh"
 order = []
 first_road = { model = "light", owned = true, thinking = false, trial = "judgement" }
 
+[[roles]]
+name = "speech-mender"
+label = "Speech mender"
+description = "Finds the words of a spoken line that were written down wrongly and says what was meant."
+line = "translate"
+agents = 1
+bundles = []
+sessions = "fresh"
+order = []
+first_road = { model = "light", owned = true, thinking = false, trial = "judgement" }
+
 # Its road is the deployment's to give: the research service reviews with the researching agent where it has none.
 [[roles]]
 name = "research-reviewer"
@@ -298,6 +309,10 @@ gateway = true
 name = "talk-listener"
 role = "talk-listener"
 gateway = true
+
+[[functions]]
+name = "speech-mender"
+role = "speech-mender"
 
 [[functions]]
 name = "research"
