@@ -1596,7 +1596,14 @@ impl Route for SessionFilePlaced {
   }
 }
 
-crate::moved!(SessionFilePlaced);
+crate::moved!(SessionFilePlaced {
+  id: "createSessionsFiles",
+  summary: "Say where a session's program opens a file of this machine, placing it on its node.",
+  params: [SESSION_ID_IN_PATH],
+  body: SessionFileAsk,
+  answers: [200: SessionFilePlace],
+  codes: ["bad-request", "not-found"],
+});
 
 /// What a session's program wrote where it opens one file of this machine.
 pub struct SessionFileFetched;
@@ -1619,7 +1626,13 @@ impl Route for SessionFileFetched {
   }
 }
 
-crate::moved!(SessionFileFetched);
+crate::moved!(SessionFileFetched {
+  id: "getSessionsFiles",
+  summary: "Read what a session's program wrote where it opens a file of this machine.",
+  params: [SESSION_ID_IN_PATH, FILE_PATH_IN_QUERY],
+  answers: [200: SessionFileText],
+  codes: ["bad-request", "not-found"],
+});
 
 // What was asked of a session's file under `field`, null with why where it was not given.
 fn file_answer(field: &str, given: Result<String, String>) -> Response {
