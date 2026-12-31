@@ -24,6 +24,11 @@ setup_again_seconds = 3600
 # naming the file where it stands on this machine (docs/account-isolation.md, 「A room's files on the node」).
 lay_seconds = 60
 
+# How long a program that changes the system's user list is run again while another holds the list's lock, in
+# seconds: past it no new attempt starts and the refusal says why. One attempt of useradd, userdel or groupdel waits
+# on the lock by itself before it gives up, so this is several times that.
+user_lock_seconds = 60
+
 # The folder that stands only where systemd is the system manager, which the sandbox's transient units need.
 system_manager_mark = "/run/systemd/system"
 
@@ -72,7 +77,7 @@ firewall = "add table inet {user}; delete table inet {user}; table inet {user} {
 
 # The programs that make an isolation node's user, its home and its folders, the firewall's program its sandbox
 # stands the network rule with, and the programs its teardown stops the user's units, ends its processes and takes
-# the user away with (docs/account-isolation.md, 「Taking it down」), run as root by these paths and never by a name a
+# the user and its group away with (docs/account-isolation.md, 「Taking it down」), run as root by these paths and never by a name a
 # search path resolves; the setup refuses a machine where one does not stand at its path.
 [user_programs]
 useradd = "/usr/sbin/useradd"
@@ -83,4 +88,5 @@ nft = "/usr/sbin/nft"
 systemctl = "/usr/bin/systemctl"
 pkill = "/usr/bin/pkill"
 userdel = "/usr/sbin/userdel"
+groupdel = "/usr/sbin/groupdel"
 rm = "/usr/bin/rm"

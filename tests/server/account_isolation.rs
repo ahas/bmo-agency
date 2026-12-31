@@ -8,7 +8,9 @@
 //! opened again, which leaves the account its ports (docs/account-isolation.md, 「Standing it up」). A
 //! copy into the node whose writing side ends early fails at once, which needs no user. The teardown takes such a
 //! user away again with its home, its processes and its firewall table, refuses any node that is no isolation node,
-//! and finds nothing to do where nothing stands (docs/account-isolation.md, 「Taking it down」). A room's file a
+//! and finds nothing to do where nothing stands (docs/account-isolation.md, 「Taking it down」). A program that
+//! changes the user list is run again while the list is locked, within a bound, which stand-in programs show with
+//! no user and no lock of this machine's. A room's file a
 //! send names is laid on the node by the account's user, and its program there reads it (docs/account-isolation.md, 「A
 //! room's files on the node」).
 
@@ -19,7 +21,9 @@ use std::process::{Command, Stdio};
 
 use agency_server::account_isolation::Isolation;
 use agency_server::verbs::work_node_isolated::IsolatedDoor;
-use agency_server::verbs::work_node_setup::SetupShell;
+use agency_server::verbs::work_node_setup::{SetupShell, ShellRun};
+use agency_server::verbs::work_node_teardown::{past_user_lock, user_lock_within};
+use policy::account_isolation::ACCOUNT_ISOLATION;
 
 use crate::support::common::executable;
 use crate::support::waits::within;
@@ -29,20 +33,74 @@ struct MadeUser(String);
 
 impl Drop for MadeUser {
   fn drop(&mut self) {
-    remove_user(&self.0);
+    if let Err(left) = remove_user(&self.0) {
+      if std::thread::panicking() {
+        eprintln!("{left}");
+      } else {
+        panic!("{left}");
+      }
+    }
   }
 }
 
-// The user, any process of it a test left standing, and the firewall table its sandbox stood, which is named after it,
-// the table before the user, so it never outlives the user whose id it is keyed on.
-fn remove_user(user: &str) {
-  for line in [
-    &["pkill", "-KILL", "-u", user][..],
-    &["nft", "delete", "table", "inet", user],
-    &["userdel", "--remove", user],
-  ] {
-    as_root(line);
+// The user, any process of it a test left standing, the firewall table its sandbox stood, which is named after it,
+// the table before the user, so it never outlives the user whose id it is keyed on, and a group left with no user.
+fn remove_user(user: &str) -> Result<(), String> {
+  as_root(&["pkill", "-KILL", "-u", user]);
+
+  // userdel refuses a user whose processes have not ended yet, which no wait on the list's lock runs again.
+  let bound = std::time::Instant::now() + std::time::Duration::from_secs(10);
+
+  while owner_runs(&format!("pgrep -u {user}")) && std::time::Instant::now() < bound {
+    std::thread::sleep(std::time::Duration::from_millis(50));
   }
+
+  as_root(&["nft", "delete", "table", "inet", user]);
+
+  let programs = &ACCOUNT_ISOLATION.user_programs;
+  let mut said = String::new();
+
+  for (stands, line) in [
+    (format!("id -u {user}"), &[programs.userdel.as_str(), "--remove", user][..]),
+    (format!("getent group {user}"), &[programs.groupdel.as_str(), user]),
+  ] {
+    if owner_runs(&stands) {
+      said.push_str(&change_users_now(line).stderr);
+    }
+  }
+
+  if owner_runs(&format!("id -u {user}")) || owner_runs(&format!("getent group {user}")) {
+    return Err(format!("{user} is left on this machine: {said}"));
+  }
+
+  Ok(())
+}
+
+/// A program that changes the user list, run as root and past the list's lock.
+async fn change_users(line: &[&str]) -> ShellRun {
+  past_user_lock(user_lock_within(), || {
+    let mut command = tokio::process::Command::new("sudo");
+
+    command.arg("-n").args(line);
+    command
+  })
+  .await
+}
+
+// The same from a drop, which cannot await: on a thread and a runtime of its own.
+fn change_users_now(line: &[&str]) -> ShellRun {
+  std::thread::scope(|scope| {
+    scope
+      .spawn(|| {
+        tokio::runtime::Builder::new_current_thread()
+          .enable_all()
+          .build()
+          .expect("a runtime")
+          .block_on(change_users(line))
+      })
+      .join()
+      .expect("the change ends")
+  })
 }
 
 fn as_root(line: &[&str]) -> bool {
@@ -203,7 +261,7 @@ async fn a_table_another_user_left_on_the_account_s_id_is_taken_away_once_the_se
   // The table a user gone left standing, named after it and keyed on the id this user is given.
   let gone = Isolation::of_account(&format!("94{}", std::process::id())).expect("a login id");
 
-  remove_user(&isolation.user);
+  remove_user(&isolation.user).expect("nothing left of an earlier run");
   as_root(&["nft", "delete", "table", "inet", &gone.user]);
 
   let _made = MadeUser(isolation.user.clone());
@@ -248,7 +306,7 @@ async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_ow
   let account = format!("99{}", std::process::id());
   let isolation = Isolation::of_account(&account).expect("a login id");
 
-  remove_user(&isolation.user);
+  remove_user(&isolation.user).expect("nothing left of an earlier run");
 
   let _made = MadeUser(isolation.user.clone());
   // The tool host's and the model gateway's ports, another port of this machine's loopback, and a port on another
@@ -506,7 +564,7 @@ async fn an_isolation_node_s_link_runs_its_far_end_as_the_account_s_user_in_the_
   let account = format!("98{}", std::process::id());
   let isolation = Isolation::of_account(&account).expect("a login id");
 
-  remove_user(&isolation.user);
+  remove_user(&isolation.user).expect("nothing left of an earlier run");
 
   let _made = MadeUser(isolation.user.clone());
   let door = IsolatedDoor::open(&isolation, true, &[NO_TOOL_HOST]).await.expect("the user is made");
@@ -724,7 +782,7 @@ async fn a_teardown_takes_a_throwaway_account_s_user_its_processes_and_its_table
   let account = format!("97{}", std::process::id());
   let isolation = Isolation::of_account(&account).expect("a login id");
 
-  remove_user(&isolation.user);
+  remove_user(&isolation.user).expect("nothing left of an earlier run");
 
   let _made = MadeUser(isolation.user.clone());
   let door = IsolatedDoor::open(&isolation, true, &[NO_TOOL_HOST]).await.expect("the user is made");
@@ -821,13 +879,20 @@ async fn a_home_its_user_left_standing_is_taken_away_by_the_next_teardown() {
   let account = format!("92{}", std::process::id());
   let isolation = Isolation::of_account(&account).expect("a login id");
 
-  remove_user(&isolation.user);
+  remove_user(&isolation.user).expect("nothing left of an earlier run");
 
   let _made = MadeUser(isolation.user.clone());
   let _door = IsolatedDoor::open(&isolation, true, &[NO_TOOL_HOST]).await.expect("the user is made");
 
-  // The user taken away and its home left standing.
-  assert!(as_root(&["/usr/sbin/userdel", &isolation.user]), "the user goes");
+  // The user taken away, its home left standing, and its group as a removal broken between the list's two files
+  // leaves it.
+  let userdel = change_users(&[&ACCOUNT_ISOLATION.user_programs.userdel, &isolation.user]).await;
+
+  assert_eq!(userdel.code, 0, "the user goes: {}", userdel.stderr);
+
+  let groupadd = change_users(&["/usr/sbin/groupadd", "--system", &isolation.user]).await;
+
+  assert_eq!(groupadd.code, 0, "its group stands on: {}", groupadd.stderr);
   assert!(isolation.home.is_dir(), "its home stands on");
 
   let done = tear_down(scratch.db(), data.path(), &isolation.node, Reach::Machine)
@@ -836,12 +901,73 @@ async fn a_home_its_user_left_standing_is_taken_away_by_the_next_teardown() {
 
   assert!(isolation.home.symlink_metadata().is_err(), "its home is gone: {:?}", done.lines);
   assert!(
-    done
-      .lines
-      .iter()
-      .any(|line| line.contains("the home its user left standing was taken away")),
-    "{:?}",
+    !owner_runs(&format!("getent group {}", isolation.user)),
+    "its group is gone: {:?}",
     done.lines
   );
+
+  for left in ["the home its user left standing", "the group its user left standing"] {
+    assert!(done.lines.iter().any(|line| line.contains(left)), "{left}: {:?}", done.lines);
+  }
+
   assert!(!table_stands(&isolation.user), "and its table");
+
+  let again = tear_down(scratch.db(), data.path(), &isolation.node, Reach::Machine)
+    .await
+    .expect("a teardown");
+
+  assert_eq!(again.lines, [format!("{}: nothing of it stood", isolation.node)]);
+}
+
+/// A stand-in for a program that changes the user list: each run adds a line to the file it is given, and is refused
+/// as useradd refuses a locked list until the run named.
+fn locked_until(runs: &Path, frees_on: usize) -> tokio::process::Command {
+  let mut command = tokio::process::Command::new("/bin/sh");
+
+  command.args([
+    "-c",
+    r#"echo >> "$0"; [ "$LC_ALL" = C ] || exit 7; [ "$(wc -l < "$0")" -ge "$1" ] && exit 0
+echo 'useradd: cannot lock /etc/passwd; try again later.' >&2; exit 1"#,
+  ]);
+  command.arg(runs).arg(frees_on.to_string());
+  command
+}
+
+fn runs_of(file: &Path) -> usize {
+  std::fs::read_to_string(file).expect("its runs").lines().count()
+}
+
+#[tokio::test]
+async fn a_change_of_the_user_list_refused_for_its_lock_is_run_again_until_it_is_let_through() {
+  let runs = tempfile::NamedTempFile::new().expect("a count");
+  let ran = past_user_lock(std::time::Duration::from_secs(30), || locked_until(runs.path(), 3)).await;
+
+  assert_eq!((ran.code, runs_of(runs.path())), (0, 3), "{}", ran.stderr);
+}
+
+#[tokio::test]
+async fn a_user_list_locked_past_the_bound_ends_the_change_with_the_program_s_words() {
+  let runs = tempfile::NamedTempFile::new().expect("a count");
+  let ran =
+    past_user_lock(std::time::Duration::from_secs(2), || locked_until(runs.path(), usize::MAX / 2)).await;
+
+  assert_eq!(ran.code, 1, "{}", ran.stderr);
+  assert!(ran.stderr.contains("cannot lock /etc/passwd; try again later."), "{}", ran.stderr);
+  assert!(runs_of(runs.path()) > 1, "it was run again before it was given up");
+}
+
+#[tokio::test]
+async fn a_change_of_the_user_list_that_fails_otherwise_is_run_once() {
+  let runs = tempfile::NamedTempFile::new().expect("a count");
+  let ran = past_user_lock(std::time::Duration::from_secs(30), || {
+    let mut command = tokio::process::Command::new("/bin/sh");
+
+    command
+      .args(["-c", r#"echo >> "$0"; echo 'useradd: cannot open /etc/passwd' >&2; exit 1"#])
+      .arg(runs.path());
+    command
+  })
+  .await;
+
+  assert_eq!((ran.code, runs_of(runs.path())), (1, 1), "{}", ran.stderr);
 }

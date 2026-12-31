@@ -321,10 +321,13 @@ every node shares are `docs/work-nodes.md`.
   - the user's firewall table, where this machine can stand an isolation node, taken before the user so that no
     table outlives the user whose id it is keyed on;
   - the user taken away with its home — its workplace, its logins, its scratch folder and the link's folder in it —
-    and a home left standing after its user, by a removal broken half-way, taken away by itself;
+    and a home or a group left standing after its user, by a removal broken half-way, taken away by itself;
   - what this machine keeps of the node: its folder under the data root's `nodes/`, its setup record and its
     link's spec and state among it, and its workplace row.
-- **A part already gone is nothing to do,** never a failure: a user, a table, a unit, a folder or a row that does not
+- **A locked user list is waited out:** the programs that make or take away a user or a group are run again while
+  another program holds the list's lock, until the policy's while has passed, and then the refusal gives their
+  words; any other failure is answered at once.
+- **A part already gone is nothing to do,** never a failure: a user, a group, a table, a unit, a folder or a row that does not
   stand is passed over, so a teardown broken half-way is finished by running it again, and one run twice finds
   nothing the second time.
 - **Its programs are run as root by the paths the policy names,** as the setup's are, never by a name a search path
@@ -390,6 +393,8 @@ isolation node cannot read the data root. So the send that hands the file over l
   - an isolation node's link starts its far end as the account's user with no new privileges, mirrors a place both
     ways through it, lets a program of the node reach the home bridge in the link's folder for the policy's verbs
     alone, run as the owner's user, and leaves nothing of the account's running once the link ends;
+  - a program that changes the user list, stood in for by a script, is run again while it is refused for the list's
+    lock, ends with its words once the bound has passed, and is run once where it fails otherwise;
   - a table of another isolation node's user stood keyed on the account's user's id, as one a user taken away
     leaves for the next user given its id, refuses the account its tool host's port until a setup's door is opened
     again, which takes that table away and leaves the account's own, so the account reaches the port.

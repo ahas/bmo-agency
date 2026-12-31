@@ -12,7 +12,7 @@ use tokio::io::AsyncWriteExt;
 
 use super::work_node::{captured, said_tail, say};
 use super::work_node_setup::{COPY_LEFT_OUT, SetupHands, SetupShell, ShellRun, shell_word};
-use super::work_node_teardown::{drop_firewall, uid_of};
+use super::work_node_teardown::{drop_firewall, past_user_lock, root_command, uid_of, user_lock_within};
 use crate::account_isolation::{Isolation, machine_wants, tables_keyed_on};
 
 /// The system's own directories every command of the setup starts on; the setup lays the workplace's ahead of them.
@@ -364,11 +364,9 @@ async fn make_user(isolation: &Isolation) -> Result<(), String> {
       shell_word(&isolation.link_folder().display().to_string())
     ),
   ];
-  let mut command = tokio::process::Command::new("sudo");
-
-  command.args(["-n", "/bin/sh", "-c", &format!("set -e; {}", steps.join("; "))]);
-
-  let ran = captured(command).await;
+  let script = format!("set -e; {}", steps.join("; "));
+  // useradd is the first step, so a run refused for the user list's lock has run no other and is run whole again.
+  let ran = past_user_lock(user_lock_within(), || root_command("/bin/sh", &["-c", &script])).await;
 
   if ran.code == 0 {
     say(&format!("{}: made the user {}", isolation.node, isolation.user));

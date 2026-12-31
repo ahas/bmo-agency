@@ -1,8 +1,8 @@
 //! An account's isolation node taken down (docs/account-isolation.md, 「Taking it down」): the setup's inverse. The
 //! units this machine's user keeps for the node stopped; where the account's user stands, the system units its
 //! programs run in stopped and its processes still left killed; its firewall table taken away; the user taken away
-//! with its home; and the node's folder under the data root and its workplace row. A part already gone is
-//! nothing to do, and any node that is not an isolation node is refused.
+//! with its home and its group; and the node's folder under the data root and its workplace row. A part already
+//! gone is nothing to do, and any node that is not an isolation node is refused.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -16,6 +16,7 @@ use store::{one, run};
 
 use super::VerbError;
 use super::work_node::{captured, said_tail};
+use super::work_node_setup::ShellRun;
 use crate::account_isolation::{Isolation, machine_wants};
 use crate::watches::links::{check_unit, link_unit, setup_unit, sync_unit};
 
@@ -24,6 +25,13 @@ const PROCESSES_END_WITHIN: Duration = Duration::from_secs(10);
 
 /// What nft says of a table that does not stand.
 const NO_TABLE: &str = "No such file or directory";
+
+/// What a line of useradd's, userdel's or groupdel's holds, both parts, where another holds a lock of the user
+/// list's files; each takes every lock it needs before it writes, so one refused so has changed nothing.
+const LOCKED: [&str; 2] = ["cannot lock ", "try again later"];
+
+/// How long a program refused for the user list's lock rests before it is run again.
+const LOCK_PAUSE: Duration = Duration::from_millis(200);
 
 /// What a teardown may reach of this machine: all of it, or, on a test's server, which stands no user, what agency
 /// keeps of the node alone — its folder and its row (docs/account-isolation.md, 「Taking it down」).
@@ -193,15 +201,7 @@ pub async fn tear_down<C: ConnectionTrait>(
       }
     }
 
-    if uid.is_some() {
-      remove_user(&isolation).await.map_err(VerbError::Refused)?;
-      done.user = true;
-      done
-        .lines
-        .push(format!("{node}: the user {} was taken away with its home", isolation.user));
-    } else if remove_home(&isolation).await.map_err(VerbError::Refused)? {
-      done.lines.push(format!("{node}: the home its user left standing was taken away"));
-    }
+    take_user(&isolation, uid.is_some(), &mut done).await.map_err(VerbError::Refused)?;
   }
 
   done.workplace = forget_node(db, data_root, node).await?;
@@ -215,6 +215,33 @@ pub async fn tear_down<C: ConnectionTrait>(
   }
 
   Ok(done)
+}
+
+// The account's user taken away where it stands, else what a removal broken half-way left of it: its home and its
+// group, each said on a line.
+async fn take_user(isolation: &Isolation, stands: bool, done: &mut TornDown) -> Result<(), String> {
+  let node = &isolation.node;
+  let group_left = if stands {
+    let group_left = remove_user(isolation).await?;
+
+    done.user = true;
+    done
+      .lines
+      .push(format!("{node}: the user {} was taken away with its home", isolation.user));
+    group_left
+  } else {
+    if remove_home(isolation).await? {
+      done.lines.push(format!("{node}: the home its user left standing was taken away"));
+    }
+
+    remove_group(isolation).await?
+  };
+
+  if group_left {
+    done.lines.push(format!("{node}: the group its user left standing was taken away"));
+  }
+
+  Ok(())
 }
 
 /// The user's numeric id, where it stands.
@@ -278,12 +305,48 @@ fn units_of(pids: &[u32]) -> Vec<String> {
   units
 }
 
-// One program of the policy's run as root, by its path.
-async fn as_root(program: &str, args: &[&str]) -> super::work_node_setup::ShellRun {
+// One program run as root, by its path.
+pub(super) fn root_command(program: &str, args: &[&str]) -> tokio::process::Command {
   let mut command = tokio::process::Command::new("sudo");
 
   command.arg("-n").arg(program).args(args);
-  captured(command).await
+  command
+}
+
+async fn as_root(program: &str, args: &[&str]) -> ShellRun {
+  captured(root_command(program, args)).await
+}
+
+/// How long a program that changes the user list is run again while the list is locked.
+pub fn user_lock_within() -> Duration {
+  Duration::from_secs(ACCOUNT_ISOLATION.user_lock_seconds)
+}
+
+/// A program that changes the system's user list, run again while another holds the list's lock and until the time
+/// given has passed, each run a command made anew; how its last run ended. Any other failure is not run again.
+pub async fn past_user_lock(within: Duration, command: impl Fn() -> tokio::process::Command) -> ShellRun {
+  let bound = tokio::time::Instant::now() + within;
+
+  loop {
+    let mut next = command();
+
+    // The words that tell a lock are the program's own, which a locale would translate.
+    next.env("LC_ALL", "C");
+
+    let ran = captured(next).await;
+    let locked =
+      ran.code != 0 && ran.stderr.lines().any(|line| LOCKED.iter().all(|part| line.contains(part)));
+
+    if !locked {
+      return ran;
+    }
+
+    tokio::time::sleep(LOCK_PAUSE).await;
+
+    if tokio::time::Instant::now() >= bound {
+      return ran;
+    }
+  }
 }
 
 // The user's programs ended: the system units they run in stopped, and its processes still left killed and waited
@@ -327,16 +390,17 @@ async fn end_processes(isolation: &Isolation, uid: u32) -> Result<(), String> {
   Ok(())
 }
 
-// The user taken away with its home, once its programs have ended. Done only once the user and its home no longer
-// stand.
-async fn remove_user(isolation: &Isolation) -> Result<(), String> {
+// The user taken away with its home, once its programs have ended. Done only once the user, its home and its group
+// no longer stand; whether its group stood on after the user and was taken away by itself.
+async fn remove_user(isolation: &Isolation) -> Result<bool, String> {
   let user = isolation.user.as_str();
 
   if !account_user(user) {
     return Err(format!("{user} is no isolation node's user"));
   }
 
-  let removed = as_root(&ACCOUNT_ISOLATION.user_programs.userdel, &["--remove", user]).await;
+  let userdel = ACCOUNT_ISOLATION.user_programs.userdel.as_str();
+  let removed = past_user_lock(user_lock_within(), || root_command(userdel, &["--remove", user])).await;
 
   // A user taken away whose home stood on, a folder laid in it meanwhile, has its home taken away by itself.
   if uid_of(user).await.is_none() {
@@ -350,7 +414,45 @@ async fn remove_user(isolation: &Isolation) -> Result<(), String> {
     ));
   }
 
-  Ok(())
+  remove_group(isolation).await
+}
+
+// Whether a system group of the name stands; getent ends with 2 where none does.
+async fn group_stands(group: &str) -> Result<bool, String> {
+  let mut command = tokio::process::Command::new("getent");
+
+  command.args(["group", group]);
+
+  let asked = captured(command).await;
+
+  match asked.code {
+    0 => Ok(true),
+    2 => Ok(false),
+    _ => Err(format!("the group {group} could not be looked up: {}", said_tail(&asked.stderr))),
+  }
+}
+
+// The group of an isolation node's user, named after it, taken away where it stands with no user left, as a removal
+// broken between the user list's two files leaves it; whether it stood.
+async fn remove_group(isolation: &Isolation) -> Result<bool, String> {
+  let group = isolation.user.as_str();
+
+  if !account_user(group) {
+    return Err(format!("{group} is no isolation node's group"));
+  }
+
+  if !group_stands(group).await? {
+    return Ok(false);
+  }
+
+  let groupdel = ACCOUNT_ISOLATION.user_programs.groupdel.as_str();
+  let removed = past_user_lock(user_lock_within(), || root_command(groupdel, &[group])).await;
+
+  if group_stands(group).await? {
+    return Err(format!("the group {group} could not be taken away: {}", said_tail(&removed.stderr)));
+  }
+
+  Ok(true)
 }
 
 // The home of an isolation node's user taken away where it stands with no user left to own it, run as root by the

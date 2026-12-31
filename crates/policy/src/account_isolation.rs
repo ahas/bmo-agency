@@ -15,6 +15,8 @@ pub struct AccountIsolation {
   pub setup_again_seconds: i64,
   /// How long laying one of a send's files on the node may take, in seconds.
   pub lay_seconds: u64,
+  /// How long a program refused for the user list's lock is run again, in seconds.
+  pub user_lock_seconds: u64,
   /// The folder that stands only where systemd is the system manager, which the sandbox needs.
   pub system_manager_mark: String,
   /// The words ahead of every program's command line, with `{user}`, `{home}`, `{scratch}`, `{path}`, `{nft}` and
@@ -42,12 +44,13 @@ pub struct UserPrograms {
   pub systemctl: String,
   pub pkill: String,
   pub userdel: String,
+  pub groupdel: String,
   pub rm: String,
 }
 
 impl UserPrograms {
   /// Each program by its name and the path it is run by.
-  pub fn each(&self) -> [(&'static str, &str); 9] {
+  pub fn each(&self) -> [(&'static str, &str); 10] {
     [
       ("useradd", &self.useradd),
       ("chmod", &self.chmod),
@@ -57,6 +60,7 @@ impl UserPrograms {
       ("systemctl", &self.systemctl),
       ("pkill", &self.pkill),
       ("userdel", &self.userdel),
+      ("groupdel", &self.groupdel),
       ("rm", &self.rm),
     ]
   }
