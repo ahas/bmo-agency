@@ -104,15 +104,6 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "PromptDocument" => g.subschema_for::<PromptDocument>(),
     "Rulebooks" => g.subschema_for::<Rulebooks>(),
     "DocumentMove" => g.subschema_for::<DocumentMove>(),
-    "Session" => g.subschema_for::<Session>(),
-    "SendEnd" => g.subschema_for::<SendEnd>(),
-    "RunOutput" => g.subschema_for::<RunOutput>(),
-    "RunInterrupted" => g.subschema_for::<RunInterrupted>(),
-    "WordsTaken" => g.subschema_for::<WordsTaken>(),
-    "WordsUnread" => g.subschema_for::<WordsUnread>(),
-    "Answer" => g.subschema_for::<QuestionAnswer>(),
-    "Fold" => g.subschema_for::<Fold>(),
-    "SessionRest" => g.subschema_for::<SessionRest>(),
     "TypedLineContextAsk" => g.subschema_for::<TypedLineContextAsk>(),
     "TypedLineContext" => g.subschema_for::<TypedLineContext>(),
     "Run" => g.subschema_for::<Run>(),
@@ -417,6 +408,22 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "DeclaredGate" => g.subschema_for::<DeclaredGate>(),
     "GateKindDeclaration" => g.subschema_for::<GateKindDeclaration>(),
     "Value" => g.subschema_for::<Value>(),
+    other => session_schema(g, other),
+  }
+}
+
+// The types of a session and what is done to it.
+fn session_schema(g: &mut SchemaGenerator, name: &str) -> Schema {
+  match name {
+    "Session" => g.subschema_for::<Session>(),
+    "SendEnd" => g.subschema_for::<SendEnd>(),
+    "RunOutput" => g.subschema_for::<RunOutput>(),
+    "RunInterrupted" => g.subschema_for::<RunInterrupted>(),
+    "WordsTaken" => g.subschema_for::<WordsTaken>(),
+    "WordsUnread" => g.subschema_for::<WordsUnread>(),
+    "Answer" => g.subschema_for::<QuestionAnswer>(),
+    "Fold" => g.subschema_for::<Fold>(),
+    "SessionRest" => g.subschema_for::<SessionRest>(),
     other => installed_schema(g, other),
   }
 }

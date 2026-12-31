@@ -212,14 +212,7 @@ impl HerdrSessions {
       outputs: &self.outputs,
       session: &send.session,
     };
-    // A room's own and a talk's place stands where its supervisor does before anything is composed for it.
-    let unplaced = match &scope {
-      Scope::OwnRoom(_) | Scope::LiveTalk(_) => {
-        self.stand_on_node(&agent, &program_place(&agent, &scope), &send.session).await.err()
-      }
-      _ => None,
-    };
-    let came = match (unplaced, &scope, &row) {
+    let came = match (self.unplaced(&agent, &scope, &send.session).await, &scope, &row) {
       (Some(refused), ..) => Err(refused),
       (None, Scope::Apart(apart), _) => match (&send.context.gate, work) {
         (Some(gate), _) => {

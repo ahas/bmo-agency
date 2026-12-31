@@ -1262,8 +1262,11 @@ impl<W: Watch> Door<'_, W> {
     word_timing::note_taken(&mut self.timed, records);
   }
 
-  // Puts behind the prompt every word that came for the run while the send was prepared.
-  pub(super) fn gather(&self, listening: &aside::Listening, prompt: &mut String) {
+  // Puts behind the prompt every word that came for the run while the send was prepared and its program was
+  // coming up.
+  pub(super) fn gather(&self, listening: Option<&aside::Listening>, prompt: &mut String) {
+    let Some(listening) = listening else { return };
+
     for gathered in listening.gather() {
       if let Some((place, _)) = &self.standing {
         let _ = note_pushed(&place.path, listening.run(), &gathered.answers);

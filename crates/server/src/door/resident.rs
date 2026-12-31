@@ -367,6 +367,16 @@ enum Submit {
   Unsent,
 }
 
+// Whether the place is one a room's live talk stands in.
+fn holds_talk(place: &Place) -> bool {
+  place
+    .path
+    .file_name()
+    .and_then(|name| name.to_str())
+    .and_then(live_place_room)
+    .is_some()
+}
+
 /// One send, start to finish, in the agent's standing program or in a pane of its own opened for it. An
 /// error is a send that never got under way or was thrown out of — cancelled before it went in, refused by
 /// the guard, a pane herdr would not take — and its row says so.
@@ -475,14 +485,7 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     talk: None,
   };
 
-  let talking = door.standing.as_ref().is_some_and(|(place, _)| {
-    place
-      .path
-      .file_name()
-      .and_then(|name| name.to_str())
-      .and_then(live_place_room)
-      .is_some()
-  });
+  let talking = door.standing.as_ref().is_some_and(|(place, _)| holds_talk(place));
 
   if talking {
     let mut talk = TalkTimes::default();

@@ -334,9 +334,7 @@ pub(super) async fn watch_run<W: Watch>(
   // Words offered to the run from outside it, taken while its send works, where its provider takes them.
   let listening = takes_words_mid_send(&send.provider).then(|| aside::listen(&send.name));
 
-  // The send's own words and, behind them, those that came while its program was coming up.
   let mut typed = send.prompt.clone();
-
   door.save().await;
 
   // One reset and one retry per send, never a loop.
@@ -459,9 +457,7 @@ pub(super) async fn watch_run<W: Watch>(
       return Ok(Ending::Blocked { screen });
     }
 
-    if let Some(listening) = &listening {
-      door.gather(listening, &mut typed);
-    }
+    door.gather(listening.as_ref(), &mut typed);
 
     let sent = if send.prompt.starts_with('/') {
       prompt(door.herdr, pane, &typed).await

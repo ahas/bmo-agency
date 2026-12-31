@@ -111,6 +111,17 @@ impl HerdrSessions {
     Ok(resumed)
   }
 
+  // A room's own and a talk's place stands where its supervisor does before anything is composed for it: why it
+  // could not.
+  pub(super) async fn unplaced(&self, agent: &str, scope: &Scope, session: &SessionId) -> Option<Fault> {
+    match scope {
+      Scope::OwnRoom(_) | Scope::LiveTalk(_) => {
+        self.stand_on_node(agent, &program_place(agent, scope), session).await.err()
+      }
+      _ => None,
+    }
+  }
+
   /// A room's own or a talk's place brought to the node its supervisor stands on, with what was composed for the
   /// session before it moved dropped.
   pub(super) async fn stand_on_node(
