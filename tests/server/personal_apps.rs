@@ -567,12 +567,12 @@ async fn a_plugin_s_mcp_server_is_placed_with_its_secret_and_goes_with_the_plugi
   assert_eq!(carried, [json!("dmFsdWU=")], "the first place carries what the version asks for");
   assert!(recorded().await["tracker"].starts_with("part-"));
 
-  installed_items::remove(ground, "8", plugin, &parts).await.ok().expect("removed");
+  assert!(installed_items::remove(ground, "8", plugin, &parts).await.is_ok(), "removed");
   assert!(recorded().await.is_empty());
   assert!(stood.home_pointer("8", "tracker").is_none());
 
   install().await;
-  installed_items::adopt(ground, "8", plugin, &parts).await.ok().expect("adopted");
+  assert!(installed_items::adopt(ground, "8", plugin, &parts).await.is_ok(), "adopted");
   assert!(
     recorded().await["tracker"].starts_with("own-"),
     "the adopted server is the person's own"

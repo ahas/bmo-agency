@@ -155,7 +155,7 @@ async fn pinned(ground: &Ground, file: &Blob) -> Result<String, Refused> {
 
   let repository = format!("{}/{}", file.owner, file.name);
 
-  Ok(github_ref::looked(&repository, &file.git_ref, github_ref::mirror(ground).as_deref()).await?)
+  github_ref::looked(&repository, &file.git_ref, github_ref::mirror(ground).as_deref()).await
 }
 
 /// The voice of that name added or changed, its files pinned to the commit their ref stands on.
