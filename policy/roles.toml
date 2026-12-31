@@ -24,8 +24,8 @@
 #   named provider's (provider_prompts), the one sentence that is its description, whether its runs keep
 #   their sessions, its provider order, empty since which providers are registered is the deployment's, and
 #   first_road, the road its first agent is given once a provider can answer: a light or a main model of that
-#   provider, filed under who registered it or under no one, and the effort and thinking asked of it. A role
-#   with neither follows the supervisor asking it.
+#   provider, filed under who registered it or under no one, the trial that model passes (role-trials.toml),
+#   and the effort and thinking asked of it. A role with neither follows the supervisor asking it.
 
 job = "worker"
 translate = "translator"
@@ -153,7 +153,7 @@ agents = 4
 bundles = ["web.read", "web.sites", "web.branches", "web.rulebooks"]
 sessions = "fresh"
 order = []
-first_road = { model = "main", owned = false, effort = "high" }
+first_road = { model = "main", owned = false, effort = "high", trial = "tool" }
 
 [[roles]]
 name = "seeker"
@@ -164,7 +164,7 @@ agents = 4
 bundles = ["web.read", "web.sites", "web.branches", "web.rulebooks"]
 sessions = "fresh"
 order = []
-first_road = { model = "main", owned = false, effort = "high" }
+first_road = { model = "main", owned = false, effort = "high", trial = "tool" }
 
 [[roles]]
 name = "translator"
@@ -176,7 +176,7 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = []
-first_road = { model = "main", owned = false, effort = "high" }
+first_road = { model = "main", owned = false, effort = "high", trial = "translation" }
 
 # The note assistant: the note unit's Agent, which works one passage or one whole note for the person asking,
 # on the instructions the note unit hands each session (docs/agent-roles.md, 「The note-assistant role」). It
@@ -192,7 +192,7 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = []
-first_road = { model = "main", owned = false, effort = "medium", thinking = true }
+first_road = { model = "main", owned = false, effort = "medium", thinking = true, trial = "verdict" }
 
 [[roles]]
 name = "narrator"
@@ -204,7 +204,7 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = []
-first_road = { model = "light", owned = false, effort = "low", thinking = false }
+first_road = { model = "light", owned = false, effort = "low", thinking = false, trial = "verdict" }
 
 # The reviewer: the agent the brain asks its reviews of (docs/agent-roles.md, 「The reviewer role」).
 [[roles]]
@@ -216,7 +216,7 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = []
-first_road = { model = "light", owned = true, thinking = false }
+first_road = { model = "light", owned = true, thinking = false, trial = "judgement" }
 
 # The agents features are asked of (docs/agent-roles.md, 「A feature's agent」). The first four lend their road
 # alone, as the reviewer does.
@@ -229,7 +229,7 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = []
-first_road = { model = "light", owned = true, thinking = false }
+first_road = { model = "light", owned = true, thinking = false, trial = "verdict" }
 
 [[roles]]
 name = "challenge-reader"
@@ -240,7 +240,7 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = []
-first_road = { model = "light", owned = true, thinking = false }
+first_road = { model = "light", owned = true, thinking = false, trial = "verdict" }
 
 [[roles]]
 name = "screen-watcher"
@@ -251,7 +251,7 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = []
-first_road = { model = "light", owned = true, thinking = false }
+first_road = { model = "light", owned = true, thinking = false, trial = "verdict" }
 
 [[roles]]
 name = "talk-listener"
@@ -262,7 +262,7 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = []
-first_road = { model = "light", owned = true, thinking = false }
+first_road = { model = "light", owned = true, thinking = false, trial = "judgement" }
 
 # Its road is the deployment's to give: the research service reviews with the researching agent where it has none.
 [[roles]]

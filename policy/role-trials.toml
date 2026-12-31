@@ -1,0 +1,56 @@
+# The work a model is tried on before it is given a role (docs/agent-roles.md, 「A role's first road」): each
+# trial is the role's own kind of work, small enough to ask once, and its answer is read by the program.
+
+[request]
+# What every question of a trial asks with, and how many seconds it waits for its answer.
+temperature = 0
+max_tokens = 2000
+seconds = 30
+# The most models of one registration tried anew in one pass.
+new_models = 3
+
+# Whether an assistant who is speaking must stop: asked of a role that decides something in a fixed form.
+[judgement]
+system = """
+Several people and an assistant talk by voice in one room. The assistant is speaking right now, and a person said something meanwhile. Decide whether the assistant must stop at once.
+"stop": the words are meant for the assistant that is speaking: they ask it or correct it about what it is saying, answer or object to it, give it something to do, or tell it to stop or wait.
+"go_on": anything else: people talking with each other, words to another person, agreement or surprise while listening, talk to oneself, fragments with no clear meaning.
+Judge by meaning and by the lines before, not by single words."""
+# Said after the system words where the answer's shape is not sent with the request.
+shape = 'Answer with one JSON object alone: {"verdict": "stop"} or {"verdict": "go_on"}.'
+scene = """
+Speaking now: Guide (assistant)
+People: Maria, Peter, Anna
+Lines before:
+Peter: How do we get to the lake from here?
+Guide: There are two ways, the road and the path through the wood.
+Maria: Peter, did you lock the car?
+Peter: I think so.
+Guide is saying: Take the path through the wood, it is shorter, and you pass an old mill on the left after about ten minutes."""
+# How many of the lines must be judged right.
+passing = 7
+lines = [
+  { name = "Peter", said = "Maria, where did you put the car keys?", verdict = "go_on" },
+  { name = "Anna", said = "Is the path steep?", verdict = "stop" },
+  { name = "Maria", said = "Oh, that is nice.", verdict = "go_on" },
+  { name = "Peter", said = "No, we want to go by the road.", verdict = "stop" },
+  { name = "Maria", said = "Anna, your shoe is open.", verdict = "go_on" },
+  { name = "Anna", said = "I should have brought a coat.", verdict = "go_on" },
+  { name = "Peter", said = "Wait, say that once more.", verdict = "stop" },
+  { name = "Maria", said = "Peter, have you eaten anything today?", verdict = "go_on" },
+]
+
+# Whether a tool is called where the answer needs it: asked of a role whose runs work with tools.
+[tool]
+system = "You research questions on the web. You know nothing of today by yourself: look it up with the tool `search` before you answer."
+question = "What is the weather in Lisbon today?"
+name = "search"
+description = "Searches the web and answers what it found."
+argument = "query"
+
+# Whether a sentence is translated: asked of a role that translates.
+[translation]
+system = "Translate the text into German. Answer with the translation alone."
+text = "The library is closed on Monday."
+# Words the translation holds, their case laid aside.
+holds = ["Bibliothek", "montag"]

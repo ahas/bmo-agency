@@ -8701,6 +8701,11 @@ export interface components {
         /** @description AgentFunctionList: every feature an agent is picked for. */
         AgentFunctionList: {
             functions: components["schemas"]["AgentFunction"][];
+            /**
+             * @description the roles with no model that can do their work
+             * @default []
+             */
+            wanting: components["schemas"]["AgentWantingRole"][];
         };
         /** @description AgentFunction: one feature an agent is picked for, and how it stands. */
         AgentFunction: {
@@ -8715,6 +8720,38 @@ export interface components {
             /** @description why it rests, as a kebab-case code and a sentence; null while it is on */
             code: string | null;
             why: string | null;
+            /**
+             * @description the roads ahead of the one answering that were passed over, in their order
+             * @default []
+             */
+            passed: components["schemas"]["AgentPassedRoad"][];
+        };
+        /** @description AgentPassedRoad: a road passed over on the way to the one that answers. */
+        AgentPassedRoad: {
+            provider: string;
+            model: string;
+            /** @description `not-owner`, `closed`, `refused` or `failed` */
+            code: string;
+            why: string;
+            /**
+             * Format: int64
+             * @description when the failure was met, in epoch milliseconds; null for a road that was not tried
+             */
+            at: number | null;
+        };
+        /** @description AgentWantingRole: a role that waits for a model that can do its work. */
+        AgentWantingRole: {
+            role: string;
+            label: string;
+            /** @description the models looked at; empty where none is registered */
+            models: components["schemas"]["AgentWantingModel"][];
+        };
+        /** @description AgentWantingModel: a model looked at for a role and why it was not given it. */
+        AgentWantingModel: {
+            provider: string;
+            model: string;
+            /** @description `wrong-answer`, `no-pictures`, `no-answer`, `not-owner` or `closed` */
+            code: string;
         };
         /** @description AgentFunctionChange: the body that picks a feature's agent. */
         AgentFunctionChange: {

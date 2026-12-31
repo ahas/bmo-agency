@@ -29903,10 +29903,19 @@
             "items": {
               "$ref": "#/components/schemas/AgentFunction"
             }
+          },
+          "wanting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentWantingRole"
+            },
+            "description": "the roles with no model that can do their work",
+            "default": []
           }
         },
         "required": [
-          "functions"
+          "functions",
+          "wanting"
         ],
         "description": "AgentFunctionList: every feature an agent is picked for."
       },
@@ -29952,6 +29961,14 @@
               "string",
               "null"
             ]
+          },
+          "passed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPassedRoad"
+            },
+            "description": "the roads ahead of the one answering that were passed over, in their order",
+            "default": []
           }
         },
         "required": [
@@ -29961,9 +29978,89 @@
           "provider",
           "model",
           "code",
-          "why"
+          "why",
+          "passed"
         ],
         "description": "AgentFunction: one feature an agent is picked for, and how it stands."
+      },
+      "AgentPassedRoad": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "`not-owner`, `closed`, `refused` or `failed`"
+          },
+          "why": {
+            "type": "string"
+          },
+          "at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "when the failure was met, in epoch milliseconds; null for a road that was not tried"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "code",
+          "why",
+          "at"
+        ],
+        "description": "AgentPassedRoad: a road passed over on the way to the one that answers."
+      },
+      "AgentWantingRole": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentWantingModel"
+            },
+            "description": "the models looked at; empty where none is registered"
+          }
+        },
+        "required": [
+          "role",
+          "label",
+          "models"
+        ],
+        "description": "AgentWantingRole: a role that waits for a model that can do its work."
+      },
+      "AgentWantingModel": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "`wrong-answer`, `no-pictures`, `no-answer`, `not-owner` or `closed`"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "code"
+        ],
+        "description": "AgentWantingModel: a model looked at for a role and why it was not given it."
       },
       "AgentFunctionChange": {
         "type": "object",

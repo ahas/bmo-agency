@@ -445,12 +445,48 @@ pub struct AgentFunction {
   /// why it rests, as a kebab-case code and a sentence; null while it is on
   pub code: Option<String>,
   pub why: Option<String>,
+  /// the roads ahead of the one answering that were passed over, in their order
+  #[serde(default)]
+  pub passed: Vec<AgentPassedRoad>,
+}
+
+/// AgentPassedRoad: a road passed over on the way to the one that answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentPassedRoad {
+  pub provider: String,
+  pub model: String,
+  /// `not-owner`, `closed`, `refused` or `failed`
+  pub code: String,
+  pub why: String,
+  /// when the failure was met, in epoch milliseconds; null for a road that was not tried
+  pub at: Option<i64>,
+}
+
+/// AgentWantingModel: a model looked at for a role and why it was not given it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentWantingModel {
+  pub provider: String,
+  pub model: String,
+  /// `wrong-answer`, `no-pictures`, `no-answer`, `not-owner` or `closed`
+  pub code: String,
+}
+
+/// AgentWantingRole: a role that waits for a model that can do its work.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentWantingRole {
+  pub role: String,
+  pub label: String,
+  /// the models looked at; empty where none is registered
+  pub models: Vec<AgentWantingModel>,
 }
 
 /// AgentFunctionList: every feature an agent is picked for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentFunctionList {
   pub functions: Vec<AgentFunction>,
+  /// the roles with no model that can do their work
+  #[serde(default)]
+  pub wanting: Vec<AgentWantingRole>,
 }
 
 /// AgentFunctionChange: the body that picks a feature's agent.

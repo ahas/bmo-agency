@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use crate::support::grounds::deployment;
 use agency_server::Service;
-use agency_server::agent_answers::{Marks, Picture, Reply, Said, answer, said, standing};
+use agency_server::agent_answers::{Marks, Picture, Reply, Said, answer, said, standing, told};
+use agency_server::agent_functions::{Choice, choose};
 use agency_server::config::Config;
 use agency_server::places::Ground;
 use axum::Json;
@@ -18,10 +19,12 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use futures_util::StreamExt;
 use harness_providers::Machine;
+use policy::roles::ROLES;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
+use crate::server::role_roads::trial_reply;
 use crate::server::translate::{answers_in_pane, comes_to, ends_in_pane, session_of};
 use crate::support::common::herdr::HerdrModel;
 use crate::support::resident::ground_over_herdr;
@@ -43,7 +46,7 @@ enum Flash {
 #[derive(Clone)]
 struct Gateway {
   asked: Asked,
-  flash: Flash,
+  flash: Arc<Mutex<Flash>>,
   // What a stream's last piece waits for.
   held: Arc<Notify>,
 }
@@ -53,10 +56,14 @@ async fn completed(
   headers: HeaderMap,
   Json(body): Json<Value>,
 ) -> Response {
+  if let Some(reply) = trial_reply(&body) {
+    return Json(reply).into_response();
+  }
+
   let model = body["model"].as_str().unwrap().to_owned();
   let streams = body["stream"] == true;
   let flash = if model.split('@').next() == Some("deepseek-flash") {
-    gateway.flash
+    *gateway.flash.lock().unwrap()
   } else {
     Flash::Answers
   };
@@ -101,6 +108,7 @@ struct World {
   _home: tempfile::TempDir,
   ground: Arc<Ground>,
   asked: Asked,
+  flash: Arc<Mutex<Flash>>,
   held: Arc<Notify>,
 }
 
@@ -116,9 +124,10 @@ impl World {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let asked: Asked = Arc::default();
     let held = Arc::new(Notify::new());
+    let answers = Arc::new(Mutex::new(flash));
     let app = axum::Router::new().route("/v1/chat/completions", post(completed)).with_state(Gateway {
       asked: asked.clone(),
-      flash,
+      flash: answers.clone(),
       held: held.clone(),
     });
 
@@ -126,8 +135,8 @@ impl World {
     crate::support::grounds::deepseek_road(home.path());
 
     let members = data.join("llm-gateway/members.json");
-    let flash = std::fs::read_to_string(&members).unwrap();
-    let mut both: Vec<Value> = serde_json::from_str(&flash).unwrap();
+    let listed = std::fs::read_to_string(&members).unwrap();
+    let mut both: Vec<Value> = serde_json::from_str(&listed).unwrap();
     let mut pro = both[0].clone();
 
     pro["name"] = "deepseek-pro".into();
@@ -163,6 +172,7 @@ impl World {
       _home: home,
       ground,
       asked,
+      flash: answers,
       held,
     }
   }
@@ -390,7 +400,7 @@ async fn a_question_kept_off_hosted_services_passes_over_claude_code() {
   let base = format!("http://{}", listener.local_addr().unwrap());
   let app = axum::Router::new().route("/v1/chat/completions", post(completed)).with_state(Gateway {
     asked: Asked::default(),
-    flash: Flash::Fails,
+    flash: Arc::new(Mutex::new(Flash::Fails)),
     held: Arc::default(),
   });
 
@@ -403,9 +413,9 @@ async fn a_question_kept_off_hosted_services_passes_over_claude_code() {
   scratch
     .run(
       r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens",
-           "thinking", "walked", "added_at", "keeps_research", "card_service", "role_files")
-         VALUES ('deepseek-flash', 'own', 'served', 32768, 2048, 0, 0, 1, 0, 'gguf', 0)"#,
-      vec![],
+           "thinking", "walked", "added_at", "keeps_research", "card_service", "role_files", "owner_account")
+         VALUES ('deepseek-flash', 'own', 'served', 32768, 2048, 0, 0, 1, 0, 'gguf', 0, $1)"#,
+      vec![crate::support::grounds::SEED_OWNER.into()],
     )
     .await;
   scratch
@@ -668,4 +678,54 @@ async fn a_request_claude_code_refuses_for_itself_ends_the_ask() {
     assert_eq!((refused.code.as_str(), herdr.prompts().len()), ("no-answer", 1), "{}", refused.detail);
     assert!(refused.detail.contains(words), "{}", refused.detail);
   }
+}
+
+#[tokio::test]
+async fn a_model_of_another_owner_is_passed_over_and_told_so() {
+  let world = World::new(Flash::Answers).await;
+  let members = world._home.path().join("data/llm-gateway/members.json");
+  let mut held: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&members).unwrap()).unwrap();
+
+  held[0]["account"] = 9.into();
+  std::fs::write(&members, json!(held).to_string()).unwrap();
+  world.seats(r#""fallbacks" = '[{"provider":"deepseek","model":"deepseek-pro"}]'"#).await;
+
+  let seat = world.seat_name().await;
+  let asked = json!({ "model": format!("agent:{seat}"), "messages": [{ "role": "user", "content": "?" }] });
+  let going = standing(&world.ground, &seat, Marks::default()).await.unwrap();
+
+  assert_eq!(going, ("deepseek".to_owned(), "deepseek-pro".to_owned()));
+  assert_eq!(world.said_back(&asked).await, "from deepseek-pro");
+  assert_eq!(world.models_asked(), [json!("deepseek-pro")]);
+}
+
+#[tokio::test]
+async fn a_feature_is_told_the_model_that_answered_until_the_failed_road_answers_again() {
+  let world = World::new(Flash::Fails).await;
+
+  world.seats(r#""fallbacks" = '[{"provider":"deepseek","model":"deepseek-pro"}]'"#).await;
+
+  let seat = world.seat_name().await;
+  let function = ROLES.function("picture-reader").unwrap();
+
+  choose(world.scratch.db(), function, &Choice::Agent(seat)).await.unwrap();
+
+  let asked = json!({ "model": "agent:picture-reader", "messages": [{ "role": "user", "content": "?" }] });
+  let passed = async || {
+    let told = told(&world.ground, function).await;
+    let passed: Vec<(String, &str)> = told.passed.into_iter().map(|one| (one.model, one.code)).collect();
+
+    (told.taken.map_err(|why| why.code).unwrap().map(|(_, model)| model), passed)
+  };
+
+  assert_eq!(world.said_back(&asked).await, "from deepseek-pro");
+  assert_eq!(
+    passed().await,
+    (Some("deepseek-pro".to_owned()), vec![("deepseek-flash".to_owned(), "failed")])
+  );
+
+  *world.flash.lock().unwrap() = Flash::Answers;
+  // The road passed over for its failure is asked first again, and its record goes with its answer.
+  assert_eq!(world.said_back(&asked).await, "from deepseek-flash");
+  assert_eq!(passed().await, (Some("deepseek-flash".to_owned()), vec![]));
 }

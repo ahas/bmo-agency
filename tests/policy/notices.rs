@@ -401,6 +401,24 @@ const EXEMPT: &[Exempt] = &[
     why: "what a resting supervisor says in the room",
   },
   Exempt {
+    file: "role-trials.toml",
+    keys: &["judgement.system", "judgement.scene", "tool.system"],
+    rules: &[Long],
+    why: "a trial's question put to a model, which is the role's kind of work whole",
+  },
+  Exempt {
+    file: "role-trials.toml",
+    keys: &["judgement.system", "judgement.scene"],
+    rules: &[Sentences, Lines],
+    why: "a trial's question put to a model, which is the role's kind of work whole",
+  },
+  Exempt {
+    file: "role-trials.toml",
+    keys: &["tool.system", "translation.system"],
+    rules: &[Sentences],
+    why: "a trial's question put to a model, which is the role's kind of work whole",
+  },
+  Exempt {
     file: "roads.toml",
     keys: &["job.continued"],
     rules: &[Long, Sentences],

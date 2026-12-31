@@ -305,17 +305,33 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 ## A role's first road
 
 - **A role may declare `first_road`:** `light` or `main`, whether the agent is filed under who registered the
-  provider, and the effort and thinking asked. Each minute, until given, the role's first agent holding no road
-  takes the first registered provider that can answer, of those that are the platform's or an administrator's, on
-  the newest model that provider's declaration calls of that tier, else another it offers. The role's declaration
-  takes the same road where it holds none. From then on the agent is the owner's to change.
+  provider, the trial a model passes, and the effort and thinking asked. Each minute, until given, the role's first
+  agent holding no road takes the first registered provider that can answer, of those that are the platform's or an
+  administrator's, on the newest model that provider's declaration calls of that tier, else another it offers,
+  that passes. The role's declaration takes the same road where it holds none. From then on the agent is the
+  owner's to change.
 - **`reviewer`, `picture-reader`, `challenge-reader`, `screen-watcher` and `talk-listener` take a light
   model** filed under whose registration it is; `narrator` a light one and `voyager`, `seeker`, `translator` and
   `note-assistant` a main one, filed under no one, since other units copy them.
+- **A model on the gateway is tried on the role's own kind of work** (`policy/role-trials.toml`): `judgement`, a
+  decision answered in a schema, for the roles whose callers send one (`reviewer`, `talk-listener`); `verdict`,
+  the same decision answered as a JSON object, for the others that decide; `tool`, a tool called where the answer
+  needs it (`voyager`, `seeker`); `translation` (`translator`). A program's own models are not tried. A
+  `translate` role is asked under the key its agent's questions go out under, any other under the registrant's; a
+  model the gateway keeps from that key is not asked.
+- **What a trial found is kept** in a settings row named by the trial's words, so a change of them asks again. An
+  engine that refuses the question's shape has failed; a question nothing answered keeps nothing and ends the pass
+  for that registration. One pass tries at most three models of a registration anew.
 - **A role whose feature carries pictures takes a model that reads them:** by its provider's declaration, else, for
   a registered model, by one question about a small picture of letters, whose answer is kept in a settings row. A
   question nothing answered is asked again. `screen-watcher` and `talk-listener` take a road of the
   model gateway alone.
+- **A role no model can take stays empty,** and `<role>_road_wanting` holds each model looked at with why:
+  `wrong-answer`, `no-pictures`, `no-answer`, `not-owner` or `closed` (`docs/api.md`, 「agent-functions」).
+- **A road given before models were tried is judged once.** Where the first agent, the role's declaration or an
+  agent given of it stands on the one road the role's rule gave untried, every setting as given, and that model
+  fails the trial, the road is taken away and the first agent given one anew. An agent with anything changed is a
+  person's and stays.
 
 ## A feature's agent
 

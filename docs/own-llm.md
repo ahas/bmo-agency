@@ -1025,6 +1025,10 @@ model name, so a person's call key is refused, and sends it on to agency's serve
   that fails before the answer's first piece is left for the next, the list walked once: refused for a limit or for
   access, not reached, answering a server's failure or nothing. A request the road refuses for itself ends the ask,
   and after the first piece no other road is asked.
+- **A road the gateway would refuse the agent is not asked:** a registration of another owner's, or, for an agent of
+  no account, a model anyone owns. `GET /v1/models/agent:<name>` answers by the same rule.
+- **What a road last failed on is kept** until it answers again, for the screen that says which model answers
+  (`docs/api.md`, 「agent-functions」); every question still asks the roads from the first.
 - **On a gateway road** the request goes out as it came but for the model's name and the road's thinking
   setting. An agent an account owns goes out under its call key, on the account's own key's member where the model
   is a member that is not theirs already, and no organisation supply is taken; one of no account goes out under the

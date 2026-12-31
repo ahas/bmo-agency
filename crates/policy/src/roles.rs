@@ -114,10 +114,36 @@ pub enum Tier {
   Main,
 }
 
+/// The work a model is tried on before it is given the role (`policy/role-trials.toml`).
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum Trial {
+  /// A decision in a shape sent with the request, which the role's callers send.
+  Judgement,
+  /// The same decision answered as a JSON object, for a role whose callers send no shape.
+  Verdict,
+  /// A tool called where the answer needs it.
+  Tool,
+  Translation,
+}
+
+impl Trial {
+  /// The word its kept answers are written by.
+  pub fn word(self) -> &'static str {
+    match self {
+      Self::Judgement => "judgement",
+      Self::Verdict => "verdict",
+      Self::Tool => "tool",
+      Self::Translation => "translation",
+    }
+  }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FirstRoad {
   pub model: Tier,
+  pub trial: Trial,
   /// Whether the agent is filed under the account that registered the provider, else left to no one.
   pub owned: bool,
   /// The effort word the road asks, where the provider takes it; a program that requires one is otherwise asked

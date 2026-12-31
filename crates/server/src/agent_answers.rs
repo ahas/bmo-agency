@@ -12,6 +12,7 @@ use futures_util::stream::BoxStream;
 use futures_util::{Stream, StreamExt};
 use harness_providers::registered::Registered;
 use policy::gateway::{BACKGROUND_HEADER, BESIDE_HEADER, WAITED_HEADER, WATCH_HEADER};
+use policy::roads::ROADS;
 use policy::roles::{Function, ROLES};
 use serde_json::{Value, json};
 use sse_stream::{Sse, SseStream};
@@ -19,6 +20,8 @@ use tokio::sync::mpsc;
 
 use crate::Refusal;
 use crate::agent_functions::{self, Choice};
+pub use crate::agent_passed::Passed;
+use crate::agent_passed::{self, Failures};
 pub use crate::agent_pictures::Picture;
 use crate::agent_pictures::{Folder, picture};
 use crate::job_run::claude::failure::{AccountFailure, Failure};
@@ -134,7 +137,8 @@ pub async fn answer(ground: &Arc<Ground>, request: &Value, marks: Marks) -> Resu
 // The question `request` asked of the agent `name` reads as, on its roads in turn.
 async fn asked(ground: &Arc<Ground>, name: &str, request: &Value, marks: Marks) -> Result<Answer, Refusal> {
   let (agent, order) = roads_of(ground, name, marks).await?;
-  let mut left: Vec<Closed> = Vec::new();
+  let mut left = unreached(ground, &agent, &order).await?;
+  let mut failures = Failures::of(ground, &agent.name).await;
   // Why the last road gave no answer, where that was no limit and no refused login.
   let mut silent: Option<String> = None;
 
@@ -153,7 +157,11 @@ async fn asked(ground: &Arc<Ground>, name: &str, request: &Value, marks: Marks) 
       Err(Failed::Ask(no_answer(format!("{} carries no answer", taken.provider))))
     };
     let (why, barred, personal) = match answered {
-      Ok(answer) => return Ok(answer),
+      Ok(answer) => {
+        failures.answered(ground, entry).await;
+
+        return Ok(answer);
+      }
       Err(Failed::Ask(refused)) => return Err(refused),
       Err(Failed::Road {
         why,
@@ -166,6 +174,7 @@ async fn asked(ground: &Arc<Ground>, name: &str, request: &Value, marks: Marks) 
       road::leave(ground, taken, &why).await;
     }
 
+    failures.failed(ground, entry, barred, &why).await;
     silent = (!barred).then(|| why.clone());
     left.push(Closed {
       account: entry.account.clone(),
@@ -184,7 +193,8 @@ async fn asked(ground: &Arc<Ground>, name: &str, request: &Value, marks: Marks) 
 pub async fn standing(ground: &Ground, name: &str, marks: Marks) -> Result<(String, String), Refusal> {
   let going = async {
     let (agent, order) = roads_of(ground, name, marks).await?;
-    let resolution = resolved(ground, &agent, &order, &[]).await?;
+    let left = unreached(ground, &agent, &order).await?;
+    let resolution = resolved(ground, &agent, &order, &left).await?;
 
     resolution
       .going()
@@ -195,22 +205,139 @@ pub async fn standing(ground: &Ground, name: &str, marks: Marks) -> Result<(Stri
   going.await.map_err(|refused| resting(name, refused))
 }
 
+/// How a feature stands for a screen: the road that answers it or why it rests, and the roads passed over on
+/// the way there.
+pub struct Told {
+  pub taken: Result<Option<(String, String)>, Refusal>,
+  pub passed: Vec<Passed>,
+}
+
+impl Told {
+  fn resting(function: &Function, refused: Refusal) -> Self {
+    Self {
+      taken: Err(resting(&function.name, refused)),
+      passed: Vec::new(),
+    }
+  }
+}
+
+/// How the feature stands now. One asked as a model is told what its last question met: the gateway's rule of
+/// owners and the roads that failed to answer are passed over. One a service runs itself asks its roads
+/// outside agency, so neither applies.
+pub async fn told(ground: &Ground, function: &Function) -> Told {
+  let asked_here = function.told_with.is_none();
+  let found = match &function.told_with {
+    Some(told) => served(ground, function, told).await,
+    None => roads_of(ground, &function.name, Marks::default()).await.map(Some),
+  };
+  let walked = async {
+    let Some((agent, order)) = found? else {
+      return Ok(None);
+    };
+    let (unreached, failures) = if asked_here {
+      (unreached(ground, &agent, &order).await?, Failures::of(ground, &agent.name).await)
+    } else {
+      Default::default()
+    };
+    let left: Vec<Closed> = unreached.iter().cloned().chain(failures.closed(&order.entries)).collect();
+    let resolution = resolved(ground, &agent, &order, &left).await?;
+    let passed = agent_passed::passed(&resolution, &unreached, &failures);
+
+    Ok(Some((resolution, passed)))
+  };
+
+  match walked.await {
+    Ok(None) => Told {
+      taken: Ok(None),
+      passed: Vec::new(),
+    },
+    Ok(Some((resolution, passed))) => Told {
+      taken: resolution
+        .going()
+        .map(|(taken, _)| Some((taken.provider.clone(), taken.model.clone())))
+        .ok_or_else(|| resting(&function.name, road_closed(resolution.sentence()))),
+      passed,
+    },
+    Err(refused) => Told::resting(function, refused),
+  }
+}
+
 /// The roads of a feature a service runs itself, as a read of the role `told` tells them, or why it rests: the
 /// picked agent's, else its own role's, and none where that role is the one read, whose agents the read already
 /// holds. No road is tried.
 pub async fn listed(ground: &Ground, function: &Function, told: &str) -> Result<Vec<Entry>, Refusal> {
-  let found = match agent_functions::chosen(&ground.db, function).await? {
-    Choice::Default if function.role == told => Ok(Vec::new()),
+  served(ground, function, told)
+    .await
+    .map(|found| found.map(|(_, order)| order.entries).unwrap_or_default())
+    .map_err(|refused| resting(&function.name, refused))
+}
+
+async fn served(
+  ground: &Ground,
+  function: &Function,
+  told: &str,
+) -> Result<Option<(RoleAgent, Order)>, Refusal> {
+  match agent_functions::chosen(&ground.db, function).await? {
+    Choice::Default if function.role == told => Ok(None),
     // With no road of its role's either, the service goes on with the agent it already runs.
     Choice::Default => match of_role(ground, &function.role).await {
-      Ok(agent) => Ok(agent.walk()),
-      Err(refused) if refused.code == "unknown-agent" => Ok(Vec::new()),
+      Ok(agent) => {
+        let entries = agent.walk();
+
+        Ok((!entries.is_empty()).then(|| {
+          let order = Order {
+            entries,
+            forced: None,
+          };
+
+          (agent, order)
+        }))
+      }
+      Err(refused) if refused.code == "unknown-agent" => Ok(None),
       Err(refused) => Err(refused),
     },
-    _ => roads_of(ground, &function.name, Marks::default()).await.map(|(_, order)| order.entries),
-  };
+    _ => roads_of(ground, &function.name, Marks::default()).await.map(Some),
+  }
+}
 
-  found.map_err(|refused| resting(&function.name, refused))
+/// Whether the model gateway keeps a model from the questions of an agent of `owner`: a registration answers its
+/// owner's agents alone, one no one owns the agents of no account; an agent of no account reaches no member
+/// somebody owns, and an owned one goes out on its own key's member in place of another's.
+pub(crate) async fn withheld(
+  ground: &Ground,
+  owner: Option<i64>,
+  provider: &str,
+  model: &str,
+) -> Result<bool, Refusal> {
+  if !translate::on_the_gateway(provider) {
+    return Ok(false);
+  }
+
+  let registered = provider == crate::control::registry::PROVIDER;
+
+  if !registered && owner.is_some() {
+    return Ok(false);
+  }
+
+  // A unit's model is judged by the gateway for an owned agent, whose account may hold a share of it.
+  if crate::supply::model_unit(ground, provider, model).await?.is_some() {
+    return Ok(owner.is_none());
+  }
+
+  Ok(crate::supply::owner_of(ground, provider, model).await? != owner)
+}
+
+// The roads of an order the gateway would refuse the agent, closed before any question goes out on them.
+async fn unreached(ground: &Ground, agent: &RoleAgent, order: &Order) -> Result<Vec<Closed>, Refusal> {
+  let mut closed = Vec::new();
+
+  for entry in &order.entries {
+    if withheld(ground, agent.owner_account, &entry.provider, &entry.model).await? {
+      closed.push(agent_passed::closing(entry, &ROADS.reasons.not_owner));
+    }
+  }
+
+  Ok(closed)
 }
 
 // The agent a name reads as and the roads of it this question may go out on.
@@ -335,7 +462,7 @@ async fn of_role(ground: &Ground, name: &str) -> Result<RoleAgent, Refusal> {
 // 「The keys」 and 「Personal members」): an agent of no account goes out under the gateway's own key; an owned one
 // under its owner's call key, and on their own key's member where the model is a member that is not theirs
 // already. Answers the name, the key and whether it is the owner's.
-async fn sent_under(
+pub(crate) async fn sent_under(
   ground: &Ground,
   agent: &RoleAgent,
   entry: &Entry,
@@ -695,7 +822,7 @@ pub fn said(request: &Value) -> Option<Said> {
 }
 
 // The words without the code fence a model may set its JSON in.
-fn unfenced(words: &str) -> &str {
+pub(crate) fn unfenced(words: &str) -> &str {
   words
     .strip_prefix("```")
     .and_then(|rest| rest.strip_suffix("```"))

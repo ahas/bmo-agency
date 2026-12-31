@@ -37,6 +37,8 @@ pub struct Reasons {
   pub key_gone: String,
   /// The provider is at its peak hours, for an agent that rests through them, with `{until}`.
   pub peak: String,
+  /// The model gateway does not open the model to the agent's owner.
+  pub not_owner: String,
 }
 
 /// Why one login cannot answer now, each with `{account}`.

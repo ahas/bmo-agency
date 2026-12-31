@@ -23,18 +23,12 @@ fn administers(call: &Call) -> impl Future<Output = Result<(), Refused>> + Send 
   }
 }
 
-// One feature as it stands: what is picked for it, and what would take it now or why it rests.
+// One feature as it stands: what is picked for it, what would take it now or why it rests, and the roads passed
+// over on the way.
 async fn view(ground: &Ground, function: &Function) -> Result<Value, Refused> {
   let chosen = agent_functions::chosen(&ground.db, function).await.map_err(Refused::failed)?;
-  let standing = match &function.told_with {
-    Some(told) => crate::agent_answers::listed(ground, function, told)
-      .await
-      .map(|roads| roads.into_iter().next().map(|road| (road.provider, road.model))),
-    None => crate::agent_answers::standing(ground, &function.name, Default::default())
-      .await
-      .map(Some),
-  };
-  let (taken, code, why) = match standing {
+  let told = crate::agent_answers::told(ground, function).await;
+  let (taken, code, why) = match told.taken {
     Ok(taken) => (taken, None, None),
     Err(refused) => (None, Some(refused.code), Some(refused.detail)),
   };
@@ -48,6 +42,7 @@ async fn view(ground: &Ground, function: &Function) -> Result<Value, Refused> {
     "model": model,
     "code": code,
     "why": why,
+    "passed": told.passed,
   }))
 }
 
@@ -67,7 +62,14 @@ impl Route for FunctionList {
       functions.push(view(call.ground(), function).await?);
     }
 
-    Ok(answer(StatusCode::OK, json!({ "functions": functions })))
+    let wanting: Vec<Value> = crate::role_roads::wanting(&call.ground().db)
+      .await
+      .map_err(Refused::failed)?
+      .into_iter()
+      .map(|(role, models)| json!({ "role": role.name, "label": role.label, "models": models }))
+      .collect();
+
+    Ok(answer(StatusCode::OK, json!({ "functions": functions, "wanting": wanting })))
   }
 }
 

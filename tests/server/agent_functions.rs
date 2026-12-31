@@ -58,6 +58,22 @@ async fn a_feature_s_agent_is_an_administrator_s_to_pick_and_a_resting_one_says_
   let path = "/agent-functions/picture-reader";
   let asked = "/agent-answers/picture-reader";
 
+  // A role waiting for a model is listed with what was looked at, a feature with the roads it passed over.
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value")
+         VALUES ('translator_road_wanting', '[{"provider":"registered","model":"small","code":"not-owner"}]')"#,
+      vec![],
+    )
+    .await;
+  let (_, listed) = ask(port, M::GET, "/agent-functions", Some("3"), None).await;
+  assert_eq!(
+    listed["wanting"],
+    json!([{ "role": "translator", "label": "Translator",
+      "models": [{ "provider": "registered", "model": "small", "code": "not-owner" }] }])
+  );
+  assert_eq!(listed["functions"][0]["passed"], json!([]));
+
   for (method, at, body) in [(M::GET, "/agent-functions", None), (M::PUT, path, pick(json!("off")))] {
     let (status, answer) = ask(port, method, at, Some("8"), body).await;
 

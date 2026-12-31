@@ -326,8 +326,12 @@ none of another repository's.
     with the moment, followed by `skipped` where it was skipped on purpose, until a send begun after it has answered,
     and read back on its state as `handoffLost` and `handoffSkipped`;
   - the agent picked for a feature, `agent_function:*` by the feature's name, an agent's name or `off`;
-  - the agent a role's first road was given to, `<role>_road_given`, and whether a registered model reads
+  - the agent a role's first road was given to, `<role>_road_given`, that the road was judged,
+    `<role>_road_tried`, why a role waits for a model, `<role>_road_wanting`, as JSON, what a model's trial found,
+    `role_trial:<trial>:<words' digest>:<provider>:<model>:<upstream model>`, and whether a registered model reads
     pictures, `picture_probe:<model>:<upstream model>` (`docs/agent-roles.md`, 「A role's first road」);
+  - the roads an agent's last questions failed on, `agent_road_failed:<agent>`, as JSON (`docs/own-llm.md`,
+    「An agent answers as a model」);
   - a send in flight, `run_in_flight:*` by its run, as JSON: the session, the caller's
     key, the agent, the room, the send's run in the ledger, the job and when it began, kept while the send goes and read by the next server's start (`docs/sessions.md`, 「A restart hands the session over」);
   - the node a send in flight waits on, `run_node_wait:*` by its run, the node's name, kept while the send

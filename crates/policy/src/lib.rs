@@ -53,6 +53,7 @@ pub mod resident_run;
 pub mod rest;
 pub mod resting;
 pub mod roads;
+pub mod role_trials;
 pub mod roles;
 pub mod run_clock;
 pub mod run_groups;

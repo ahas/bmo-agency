@@ -2167,9 +2167,16 @@ notice that holds nothing is withdrawn.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/agent-functions` | Every feature an agent is picked for: `name`, `role`, `agent` (a name, `off` or null), and `provider` and `model` that would take it now or the `code` and `why` it rests by. |
+| GET | `/agent-functions` | Every feature an agent is picked for: `name`, `role`, `agent` (a name, `off` or null), `provider` and `model` that would take it now or the `code` and `why` it rests by, and `passed`; beside them `wanting`. |
 | PUT | `/agent-functions/{name}` | `{"agent": <name, "off" or null>}` picks, switches off or leaves the default; answers the feature as above. |
 
+- **`provider` and `model` are what answers:** for a feature asked as a model, the roads the model gateway keeps
+  from the agent's owner and those the last question on them failed on are passed over, until such a road answers
+  again. A feature a service runs itself takes the first of its roads that is open.
+- **`passed`** lists the roads ahead of that one, each with `provider`, `model`, `why`, `at` (when it failed, null
+  where it was not tried) and `code`: `not-owner`, `closed`, `refused` (a limit or an access) or `failed`.
+- **`wanting`** lists each role with no model that can do its work: `role`, `label` and the `models` looked at,
+  each with `provider`, `model` and `code` (`docs/agent-roles.md`, 「A role's first road」).
 - **The platform's own call or an administrator's alone,** any other person refused 403 `forbidden`; a feature no
   policy names is 404 `not-found`, an agent no agent holds 422 `unknown-agent`.
 
