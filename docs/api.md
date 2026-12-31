@@ -995,6 +995,8 @@ is what that person and the supervisor's owner may use. A run's session token ta
 | POST | `/sessions/{sessionId}/interrupt` | Interrupt the run a session is carrying. |
 | POST | `/sessions/{sessionId}/words` | Push words into the session's working run. |
 | GET | `/sessions/{sessionId}/words` | Which of the pushed words the run's program has not read. |
+| POST | `/sessions/{sessionId}/files` | Where the session's program opens a file of this machine. |
+| GET | `/sessions/{sessionId}/files` | What the session's program wrote there. |
 | POST | `/sessions/{sessionId}/answers` | Answer a question a send asked. |
 | POST | `/sessions/{sessionId}/folds` | Fold a session, compacting its context. |
 | POST | `/sessions/{sessionId}/rests` | Put a live talk's session to rest (`docs/supervisors.md`, 「The live talk's own session」): no body, answered `201` with `sessionId` and `at`; `session-busy` while the session is in a run, `backend-refused` for a session of another scope. |
@@ -1385,6 +1387,14 @@ carried has ended.
 - **Words said to a job or a repository's worker** go by their own roads, `POST /jobs/{jobId}/words` and
   `POST /repositories/{repositoryName}/words` (「assignments and jobs」, 「repositories, prefix-checks and
   room-holdings」), which take `WordsAsk` and answer `WordsSent` with who may say checked.
+
+**One file of a session's.** A caller whose words name a file of this machine it keeps under the data root asks
+first where the session's program opens it (`docs/account-isolation.md`, 「A room's files on the node」).
+`POST /sessions/{sessionId}/files` takes `path` and `use` and answers `path` and `why`: the path itself where the
+program stands on this machine; on a node, the path there, holding a copy written now with `use` `read`, or only its
+folder with `write`; `path` null with `why` where it cannot be given. `GET /sessions/{sessionId}/files?path=`, `path`
+naming the file as this machine holds it, answers `text`, what the program wrote at its node's place for it, or
+`text` null with `why`. Both refuse 404 `unknown-session`.
 
 **Words the program has not read.** `GET /sessions/{sessionId}/words` answers `WordsUnread`: `run`, the run the
 session is working now, and `unread`, the numbers of the room messages carried by words pushed into it that still

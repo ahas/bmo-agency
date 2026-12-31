@@ -787,6 +787,45 @@ pub struct RoadParts {
   pub accounts: Option<Vec<String>>,
 }
 
+/// What a file of this machine is placed for on a session's node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum SessionFileUse {
+  #[serde(rename = "read")]
+  Read,
+  #[serde(rename = "write")]
+  Write,
+}
+
+/// The body that asks where a session's program opens one file of this machine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionFileAsk {
+  /// The file's path on this machine.
+  pub path: String,
+  /// `read` lays a copy there now; `write` makes its folder for the program to write it.
+  #[serde(rename = "use")]
+  pub usage: SessionFileUse,
+}
+
+/// Where a session's program opens a file of this machine, or why it cannot be given.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionFilePlace {
+  pub path: Option<String>,
+  pub why: Option<String>,
+}
+
+/// What a session's program wrote where it opens a file of this machine, or why it cannot be read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SessionFileText {
+  pub text: Option<String>,
+  pub why: Option<String>,
+}
+
+/// The query that names the file read back.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct GetSessionsFilesQuery {
+  pub path: String,
+}
+
 /// The body that pushes words into a working run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

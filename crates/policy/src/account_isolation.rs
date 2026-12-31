@@ -17,6 +17,8 @@ pub struct AccountIsolation {
   pub lay_seconds: u64,
   /// How long a program refused for the user list's lock is run again, in seconds.
   pub user_lock_seconds: u64,
+  /// The largest file of the node read back to this machine, in bytes.
+  pub fetch_bytes: u64,
   /// The folder that stands only where systemd is the system manager, which the sandbox needs.
   pub system_manager_mark: String,
   /// The words ahead of every program's command line, with `{user}`, `{home}`, `{scratch}`, `{path}`, `{nft}` and

@@ -29,6 +29,10 @@ lay_seconds = 60
 # on the lock by itself before it gives up, so this is several times that.
 user_lock_seconds = 60
 
+# The largest file a program of an isolation node wrote that is read back to this machine, in bytes, within the same
+# time: past it nothing of it is taken (docs/account-isolation.md, 「A room's files on the node」).
+fetch_bytes = 4194304
+
 # The folder that stands only where systemd is the system manager, which the sandbox's transient units need.
 system_manager_mark = "/run/systemd/system"
 

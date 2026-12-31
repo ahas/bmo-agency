@@ -16,8 +16,8 @@ use agency_server::config::Config;
 use agency_server::herdr_backend::HerdrSessions;
 use agency_server::places::{Ground as Placing, Places};
 use agency_server::watches::links::spec_file;
-use agency_server::word_files::laid;
-use agent_session::{Scope, Send, SendContext, Sessions, Start};
+use agency_server::word_files::{fetched_from, laid, placed_on};
+use agent_session::{FileUse, Scope, Send, SendContext, Sessions, Start};
 use node_link::spec::{Local, Spec};
 
 use crate::support::rows::supervisor;
@@ -127,6 +127,61 @@ async fn a_file_the_link_would_not_send_stays_where_the_words_name_it() {
 }
 
 #[tokio::test]
+async fn a_file_is_placed_on_the_node_and_what_is_written_there_is_read_back() {
+  let ground = Ground::new(true);
+  let data = ground.data();
+  let note = "handoffs/supervisor-a/1.md";
+  let file = ground.data().join(note).display().to_string();
+  let there = ground.on_node(note);
+  let at_node = there.display().to_string();
+
+  // A file to write is given its folder alone, so the program's first write meets no file.
+  assert_eq!(placed_on(&data, "account-7", &file, FileUse::Write).await, Ok(at_node.clone()));
+  assert!(there.parent().unwrap().is_dir() && !there.exists());
+
+  std::fs::write(&there, "the note é\n").unwrap();
+  assert_eq!(fetched_from(&data, "account-7", &file).await, Ok("the note é\n".to_owned()));
+
+  // A copy to read is written over one of the same length.
+  ground.file(note, "the note É\n");
+  assert_eq!(placed_on(&data, "account-7", &file, FileUse::Read).await, Ok(at_node));
+  assert_eq!(std::fs::read_to_string(&there).unwrap(), "the note É\n");
+}
+
+#[tokio::test]
+async fn a_file_the_node_may_not_hold_or_give_back_is_refused_with_why() {
+  let ground = Ground::new(true);
+  let data = ground.data();
+  let withheld = ground.file("env/secret", "key");
+  let outside = ground.dir.path().join("elsewhere.txt").display().to_string();
+  let target = ground.file("collected/42/real.txt", "real");
+  let linked = data.join("collected/42/link.txt");
+
+  std::fs::write(&outside, "outside").unwrap();
+  std::os::unix::fs::symlink(&target, &linked).unwrap();
+
+  for path in [&withheld, &outside, &linked.display().to_string()] {
+    assert!(placed_on(&data, "account-7", path, FileUse::Read).await.is_err(), "{path}");
+  }
+
+  assert!(fetched_from(&data, "account-7", &withheld).await.is_err());
+  assert!(placed_on(&data, "account-8", &target, FileUse::Read).await.is_err());
+
+  let unwritten = data.join("handoffs/supervisor-a/1.md").display().to_string();
+  let there = ground.on_node("handoffs/supervisor-a/1.md");
+
+  assert!(fetched_from(&data, "account-7", &unwritten).await.is_err());
+  std::fs::create_dir_all(there.parent().unwrap()).unwrap();
+  std::fs::write(&there, [0xff, 0xfe]).unwrap();
+  assert!(fetched_from(&data, "account-7", &unwritten).await.is_err());
+
+  let most = policy::account_isolation::ACCOUNT_ISOLATION.fetch_bytes;
+
+  std::fs::write(&there, vec![b'a'; most as usize + 1]).unwrap();
+  assert!(fetched_from(&data, "account-7", &unwritten).await.is_err());
+}
+
+#[tokio::test]
 async fn a_node_that_is_no_isolation_node_or_none_leaves_the_words() {
   let ground = Ground::new(false);
   let file = ground.file("collected/42/a.xlsx", "x");
@@ -179,4 +234,22 @@ async fn a_room_send_to_another_account_s_supervisor_lays_the_files_it_names_on_
     .await;
 
   assert_eq!(std::fs::read_to_string(ground.on_node("collected/-5/deck.pptx")).unwrap(), "slides");
+
+  // The same session is given its place there, and one of a supervisor on this machine the file where it stands.
+  supervisor(scratch.db(), "platform", &[("serves_platform", 1i64.into())]).await;
+
+  let here = sessions
+    .start(Start {
+      agent: "platform".into(),
+      scope: Scope::Room("-6".into()),
+    })
+    .await
+    .unwrap();
+
+  assert_eq!(
+    sessions.place_file(&session.id, &file, FileUse::Read).await.unwrap(),
+    Ok(ground.on_node("collected/-5/deck.pptx").display().to_string())
+  );
+  assert_eq!(sessions.place_file(&here.id, &file, FileUse::Read).await.unwrap(), Ok(file.clone()));
+  assert!(sessions.fetch_file(&here.id, &file).await.unwrap().is_err());
 }

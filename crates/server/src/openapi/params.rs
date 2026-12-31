@@ -450,6 +450,14 @@ pub(super) const SESSION_ID_IN_PATH: Param = Param {
   description: "",
 };
 
+pub(super) const FILE_PATH_IN_QUERY: Param = Param {
+  name: "path",
+  place: "query",
+  required: true,
+  kind: "string",
+  description: "the file's path on this machine",
+};
+
 pub(super) const SOURCE_ID_IN_PATH: Param = Param {
   name: "sourceId",
   place: "path",

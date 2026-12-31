@@ -47,9 +47,9 @@ use std::time::{Duration, Instant};
 
 pub use agent_session::EngineError;
 use agent_session::{
-  Answer, Apart, Aside, Context, Conversation, Fault, FaultKind, GateAsk, Outcome, Output, RoomBlock,
-  Scope, Send, SendContext, SendEnd, Session, SessionId, Sessions, SpannedAnswer, Start, State, Unread,
-  WentOut, WorkParts,
+  Answer, Apart, Aside, Context, Conversation, Fault, FaultKind, FileUse, GateAsk, Outcome, Output,
+  RoomBlock, Scope, Send, SendContext, SendEnd, Session, SessionId, Sessions, SpannedAnswer, Start, State,
+  Unread, WentOut, WorkParts,
 };
 use indexmap::IndexMap;
 use policy::fill_marks;

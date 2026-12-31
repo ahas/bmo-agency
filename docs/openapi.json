@@ -1480,6 +1480,115 @@
         ]
       }
     },
+    "/sessions/{sessionId}/files": {
+      "post": {
+        "operationId": "createSessionsFiles",
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Say where a session's program opens a file of this machine, placing it on its node.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionFilePlace"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionFileAsk"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getSessionsFiles",
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Read what a session's program wrote where it opens a file of this machine.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionFileText"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the file's path on this machine"
+            }
+          }
+        ]
+      }
+    },
     "/jobs/{jobId}/words": {
       "post": {
         "operationId": "createJobWords",
@@ -20833,6 +20942,76 @@
           "unread"
         ],
         "description": "WordsUnread: the words pushed into a session's run that its program has not read."
+      },
+      "SessionFilePlace": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "why"
+        ],
+        "description": "Where a session's program opens a file of this machine, or why it cannot be given."
+      },
+      "SessionFileAsk": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file's path on this machine."
+          },
+          "use": {
+            "$ref": "#/components/schemas/SessionFileUse",
+            "description": "`read` lays a copy there now; `write` makes its folder for the program to write it."
+          }
+        },
+        "required": [
+          "path",
+          "use"
+        ],
+        "description": "The body that asks where a session's program opens one file of this machine."
+      },
+      "SessionFileUse": {
+        "type": "string",
+        "enum": [
+          "read",
+          "write"
+        ],
+        "description": "What a file of this machine is placed for on a session's node."
+      },
+      "SessionFileText": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "why"
+        ],
+        "description": "What a session's program wrote where it opens a file of this machine, or why it cannot be read."
       },
       "WordsSent": {
         "type": "object",

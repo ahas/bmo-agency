@@ -626,6 +626,28 @@ impl AgencyClient {
     self.answered(self.request(Method::GET, &["sessions", session_id, "words"])).await
   }
 
+  /// `POST /sessions/{sessionId}/files`: Where the session's program opens a file of this machine.
+  pub async fn create_sessions_files(
+    &self,
+    session_id: &str,
+    body: &SessionFileAsk,
+  ) -> Answer<SessionFilePlace> {
+    self
+      .answered(self.request(Method::POST, &["sessions", session_id, "files"]).json(body))
+      .await
+  }
+
+  /// `GET /sessions/{sessionId}/files`: What the session's program wrote there.
+  pub async fn get_sessions_files(
+    &self,
+    session_id: &str,
+    query: &GetSessionsFilesQuery,
+  ) -> Answer<SessionFileText> {
+    self
+      .answered(self.request(Method::GET, &["sessions", session_id, "files"]).query(query))
+      .await
+  }
+
   /// `POST /sessions/{sessionId}/answers`: Answer a question a run asked.
   pub async fn create_sessions_answers(
     &self,

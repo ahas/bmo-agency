@@ -13,9 +13,7 @@ impl HerdrSessions {
     words: &str,
     files: &[String],
   ) -> String {
-    if files.is_empty()
-      || !matches!(scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_) | Scope::Agent)
-    {
+    if files.is_empty() || !takes_files(scope) {
       return words.to_owned();
     }
 
@@ -40,6 +38,25 @@ impl HerdrSessions {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .insert(program_place(agent, scope), Instant::now());
     }
+  }
+
+  // The node a session's files are placed on, none where it stands on this machine; the inner error says why no
+  // file is placed for it.
+  pub(super) async fn node_of_session(
+    &self,
+    session: &SessionId,
+  ) -> Result<Result<Option<String>, String>, Fault> {
+    let (agent, scope) = self.scope_held(session)?;
+
+    self.admitted(&agent, &scope).await?;
+
+    Ok(match crate::supervisor_run::run::placed(self.ground(), &agent).await {
+      Ok(placed) => match placed.and_then(|(_, node)| node) {
+        Some(node) if !takes_files(&scope) => Err(format!("{session} takes no file on {node}")),
+        node => Ok(node),
+      },
+      Err(why) => Err(format!("{agent}'s node does not read: {why:?}")),
+    })
   }
 
   // A send's end published as `session.changed`, before its send is answered with it.
@@ -672,4 +689,9 @@ impl HerdrSessions {
   pub(super) async fn latest_worker(&self, worker: &str) -> Result<Option<records::WorkerSession>, Fault> {
     Ok(records::sessions(&self.ground().db, worker).await.map_err(store_fault)?.pop())
   }
+}
+
+// The scopes whose files are laid on their node.
+fn takes_files(scope: &Scope) -> bool {
+  matches!(scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_) | Scope::Agent)
 }

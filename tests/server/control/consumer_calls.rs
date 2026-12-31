@@ -503,6 +503,25 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
   );
   assert_eq!(get(port, token, "/sessions/nobody@-7/words").await.1["code"], "unknown-session");
 
+  // A session on a node with no link standing is given no place for a file, with why.
+  let asked = json!({ "path": "/data/note.md", "use": "read" });
+
+  let (status, on_node) = post(port, token, "/sessions/supervisor-a@-7/files", asked.clone()).await;
+
+  assert_eq!((status, &on_node["path"]), (200, &json!(null)), "{on_node}");
+  assert!(on_node["why"].is_string(), "{on_node}");
+  assert_eq!(post(port, token, "/sessions/nobody@-7/files", asked).await.1["code"], "unknown-session");
+
+  let (status, refused) = post(
+    port,
+    token,
+    "/sessions/supervisor-a@-7/files",
+    json!({ "path": "/data/note.md", "use": "move" }),
+  )
+  .await;
+
+  assert_eq!((status, refused["field"].as_str()), (400, Some("use")), "{refused}");
+
   // The room messages the words carry are read as a list of numbers, and a body that names a different thing
   // is refused by that field.
   assert_eq!(

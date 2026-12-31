@@ -794,6 +794,14 @@ impl fmt::Display for Fault {
 
 impl std::error::Error for Fault {}
 
+/// What a file of this machine is placed for on a session's node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FileUse {
+  Read,
+  Write,
+}
+
 /// The twelve operations every backend answers.
 pub trait Sessions: std::marker::Send + Sync {
   /// A session started for an agent at a scope, or the one already kept for that scope.
@@ -834,6 +842,28 @@ pub trait Sessions: std::marker::Send + Sync {
     _session: &SessionId,
   ) -> impl Future<Output = Result<Unread, Fault>> + std::marker::Send {
     async { Ok(Unread::default()) }
+  }
+
+  /// Where the program of a session opens `path`, a file of this machine: the path itself where the program
+  /// stands on this machine, else a place on its node, holding a copy with `FileUse::Read` and only its folder
+  /// with `FileUse::Write`; the inner error says why it cannot be given. A backend that places no file refuses.
+  fn place_file(
+    &self,
+    _session: &SessionId,
+    _path: &str,
+    _usage: FileUse,
+  ) -> impl Future<Output = Result<Result<String, String>, Fault>> + std::marker::Send {
+    async { Err(Fault::new(FaultKind::Refused, "this backend places no file")) }
+  }
+
+  /// What the program of a session on a node wrote where it opens `path`, a file of this machine; the inner error
+  /// says why it cannot be read. A backend that places no file refuses.
+  fn fetch_file(
+    &self,
+    _session: &SessionId,
+    _path: &str,
+  ) -> impl Future<Output = Result<Result<String, String>, Fault>> + std::marker::Send {
+    async { Err(Fault::new(FaultKind::Refused, "this backend places no file")) }
   }
 
   /// A session's state as it stands; a worker's names the session its next send on the model named would

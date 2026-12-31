@@ -1550,6 +1550,62 @@ impl Route for SessionWordsUnread {
 
 crate::moved!(SessionWordsUnread);
 
+/// Where a session's program opens one file of this machine.
+pub struct SessionFilePlaced;
+
+impl Route for SessionFilePlaced {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/sessions/{sessionId}/files";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let body = call.body().await?;
+    let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
+    let path = text(&body, "path")?.to_owned();
+    let usage = serde_json::from_value(body.get("use").cloned().unwrap_or_default())
+      .map_err(|_| bad("use is read or write").with_field("use"))?;
+
+    Ok(match backend(&call)?.place_file(&session, &path, usage).await {
+      Ok(placed) => file_answer("path", placed),
+      Err(fault) => faulted(fault),
+    })
+  }
+}
+
+crate::moved!(SessionFilePlaced);
+
+/// What a session's program wrote where it opens one file of this machine.
+pub struct SessionFileFetched;
+
+impl Route for SessionFileFetched {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/sessions/{sessionId}/files";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
+    let path = call
+      .query("path")
+      .filter(|path| !path.is_empty())
+      .ok_or_else(|| bad("path is required"))?;
+
+    Ok(match backend(&call)?.fetch_file(&session, &path).await {
+      Ok(fetched) => file_answer("text", fetched),
+      Err(fault) => faulted(fault),
+    })
+  }
+}
+
+crate::moved!(SessionFileFetched);
+
+// What was asked of a session's file under `field`, null with why where it was not given.
+fn file_answer(field: &str, given: Result<String, String>) -> Response {
+  let (given, why) = match given {
+    Ok(given) => (Some(given), None),
+    Err(why) => (None, Some(why)),
+  };
+
+  answer(StatusCode::OK, json!({ field: given, "why": why }))
+}
+
 // The files pushed words hand over, as a send's context names them (docs/api.md, 「sessions」): none where the body
 // names none.
 fn files_named(body: &Value) -> Result<Vec<String>, Refused> {

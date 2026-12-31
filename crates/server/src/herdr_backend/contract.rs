@@ -224,6 +224,27 @@ impl Sessions for HerdrSessions {
     Ok(Unread { run, messages })
   }
 
+  async fn place_file(
+    &self,
+    session: &SessionId,
+    path: &str,
+    usage: FileUse,
+  ) -> Result<Result<String, String>, Fault> {
+    Ok(match self.node_of_session(session).await? {
+      Ok(Some(node)) => crate::word_files::placed_on(&self.ground().roots.data, &node, path, usage).await,
+      Ok(None) => Ok(path.to_owned()),
+      Err(why) => Err(why),
+    })
+  }
+
+  async fn fetch_file(&self, session: &SessionId, path: &str) -> Result<Result<String, String>, Fault> {
+    Ok(match self.node_of_session(session).await? {
+      Ok(Some(node)) => crate::word_files::fetched_from(&self.ground().roots.data, &node, path).await,
+      Ok(None) => Err(format!("{session} stands on this machine, so nothing is read back for it")),
+      Err(why) => Err(why),
+    })
+  }
+
   // The door's ending of every run the send puts through a program's pane is kept for its end
   // (docs/api.md, 「sessions」, a send's `ending`).
   async fn send(&self, send: Send) -> Result<SendEnd, Fault> {

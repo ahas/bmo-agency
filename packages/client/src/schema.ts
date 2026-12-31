@@ -351,6 +351,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{sessionId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read what a session's program wrote where it opens a file of this machine. */
+        get: operations["getSessionsFiles"];
+        put?: never;
+        /** Say where a session's program opens a file of this machine, placing it on its node. */
+        post: operations["createSessionsFiles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs/{jobId}/words": {
         parameters: {
             query?: never;
@@ -5004,6 +5022,28 @@ export interface components {
             run: string;
             /** @description the numbers of the room messages those words carry */
             unread: number[];
+        };
+        /** @description Where a session's program opens a file of this machine, or why it cannot be given. */
+        SessionFilePlace: {
+            path: string | null;
+            why: string | null;
+        };
+        /** @description The body that asks where a session's program opens one file of this machine. */
+        SessionFileAsk: {
+            /** @description The file's path on this machine. */
+            path: string;
+            /** @description `read` lays a copy there now; `write` makes its folder for the program to write it. */
+            use: components["schemas"]["SessionFileUse"];
+        };
+        /**
+         * @description What a file of this machine is placed for on a session's node.
+         * @enum {string}
+         */
+        SessionFileUse: "read" | "write";
+        /** @description What a session's program wrote where it opens a file of this machine, or why it cannot be read. */
+        SessionFileText: {
+            text: string | null;
+            why: string | null;
         };
         /** @description What became of words said to a run or a worker. */
         WordsSent: {
@@ -15474,6 +15514,62 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["NoRun"];
             410: components["responses"]["RunEnded"];
+        };
+    };
+    getSessionsFiles: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionFileText"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createSessionsFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionFileAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionFilePlace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     createJobWords: {

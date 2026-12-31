@@ -508,6 +508,35 @@ async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_ow
 
   assert_eq!((read.code, read.stdout.as_str()), (0, "sheet\n"), "{}", read.stderr);
 
+  // What the account's program wrote is read back by its own user, and a link it lays to a file only the owner's
+  // user opens gives nothing.
+  let note = ground.path().join("handoffs/supervisor-a/1.md");
+  let at_node = agency_server::word_files::placed_on(
+    ground.path(),
+    "account-check",
+    &shown(&note),
+    agent_session::FileUse::Write,
+  )
+  .await
+  .expect("the note's place");
+  let written_note = door.run(&format!("printf 'the note\\n' > '{at_node}'")).await;
+
+  assert_eq!(written_note.code, 0, "{}", written_note.stderr);
+
+  let fetched =
+    agency_server::word_files::fetched_from(ground.path(), "account-check", &shown(&note)).await;
+
+  assert_eq!(fetched, Ok("the note\n".to_owned()));
+
+  let linked = door.run(&format!("ln -sf '{}' '{at_node}'", shown(&secret))).await;
+
+  assert_eq!(linked.code, 0, "{}", linked.stderr);
+
+  let fetched =
+    agency_server::word_files::fetched_from(ground.path(), "account-check", &shown(&note)).await;
+
+  assert!(fetched.is_err(), "{fetched:?}");
+
   // The owner's user keeps the machine: its sudo, its files and the tokens the account was refused.
   assert!(owner_runs("sudo -n true"));
   assert!(

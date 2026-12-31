@@ -373,6 +373,10 @@ isolation node cannot read the data root. So the send that hands the file over l
   its bound (`policy/account-isolation.toml`); the send goes on either way.
 - **On any other node nothing is laid,** since only an isolation node stands on this machine to be written
   before the send goes, and the words go as they are.
+- **One file is also placed on request** (`docs/api.md`, 「sessions」): a copy to read is written whether or not one
+  stands there, a file to write is given its folder alone, and what the program wrote is read back by the account's
+  own user, so a link it laid to a file of another's gives nothing; a regular UTF-8 file within the policy's bound
+  comes back, anything else is refused with why.
 
 ## Where it is checked
 
