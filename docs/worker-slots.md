@@ -501,7 +501,8 @@
   open, and none of it reaches a job.
 - **Two move it:** the pass that brings the bases' mains up (「The base checkout's main brought up to the
   remote's」), which makes it where it is missing, and the testbed, as a check or a test is about to read it
-  (the testbed's `docs/checks.md`, 「The main copies」). Either puts away what was left in it. Neither takes any of
+  (the testbed's `docs/checks.md`, 「The main copies」), to the remote's main before a merge and else to the one
+  git here knows. Either puts away what was left in it. Neither takes any of
   the base's locks or asks what holds the base. A folder standing where a copy goes that is no worktree is
   somebody's and is left.
 - **The file `bmo-main-copy` in its git directory marks it.** The testbed moves no work tree without it. The file
