@@ -20,7 +20,7 @@ use crate::command_reading::browser;
 use crate::command_reading::job_guard::JobGround;
 use crate::command_reading::paid_keys::PaidKey;
 use crate::command_reading::reviewed::Review;
-use crate::command_reading::testbed::{CallRuns, Classified};
+use crate::command_reading::testbed::{CallRuns, Classified, every_call};
 use crate::command_reading::writes::{
   Checkouts, DeployTree, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree,
 };
@@ -36,6 +36,22 @@ use store::{all, one, run};
 
 /// The testbed's binary, found on the path as every caller finds it.
 const TESTBED: &str = "bmo-testbed";
+
+// The testbed's `call` answer for the ids, or nothing where it cannot be asked or does not read.
+async fn call_runs(ids: &[String]) -> Option<CallRuns> {
+  let done = tokio::process::Command::new(TESTBED)
+    .args(["call", "--json"])
+    .args(ids)
+    .stdin(Stdio::null())
+    .stderr(Stdio::null())
+    .kill_on_drop(true)
+    .output()
+    .await
+    .inspect_err(|why| eprintln!("job-guard: {TESTBED}: {why}"))
+    .ok()?;
+
+  done.status.success().then(|| serde_json::from_slice(&done.stdout).ok()).flatten()
+}
 
 /// The job guard's ground for one call of the hook.
 pub struct StoreGround {
@@ -96,22 +112,10 @@ impl StoreGround {
           return GivenBack::new();
         }
 
-        let done = tokio::process::Command::new(TESTBED)
-          .args(["call", "--json"])
-          .args(mark.calls.keys())
-          .stdin(Stdio::null())
-          .stderr(Stdio::null())
-          .kill_on_drop(true)
-          .output()
-          .await
-          .inspect_err(|why| eprintln!("job-guard: {TESTBED}: {why}"));
-        let answer = done
-          .ok()
-          .filter(|done| done.status.success())
-          .and_then(|done| serde_json::from_slice::<CallRuns>(&done.stdout).ok());
-        let home = self.machine.var("HOME").unwrap_or_default();
+        let ids: Vec<String> = mark.calls.keys().cloned().collect();
+        let answer = every_call(&ids, call_runs).await;
 
-        answer.map_or_else(GivenBack::new, |answer| browser::given_back(mark, &answer, home))
+        browser::given_back(mark, &answer, self.machine.var("HOME").unwrap_or_default())
       })
       .await
   }

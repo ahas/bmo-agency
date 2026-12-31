@@ -444,7 +444,7 @@ gateway's members that cost something, the `api-key` accounts' secrets and every
   started whose process is gone, such as one stopped while it waited for its turn, gives its looks back. A run
   started or still waiting keeps them, and so does everything unknown: a command outside the testbed, no record,
   no answer.
-- **A refusal names `bmo job done --blocked` as the way on where the
+- **A refusal** names `bmo job done --blocked` as the way on where the
   work cannot go on without the look. The words and numbers stand in `policy/job-checks.toml`.
 - **A reading of text:** a program that stands a screen up by itself is out of its sight.
 

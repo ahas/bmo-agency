@@ -8,7 +8,7 @@ use agency_server::command_reading::browser::given_back;
 use agency_server::command_reading::job_guard::JobGround;
 use agency_server::command_reading::paid_keys::PaidKey;
 use agency_server::command_reading::reviewed::Review;
-use agency_server::command_reading::testbed::{Call, CallRun, CallRuns, CallState, Classified};
+use agency_server::command_reading::testbed::{Call, CallRun, CallRuns, CallState, Classified, every_call};
 use agency_server::command_reading::writes::{Checkouts, DeployTree, ForeignCheckout, SealedTree};
 use agency_server::queue::job_browser::{BrowserMark, Counts, GivenBack};
 use agency_server::verbs::agent_status::{CLOSED_INPUT, Refuses, shell_hook};
@@ -1093,4 +1093,27 @@ async fn a_run_that_never_started_is_looked_at_again_and_two_that_started_are_no
     assert!(run("toolu_2").await);
     assert_eq!(run("toolu_3").await, third_passes, "{first:?}");
   }
+}
+
+#[tokio::test]
+async fn an_answer_cut_at_the_testbed_s_ceiling_is_asked_on_for_the_rest() {
+  let ids: Vec<String> = ["a", "b", "huge", "c", "d"].map(str::to_owned).into();
+  // Two calls fit one answer, and the one too large to be answered alone cuts it to nothing.
+  let answer = every_call(&ids, async |asked: &[String]| {
+    let calls = asked
+      .iter()
+      .take_while(|id| *id != "huge")
+      .take(2)
+      .map(|id| Call {
+        id: id.clone(),
+        runs: vec![],
+      })
+      .collect();
+
+    Some(CallRuns { calls })
+  })
+  .await;
+  let answered: Vec<&str> = answer.calls.iter().map(|call| call.id.as_str()).collect();
+
+  assert_eq!(answered, ["a", "b", "c", "d"]);
 }

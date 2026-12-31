@@ -37,6 +37,23 @@ pub struct CallRuns {
   pub calls: Vec<Call>,
 }
 
+/// What the testbed says of every id. It cuts an answer past its ceiling to the whole calls from the front of
+/// what was asked, so the rest are asked again, a call too large to be answered alone is passed over, and
+/// where it cannot be asked the ids left stay unanswered.
+pub async fn every_call(ids: &[String], ask: impl AsyncFn(&[String]) -> Option<CallRuns>) -> CallRuns {
+  let mut all = CallRuns::default();
+  let mut left = ids;
+
+  while !left.is_empty() {
+    let Some(answer) = ask(left).await else { break };
+
+    left = &left[answer.calls.len().clamp(1, left.len())..];
+    all.calls.extend(answer.calls);
+  }
+
+  all
+}
+
 /// The runs recorded under one call; none where the testbed knows nothing of it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Call {
