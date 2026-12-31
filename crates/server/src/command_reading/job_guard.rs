@@ -61,8 +61,9 @@ pub trait JobGround {
   fn checkouts(&self) -> impl Future<Output = Checkouts>;
   /// The browser mark of the job's send, or none where no send of it wrote one.
   fn browser_mark(&self) -> impl Future<Output = Option<BrowserMark>>;
-  /// One run more of each screen and browser file a command let through looks at.
-  fn count_browser(&self, ran: &[String]) -> impl Future<Output = ()>;
+  /// One run more of each screen and browser file a command let through looks at, under its call; or, counting
+  /// nothing, the one of them another command took as often as the send may since the mark was read.
+  fn take_browser(&self, call: Option<&str>, ran: &[String]) -> impl Future<Output = Option<String>>;
   /// The deploy tree of every repository agency holds a checkout of on this machine, as its testbed declaration
   /// names it; none where the store cannot be read.
   fn deploy_trees(&self) -> impl Future<Output = Vec<DeployTree>> {
@@ -282,6 +283,7 @@ pub fn live_claude_refusal(refused: &str) -> String {
 pub async fn job_verdict(
   command: &str,
   call: ShellCall,
+  call_id: Option<&str>,
   home: &str,
   cwd: Option<&str>,
   ground: &impl JobGround,
@@ -341,18 +343,26 @@ pub async fn job_verdict(
     true => ground.config_dirs().await,
     false => vec![],
   };
-  if let Some(refused) = command_refusal(command, &CliRecords::of(&dirs, home)) {
-    let Some(opening) = ground.opening().await else {
-      return Err(live_claude_refusal(&refused));
-    };
+  let opening = match command_refusal(command, &CliRecords::of(&dirs, home)) {
+    Some(refused) => match ground.opening().await {
+      Some(opening) => Some(opening),
+      None => return Err(live_claude_refusal(&refused)),
+    },
+    None => None,
+  };
 
+  // Counted last, so a command refused for anything is no look; and before the opening is recorded, so one
+  // refused here runs on no opening.
+  if !ran.is_empty()
+    && let Some(past) = ground.take_browser(call_id, &ran).await
+  {
+    return Err(browser::again_refusal(&past));
+  }
+
+  if let Some(opening) = opening {
     ground
       .record(opening, &format!("shell: {}", command.chars().take(200).collect::<String>()))
       .await;
-  }
-
-  if !ran.is_empty() {
-    ground.count_browser(&ran).await;
   }
 
   Ok(classified.and_then(|classified| classified.stays))

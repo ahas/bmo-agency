@@ -1,5 +1,5 @@
 //! What the job guard stands on in the shell hook's process (docs/live-claude-guard.md): the testbed's
-//! `classify` verb for a heavy command, agency's store for the accounts' record directories, the job's
+//! `classify` verb for a heavy command and its `call` verb for the runs that never started, agency's store for the accounts' record directories, the job's
 //! live-Claude opening, its own checkout and the ones it borrowed, the machine's own configuration directory,
 //! and the job service for the job's item, which says whether the job reviews a pull request. The store is opened once, and only where a reading needs it; one
 //! that cannot be reached answers that nothing is known.
@@ -10,22 +10,24 @@ use std::time::Duration;
 
 use harness_machine::members;
 use harness_providers::Machine;
+use policy::job_checks::JOB_CHECKS;
 use sea_orm::DatabaseConnection;
 use tokio::sync::OnceCell;
 
 use super::live_claude;
 use super::tool_brief::READ_SECONDS;
+use crate::command_reading::browser;
 use crate::command_reading::job_guard::JobGround;
 use crate::command_reading::paid_keys::PaidKey;
 use crate::command_reading::reviewed::Review;
-use crate::command_reading::testbed::Classified;
+use crate::command_reading::testbed::{CallRuns, Classified};
 use crate::command_reading::writes::{
   Checkouts, DeployTree, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree,
 };
 use crate::control::claude_accounts::{accounts, named_machine_config_dir};
 use crate::places::job_trees::MAINS;
 use crate::queue::holds::JOB_HOLDER;
-use crate::queue::job_browser::{self, BrowserMark};
+use crate::queue::job_browser::{self, BrowserMark, GivenBack};
 use crate::queue::orderer::JobService;
 use crate::queue::paths::resolve;
 use crate::queue::workers::{Worker, job_tree_of, workers};
@@ -42,6 +44,7 @@ pub struct StoreGround {
   run: Option<String>,
   store: OnceCell<Option<DatabaseConnection>>,
   job: OnceCell<Option<Job>>,
+  given_back: OnceCell<GivenBack>,
 }
 
 // The job working in this program's run, as agency's store holds it.
@@ -60,6 +63,7 @@ impl StoreGround {
       run: live_claude::job_run(),
       store: OnceCell::new(),
       job: OnceCell::new(),
+      given_back: OnceCell::new(),
     }
   }
 
@@ -80,6 +84,45 @@ impl StoreGround {
       })
       .await
       .as_ref()
+  }
+
+  // The looks of the mark's calls the testbed says never started, asked once for the hook's call and only where
+  // the mark holds any; nothing where it cannot be asked or its answer does not read.
+  async fn given_back(&self, mark: &BrowserMark) -> &GivenBack {
+    self
+      .given_back
+      .get_or_init(|| async {
+        if mark.calls.is_empty() {
+          return GivenBack::new();
+        }
+
+        let done = tokio::process::Command::new(TESTBED)
+          .args(["call", "--json"])
+          .args(mark.calls.keys())
+          .stdin(Stdio::null())
+          .stderr(Stdio::null())
+          .kill_on_drop(true)
+          .output()
+          .await
+          .inspect_err(|why| eprintln!("job-guard: {TESTBED}: {why}"));
+        let answer = done
+          .ok()
+          .filter(|done| done.status.success())
+          .and_then(|done| serde_json::from_slice::<CallRuns>(&done.stdout).ok());
+        let home = self.machine.var("HOME").unwrap_or_default();
+
+        answer.map_or_else(GivenBack::new, |answer| browser::given_back(mark, &answer, home))
+      })
+      .await
+  }
+
+  async fn stored_mark(&self) -> Option<BrowserMark> {
+    let (job, db) = (self.job().await?, self.db().await?);
+
+    job_browser::read(db, job.id)
+      .await
+      .inspect_err(|why| eprintln!("job-guard: {}", why.detail))
+      .ok()?
   }
 
   async fn db(&self) -> Option<&DatabaseConnection> {
@@ -162,12 +205,9 @@ impl JobGround for StoreGround {
   }
 
   async fn browser_mark(&self) -> Option<BrowserMark> {
-    let (job, db) = (self.job().await?, self.db().await?);
+    let mark = self.stored_mark().await?;
 
-    job_browser::read(db, job.id)
-      .await
-      .inspect_err(|why| eprintln!("job-guard: {}", why.detail))
-      .ok()?
+    Some(mark.less(self.given_back(&mark).await))
   }
 
   async fn paid_keys(&self) -> Vec<PaidKey> {
@@ -201,14 +241,15 @@ impl JobGround for StoreGround {
     review_of(&item)
   }
 
-  async fn count_browser(&self, ran: &[String]) {
-    let (Some(job), Some(db)) = (self.job().await, self.db().await) else {
-      return;
-    };
+  async fn take_browser(&self, call: Option<&str>, ran: &[String]) -> Option<String> {
+    let mark = self.stored_mark().await?;
+    let back = self.given_back(&mark).await;
+    let (job, db) = (self.job().await?, self.db().await?);
 
-    if let Err(why) = job_browser::count(db, job.id, ran).await {
-      eprintln!("job-guard: {}", why.detail);
-    }
+    job_browser::take(db, job.id, call, ran, back, JOB_CHECKS.browser_runs)
+      .await
+      .inspect_err(|why| eprintln!("job-guard: {}", why.detail))
+      .ok()?
   }
 
   async fn deploy_trees(&self) -> Vec<DeployTree> {

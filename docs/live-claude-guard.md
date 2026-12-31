@@ -239,7 +239,8 @@ This is what the hook does on every line, whether or not it judges as the job gu
   branch's and a supervisor's, and the subagents each opens. Every Bash call goes to the tool rewritten
   with `exec </dev/null` on a line of its own ahead of the command, then, where the call has an id, the line
   that moves the shell into a scope of its own (`docs/agent-control.md`, 「A command stands in a scope of its
-  own」), the rest of the call as it was, and with the call asked to run in the
+  own」), then, for a job's call, `export BMO_TESTBED_CALL=<id>` naming the call to the testbed, the rest of the
+  call as it was, and with the call asked to run in the
   background where its command is one that runs alongside the send (below). The
   shell's own standard input is then `/dev/null` for everything the command runs, a part sent to the
   background included, and a reader given nothing ends at once: `cat` or `grep` reads an empty input,
@@ -435,7 +436,15 @@ gateway's members that cost something, the `api-key` accounts' secrets and every
   review is a commit that `origin`'s main does not hold and, where the item names a `head`, that is no earlier
   commit of it. What cannot be read (the job, its item, the job service's answer, a commit, `origin`'s main)
   refuses. `git archive` and the restore of older paths stay refused.
-- **Only a command let through is counted.** A refusal names `bmo job done --blocked` as the way on where the
+- **Only a command let through is counted,** judged and counted under one lock of the row, so commands sent at
+  the same moment cannot pass the limit together.
+- **A look whose run never started is given back.** The hook hands a job's command the id of its call as
+  `BMO_TESTBED_CALL`, the testbed records the runs started under it, and the mark keeps the looks by call. At the
+  next look the hook asks the testbed's `call --json` (the testbed's `docs/boundary.md`) about them: a run not
+  started whose process is gone, such as one stopped while it waited for its turn, gives its looks back. A run
+  started or still waiting keeps them, and so does everything unknown: a command outside the testbed, no record,
+  no answer.
+- **A refusal names `bmo job done --blocked` as the way on where the
   work cannot go on without the look. The words and numbers stand in `policy/job-checks.toml`.
 - **A reading of text:** a program that stands a screen up by itself is out of its sight.
 

@@ -3,6 +3,7 @@
 //! never by the text, so reading, searching or committing a browser file is no look. The testbed's run verb, a
 //! shell's `-c` text, a heredoc fed to a shell and a script file handed to one are looked through.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use policy::job_checks::JOB_CHECKS;
@@ -11,8 +12,9 @@ use super::reading::{Run, expand_assigned, program_of, read_command, shortly};
 use super::records::INNER_TEXT_DEPTH;
 use super::reviewed::{Review, is_reviewed};
 use super::shell::{Heredoc, SHELLS, unquoted};
+use super::testbed::{CallRun, CallRuns, CallState};
 use super::writes::{Standing, handed_text, resolved, within};
-use crate::queue::job_browser::BrowserMark;
+use crate::queue::job_browser::{BrowserMark, Counts, GivenBack};
 
 /// A test runner's options that take the next word as their value, so it names no file.
 const RUNNER_OPTIONS_WITH_VALUE: [&str; 8] =
@@ -83,9 +85,6 @@ pub fn verdict(
   review: Option<&Review>,
 ) -> Result<Vec<String>, String> {
   let policy = &*JOB_CHECKS;
-  let refused = |sentence: &str, what: &str| {
-    sentence.replace("{what}", what).replace("{runs}", &policy.browser_runs.to_string())
-  };
   let mut ran: Vec<String> = Vec::new();
 
   let reviewed =
@@ -121,7 +120,7 @@ pub fn verdict(
           let before = mark.run_count(counts) + ran.iter().filter(|held| *held == counts).count() as u32;
 
           if before >= policy.browser_runs {
-            return Err(refused(&policy.browser_again, counts));
+            return Err(again_refusal(counts));
           }
 
           ran.push(counts.clone());
@@ -131,6 +130,67 @@ pub fn verdict(
   }
 
   Ok(ran)
+}
+
+/// What a refusal of a look already taken as often as a send may says.
+pub fn again_refusal(what: &str) -> String {
+  refused(&JOB_CHECKS.browser_again, what)
+}
+
+fn refused(sentence: &str, what: &str) -> String {
+  sentence.replace("{what}", what).replace("{runs}", &JOB_CHECKS.browser_runs.to_string())
+}
+
+/// The looks the mark's calls were counted for whose runs the testbed says never started: for each look of a
+/// call, one for each such run, and never one that a started or still waiting run of the call may stand for. A
+/// call the answer says nothing of gives nothing back.
+pub fn given_back(mark: &BrowserMark, answer: &CallRuns, home: &str) -> GivenBack {
+  let mut back = GivenBack::new();
+
+  for call in &answer.calls {
+    let Some(counted) = mark.calls.get(&call.id) else { continue };
+    let never = run_looks(&call.runs, home, |state| state == CallState::NeverStarted);
+    let may_run = run_looks(&call.runs, home, |state| state != CallState::NeverStarted);
+    let given: Counts = counted
+      .iter()
+      .filter_map(|(what, count)| {
+        let unrun = count.saturating_sub(may_run.get(what).copied().unwrap_or(0));
+        let given = never.get(what).copied().unwrap_or(0).min(unrun);
+
+        (given > 0).then(|| (what.clone(), given))
+      })
+      .collect();
+
+    back.insert(call.id.clone(), given);
+  }
+
+  back
+}
+
+// What the runs in a state look at, read from each one's words as a command given in its folder.
+fn run_looks(runs: &[CallRun], home: &str, of: impl Fn(CallState) -> bool) -> Counts {
+  let mut counted = BTreeMap::new();
+
+  for run in runs.iter().filter(|run| of(run.state)) {
+    let Ok(line) = shlex::try_join(run.words.iter().map(String::as_str)) else {
+      continue;
+    };
+    let standing = Standing {
+      at: Some(run.cwd.clone()),
+      home: home.to_owned(),
+    };
+
+    for look in looks(&line, &standing) {
+      if let Look::Screen {
+        counts: Some(what), ..
+      } = look
+      {
+        *counted.entry(what).or_default() += 1;
+      }
+    }
+  }
+
+  counted
 }
 
 struct Reader {

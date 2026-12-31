@@ -2,8 +2,66 @@
 //! (docs/live-claude-guard.md, 「The same hook sends a heavy command to the testbed」). Whether a command is
 //! heavy is the testbed's answer: its languages claim their own heavy commands, and its `classify` verb reads
 //! the line.
+//!
+//! And the call a job's command is run under, by which the testbed's `call` verb later says whether the runs
+//! it asked for ever started (docs/live-claude-guard.md, 「A job looks at a screen once, and once more after a
+//! mend」).
 
 use serde::Deserialize;
+
+/// The variable naming the call a testbed run is started under.
+const CALL_VARIABLE: &str = "BMO_TESTBED_CALL";
+
+/// Whether a word is a call's id: ASCII letters, digits, `_` and `-`, at least one.
+pub fn is_call_id(word: &str) -> bool {
+  !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
+
+/// The line put ahead of a job's command that hands its runs the call's id.
+pub fn call_line(id: &str) -> String {
+  format!("export {CALL_VARIABLE}={id}")
+}
+
+/// Whether a line of a command is the one `call_line` writes.
+pub fn is_call_line(line: &str) -> bool {
+  line
+    .strip_prefix("export ")
+    .and_then(|rest| rest.strip_prefix(CALL_VARIABLE))
+    .and_then(|rest| rest.strip_prefix('='))
+    .is_some_and(is_call_id)
+}
+
+/// What the testbed's `call --json` answers (the testbed's `docs/boundary.md`, 「`call`」).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct CallRuns {
+  pub calls: Vec<Call>,
+}
+
+/// The runs recorded under one call; none where the testbed knows nothing of it.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct Call {
+  pub id: String,
+  pub runs: Vec<CallRun>,
+}
+
+/// One run: its words, the folder they were given in, and where it stands.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct CallRun {
+  pub words: Vec<String>,
+  pub cwd: String,
+  pub state: CallState,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum CallState {
+  /// Not started, and its process still stands.
+  Waiting,
+  /// Its command was started, or may have been.
+  Started,
+  /// Not started, and its process is gone.
+  NeverStarted,
+}
 
 /// What the testbed's `classify --json` answers for one shell line (the testbed's `docs/boundary.md`,
 /// 「classify」).

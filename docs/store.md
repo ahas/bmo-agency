@@ -367,7 +367,8 @@ none of another repository's.
   - the machine watch's notes: `herdr_leftovers_told`;
   - the logins watch's notes: `claude_node_token_gone:*` and its notice keys;
   - a job's road and its stop: `job_route_block:*`, `job_stop:*`;
-  - the browser mark of a job's send, `job_browser:*` by the job, as JSON
+  - the browser mark of a job's send, `job_browser:*` by the job, as JSON: the send's part and its looks,
+    by call where the command named one
     (`docs/live-claude-guard.md`, 「A job looks at a screen once, and once more after a mend」);
   - the queue's notices (`docs/agent-control.md`, 「A free seat asks for the top item of its place」,
     「An idle agent with nothing to take is told to those it works for」 and 「An item's change is told to its

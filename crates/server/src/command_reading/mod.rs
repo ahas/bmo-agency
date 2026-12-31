@@ -22,6 +22,7 @@ pub mod waits;
 pub mod wide_search;
 pub mod writes;
 
+use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
@@ -52,6 +53,17 @@ pub struct HookInput {
   /// The id the program names the call by.
   pub tool_use_id: Option<String>,
   pub given: Map<String, Value>,
+}
+
+impl HookInput {
+  /// The id the call's testbed runs are recorded under: the session record's name and the program's id of the
+  /// call; none where either is missing or holds what an id may not.
+  pub fn call_id(&self) -> Option<String> {
+    let session = Path::new(self.transcript.as_deref()?).file_stem()?.to_str()?;
+    let call = self.tool_use_id.as_deref()?;
+
+    (testbed::is_call_id(session) && testbed::is_call_id(call)).then(|| format!("{session}-{call}"))
+  }
 }
 
 /// The hook's input read, or why it could not be.

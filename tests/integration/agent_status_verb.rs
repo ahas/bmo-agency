@@ -16,8 +16,8 @@ use agency_server::door::place_run::{
 };
 use agency_server::lines::place::Program;
 use agency_server::verbs::agent_status::{
-  Asked, CLOSED_INPUT, Ground, Refuses, add_context, agent_status, shell_guard, typed_hook_output,
-  typed_submission,
+  Asked, CLOSED_INPUT, Ground, Refuses, add_context, agent_status, as_written, shell_guard,
+  typed_hook_output, typed_submission,
 };
 use agency_server::verbs::behind::run;
 use agency_server::verbs::hook_text::limit;
@@ -910,6 +910,33 @@ fn the_shell_hook_names_the_call_s_scope_once() {
   assert!(lines[1].ends_with(" command-scope toolu_9 >/dev/null 2>&1 || :"), "{once}");
   assert_eq!(rewritten(&once), once);
   assert_eq!(rewritten(&format!("{CLOSED_INPUT}\nls -la .")), once);
+}
+
+/// names the call to the testbed for a job's command alone, once, on a line its readers take off again
+#[test]
+fn the_shell_hook_names_a_job_s_call_to_the_testbed_once() {
+  let rewritten = |command: &str, job: bool| {
+    let call = json!({
+      "tool_name": "Bash",
+      "transcript_path": format!("/home/tester/sessions/{SESSION}.jsonl"),
+      "tool_use_id": "toolu_9",
+      "tool_input": { "command": command },
+    });
+    let refuses = Refuses {
+      job,
+      ..Refuses::default()
+    };
+    let answer: Value = serde_json::from_str(&shell_guard(&call.to_string(), refuses).unwrap()).unwrap();
+
+    answer["hookSpecificOutput"]["updatedInput"]["command"].as_str().unwrap().to_owned()
+  };
+  let named = format!("export BMO_TESTBED_CALL={SESSION}-toolu_9");
+  let once = rewritten("ls -la .", true);
+
+  assert_eq!(once.lines().filter(|line| *line == named).count(), 1, "{once}");
+  assert_eq!(rewritten(&once, true), once);
+  assert_eq!(as_written(&once), "ls -la .");
+  assert!(!rewritten("ls -la .", false).contains("BMO_TESTBED_CALL"));
 }
 
 /// sends a command the owner's list names as one that runs alongside its send into the background as the call

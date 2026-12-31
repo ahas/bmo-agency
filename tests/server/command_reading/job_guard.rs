@@ -4,14 +4,16 @@
 
 use std::sync::Mutex;
 
+use agency_server::command_reading::browser::given_back;
 use agency_server::command_reading::job_guard::JobGround;
 use agency_server::command_reading::paid_keys::PaidKey;
 use agency_server::command_reading::reviewed::Review;
-use agency_server::command_reading::testbed::Classified;
+use agency_server::command_reading::testbed::{Call, CallRun, CallRuns, CallState, Classified};
 use agency_server::command_reading::writes::{Checkouts, DeployTree, ForeignCheckout, SealedTree};
-use agency_server::queue::job_browser::BrowserMark;
+use agency_server::queue::job_browser::{BrowserMark, Counts, GivenBack};
 use agency_server::verbs::agent_status::{CLOSED_INPUT, Refuses, shell_hook};
 use agency_server::verbs::job_guard::{through_trees, with_main_copies};
+use policy::job_checks::JOB_CHECKS;
 use serde_json::{Value, json};
 
 use crate::support::git::{at, git};
@@ -33,6 +35,7 @@ struct Stand {
   asked_checkouts: Mutex<usize>,
   recorded: Mutex<Vec<(i64, String)>>,
   mark: Mutex<Option<BrowserMark>>,
+  call_runs: Mutex<CallRuns>,
   review: Option<Review>,
 }
 
@@ -72,19 +75,25 @@ impl JobGround for Stand {
   }
 
   async fn browser_mark(&self) -> Option<BrowserMark> {
-    self.mark.lock().unwrap().clone()
+    self.mark.lock().unwrap().as_ref().map(|mark| mark.less(&self.back(mark)))
   }
 
-  async fn count_browser(&self, ran: &[String]) {
-    if let Some(mark) = self.mark.lock().unwrap().as_mut() {
-      for what in ran {
-        *mark.runs.entry(what.clone()).or_default() += 1;
-      }
-    }
+  async fn take_browser(&self, call: Option<&str>, ran: &[String]) -> Option<String> {
+    let mut held = self.mark.lock().unwrap();
+    let mark = held.as_mut()?;
+    let back = self.back(mark);
+
+    mark.take(call, ran, &back, JOB_CHECKS.browser_runs)
   }
 
   async fn deploy_trees(&self) -> Vec<DeployTree> {
     self.trees.clone()
+  }
+}
+
+impl Stand {
+  fn back(&self, mark: &BrowserMark) -> GivenBack {
+    given_back(mark, &self.call_runs.lock().unwrap(), HOME)
   }
 }
 
@@ -1012,4 +1021,76 @@ async fn short_waits_repeated_are_refused_once_their_total_passes_the_limit() {
   assert_eq!(ask(&[("sleep 9", 400, 9); 6], false).await, None);
   assert_eq!(ask(&[early; 20], false).await, None);
   assert_eq!(ask(&[slept; 6], true).await, None);
+}
+
+const FILE: &str = "tests/browser/sign-in.test.ts";
+
+// One run of the browser file through the testbed, as its `call` verb answers it.
+fn testbed_run(state: CallState) -> CallRun {
+  CallRun {
+    words: ["bmo-testbed", "run", "--", "bun", "test", FILE].map(str::to_owned).into(),
+    cwd: "/home/tester/repos/web/client".into(),
+    state,
+  }
+}
+
+#[test]
+fn a_look_is_given_back_only_where_its_run_never_started() {
+  use CallState::{NeverStarted, Started, Waiting};
+
+  // How often the call counted the file, the states of its recorded runs, and what comes back.
+  for (counted, states, given) in [
+    (1, vec![NeverStarted], 1),
+    (1, vec![Started], 0),
+    (1, vec![Waiting], 0),
+    (1, vec![], 0),
+    // A run nested in the call's own stands under the same id.
+    (1, vec![Started, NeverStarted], 0),
+    (2, vec![Started, NeverStarted], 1),
+    (2, vec![NeverStarted, NeverStarted], 2),
+  ] {
+    let mark = BrowserMark {
+      calls: [("a".to_owned(), Counts::from([(FILE.to_owned(), counted)]))].into(),
+      ..BrowserMark::default()
+    };
+    let answer = CallRuns {
+      calls: vec![Call {
+        id: "a".into(),
+        runs: states.iter().copied().map(testbed_run).collect(),
+      }],
+    };
+    let back = given_back(&mark, &answer, HOME);
+
+    assert_eq!(mark.less(&back).run_count(FILE), counted - given, "{counted} {states:?}");
+    assert_eq!(given_back(&mark, &CallRuns::default(), HOME).len(), 0);
+  }
+}
+
+#[tokio::test]
+async fn a_run_that_never_started_is_looked_at_again_and_two_that_started_are_not() {
+  for (first, third_passes) in [(CallState::NeverStarted, true), (CallState::Started, false)] {
+    let stand = looking(None);
+    let run = async |id: &str| {
+      let call = json!({
+        "tool_name": "Bash",
+        "cwd": "/home/tester/repos/web/client",
+        "transcript_path": "/home/tester/sessions/s1.jsonl",
+        "tool_use_id": id,
+        "tool_input": { "command": format!("bmo-testbed run -- bun test {FILE}") },
+      });
+      let answer = shell_hook(&call.to_string(), JOB, HOME, &stand).await.unwrap();
+
+      !answer.contains("already run 2 times")
+    };
+
+    assert!(run("toolu_1").await);
+    *stand.call_runs.lock().unwrap() = CallRuns {
+      calls: vec![Call {
+        id: "s1-toolu_1".into(),
+        runs: vec![testbed_run(first)],
+      }],
+    };
+    assert!(run("toolu_2").await);
+    assert_eq!(run("toolu_3").await, third_passes, "{first:?}");
+  }
 }

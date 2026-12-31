@@ -38,6 +38,7 @@ use crate::command_reading::job_guard::{
   FILE_WRITERS, JobGround, edit_refusal, file_refusal, job_verdict, supervisor_refusal,
 };
 use crate::command_reading::records::claude_launch;
+use crate::command_reading::testbed::{call_line, is_call_line};
 use crate::command_reading::waits::{waited_since, waits_of};
 use crate::command_reading::{HookInput, ShellCall, hook_input, hook_refusal};
 use crate::command_scope;
@@ -435,19 +436,24 @@ pub fn add_context(printed: &mut Vec<String>, more: &str) {
 /// command runs (docs/live-claude-guard.md, 「Agency's shell hook closes every command's standard input」).
 pub const CLOSED_INPUT: &str = "exec </dev/null";
 
-/// A command as the agent wrote it, without the lines the shell hook put ahead of it: the closing line, and
-/// the one that moves its shell into a scope of its own.
+/// A command as the agent wrote it, without the lines the shell hook put ahead of it: the closing line, the
+/// one that moves its shell into a scope of its own, and the one that names a job's call to the testbed.
 pub fn as_written(command: &str) -> &str {
-  let Some((first, rest)) = command.split_once('\n') else { return command };
+  let Some((first, mut rest)) = command.split_once('\n') else { return command };
 
   if first.trim() != CLOSED_INPUT {
     return command;
   }
 
-  match rest.split_once('\n') {
-    Some((second, body)) if command_scope::is_line(second) => body,
-    _ => rest,
+  for added in [command_scope::is_line, is_call_line] {
+    if let Some((line, body)) = rest.split_once('\n')
+      && added(line)
+    {
+      rest = body;
+    }
   }
+
+  rest
 }
 
 /// What the shell hook refuses beside closing every shell command's standard input: a supervisor's program
@@ -462,7 +468,8 @@ pub struct Refuses {
 
 /// The shell hook's answer to a PreToolUse call: where `refuses` asks it, a refusal of a command that starts
 /// Claude Code in any form the job guard reads one; otherwise a shell call as it came, its command behind the
-/// line that closes the shell's standard input and the line that moves that shell into a scope of its own, and,
+/// line that closes the shell's standard input, the line that moves that shell into a scope of its own and, for
+/// a job's call, the line that names the call to the testbed, and,
 /// where the command is one that runs alongside its send,
 /// asked to run in the background; and nothing for any other call. Input it cannot read lets the call through as
 /// it is: one hook failing must not stop every call the agent makes.
@@ -473,6 +480,7 @@ pub fn shell_guard(input: &str, refuses: Refuses) -> Option<String> {
 // The shell guard's answer, a call it lets through carrying `notice` to the agent beside it.
 fn guarded(input: &str, refuses: Refuses, notice: Option<&str>) -> Option<String> {
   let input = hook_input(input).ok()?;
+  let call = input.call_id().filter(|_| refuses.job);
   let command = input.command.filter(|_| input.tool == "Bash")?;
 
   if refuses.claude
@@ -481,7 +489,13 @@ fn guarded(input: &str, refuses: Refuses, notice: Option<&str>) -> Option<String
     return Some(hook_refusal(&refused));
   }
 
-  Some(rewritten_call(input.given, &command, input.tool_use_id.as_deref(), notice))
+  Some(rewritten_call(
+    input.given,
+    &command,
+    input.tool_use_id.as_deref(),
+    call.as_deref(),
+    notice,
+  ))
 }
 
 /// The shell hook's answer to a PreToolUse call, the job guard first where `refuses` asks it: its refusal of a
@@ -502,7 +516,7 @@ pub async fn shell_hook(input: &str, refuses: Refuses, home: &str, job: &impl Jo
           ..read.call
         };
 
-        job_verdict(command, call, home, read.cwd.as_deref(), job).await
+        job_verdict(command, call, read.call_id().as_deref(), home, read.cwd.as_deref(), job).await
       }
       (tool, _, Some(path)) if FILE_WRITERS.contains(&tool) => file_refusal(path, job)
         .await
@@ -558,7 +572,8 @@ fn recently_waited(read: &HookInput, command: &str) -> Duration {
 
 // The call's whole input again, as the program takes a rewritten call: the whole input replaces the one it had.
 // Its command stands behind the line that closes the shell's standard input and, for a call the program names,
-// the one that moves the shell into its scope, run from this binary; a command the owner's list names as one
+// the one that moves the shell into its scope, run from this binary, and for a job's call the one naming it to
+// the testbed; a command the owner's list names as one
 // that runs alongside its send is asked to run in the background at once, whatever the call named
 // (docs/agent-control.md, 「A command runs alongside the send」). Lines the command already opens on are not
 // put there twice.
@@ -566,10 +581,12 @@ fn rewritten_call(
   mut given: serde_json::Map<String, Value>,
   command: &str,
   tool_use_id: Option<&str>,
+  call: Option<&str>,
   notice: Option<&str>,
 ) -> String {
   let scope = tool_use_id.and_then(|id| command_scope::line(&std::env::current_exe().ok()?, id));
-  let lines = [Some(CLOSED_INPUT), scope.as_deref(), Some(as_written(command))];
+  let call = call.map(call_line);
+  let lines = [Some(CLOSED_INPUT), scope.as_deref(), call.as_deref(), Some(as_written(command))];
 
   given.insert(
     "command".to_owned(),
