@@ -531,6 +531,130 @@ crate::moved!(RepositoryCreate {
   codes: ["bad-request", "name-taken"],
 });
 
+// A node other than the one it stands on places it there: a node that takes jobs, the path written as the
+// node reads it (docs/api.md, 「repositories, prefix-checks and room-holdings」).
+async fn place_on_node(ground: &Ground, held: &Repository, fields: &mut Fields) -> Result<(), Refused> {
+  if let Some(Some(node)) = fields.node.clone()
+    && held.node.as_deref() != Some(node.as_str())
+  {
+    if let Some(why) = super::node_reads::placing_refusal(ground, &node).await? {
+      return Err(bad("nodeName", why));
+    }
+
+    let path = fields.path.clone().unwrap_or(held.path.clone());
+    let home = node_home(ground, &node).await;
+
+    fields.path = Some(crate::watches::links::node_path(&path, home.as_deref()));
+  }
+
+  Ok(())
+}
+
+// What the repository may not become, judged before anything of the change is written.
+async fn shape_judged(
+  ground: &Ground,
+  held: &Repository,
+  fields: &Fields,
+  node_checkouts: &Option<Vec<NodeCheckout>>,
+  umbrella: bool,
+) -> Result<(), Refused> {
+  let name = &held.name;
+  let keeps_node_checkouts = match node_checkouts {
+    Some(asked) => !asked.is_empty(),
+    None => store::one(
+      &ground.db,
+      r#"SELECT 1 AS "kept" FROM "repository_node_checkouts" WHERE "repository" = $1 LIMIT 1"#,
+      vec![name.clone().into()],
+    )
+    .await?
+    .is_some(),
+  };
+
+  umbrella_refusal(umbrella, keeps_node_checkouts)?;
+
+  // A job on a node is told by the node its repository stands on (`node_seats`), so that stays while one is held.
+  if fields.node.as_ref().is_some_and(|next| held.node.is_some() && *next != held.node)
+    && let Some(checkout) = held_checkout(ground, name).await?
+  {
+    return Err(
+      Refused::new(StatusCode::CONFLICT, format!("A job holds {checkout}, a checkout of {name}."))
+        .with_code("conflict"),
+    );
+  }
+
+  Ok(())
+}
+
+// The account or unit a row is filed under anew, where the body names its owner: an account the caller
+// reaches, a unit they head, or the platform where the account named is null (docs/api.md, 「Who a caller acts
+// for」).
+async fn refiled_to(
+  ground: &Ground,
+  acting: Acting,
+  name: &str,
+  body: &Value,
+) -> Result<(Option<i64>, Option<i64>), Refused> {
+  if body.get("ownerAccount").is_some_and(|one| !one.is_null())
+    && body.get("ownerUnit").is_some_and(|one| !one.is_null())
+  {
+    return Err(bad("ownerUnit", "A repository is filed under an account or a unit, not both."));
+  }
+
+  match body.get("ownerUnit").and_then(Value::as_i64) {
+    Some(unit) => {
+      crate::organisation::repositories::may_file_under_unit(ground, acting, unit).await?;
+      Ok((None, Some(unit)))
+    }
+    None => match body.get("ownerAccount").and_then(Value::as_i64) {
+      Some(account) => Ok((
+        acting.files_under(ground, Some(account), &format!("the repository {name}")).await?,
+        None,
+      )),
+      None if acting.with_platform(ground).await? => Ok((None, None)),
+      None => Err(bad(
+        "ownerAccount",
+        "Only a platform administrator files a repository under the platform.",
+      )),
+    },
+  }
+}
+
+async fn write_row(
+  db: &DatabaseConnection,
+  held: &Repository,
+  fields: &Fields,
+  pin: Option<(String, String)>,
+  umbrella: bool,
+) -> Result<(), Refused> {
+  run(
+    db,
+    r#"UPDATE "repositories" SET "label" = $2, "path" = $3, "node" = $4,
+         "prefix_documents" = $5, "preamble" = $6, "prompts" = $7, "dev_command" = $8, "pinned_provider" = $9,
+         "pinned_model" = $10, "downgrade_heal" = $11, "updated_at" = $12, "umbrella" = $13
+       WHERE "name" = $1"#,
+    vec![
+      held.name.clone().into(),
+      fields.label.clone().unwrap_or(held.label.clone()).into(),
+      fields.path.clone().unwrap_or(held.path.clone()).into(),
+      fields.node.clone().unwrap_or(held.node.clone()).into(),
+      serde_json::to_string(&fields.prefix_documents.clone().unwrap_or(held.prefix_documents.clone()))
+        .map_err(Refused::failed)?
+        .into(),
+      fields.preamble.clone().unwrap_or(held.preamble.clone()).into(),
+      fields.rules.clone().unwrap_or(held.rules.clone()).into(),
+      fields.dev_command.clone().unwrap_or(held.dev_command.clone()).into(),
+      pin.as_ref().map(|(provider, _)| provider.clone()).into(),
+      pin.as_ref().map(|(_, model)| model.clone()).into(),
+      i64::from(fields.downgrade_heal.unwrap_or(held.downgrade_heal)).into(),
+      now_ms().into(),
+      i64::from(umbrella).into(),
+    ],
+  )
+  .await?;
+
+  Ok(())
+}
+
 /// `PATCH /repositories/{repositoryName}`: the fields the body names changed, its sampling saved.
 pub struct RepositoryChange;
 
@@ -558,20 +682,7 @@ impl Route for RepositoryChange {
       .clone()
       .unwrap_or_else(|| held.pin.clone().map(|pin| (pin.provider, pin.model)));
 
-    // A node other than the one it stands on places it there: a node that takes jobs, the path written as the
-    // node reads it (docs/api.md, 「repositories, prefix-checks and room-holdings」).
-    if let Some(Some(node)) = fields.node.clone()
-      && held.node.as_deref() != Some(node.as_str())
-    {
-      if let Some(why) = super::node_reads::placing_refusal(call.ground(), &node).await? {
-        return Err(bad("nodeName", why));
-      }
-
-      let path = fields.path.clone().unwrap_or(held.path.clone());
-      let home = node_home(call.ground(), &node).await;
-
-      fields.path = Some(crate::watches::links::node_path(&path, home.as_deref()));
-    }
+    place_on_node(call.ground(), &held, &mut fields).await?;
 
     // The whole change is judged before anything of it is written, so a refusal leaves the repository as it
     // stood (docs/api.md, 「repositories, prefix-checks and room-holdings」).
@@ -580,28 +691,8 @@ impl Route for RepositoryChange {
       None => None,
     };
     let umbrella = fields.umbrella.unwrap_or(held.umbrella);
-    let keeps_node_checkouts = match &node_checkouts {
-      Some(asked) => !asked.is_empty(),
-      None => store::one(
-        call.store(),
-        r#"SELECT 1 AS "kept" FROM "repository_node_checkouts" WHERE "repository" = $1 LIMIT 1"#,
-        vec![name.clone().into()],
-      )
-      .await?
-      .is_some(),
-    };
 
-    umbrella_refusal(umbrella, keeps_node_checkouts)?;
-
-    // A job on a node is told by the node its repository stands on (`node_seats`), so that stays while one is held.
-    if fields.node.as_ref().is_some_and(|next| held.node.is_some() && *next != held.node)
-      && let Some(checkout) = held_checkout(call.ground(), &name).await?
-    {
-      return Err(
-        Refused::new(StatusCode::CONFLICT, format!("A job holds {checkout}, a checkout of {name}."))
-          .with_code("conflict"),
-      );
-    }
+    shape_judged(call.ground(), &held, &fields, &node_checkouts, umbrella).await?;
 
     let node_checkouts = match &node_checkouts {
       Some(asked) => {
@@ -612,40 +703,9 @@ impl Route for RepositoryChange {
       None => None,
     };
 
-    // A row filed anew where the body names its owner: under an account the caller reaches, a unit they head, or
-    // the platform where the account named is null (docs/api.md, 「Who a caller acts for」).
-    let refiled = if body.get("ownerAccount").is_some() || body.get("ownerUnit").is_some() {
-      if body.get("ownerAccount").is_some_and(|one| !one.is_null())
-        && body.get("ownerUnit").is_some_and(|one| !one.is_null())
-      {
-        return Err(bad("ownerUnit", "A repository is filed under an account or a unit, not both."));
-      }
-
-      let acting = Acting::of(&call).await?;
-
-      match body.get("ownerUnit").and_then(Value::as_i64) {
-        Some(unit) => {
-          crate::organisation::repositories::may_file_under_unit(call.ground(), acting, unit).await?;
-          Some((None, Some(unit)))
-        }
-        None => match body.get("ownerAccount").and_then(Value::as_i64) {
-          Some(account) => Some((
-            acting
-              .files_under(call.ground(), Some(account), &format!("the repository {name}"))
-              .await?,
-            None,
-          )),
-          None if acting.with_platform(call.ground()).await? => Some((None, None)),
-          None => {
-            return Err(bad(
-              "ownerAccount",
-              "Only a platform administrator files a repository under the platform.",
-            ));
-          }
-        },
-      }
-    } else {
-      None
+    let refiled = match body.get("ownerAccount").is_some() || body.get("ownerUnit").is_some() {
+      true => Some(refiled_to(call.ground(), Acting::of(&call).await?, &name, &body).await?),
+      false => None,
     };
 
     if let Some(judged) = node_checkouts {
@@ -665,31 +725,7 @@ impl Route for RepositoryChange {
       settings::set(call.store(), &key, &Value::Object(next).to_string()).await?;
     }
 
-    run(
-      call.store(),
-      r#"UPDATE "repositories" SET "label" = $2, "path" = $3, "node" = $4,
-           "prefix_documents" = $5, "preamble" = $6, "prompts" = $7, "dev_command" = $8, "pinned_provider" = $9,
-           "pinned_model" = $10, "downgrade_heal" = $11, "updated_at" = $12, "umbrella" = $13
-         WHERE "name" = $1"#,
-      vec![
-        name.clone().into(),
-        fields.label.clone().unwrap_or(held.label.clone()).into(),
-        fields.path.clone().unwrap_or(held.path.clone()).into(),
-        fields.node.clone().unwrap_or(held.node.clone()).into(),
-        serde_json::to_string(&fields.prefix_documents.clone().unwrap_or(held.prefix_documents.clone()))
-          .map_err(Refused::failed)?
-          .into(),
-        fields.preamble.clone().unwrap_or(held.preamble.clone()).into(),
-        fields.rules.clone().unwrap_or(held.rules.clone()).into(),
-        fields.dev_command.clone().unwrap_or(held.dev_command.clone()).into(),
-        pin.as_ref().map(|(provider, _)| provider.clone()).into(),
-        pin.as_ref().map(|(_, model)| model.clone()).into(),
-        i64::from(fields.downgrade_heal.unwrap_or(held.downgrade_heal)).into(),
-        now_ms().into(),
-        i64::from(umbrella).into(),
-      ],
-    )
-    .await?;
+    write_row(call.store(), &held, &fields, pin, umbrella).await?;
 
     if let Some(host) = fields.host {
       mark_host(call.store(), &name, host).await?;

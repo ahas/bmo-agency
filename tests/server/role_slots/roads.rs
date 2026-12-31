@@ -136,6 +136,72 @@ async fn a_following_roles_session_goes_out_on_its_asking_supervisors_step_on_a_
   assert_eq!((step.provider.as_str(), step.model.as_str()), ("deepseek", "deepseek-flash"));
 }
 
+async fn the_seat_that_gave_way_says_both(ground: &Ground) {
+  // The seat that gave way says both: the asker and its road with the sentence that road answered, and the own road
+  // the request is let in on, in the line its admission logs.
+  let run = Asked {
+    request_key: "follows-asker:passed-over".into(),
+    owner: "follows-asker:passed-over".into(),
+    wanted: Wanted {
+      role: "own-road",
+      path: None,
+      fixed: None,
+      agent: None,
+    },
+    asked_by: Some("elsewhere"),
+    ..Asked::default()
+  };
+  let held = enqueue(ground, &run, "voice", async |_, _| Ok(())).await.unwrap();
+  let role = agency_server::agent_roles::named(&ground.db, "own-road").await.unwrap().unwrap();
+  let seats = dispatch::seats_for(ground, &held, &role).await.unwrap();
+  let seat = &seats[0];
+  let why = seat.passed_over.clone().expect("the asker's road was passed over");
+
+  assert_eq!(seat.road.as_ref().map(|road| road.model.as_str()), Ok("deepseek-flash"));
+  assert!(
+    why.starts_with("it follows elsewhere, whose road openrouter/paid cannot answer now: "),
+    "{why}"
+  );
+  assert!(
+    why.len() > "it follows elsewhere, whose road openrouter/paid cannot answer now: ".len(),
+    "{why}"
+  );
+  assert!(admitted(ground, &held).await);
+
+  let running = dispatch::request(&ground.db, &held.token).await.unwrap().unwrap();
+  let line = dispatch::fallback_line(&running, &seat.agent, &why);
+
+  assert!(
+    line.starts_with(&format!(
+      "own-road slot {}: let in on {}'s own road deepseek/deepseek-flash in place of its asker's; it follows \
+       elsewhere, whose road openrouter/paid cannot answer now: ",
+      held.token, seat.agent
+    )),
+    "{line}"
+  );
+  assert!(finish(&ground.db, &ground.events, &held.token, "done", false).await.unwrap());
+
+  let entry = agency_server::order::row_entry(&ground.db, "own-road", "deepseek", Some("chat"))
+    .await
+    .unwrap();
+
+  assert_eq!(
+    (entry.model.as_str(), entry.effort.as_deref()),
+    ("deepseek-other", Some("high")),
+    "the asker's entry"
+  );
+
+  let entry = agency_server::order::row_entry(&ground.db, "own-road", "deepseek", Some("elsewhere"))
+    .await
+    .unwrap();
+
+  assert_eq!(
+    (entry.model.as_str(), entry.effort.as_deref()),
+    ("deepseek-flash", Some("low")),
+    "its own entry"
+  );
+}
+
 // A slot of a role whose agents follow their asker while naming roads of their own (docs/role-agents.md, 「An agent
 // that follows its asker」): a role declared on its own roads keeps them when a supervisor asks; set
 // following its asker, it goes out on its asking supervisor's road; on its agent's
@@ -239,69 +305,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
     "an asker's road that cannot answer gives way to the agent's own"
   );
 
-  // The seat that gave way says both: the asker and its road with the sentence that road answered, and the own road
-  // the request is let in on, in the line its admission logs.
-  let run = Asked {
-    request_key: "follows-asker:passed-over".into(),
-    owner: "follows-asker:passed-over".into(),
-    wanted: Wanted {
-      role: "own-road",
-      path: None,
-      fixed: None,
-      agent: None,
-    },
-    asked_by: Some("elsewhere"),
-    ..Asked::default()
-  };
-  let held = enqueue(&ground, &run, "voice", async |_, _| Ok(())).await.unwrap();
-  let role = agency_server::agent_roles::named(&ground.db, "own-road").await.unwrap().unwrap();
-  let seats = dispatch::seats_for(&ground, &held, &role).await.unwrap();
-  let seat = &seats[0];
-  let why = seat.passed_over.clone().expect("the asker's road was passed over");
-
-  assert_eq!(seat.road.as_ref().map(|road| road.model.as_str()), Ok("deepseek-flash"));
-  assert!(
-    why.starts_with("it follows elsewhere, whose road openrouter/paid cannot answer now: "),
-    "{why}"
-  );
-  assert!(
-    why.len() > "it follows elsewhere, whose road openrouter/paid cannot answer now: ".len(),
-    "{why}"
-  );
-  assert!(admitted(&ground, &held).await);
-
-  let running = dispatch::request(&ground.db, &held.token).await.unwrap().unwrap();
-  let line = dispatch::fallback_line(&running, &seat.agent, &why);
-
-  assert!(
-    line.starts_with(&format!(
-      "own-road slot {}: let in on {}'s own road deepseek/deepseek-flash in place of its asker's; it follows \
-       elsewhere, whose road openrouter/paid cannot answer now: ",
-      held.token, seat.agent
-    )),
-    "{line}"
-  );
-  assert!(finish(&ground.db, &ground.events, &held.token, "done", false).await.unwrap());
-
-  let entry = agency_server::order::row_entry(&ground.db, "own-road", "deepseek", Some("chat"))
-    .await
-    .unwrap();
-
-  assert_eq!(
-    (entry.model.as_str(), entry.effort.as_deref()),
-    ("deepseek-other", Some("high")),
-    "the asker's entry"
-  );
-
-  let entry = agency_server::order::row_entry(&ground.db, "own-road", "deepseek", Some("elsewhere"))
-    .await
-    .unwrap();
-
-  assert_eq!(
-    (entry.model.as_str(), entry.effort.as_deref()),
-    ("deepseek-flash", Some("low")),
-    "its own entry"
-  );
+  the_seat_that_gave_way_says_both(&ground).await;
 
   scratch
     .run(r#"UPDATE "role_agents" SET "follows_asker" = 0 WHERE "role" = 'own-road'"#, vec![])

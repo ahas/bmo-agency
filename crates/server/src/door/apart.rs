@@ -587,20 +587,7 @@ async fn run_on<W: Watch>(
   let resident = harness_providers::provider("claude-code")
     .and_then(|declared| declared.declared().resident.as_ref())
     .ok_or_else(|| "Claude Code stands no resident program".to_owned())?;
-  let deadline = u64::try_from(now_ms()).unwrap_or_default() + TOKEN_BACKSTOP.as_millis() as u64;
-  let token = crate::on_heap(|| {
-    token::issue_for_run(
-      ground,
-      apart.line,
-      apart.agent,
-      &apart.command.cwd,
-      &env,
-      Some((apart.provider, apart.model.as_str())),
-      deadline,
-    )
-  })
-  .await
-  .map_err(|why| why.detail)?;
+  let token = run_token(ground, &apart, &env).await?;
 
   if let Some(token) = &token {
     env.insert(token::TOKEN_VARIABLE.to_owned(), token.clone());
@@ -621,6 +608,61 @@ async fn run_on<W: Watch>(
   let (line, agent, session, command) =
     (apart.line, apart.agent, apart.session.clone(), apart.command.clone());
 
+  ready_named_config(&apart).await;
+
+  let send = resident_send(ground, herdr, apart, name, env, &hooks, resident);
+  let hooks_place = hooks.as_ref().map(|(name, _)| Place::of(&ground.roots.data, name));
+
+  // The run goes into its hooks' place before its words go in, so the prompt the program takes is the bot's.
+  begin_hooks_run(hooks_place.as_ref(), &send);
+
+  let ended = put_until_ready(ground, &send, watch, || {
+    // A send of the same session ending as this one came up may have taken its place down, the settings the
+    // command names with it: the place is made ready again before the run goes out once more.
+    if hooks.is_some()
+      && let Err(why) = place_ready(ground, line, agent, &session, &command, max_subagents)
+    {
+      eprintln!("{}: its place was not made ready again: {why}", send.name);
+    }
+
+    begin_hooks_run(hooks_place.as_ref(), &send);
+  })
+  .await;
+
+  if let Some(token) = &token {
+    token::revoke(ground, token).await;
+  }
+
+  if let Some((place, _)) = &hooks {
+    crate::apart_places::end(ground, place).await;
+  }
+
+  ended
+}
+
+// The session token the run's program is issued, none where the tool host issues none.
+async fn run_token(
+  ground: &Ground,
+  apart: &Apart<'_>,
+  env: &BTreeMap<String, String>,
+) -> Result<Option<String>, String> {
+  let deadline = u64::try_from(now_ms()).unwrap_or_default() + TOKEN_BACKSTOP.as_millis() as u64;
+  crate::on_heap(|| {
+    token::issue_for_run(
+      ground,
+      apart.line,
+      apart.agent,
+      &apart.command.cwd,
+      env,
+      Some((apart.provider, apart.model.as_str())),
+      deadline,
+    )
+  })
+  .await
+  .map_err(|why| why.detail)
+}
+
+async fn ready_named_config(apart: &Apart<'_>) {
   // A program brought up on a configuration directory nobody has opened before stops on its first-run
   // screens before it reads a word; the machine's own login keeps its configuration in the home.
   let configured = apart
@@ -634,15 +676,26 @@ async fn run_on<W: Watch>(
   if let Some(dir) = configured {
     ready_config(config_file(Path::new(&dir)), None).await;
   }
+}
 
+// The send the run goes out as, in a pane of its own.
+fn resident_send(
+  ground: &Ground,
+  herdr: Herdr,
+  apart: Apart<'_>,
+  name: String,
+  env: BTreeMap<String, String>,
+  hooks: &Option<(String, Vec<String>)>,
+  resident: &policy::providers::Resident,
+) -> ResidentRun {
   let own = own_unit(ground.env());
   // The place travels on the seat, so the door reads what the program writes into it.
   let own_place = hooks.as_ref().map(|(name, _)| OwnPlace {
     path: Place::of(&ground.roots.data, name).path,
-    hooks: RUN_LINES.holds_stops(line),
+    hooks: RUN_LINES.holds_stops(apart.line),
   });
   let seat = Seat::Own(herdr, own_place);
-  let send = ResidentRun {
+  ResidentRun {
     name,
     title: apart.title,
     seat,
@@ -669,26 +722,28 @@ async fn run_on<W: Watch>(
     clock: None,
     interrupt: interrupt_of(resident),
     timings: Timings::default(),
-  };
+  }
+}
 
-  // The run goes into its hooks' place before its words go in, so the prompt the program takes is the bot's.
-  if let Some((place, _)) = &hooks
-    && let Err(why) = begin_run(
-      &Place::of(&ground.roots.data, place).path,
-      &send.name,
-      &send.title,
-      now_ms(),
-      run_variables(&send.env),
-    )
+fn begin_hooks_run(place: Option<&Place>, send: &ResidentRun) {
+  if let Some(place) = place
+    && let Err(why) = begin_run(&place.path, &send.name, &send.title, now_ms(), run_variables(&send.env))
   {
     eprintln!("{}: the place its hooks write into: {why}", send.name);
   }
+}
 
-  let mut ended = put(ground, &send, watch).await;
+// The send put in, and put in again while its pane goes away before its program stands ready: it took no word
+// of the send, so it is put in after a wait, unless its caller stops it meanwhile.
+async fn put_until_ready<W: Watch>(
+  ground: &Ground,
+  send: &ResidentRun,
+  watch: &mut W,
+  make_ready: impl Fn(),
+) -> Result<Ending, String> {
+  let mut ended = put(ground, send, watch).await;
   let mut tries = 0;
 
-  // A program whose pane went away before it stood ready took no word of the send, so the send is put in again
-  // after a wait, unless its caller stops it meanwhile.
   while let Some(after) = put_again(&ended, tries) {
     if watch.stopping() {
       break;
@@ -707,35 +762,8 @@ async fn run_on<W: Watch>(
       break;
     }
 
-    // A send of the same session ending as this one came up may have taken its place down, the settings the
-    // command names with it: the place is made ready again before the run goes out once more.
-    if hooks.is_some()
-      && let Err(why) = place_ready(ground, line, agent, &session, &command, max_subagents)
-    {
-      eprintln!("{}: its place was not made ready again: {why}", send.name);
-    }
-
-    if let Some((place, _)) = &hooks
-      && let Err(why) = begin_run(
-        &Place::of(&ground.roots.data, place).path,
-        &send.name,
-        &send.title,
-        now_ms(),
-        run_variables(&send.env),
-      )
-    {
-      eprintln!("{}: the place its hooks write into: {why}", send.name);
-    }
-
-    ended = put(ground, &send, watch).await;
-  }
-
-  if let Some(token) = &token {
-    token::revoke(ground, token).await;
-  }
-
-  if let Some((place, _)) = &hooks {
-    crate::apart_places::end(ground, place).await;
+    make_ready();
+    ended = put(ground, send, watch).await;
   }
 
   ended

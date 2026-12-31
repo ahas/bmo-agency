@@ -663,27 +663,8 @@ async fn stand(
   let home_ports =
     Roots::of_machine(&harness_providers::Machine::of_process(data_root), deploy_link()).node_ports();
   let open_ports: Vec<u16> = home_ports.iter().map(|(port, _)| *port).collect();
-  let (door, label) = match &isolation {
-    // An account's isolation node is no node the node service keeps: agency names it and stands its user.
-    Some(isolation) => {
-      let door = IsolatedDoor::open(isolation, copy_code, &open_ports)
-        .await
-        .map_err(|why| VerbError::Refused(format!("{node}: {why}")))?;
-
-      (Door::Isolated(door), node.clone())
-    }
-    None => service_door(data_root, nodes, node).await?,
-  };
-
-  let held = workplace(db, node).await?;
-
-  if held.is_none() && !matches!(verb, WorkNodeVerb::Setup { .. }) {
-    return Err(VerbError::Refused(format!("{node} has no workplace; set it up first")));
-  }
-
-  let root = root
-    .or_else(|| held.map(|held| held.root))
-    .unwrap_or_else(|| DEFAULT_WORKPLACE_ROOT.to_owned());
+  let (door, label) = door_of(nodes, data_root, node, isolation.as_ref(), copy_code, &open_ports).await?;
+  let root = workplace_root(db, verb, node, root).await?;
   let workplace = place_workplace(db, node, &root).await?;
   // One PC's Linux shell holds one far end, so a workplace on a PC whose far end another ready workplace holds is
   // neither set up nor made ready, and nothing is laid on the PC (docs/person-nodes.md, 「The workplace on a PC」).
@@ -695,30 +676,10 @@ async fn stand(
   if let Some(Ok(machine)) = &machine
     && let Some(taken) = far_end_taken(db, data_root, node, machine).await?
   {
-    record_state(db, node, "missing", Some(taken.clone()), None).await?;
-
-    return Ok(Answer {
-      lines: vec![format!("{node}: not ready"), format!("  - {taken}")],
-      code: 1,
-    });
+    return far_end_refused(db, node, taken).await;
   }
 
-  let standing = crate::queue::workers::workers(db).await.map_err(|why| VerbError::Refused(why.detail))?;
-  let mut checkouts = Vec::new();
-
-  for worker in standing.iter().filter(|worker| worker.node.as_deref() == Some(node.as_str())) {
-    let base_cwd = worker
-      .support_of
-      .as_ref()
-      .and_then(|base| standing.iter().find(|one| &one.name == base))
-      .map(|base| base.cwd.clone());
-
-    checkouts.push(SetupCheckout {
-      worker: worker.name.clone(),
-      cwd: worker.cwd.clone(),
-      remote: base_cwd.as_deref().and_then(remote_of),
-    });
-  }
+  let checkouts = checkouts_on(db, node).await?;
 
   std::fs::DirBuilder::new()
     .recursive(true)
@@ -750,7 +711,111 @@ async fn stand(
     far_end: matches!(door, Door::Hub(_)).then(person_far_end),
     signs_in_there: isolation.is_some(),
   };
-  let hands: Box<dyn SetupHands + '_> = match &door {
+  let hands = hands_for(&door, data_root, node, install, copy_code, label);
+  let mut outcome: SetupOutcome = set_up_workplace(door.shell(), &place, hands.as_ref()).await;
+
+  // What an isolation node's user holds beyond its own, missing with the rest, so nothing launches there.
+  if let Door::Isolated(door) = &door {
+    outcome.missing.extend(door.wanting().await);
+  }
+
+  let notes = match (&door, &place.far_end) {
+    (Door::Hub(door), Some(far_end)) => {
+      pc_findings(door, far_end, data_root, node, &home_ports, &machine, &mut outcome).await
+    }
+    _ => Vec::new(),
+  };
+
+  keep_paths(db, &checkouts, outcome.home.as_deref()).await?;
+
+  let pc = place.far_end.is_some();
+
+  write_setup(data_root, node, &outcome, copy_code, pc, &machine)?;
+  settled(db, node, copy_code, outcome, notes).await
+}
+
+// The door the node is worked through, with the name the node is shown by.
+async fn door_of(
+  nodes: &dyn Machines,
+  data_root: &Path,
+  node: &str,
+  isolation: Option<&crate::account_isolation::Isolation>,
+  copy_code: bool,
+  open_ports: &[u16],
+) -> Result<(Door, String), VerbError> {
+  Ok(match isolation {
+    // An account's isolation node is no node the node service keeps: agency names it and stands its user.
+    Some(isolation) => {
+      let door = IsolatedDoor::open(isolation, copy_code, open_ports)
+        .await
+        .map_err(|why| VerbError::Refused(format!("{node}: {why}")))?;
+
+      (Door::Isolated(door), node.to_owned())
+    }
+    None => service_door(data_root, nodes, node).await?,
+  })
+}
+
+// The root the workplace stands at: the one asked for, else the one held.
+async fn workplace_root(
+  db: &DatabaseConnection,
+  verb: &WorkNodeVerb,
+  node: &str,
+  root: Option<String>,
+) -> Result<String, VerbError> {
+  let held = workplace(db, node).await?;
+
+  if held.is_none() && !matches!(verb, WorkNodeVerb::Setup { .. }) {
+    return Err(VerbError::Refused(format!("{node} has no workplace; set it up first")));
+  }
+
+  Ok(
+    root
+      .or_else(|| held.map(|held| held.root))
+      .unwrap_or_else(|| DEFAULT_WORKPLACE_ROOT.to_owned()),
+  )
+}
+
+async fn far_end_refused(db: &DatabaseConnection, node: &str, taken: String) -> Result<Answer, VerbError> {
+  record_state(db, node, "missing", Some(taken.clone()), None).await?;
+
+  Ok(Answer {
+    lines: vec![format!("{node}: not ready"), format!("  - {taken}")],
+    code: 1,
+  })
+}
+
+// The checkouts of the workers standing on the node.
+async fn checkouts_on(db: &DatabaseConnection, node: &str) -> Result<Vec<SetupCheckout>, VerbError> {
+  let standing = crate::queue::workers::workers(db).await.map_err(|why| VerbError::Refused(why.detail))?;
+  let mut checkouts = Vec::new();
+
+  for worker in standing.iter().filter(|worker| worker.node.as_deref() == Some(node)) {
+    let base_cwd = worker
+      .support_of
+      .as_ref()
+      .and_then(|base| standing.iter().find(|one| &one.name == base))
+      .map(|base| base.cwd.clone());
+
+    checkouts.push(SetupCheckout {
+      worker: worker.name.clone(),
+      cwd: worker.cwd.clone(),
+      remote: base_cwd.as_deref().and_then(remote_of),
+    });
+  }
+
+  Ok(checkouts)
+}
+
+fn hands_for<'a>(
+  door: &'a Door,
+  data_root: &Path,
+  node: &str,
+  install: bool,
+  copy_code: bool,
+  label: String,
+) -> Box<dyn SetupHands + 'a> {
+  match door {
     Door::Ssh(login) => Box::new(Hands {
       install,
       copy_code,
@@ -768,44 +833,52 @@ async fn stand(
       door,
       staging: node_dir(data_root, node),
     }),
-  };
-  let mut outcome: SetupOutcome = set_up_workplace(door.shell(), &place, hands.as_ref()).await;
+  }
+}
 
-  // What an isolation node's user holds beyond its own, missing with the rest, so nothing launches there.
-  if let Door::Isolated(door) = &door {
-    outcome.missing.extend(door.wanting().await);
+// What a PC lacks of what its workplace and link need, missing with the rest, and what is said beside them.
+async fn pc_findings(
+  door: &HubDoor,
+  far_end: &FarEnd,
+  data_root: &Path,
+  node: &str,
+  home_ports: &[(u16, &str)],
+  machine: &Option<Result<String, String>>,
+  outcome: &mut SetupOutcome,
+) -> Vec<String> {
+  if let Some(Err(why)) = &machine {
+    outcome.missing.push(format!(
+      "far end: the PC's machine id could not be read, so whether another workplace holds its far end is not known: {why}"
+    ));
   }
 
-  // What a PC's hub agent does not offer the workplace and its link, and each port its far end could not listen on
-  // as the link last said, missing with the rest; WSL's networking on a Windows PC said beside them.
-  let mut notes = Vec::new();
+  outcome.missing.extend(door.wanting(far_end));
+  outcome.missing.extend(refused_listens(data_root, node, home_ports));
 
-  if let (Door::Hub(door), Some(far_end)) = (&door, &place.far_end) {
-    if let Some(Err(why)) = &machine {
-      outcome.missing.push(format!(
-        "far end: the PC's machine id could not be read, so whether another workplace holds its far end is not known: {why}"
-      ));
-    }
+  let far_ports: Vec<(u16, &str)> = [(far_end.mirror_port, "the mirror"), (far_end.herdr_port, "herdr")]
+    .into_iter()
+    .chain(home_ports.iter().copied())
+    .collect();
 
-    outcome.missing.extend(door.wanting(far_end));
-    outcome.missing.extend(refused_listens(data_root, node, &home_ports));
+  let mut notes = door.wsl_networking(&far_ports).await;
 
-    let far_ports: Vec<(u16, &str)> = [(far_end.mirror_port, "the mirror"), (far_end.herdr_port, "herdr")]
-      .into_iter()
-      .chain(home_ports.iter().copied())
-      .collect();
+  notes.push(match &outcome.confinement {
+    Some(why) => format!("personal tools: {why}"),
+    None => "personal tools: confined by bubblewrap".to_owned(),
+  });
 
-    notes = door.wsl_networking(&far_ports).await;
-    notes.push(match &outcome.confinement {
-      Some(why) => format!("personal tools: {why}"),
-      None => "personal tools: confined by bubblewrap".to_owned(),
-    });
-  }
+  notes
+}
 
-  // A path written from the node's home reads as the node's own from now on, so every lock, record and
-  // transcript of the checkout names the one path.
-  if let Some(node_home) = &outcome.home {
-    for checkout in &checkouts {
+// A path written from the node's home reads as the node's own from now on, so every lock, record and
+// transcript of the checkout names the one path.
+async fn keep_paths(
+  db: &DatabaseConnection,
+  checkouts: &[SetupCheckout],
+  node_home: Option<&str>,
+) -> Result<(), VerbError> {
+  if let Some(node_home) = node_home {
+    for checkout in checkouts {
       let absolute = node_path(&checkout.cwd, Some(node_home));
 
       if absolute != checkout.cwd {
@@ -825,6 +898,18 @@ async fn stand(
     }
   }
 
+  Ok(())
+}
+
+// The record the link reads of a workplace whose herdr session stands.
+fn write_setup(
+  data_root: &Path,
+  node: &str,
+  outcome: &SetupOutcome,
+  copy_code: bool,
+  pc: bool,
+  machine: &Option<Result<String, String>>,
+) -> Result<(), VerbError> {
   if let Some(socket) = &outcome.herdr_socket {
     let path = setup_record(data_root, node);
     // The commit the code on the node now stands at, where this run laid its copy there, so agency knows when a
@@ -843,12 +928,12 @@ async fn stand(
     }
 
     // On a PC, whether its personal tools run confined, and why not where they cannot.
-    if place.far_end.is_some() {
+    if pc {
       record["confinement"] = json!(outcome.confinement.as_deref().unwrap_or("ready"));
     }
 
     // The machine a PC's Linux shell reads, by which another workplace tells whether this one holds the PC's far end.
-    if let Some(Ok(machine)) = &machine {
+    if let Some(Ok(machine)) = machine {
       record[SETUP_MACHINE] = Value::String(machine.clone());
     }
 
@@ -866,6 +951,17 @@ async fn stand(
     written.map_err(|why| VerbError::Refused(format!("{}: {why}", path.display())))?;
   }
 
+  Ok(())
+}
+
+// The workplace's state recorded and answered.
+async fn settled(
+  db: &DatabaseConnection,
+  node: &str,
+  copy_code: bool,
+  outcome: SetupOutcome,
+  notes: Vec<String>,
+) -> Result<Answer, VerbError> {
   let state = match (&outcome.home, outcome.missing.is_empty()) {
     (None, _) => "unreachable",
     (Some(_), true) => "ready",

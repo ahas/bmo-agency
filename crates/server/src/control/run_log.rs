@@ -14,12 +14,14 @@ use std::collections::HashMap;
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
+use sea_orm::{DatabaseConnection, QueryResult};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use store::{all, one};
 
 use super::{Call, Refused, Route, answer, bad, read_body};
 use crate::door::tool_clock::ClockNote;
+use crate::places::Ground;
 use crate::run_ledger;
 use crate::run_log::lines::{LINE_STATES, Line};
 use crate::run_log::{RunLog, Target};
@@ -354,6 +356,263 @@ fn own_lines(columns: &str, filter: &str, toward: Toward, limit: &str) -> String
 // back from its verdict and can be a second or two out.
 const ANCHOR_WINDOW_MS: i64 = 120_000;
 
+// The lines of the agent the reader reaches, none where they reach no agent its name covers.
+async fn reached_agent(
+  ground: &Ground,
+  acting: crate::access::Acting,
+  agent: &str,
+) -> Result<Option<Reached>, Refused> {
+  // A role's lines stand under its name and the names of its agents; a member reads only the lines of the
+  // agents they reach, and those names alone go into the queries (docs/api.md, 「Who a caller acts for」).
+  Ok(match acting {
+    crate::access::Acting::Service => Some(Reached::whole()),
+    crate::access::Acting::Person(_) => {
+      let chain = crate::organisation::resources::chain(ground);
+      let mut reach = crate::organisation::resources::Reach::new(ground, &chain, acting);
+      let own = all(
+        &ground.db,
+        &format!(r#"SELECT "name" FROM ({OWN_AGENTS}) AS "own""#),
+        vec![agent.to_owned().into()],
+      )
+      .await?;
+      let names = own.iter().map(|row| row.try_get::<String>("", "name")).collect::<Result<Vec<_>, _>>()?;
+      let reached = Reached::only(reach.reached_agents(&names).await?);
+
+      if reached.is_empty() {
+        // Nothing the path names stands in this reader's log: it answers as none stands there. A role's name
+        // carries no owner of its own, so the page goes on where any one of its agents is reached.
+        return Ok(None);
+      }
+
+      Some(reached)
+    }
+  })
+}
+
+// Which page of an agent's log is asked for.
+struct PageAsked {
+  limit: i64,
+  before: Option<i64>,
+  after: Option<i64>,
+  at: Option<i64>,
+  chat: Option<i64>,
+}
+
+impl PageAsked {
+  fn of(call: &Call) -> PageAsked {
+    let limit = call
+      .query("limit")
+      .and_then(|limit| limit.parse::<i64>().ok())
+      .unwrap_or(PAGE)
+      .clamp(1, PAGE);
+    let before = call.query("before").and_then(|before| before.parse::<i64>().ok());
+    let after = call.query("after").and_then(|after| after.parse::<i64>().ok());
+    let at = call.query("at").and_then(|at| at.parse::<i64>().ok());
+    let chat = call.query("chat").and_then(|chat| chat.parse::<i64>().ok());
+
+    PageAsked {
+      limit,
+      before,
+      after,
+      at,
+      chat,
+    }
+  }
+}
+
+// The rows of a page, whether they stand newest first, and whether lines stand before a page opened at a moment.
+struct Page {
+  rows: Vec<QueryResult>,
+  reversed: bool,
+  has_older: bool,
+}
+
+impl Page {
+  fn newest_first(rows: Vec<QueryResult>) -> Page {
+    Page {
+      rows,
+      reversed: true,
+      has_older: false,
+    }
+  }
+
+  fn oldest_first(rows: Vec<QueryResult>, has_older: bool) -> Page {
+    Page {
+      rows,
+      reversed: false,
+      has_older,
+    }
+  }
+}
+
+// One page of an agent's lines being read.
+struct OwnPage<'a> {
+  db: &'a DatabaseConnection,
+  agent: &'a str,
+  reached: Reached,
+  window: i64,
+}
+
+impl OwnPage<'_> {
+  async fn read(&self, asked: &PageAsked) -> Result<Page, Refused> {
+    match (asked.at, asked.after, asked.before) {
+      (Some(at), ..) => self.at_moment(at, asked.chat).await,
+      (None, Some(after), _) => Ok(Page::oldest_first(self.newer(after).await?, false)),
+      (None, None, Some(before)) => Ok(Page::newest_first(self.older(before).await?)),
+      (None, None, None) => Ok(Page::newest_first(self.newest().await?)),
+    }
+  }
+
+  async fn newer(&self, after: i64) -> Result<Vec<QueryResult>, Refused> {
+    let OwnPage {
+      db,
+      agent,
+      reached,
+      window,
+    } = self;
+    let (db, window) = (*db, *window);
+    let mut params = vec![(*agent).into(), after.into(), window.into()];
+
+    reached.push(&mut params);
+    Ok(
+      all(
+        db,
+        &own_lines(LINE_COLUMNS, &reached.filter(r#""id" > $2"#, 4), Toward::Newer, "$3"),
+        params,
+      )
+      .await?,
+    )
+  }
+
+  async fn older(&self, before: i64) -> Result<Vec<QueryResult>, Refused> {
+    let mut params = vec![self.agent.into(), before.into(), self.window.into()];
+
+    self.reached.push(&mut params);
+
+    Ok(
+      all(
+        self.db,
+        &own_lines(LINE_COLUMNS, &self.reached.filter(r#""id" < $2"#, 4), Toward::Older, "$3"),
+        params,
+      )
+      .await?,
+    )
+  }
+
+  async fn newest(&self) -> Result<Vec<QueryResult>, Refused> {
+    let mut params = vec![self.agent.into(), self.window.into()];
+
+    self.reached.push(&mut params);
+
+    Ok(
+      all(
+        self.db,
+        &own_lines(LINE_COLUMNS, &self.reached.filter("", 3), Toward::Older, "$2"),
+        params,
+      )
+      .await?,
+    )
+  }
+
+  // The page that opens on the run standing at a moment.
+  async fn at_moment(&self, at: i64, chat: Option<i64>) -> Result<Page, Refused> {
+    let first = self.first_line_at(at, chat).await?;
+
+    // A moment already pruned out of the log, or before its first line: the newest page stands in.
+    if first == 0 {
+      return Ok(Page::newest_first(self.newest().await?));
+    }
+
+    let rows = self.newer(first - 1).await?;
+    let mut params = vec![self.agent.into(), first.into()];
+
+    self.reached.push(&mut params);
+
+    let has_older = one(
+      self.db,
+      &own_lines(r#""id""#, &self.reached.filter(r#""id" < $2"#, 3), Toward::Older, "1"),
+      params,
+    )
+    .await?
+    .is_some();
+
+    Ok(Page::oldest_first(rows, has_older))
+  }
+
+  // The head of the run's stretch at the moment, 0 where none stands there.
+  async fn first_line_at(&self, at: i64, chat: Option<i64>) -> Result<i64, Refused> {
+    let OwnPage {
+      db, agent, reached, ..
+    } = self;
+    let db = *db;
+    // The first line written at or shortly after the moment, in the room named where one is, and the head
+    // of the unbroken stretch of its run: a run's name is not unique for ever.
+    let found = match chat {
+      Some(chat) => {
+        let mut params = vec![(*agent).into(), at.into(), (at + ANCHOR_WINDOW_MS).into(), chat.into()];
+
+        reached.push(&mut params);
+        one(
+          db,
+          &format!(
+            r#"SELECT "id", "run" FROM "agent_log"
+               WHERE {OWN_LINES} AND "chat_id" = $4 AND "at" >= $2 AND "at" <= $3{r} ORDER BY "id" ASC LIMIT 1"#,
+            r = reached.appended(5)
+          ),
+          params,
+        )
+        .await?
+      }
+      None => {
+        let mut params = vec![(*agent).into(), at.into(), (at + ANCHOR_WINDOW_MS).into()];
+
+        reached.push(&mut params);
+        one(
+          db,
+          &format!(
+            r#"SELECT "id", "run" FROM "agent_log"
+               WHERE {OWN_LINES} AND "at" >= $2 AND "at" <= $3{r} ORDER BY "id" ASC LIMIT 1"#,
+            r = reached.appended(4)
+          ),
+          params,
+        )
+        .await?
+      }
+    };
+
+    Ok(match found {
+      Some(found) => {
+        let id: i64 = found.try_get("", "id")?;
+        let run: String = found.try_get("", "run")?;
+        let mut params = vec![(*agent).into(), id.into(), run.clone().into()];
+
+        reached.push(&mut params);
+        let before_run = one(
+          db,
+          &own_lines(r#""id""#, &reached.filter(r#""id" < $2 AND "run" <> $3"#, 4), Toward::Older, "1"),
+          params,
+        )
+        .await?
+        .and_then(|row| row.try_get::<i64>("", "id").ok())
+        .unwrap_or(0);
+        let mut params = vec![(*agent).into(), run.into(), before_run.into()];
+
+        reached.push(&mut params);
+        let head = one(
+          db,
+          &own_lines(r#""id""#, &reached.filter(r#""run" = $2 AND "id" > $3"#, 4), Toward::Newer, "1"),
+          params,
+        )
+        .await?
+        .and_then(|row| row.try_get::<i64>("", "id").ok());
+
+        head.unwrap_or(id)
+      }
+      None => 0,
+    })
+  }
+}
+
 /// One agent's log across its runs (docs/api.md, 「log-lines」): its newest page, the page before an id, the
 /// pages after one, and the page standing at a moment. The same line shape as a run's log, narrowed to the
 /// agent, with `hasMore` for the direction the page was read towards and `hasOlder` for the lines before a
@@ -371,180 +630,26 @@ impl Route for AgentLogLines {
       return Err(bad("agentName (an agent's name) is required"));
     }
 
-    let db = call.store();
-    let limit = call
-      .query("limit")
-      .and_then(|limit| limit.parse::<i64>().ok())
-      .unwrap_or(PAGE)
-      .clamp(1, PAGE);
-    let window = limit + 1;
-    let before = call.query("before").and_then(|before| before.parse::<i64>().ok());
-    let after = call.query("after").and_then(|after| after.parse::<i64>().ok());
-    let at = call.query("at").and_then(|at| at.parse::<i64>().ok());
-    let chat = call.query("chat").and_then(|chat| chat.parse::<i64>().ok());
-    // A role's lines stand under its name and the names of its agents; a member reads only the lines of the
-    // agents they reach, and those names alone go into the queries (docs/api.md, 「Who a caller acts for」).
     let acting = crate::access::Acting::of(&call).await?;
-    let reached = match acting {
-      crate::access::Acting::Service => Reached::whole(),
-      crate::access::Acting::Person(_) => {
-        let chain = crate::organisation::resources::chain(call.ground());
-        let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
-        let own = all(
-          db,
-          &format!(r#"SELECT "name" FROM ({OWN_AGENTS}) AS "own""#),
-          vec![agent.clone().into()],
-        )
-        .await?;
-        let names =
-          own.iter().map(|row| row.try_get::<String>("", "name")).collect::<Result<Vec<_>, _>>()?;
-        let reached = Reached::only(reach.reached_agents(&names).await?);
-
-        if reached.is_empty() {
-          // Nothing the path names stands in this reader's log: it answers as none stands there. A role's name
-          // carries no owner of its own, so the page goes on where any one of its agents is reached.
-          return Ok(answer(StatusCode::OK, json!({ "items": [], "hasMore": false, "hasOlder": false })));
-        }
-
-        reached
-      }
+    let Some(reached) = reached_agent(call.ground(), acting, &agent).await? else {
+      // Nothing the path names stands in this reader's log: it answers as none stands there. A role's name
+      // carries no owner of its own, so the page goes on where any one of its agents is reached.
+      return Ok(answer(StatusCode::OK, json!({ "items": [], "hasMore": false, "hasOlder": false })));
     };
-    let rows;
-    let mut reversed = false;
-    let mut has_older = false;
-
-    if let Some(at) = at {
-      // The first line written at or shortly after the moment, in the room named where one is, and the head
-      // of the unbroken stretch of its run: a run's name is not unique for ever.
-      let found = match chat {
-        Some(chat) => {
-          let mut params =
-            vec![agent.clone().into(), at.into(), (at + ANCHOR_WINDOW_MS).into(), chat.into()];
-
-          reached.push(&mut params);
-          one(
-            db,
-            &format!(
-              r#"SELECT "id", "run" FROM "agent_log"
-                 WHERE {OWN_LINES} AND "chat_id" = $4 AND "at" >= $2 AND "at" <= $3{r} ORDER BY "id" ASC LIMIT 1"#,
-              r = reached.appended(5)
-            ),
-            params,
-          )
-          .await?
-        }
-        None => {
-          let mut params = vec![agent.clone().into(), at.into(), (at + ANCHOR_WINDOW_MS).into()];
-
-          reached.push(&mut params);
-          one(
-            db,
-            &format!(
-              r#"SELECT "id", "run" FROM "agent_log"
-                 WHERE {OWN_LINES} AND "at" >= $2 AND "at" <= $3{r} ORDER BY "id" ASC LIMIT 1"#,
-              r = reached.appended(4)
-            ),
-            params,
-          )
-          .await?
-        }
-      };
-
-      let first = match found {
-        Some(found) => {
-          let id: i64 = found.try_get("", "id")?;
-          let run: String = found.try_get("", "run")?;
-          let mut params = vec![agent.clone().into(), id.into(), run.clone().into()];
-
-          reached.push(&mut params);
-          let before_run = one(
-            db,
-            &own_lines(r#""id""#, &reached.filter(r#""id" < $2 AND "run" <> $3"#, 4), Toward::Older, "1"),
-            params,
-          )
-          .await?
-          .and_then(|row| row.try_get::<i64>("", "id").ok())
-          .unwrap_or(0);
-          let mut params = vec![agent.clone().into(), run.into(), before_run.into()];
-
-          reached.push(&mut params);
-          let head = one(
-            db,
-            &own_lines(r#""id""#, &reached.filter(r#""run" = $2 AND "id" > $3"#, 4), Toward::Newer, "1"),
-            params,
-          )
-          .await?
-          .and_then(|row| row.try_get::<i64>("", "id").ok());
-
-          head.unwrap_or(id)
-        }
-        None => 0,
-      };
-
-      if first == 0 {
-        // A moment already pruned out of the log, or before its first line: the newest page stands in.
-        let mut params = vec![agent.clone().into(), window.into()];
-
-        reached.push(&mut params);
-        rows =
-          all(db, &own_lines(LINE_COLUMNS, &reached.filter("", 3), Toward::Older, "$2"), params).await?;
-        reversed = true;
-      } else {
-        let mut params = vec![agent.clone().into(), (first - 1).into(), window.into()];
-
-        reached.push(&mut params);
-        rows = all(
-          db,
-          &own_lines(LINE_COLUMNS, &reached.filter(r#""id" > $2"#, 4), Toward::Newer, "$3"),
-          params,
-        )
-        .await?;
-        let mut params = vec![agent.clone().into(), first.into()];
-
-        reached.push(&mut params);
-        has_older = one(
-          db,
-          &own_lines(r#""id""#, &reached.filter(r#""id" < $2"#, 3), Toward::Older, "1"),
-          params,
-        )
-        .await?
-        .is_some();
-      }
-    } else if let Some(after) = after {
-      let mut params = vec![agent.clone().into(), after.into(), window.into()];
-
-      reached.push(&mut params);
-      rows = all(
-        db,
-        &own_lines(LINE_COLUMNS, &reached.filter(r#""id" > $2"#, 4), Toward::Newer, "$3"),
-        params,
-      )
-      .await?;
-    } else {
-      rows = match before {
-        Some(before) => {
-          let mut params = vec![agent.clone().into(), before.into(), window.into()];
-
-          reached.push(&mut params);
-          all(
-            db,
-            &own_lines(LINE_COLUMNS, &reached.filter(r#""id" < $2"#, 4), Toward::Older, "$3"),
-            params,
-          )
-          .await?
-        }
-        None => {
-          let mut params = vec![agent.clone().into(), window.into()];
-
-          reached.push(&mut params);
-          all(db, &own_lines(LINE_COLUMNS, &reached.filter("", 3), Toward::Older, "$2"), params).await?
-        }
-      };
-      reversed = true;
-    }
-
-    let has_more = rows.len() as i64 > limit;
-    let mut rows: Vec<_> = rows.into_iter().take(limit as usize).collect();
+    let asked = PageAsked::of(&call);
+    let page = OwnPage {
+      db: call.store(),
+      agent: &agent,
+      reached,
+      window: asked.limit + 1,
+    };
+    let Page {
+      rows,
+      reversed,
+      has_older,
+    } = page.read(&asked).await?;
+    let has_more = rows.len() as i64 > asked.limit;
+    let mut rows: Vec<_> = rows.into_iter().take(asked.limit as usize).collect();
 
     if reversed {
       rows.reverse();
@@ -553,7 +658,7 @@ impl Route for AgentLogLines {
     let mut held = HashMap::new();
 
     for row in rows {
-      lines.push(line_of(db, row, &mut held).await?);
+      lines.push(line_of(call.store(), row, &mut held).await?);
     }
 
     Ok(answer(

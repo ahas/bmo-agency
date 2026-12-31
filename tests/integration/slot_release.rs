@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agency_server::control::{Front, router};
+use agency_server::events::Subscription;
 use agency_server::herdr_backend::{HerdrSessions, SessionChanged};
 use agency_server::order_run::dispatch;
 use agency_server::order_run::dispatch::{Asked, Wanted};
@@ -17,7 +18,8 @@ use agency_server::places::{Ground, Places};
 use agency_server::queue::running::EXECUTION_CANCEL_PREFIX;
 use agency_server::run_pickup;
 use agent_session::{
-  Apart, FaultKind, Mapping, Resume, Scope, Send, SendContext, Sessions, Start, WorkParts,
+  Apart, Fault, FaultKind, Mapping, Resume, Scope, Send, SendContext, SendEnd, SessionId, Sessions, Start,
+  WorkParts,
 };
 use common::Scratch;
 use common::herdr::HerdrModel;
@@ -75,6 +77,65 @@ fn work(cwd: &str, run: &str) -> WorkParts {
   }
 }
 
+// A send running in the session whose lease was just given back.
+struct Release {
+  sessions: Arc<HerdrSessions>,
+  id: SessionId,
+  going: tokio::task::JoinHandle<Result<SendEnd, Fault>>,
+  ends: Subscription<SessionChanged>,
+  line: Ground,
+}
+
+async fn the_session_ends_once_its_send_has_ended(release: Release) {
+  let Release {
+    sessions,
+    id,
+    going,
+    mut ends,
+    line,
+  } = release;
+
+  // The session is ended under its send only once the send has ended: the stop is put to the send first.
+  let cutting = sessions.clone();
+  let session = id.clone();
+  let cut = tokio::spawn(async move { cutting.end_under_runs(&session, "released").await });
+  let marker = format!("{EXECUTION_CANCEL_PREFIX}research-9-round");
+
+  for _ in 0..250 {
+    if going.is_finished() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+
+  assert!(going.is_finished(), "the send reads the stop and ends");
+
+  let end = going.await.unwrap().unwrap();
+
+  assert_eq!(
+    (end.ending.as_deref(), end.reason.as_deref(), &end.failure),
+    (Some("stopped"), Some("released"), &None),
+    "a stop, never a failure: {end:?}"
+  );
+  cut.await.unwrap().unwrap();
+  let ended = loop {
+    match ends.ready() {
+      Some(change) if change.end.is_some() => break change,
+      Some(_) => continue,
+      None => panic!("the end is published"),
+    }
+  };
+
+  assert_eq!(ended.end.and_then(|end| end.reason), Some("released".to_owned()));
+  assert_eq!(sessions.read_state(&id, None).await.unwrap_err().kind, FaultKind::Unknown);
+  assert_eq!(
+    agency_server::queue::settings::get(&line.db, &marker).await.unwrap(),
+    None,
+    "the stop is taken back once its send has ended, refusing no later send"
+  );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_owner_s_release_under_a_running_send_cuts_it_and_ends_its_session_only_once_it_has_ended() {
   let scratch = Scratch::new().await;
@@ -123,7 +184,7 @@ async fn an_owner_s_release_under_a_running_send_cuts_it_and_ends_its_session_on
     home.path().join("data"),
   );
   let service = common::service(&scratch, &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))]);
-  let mut ends = service.events.subscribe::<SessionChanged>();
+  let ends = service.events.subscribe::<SessionChanged>();
   let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
   let sessions = Arc::new(HerdrSessions::new(Places::new(ground, Arc::default())));
   let started = sessions
@@ -188,45 +249,14 @@ async fn an_owner_s_release_under_a_running_send_cuts_it_and_ends_its_session_on
     ("released", Some(dispatch::BY_OWNER))
   );
 
-  // The session is ended under its send only once the send has ended: the stop is put to the send first.
-  let cutting = sessions.clone();
-  let session = started.id.clone();
-  let cut = tokio::spawn(async move { cutting.end_under_runs(&session, "released").await });
-  let marker = format!("{EXECUTION_CANCEL_PREFIX}research-9-round");
-
-  for _ in 0..250 {
-    if going.is_finished() {
-      break;
-    }
-
-    tokio::time::sleep(Duration::from_millis(20)).await;
-  }
-
-  assert!(going.is_finished(), "the send reads the stop and ends");
-
-  let end = going.await.unwrap().unwrap();
-
-  assert_eq!(
-    (end.ending.as_deref(), end.reason.as_deref(), &end.failure),
-    (Some("stopped"), Some("released"), &None),
-    "a stop, never a failure: {end:?}"
-  );
-  cut.await.unwrap().unwrap();
-  let ended = loop {
-    match ends.ready() {
-      Some(change) if change.end.is_some() => break change,
-      Some(_) => continue,
-      None => panic!("the end is published"),
-    }
-  };
-
-  assert_eq!(ended.end.and_then(|end| end.reason), Some("released".to_owned()));
-  assert_eq!(sessions.read_state(&started.id, None).await.unwrap_err().kind, FaultKind::Unknown);
-  assert_eq!(
-    agency_server::queue::settings::get(&line.db, &marker).await.unwrap(),
-    None,
-    "the stop is taken back once its send has ended, refusing no later send"
-  );
+  the_session_ends_once_its_send_has_ended(Release {
+    sessions,
+    id: started.id,
+    going,
+    ends,
+    line,
+  })
+  .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

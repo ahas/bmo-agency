@@ -556,12 +556,7 @@ async fn place(
   said: &mut (impl AsyncWrite + Unpin),
 ) -> Answered {
   let source = owned.apps.join(tool);
-  let shape = if source.join(MCP_FILE).is_file() {
-    McpFile::read(&source).map(Shape::Mcp)
-  } else {
-    Manifest::read(&source).map(Shape::App)
-  };
-  let shape = match shape {
+  let shape = match Shape::read(&source) {
     Ok(shape) => shape,
     Err(why) => {
       return Answered::Refused {
@@ -579,29 +574,8 @@ async fn place(
     Shape::Mcp(file) => (&file.server.name, file.server.build.as_deref(), vec![MCP_FILE.to_owned()], false),
   };
 
-  if named != tool {
-    let why = match &shape {
-      Shape::App(_) => format!("the app {tool}'s manifest names the tool {named}, not its folder's name"),
-      Shape::Mcp(_) => {
-        format!("the app {tool}'s {MCP_FILE} names the server {named}, not its folder's name")
-      }
-    };
-
-    return Answered::Refused { why };
-  }
-
-  if let Shape::Mcp(file) = &shape {
-    let asks = file.asks();
-    let (network, secrets) = carried;
-
-    if asks.network.iter().any(|address| !network.contains(address))
-      || asks.secrets.iter().any(|secret| !secrets.contains_key(secret))
-    {
-      return Answered::Wants {
-        network: asks.network,
-        secrets: asks.secrets,
-      };
-    }
+  if let Some(refused) = shape.refused(tool, named, carried) {
+    return refused;
   }
 
   let version = fresh();
@@ -614,135 +588,24 @@ async fn place(
     };
   }
 
-  match build.filter(|build| !build.trim().is_empty()) {
-    Some(build) => {
-      if !program_stands(&runner.bwrap) {
-        return Answered::Refused {
-          why: format!(
-            "bubblewrap ({}) is not on this machine, and an app builds confined or not at all",
-            runner.bwrap
-          ),
-        };
-      }
-
-      // The kit and the runtime the runner finds, where both stand.
-      let runtime = crate::runner::program_path("bun");
-      let kit = runner.kit.as_deref().filter(|kit| kit.is_dir()).zip(runtime.as_deref());
-      let built = tokio::process::Command::new(&runner.bwrap)
-        .args(build_words(&source, &staged, build, kit))
-        .env_clear()
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn();
-      let mut child = match built {
-        Ok(child) => child,
-        Err(why) => {
-          return Answered::Refused {
-            why: format!("bubblewrap ({}) could not be started: {why}", runner.bwrap),
-          };
-        }
-      };
-      let mut errors = child.stderr.take().map(|stderr| BufReader::new(stderr).lines());
-      let mut last = Vec::new();
-      let mut rest = Vec::new();
-      let gone = input.read_to_end(&mut rest);
-
-      tokio::pin!(gone);
-
-      loop {
-        tokio::select! {
-          line = next_line(&mut errors) => match line {
-            Some(line) => {
-              let _ = said.write_all(Answered::Said { line: line.clone() }.line().as_bytes()).await;
-              last.push(line);
-
-              if last.len() > 5 {
-                last.remove(0);
-              }
-            }
-            None => break,
-          },
-          _ = &mut gone => {
-            let _ = child.start_kill();
-            let _ = child.wait().await;
-
-            return Answered::Refused { why: "the caller went away before the build ended".to_owned() };
-          }
-        }
-      }
-
-      let ended = child.wait().await.ok();
-
-      if !ended.is_some_and(|status| status.success()) {
-        return Answered::Refused {
-          why: format!("the app {tool}'s build failed: {}", last.join("\n")),
-        };
-      }
-
-      for file in files {
-        if !inside(&file) {
-          return Answered::Refused {
-            why: format!("its manifest names {file}, which is not inside its folder"),
-          };
-        }
-
-        let to = staged.join(&file);
-
-        if let Some(parent) = to.parent()
-          && let Err(why) = std::fs::create_dir_all(parent)
-        {
-          return Answered::Refused {
-            why: format!("{}: {why}", parent.display()),
-          };
-        }
-
-        if let Err(why) = std::fs::copy(source.join(&file), &to) {
-          return Answered::Refused {
-            why: format!("{file} could not be copied: {why}"),
-          };
-        }
-      }
-    }
-    None => {
-      if let Err(why) = copy_tree(&source, &staged) {
-        return Answered::Refused {
-          why: format!("{} could not be copied: {why}", source.display()),
-        };
-      }
-    }
-  }
-
-  if screen && let Err(why) = write_index(&staged) {
-    return Answered::Refused {
-      why: format!("the app {tool}'s placed version: {why}"),
-    };
-  }
-
-  if let Shape::Mcp(file) = &shape
-    && let Err(why) = listed_into(runner, owned, tool, &staged, file, carried, input, said).await
-  {
-    return Answered::Refused {
-      why: format!("the MCP server {tool}: {why}"),
-    };
-  }
-
-  // The source the version was placed from, kept inside it, so a version shared later is shared as it was built.
-  if let Some(source) = source_files(&source)
-    && let Ok(text) = serde_json::to_string(&source)
-  {
-    let _ = std::fs::write(staged.join(SOURCE_KEPT), text);
-  }
-
-  let files = match description(&staged) {
-    Ok(files) => files,
-    Err(why) => {
-      return Answered::Refused {
-        why: format!("the app {tool}'s placed version: {why}"),
-      };
-    }
+  let copied = match build.filter(|build| !build.trim().is_empty()) {
+    Some(build) => built(runner, tool, &source, &staged, build, input, said)
+      .await
+      .and_then(|()| copy_named(&source, &staged, files)),
+    None => copy_tree(&source, &staged).map_err(|why| Answered::Refused {
+      why: format!("{} could not be copied: {why}", source.display()),
+    }),
   };
+
+  if let Err(refused) = copied {
+    return refused;
+  }
+
+  let files =
+    match finished(runner, owned, tool, &shape, &source, &staged, screen, carried, input, said).await {
+      Ok(files) => files,
+      Err(refused) => return refused,
+    };
   let placed = owned.versions(tool).join(&version);
 
   if let Err(why) = std::fs::rename(&staged, &placed) {
@@ -753,6 +616,193 @@ async fn place(
 
   staging.0 = None;
   Answered::Placed { version, files }
+}
+
+impl Shape {
+  fn read(source: &Path) -> Result<Shape, String> {
+    if source.join(MCP_FILE).is_file() {
+      McpFile::read(source).map(Shape::Mcp)
+    } else {
+      Manifest::read(source).map(Shape::App)
+    }
+  }
+
+  // Why the folder's description is not placed: it names another tool, or asks for what the place carries none of.
+  fn refused(&self, tool: &str, named: &str, carried: Carried<'_>) -> Option<Answered> {
+    if named != tool {
+      let why = match self {
+        Shape::App(_) => format!("the app {tool}'s manifest names the tool {named}, not its folder's name"),
+        Shape::Mcp(_) => {
+          format!("the app {tool}'s {MCP_FILE} names the server {named}, not its folder's name")
+        }
+      };
+
+      return Some(Answered::Refused { why });
+    }
+
+    if let Shape::Mcp(file) = self {
+      let asks = file.asks();
+      let (network, secrets) = carried;
+
+      if asks.network.iter().any(|address| !network.contains(address))
+        || asks.secrets.iter().any(|secret| !secrets.contains_key(secret))
+      {
+        return Some(Answered::Wants {
+          network: asks.network,
+          secrets: asks.secrets,
+        });
+      }
+    }
+
+    None
+  }
+}
+
+// The app's build run confined into the staged folder, its error lines said as they come.
+async fn built(
+  runner: &Runner,
+  tool: &str,
+  source: &Path,
+  staged: &Path,
+  build: &str,
+  input: &mut (impl AsyncRead + Unpin),
+  said: &mut (impl AsyncWrite + Unpin),
+) -> Result<(), Answered> {
+  if !program_stands(&runner.bwrap) {
+    return Err(Answered::Refused {
+      why: format!(
+        "bubblewrap ({}) is not on this machine, and an app builds confined or not at all",
+        runner.bwrap
+      ),
+    });
+  }
+
+  // The kit and the runtime the runner finds, where both stand.
+  let runtime = crate::runner::program_path("bun");
+  let kit = runner.kit.as_deref().filter(|kit| kit.is_dir()).zip(runtime.as_deref());
+  let built = tokio::process::Command::new(&runner.bwrap)
+    .args(build_words(source, staged, build, kit))
+    .env_clear()
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::piped())
+    .kill_on_drop(true)
+    .spawn();
+  let mut child = match built {
+    Ok(child) => child,
+    Err(why) => {
+      return Err(Answered::Refused {
+        why: format!("bubblewrap ({}) could not be started: {why}", runner.bwrap),
+      });
+    }
+  };
+  let mut errors = child.stderr.take().map(|stderr| BufReader::new(stderr).lines());
+  let mut last = Vec::new();
+  let mut rest = Vec::new();
+  let gone = input.read_to_end(&mut rest);
+
+  tokio::pin!(gone);
+
+  loop {
+    tokio::select! {
+      line = next_line(&mut errors) => match line {
+        Some(line) => {
+          let _ = said.write_all(Answered::Said { line: line.clone() }.line().as_bytes()).await;
+          last.push(line);
+
+          if last.len() > 5 {
+            last.remove(0);
+          }
+        }
+        None => break,
+      },
+      _ = &mut gone => {
+        let _ = child.start_kill();
+        let _ = child.wait().await;
+
+        return Err(Answered::Refused { why: "the caller went away before the build ended".to_owned() });
+      }
+    }
+  }
+
+  let ended = child.wait().await.ok();
+
+  if !ended.is_some_and(|status| status.success()) {
+    return Err(Answered::Refused {
+      why: format!("the app {tool}'s build failed: {}", last.join("\n")),
+    });
+  }
+
+  Ok(())
+}
+
+// The files the manifest names copied beside what the build made.
+fn copy_named(source: &Path, staged: &Path, files: Vec<String>) -> Result<(), Answered> {
+  for file in files {
+    if !inside(&file) {
+      return Err(Answered::Refused {
+        why: format!("its manifest names {file}, which is not inside its folder"),
+      });
+    }
+
+    let to = staged.join(&file);
+
+    if let Some(parent) = to.parent()
+      && let Err(why) = std::fs::create_dir_all(parent)
+    {
+      return Err(Answered::Refused {
+        why: format!("{}: {why}", parent.display()),
+      });
+    }
+
+    if let Err(why) = std::fs::copy(source.join(&file), &to) {
+      return Err(Answered::Refused {
+        why: format!("{file} could not be copied: {why}"),
+      });
+    }
+  }
+
+  Ok(())
+}
+
+// What a staged version is given before it is placed, and the description of the files it holds.
+#[allow(clippy::too_many_arguments)]
+async fn finished(
+  runner: &Runner,
+  owned: &Owned,
+  tool: &str,
+  shape: &Shape,
+  source: &Path,
+  staged: &Path,
+  screen: bool,
+  carried: Carried<'_>,
+  input: &mut (impl AsyncRead + Unpin),
+  said: &mut (impl AsyncWrite + Unpin),
+) -> Result<BTreeMap<String, String>, Answered> {
+  if screen && let Err(why) = write_index(staged) {
+    return Err(Answered::Refused {
+      why: format!("the app {tool}'s placed version: {why}"),
+    });
+  }
+
+  if let Shape::Mcp(file) = shape
+    && let Err(why) = listed_into(runner, owned, tool, staged, file, carried, input, said).await
+  {
+    return Err(Answered::Refused {
+      why: format!("the MCP server {tool}: {why}"),
+    });
+  }
+
+  // The source the version was placed from, kept inside it, so a version shared later is shared as it was built.
+  if let Some(source) = source_files(source)
+    && let Ok(text) = serde_json::to_string(&source)
+  {
+    let _ = std::fs::write(staged.join(SOURCE_KEPT), text);
+  }
+
+  description(staged).map_err(|why| Answered::Refused {
+    why: format!("the app {tool}'s placed version: {why}"),
+  })
 }
 
 // An MCP server's staged version given its manifest: its tools listed by the runner's own binary run confined as a

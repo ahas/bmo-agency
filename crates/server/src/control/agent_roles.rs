@@ -335,55 +335,11 @@ impl Fields {
     }
 
     if let Some(bundles) = body.get("bundles") {
-      let named: Option<Vec<&str>> =
-        bundles.as_array().and_then(|list| list.iter().map(Value::as_str).collect());
-      let Some(named) = named.filter(|named| named.iter().all(|bundle| ROLES.declares_bundle(bundle)))
-      else {
-        return Err(unprocessable(bundles_refusal()));
-      };
-      let mut given: Vec<String> = Vec::with_capacity(named.len());
-
-      for bundle in named {
-        if !given.iter().any(|one| one == bundle) {
-          given.push(bundle.to_owned());
-        }
-      }
-
-      fields.bundles = Some(given);
+      fields.bundles = Some(bundles_of(bundles)?);
     }
 
     if let Some(skills) = body.get("skills") {
-      fields.skills = Some(match skills {
-        Value::Null => None,
-        Value::Array(list) => {
-          let mut named: Vec<String> = Vec::with_capacity(list.len());
-
-          for one in list {
-            let Some(name) = one.as_str().map(str::trim).filter(|name| !name.is_empty()) else {
-              return Err(unprocessable(
-                "skills: A role's skills are a list of skill names, or null for none set.",
-              ));
-            };
-
-            if !carried.contains(name) {
-              return Err(unprocessable(format!(
-                "skills: {name} is no skill this release carries or a service offers."
-              )));
-            }
-
-            if !named.iter().any(|held| held == name) {
-              named.push(name.to_owned());
-            }
-          }
-
-          Some(named)
-        }
-        _ => {
-          return Err(unprocessable(
-            "skills: A role's skills are a list of skill names, or null for none set.",
-          ));
-        }
-      });
+      fields.skills = Some(skills_of(skills, carried)?);
     }
 
     if let Some(line) = body.get("line") {
@@ -416,56 +372,121 @@ impl Fields {
     }
 
     if let Some(named) = body.get("providerPromptsFollowRelease") {
-      let Some(list) = named.as_array() else {
-        return Err(unprocessable(
-          "providerPromptsFollowRelease: a list of providers whose prompt is to follow the release.",
-        ));
-      };
-
-      for provider in list {
-        let Some(provider) = provider.as_str() else {
-          return Err(unprocessable(
-            "providerPromptsFollowRelease: a list of providers whose prompt is to follow the release.",
-          ));
-        };
-
-        if super::harness::named(provider).is_err() {
-          return Err(unprocessable(format!(
-            "providerPromptsFollowRelease: {provider} is no provider of this build."
-          )));
-        }
-
-        if !fields.provider_prompts_follow_release.iter().any(|one| one == provider) {
-          fields.provider_prompts_follow_release.push(provider.to_owned());
-        }
-      }
+      fields.provider_prompts_follow_release = providers_following(named)?;
     }
 
     // A provider prompt is named by a provider of this build, and is text or null (docs/agent-roles.md,
     // 「A role's provider prompts」).
     if let Some(named) = body.get("providerPrompts") {
-      let Some(named) = named.as_object() else {
-        return Err(unprocessable(PROVIDER_PROMPTS_REFUSAL));
-      };
-
-      for (provider, text) in named {
-        if super::harness::named(provider).is_err() {
-          return Err(unprocessable(format!("providerPrompts: {provider} is no provider of this build.")));
-        }
-
-        let text = match text {
-          Value::Null => None,
-          Value::String(text) if !text.trim().is_empty() => Some(text.clone()),
-          Value::String(_) => None,
-          _ => return Err(unprocessable(PROVIDER_PROMPTS_REFUSAL)),
-        };
-
-        fields.provider_prompts.insert(provider.clone(), text);
-      }
+      fields.provider_prompts_lay(named)?;
     }
 
     Ok(fields)
   }
+
+  fn provider_prompts_lay(&mut self, named: &Value) -> Result<(), Refused> {
+    let Some(named) = named.as_object() else {
+      return Err(unprocessable(PROVIDER_PROMPTS_REFUSAL));
+    };
+
+    for (provider, text) in named {
+      if super::harness::named(provider).is_err() {
+        return Err(unprocessable(format!("providerPrompts: {provider} is no provider of this build.")));
+      }
+
+      let text = match text {
+        Value::Null => None,
+        Value::String(text) if !text.trim().is_empty() => Some(text.clone()),
+        Value::String(_) => None,
+        _ => return Err(unprocessable(PROVIDER_PROMPTS_REFUSAL)),
+      };
+
+      self.provider_prompts.insert(provider.clone(), text);
+    }
+
+    Ok(())
+  }
+}
+
+fn bundles_of(bundles: &Value) -> Result<Vec<String>, Refused> {
+  let named: Option<Vec<&str>> =
+    bundles.as_array().and_then(|list| list.iter().map(Value::as_str).collect());
+  let Some(named) = named.filter(|named| named.iter().all(|bundle| ROLES.declares_bundle(bundle))) else {
+    return Err(unprocessable(bundles_refusal()));
+  };
+  let mut given: Vec<String> = Vec::with_capacity(named.len());
+
+  for bundle in named {
+    if !given.iter().any(|one| one == bundle) {
+      given.push(bundle.to_owned());
+    }
+  }
+
+  Ok(given)
+}
+
+fn skills_of(skills: &Value, carried: &BTreeSet<String>) -> Result<Option<Vec<String>>, Refused> {
+  Ok(match skills {
+    Value::Null => None,
+    Value::Array(list) => {
+      let mut named: Vec<String> = Vec::with_capacity(list.len());
+
+      for one in list {
+        let Some(name) = one.as_str().map(str::trim).filter(|name| !name.is_empty()) else {
+          return Err(unprocessable(
+            "skills: A role's skills are a list of skill names, or null for none set.",
+          ));
+        };
+
+        if !carried.contains(name) {
+          return Err(unprocessable(format!(
+            "skills: {name} is no skill this release carries or a service offers."
+          )));
+        }
+
+        if !named.iter().any(|held| held == name) {
+          named.push(name.to_owned());
+        }
+      }
+
+      Some(named)
+    }
+    _ => {
+      return Err(unprocessable(
+        "skills: A role's skills are a list of skill names, or null for none set.",
+      ));
+    }
+  })
+}
+
+// The providers whose prompt is to follow the release, each once.
+fn providers_following(named: &Value) -> Result<Vec<String>, Refused> {
+  let mut following: Vec<String> = Vec::new();
+
+  let Some(list) = named.as_array() else {
+    return Err(unprocessable(
+      "providerPromptsFollowRelease: a list of providers whose prompt is to follow the release.",
+    ));
+  };
+
+  for provider in list {
+    let Some(provider) = provider.as_str() else {
+      return Err(unprocessable(
+        "providerPromptsFollowRelease: a list of providers whose prompt is to follow the release.",
+      ));
+    };
+
+    if super::harness::named(provider).is_err() {
+      return Err(unprocessable(format!(
+        "providerPromptsFollowRelease: {provider} is no provider of this build."
+      )));
+    }
+
+    if !following.iter().any(|one| one == provider) {
+      following.push(provider.to_owned());
+    }
+  }
+  Ok(following)
 }
 
 // A list of names as its column keeps it: a JSON list, or none.

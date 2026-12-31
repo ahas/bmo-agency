@@ -4,6 +4,9 @@
 //! sessions held and ends the program standing on them, so the next send stands the road the row names now. A
 //! room's supervisor's road moved hands each room's session over (`setting_handovers`).
 
+use agency_server::herdr_backend::HerdrSessions;
+use agency_server::places::Ground;
+
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 
@@ -14,7 +17,6 @@ async fn a_supervisor_program_on_an_old_model_is_stale_for_its_pin_and_left_stan
   use agency_server::Service;
   use agency_server::config::Config;
   use agency_server::lines::place::{Place, Program};
-  use agency_server::places::Ground;
   use agent_host::place::ResidentCommand;
   use harness_providers::Machine;
 
@@ -68,97 +70,22 @@ async fn a_supervisor_program_on_an_old_model_is_stale_for_its_pin_and_left_stan
   assert!(place.program().is_some(), "the check signals nothing: the handover lets the program go");
 }
 
-#[tokio::test]
-async fn a_road_moved_on_the_row_takes_the_program_standing_on_the_sessions_it_held_down() {
-  use std::collections::HashMap;
-  use std::sync::Arc;
-
-  use agency_server::Service;
-  use agency_server::config::Config;
-  use agency_server::herdr_backend::{HerdrSessions, agent_session};
+async fn a_room_s_own_program_is_taken_down_too(
+  scratch: &Scratch,
+  ground: &Ground,
+  sessions: &HerdrSessions,
+  home: &std::path::Path,
+) {
   use agency_server::lines::place::{Place, Program};
-  use agency_server::places::{Ground, Places};
   use agency_server::supervisor_run::own_rooms::Lane;
-  use agency_server::supervisor_run::replacement::owed;
   use agent_host::place::ResidentCommand;
-  use harness_providers::Machine;
 
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let variables: HashMap<String, String> = HashMap::new();
-  let service =
-    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
-  let machine = Machine::with_env(
-    [
-      ("HOME".to_owned(), home.path().to_string_lossy().into_owned()),
-      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
-    ],
-    home.path().join("data"),
-  );
-  let ground = Ground::new(&service, &machine, None);
-  let place = Place::of(&ground.roots.data, "chat-agent");
-
-  supervisor(
-    scratch.db(),
-    "chat-agent",
-    &[
-      ("provider", "registered".into()),
-      ("model", "next-registration".into()),
-      ("session_id", "s-1".into()),
-    ],
-  )
-  .await;
-
-  let standing = Program {
-    identity: "old-road".into(),
-    command: ResidentCommand {
-      args: vec!["claude".into(), "--model".into(), "flash-next-coder@n3".into()],
-      cwd: home.path().to_path_buf(),
-      env: [].into(),
-      login_file: None,
-    },
-    restart: Some(ResidentCommand {
-      args: vec![
-        "claude".into(),
-        "--model".into(),
-        "flash-next-coder@n3".into(),
-        "--resume".into(),
-        "s-1".into(),
-      ],
-      cwd: home.path().to_path_buf(),
-      env: [].into(),
-      login_file: None,
-    }),
-    opened: None,
-  };
-
-  std::fs::create_dir_all(&place.path).unwrap();
-  std::fs::write(place.path.join("program.json"), serde_json::to_vec(&standing).unwrap()).unwrap();
-
-  let places = Places::new(ground, Arc::default());
-  let ground = places.ground.clone();
-  let sessions = Arc::new(HerdrSessions::new(places));
   let resumed = |args: &[&str]| ResidentCommand {
     args: args.iter().map(|arg| (*arg).to_owned()).collect(),
-    cwd: home.path().to_path_buf(),
+    cwd: home.to_path_buf(),
     env: [].into(),
     login_file: None,
   };
-
-  sessions.replaced_road("chat-agent").await;
-
-  assert!(
-    place.program().is_none(),
-    "the program standing on the session the road moved off is taken down"
-  );
-  assert!(
-    agent_session(scratch.db(), "chat-agent").await.unwrap().is_none(),
-    "the session the row held is let go"
-  );
-  assert!(
-    owed(scratch.db(), "chat-agent").await.unwrap().is_none(),
-    "the replacement it owed is settled"
-  );
 
   // The same for a room that keeps a program of its own: the program standing in its own place on the session
   // its supervisor's road moved off is taken down there, its session let go and its debt settled.
@@ -234,4 +161,92 @@ async fn a_road_moved_on_the_row_takes_the_program_standing_on_the_sessions_it_h
       .is_none(),
     "and its debt is settled"
   );
+}
+
+#[tokio::test]
+async fn a_road_moved_on_the_row_takes_the_program_standing_on_the_sessions_it_held_down() {
+  use std::collections::HashMap;
+  use std::sync::Arc;
+
+  use agency_server::Service;
+  use agency_server::config::Config;
+  use agency_server::herdr_backend::agent_session;
+  use agency_server::lines::place::{Place, Program};
+  use agency_server::places::Places;
+  use agency_server::supervisor_run::replacement::owed;
+  use agent_host::place::ResidentCommand;
+  use harness_providers::Machine;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let variables: HashMap<String, String> = HashMap::new();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), home.path().to_string_lossy().into_owned()),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+    ],
+    home.path().join("data"),
+  );
+  let ground = Ground::new(&service, &machine, None);
+  let place = Place::of(&ground.roots.data, "chat-agent");
+
+  supervisor(
+    scratch.db(),
+    "chat-agent",
+    &[
+      ("provider", "registered".into()),
+      ("model", "next-registration".into()),
+      ("session_id", "s-1".into()),
+    ],
+  )
+  .await;
+
+  let standing = Program {
+    identity: "old-road".into(),
+    command: ResidentCommand {
+      args: vec!["claude".into(), "--model".into(), "flash-next-coder@n3".into()],
+      cwd: home.path().to_path_buf(),
+      env: [].into(),
+      login_file: None,
+    },
+    restart: Some(ResidentCommand {
+      args: vec![
+        "claude".into(),
+        "--model".into(),
+        "flash-next-coder@n3".into(),
+        "--resume".into(),
+        "s-1".into(),
+      ],
+      cwd: home.path().to_path_buf(),
+      env: [].into(),
+      login_file: None,
+    }),
+    opened: None,
+  };
+
+  std::fs::create_dir_all(&place.path).unwrap();
+  std::fs::write(place.path.join("program.json"), serde_json::to_vec(&standing).unwrap()).unwrap();
+
+  let places = Places::new(ground, Arc::default());
+  let ground = places.ground.clone();
+  let sessions = Arc::new(HerdrSessions::new(places));
+
+  sessions.replaced_road("chat-agent").await;
+
+  assert!(
+    place.program().is_none(),
+    "the program standing on the session the road moved off is taken down"
+  );
+  assert!(
+    agent_session(scratch.db(), "chat-agent").await.unwrap().is_none(),
+    "the session the row held is let go"
+  );
+  assert!(
+    owed(scratch.db(), "chat-agent").await.unwrap().is_none(),
+    "the replacement it owed is settled"
+  );
+
+  a_room_s_own_program_is_taken_down_too(&scratch, &ground, &sessions, home.path()).await;
 }

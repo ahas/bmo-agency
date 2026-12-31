@@ -233,63 +233,23 @@ pub async fn ask(session: &Session, input: AskInput) -> Answer {
 /// The same ask against the server the caller names, reading what the record does not name from `environment`
 /// rather than this process's own, for a test of the refusals and the round trip.
 pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, input: AskInput) -> Answer {
+  match asked(api, environment, session, input).await {
+    Ok(answer) | Err(answer) => answer,
+  }
+}
+
+async fn asked(
+  api: &Api,
+  environment: &Environment,
+  session: &Session,
+  input: AskInput,
+) -> Result<Answer, Answer> {
   if input.words.trim().is_empty() {
-    return Answer::failure("words must not be empty");
+    return Err(Answer::failure("words must not be empty"));
   }
 
-  // The folder as the caller named it, kept across an app's name replacing it: only what a caller named is
-  // judged against its own ground, since an app's folder is derived by this entry (docs/tools.md).
-  let named = input
-    .folder
-    .as_deref()
-    .map(str::trim)
-    .filter(|folder| !folder.is_empty())
-    .map(str::to_owned);
-  let (input, guide) = match app_of(session, &input) {
-    Ok(Some((folder, guide))) => (
-      AskInput {
-        folder: Some(folder),
-        ..input
-      },
-      Some(guide),
-    ),
-    Ok(None) => (input, None),
-    Err(why) => return Answer::failure(why),
-  };
-  // The folder the caller named is judged against its own ground before its name is carried to any unit:
-  // beyond that ground it is refused in the one sentence, and a ground no unit can answer closes the ask rather
-  // than letting the run work anywhere (docs/account-isolation.md, 「A hosted entry's path」).
-  let reach = match named.as_deref() {
-    Some(folder) => match Reach::judge(session, environment, folder).await {
-      Ok(reach) => Some(reach),
-      Err(why) => return Answer::failure(why),
-    },
-    None => None,
-  };
-  let worked = input.folder.as_deref().map(str::trim).filter(|folder| !folder.is_empty());
-  // A checkout is judged before anything is made: one on a node is no folder here.
-  let checkout = match worked {
-    Some(folder) => checkout_of(api, Path::new(folder)).await,
-    None => Ok(None),
-  };
-
-  match checkout {
-    Ok(Some(checkout)) if checkout.node.is_some() => {
-      return Answer::failure(format!(
-        "{} is {}'s checkout on {}, and this tool names no folder on that node",
-        worked.unwrap_or_default(),
-        checkout.repository,
-        checkout.node.unwrap_or_default()
-      ));
-    }
-    Ok(_) => {}
-    Err(why) => return Answer::failure(why),
-  }
-
-  let folder = match workspace(session, worked.or(named.as_deref()), reach.as_ref()) {
-    Ok(folder) => folder,
-    Err(why) => return Answer::failure(why),
-  };
+  let (input, guide, named) = for_app(session, input)?;
+  let folder = folder_of(api, environment, session, &input, named).await?;
 
   // Read before a slot is asked, so no slot stands held while the gate's translator works.
   let words = english(session, input.words.trim()).await;
@@ -297,74 +257,13 @@ pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, i
   give_back_dead(api).await;
 
   let asker = asker(session);
-  let key = format!("{SOURCE}:{asker}:{}:{}", now_ms(), std::process::id());
-  let asked = json!({
-    "requestKey": key,
-    "owner": key,
-    "role": ROLE,
-    "source": SOURCE,
-    "title": first_line(&input.words),
-    "askedBy": asker,
-    "path": folder.display().to_string(),
-  });
-  let slot = match ok(api.post("/slot-requests", asked).await, "no slot was asked") {
-    Ok(slot) => slot,
-    Err(why) => return Answer::failure(why),
-  };
+  let slot = asked_slot(api, &asker, &input.words, &folder).await?;
   let Some(token) = text(&slot, "token").map(str::to_owned) else {
-    return Answer::failure("agency answered the slot with no token");
+    return Err(Answer::failure("agency answered the slot with no token"));
   };
-  // The run starts on the slot once it is let in; the slot's road is agency's to read (docs/api.md, 「sessions」).
-  if let Err(why) = admitted(api, &token, slot).await {
-    finish(api, &token, "cancelled: never let in", true).await;
-
-    return Answer::failure(why);
-  }
-
-  let start = json!({
-    "scope": "role",
-    "agentName": ROLE,
-    "slot": token,
-    "cwd": folder.display().to_string(),
-  });
-  let run_session = match ok(api.post("/sessions", start).await, "the worker run was not started") {
-    Ok(started) => match text(&started, "id") {
-      Some(id) => id.to_owned(),
-      None => {
-        finish(api, &token, "cancelled: its run was not started", true).await;
-
-        return Answer::failure("agency answered the worker run with no session");
-      }
-    },
-    Err(why) => {
-      finish(api, &token, "cancelled: its run was not started", true).await;
-
-      return Answer::failure(why);
-    }
-  };
-  let run = format!("{SOURCE}-{asker}-{}", now_ms());
-
-  if let Err(why) = ok(
-    api
-      .patch(&format!("/slot-requests/{token}"), json!({ "state": "bound", "childId": run }))
-      .await,
-    "the slot was not bound",
-  ) {
-    finish(api, &token, "cancelled: not bound", true).await;
-
-    return Answer::failure(why);
-  }
-
+  let (run_session, run) = bound_run(api, &token, slot, &folder, &asker).await?;
   let since = now_ms();
-  let prompt = match (&guide, &input.app) {
-    (Some(guide), Some(app)) => format!(
-      "Work in {}, the folder of the personal app {}, and follow the guide below.\n\n{}\n\n{guide}",
-      folder.display(),
-      app.trim(),
-      words
-    ),
-    _ => format!("Work in {}.\n\n{words}", folder.display()),
-  };
+  let prompt = prompt_of(&folder, &input, guide, &words);
   let turned = ok(
     api
       .post(
@@ -389,9 +288,163 @@ pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, i
     Err(why) => {
       finish(api, &token, &format!("failed: {why}"), false).await;
 
-      return Answer::failure(why);
+      return Err(Answer::failure(why));
     }
   };
+
+  Ok(answered(api, &turned, since, &folder).await)
+}
+
+// The input with the folder of the app it names, and that app's guide, beside the folder the caller named.
+fn for_app(
+  session: &Session,
+  input: AskInput,
+) -> Result<(AskInput, Option<String>, Option<String>), Answer> {
+  // The folder as the caller named it, kept across an app's name replacing it: only what a caller named is
+  // judged against its own ground, since an app's folder is derived by this entry (docs/tools.md).
+  let named = input
+    .folder
+    .as_deref()
+    .map(str::trim)
+    .filter(|folder| !folder.is_empty())
+    .map(str::to_owned);
+  let (input, guide) = match app_of(session, &input) {
+    Ok(Some((folder, guide))) => (
+      AskInput {
+        folder: Some(folder),
+        ..input
+      },
+      Some(guide),
+    ),
+    Ok(None) => (input, None),
+    Err(why) => return Err(Answer::failure(why)),
+  };
+
+  Ok((input, guide, named))
+}
+
+// The folder the run works in, judged against the caller's ground before anything is made.
+async fn folder_of(
+  api: &Api,
+  environment: &Environment,
+  session: &Session,
+  input: &AskInput,
+  named: Option<String>,
+) -> Result<PathBuf, Answer> {
+  // The folder the caller named is judged against its own ground before its name is carried to any unit:
+  // beyond that ground it is refused in the one sentence, and a ground no unit can answer closes the ask rather
+  // than letting the run work anywhere (docs/account-isolation.md, 「A hosted entry's path」).
+  let reach = match named.as_deref() {
+    Some(folder) => match Reach::judge(session, environment, folder).await {
+      Ok(reach) => Some(reach),
+      Err(why) => return Err(Answer::failure(why)),
+    },
+    None => None,
+  };
+  let worked = input.folder.as_deref().map(str::trim).filter(|folder| !folder.is_empty());
+  // A checkout is judged before anything is made: one on a node is no folder here.
+  let checkout = match worked {
+    Some(folder) => checkout_of(api, Path::new(folder)).await,
+    None => Ok(None),
+  };
+
+  match checkout {
+    Ok(Some(checkout)) if checkout.node.is_some() => {
+      return Err(Answer::failure(format!(
+        "{} is {}'s checkout on {}, and this tool names no folder on that node",
+        worked.unwrap_or_default(),
+        checkout.repository,
+        checkout.node.unwrap_or_default()
+      )));
+    }
+    Ok(_) => {}
+    Err(why) => return Err(Answer::failure(why)),
+  }
+
+  workspace(session, worked.or(named.as_deref()), reach.as_ref()).map_err(Answer::failure)
+}
+
+async fn asked_slot(api: &Api, asker: &str, words: &str, folder: &Path) -> Result<Value, Answer> {
+  let key = format!("{SOURCE}:{asker}:{}:{}", now_ms(), std::process::id());
+  let asked = json!({
+    "requestKey": key,
+    "owner": key,
+    "role": ROLE,
+    "source": SOURCE,
+    "title": first_line(words),
+    "askedBy": asker,
+    "path": folder.display().to_string(),
+  });
+  ok(api.post("/slot-requests", asked).await, "no slot was asked").map_err(Answer::failure)
+}
+
+// The run started on the slot once it is let in and bound to it, its session and its name; the slot is given
+// back where any of that fails.
+async fn bound_run(
+  api: &Api,
+  token: &str,
+  slot: Value,
+  folder: &Path,
+  asker: &str,
+) -> Result<(String, String), Answer> {
+  // The run starts on the slot once it is let in; the slot's road is agency's to read (docs/api.md, 「sessions」).
+  if let Err(why) = admitted(api, token, slot).await {
+    finish(api, token, "cancelled: never let in", true).await;
+
+    return Err(Answer::failure(why));
+  }
+
+  let start = json!({
+    "scope": "role",
+    "agentName": ROLE,
+    "slot": token,
+    "cwd": folder.display().to_string(),
+  });
+  let run_session = match ok(api.post("/sessions", start).await, "the worker run was not started") {
+    Ok(started) => match text(&started, "id") {
+      Some(id) => id.to_owned(),
+      None => {
+        finish(api, token, "cancelled: its run was not started", true).await;
+
+        return Err(Answer::failure("agency answered the worker run with no session"));
+      }
+    },
+    Err(why) => {
+      finish(api, token, "cancelled: its run was not started", true).await;
+
+      return Err(Answer::failure(why));
+    }
+  };
+  let run = format!("{SOURCE}-{asker}-{}", now_ms());
+
+  if let Err(why) = ok(
+    api
+      .patch(&format!("/slot-requests/{token}"), json!({ "state": "bound", "childId": run }))
+      .await,
+    "the slot was not bound",
+  ) {
+    finish(api, token, "cancelled: not bound", true).await;
+
+    return Err(Answer::failure(why));
+  }
+
+  Ok((run_session, run))
+}
+
+fn prompt_of(folder: &Path, input: &AskInput, guide: Option<String>, words: &str) -> String {
+  match (&guide, &input.app) {
+    (Some(guide), Some(app)) => format!(
+      "Work in {}, the folder of the personal app {}, and follow the guide below.\n\n{}\n\n{guide}",
+      folder.display(),
+      app.trim(),
+      words
+    ),
+    _ => format!("Work in {}.\n\n{words}", folder.display()),
+  }
+}
+
+// What the run said, with the files it changed.
+async fn answered(api: &Api, turned: &Value, since: i64, folder: &Path) -> Answer {
   let answer = turned.get("answer").and_then(Value::as_str).or_else(|| {
     turned
       .get("text")
@@ -406,7 +459,7 @@ pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, i
     .ok()
     .and_then(|(_, body)| body.get("lines").and_then(Value::as_array).cloned())
     .unwrap_or_default();
-  let files = changed(&lines, &folder);
+  let files = changed(&lines, folder);
   let mut text = answer.unwrap_or_default().trim_end().to_owned();
 
   if !files.is_empty() {

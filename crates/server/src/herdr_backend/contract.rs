@@ -2,6 +2,153 @@
 
 use super::*;
 
+// A session whose state is asked, with the place its program stands in.
+struct Standing<'a> {
+  session: &'a SessionId,
+  agent: &'a str,
+  key: &'a str,
+  place: String,
+}
+
+impl HerdrSessions {
+  async fn live_state(&self, at: Standing<'_>, room: &str) -> Result<State, Fault> {
+    let Standing {
+      session,
+      agent,
+      key,
+      place,
+    } = at;
+    let ground = self.ground();
+    let lane = Lane::Live {
+      agent,
+      chat_id: room_number(room)?,
+    };
+    let (provider, model) = match lane.last_answered(&ground.db).await {
+      Some(answered) => answered,
+      None => match pinned(ground, agent, key).await? {
+        Some(pinned) => {
+          pinned.supervisor.road().map(|road| (road.provider, road.model)).unwrap_or_default()
+        }
+        None => Default::default(),
+      },
+    };
+    let context = self.resident_context(key, &provider).or_else(|| self.left_of(session));
+
+    Ok(State::standing(session.clone(), provider, model, place, 1, context))
+  }
+
+  async fn room_state(&self, at: Standing<'_>, room: &str) -> Result<State, Fault> {
+    let Standing {
+      session,
+      agent,
+      key,
+      place,
+    } = at;
+    let ground = self.ground();
+    let held = sessions::session(&ground.db, agent, room_number(room)?).await.map_err(store_fault)?;
+    let road = held.as_ref().and_then(|held| held.harness.as_ref()).map(|harness| &harness.road);
+    let (provider, model) = match road.and_then(|road| road.split_once("::")) {
+      Some((provider, model)) => (provider.to_owned(), model.to_owned()),
+      None => match pinned(ground, agent, key).await? {
+        Some(pinned) => {
+          pinned.supervisor.road().map(|road| (road.provider, road.model)).unwrap_or_default()
+        }
+        None => Default::default(),
+      },
+    };
+
+    let context = self.resident_context(agent, &provider).or_else(|| self.left_of(session));
+
+    Ok(State::standing(
+      session.clone(),
+      provider,
+      model,
+      place,
+      u64::try_from(held.as_ref().map_or(0, |held| held.generation)).unwrap_or_default(),
+      context,
+    ))
+  }
+
+  async fn agent_state(&self, at: Standing<'_>) -> Result<State, Fault> {
+    let Standing {
+      session,
+      agent,
+      place,
+      ..
+    } = at;
+    let ground = self.ground();
+    // A supervisor whose sends go through its resident's inbox holds no session id of its own: its session
+    // stands from its start on its one road, at its resident's context.
+    let held = crate::supervisors::named(&ground.db, agent)
+      .await
+      .map_err(|why| store_fault(why.into()))?;
+    let road = held.as_ref().and_then(road_of);
+
+    if let Some((provider, model)) =
+      road.clone().filter(|(provider, _)| crate::chat_stand_in::inbox_declared(provider))
+    {
+      let model = model.unwrap_or_default();
+      let context = self.resident_context(agent, &provider).or_else(|| self.left_of(session));
+
+      return Ok(State::standing(session.clone(), provider, model, place, 1, context));
+    }
+
+    if agent_session(&ground.db, agent).await.map_err(store_fault)?.is_none() {
+      return Err(fault(FaultKind::Unknown, format!("{session} has not been opened")));
+    }
+
+    // Its session names its one road, never what another model once answered on.
+    let (provider, model) = road
+      .map(|(provider, model)| (provider, model.unwrap_or_default()))
+      .unwrap_or_else(|| (CHAT_PROVIDER.to_owned(), String::new()));
+
+    Ok(State::standing(session.clone(), provider, model, place, 1, self.left_of(session)))
+  }
+
+  async fn worker_state(&self, at: Standing<'_>, model: Option<&str>) -> Result<State, Fault> {
+    let Standing {
+      session,
+      agent,
+      place,
+      ..
+    } = at;
+    let ground = self.ground();
+    let Some(held) = self.latest_worker(agent).await? else {
+      return Err(fault(FaultKind::Unknown, format!("{session} has not been opened")));
+    };
+    let generation = records::generation(&ground.db, agent, &held.model).await.map_err(store_fault)?;
+    // The road the worker stands on: the provider it is pinned to, else the one its held session last
+    // answered on, else Claude Code's own.
+    let provider = match crate::queue::routes::worker_pin(&ground.db, agent).await {
+      Ok(Some((provider, _))) => provider,
+      Ok(None) => crate::worker_session::held::held(ground, &crate::worker_session::held::scope_of(agent))
+        .await
+        .ok()
+        .flatten()
+        .map(|held| held.mode)
+        .filter(|mode| !mode.is_empty())
+        .unwrap_or_else(|| worker_session::PROVIDER.to_owned()),
+      Err(why) => return Err(fault(FaultKind::Refused, why.0)),
+    };
+    let mut state = State::standing(
+      session.clone(),
+      provider,
+      held.answered_model.clone().unwrap_or_else(|| held.model.clone()),
+      place,
+      generation,
+      carried_of(held.context_tokens, held.context_ratio),
+    );
+
+    self.going_shown(session, &mut state);
+    state.continues = match model {
+      Some(model) => continues(ground, agent, model).await.map_err(store_fault)?,
+      None => None,
+    };
+
+    Ok(state)
+  }
+}
+
 impl HerdrSessions {
   /// A session started as the contract starts it, with whether a live talk's went on in the session it kept; none
   /// for a session of any other scope. `settings_room` is the room whose settings a live talk reads in place of
@@ -273,118 +420,22 @@ impl Sessions for HerdrSessions {
     let key = program_place(&agent, &scope);
     let place = crate::lines::place::place_of(&ground.roots.data, &key).to_string_lossy().into_owned();
 
+    let at = Standing {
+      session,
+      agent: &agent,
+      key: &key,
+      place,
+    };
+
     match &scope {
       // A live talk's session is readable from its start too, on what it last answered on, or the road its
       // supervisor names; it keeps no generation.
-      Scope::LiveTalk(room) => {
-        let lane = Lane::Live {
-          agent: &agent,
-          chat_id: room_number(room)?,
-        };
-        let (provider, model) = match lane.last_answered(&ground.db).await {
-          Some(answered) => answered,
-          None => match pinned(ground, &agent, &key).await? {
-            Some(pinned) => {
-              pinned.supervisor.road().map(|road| (road.provider, road.model)).unwrap_or_default()
-            }
-            None => Default::default(),
-          },
-        };
-        let context = self.resident_context(&key, &provider).or_else(|| self.left_of(session));
-
-        Ok(State::standing(session.clone(), provider, model, place, 1, context))
-      }
+      Scope::LiveTalk(room) => self.live_state(at, room).await,
       // A room's session is readable from its start, before its first send opens a generation: it stands
       // then on the provider and model its agent's row names, at generation 0.
-      Scope::Room(room) | Scope::OwnRoom(room) => {
-        let held = sessions::session(&ground.db, &agent, room_number(room)?).await.map_err(store_fault)?;
-        let road = held.as_ref().and_then(|held| held.harness.as_ref()).map(|harness| &harness.road);
-        let (provider, model) = match road.and_then(|road| road.split_once("::")) {
-          Some((provider, model)) => (provider.to_owned(), model.to_owned()),
-          None => match pinned(ground, &agent, &key).await? {
-            Some(pinned) => {
-              pinned.supervisor.road().map(|road| (road.provider, road.model)).unwrap_or_default()
-            }
-            None => Default::default(),
-          },
-        };
-
-        let context = self.resident_context(&agent, &provider).or_else(|| self.left_of(session));
-
-        Ok(State::standing(
-          session.clone(),
-          provider,
-          model,
-          place,
-          u64::try_from(held.as_ref().map_or(0, |held| held.generation)).unwrap_or_default(),
-          context,
-        ))
-      }
-      Scope::Agent => {
-        // A supervisor whose sends go through its resident's inbox holds no session id of its own: its session
-        // stands from its start on its one road, at its resident's context.
-        let held = crate::supervisors::named(&ground.db, &agent)
-          .await
-          .map_err(|why| store_fault(why.into()))?;
-        let road = held.as_ref().and_then(road_of);
-
-        if let Some((provider, model)) =
-          road.clone().filter(|(provider, _)| crate::chat_stand_in::inbox_declared(provider))
-        {
-          let model = model.unwrap_or_default();
-          let context = self.resident_context(&agent, &provider).or_else(|| self.left_of(session));
-
-          return Ok(State::standing(session.clone(), provider, model, place, 1, context));
-        }
-
-        if agent_session(&ground.db, &agent).await.map_err(store_fault)?.is_none() {
-          return Err(fault(FaultKind::Unknown, format!("{session} has not been opened")));
-        }
-
-        // Its session names its one road, never what another model once answered on.
-        let (provider, model) = road
-          .map(|(provider, model)| (provider, model.unwrap_or_default()))
-          .unwrap_or_else(|| (CHAT_PROVIDER.to_owned(), String::new()));
-
-        Ok(State::standing(session.clone(), provider, model, place, 1, self.left_of(session)))
-      }
-      Scope::Worker => {
-        let Some(held) = self.latest_worker(&agent).await? else {
-          return Err(fault(FaultKind::Unknown, format!("{session} has not been opened")));
-        };
-        let generation = records::generation(&ground.db, &agent, &held.model).await.map_err(store_fault)?;
-        // The road the worker stands on: the provider it is pinned to, else the one its held session last
-        // answered on, else Claude Code's own.
-        let provider = match crate::queue::routes::worker_pin(&ground.db, &agent).await {
-          Ok(Some((provider, _))) => provider,
-          Ok(None) => {
-            crate::worker_session::held::held(ground, &crate::worker_session::held::scope_of(&agent))
-              .await
-              .ok()
-              .flatten()
-              .map(|held| held.mode)
-              .filter(|mode| !mode.is_empty())
-              .unwrap_or_else(|| worker_session::PROVIDER.to_owned())
-          }
-          Err(why) => return Err(fault(FaultKind::Refused, why.0)),
-        };
-        let mut state = State::standing(
-          session.clone(),
-          provider,
-          held.answered_model.clone().unwrap_or_else(|| held.model.clone()),
-          place,
-          generation,
-          carried_of(held.context_tokens, held.context_ratio),
-        );
-
-        self.going_shown(session, &mut state);
-        state.continues = match model {
-          Some(model) => continues(ground, &agent, model).await.map_err(store_fault)?,
-          None => None,
-        };
-
-        Ok(state)
-      }
+      Scope::Room(room) | Scope::OwnRoom(room) => self.room_state(at, room).await,
+      Scope::Agent => self.agent_state(at).await,
+      Scope::Worker => self.worker_state(at, model).await,
       Scope::Apart(apart) => {
         let mut state = State::standing(
           session.clone(),

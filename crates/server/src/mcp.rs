@@ -225,13 +225,22 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
   let mut tools = vec![];
 
   if let Some(agent) = agent.map(str::to_owned) {
-    let stopper = agent.clone();
-    let mover = agent.clone();
-    let reviewer = agent.clone();
-    let rewriter = agent.clone();
-    let closer = agent.clone();
+    tools.extend(item_tools(agent.clone()));
+    tools.extend(job_tools(agent));
+  }
 
-    tools.push(checked_tool::<FileItem, ItemFiled, _, _>(
+  tools.extend(road_tools());
+  tools.extend(account_tools());
+  tools.extend(work_tools(agent));
+  tools
+}
+
+// The tools a supervisor files and rewrites items with.
+fn item_tools(agent: String) -> [AgencyTool; 2] {
+  let rewriter = agent.clone();
+
+  [
+    checked_tool::<FileItem, ItemFiled, _, _>(
       "file_item",
       FILE_ITEM,
       "POST /item-filings",
@@ -270,9 +279,8 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
             .map_err(ToolFailure::Client)
         }
       },
-    ));
-
-    tools.push(checked_tool::<ItemRewrite, ItemRewritten, _, _>(
+    ),
+    checked_tool::<ItemRewrite, ItemRewritten, _, _>(
       "rewrite_item",
       REWRITE_ITEM,
       "POST /item-rewrites",
@@ -308,25 +316,29 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
             .map_err(ToolFailure::Client)
         }
       },
-    ));
+    ),
+  ]
+}
 
-    tools.push(tool::<StopJob, Job, _, _>(
-      "stop_job",
-      STOP_JOB,
-      "POST /job-stops",
-      move |client, stop: StopJob| {
-        let ask = JobStopAsk {
-          agent_name: stopper.clone(),
-          job_id: stop.job_id,
-          item_id: stop.item_id,
-          reason: stop.reason,
-        };
+// The tools a supervisor stops, moves, reviews and closes a job with.
+fn job_tools(agent: String) -> [AgencyTool; 4] {
+  let stopper = agent.clone();
+  let mover = agent.clone();
+  let reviewer = agent.clone();
+  let closer = agent;
 
-        async move { client.relayed(Method::POST, &["job-stops"], Some(&ask)).await }
-      },
-    ));
+  [
+    tool::<StopJob, Job, _, _>("stop_job", STOP_JOB, "POST /job-stops", move |client, stop: StopJob| {
+      let ask = JobStopAsk {
+        agent_name: stopper.clone(),
+        job_id: stop.job_id,
+        item_id: stop.item_id,
+        reason: stop.reason,
+      };
 
-    tools.push(tool::<MoveJob, JobMoved, _, _>(
+      async move { client.relayed(Method::POST, &["job-stops"], Some(&ask)).await }
+    }),
+    tool::<MoveJob, JobMoved, _, _>(
       "move_job",
       MOVE_JOB,
       "POST /job-moves",
@@ -342,9 +354,8 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
 
         async move { client.relayed(Method::POST, &["job-moves"], Some(&ask)).await }
       },
-    ));
-
-    tools.push(tool::<ReviewJob, JobReviewed, _, _>(
+    ),
+    tool::<ReviewJob, JobReviewed, _, _>(
       "review_job",
       REVIEW_JOB,
       "POST /job-reviews",
@@ -359,9 +370,8 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
 
         async move { client.relayed(Method::POST, &["job-reviews"], Some(&ask)).await }
       },
-    ));
-
-    tools.push(tool::<CloseOverrun, OverrunClosed, _, _>(
+    ),
+    tool::<CloseOverrun, OverrunClosed, _, _>(
       "close_overrun",
       CLOSE_OVERRUN,
       "POST /overrun-closings",
@@ -379,10 +389,12 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
 
         async move { client.relayed(Method::POST, &["overrun-closings"], Some(&ask)).await }
       },
-    ));
-  }
+    ),
+  ]
+}
 
-  tools.extend([
+fn road_tools() -> [AgencyTool; 4] {
+  [
     tool::<AddRoad, RoleAgent, _, _>(
       "agent_road_add",
       AGENT_ROAD_ADD,
@@ -431,6 +443,11 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
         client.relayed(Method::POST, &segments, Some(&FallbackMove { to: moved.to })).await
       },
     ),
+  ]
+}
+
+fn account_tools() -> [AgencyTool; 4] {
+  [
     tool::<ListSupervisorAccounts, SupervisorAccounts, _, _>(
       "supervisor_account_list",
       SUPERVISOR_ACCOUNT_LIST,
@@ -476,51 +493,55 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
         client.relayed(Method::DELETE, &segments, NO_BODY).await
       },
     ),
-  ]);
+  ]
+}
 
+fn work_tools(agent: Option<&str>) -> [AgencyTool; 3] {
   // A server started for an agent holds and launches as that agent alone, whatever holder a call names, so a
   // supervisor's launch takes its own seats and never another's (docs/api.md, 「The harness plugin」).
   let assigner = agent.map(str::to_owned);
   let launcher = agent.map(str::to_owned);
 
-  tools.push(tool::<AssignWorker, Assignment, _, _>(
-    "assign_worker",
-    "Assign a worker to an item for the harness holding it: the agency picks the worker from the item's content and the assignee it names, and holds it until the job starts or the hold runs out.",
-    "POST /assignments",
-    move |client, mut body: AssignWorker| {
-      if let Some(agent) = &assigner {
-        body.holder_name = agent.clone();
-      }
+  [
+    tool::<AssignWorker, Assignment, _, _>(
+      "assign_worker",
+      "Assign a worker to an item for the harness holding it: the agency picks the worker from the item's content and the assignee it names, and holds it until the job starts or the hold runs out.",
+      "POST /assignments",
+      move |client, mut body: AssignWorker| {
+        if let Some(agent) = &assigner {
+          body.holder_name = agent.clone();
+        }
 
-      async move { client.relayed(Method::POST, &["assignments"], Some(&body)).await }
-    },
-  ));
-  tools.push(tool::<ReleaseWorker, Assignment, _, _>(
-    "release_worker",
-    "Release an assignment the harness will not run, by its id: the worker it held is free for the next item. A hold also ends when its job ends or when the session that took it ends.",
-    "PATCH /assignments/{assignmentId}",
-    |client, ask: ReleaseWorker| async move {
-      let change = AssignmentChange {
-        state: Some(AssignmentState::Released),
-      };
+        async move { client.relayed(Method::POST, &["assignments"], Some(&body)).await }
+      },
+    ),
+    tool::<ReleaseWorker, Assignment, _, _>(
+      "release_worker",
+      "Release an assignment the harness will not run, by its id: the worker it held is free for the next item. A hold also ends when its job ends or when the session that took it ends.",
+      "PATCH /assignments/{assignmentId}",
+      |client, ask: ReleaseWorker| async move {
+        let change = AssignmentChange {
+          state: Some(AssignmentState::Released),
+        };
 
-      client.relayed(Method::PATCH, &["assignments", &ask.assignment_id.to_string()], Some(&change)).await
-    },
-  ));
-  tools.push(tool::<RunJob, Job, _, _>(
-    "run_job",
-    "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room. `resume: true` takes up again the item's job that stopped or failed past its first stage, from that stage, or that is past its verification without its close, from the verification.",
-    "POST /jobs",
-    move |client, mut body: RunJob| {
-      if let Some(agent) = &launcher {
-        body.holder_name = agent.clone();
-      }
+        client
+          .relayed(Method::PATCH, &["assignments", &ask.assignment_id.to_string()], Some(&change))
+          .await
+      },
+    ),
+    tool::<RunJob, Job, _, _>(
+      "run_job",
+      "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room. `resume: true` takes up again the item's job that stopped or failed past its first stage, from that stage, or that is past its verification without its close, from the verification.",
+      "POST /jobs",
+      move |client, mut body: RunJob| {
+        if let Some(agent) = &launcher {
+          body.holder_name = agent.clone();
+        }
 
-      async move { client.relayed(Method::POST, &["jobs"], Some(&body)).await }
-    },
-  ));
-
-  tools
+        async move { client.relayed(Method::POST, &["jobs"], Some(&body)).await }
+      },
+    ),
+  ]
 }
 
 impl McpTool for AgencyTool {

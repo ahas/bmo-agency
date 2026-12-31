@@ -673,39 +673,11 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
   // The tool brief reads the call it is handed, what its own readings left in the place and the session record.
   if kind == TOOL_KIND {
-    let began = crate::now_ms();
-    let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
-    let talk = talk_guard::answers(place, &payload);
-    // Settled before the brief, which takes what the session's reads left: a refused call would lose it.
-    let refused = talk.then(|| talk_guard::before_call(place, &payload)).flatten();
-    let printed = match &refused {
-      Some(why) => Some(hook_refusal(why)),
-      None => super::tool_brief::brief(place, &payload, ground.env, asked.behind.as_deref()).await,
-    };
-
-    if talk {
-      note_call(place, talk_times::BEFORE, began, &payload, refused.is_some());
-    }
-
-    return printed.into_iter().collect();
+    return before_tool(asked, place, input, ground).await;
   }
 
   if kind == RECALL_KIND {
-    let began = crate::now_ms();
-    let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
-    let behind = asked.behind.as_deref();
-
-    // Before the recall, which returns early for a call that was interrupted.
-    work_records::note_call(place, &payload, ground.now_ms);
-
-    let ended = command_ended::after_call(&payload, ground.env).await;
-    let memories = super::step_recall::after_call(place, &payload, ground.env, behind, ended).await;
-
-    if talk_guard::answers(place, &payload) {
-      note_call(place, talk_times::CALL, began, &payload, false);
-    }
-
-    return memories.into_iter().collect();
+    return after_tool(asked, place, input, ground).await;
   }
 
   // What was handed over is kept as it came where it is not the JSON the program promises.
@@ -742,6 +714,9 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
       .into_iter()
       .collect();
   }
+  if notice && asked.carry_background {
+    return at_own_notice(asked, place, &payload, ground).await;
+  }
 
   if kind == "stop"
     && asked.carry_background
@@ -753,132 +728,253 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   let typed = (kind == "submit" && !notice && asked.compose_typed && person_submits(place))
     .then(|| typed_submission(&payload))
     .flatten();
+  let call = Call {
+    asked,
+    place,
+    kind,
+    payload: &payload,
+  };
+  let (held, held_as) = call.hold(ground).await;
   let mut printed = vec![];
-  // A stop the line asks to hold while the send's background work runs is answered with a block and written
-  // as a hold: the program goes on in the same send, and the run stays open.
-  let tasks_held = (kind == "stop" && asked.hold_tasks)
-    .then(|| stop_hold(place, &payload, TASK_HOLDS))
-    .flatten();
-  let mut held = tasks_held
-    .or_else(|| {
-      (kind == "stop" && asked.hold_text_tool_call)
-        .then(|| text_tool_call_hold(place, &payload))
-        .flatten()
-    })
-    .or_else(|| {
-      (kind == "stop" && asked.hold_wording)
-        .then(|| wording_hold(place, &payload, ground.code_tree))
-        .flatten()
-    });
 
-  if held.is_none() && kind == "stop" && asked.hold_unrecorded {
-    let answer = |since| answer_so_far(place, &payload, since);
+  call.write(ground, held, held_as, notices, &mut printed);
+  call.say_after(ground, compacted, notice, typed, &mut printed).await;
 
-    match work_records::judge(place, ground.now_ms, answer) {
-      Verdict::Hold(reason) => held = Some(reason),
-      Verdict::LetGo(let_go) => warn_unrecorded(place, let_go, ground.env).await,
-      Verdict::Free => {}
-    }
-  }
+  printed
+}
 
-  let mut held_as = "held";
-
-  // Last, since news asked for is told: only a stop nothing else holds may take it.
-  if held.is_none()
-    && kind == "stop"
-    && let Some(news) = pc_news::at_stop(place, &payload, ground.env).await
-  {
-    held = Some(news);
-    held_as = NEWS_HOLD;
-  }
-
-  let written = match &held {
-    Some(reason) => {
-      printed.push(json!({ "decision": "block", "reason": reason }).to_string());
-      record_call(place, held_as, &payload, ground.now_ms, false, None)
-    }
-    None => {
-      // A status reading carries the login of the program that made it, which is this process's own
-      // environment: the program runs its status line with its own, a program on a node through its home
-      // bridge, which carries that login over.
-      let login = (kind == "status").then(|| program_login(ground.machine_config_dir, ground.env));
-
-      record_call(
-        place,
-        kind,
-        &payload,
-        ground.now_ms,
-        round_owes_more(place, kind, &payload, ground.now_ms, notices),
-        login.as_ref(),
-      )
-    }
+async fn before_tool(asked: &Asked, place: &Path, input: &str, ground: &Ground<'_>) -> Vec<String> {
+  let began = crate::now_ms();
+  let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
+  let talk = talk_guard::answers(place, &payload);
+  // Settled before the brief, which takes what the session's reads left: a refused call would lose it.
+  let refused = talk.then(|| talk_guard::before_call(place, &payload)).flatten();
+  let printed = match &refused {
+    Some(why) => Some(hook_refusal(why)),
+    None => super::tool_brief::brief(place, &payload, ground.env, asked.behind.as_deref()).await,
   };
 
-  if let Err(why) = written {
+  if talk {
+    note_call(place, talk_times::BEFORE, began, &payload, refused.is_some());
+  }
+
+  printed.into_iter().collect()
+}
+
+async fn after_tool(asked: &Asked, place: &Path, input: &str, ground: &Ground<'_>) -> Vec<String> {
+  let began = crate::now_ms();
+  let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
+  let behind = asked.behind.as_deref();
+
+  // Before the recall, which returns early for a call that was interrupted.
+  work_records::note_call(place, &payload, ground.now_ms);
+
+  let ended = command_ended::after_call(&payload, ground.env).await;
+  let memories = super::step_recall::after_call(place, &payload, ground.env, behind, ended).await;
+
+  if talk_guard::answers(place, &payload) {
+    note_call(place, talk_times::CALL, began, &payload, false);
+  }
+
+  memories.into_iter().collect()
+}
+
+// A background task's notice the program hands itself, on a line that carries its background apart: the
+// program's own send, written down as such.
+async fn at_own_notice(asked: &Asked, place: &Path, payload: &Value, ground: &Ground<'_>) -> Vec<String> {
+  if let Err(why) = record_notice(place, payload, ground.now_ms) {
     eprintln!("agent-status: {why}");
   }
 
-  if held.is_none() {
-    work_records::clear(place, kind);
-  }
+  // The notice's words reach the chat as the line `[agency]` tells; only what they call up is added here.
+  let ended = command_ended::at_notice(payload, ground.env).await;
+  let beside = ended.as_deref().unwrap_or_default();
+  let memories =
+    super::step_recall::at_prompt(place, payload, ground.env, asked.behind.as_deref(), beside).await;
+  let context: Vec<String> = ended.into_iter().chain(memories).collect();
 
-  if talk_guard::answers(place, &payload) {
-    match kind {
-      "submit" => talk_guard::heard(place, &payload),
-      "stop" | FAILURE_KIND if held.is_none() => talk_guard::ended(place, &payload),
-      _ => {}
+  (!context.is_empty())
+    .then(|| submit_output(&context.join("\n\n")))
+    .into_iter()
+    .collect()
+}
+
+// One event of the session's as the hook reads it.
+struct Call<'a> {
+  asked: &'a Asked,
+  place: &'a Path,
+  kind: &'a str,
+  payload: &'a Value,
+}
+
+impl Call<'_> {
+  // Why a stop is held, where one is, with the name the call is recorded under.
+  async fn hold(&self, ground: &Ground<'_>) -> (Option<String>, &'static str) {
+    let Call {
+      asked,
+      place,
+      kind,
+      payload,
+    } = *self;
+    // A stop the line asks to hold while the send's background work runs is answered with a block and written
+    // as a hold: the program goes on in the same send, and the run stays open.
+    let tasks_held = (kind == "stop" && asked.hold_tasks)
+      .then(|| stop_hold(place, payload, TASK_HOLDS))
+      .flatten();
+    let mut held = tasks_held
+      .or_else(|| {
+        (kind == "stop" && asked.hold_text_tool_call)
+          .then(|| text_tool_call_hold(place, payload))
+          .flatten()
+      })
+      .or_else(|| {
+        (kind == "stop" && asked.hold_wording)
+          .then(|| wording_hold(place, payload, ground.code_tree))
+          .flatten()
+      });
+
+    if held.is_none() && kind == "stop" && asked.hold_unrecorded {
+      let answer = |since| answer_so_far(place, payload, since);
+
+      match work_records::judge(place, ground.now_ms, answer) {
+        Verdict::Hold(reason) => held = Some(reason),
+        Verdict::LetGo(let_go) => warn_unrecorded(place, let_go, ground.env).await,
+        Verdict::Free => {}
+      }
     }
+
+    let mut held_as = "held";
+
+    // Last, since news asked for is told: only a stop nothing else holds may take it.
+    if held.is_none()
+      && kind == "stop"
+      && let Some(news) = pc_news::at_stop(place, payload, ground.env).await
+    {
+      held = Some(news);
+      held_as = NEWS_HOLD;
+    }
+
+    (held, held_as)
   }
 
-  if kind == "status" {
-    printed.push(status_line(read_run(place).as_ref()));
-  }
+  // The call written into the place, or the block it is answered with.
+  fn write(
+    &self,
+    ground: &Ground<'_>,
+    held: Option<String>,
+    held_as: &str,
+    notices: Notices,
+    printed: &mut Vec<String>,
+  ) {
+    let Call {
+      place,
+      kind,
+      payload,
+      ..
+    } = *self;
+    let written = match &held {
+      Some(reason) => {
+        printed.push(json!({ "decision": "block", "reason": reason }).to_string());
+        record_call(place, held_as, payload, ground.now_ms, false, None)
+      }
+      None => {
+        // A status reading carries the login of the program that made it, which is this process's own
+        // environment: the program runs its status line with its own, a program on a node through its home
+        // bridge, which carries that login over.
+        let login = (kind == "status").then(|| program_login(ground.machine_config_dir, ground.env));
 
-  // A subagent's compaction is its own conversation's.
-  if compacted && payload.get("agent_id").is_none() {
-    let words = compacted_words(asked.chat_line, ground.now_ms);
-    let live = asked.behind.is_some();
-    let memories = super::step_recall::at_compaction(place, &payload, ground.env, live, &words).await;
-    let context = match memories {
-      Some(memories) => format!("{words}\n\n{memories}"),
-      None => words,
+        record_call(
+          place,
+          kind,
+          payload,
+          ground.now_ms,
+          round_owes_more(place, kind, payload, ground.now_ms, notices),
+          login.as_ref(),
+        )
+      }
     };
 
-    printed.push(start_output(&context));
-  }
-
-  if notice {
-    // Before the memories, which are sized by what stands here already.
-    if let Some(ended) = command_ended::at_notice(&payload, ground.env).await {
-      add_context(&mut printed, &ended);
+    if let Err(why) = written {
+      eprintln!("agent-status: {why}");
     }
-  }
 
-  if let Some((text, session)) = typed {
-    printed.push(match Asking::of(ground.env) {
-      Ok(asking) => {
-        let Asking {
-          port,
-          token,
-          run,
-          root,
-        } = asking;
+    if held.is_none() {
+      work_records::clear(place, kind);
+    }
 
-        typed_hook_output(&text, &session, port, token.as_deref(), run.as_deref(), &root).await
+    if talk_guard::answers(place, payload) {
+      match kind {
+        "submit" => talk_guard::heard(place, payload),
+        "stop" | FAILURE_KIND if held.is_none() => talk_guard::ended(place, payload),
+        _ => {}
       }
-      Err(why) => missing(&text, &why),
-    });
-  }
-
-  if kind == "submit" {
-    let added = printed.last().and_then(|said| added_context(said)).unwrap_or_default();
-    let behind = asked.behind.as_deref();
-
-    if let Some(memories) = super::step_recall::at_prompt(place, &payload, ground.env, behind, &added).await
-    {
-      add_context(&mut printed, &memories);
     }
   }
 
-  printed
+  // What is said back once the call is written.
+  async fn say_after(
+    &self,
+    ground: &Ground<'_>,
+    compacted: bool,
+    notice: bool,
+    typed: Option<(String, String)>,
+    printed: &mut Vec<String>,
+  ) {
+    let Call {
+      asked,
+      place,
+      kind,
+      payload,
+    } = *self;
+    if kind == "status" {
+      printed.push(status_line(read_run(place).as_ref()));
+    }
+
+    // A subagent's compaction is its own conversation's.
+    if compacted && payload.get("agent_id").is_none() {
+      let words = compacted_words(asked.chat_line, ground.now_ms);
+      let live = asked.behind.is_some();
+      let memories = super::step_recall::at_compaction(place, payload, ground.env, live, &words).await;
+      let context = match memories {
+        Some(memories) => format!("{words}\n\n{memories}"),
+        None => words,
+      };
+
+      printed.push(start_output(&context));
+    }
+
+    if notice {
+      // Before the memories, which are sized by what stands here already.
+      if let Some(ended) = command_ended::at_notice(payload, ground.env).await {
+        add_context(printed, &ended);
+      }
+    }
+
+    if let Some((text, session)) = typed {
+      printed.push(match Asking::of(ground.env) {
+        Ok(asking) => {
+          let Asking {
+            port,
+            token,
+            run,
+            root,
+          } = asking;
+
+          typed_hook_output(&text, &session, port, token.as_deref(), run.as_deref(), &root).await
+        }
+        Err(why) => missing(&text, &why),
+      });
+    }
+
+    if kind == "submit" {
+      let added = printed.last().and_then(|said| added_context(said)).unwrap_or_default();
+      let behind = asked.behind.as_deref();
+
+      if let Some(memories) =
+        super::step_recall::at_prompt(place, payload, ground.env, behind, &added).await
+      {
+        add_context(printed, &memories);
+      }
+    }
+  }
 }

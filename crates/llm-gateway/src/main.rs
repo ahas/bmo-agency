@@ -31,7 +31,7 @@ use sqlx::Connection;
 use store::open_read;
 use store::registry::{Registration, registrations};
 use tokio::net::TcpListener;
-use tokio::signal::unix::{SignalKind, signal};
+use tokio::signal::unix::{Signal, SignalKind, signal};
 use tool_call::account_service::{AccountService, Mode, NAMESPACE};
 
 // How long the account service is waited on over a unit's key.
@@ -241,6 +241,162 @@ fn raise_open_file_limit() {
   }
 }
 
+// The spans the gateway runs by, each the policy's unless a check names a shorter one.
+struct Waits {
+  refresh_every: Duration,
+  stall: Duration,
+  table: Duration,
+  stop: Duration,
+  drain: Duration,
+  cost: Duration,
+}
+
+impl Waits {
+  fn named() -> Waits {
+    let refresh_every = Duration::from_millis(
+      named("LLM_GATEWAY_REFRESH_MS")
+        .and_then(|ms| ms.parse().ok())
+        .filter(|ms| *ms > 0)
+        .unwrap_or(5_000),
+    );
+    // How long a streamed answer may stay silent: the policy's span, unless a check names a shorter one.
+    let stall = named("LLM_GATEWAY_STALL_MS")
+      .and_then(|ms| ms.parse().ok())
+      .filter(|ms| *ms > 0)
+      .map_or(Duration::from_secs(policy::gateway::GATEWAY.stall_seconds), Duration::from_millis);
+
+    // How long a request that comes before any table stands waits for one: the policy's span, unless a check names
+    // a shorter one.
+    let table_wait = named("LLM_GATEWAY_TABLE_WAIT_MS")
+      .and_then(|ms| ms.parse().ok())
+      .filter(|ms| *ms > 0)
+      .map_or(Duration::from_secs(policy::gateway::GATEWAY.table_wait_seconds), Duration::from_millis);
+
+    // How long a child asked to end is given before it is killed: the policy's span, unless a check names a
+    // shorter one.
+    let stop_wait = named("LLM_GATEWAY_CHILD_STOP_MS")
+      .and_then(|ms| ms.parse().ok())
+      .filter(|ms| *ms > 0)
+      .map_or(Duration::from_secs(policy::gateway::GATEWAY.stop_seconds), Duration::from_millis);
+
+    // How long a stop lets the requests in hand go on before the rest are let go of: the policy's span, unless a
+    // check names a shorter one.
+    let drain = named("LLM_GATEWAY_DRAIN_MS")
+      .and_then(|ms| ms.parse().ok())
+      .filter(|ms| *ms > 0)
+      .map_or(Duration::from_secs(policy::gateway::GATEWAY.drain_seconds), Duration::from_millis);
+
+    // How long a call on a permit holding an amount waits for the cost before it: the policy's span, unless a check
+    // names a shorter one.
+    let cost_wait = named("LLM_GATEWAY_COST_WAIT_MS")
+      .and_then(|ms| ms.parse().ok())
+      .filter(|ms| *ms > 0)
+      .map_or(
+        Duration::from_secs(policy::paid_calls::PAID_CALLS.cost_wait_seconds),
+        Duration::from_millis,
+      );
+
+    Waits {
+      refresh_every,
+      stall,
+      table: table_wait,
+      stop: stop_wait,
+      drain,
+      cost: cost_wait,
+    }
+  }
+}
+
+// The registry read again on a beat; a reading still under way — a child starting — lets the beats
+// it spans go by.
+fn keep_refreshed(
+  front: &Arc<Front>,
+  place: &Arc<Place>,
+  store: String,
+  cards: Cards,
+  members_path: PathBuf,
+  refresh_every: Duration,
+) -> tokio::task::JoinHandle<()> {
+  tokio::spawn({
+    let (front, place) = (Arc::clone(front), Arc::clone(place));
+    async move {
+      let mut last = Last::default();
+      let mut beat = tokio::time::interval(refresh_every);
+      beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+      loop {
+        beat.tick().await;
+        let master = cards.master().await;
+        if let Some(master) = &master {
+          front.open_door(master);
+        }
+        refresh(&front, &place, &store, master.as_ref(), &members_path, &mut last).await;
+      }
+    }
+  })
+}
+
+// Served until a stop signal, then drained within its bound.
+async fn serve_until_stopped(
+  listener: TcpListener,
+  front: &Arc<Front>,
+  mut terminate: Signal,
+  mut interrupt: Signal,
+  refreshing: &tokio::task::JoinHandle<()>,
+  drain: Duration,
+) -> std::io::Result<()> {
+  // A stop drains the front within a bound (docs/own-llm.md, 「The gateway」): from the signal on no connection
+  // is taken and the background refresh stops so no new table starts, the requests in hand are given the drain
+  // span and whatever still stands then is let go of, then the children are stopped and the launcher ends.
+  // Unlike a change of table, whose old child drains every request to its end however long it takes, a stop
+  // cuts what outlasts its bound so a restart is never held open by one request.
+  let (stop_begun_tx, stop_begun_rx) = tokio::sync::watch::channel(false);
+  let refreshing_stop = refreshing.abort_handle();
+  let stopped = async move {
+    let named = tokio::select! {
+      _ = terminate.recv() => "SIGTERM",
+      _ = interrupt.recv() => "SIGINT",
+    };
+
+    refreshing_stop.abort();
+    println!("llm-gateway: {named}: draining the requests in hand");
+    let _ = stop_begun_tx.send(true);
+  };
+  // Requests still in hand when the drain bound passes are let go of: their answers are never written, and the
+  // process ends them when it closes the connections as it exits.
+  let let_go = Arc::new(AtomicBool::new(false));
+  let mut begun = stop_begun_rx;
+  let cut = Arc::clone(&let_go);
+  let spent = async move {
+    let _ = begun.wait_for(|begun| *begun).await;
+    tokio::time::sleep(drain).await;
+    cut.store(true, Ordering::SeqCst);
+  };
+  let app = router(Arc::clone(front)).layer(axum::middleware::from_fn({
+    let let_go = Arc::clone(&let_go);
+    move |request: axum::extract::Request, next: axum::middleware::Next| {
+      let let_go = Arc::clone(&let_go);
+      async move {
+        let answer = next.run(request).await;
+        if let_go.load(Ordering::SeqCst) {
+          std::future::pending::<()>().await;
+        }
+        answer
+      }
+    }
+  }));
+  // No stop grace of the serving's own: ending first, it would leave `let_go` unset as the children stop.
+  let serving = bmo_app_transport::serving(listener, app).with_graceful_shutdown(stopped).into_future();
+  tokio::pin!(serving);
+  tokio::select! {
+    biased;
+    () = spent => {
+      eprintln!("llm-gateway: requests still in hand at the drain's end are let go of");
+      Ok(())
+    }
+    served = &mut serving => served,
+  }
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
   raise_open_file_limit();
@@ -264,48 +420,7 @@ async fn main() -> ExitCode {
   let members_path = members::path(&data_root);
   let hooks_dir = code_root().join("crates/llm-gateway/hooks");
   let env_dir = data_root.join("env");
-  let refresh_every = Duration::from_millis(
-    named("LLM_GATEWAY_REFRESH_MS")
-      .and_then(|ms| ms.parse().ok())
-      .filter(|ms| *ms > 0)
-      .unwrap_or(5_000),
-  );
-  // How long a streamed answer may stay silent: the policy's span, unless a check names a shorter one.
-  let stall = named("LLM_GATEWAY_STALL_MS")
-    .and_then(|ms| ms.parse().ok())
-    .filter(|ms| *ms > 0)
-    .map_or(Duration::from_secs(policy::gateway::GATEWAY.stall_seconds), Duration::from_millis);
-
-  // How long a request that comes before any table stands waits for one: the policy's span, unless a check names
-  // a shorter one.
-  let table_wait = named("LLM_GATEWAY_TABLE_WAIT_MS")
-    .and_then(|ms| ms.parse().ok())
-    .filter(|ms| *ms > 0)
-    .map_or(Duration::from_secs(policy::gateway::GATEWAY.table_wait_seconds), Duration::from_millis);
-
-  // How long a child asked to end is given before it is killed: the policy's span, unless a check names a
-  // shorter one.
-  let stop_wait = named("LLM_GATEWAY_CHILD_STOP_MS")
-    .and_then(|ms| ms.parse().ok())
-    .filter(|ms| *ms > 0)
-    .map_or(Duration::from_secs(policy::gateway::GATEWAY.stop_seconds), Duration::from_millis);
-
-  // How long a stop lets the requests in hand go on before the rest are let go of: the policy's span, unless a
-  // check names a shorter one.
-  let drain = named("LLM_GATEWAY_DRAIN_MS")
-    .and_then(|ms| ms.parse().ok())
-    .filter(|ms| *ms > 0)
-    .map_or(Duration::from_secs(policy::gateway::GATEWAY.drain_seconds), Duration::from_millis);
-
-  // How long a call on a permit holding an amount waits for the cost before it: the policy's span, unless a check
-  // names a shorter one.
-  let cost_wait = named("LLM_GATEWAY_COST_WAIT_MS")
-    .and_then(|ms| ms.parse().ok())
-    .filter(|ms| *ms > 0)
-    .map_or(
-      Duration::from_secs(policy::paid_calls::PAID_CALLS.cost_wait_seconds),
-      Duration::from_millis,
-    );
+  let waits = Waits::named();
 
   // Its own key is the only door every request passes, so without it the gateway does not stand at all.
   // It is read once here: the key the front checks and the one each child is handed.
@@ -330,7 +445,7 @@ async fn main() -> ExitCode {
     gateway_key: gateway_key.clone(),
     hooks: HOOKS.iter().map(|hook| hooks_dir.join(format!("{hook}.py"))).collect(),
     front: format!("http://127.0.0.1:{port}"),
-    stop_wait,
+    stop_wait: waits.stop,
   });
   if let Err(fault) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&place.folder) {
     eprintln!("llm-gateway: {} could not be made: {fault}", place.folder.display());
@@ -340,7 +455,7 @@ async fn main() -> ExitCode {
 
   let status_path = place.folder.join("status.json");
   // The request records and the permits' calls are written on a connection of their own.
-  let records = match Records::new(&store, cost_wait) {
+  let records = match Records::new(&store, waits.cost) {
     Ok(records) => records,
     Err(why) => {
       eprintln!("llm-gateway: {why}");
@@ -350,8 +465,8 @@ async fn main() -> ExitCode {
   let front = Front::new(
     gateway_key,
     None,
-    stall,
-    table_wait,
+    waits.stall,
+    waits.table,
     Supply::new(store.clone()).judging(units(&data_root)),
     records,
     {
@@ -360,90 +475,20 @@ async fn main() -> ExitCode {
     },
   );
   front.reach_agency(data_root.clone());
-  println!("llm-gateway: a streamed answer silent for {}ms is cut", stall.as_millis());
+  println!("llm-gateway: a streamed answer silent for {}ms is cut", waits.stall.as_millis());
   println!("llm-gateway: serving on http://127.0.0.1:{port}");
   write_status(&status_path, &front.status());
 
-  // The registry read again on a beat; a reading still under way — a child starting — lets the beats
-  // it spans go by.
-  let refreshing = tokio::spawn({
-    let (front, place) = (Arc::clone(&front), Arc::clone(&place));
-    let members_path = members_path.clone();
-    async move {
-      let mut last = Last::default();
-      let mut beat = tokio::time::interval(refresh_every);
-      beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-      loop {
-        beat.tick().await;
-        let master = cards.master().await;
-        if let Some(master) = &master {
-          front.open_door(master);
-        }
-        refresh(&front, &place, &store, master.as_ref(), &members_path, &mut last).await;
-      }
-    }
-  });
+  let refreshing = keep_refreshed(&front, &place, store, cards, members_path, waits.refresh_every);
 
-  let (Ok(mut terminate), Ok(mut interrupt)) =
-    (signal(SignalKind::terminate()), signal(SignalKind::interrupt()))
+  let (Ok(terminate), Ok(interrupt)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt()))
   else {
     eprintln!("llm-gateway: the stop signals could not be listened for");
     return ExitCode::FAILURE;
   };
-  // A stop drains the front within a bound (docs/own-llm.md, 「The gateway」): from the signal on no connection
-  // is taken and the background refresh stops so no new table starts, the requests in hand are given the drain
-  // span and whatever still stands then is let go of, then the children are stopped and the launcher ends.
-  // Unlike a change of table, whose old child drains every request to its end however long it takes, a stop
-  // cuts what outlasts its bound so a restart is never held open by one request.
-  let (stop_begun_tx, stop_begun_rx) = tokio::sync::watch::channel(false);
-  let refreshing_stop = refreshing.abort_handle();
-  let stopped = async move {
-    let named = tokio::select! {
-      _ = terminate.recv() => "SIGTERM",
-      _ = interrupt.recv() => "SIGINT",
-    };
 
-    refreshing_stop.abort();
-    println!("llm-gateway: {named}: draining the requests in hand");
-    let _ = stop_begun_tx.send(true);
-  };
+  let served = serve_until_stopped(listener, &front, terminate, interrupt, &refreshing, waits.drain).await;
 
-  // Requests still in hand when the drain bound passes are let go of: their answers are never written, and the
-  // process ends them when it closes the connections as it exits.
-  let let_go = Arc::new(AtomicBool::new(false));
-  let served = {
-    let mut begun = stop_begun_rx;
-    let cut = Arc::clone(&let_go);
-    let spent = async move {
-      let _ = begun.wait_for(|begun| *begun).await;
-      tokio::time::sleep(drain).await;
-      cut.store(true, Ordering::SeqCst);
-    };
-    let app = router(Arc::clone(&front)).layer(axum::middleware::from_fn({
-      let let_go = Arc::clone(&let_go);
-      move |request: axum::extract::Request, next: axum::middleware::Next| {
-        let let_go = Arc::clone(&let_go);
-        async move {
-          let answer = next.run(request).await;
-          if let_go.load(Ordering::SeqCst) {
-            std::future::pending::<()>().await;
-          }
-          answer
-        }
-      }
-    }));
-    // No stop grace of the serving's own: ending first, it would leave `let_go` unset as the children stop.
-    let serving = bmo_app_transport::serving(listener, app).with_graceful_shutdown(stopped).into_future();
-    tokio::pin!(serving);
-    tokio::select! {
-      biased;
-      () = spent => {
-        eprintln!("llm-gateway: requests still in hand at the drain's end are let go of");
-        Ok(())
-      }
-      served = &mut serving => served,
-    }
-  };
   if let Err(fault) = served {
     eprintln!("llm-gateway: {fault}");
   }

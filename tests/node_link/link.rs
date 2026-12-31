@@ -39,6 +39,81 @@ impl Drop for Link {
   }
 }
 
+fn the_program_and_the_key_go_there(here: &Path, there: &Path, place_here: &Path, place_there: &Path) {
+  // Here to there: the program, its paths read as the node's, the bot's token left here. Its settings name the
+  // gateway's key for their key helper, and another file of the credential folder beside it.
+  let key = here.join("env/llm-gateway.key");
+
+  fs::create_dir_all(here.join("env")).expect("the credential folder");
+  fs::write(&key, "gateway-key").expect("the gateway's key");
+  fs::write(here.join("env/other.key"), "other").expect("another credential");
+  fs::write(
+    here.join("settings.json"),
+    json!({ "apiKeyHelper": format!("cat '{}'", key.display()), "other": here.join("env/other.key") })
+      .to_string(),
+  )
+  .expect("settings");
+
+  let program = json!({ "command": { "args": ["x", "--settings", here.join("settings.json")], "cwd": "/w", "env": { "BMO_AGENT_PLACE": place_here, "BMO_CONTROL_TOKEN": "secret" } } });
+
+  fs::write(place_here.join("program.json"), program.to_string()).expect("program");
+  wait_for("the program on the node", || place_there.join("program.json").exists());
+
+  let pushed = read_json(&place_there.join("program.json")).expect("pushed");
+  let key_there = there.join("data/env/llm-gateway.key");
+
+  wait_for("the gateway's key on the node", || key_there.exists());
+  assert_eq!(fs::read_to_string(&key_there).expect("the key there"), "gateway-key");
+  assert_eq!(fs::metadata(&key_there).expect("its mode").permissions().mode() & 0o777, 0o600);
+  assert_eq!(
+    read_json(&there.join("data/settings.json")).expect("the settings there")["apiKeyHelper"],
+    format!("cat '{}'", key_there.display())
+  );
+  assert!(!there.join("data/env/other.key").exists(), "no other credential goes");
+
+  assert_eq!(pushed["command"]["env"]["BMO_AGENT_PLACE"], json!(place_there));
+  assert_eq!(pushed["command"]["env"]["BMO_NODE"], "t");
+  assert!(pushed["command"]["env"]["BMO_CONTROL_TOKEN"].is_null());
+  assert!(
+    pushed["command"]["env"]["PATH"]
+      .as_str()
+      .is_some_and(|path| path.starts_with("/node/bin:"))
+  );
+}
+
+fn the_records_come_here(dir: &Path, here: &Path, there: &Path, place_here: &Path, place_there: &Path) {
+  // There to here: the running record and which of its processes live, a record as it grows, and
+  // the node's load and memory.
+  let own = std::process::id();
+
+  fs::write(
+    place_there.join("running.json"),
+    json!({ "pid": own, "birth": own_birth(), "loop": { "pid": 1, "birth": "0" } }).to_string(),
+  )
+  .expect("running");
+  wait_for("the running record here", || place_here.join("running.json").exists());
+  wait_for("this process told alive", || {
+    read_json(&place_here.join("node-alive.json")).is_some_and(|alive| {
+      alive["alive"].as_array().is_some_and(|all| all.iter().any(|one| one["pid"] == own))
+    })
+  });
+
+  fs::create_dir_all(there.join("records").join("s1")).expect("records");
+  fs::write(there.join("records").join("s1").join("a.jsonl"), "one\n").expect("record");
+  wait_for("the record here", || {
+    fs::read_to_string(here.join("records/s1/a.jsonl")).is_ok_and(|text| text == "one\n")
+  });
+  fs::OpenOptions::new()
+    .append(true)
+    .open(there.join("records/s1/a.jsonl"))
+    .and_then(|mut file| std::io::Write::write_all(&mut file, b"two\n"))
+    .expect("grown");
+  wait_for("the grown record here", || {
+    fs::read_to_string(here.join("records/s1/a.jsonl")).is_ok_and(|text| text == "one\ntwo\n")
+  });
+  wait_for("the node's memory", || dir.join("proc").join("meminfo").exists());
+}
+
 #[test]
 fn the_link_mirrors_both_ways_and_is_made_again_after_its_connection_drops() {
   let dir = tempfile::tempdir().expect("dir");
@@ -118,76 +193,9 @@ fn the_link_mirrors_both_ways_and_is_made_again_after_its_connection_drops() {
 
   wait_for("the connection", connected);
 
-  // Here to there: the program, its paths read as the node's, the bot's token left here. Its settings name the
-  // gateway's key for their key helper, and another file of the credential folder beside it.
-  let key = here.join("env/llm-gateway.key");
+  the_program_and_the_key_go_there(&here, &there, &place_here, &place_there);
 
-  fs::create_dir_all(here.join("env")).expect("the credential folder");
-  fs::write(&key, "gateway-key").expect("the gateway's key");
-  fs::write(here.join("env/other.key"), "other").expect("another credential");
-  fs::write(
-    here.join("settings.json"),
-    json!({ "apiKeyHelper": format!("cat '{}'", key.display()), "other": here.join("env/other.key") })
-      .to_string(),
-  )
-  .expect("settings");
-
-  let program = json!({ "command": { "args": ["x", "--settings", here.join("settings.json")], "cwd": "/w", "env": { "BMO_AGENT_PLACE": place_here, "BMO_CONTROL_TOKEN": "secret" } } });
-
-  fs::write(place_here.join("program.json"), program.to_string()).expect("program");
-  wait_for("the program on the node", || place_there.join("program.json").exists());
-
-  let pushed = read_json(&place_there.join("program.json")).expect("pushed");
-  let key_there = there.join("data/env/llm-gateway.key");
-
-  wait_for("the gateway's key on the node", || key_there.exists());
-  assert_eq!(fs::read_to_string(&key_there).expect("the key there"), "gateway-key");
-  assert_eq!(fs::metadata(&key_there).expect("its mode").permissions().mode() & 0o777, 0o600);
-  assert_eq!(
-    read_json(&there.join("data/settings.json")).expect("the settings there")["apiKeyHelper"],
-    format!("cat '{}'", key_there.display())
-  );
-  assert!(!there.join("data/env/other.key").exists(), "no other credential goes");
-
-  assert_eq!(pushed["command"]["env"]["BMO_AGENT_PLACE"], json!(place_there));
-  assert_eq!(pushed["command"]["env"]["BMO_NODE"], "t");
-  assert!(pushed["command"]["env"]["BMO_CONTROL_TOKEN"].is_null());
-  assert!(
-    pushed["command"]["env"]["PATH"]
-      .as_str()
-      .is_some_and(|path| path.starts_with("/node/bin:"))
-  );
-
-  // There to here: the running record and which of its processes live, a record as it grows, and
-  // the node's load and memory.
-  let own = std::process::id();
-
-  fs::write(
-    place_there.join("running.json"),
-    json!({ "pid": own, "birth": own_birth(), "loop": { "pid": 1, "birth": "0" } }).to_string(),
-  )
-  .expect("running");
-  wait_for("the running record here", || place_here.join("running.json").exists());
-  wait_for("this process told alive", || {
-    read_json(&place_here.join("node-alive.json")).is_some_and(|alive| {
-      alive["alive"].as_array().is_some_and(|all| all.iter().any(|one| one["pid"] == own))
-    })
-  });
-
-  fs::create_dir_all(there.join("records").join("s1")).expect("records");
-  fs::write(there.join("records").join("s1").join("a.jsonl"), "one\n").expect("record");
-  wait_for("the record here", || {
-    fs::read_to_string(here.join("records/s1/a.jsonl")).is_ok_and(|text| text == "one\n")
-  });
-  fs::OpenOptions::new()
-    .append(true)
-    .open(there.join("records/s1/a.jsonl"))
-    .and_then(|mut file| std::io::Write::write_all(&mut file, b"two\n"))
-    .expect("grown");
-  wait_for("the grown record here", || {
-    fs::read_to_string(here.join("records/s1/a.jsonl")).is_ok_and(|text| text == "one\ntwo\n")
-  });
-  wait_for("the node's memory", || dir.path().join("proc").join("meminfo").exists());
+  the_records_come_here(dir.path(), &here, &there, &place_here, &place_there);
 
   // The connection cut: the link says it dropped, makes it again, and carries on where it was.
   let first = fs::read_to_string(&pid_file).expect("pid").trim().to_owned();

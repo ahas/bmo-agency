@@ -424,6 +424,14 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
   assert!(roots.spec_path("n1").ends_with("nodes/n1/link-spec.json"));
   assert_eq!(std::fs::read_to_string(&earlier).unwrap(), "{}\n");
 
+  a_person_s_pc_takes_the_hub_road(&roots, &trees).await;
+
+  the_deployment_s_node_is_reached_over_ssh(&roots);
+
+  a_shared_folder_is_named_once(&scratch, &roots, &trees).await;
+}
+
+async fn a_person_s_pc_takes_the_hub_road(roots: &Roots, trees: &tempfile::TempDir) {
   // A person's PC: no login, its hub's connect program and settings, and the far end's ports.
   let pc = Spec::read(&roots.spec_path("u7")).unwrap();
   let hub = pc.hub.unwrap();
@@ -459,7 +467,9 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
   assert_eq!(pc.folders_shared_with, None, "a PC's folders are opened to no one");
   assert!(pc.path_head[0].ends_with("node-root/bun/bin"));
   assert_eq!(place_node(&roots.place("worker")).as_deref(), Some("n1"));
+}
 
+fn the_deployment_s_node_is_reached_over_ssh(roots: &Roots) {
   let spec = Spec::read(&roots.spec_path("n1")).unwrap();
 
   // A Claude Code run's thinking switch reaches the node as the launch composed it: the road's budget,
@@ -469,37 +479,6 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
     "the run's thinking switch goes to the node"
   );
   assert_eq!(spec.bridge_verbs, None, "a node of the deployment's own asks for any verb");
-
-  // Two places working in one folder name it once, and its records are pulled once; each place is pushed.
-  scratch
-    .run(
-      r#"INSERT INTO "claude_accounts"
-           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
-         VALUES ('login-a', 'claude-01', 1, 1, 'directory', $1, 0)"#,
-      vec![trees.path().join("login-a").display().to_string().into()],
-    )
-    .await;
-
-  for place in ["apart-one", "apart-two"] {
-    agency_server::watches::links::mark_place_on(&roots.place(place), Some("n1"), "/srv/shared").unwrap();
-  }
-
-  settle(scratch.db(), &LogsInToOne, &Units::default(), &roots).await.unwrap();
-
-  let shared = Spec::read(&roots.spec_path("n1")).unwrap();
-  let records = shared
-    .pull
-    .iter()
-    .filter(|landing| landing.pull.remote.ends_with("projects/-srv-shared"))
-    .count();
-
-  assert_eq!(shared.folders, ["/srv/shared"]);
-  assert_eq!(records, 1);
-  assert!(
-    ["apart-one", "apart-two"]
-      .iter()
-      .all(|place| { shared.push.iter().any(|push| push.local == roots.place(place)) })
-  );
 
   assert_eq!(spec.ssh, LOGIN);
   assert_eq!(spec.root, "/home/tester/node-root");
@@ -517,6 +496,39 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
   assert_eq!(
     on_node, "/home/tester/node-root/deploy/bin",
     "agency's own tree reads as the node's copy"
+  );
+}
+
+async fn a_shared_folder_is_named_once(scratch: &Scratch, roots: &Roots, trees: &tempfile::TempDir) {
+  // Two places working in one folder name it once, and its records are pulled once; each place is pushed.
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
+         VALUES ('login-a', 'claude-01', 1, 1, 'directory', $1, 0)"#,
+      vec![trees.path().join("login-a").display().to_string().into()],
+    )
+    .await;
+
+  for place in ["apart-one", "apart-two"] {
+    agency_server::watches::links::mark_place_on(&roots.place(place), Some("n1"), "/srv/shared").unwrap();
+  }
+
+  settle(scratch.db(), &LogsInToOne, &Units::default(), roots).await.unwrap();
+
+  let shared = Spec::read(&roots.spec_path("n1")).unwrap();
+  let records = shared
+    .pull
+    .iter()
+    .filter(|landing| landing.pull.remote.ends_with("projects/-srv-shared"))
+    .count();
+
+  assert_eq!(shared.folders, ["/srv/shared"]);
+  assert_eq!(records, 1);
+  assert!(
+    ["apart-one", "apart-two"]
+      .iter()
+      .all(|place| { shared.push.iter().any(|push| push.local == roots.place(place)) })
   );
 }
 
@@ -628,6 +640,12 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   assert!(settled.preparing.is_empty(), "a ready node brings no pass sooner");
   assert_eq!(settled.started, ["account-8", "account-9"]);
 
+  the_account_s_node_is_reached_locally(&roots, &home, &login, &sleep).await;
+}
+
+async fn the_account_s_node_is_reached_locally(roots: &Roots, home: &Path, login: &Path, sleep: &Path) {
+  let at = |part: &str| home.join(part).display().to_string();
+
   // The administrator's node is held to the bridge verbs every person's is.
   let administrators = Spec::read(&roots.spec_path("account-9")).unwrap();
 
@@ -656,7 +674,7 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   let made = |path: &Path| spec.to_node(&path.display().to_string());
   let own = harness_machine::supervisor_prompt::homes(&roots.data).join("u8-bmo");
 
-  assert_eq!(spec.folders, [made(&own), made(&sleep)]);
+  assert_eq!(spec.folders, [made(&own), made(sleep)]);
   assert!(spec.folders[1].ends_with("supervisor-homes/u8-bmo/sleep"), "{:?}", spec.folders);
 
   // The sleep's records are kept apart from the supervisor's sessions' in that folder, so the link pulls
@@ -684,7 +702,7 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   );
   assert_eq!(
     pulled.local,
-    ClaudeCode::project_folder(&login, &sleep),
+    ClaudeCode::project_folder(login, sleep),
     "the pull lands where the door reads the sleep's record"
   );
 

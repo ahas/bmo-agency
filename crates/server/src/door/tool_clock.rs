@@ -672,8 +672,37 @@ impl Watch {
     let mut lines = vec![];
 
     self.progress.records(records, from, now);
+    self.open_calls(&uses, now);
+    self.close_answered(name, &uses, &results, &outputs, now, &mut lines);
+
+    let scanning = now - self.last_look >= self.clock.look_ms;
+
+    if scanning {
+      self.last_look = now;
+      self.read_processes(&uses, program, now);
+    }
+
+    let mut cutting: Vec<Call> = vec![];
 
     for used in &uses {
+      cutting.extend(self.judge_call(name, used, now, question, &mut lines).await);
+    }
+
+    for call in &cutting {
+      stop(&call.pids).await;
+    }
+
+    if scanning {
+      self.hand_over_silent(&uses, now);
+      self.judge_stall(&uses, now);
+    }
+
+    lines
+  }
+
+  // A call the record names for the first time.
+  fn open_calls(&mut self, uses: &[ToolUse], now: i64) {
+    for used in uses {
       if !self.calls.contains_key(&used.id) {
         self.calls.insert(
           used.id.clone(),
@@ -692,7 +721,17 @@ impl Watch {
         );
       }
     }
+  }
 
+  fn close_answered(
+    &mut self,
+    name: &str,
+    uses: &[ToolUse],
+    results: &HashMap<String, bool>,
+    outputs: &HashMap<String, ShellOutput>,
+    now: i64,
+    lines: &mut Vec<ClockNote>,
+  ) {
     // A call the record now answers is over. It is read before the process scan so its own last look sees
     // it; the line is the duration it stood and what the answer said.
     let inflight: HashSet<&str> = uses.iter().map(|used| used.id.as_str()).collect();
@@ -735,140 +774,136 @@ impl Watch {
 
       false
     });
+  }
 
-    let scanning = now - self.last_look >= self.clock.look_ms;
-    let procs = scanning.then(scan);
+  // What each call owns in the program's tree, and what moved of it since the last reading.
+  fn read_processes(&mut self, uses: &[ToolUse], program: i32, now: i64) {
+    let procs = &scan();
 
-    if scanning {
-      self.last_look = now;
-
-      for used in &uses {
-        let Some(call) = self.calls.get_mut(&used.id) else { continue };
-        let Some(procs) = &procs else { continue };
-        let owned = owned_by(procs, program, call.started_at, &used.name, &used.input);
-
-        let mut progress = false;
-
-        for owned in &owned {
-          match call.cpu.get(&owned.pid) {
-            Some(cpu) if owned.cpu > *cpu => progress = true,
-            None => progress = true,
-            _ => {}
-          }
-
-          call.cpu.insert(owned.pid, owned.cpu);
-        }
-
-        if progress {
-          call.last_progress_at = now;
-        }
-
-        // The pids are kept once a call had them: a call cut or ended leaves its last pid for its end line.
-        if !owned.is_empty() {
-          call.pids = owned.iter().map(|owned| owned.pid).collect();
-          read_activity(call, &owned, now, self.clock.silent.window_ms);
-          made_progress(&mut self.progress, call, now);
-
-          if now - call.started_at >= self.clock.min_ms
-            && let Some((path, writer)) = awaited_work(procs, program, &owned, used)
-          {
-            call.awaited_at = now;
-            work_progress(&mut self.progress, call, procs, &path, writer, now);
-            call.work = Some(WaitedWork {
-              path,
-              moved_at: now,
-            });
-          }
-        }
-      }
-    }
-
-    let mut cutting: Vec<Call> = vec![];
-
-    for used in &uses {
+    for used in uses {
       let Some(call) = self.calls.get_mut(&used.id) else { continue };
-      let elapsed = now - call.started_at;
+      let owned = owned_by(procs, program, call.started_at, &used.name, &used.input);
 
-      // A call with no process yet may have one on its way, so its start waits a moment — no longer than
-      // its own bound, since a call that never gets one is cut there.
-      let waiting_for_process = call.pids.is_empty() && elapsed < 2_000.min(self.clock.in_process_ms);
+      let mut progress = false;
 
-      if !call.started_said && waiting_for_process {
-        continue;
-      }
-
-      if !call.started_said {
-        call.started_said = true;
-        call.still_said_at = now;
-        lines.push(call.note(name, &used.id, Some(elapsed), ClockEvent::Started));
-      }
-
-      // A call with no process of its own has nothing in the tree to read, so it is held to a bound of its
-      // own; one that owns a tree is cut when that tree burns no processor time, begins no process and
-      // writes no output, as a check waiting on a step run elsewhere still says it waits.
-      let in_process = call.pids.is_empty();
-      let due = if in_process {
-        elapsed >= self.clock.in_process_ms.max(self.clock.min_ms)
-      } else {
-        let moved_at = call.last_progress_at.max(call.output_changed_at).max(call.awaited_at);
-
-        elapsed >= self.clock.min_ms && now - moved_at >= self.clock.stall_ms
-      };
-
-      // A call waiting on the job's own question is found waiting on it, as a silent call handed over would
-      // be, and its stall counts again from now: the cut would withdraw the question unanswered.
-      if !call.cut && due && !in_process && question.waits_on_question(&used.id).await {
-        call.awaited_at = now;
-
-        if call.asking == Asking::None {
-          call.asking = Asking::Awaiting;
+      for owned in &owned {
+        match call.cpu.get(&owned.pid) {
+          Some(cpu) if owned.cpu > *cpu => progress = true,
+          None => progress = true,
+          _ => {}
         }
 
-        lines.push(call.note(name, &used.id, Some(elapsed), ClockEvent::Awaiting));
-        continue;
+        call.cpu.insert(owned.pid, owned.cpu);
       }
 
-      if !call.cut && due {
-        call.cut = true;
-        call.in_process = in_process;
+      if progress {
+        call.last_progress_at = now;
+      }
 
-        if in_process {
-          let seconds = u64::try_from(elapsed.max(0) / 1_000).unwrap_or_default();
-          let words = policy::fill_marks(
-            &self.clock.in_process_cut,
-            &[("tool", &call.words()), ("seconds", &seconds.to_string())],
-          );
+      // The pids are kept once a call had them: a call cut or ended leaves its last pid for its end line.
+      if !owned.is_empty() {
+        call.pids = owned.iter().map(|owned| owned.pid).collect();
+        read_activity(call, &owned, now, self.clock.silent.window_ms);
+        made_progress(&mut self.progress, call, now);
 
-          self.in_process.push_back(InProcessCut {
-            tool: call.words(),
-            at: now,
-            seconds,
-            words,
+        if now - call.started_at >= self.clock.min_ms
+          && let Some((path, writer)) = awaited_work(procs, program, &owned, used)
+        {
+          call.awaited_at = now;
+          work_progress(&mut self.progress, call, procs, &path, writer, now);
+          call.work = Some(WaitedWork {
+            path,
+            moved_at: now,
           });
-          lines.push(call.note(name, &used.id, Some(elapsed), ClockEvent::Cut(Cut::NoProcess)));
-        } else {
-          cutting.push(call.clone());
-          lines.push(call.note(name, &used.id, Some(elapsed), ClockEvent::Cut(Cut::NoProgress)));
         }
-      } else if call.started_said
-        && elapsed >= self.clock.log_after_ms
-        && now - call.still_said_at >= self.clock.still_every_ms
-      {
-        call.still_said_at = now;
-        lines.push(call.note(name, &used.id, Some(elapsed), ClockEvent::Running));
       }
     }
+  }
 
-    for call in &cutting {
-      stop(&call.pids).await;
+  // One running call said and held to its bound; the call itself where its processes are to be stopped.
+  async fn judge_call(
+    &mut self,
+    name: &str,
+    used: &ToolUse,
+    now: i64,
+    question: &mut impl QuestionWait,
+    lines: &mut Vec<ClockNote>,
+  ) -> Option<Call> {
+    let call = self.calls.get_mut(&used.id)?;
+    let elapsed = now - call.started_at;
+
+    // A call with no process yet may have one on its way, so its start waits a moment — no longer than
+    // its own bound, since a call that never gets one is cut there.
+    let waiting_for_process = call.pids.is_empty() && elapsed < 2_000.min(self.clock.in_process_ms);
+
+    if !call.started_said && waiting_for_process {
+      return None;
     }
 
-    if scanning {
-      self.hand_over_silent(&uses, now);
-      self.judge_stall(&uses, now);
+    if !call.started_said {
+      call.started_said = true;
+      call.still_said_at = now;
+      lines.push(call.note(name, &used.id, Some(elapsed), ClockEvent::Started));
     }
 
-    lines
+    // A call with no process of its own has nothing in the tree to read, so it is held to a bound of its
+    // own; one that owns a tree is cut when that tree burns no processor time, begins no process and
+    // writes no output, as a check waiting on a step run elsewhere still says it waits.
+    let in_process = call.pids.is_empty();
+    let due = if in_process {
+      elapsed >= self.clock.in_process_ms.max(self.clock.min_ms)
+    } else {
+      let moved_at = call.last_progress_at.max(call.output_changed_at).max(call.awaited_at);
+
+      elapsed >= self.clock.min_ms && now - moved_at >= self.clock.stall_ms
+    };
+
+    // A call waiting on the job's own question is found waiting on it, as a silent call handed over would
+    // be, and its stall counts again from now: the cut would withdraw the question unanswered.
+    if !call.cut && due && !in_process && question.waits_on_question(&used.id).await {
+      call.awaited_at = now;
+
+      if call.asking == Asking::None {
+        call.asking = Asking::Awaiting;
+      }
+
+      lines.push(call.note(name, &used.id, Some(elapsed), ClockEvent::Awaiting));
+
+      return None;
+    }
+
+    if !call.cut && due {
+      call.cut = true;
+      call.in_process = in_process;
+
+      if in_process {
+        let seconds = u64::try_from(elapsed.max(0) / 1_000).unwrap_or_default();
+        let words = policy::fill_marks(
+          &self.clock.in_process_cut,
+          &[("tool", &call.words()), ("seconds", &seconds.to_string())],
+        );
+
+        self.in_process.push_back(InProcessCut {
+          tool: call.words(),
+          at: now,
+          seconds,
+          words,
+        });
+        lines.push(call.note(name, &used.id, Some(elapsed), ClockEvent::Cut(Cut::NoProcess)));
+      } else {
+        lines.push(call.note(name, &used.id, Some(elapsed), ClockEvent::Cut(Cut::NoProgress)));
+
+        return Some(call.clone());
+      }
+    } else if call.started_said
+      && elapsed >= self.clock.log_after_ms
+      && now - call.still_said_at >= self.clock.still_every_ms
+    {
+      call.still_said_at = now;
+      lines.push(call.note(name, &used.id, Some(elapsed), ClockEvent::Running));
+    }
+
+    None
   }
 
   // The send's stall judged: told unless a call of it stands under an ask, a keep or a wait on the job's own
@@ -968,7 +1003,7 @@ impl Watch {
     let procs = scan();
     let mut lines = vec![];
 
-    for used in &uses {
+    for used in uses {
       let Some(call) = self.calls.get_mut(&used.id) else { continue };
 
       if call.cut {

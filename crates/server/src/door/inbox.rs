@@ -17,7 +17,7 @@ use server_base::RUN_NAME;
 use super::place_run::{begin_run, end_run, run_variables};
 use super::record::{ModelSpend, Reply};
 use super::resident::Watch;
-use super::stand::{interrupt_program, stand_resident};
+use super::stand::{interrupt_program, stand_for_send};
 use super::surface::{Execution, Run, SurfaceEnding, SurfaceSend, interrupt_of};
 use crate::lines::dsh;
 use crate::lines::place::{Place, Program, command_digest, is_run_variable};
@@ -378,23 +378,7 @@ async fn put<W: Watch>(
   watch: &mut W,
 ) -> Result<SurfaceEnding, String> {
   let every = send.clocks.poll.unwrap_or(Duration::from_millis(RESIDENT_RUN.inbox_poll_ms));
-  let shared: &Execution = execution;
-  let stood = match crate::on_heap(|| {
-    stand_resident(
-      ground,
-      place,
-      &send.home,
-      program,
-      &send.run.env,
-      &send.run.line,
-      Some((provider, send.run.model.as_str())),
-      None,
-      every,
-      || shared.cancelled(ground, send),
-    )
-  })
-  .await
-  {
+  let stood = match stand_for_send(ground, place, program, send, provider, every, execution).await {
     Ok(stood) => stood,
     Err(fault) => {
       return Ok(SurfaceEnding::Error(format!(
@@ -406,17 +390,7 @@ async fn put<W: Watch>(
   let pane = stood.pane;
   let started = place.running();
   let from = read_record(&place.path).len();
-  // Only the variables that are this send's travel with it, so nothing of the caller's environment —
-  // the key least of all — is ever written into the inbox.
-  let mut env: BTreeMap<String, String> = send
-    .run
-    .env
-    .iter()
-    .filter(|(name, _)| is_inbox_run_variable(name) && *name != RUN_NAME)
-    .map(|(name, value)| (name.clone(), value.clone()))
-    .collect();
 
-  env.insert(RUN_NAME.to_owned(), send.name.clone());
   execution.set("paneId", json!(pane));
   execution.set(
     "resident",
@@ -435,6 +409,62 @@ async fn put<W: Watch>(
     return Ok(SurfaceEnding::Error("the send was stopped before it went in".to_owned()));
   }
 
+  let id = hand_in(ground, send, place, execution).await?;
+  let mut reading = InboxReading {
+    send,
+    provider,
+    place,
+    id,
+    from,
+    fed: 0,
+    known: started.as_ref().map(|running| (running.pid, running.birth.clone())),
+  };
+
+  loop {
+    // A send stopped is interrupted and waited on until it has written that it was, or its program is
+    // gone.
+    if execution.cancelled(ground, send).await {
+      interrupt_program(place, &send.home, &pane, &interrupt_of(resident)).await;
+      reading.wait_interrupted(every).await;
+      execution.ending = "cancelled";
+
+      return Ok(SurfaceEnding::Error("the send was stopped".to_owned()));
+    }
+
+    if !reading.same_program() {
+      return Err("the pane program went away during the send".to_owned());
+    }
+
+    if let Some((state, error, reply)) = reading.look(watch).await
+      && state != State::Working
+    {
+      execution.ending = if state == State::Interrupted { "cancelled" } else { "exited" };
+
+      return Ok(ending_of(state, error, reply));
+    }
+
+    tokio::time::sleep(every).await;
+  }
+}
+
+// The send handed to the program through its inbox; the id the record will name it by.
+async fn hand_in(
+  ground: &Ground,
+  send: &SurfaceSend,
+  place: &Place,
+  execution: &mut Execution,
+) -> Result<String, String> {
+  // Only the variables that are this send's travel with it, so nothing of the caller's environment —
+  // the key least of all — is ever written into the inbox.
+  let mut env: BTreeMap<String, String> = send
+    .run
+    .env
+    .iter()
+    .filter(|(name, _)| is_inbox_run_variable(name) && *name != RUN_NAME)
+    .map(|(name, value)| (name.clone(), value.clone()))
+    .collect();
+
+  env.insert(RUN_NAME.to_owned(), send.name.clone());
   let prompted_at = now_ms();
   let id = uuid::Uuid::new_v4().to_string();
   let mut run = send.given.clone();
@@ -460,82 +490,78 @@ async fn put<W: Watch>(
   execution.set("state", json!("running"));
   execution.save(ground, send).await;
 
-  let read = |records: &[Value]| {
-    lines_of(records.get(from..).unwrap_or_default(), &id).map(|lines| read_run(lines, &send.run, provider))
-  };
+  Ok(id)
+}
+
+// One send's lines in the program's record, read as they come.
+struct InboxReading<'a> {
+  send: &'a SurfaceSend,
+  provider: &'a str,
+  place: &'a Place,
+  id: String,
+  // The record's length as the send went in.
+  from: usize,
   // How many of the send's own lines the watch has been handed.
-  let mut fed = 0;
+  fed: usize,
   // The program this send was put under, as the place first showed it: a program seen after it, or none
   // at all once one stood, is the send's own gone and the send ended rather than waited on forever. A
   // place that has named no program yet is waited on until it does.
-  let mut known = started.as_ref().map(|running| (running.pid, running.birth.clone()));
+  known: Option<(i32, Option<String>)>,
+}
 
-  loop {
-    // A send stopped is interrupted and waited on until it has written that it was, or its program is
-    // gone.
-    if execution.cancelled(ground, send).await {
-      interrupt_program(place, &send.home, &pane, &interrupt_of(resident)).await;
+impl InboxReading<'_> {
+  async fn wait_interrupted(&self, every: Duration) {
+    let working = |records: &[Value]| {
+      lines_of(records.get(self.from..).unwrap_or_default(), &self.id)
+        .map(|lines| read_run(lines, &self.send.run, self.provider))
+        .is_some_and(|(state, _, _)| state == State::Working)
+    };
 
-      while place.program_alive().is_some()
-        && read(&read_record(&place.path)).is_some_and(|(state, _, _)| state == State::Working)
-      {
-        tokio::time::sleep(every).await;
-      }
-
-      execution.ending = "cancelled";
-
-      return Ok(SurfaceEnding::Error("the send was stopped".to_owned()));
+    while self.place.program_alive().is_some() && working(&read_record(&self.place.path)) {
+      tokio::time::sleep(every).await;
     }
+  }
 
-    let alive = place.program_alive();
-    let same = match (&known, &alive) {
+  fn same_program(&mut self) -> bool {
+    let alive = self.place.program_alive();
+
+    match (&self.known, &alive) {
       (Some((pid, birth)), Some(alive)) => alive.pid == *pid && alive.birth == *birth,
       (None, Some(alive)) => {
-        known = Some((alive.pid, alive.birth.clone()));
+        self.known = Some((alive.pid, alive.birth.clone()));
 
         true
       }
       (None, None) => true,
       (Some(_), None) => false,
-    };
+    }
+  }
 
-    if !same {
-      return Err("the pane program went away during the send".to_owned());
+  // The send as its lines read now, none before the record holds them; what they gained goes to the watch.
+  async fn look<W: Watch>(&mut self, watch: &mut W) -> Option<(State, Option<String>, Reply)> {
+    let (written, records) = record_of(&self.place.path);
+    let after = self.from.min(records.len());
+    let span = span_of(&records[after..], &self.id)?;
+    let lines = &written[after..][span.clone()];
+
+    // What the send's lines gained since the last look is its record as it goes.
+    if lines.len() > self.fed {
+      watch.record(&lines[self.fed..]).await;
+      self.fed = lines.len();
     }
 
-    let (written, records) = record_of(&place.path);
-    let after = from.min(records.len());
-    let reading = match span_of(&records[after..], &id) {
-      None => None,
-      Some(span) => {
-        let lines = &written[after..][span.clone()];
+    Some(read_run(&records[after..][span], &self.send.run, self.provider))
+  }
+}
 
-        // What the send's lines gained since the last look is its record as it goes.
-        if lines.len() > fed {
-          watch.record(&lines[fed..]).await;
-          fed = lines.len();
-        }
-
-        Some(read_run(&records[after..][span], &send.run, provider))
-      }
-    };
-
-    if let Some((state, error, reply)) = reading
-      && state != State::Working
-    {
-      execution.ending = if state == State::Interrupted { "cancelled" } else { "exited" };
-
-      return Ok(if state == State::Interrupted {
-        SurfaceEnding::Error("the send was interrupted".to_owned())
-      } else if let Some(error) = error {
-        SurfaceEnding::Error(error)
-      } else if reply.text.is_empty() {
-        SurfaceEnding::Error("the pane program wrote no answer".to_owned())
-      } else {
-        SurfaceEnding::Reply(Box::new(reply))
-      });
-    }
-
-    tokio::time::sleep(every).await;
+fn ending_of(state: State, error: Option<String>, reply: Reply) -> SurfaceEnding {
+  if state == State::Interrupted {
+    SurfaceEnding::Error("the send was interrupted".to_owned())
+  } else if let Some(error) = error {
+    SurfaceEnding::Error(error)
+  } else if reply.text.is_empty() {
+    SurfaceEnding::Error("the pane program wrote no answer".to_owned())
+  } else {
+    SurfaceEnding::Reply(Box::new(reply))
   }
 }

@@ -54,6 +54,22 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   // What the server seeded is the person's whose supervisor asks for runs below.
   crate::support::grounds::own_seeded(scratch.db()).await;
 
+  providers_are_typed(port, token).await;
+
+  the_reset_point_and_rooms_are_read(port, token).await;
+
+  a_repository_is_typed(port, token).await;
+
+  a_change_is_judged_whole(&scratch, port, token).await;
+
+  a_supervisor_is_added_on_its_road(port, token).await;
+
+  a_seeded_mark_comes_off_on_the_platforms_word(port, token).await;
+
+  slots_are_asked_and_given_back(port, token).await;
+}
+
+async fn providers_are_typed(port: u16, token: &str) {
   // Each provider names its default compaction threshold and what it has left, typed.
   let (status, providers) = get(port, token, "/providers").await;
 
@@ -107,7 +123,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
 
     assert_eq!(own, &json!(expected), "{name}: {own}");
   }
+}
 
+async fn the_reset_point_and_rooms_are_read(port: u16, token: &str) {
   // The reset point alone, and the rooms the supervisor's sends went into, the latest first.
   assert_eq!(
     get(port, token, "/supervisors/chat-agent/reset-point").await,
@@ -123,7 +141,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   assert_eq!(rooms["items"][0]["lastRunUnit"], "chat-agent-2");
   assert_eq!(rooms["items"][0]["lastFinishedAt"], Value::Null);
   assert_eq!(rooms["items"][1]["roomId"], 42);
+}
 
+async fn a_repository_is_typed(port: u16, token: &str) {
   // A repository's checkouts are typed and its sampling's settings named with their bounds.
   let (status, kept) = get(port, token, "/repositories/kept").await;
 
@@ -166,7 +186,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
 
   assert_eq!((status, refused["field"].clone()), (400, json!("nodeCheckouts")), "{refused}");
   assert_eq!(get(port, token, "/repositories/kept").await.1["checkouts"].as_array().unwrap().len(), 1);
+}
 
+async fn a_change_is_judged_whole(scratch: &Scratch, port: u16, token: &str) {
   // A change is judged whole before anything of it is written: a sampling refused leaves the node checkouts
   // the same change would have taken out standing.
   scratch
@@ -192,7 +214,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   scratch
     .run(r#"DELETE FROM "repository_node_checkouts" WHERE "repository" = 'kept'"#, vec![])
     .await;
+}
 
+async fn a_supervisor_is_added_on_its_road(port: u16, token: &str) {
   // A supervisor is added on its one road, and its road is changed like an agent's: a changed model keeps the
   // provider and drops the old model's effort, a provider agency does not carry is refused by its field, and a
   // body naming an order is refused for the field it names.
@@ -268,7 +292,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   .await;
 
   assert_eq!((status, refused["field"].clone()), (400, json!("order")), "{refused}");
+}
 
+async fn a_seeded_mark_comes_off_on_the_platforms_word(port: u16, token: &str) {
   // A seeded supervisor's removal is refused as seeded.
   let (status, refused) = call(reqwest::Method::DELETE, port, token, "/supervisors/seeded-one", None).await;
 
@@ -314,7 +340,9 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
 
   assert_ne!(ended["code"], json!("seeded"), "{ended}");
   assert!(status < 400, "{status}: {ended}");
+}
 
+async fn slots_are_asked_and_given_back(port: u16, token: &str) {
   // A slot asked for a model alone goes out on the provider the role's agent of that model is on.
   let (status, roles) = get(port, token, "/roles/producer").await;
 

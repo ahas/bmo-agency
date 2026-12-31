@@ -105,6 +105,13 @@ async fn laying(scratch: &Scratch, provider: &str, model: &str) {
 async fn three_owners(scratch: &Scratch, data: &Path) {
   crate::support::relations::Stub::on(scratch.db(), data).await.admin(1);
 
+  their_rows(scratch, data).await;
+  their_repositories(scratch).await;
+  their_supply(scratch).await;
+  their_runs_and_nodes(scratch, data).await;
+}
+
+async fn their_rows(scratch: &Scratch, data: &Path) {
   let db = scratch.db();
 
   for (name, owner) in [("seven-bmo", Some(7i64)), ("eight-bmo", Some(8)), ("platform-bmo", None)] {
@@ -164,6 +171,10 @@ async fn three_owners(scratch: &Scratch, data: &Path) {
     written(&data.join(format!("agency/skills/{account}/tidy/SKILL.md")), "---\nname: tidy\n---\n");
     written(&data.join(format!("env/llm-gateway-calls/{account}.key")), "a key\n");
   }
+}
+
+async fn their_repositories(scratch: &Scratch) {
+  let db = scratch.db();
 
   for (name, column, owner) in [
     ("seven-repo", "owner_account", Some(7i64)),
@@ -191,7 +202,9 @@ async fn three_owners(scratch: &Scratch, data: &Path) {
       vec![],
     )
     .await;
+}
 
+async fn their_supply(scratch: &Scratch) {
   for (name, account) in [("seven-ai", Some(7i64)), ("eight-ai", Some(8)), ("platform-ai", None)] {
     scratch
       .run(
@@ -275,7 +288,9 @@ async fn three_owners(scratch: &Scratch, data: &Path) {
       )
       .await;
   }
+}
 
+async fn their_runs_and_nodes(scratch: &Scratch, data: &Path) {
   for (run, account, unit, state) in [
     ("job-71", 7i64, None, "open"),
     ("job-72", 7, None, "captured"),
@@ -393,6 +408,12 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     "a second removal takes nothing"
   );
 
+  nothing_of_person_7_is_left(&scratch, &data).await;
+
+  person_8_s_and_the_platform_s_stand(&scratch, &data).await;
+}
+
+async fn nothing_of_person_7_is_left(scratch: &Scratch, data: &Path) {
   // Nothing of person 7's is left.
   for (table, column) in [
     ("supervisors", r#""owner_account" = 7"#),
@@ -421,7 +442,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("role_layers", r#""account" = 7"#),
   ] {
     assert_eq!(
-      rows_of(&scratch, &format!(r#"SELECT COUNT(*) FROM "{table}" WHERE {column}"#)).await,
+      rows_of(scratch, &format!(r#"SELECT COUNT(*) FROM "{table}" WHERE {column}"#)).await,
       0,
       "{table}"
     );
@@ -439,10 +460,12 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
 
   // The open reservation was captured through the outbox before its row went.
   assert_eq!(
-    rows_of(&scratch, r#"SELECT COUNT(*) FROM "supply_settlements" WHERE "key" LIKE 'job-71:%'"#).await,
+    rows_of(scratch, r#"SELECT COUNT(*) FROM "supply_settlements" WHERE "key" LIKE 'job-71:%'"#).await,
     2
   );
+}
 
+async fn person_8_s_and_the_platform_s_stand(scratch: &Scratch, data: &Path) {
   // Person 8's and the platform's stand as they stood, the platform's supervisor filed under account 1.
   for (table, column, left) in [
     ("supervisors", r#""owner_account" IN (8, 1)"#, 2),
@@ -480,7 +503,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("role_layers", r#""account" = 8"#, 1),
   ] {
     assert_eq!(
-      rows_of(&scratch, &format!(r#"SELECT COUNT(*) FROM "{table}" WHERE {column}"#)).await,
+      rows_of(scratch, &format!(r#"SELECT COUNT(*) FROM "{table}" WHERE {column}"#)).await,
       left,
       "{table}"
     );

@@ -369,6 +369,87 @@ async fn files_pass_to_the_node_and_back(
   a_note_comes_back_and_a_link_gives_nothing(door, ground.path(), secret).await;
 }
 
+async fn its_home_and_scratch_are_its_own(door: &IsolatedDoor, isolation: &Isolation) {
+  // Its own home is its to read and write, its temporary folders are its own scratch folder, and no other home is
+  // there to see.
+  let inside = door.run("echo inside >\"$HOME/inside\" && cat \"$HOME/inside\"").await;
+
+  assert_eq!((inside.code, inside.stdout.trim()), (0, "inside"), "{}", inside.stderr);
+
+  // The owner's user reads what the account's programs write in its home and in its scratch folder, as a hosted entry
+  // reads the account's ground there (docs/account-isolation.md, 「The isolation node」).
+  let scratch = door.run("echo scratch >/tmp/handed && mkdir -p \"$HOME/made/deeper\" && echo deeper >\"$HOME/made/deeper/file\"").await;
+
+  assert_eq!(scratch.code, 0, "{}", scratch.stderr);
+  assert_eq!(
+    std::fs::read_to_string(isolation.home.join("inside")).expect("the owner reads it"),
+    "inside\n"
+  );
+  assert_eq!(
+    std::fs::read_to_string(isolation.home.join("made/deeper/file"))
+      .expect("the owner reads a folder made later"),
+    "deeper\n"
+  );
+  assert_eq!(
+    std::fs::read_to_string(isolation.scratch().join("handed")).expect("and the scratch folder"),
+    "scratch\n"
+  );
+}
+
+async fn a_private_file_stays_private(door: &IsolatedDoor, isolation: &Isolation, open_ports: &[u16]) {
+  // A file whose mode keeps it to its owner stays its own, its mode bits unchanged, while a folder made closed is
+  // opened by the next setup's pass, as a sync after a deployment opens it; and a file the owner's user lays in the
+  // home is the account's to read and write.
+  let kept = door
+    .run(
+      "echo kept >\"$HOME/key\" && chmod 600 \"$HOME/key\" && mkdir -m 700 \"$HOME/closed\" \
+       && echo shut >\"$HOME/closed/file\"",
+    )
+    .await;
+
+  assert_eq!(kept.code, 0, "{}", kept.stderr);
+
+  let again = IsolatedDoor::open(isolation, true, open_ports).await.expect("the door again");
+
+  assert!(
+    std::fs::read_to_string(isolation.home.join("key")).is_err(),
+    "a private file stays private"
+  );
+  assert_eq!(
+    std::fs::metadata(isolation.home.join("key")).expect("it stands").permissions().mode() & 0o777,
+    0o600,
+    "its mode bits unchanged"
+  );
+  assert_eq!(
+    std::fs::read_dir(isolation.home.join("closed"))
+      .expect("a closed folder is opened")
+      .count(),
+    1
+  );
+
+  std::fs::write(isolation.home.join("laid"), "laid\n").expect("the owner lays a file in the home");
+
+  let laid = again.run("cat \"$HOME/laid\" && echo more >>\"$HOME/laid\"").await;
+
+  assert_eq!((laid.code, laid.stdout.trim()), (0, "laid"), "{}", laid.stderr);
+}
+
+async fn the_open_ports_are_reached(door: &IsolatedDoor, tool_port: u16, gateway_port: u16) {
+  // A command line reaches the program as it is written, the variables a program in it names its own: the setup lays
+  // the node's Claude Code with one.
+  let whole = door.run("printf %s '${base}/${release}/$$/%h'").await;
+
+  assert_eq!((whole.code, whole.stdout.as_str()), (0, "${base}/${release}/$$/%h"), "{}", whole.stderr);
+
+  let reached = door.run(&format!("exec 3<>/dev/tcp/127.0.0.1/{tool_port}")).await;
+
+  assert_eq!(reached.code, 0, "the tool host's port is the account's to reach: {}", reached.stderr);
+
+  let reached = door.run(&format!("exec 3<>/dev/tcp/127.0.0.1/{gateway_port}")).await;
+
+  assert_eq!(reached.code, 0, "the gateway's port is the account's to reach: {}", reached.stderr);
+}
+
 #[tokio::test]
 async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_owner_s_user_keeps_the_machine()
  {
@@ -453,80 +534,11 @@ async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_ow
   assert!(!written.exists(), "nothing the account wrote stands in the owner's folder");
   assert!(!Path::new("/etc/isolation-check").exists());
 
-  // Its own home is its to read and write, its temporary folders are its own scratch folder, and no other home is
-  // there to see.
-  let inside = door.run("echo inside >\"$HOME/inside\" && cat \"$HOME/inside\"").await;
+  its_home_and_scratch_are_its_own(&door, &isolation).await;
 
-  assert_eq!((inside.code, inside.stdout.trim()), (0, "inside"), "{}", inside.stderr);
+  a_private_file_stays_private(&door, &isolation, &open_ports).await;
 
-  // The owner's user reads what the account's programs write in its home and in its scratch folder, as a hosted entry
-  // reads the account's ground there (docs/account-isolation.md, 「The isolation node」).
-  let scratch = door.run("echo scratch >/tmp/handed && mkdir -p \"$HOME/made/deeper\" && echo deeper >\"$HOME/made/deeper/file\"").await;
-
-  assert_eq!(scratch.code, 0, "{}", scratch.stderr);
-  assert_eq!(
-    std::fs::read_to_string(isolation.home.join("inside")).expect("the owner reads it"),
-    "inside\n"
-  );
-  assert_eq!(
-    std::fs::read_to_string(isolation.home.join("made/deeper/file"))
-      .expect("the owner reads a folder made later"),
-    "deeper\n"
-  );
-  assert_eq!(
-    std::fs::read_to_string(isolation.scratch().join("handed")).expect("and the scratch folder"),
-    "scratch\n"
-  );
-
-  // A file whose mode keeps it to its owner stays its own, its mode bits unchanged, while a folder made closed is
-  // opened by the next setup's pass, as a sync after a deployment opens it; and a file the owner's user lays in the
-  // home is the account's to read and write.
-  let kept = door
-    .run(
-      "echo kept >\"$HOME/key\" && chmod 600 \"$HOME/key\" && mkdir -m 700 \"$HOME/closed\" \
-       && echo shut >\"$HOME/closed/file\"",
-    )
-    .await;
-
-  assert_eq!(kept.code, 0, "{}", kept.stderr);
-
-  let again = IsolatedDoor::open(&isolation, true, &open_ports).await.expect("the door again");
-
-  assert!(
-    std::fs::read_to_string(isolation.home.join("key")).is_err(),
-    "a private file stays private"
-  );
-  assert_eq!(
-    std::fs::metadata(isolation.home.join("key")).expect("it stands").permissions().mode() & 0o777,
-    0o600,
-    "its mode bits unchanged"
-  );
-  assert_eq!(
-    std::fs::read_dir(isolation.home.join("closed"))
-      .expect("a closed folder is opened")
-      .count(),
-    1
-  );
-
-  std::fs::write(isolation.home.join("laid"), "laid\n").expect("the owner lays a file in the home");
-
-  let laid = again.run("cat \"$HOME/laid\" && echo more >>\"$HOME/laid\"").await;
-
-  assert_eq!((laid.code, laid.stdout.trim()), (0, "laid"), "{}", laid.stderr);
-
-  // A command line reaches the program as it is written, the variables a program in it names its own: the setup lays
-  // the node's Claude Code with one.
-  let whole = door.run("printf %s '${base}/${release}/$$/%h'").await;
-
-  assert_eq!((whole.code, whole.stdout.as_str()), (0, "${base}/${release}/$$/%h"), "{}", whole.stderr);
-
-  let reached = door.run(&format!("exec 3<>/dev/tcp/127.0.0.1/{tool_port}")).await;
-
-  assert_eq!(reached.code, 0, "the tool host's port is the account's to reach: {}", reached.stderr);
-
-  let reached = door.run(&format!("exec 3<>/dev/tcp/127.0.0.1/{gateway_port}")).await;
-
-  assert_eq!(reached.code, 0, "the gateway's port is the account's to reach: {}", reached.stderr);
+  the_open_ports_are_reached(&door, tool_port, gateway_port).await;
 
   let scratch_mark = format!("isolation-check-{account}");
   let scratch = door
@@ -590,6 +602,83 @@ impl Drop for NearEnd {
     let _ = self.0.kill();
     let _ = self.0.wait();
   }
+}
+
+async fn the_far_end_is_the_account_s_user_s(isolation: &Isolation) {
+  // The far end is the account's user's, with no new privileges to gain.
+  let far = Command::new("pgrep")
+    .args(["-u", &isolation.user, "node-link"])
+    .output()
+    .expect("pgrep");
+  let pid = String::from_utf8_lossy(&far.stdout)
+    .split_whitespace()
+    .next()
+    .expect("the far end")
+    .to_owned();
+  let status = std::fs::read_to_string(format!("/proc/{pid}/status")).expect("its status");
+  let uid = status.lines().find(|line| line.starts_with("Uid:")).expect("its user");
+  let own = Command::new("id").args(["-u", &isolation.user]).output().expect("id");
+
+  assert!(
+    uid.split_whitespace().nth(1) == Some(String::from_utf8_lossy(&own.stdout).trim()),
+    "{uid}"
+  );
+  assert!(
+    status.lines().any(|line| line == "NoNewPrivs:\t1"),
+    "the far end runs with no new privileges"
+  );
+}
+
+async fn the_mirror_goes_both_ways(door: &IsolatedDoor, place_here: &Path, place_there: &Path) {
+  use serde_json::json;
+
+  // The mirror both ways: the program written into the account's home by its own user, its record brought back.
+  std::fs::write(place_here.join("program.json"), json!({ "command": { "args": ["x"] } }).to_string())
+    .expect("program");
+  wait_for("the program on the node", || {
+    Command::new("sudo")
+      .args(["-n", "test", "-e", &shown(&place_there.join("program.json"))])
+      .status()
+      .is_ok_and(|status| status.success())
+  })
+  .await;
+  assert_eq!(
+    door
+      .run(&format!("echo '{{\"pids\": []}}' >{}", shown(&place_there.join("running.json"))))
+      .await
+      .code,
+    0
+  );
+  wait_for("the running record here", || place_here.join("running.json").exists()).await;
+}
+
+async fn a_program_of_the_node_reaches_the_home_bridge(
+  door: &IsolatedDoor,
+  isolation: &Isolation,
+  binary: &Path,
+) {
+  // A program of the node reaches the home bridge in the shared folder: the policy's verb runs as this machine's
+  // user, and any other is refused.
+  let ask = |verb: &str| {
+    format!(
+      "BMO_HOME_BRIDGE={} {} home bin/bmo {verb}",
+      shown(&isolation.bridge_socket()),
+      shown(binary)
+    )
+  };
+  let asked = door.run(&ask("agent-status")).await;
+  let owner = Command::new("id").arg("-un").output().expect("id");
+
+  assert_eq!(
+    (asked.code, asked.stdout.trim()),
+    (
+      0,
+      format!("agent-status ran as {}", String::from_utf8_lossy(&owner.stdout).trim()).as_str()
+    ),
+    "{}",
+    asked.stderr
+  );
+  assert_eq!(door.run(&ask("node")).await.code, 2, "a verb the policy does not name is refused");
 }
 
 #[tokio::test]
@@ -682,70 +771,11 @@ async fn an_isolation_node_s_link_runs_its_far_end_as_the_account_s_user_in_the_
   })
   .await;
 
-  // The far end is the account's user's, with no new privileges to gain.
-  let far = Command::new("pgrep")
-    .args(["-u", &isolation.user, "node-link"])
-    .output()
-    .expect("pgrep");
-  let pid = String::from_utf8_lossy(&far.stdout)
-    .split_whitespace()
-    .next()
-    .expect("the far end")
-    .to_owned();
-  let status = std::fs::read_to_string(format!("/proc/{pid}/status")).expect("its status");
-  let uid = status.lines().find(|line| line.starts_with("Uid:")).expect("its user");
-  let own = Command::new("id").args(["-u", &isolation.user]).output().expect("id");
+  the_far_end_is_the_account_s_user_s(&isolation).await;
 
-  assert!(
-    uid.split_whitespace().nth(1) == Some(String::from_utf8_lossy(&own.stdout).trim()),
-    "{uid}"
-  );
-  assert!(
-    status.lines().any(|line| line == "NoNewPrivs:\t1"),
-    "the far end runs with no new privileges"
-  );
+  the_mirror_goes_both_ways(&door, &place_here, &place_there).await;
 
-  // The mirror both ways: the program written into the account's home by its own user, its record brought back.
-  std::fs::write(place_here.join("program.json"), json!({ "command": { "args": ["x"] } }).to_string())
-    .expect("program");
-  wait_for("the program on the node", || {
-    Command::new("sudo")
-      .args(["-n", "test", "-e", &shown(&place_there.join("program.json"))])
-      .status()
-      .is_ok_and(|status| status.success())
-  })
-  .await;
-  assert_eq!(
-    door
-      .run(&format!("echo '{{\"pids\": []}}' >{}", shown(&place_there.join("running.json"))))
-      .await
-      .code,
-    0
-  );
-  wait_for("the running record here", || place_here.join("running.json").exists()).await;
-
-  // A program of the node reaches the home bridge in the shared folder: the policy's verb runs as this machine's
-  // user, and any other is refused.
-  let ask = |verb: &str| {
-    format!(
-      "BMO_HOME_BRIDGE={} {} home bin/bmo {verb}",
-      shown(&isolation.bridge_socket()),
-      shown(&binary)
-    )
-  };
-  let asked = door.run(&ask("agent-status")).await;
-  let owner = Command::new("id").arg("-un").output().expect("id");
-
-  assert_eq!(
-    (asked.code, asked.stdout.trim()),
-    (
-      0,
-      format!("agent-status ran as {}", String::from_utf8_lossy(&owner.stdout).trim()).as_str()
-    ),
-    "{}",
-    asked.stderr
-  );
-  assert_eq!(door.run(&ask("node")).await.code, 2, "a verb the policy does not name is refused");
+  a_program_of_the_node_reaches_the_home_bridge(&door, &isolation, &binary).await;
 
   // The far end ends with its link, so nothing of the account's outlives it.
   drop(near);

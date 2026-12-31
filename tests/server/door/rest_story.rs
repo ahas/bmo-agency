@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -367,6 +367,264 @@ async fn a_command_with_no_process_left_is_not_one_a_rest_is_kept_warm_for() {
 /// One resting job in its order: the word goes in at rest while its run still lives, the silent run is handed to
 /// the ask road as a background command with the log its output really reaches, and the stop asked there is
 /// answered with the handoff of the send its words opened.
+// The parts the program the pane plays is handed.
+struct ProgramParts {
+  herdr: HerdrModel,
+  record: PathBuf,
+  command: Vec<String>,
+  resting: Arc<AtomicBool>,
+  output: PathBuf,
+  told: Arc<Mutex<Told>>,
+  stopping: Arc<AtomicBool>,
+  marks: Arc<Mutex<Vec<(String, i64)>>>,
+}
+
+// The program the pane plays: the prompt taken, the command moved to its own background, the send ended, and
+// the program at rest on that command's notice. Then its send on the word said to it, then the send the stop's
+// words open, which is where it writes its handoff.
+async fn program_plays(parts: ProgramParts) -> String {
+  let ProgramParts {
+    herdr: herdr_for_writer,
+    record: record_for_writer,
+    command: command_for_writer,
+    resting: resting_for_writer,
+    output: output_for_writer,
+    told: told_for_writer,
+    stopping: stopping_for_writer,
+    marks: marks_for_writer,
+  } = parts;
+
+  let mut pane = None;
+
+  for _ in 0..1_500 {
+    pane = herdr_for_writer
+      .panes()
+      .into_iter()
+      .find(|pane| pane.command.as_ref() == Some(&command_for_writer))
+      .map(|pane| pane.id);
+
+    if pane.is_some() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+
+  let pane = pane.expect("the door's pane");
+
+  // The program waits at its input box for the send's words: a pane read as working keeps them on the line.
+  herdr_for_writer.agent_status(&pane, "idle");
+
+  for _ in 0..1_500 {
+    if !herdr_for_writer.prompts().is_empty() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+
+  herdr_for_writer.agent_status(&pane, "working");
+
+  // The send the door's prompt opened, read back a moment: the call that moved its command to the background
+  // stands a second before the rest of it, as a send's lines stand behind the call that opened the rest.
+  let began = agency_server::now_ms();
+
+  append(&record_for_writer, &[handed("the work", began + 1_000)]);
+  append(&record_for_writer, &background(began, &output_for_writer.to_string_lossy()));
+  // The send's last answer stands five minutes short of its cache lifetime, so the rest is due its one line.
+  let mut before = answer(BEFORE, began - 56 * 60_000);
+
+  before["requestId"] = json!("req-1");
+  append(&record_for_writer, &[before, send_end(began + 1_002)]);
+  herdr_for_writer.agent_status(&pane, "idle");
+  resting_for_writer.store(true, Ordering::SeqCst);
+
+  // The word said to the resting job, read as a send of its own.
+  let word = until_said(&herdr_for_writer, |said| said == WORDS).await;
+
+  herdr_for_writer.agent_status(&pane, "working");
+  append(
+    &record_for_writer,
+    &[
+      handed(&word, began + 2_000),
+      answer("Stopping it now.", began + 2_001),
+      send_end(began + 2_002),
+    ],
+  );
+  herdr_for_writer.agent_status(&pane, "idle");
+
+  // The silent run has been told to the ask road before the stop is asked: the order of the three moments is
+  // the story, and the stop comes from this program, since the door's wait holds the test's own thread.
+  for _ in 0..1_500 {
+    if !told_for_writer.lock().unwrap().asks.is_empty() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+
+  stopping_for_writer.store(true, Ordering::SeqCst);
+  marks_for_writer.lock().unwrap().push(("stop".to_owned(), agency_server::now_ms()));
+
+  // The stop's words, read as the send that ends the round with its handoff.
+  let stop = until_said(&herdr_for_writer, |said| said.contains(RUN_STOP.instruction.as_str())).await;
+  let ended = agency_server::now_ms();
+
+  append(
+    &record_for_writer,
+    &[handed(&stop, ended), answer(HANDOFF, ended + 1), send_end(ended + 2)],
+  );
+  herdr_for_writer.agent_status(&pane, "idle");
+
+  stop
+}
+
+async fn a_word_said_at_rest_goes_in(
+  told: &Arc<Mutex<Told>>,
+  marks: &Arc<Mutex<Vec<(String, i64)>>>,
+  began: i64,
+  program: i32,
+) -> i64 {
+  // 1. The word said while the program rested went into it then, with the command it waits on still alive: the
+  // word that asks a job to stop a run reaches the job before that run ends.
+  until("the word went into the resting program", || {
+    told
+      .lock()
+      .unwrap()
+      .given
+      .iter()
+      .any(|(word, outcome)| word == WORDS && outcome == "Delivered")
+  })
+  .await;
+
+  let given_at = moment(marks, "word") - began;
+  let alive = !task_processes(program, &[TASK.to_owned()]).is_empty();
+  let (given, _, _) = heard(told);
+
+  println!("EVIDENCE 1: the word went in {given_at}ms into the send, its run still on: {alive}");
+  assert!(alive, "the round goes on counting its background work as the word goes in");
+  assert_eq!(given.len(), 1, "the word is taken once: {given:?}");
+  assert_eq!(given[0].1, "Delivered", "the look took it in: {given:?}");
+
+  given_at
+}
+
+async fn the_silent_command_is_asked_about(
+  told: &Arc<Mutex<Told>>,
+  marks: &Arc<Mutex<Vec<(String, i64)>>>,
+  began: i64,
+) -> i64 {
+  // 2. The command the round rests on came to the caller's ask road named as one, with the log its output really
+  // reaches: the file its own tree writes, holding the line it wrote before it went silent.
+  until("the silent background command was handed to the ask road", || {
+    !told.lock().unwrap().asks.is_empty()
+  })
+  .await;
+
+  let asked_at = moment(marks, "ask") - began;
+  let (_, asks, _) = heard(told);
+  let ask = asks.first().cloned().expect("the ask the resting round handed over");
+  let log = ask
+    .log
+    .clone()
+    .unwrap_or_else(|| panic!("the ask carries the log its run writes: {ask:?}"));
+
+  println!(
+    "EVIDENCE 2: {asked_at}ms in, the ask named {} as the resting background command; its log {} last grew at \
+     {}; its lines {:?}; {} of one processor for {}ms",
+    ask.tool, log.path, log.grew_at, log.lines, ask.cpu_percent, ask.window_ms
+  );
+
+  assert_eq!(ask.id, format!("rest/{TASK}"), "keyed by the task its program runs it under");
+  assert!(ask.background, "an ask on it is a background command's, not a working call's");
+  assert!(ask.tool.contains("cargo test"), "the ask carries the command it waits on: {}", ask.tool);
+  assert!(ask.work.is_none(), "it waits on no other work of the job's own");
+  assert!(
+    log.path.ends_with(&format!("{TASK}.output")),
+    "the log is the file its tree writes: {}",
+    log.path
+  );
+  assert!(
+    log.lines.iter().any(|line| line == WRITTEN),
+    "its last lines are read off that log: {:?}",
+    log.lines
+  );
+
+  asked_at
+}
+
+// What the last check of the story reads.
+struct Stopped<'a> {
+  writing: tokio::task::JoinHandle<String>,
+  herdr: &'a HerdrModel,
+  ended: Ending,
+  told: &'a Arc<Mutex<Told>>,
+  marks: &'a Arc<Mutex<Vec<(String, i64)>>>,
+  began: i64,
+  given_at: i64,
+  asked_at: i64,
+}
+
+async fn the_stop_ends_in_the_handoff(stopped: Stopped<'_>) {
+  let Stopped {
+    writing,
+    herdr: herdr_model,
+    ended,
+    told,
+    marks,
+    began,
+    given_at,
+    asked_at,
+  } = stopped;
+  // 3. The stop asked there finds a send of its own: its words went into the resting program, and the handoff is
+  // the answer of that send alone.
+  let stop_words = writing.await.unwrap();
+  let kept_warm = herdr_model
+    .prompts()
+    .iter()
+    .filter(|(_, said)| said.contains(TOOL_CLOCK.round.keep_warm_words.as_str()))
+    .count();
+
+  assert_eq!(kept_warm, 1, "one line keeps the cache of a rest on a running command");
+  let stopped_at = moment(marks, "stop") - began;
+  let (_, _, notes) = heard(told);
+  let Ending::Answered { reply, .. } = ended else {
+    panic!("the send ends with the answer its stop words woke, not {ended:?}");
+  };
+
+  println!(
+    "EVIDENCE 3: {stopped_at}ms in, the stop woke one send of its own whose answer is {:?}; what the round \
+     answered before those words stands out of it: {}",
+    reply.text,
+    !reply.text.contains(BEFORE)
+  );
+
+  assert!(
+    stop_words.contains(RUN_STOP.instruction.as_str()),
+    "the words put in are the stop's own: {stop_words}"
+  );
+  assert_eq!(reply.text, HANDOFF, "the handoff is the answer of the send the stop's words opened");
+  assert!(
+    !reply.text.contains(BEFORE),
+    "what the round answered before them is not the handoff: {}",
+    reply.text
+  );
+  // The order is read off the order the moments were marked in, not off their milliseconds: the stop is raised
+  // only once the ask stands, so it is always marked after it, yet both can fall in the same millisecond.
+  let order = sequence(marks);
+
+  assert_eq!(
+    order,
+    ["word", "ask", "stop"],
+    "the word reached the round, then its run was told, then the stop came: {given_at}ms, {asked_at}ms, \
+     {stopped_at}ms"
+  );
+  assert!(
+    notes.iter().any(|line| line.contains("stopped while it rests")),
+    "the wake is said to the run log: {notes:?}"
+  );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_order() {
   let told: Arc<Mutex<Told>> = Arc::new(Mutex::new(Told::default()));
@@ -449,105 +707,16 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
     },
   };
 
-  // The program the pane plays: the prompt taken, the command moved to its own background, the send ended, and
-  // the program at rest on that command's notice. Then its send on the word said to it, then the send the stop's
-  // words open, which is where it writes its handoff.
-  let herdr_for_writer = herdr_model.clone();
-  let record_for_writer = record.clone();
-  let command_for_writer = send.command.clone();
-  let resting_for_writer = resting.clone();
-  let output_for_writer = output.clone();
-  // The program asks for the stop itself, once its silent run has been told: the door's wait holds the test's own
-  // thread until the send ends, so nothing the send is asked for can be raised from after it.
-  let told_for_writer = told.clone();
-  let stopping_for_writer = stopping.clone();
-  let marks_for_writer = marks.clone();
-
-  let writing = tokio::spawn(async move {
-    let mut pane = None;
-
-    for _ in 0..1_500 {
-      pane = herdr_for_writer
-        .panes()
-        .into_iter()
-        .find(|pane| pane.command.as_ref() == Some(&command_for_writer))
-        .map(|pane| pane.id);
-
-      if pane.is_some() {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-
-    let pane = pane.expect("the door's pane");
-
-    // The program waits at its input box for the send's words: a pane read as working keeps them on the line.
-    herdr_for_writer.agent_status(&pane, "idle");
-
-    for _ in 0..1_500 {
-      if !herdr_for_writer.prompts().is_empty() {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-
-    herdr_for_writer.agent_status(&pane, "working");
-
-    // The send the door's prompt opened, read back a moment: the call that moved its command to the background
-    // stands a second before the rest of it, as a send's lines stand behind the call that opened the rest.
-    let began = agency_server::now_ms();
-
-    append(&record_for_writer, &[handed("the work", began + 1_000)]);
-    append(&record_for_writer, &background(began, &output_for_writer.to_string_lossy()));
-    // The send's last answer stands five minutes short of its cache lifetime, so the rest is due its one line.
-    let mut before = answer(BEFORE, began - 56 * 60_000);
-
-    before["requestId"] = json!("req-1");
-    append(&record_for_writer, &[before, send_end(began + 1_002)]);
-    herdr_for_writer.agent_status(&pane, "idle");
-    resting_for_writer.store(true, Ordering::SeqCst);
-
-    // The word said to the resting job, read as a send of its own.
-    let word = until_said(&herdr_for_writer, |said| said == WORDS).await;
-
-    herdr_for_writer.agent_status(&pane, "working");
-    append(
-      &record_for_writer,
-      &[
-        handed(&word, began + 2_000),
-        answer("Stopping it now.", began + 2_001),
-        send_end(began + 2_002),
-      ],
-    );
-    herdr_for_writer.agent_status(&pane, "idle");
-
-    // The silent run has been told to the ask road before the stop is asked: the order of the three moments is
-    // the story, and the stop comes from this program, since the door's wait holds the test's own thread.
-    for _ in 0..1_500 {
-      if !told_for_writer.lock().unwrap().asks.is_empty() {
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-
-    stopping_for_writer.store(true, Ordering::SeqCst);
-    marks_for_writer.lock().unwrap().push(("stop".to_owned(), agency_server::now_ms()));
-
-    // The stop's words, read as the send that ends the round with its handoff.
-    let stop = until_said(&herdr_for_writer, |said| said.contains(RUN_STOP.instruction.as_str())).await;
-    let ended = agency_server::now_ms();
-
-    append(
-      &record_for_writer,
-      &[handed(&stop, ended), answer(HANDOFF, ended + 1), send_end(ended + 2)],
-    );
-    herdr_for_writer.agent_status(&pane, "idle");
-
-    stop
-  });
+  let writing = tokio::spawn(program_plays(ProgramParts {
+    herdr: herdr_model.clone(),
+    record: record.clone(),
+    command: send.command.clone(),
+    resting: resting.clone(),
+    output: output.clone(),
+    told: told.clone(),
+    stopping: stopping.clone(),
+    marks: marks.clone(),
+  }));
 
   let checking = record.clone();
   let kept = told.clone();
@@ -578,110 +747,21 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
   })
   .expect("the send is put in and ended");
 
-  // 1. The word said while the program rested went into it then, with the command it waits on still alive: the
-  // word that asks a job to stop a run reaches the job before that run ends.
-  until("the word went into the resting program", || {
-    told
-      .lock()
-      .unwrap()
-      .given
-      .iter()
-      .any(|(word, outcome)| word == WORDS && outcome == "Delivered")
+  let given_at = a_word_said_at_rest_goes_in(&told, &marks, began, program.pid).await;
+
+  let asked_at = the_silent_command_is_asked_about(&told, &marks, began).await;
+
+  the_stop_ends_in_the_handoff(Stopped {
+    writing,
+    herdr: &herdr_model,
+    ended,
+    told: &told,
+    marks: &marks,
+    began,
+    given_at,
+    asked_at,
   })
   .await;
-
-  let given_at = moment(&marks, "word") - began;
-  let alive = !task_processes(program.pid, &[TASK.to_owned()]).is_empty();
-  let (given, _, _) = heard(&told);
-
-  println!("EVIDENCE 1: the word went in {given_at}ms into the send, its run still on: {alive}");
-  assert!(alive, "the round goes on counting its background work as the word goes in");
-  assert_eq!(given.len(), 1, "the word is taken once: {given:?}");
-  assert_eq!(given[0].1, "Delivered", "the look took it in: {given:?}");
-
-  // 2. The command the round rests on came to the caller's ask road named as one, with the log its output really
-  // reaches: the file its own tree writes, holding the line it wrote before it went silent.
-  until("the silent background command was handed to the ask road", || {
-    !told.lock().unwrap().asks.is_empty()
-  })
-  .await;
-
-  let asked_at = moment(&marks, "ask") - began;
-  let (_, asks, _) = heard(&told);
-  let ask = asks.first().cloned().expect("the ask the resting round handed over");
-  let log = ask
-    .log
-    .clone()
-    .unwrap_or_else(|| panic!("the ask carries the log its run writes: {ask:?}"));
-
-  println!(
-    "EVIDENCE 2: {asked_at}ms in, the ask named {} as the resting background command; its log {} last grew at \
-     {}; its lines {:?}; {} of one processor for {}ms",
-    ask.tool, log.path, log.grew_at, log.lines, ask.cpu_percent, ask.window_ms
-  );
-
-  assert_eq!(ask.id, format!("rest/{TASK}"), "keyed by the task its program runs it under");
-  assert!(ask.background, "an ask on it is a background command's, not a working call's");
-  assert!(ask.tool.contains("cargo test"), "the ask carries the command it waits on: {}", ask.tool);
-  assert!(ask.work.is_none(), "it waits on no other work of the job's own");
-  assert!(
-    log.path.ends_with(&format!("{TASK}.output")),
-    "the log is the file its tree writes: {}",
-    log.path
-  );
-  assert!(
-    log.lines.iter().any(|line| line == WRITTEN),
-    "its last lines are read off that log: {:?}",
-    log.lines
-  );
-
-  // 3. The stop asked there finds a send of its own: its words went into the resting program, and the handoff is
-  // the answer of that send alone.
-  let stop_words = writing.await.unwrap();
-  let kept_warm = herdr_model
-    .prompts()
-    .iter()
-    .filter(|(_, said)| said.contains(TOOL_CLOCK.round.keep_warm_words.as_str()))
-    .count();
-
-  assert_eq!(kept_warm, 1, "one line keeps the cache of a rest on a running command");
-  let stopped_at = moment(&marks, "stop") - began;
-  let (_, _, notes) = heard(&told);
-  let Ending::Answered { reply, .. } = ended else {
-    panic!("the send ends with the answer its stop words woke, not {ended:?}");
-  };
-
-  println!(
-    "EVIDENCE 3: {stopped_at}ms in, the stop woke one send of its own whose answer is {:?}; what the round \
-     answered before those words stands out of it: {}",
-    reply.text,
-    !reply.text.contains(BEFORE)
-  );
-
-  assert!(
-    stop_words.contains(RUN_STOP.instruction.as_str()),
-    "the words put in are the stop's own: {stop_words}"
-  );
-  assert_eq!(reply.text, HANDOFF, "the handoff is the answer of the send the stop's words opened");
-  assert!(
-    !reply.text.contains(BEFORE),
-    "what the round answered before them is not the handoff: {}",
-    reply.text
-  );
-  // The order is read off the order the moments were marked in, not off their milliseconds: the stop is raised
-  // only once the ask stands, so it is always marked after it, yet both can fall in the same millisecond.
-  let order = sequence(&marks);
-
-  assert_eq!(
-    order,
-    ["word", "ask", "stop"],
-    "the word reached the round, then its run was told, then the stop came: {given_at}ms, {asked_at}ms, \
-     {stopped_at}ms"
-  );
-  assert!(
-    notes.iter().any(|line| line.contains("stopped while it rests")),
-    "the wake is said to the run log: {notes:?}"
-  );
 }
 
 // When one moment of the rest came, as the one living it marked it.

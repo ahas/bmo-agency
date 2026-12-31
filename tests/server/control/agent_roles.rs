@@ -45,6 +45,30 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let port = server.port;
 
+  let listing = the_seeded_roles_stand(port).await;
+
+  the_coder_stands_beside_the_worker(&listing).await;
+
+  refused_roles_write_nothing(&scratch, port).await;
+
+  a_role_is_added_and_moved(port).await;
+
+  a_role_is_changed_and_names_skills(port, &listing).await;
+
+  provider_prompts_are_set_and_taken_away(port).await;
+
+  an_agent_is_added_and_advised(port).await;
+
+  a_road_names_its_subagent_model(port).await;
+
+  a_second_agent_follows_and_is_switched_off(port).await;
+
+  refused_agents_write_nothing(&scratch, port).await;
+
+  the_agents_and_the_role_are_removed(&scratch, port).await;
+}
+
+async fn the_seeded_roles_stand(port: u16) -> Value {
   // The seeded roles stand in the store, the coder beside the worker on the worker line, and the translator's
   // prompt its file's text.
   let (status, listing) = ask(reqwest::Method::GET, port, "/roles", None).await;
@@ -95,9 +119,13 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     assert_eq!(role(&listing, "worker").unwrap().get(field), None, "{field}");
   }
 
+  listing
+}
+
+async fn the_coder_stands_beside_the_worker(listing: &Value) {
   // The coder is seeded beside the worker, on the worker line, with the same bundles and as many agents, each
   // on no road: its road follows the supervisor that asks it until the owner sets an agent one.
-  let coder = role(&listing, "coder").unwrap();
+  let coder = role(listing, "coder").unwrap();
 
   assert_eq!((&coder["line"], &coder["maxConcurrent"]), (&json!("worker"), &json!(3)), "{coder}");
   assert!(
@@ -134,8 +162,10 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
 
   let translator =
     std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/prompts/roles/translator.md")).unwrap();
-  assert_eq!(role(&listing, "translator").unwrap()["prompt"], translator);
+  assert_eq!(role(listing, "translator").unwrap()["prompt"], translator);
+}
 
+async fn refused_roles_write_nothing(scratch: &Scratch, port: u16) {
   // Each refusal is 422 with one sentence, and nothing is written: a role names no order and no cap.
   for body in [
     json!({ "name": "Not_Kebab", "label": "X", "bundles": [], "line": "worker" }),
@@ -158,7 +188,9 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     assert!(refused["error"].as_str().unwrap().ends_with('.'), "{refused}");
   }
   assert_eq!(scratch.count(r#"SELECT count(*) FROM "roles""#, vec![]).await, 17);
+}
 
+async fn a_role_is_added_and_moved(port: u16) {
   // A role added, its bundles once each: it holds no agent yet, so it carries no run.
   let (status, added) = ask(
     reqwest::Method::POST,
@@ -195,7 +227,9 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     ask(reqwest::Method::POST, port, "/roles/auditor/move", Some(json!({ "to": 18 }))).await;
   assert_eq!(status, 422, "{refused}");
   assert!(refused["error"].as_str().unwrap().contains("0 to 17"), "{refused}");
+}
 
+async fn a_role_is_changed_and_names_skills(port: u16, listing: &Value) {
   // A change names only what it changes.
   let (status, changed) = ask(
     reqwest::Method::PATCH,
@@ -248,7 +282,9 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let (status, cleared) =
     ask(reqwest::Method::PATCH, port, "/roles/auditor", Some(json!({ "skills": null }))).await;
   assert_eq!((status, &cleared["skills"]), (200, &Value::Null), "{cleared}");
+}
 
+async fn provider_prompts_are_set_and_taken_away(port: u16) {
   // A provider prompt is set by its provider and taken away as null, every other provider's left as it stands.
   let (status, prompted) = ask(
     reqwest::Method::PATCH,
@@ -293,7 +329,9 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     let (status, _) = ask(reqwest::Method::PATCH, port, "/roles/auditor", Some(body.clone())).await;
     assert_eq!(status, 422, "{body}");
   }
+}
 
+async fn an_agent_is_added_and_advised(port: u16) {
   // Its agents are added one a seat: named after the role and a number where none is named, each on the road
   // it names or on none, in the order they were added.
   let (status, first) = ask(
@@ -348,7 +386,9 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   )
   .await;
   assert_eq!(moved["advisor"], Value::Null, "{moved}");
+}
 
+async fn a_road_names_its_subagent_model(port: u16) {
   // A road of Claude Code names the model its subagents run on, kept while the road stays with its provider; a
   // gateway provider's road is refused one, and a road moved to another provider drops it
   // (docs/provider-order.md, 「The subagent model」).
@@ -427,7 +467,9 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     (&claude["takesSubagentModel"], &claude["subagentModelWords"]),
     (&json!(true), &json!(["haiku", "opus", "sonnet"]))
   );
+}
 
+async fn a_second_agent_follows_and_is_switched_off(port: u16) {
   let (status, second) = ask(
     reqwest::Method::POST,
     port,
@@ -483,7 +525,9 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
       .collect::<Vec<_>>(),
     ["auditor-01", "reviewer-local"]
   );
+}
 
+async fn refused_agents_write_nothing(scratch: &Scratch, port: u16) {
   // Each refusal writes nothing: a role nobody holds, a name taken, a road that is half named, a provider
   // agency does not carry, a bundle the policy does not declare, a skill no plugin of the release carries.
   for (body, refused) in [
@@ -512,7 +556,9 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
       .await,
     2
   );
+}
 
+async fn the_agents_and_the_role_are_removed(scratch: &Scratch, port: u16) {
   let (status, _) =
     ask(reqwest::Method::PATCH, port, "/role-agents/nobody", Some(json!({ "enabled": true }))).await;
   assert_eq!(status, 404);

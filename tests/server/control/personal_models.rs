@@ -6,6 +6,10 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Mutex;
+
+use agency_server::places::Ground;
+use sea_orm::DatabaseConnection;
 
 use agency_server::supply;
 use agency_server::supply::Shortfall;
@@ -204,18 +208,36 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
   let eight = client(port, Some(("8", "member")));
   let nine = client(port, Some(("9", "member")));
 
+  an_address_is_tried_before_it_is_kept(&seven, &asked).await;
+
+  a_local_ai_is_kept_and_listed(&seven, &db).await;
+
+  a_local_ai_carries_runs_until_switched_off(&seven, &stood, &db).await;
+
+  anothers_ai_and_bad_asks_are_refused(&seven, &nine).await;
+
+  a_chain_that_forbids_it_withholds_it(&scratch, &eight, &stood).await;
+
+  the_sources_say_what_a_person_holds(port).await;
+
+  off_boarding_switches_it_off(&seven, &db, &roots.data).await;
+}
+
+async fn an_address_is_tried_before_it_is_kept(seven: &AgencyClient, asked: &Mutex<Vec<Value>>) {
   // Tried before it is kept: from the PC, with the key the person's secret holds; a wrong key is refused by the
   // server, and an address the PC does not reach says so.
-  assert_eq!(tested(&seven, None, tried(ADDRESS, Some(KEY))).await, None);
-  assert_eq!(tested(&seven, None, tried(ADDRESS, Some("wrong"))).await.as_deref(), Some("refused"));
+  assert_eq!(tested(seven, None, tried(ADDRESS, Some(KEY))).await, None);
+  assert_eq!(tested(seven, None, tried(ADDRESS, Some("wrong"))).await.as_deref(), Some("refused"));
   assert_eq!(
-    tested(&seven, None, tried("http://192.0.2.1:8080/v1/chat/completions", Some(KEY)))
+    tested(seven, None, tried("http://192.0.2.1:8080/v1/chat/completions", Some(KEY)))
       .await
       .as_deref(),
     Some("unreachable")
   );
   assert_eq!(asked.lock().unwrap()[0], json!({ "owner": "7", "reach": "localhost:11434" }));
+}
 
+async fn a_local_ai_is_kept_and_listed(seven: &AgencyClient, db: &DatabaseConnection) {
   // Kept: a registration person 7 owns, its one address on the PC at the lowest port of the range, its key their
   // secret by name.
   let made = seven.put_personal_model("ollama", &local_ask(ADDRESS, Some(KEY))).await.unwrap();
@@ -224,7 +246,7 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
   assert_eq!((made.key_name.as_deref(), made.enabled), (Some(KEY), true));
   assert_eq!(made.context_tokens, SUPPLY.local_ai.context_tokens);
 
-  let held = agency_server::control::registry::registration(&db, "u7-ollama").await.unwrap().unwrap();
+  let held = agency_server::control::registry::registration(db, "u7-ollama").await.unwrap().unwrap();
 
   assert_eq!(held.owner_account, Some(7));
   assert_eq!(held.addresses.len(), 1);
@@ -237,33 +259,41 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
 
   assert!(listed.allowed);
   assert_eq!(listed.items, vec![made.clone()]);
-  assert_eq!(tested(&seven, Some("registered::u7-ollama"), None).await, None);
+  assert_eq!(tested(seven, Some("registered::u7-ollama"), None).await, None);
   assert_eq!(
-    agency_server::local_ai::reaches(&db, 7).await.unwrap(),
+    agency_server::local_ai::reaches(db, 7).await.unwrap(),
     vec![node_link::spec::Reach {
       port: SUPPLY.local_ai.first_port,
       to: "localhost:11434".to_owned(),
     }]
   );
+}
 
+async fn a_local_ai_carries_runs_until_switched_off(
+  seven: &AgencyClient,
+  stood: &Ground,
+  db: &DatabaseConnection,
+) {
   // It carries their runs as personal supply; switched off, it carries none and no link carries it.
-  let personal = supply::personal_source(&stood, 7, "registered", "u7-ollama").await.unwrap();
+  let personal = supply::personal_source(stood, 7, "registered", "u7-ollama").await.unwrap();
 
   assert_eq!(personal, Some(supply::Source::Owned));
   seven
     .change_personal_model("ollama", &PersonalModelChange { enabled: false })
     .await
     .unwrap();
-  assert_eq!(supply::personal_source(&stood, 7, "registered", "u7-ollama").await.unwrap(), None);
-  assert!(agency_server::local_ai::reaches(&db, 7).await.unwrap().is_empty());
+  assert_eq!(supply::personal_source(stood, 7, "registered", "u7-ollama").await.unwrap(), None);
+  assert!(agency_server::local_ai::reaches(db, 7).await.unwrap().is_empty());
   seven
     .change_personal_model("ollama", &PersonalModelChange { enabled: true })
     .await
     .unwrap();
+}
 
+async fn anothers_ai_and_bad_asks_are_refused(seven: &AgencyClient, nine: &AgencyClient) {
   // Another's local AI is none of theirs; a name out of its rule and an address that is not plain http are refused
   // with their field.
-  assert_eq!(tested(&nine, Some("registered::u7-ollama"), None).await.as_deref(), Some("no-source"));
+  assert_eq!(tested(nine, Some("registered::u7-ollama"), None).await.as_deref(), Some("no-source"));
   assert_eq!(refused(nine.delete_personal_model("ollama").await).0, 404);
   assert_eq!(refused(seven.put_personal_model("Bad_Name", &local_ask(ADDRESS, None)).await).0, 400);
   assert_eq!(
@@ -281,15 +311,17 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
     refused(nine.put_personal_model("ollama", &local_ask(ADDRESS, None)).await),
     (409, "no-pc".to_owned())
   );
-  assert_eq!(tested(&nine, None, tried(ADDRESS, None)).await.as_deref(), Some("no-pc"));
+  assert_eq!(tested(nine, None, tried(ADDRESS, None)).await.as_deref(), Some("no-pc"));
+}
 
+async fn a_chain_that_forbids_it_withholds_it(scratch: &Scratch, eight: &AgencyClient, stood: &Ground) {
   // A person whose chain forbids it is refused, their test is withheld, and a local AI of theirs made before the
   // chain closed carries none of their runs, which are told why.
   assert_eq!(
     refused(eight.put_personal_model("ollama", &local_ask(ADDRESS, None)).await),
     (403, "personal-local-ai-withheld".to_owned())
   );
-  assert_eq!(tested(&eight, None, tried(ADDRESS, None)).await.as_deref(), Some("withheld"));
+  assert_eq!(tested(eight, None, tried(ADDRESS, None)).await.as_deref(), Some("withheld"));
   assert!(!eight.list_personal_models().await.unwrap().allowed);
   scratch
     .run(
@@ -307,7 +339,7 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
       vec![ADDRESS.into(), (i64::from(SUPPLY.local_ai.first_port) + 1).into()],
     )
     .await;
-  assert_eq!(supply::personal_source(&stood, 8, "registered", "u8-ollama").await.unwrap(), None);
+  assert_eq!(supply::personal_source(stood, 8, "registered", "u8-ollama").await.unwrap(), None);
 
   let mut chosen = supply::Chosen {
     run: "send-1-1".to_owned(),
@@ -320,13 +352,15 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
     step: 1,
     key: None,
   };
-  let closed = supply::next_source(&stood, &mut chosen, &[supply::PERSONAL.to_owned()])
+  let closed = supply::next_source(stood, &mut chosen, &[supply::PERSONAL.to_owned()])
     .await
     .unwrap()
     .unwrap_err();
 
   assert_eq!(closed.why, Shortfall::Withheld);
+}
 
+async fn the_sources_say_what_a_person_holds(port: u16) {
   // The person's own sources say they hold one that is on, and whether they may add one now: a person with no PC of
   // their own may not.
   let sources = |person: &'static str| async move {
@@ -349,19 +383,16 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
     (json!(true), json!(true))
   );
   assert_eq!(sources("9").await["localAi"], json!(false));
+}
 
+async fn off_boarding_switches_it_off(seven: &AgencyClient, db: &DatabaseConnection, data: &Path) {
   // Off-boarding switches it off; removing it takes its registration away.
-  let off = agency_server::control::personal_supply::off_board(&db, &roots.data, 7).await.unwrap();
+  let off = agency_server::control::personal_supply::off_board(db, data, 7).await.unwrap();
 
   assert_eq!(off.local_ais, 1);
   assert!(!seven.list_personal_models().await.unwrap().items[0].enabled);
   seven.delete_personal_model("ollama").await.unwrap();
-  assert!(
-    agency_server::control::registry::registration(&db, "u7-ollama")
-      .await
-      .unwrap()
-      .is_none()
-  );
+  assert!(agency_server::control::registry::registration(db, "u7-ollama").await.unwrap().is_none());
 }
 
 #[test]

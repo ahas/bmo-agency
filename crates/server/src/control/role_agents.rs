@@ -338,6 +338,18 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     ));
   }
 
+  standing_laid(&mut agent, body)?;
+  road_laid(&mut agent, body, held_road)?;
+  enabled_laid(ground, &mut agent, body).await?;
+  switches_laid(&mut agent, body)?;
+  settings_laid(ground, &mut agent, body)?;
+  road_checked(ground, &mut agent).await?;
+
+  Ok(agent)
+}
+
+// Whose seat it is, the name it is shown by and the node it stands on.
+fn standing_laid(agent: &mut RoleAgent, body: &Value) -> Result<(), Refused> {
   // The account whose seat it is, its login account's id, or none for the deployment's own.
   if let Some(account) = body.get("ownerAccount") {
     agent.owner_account = seat_id(account, SEAT_ACCOUNT)?;
@@ -364,6 +376,15 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     agent.home_node = text(node, "homeNode")?;
   }
 
+  Ok(())
+}
+
+// The fields of its first road.
+fn road_laid(
+  agent: &mut RoleAgent,
+  body: &Value,
+  held_road: (Option<String>, Option<String>),
+) -> Result<(), Refused> {
   if let Some(provider) = body.get("provider") {
     agent.provider = text(provider, "provider")?;
   }
@@ -424,12 +445,16 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     };
   }
 
+  Ok(())
+}
+
+async fn enabled_laid(ground: &Ground, agent: &mut RoleAgent, body: &Value) -> Result<(), Refused> {
   if let Some(enabled) = body.get("enabled") {
     let enabled = enabled.as_bool().ok_or_else(|| unprocessable("enabled: true or false."))?;
 
     if enabled
       && let Some(refused) =
-        role_agents::place_use_refused(&ground.db, &agent).await.map_err(Refused::failed)?
+        role_agents::place_use_refused(&ground.db, agent).await.map_err(Refused::failed)?
     {
       return Err(refused);
     }
@@ -438,6 +463,10 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     agent.withdrawn = false;
   }
 
+  Ok(())
+}
+
+fn switches_laid(agent: &mut RoleAgent, body: &Value) -> Result<(), Refused> {
   if let Some(declared) = body.get("declared") {
     agent.declared = declared.as_bool().ok_or_else(|| unprocessable("declared: true or false."))?;
   }
@@ -460,9 +489,11 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     agent.place_use = place_use.as_bool().ok_or_else(|| unprocessable("placeUse: true or false."))?;
   }
 
-  settings_laid(ground, &mut agent, body)?;
+  Ok(())
+}
 
-  // Its road is a provider and a model together, or neither; a road named is judged as an order's entry is.
+// Its road is a provider and a model together, or neither; a road named is judged as an order's entry is.
+async fn road_checked(ground: &Ground, agent: &mut RoleAgent) -> Result<(), Refused> {
   match (&agent.provider, &agent.model) {
     (None, None) => {
       agent.effort = None;
@@ -521,7 +552,7 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     }
   }
 
-  Ok(agent)
+  Ok(())
 }
 
 pub(super) fn peak_rest_judged(value: &Value) -> Result<bool, Refused> {

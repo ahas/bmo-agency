@@ -32,9 +32,34 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
+  the_road_answers_only_signed_in_and_switched_on(&scratch, home.path(), port, token).await;
+
+  no_order_or_stand_in_is_taken(port, token).await;
+
+  an_advisor_is_kept_or_refused(port, token).await;
+
+  a_thinking_budget_is_kept_or_refused(port, token).await;
+
+  call_names_are_written_whole(port, token).await;
+
+  let untagged = a_name_tag_is_kept_and_taken_back(port, token).await;
+
+  output_languages_and_live_talk_are_kept(port, token, &untagged).await;
+
+  chat_accounts_are_kept_and_removed(port, token).await;
+
+  a_session_at_no_scope_is_refused(port, token).await;
+}
+
+async fn the_road_answers_only_signed_in_and_switched_on(
+  scratch: &Scratch,
+  home: &std::path::Path,
+  port: u16,
+  token: &str,
+) {
   // Its road is Claude Code's, on the machine's own login, never signed in on this machine: the road is named
   // and cannot take a send, the reason naming the sign-in command with that login's directory in front of it.
-  let login = home.path().join(".claude");
+  let login = home.join(".claude");
 
   std::fs::remove_file(login.join(".credentials.json")).unwrap();
 
@@ -88,7 +113,9 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   for gone in ["order", "quotaShare", "active", "waitingFor"] {
     assert!(held.get(gone).is_none(), "{gone}: {held}");
   }
+}
 
+async fn no_order_or_stand_in_is_taken(port: u16, token: &str) {
   // No stand-in route stands, and a change naming an order or a forced provider is refused by its field.
   assert_eq!(get(port, token, "/stand-in?agent=chat-agent").await.0, 404);
 
@@ -102,7 +129,9 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
 
     assert_eq!((status, &refused["field"]), (400, &json!(field)), "{refused}");
   }
+}
 
+async fn an_advisor_is_kept_or_refused(port: u16, token: &str) {
   // Its road names an advisor its model is paired with, read back with the road; one ranking below its model is
   // refused by its own field and leaves the advisor standing (docs/provider-order.md, 「The advisor」).
   let (status, advised) = send(
@@ -127,7 +156,9 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
 
   assert_eq!((status, &refused["field"]), (400, &json!("advisor")), "{refused}");
   assert_eq!(get(port, token, "/supervisors/chat-agent").await.1["advisor"], json!("fable"));
+}
 
+async fn a_thinking_budget_is_kept_or_refused(port: u16, token: &str) {
   // Its road's thinking budget is kept and read back; a budget of zero is refused by its own field and leaves
   // the road as it stood, and thinking off keeps the budget while the switch stands over it
   // (docs/provider-order.md, 「Effort and thinking」).
@@ -169,7 +200,9 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
     (200, &json!("off"), &json!(32_000)),
     "{off}"
   );
+}
 
+async fn call_names_are_written_whole(port: u16, token: &str) {
   // Call names are written as a whole list and read back on both reads as the one line the receiver wakes it on;
   // a list out of the policy's bounds is refused by its field and leaves the names standing.
   let (status, named) = send(
@@ -219,7 +252,9 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
     send(reqwest::Method::PATCH, port, token, "/supervisors/chat-agent", json!({ "aliases": [] })).await;
 
   assert_eq!(cleared["aliases"], Value::Null, "{cleared}");
+}
 
+async fn a_name_tag_is_kept_and_taken_back(port: u16, token: &str) -> Value {
   // Its name tag is kept as written, an emoji in it; one out of shape is refused by its field, and null takes it
   // back to the default (docs/supervisors.md, 「Its name tag」).
   let tag = "\u{1F916} Agent B";
@@ -259,6 +294,10 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
 
   assert_eq!(untagged["nameTag"], Value::Null, "{untagged}");
 
+  untagged
+}
+
+async fn output_languages_and_live_talk_are_kept(port: u16, token: &str, untagged: &Value) {
   let languages = ["messageLanguage", "voiceLanguage", "briefingLanguage"];
 
   for field in languages {
@@ -316,7 +355,9 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
       "livePatienceMs": { "min": 600, "max": 10000, "default": 1200 },
     })
   );
+}
 
+async fn chat_accounts_are_kept_and_removed(port: u16, token: &str) {
   // Its accounts on chat services: stood, listed, changed, refused out of shape and removed.
   let (status, stood) = send(
     reqwest::Method::PUT,
@@ -385,7 +426,9 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
 
   assert_eq!(status, 404);
   assert_eq!(get(port, token, "/supervisors/nobody/accounts").await.0, 404);
+}
 
+async fn a_session_at_no_scope_is_refused(port: u16, token: &str) {
   let (status, refused) = send(
     reqwest::Method::POST,
     port,

@@ -15,6 +15,7 @@ use serde_json::json;
 
 use super::looks::{GoneConfirm, Look, pane_listed, send_keys, status_of};
 use super::place_run::{read_run, run_variables};
+use super::surface::{Execution, SurfaceSend};
 use crate::lines::place::{Place, Program, token_of};
 use crate::lines::token;
 use crate::now_ms;
@@ -162,6 +163,42 @@ where
   F: Fn() -> Fut,
   Fut: Future<Output = bool>,
 {
+  resolve_apps(ground, place, home, run_env, line).await;
+
+  if let Some(stood) = left_working(place, home, program).await? {
+    return Ok(stood);
+  }
+
+  let standing = place.program();
+  let mut written = program.clone();
+
+  if standing
+    .as_ref()
+    .is_none_or(|standing| standing.identity != program.identity || token_of(standing).is_none())
+  {
+    hand_token(ground, place, home, &mut written, run_env, line, road).await?;
+  }
+
+  if let Some((prompt, session)) = first
+    && live_place_room(&home.agent).is_some()
+    && place.node().is_none()
+    && !place.program_alive().is_some_and(|up| up.identity == program.identity)
+  {
+    ask_ahead(ground, place, &written, standing.as_ref(), run_env, (prompt, session)).await;
+  }
+
+  let restarted = write_program(ground, place, &written).await?;
+
+  wait_until_up(place, home, program, restarted, poll, stop).await
+}
+
+async fn resolve_apps(
+  ground: &Ground,
+  place: &Place,
+  home: &Home,
+  run_env: &std::collections::BTreeMap<String, String>,
+  line: &str,
+) {
   // The apps the program's person reaches, resolved again as each send begins, so a setting changed while the
   // session stands holds from this send; a chat session in a room is told of a change (docs/tools.md, 「The apps
   // a person reaches」).
@@ -174,7 +211,10 @@ where
     room.filter(|_| line == crate::lines::chat::LINE),
   )
   .await;
+}
 
+// The program left standing for a send of it that works.
+async fn left_working(place: &Place, home: &Home, program: &Program) -> Result<Option<Stood>, Fault> {
   // A program is stood afresh only between its sends: one whose own record says a send works is left
   // standing, the send asking for it going in as it stands, and the next stand after that send replaces it.
   if let Some(up) = place.program_alive()
@@ -186,86 +226,117 @@ where
       None => home.stand().await?.head_pane,
     };
 
-    return Ok(Stood {
+    return Ok(Some(Stood {
       pane,
       restarted: false,
-    });
+    }));
   }
 
-  let standing = place.program();
-  let mut written = program.clone();
+  Ok(None)
+}
 
-  if standing
-    .as_ref()
-    .is_none_or(|standing| standing.identity != program.identity || token_of(standing).is_none())
-  {
-    let checkout = token::record_checkout(ground, &place.path, &program.command.cwd.to_string_lossy());
-    let deadline = u64::try_from(now_ms()).unwrap_or_default() + RECORD_BACKSTOP.as_millis() as u64;
-    // A room's own program is the supervisor's, whose token it holds (docs/supervisors.md, 「A room with a
-    // program of its own」).
-    let holder = crate::supervisor_run::own_rooms::supervisor_of(&home.agent);
-    let issued = token::issue_for_program(
-      ground,
-      line,
-      holder,
-      &place.path,
-      &checkout,
-      &program.command.env,
-      run_env,
-      road,
-      deadline,
-    )
-    .await
-    .map_err(|refused| fault("tool-host-down", refused.detail))?;
+// The program about to be written handed its session token.
+async fn hand_token(
+  ground: &Ground,
+  place: &Place,
+  home: &Home,
+  written: &mut Program,
+  run_env: &std::collections::BTreeMap<String, String>,
+  line: &str,
+  road: Option<(&str, &str)>,
+) -> Result<(), Fault> {
+  let program = written.clone();
+  let checkout = token::record_checkout(ground, &place.path, &program.command.cwd.to_string_lossy());
+  let deadline = u64::try_from(now_ms()).unwrap_or_default() + RECORD_BACKSTOP.as_millis() as u64;
+  // A room's own program is the supervisor's, whose token it holds (docs/supervisors.md, 「A room with a
+  // program of its own」).
+  let holder = crate::supervisor_run::own_rooms::supervisor_of(&home.agent);
+  let issued = token::issue_for_program(
+    ground,
+    line,
+    holder,
+    &place.path,
+    &checkout,
+    &program.command.env,
+    run_env,
+    road,
+    deadline,
+  )
+  .await
+  .map_err(|refused| fault("tool-host-down", refused.detail))?;
 
-    if let Some(issued) = issued {
-      for command in std::iter::once(&mut written.command).chain(written.restart.as_mut()) {
-        command.env.insert(token::TOKEN_VARIABLE.to_owned(), issued.clone());
-      }
+  if let Some(issued) = issued {
+    for command in std::iter::once(&mut written.command).chain(written.restart.as_mut()) {
+      command.env.insert(token::TOKEN_VARIABLE.to_owned(), issued.clone());
     }
   }
 
-  if let Some((prompt, session)) = first
-    && live_place_room(&home.agent).is_some()
-    && place.node().is_none()
-    && !place.program_alive().is_some_and(|up| up.identity == program.identity)
-  {
-    let mut env = written.command.env.clone();
+  Ok(())
+}
 
-    if let Some(token) = token_of(&written).or_else(|| standing.as_ref().and_then(token_of)) {
-      env.insert(token::TOKEN_VARIABLE.to_owned(), token.to_owned());
-    }
+// What the prompt calls up asked beside the start of the program.
+async fn ask_ahead(
+  ground: &Ground,
+  place: &Place,
+  written: &Program,
+  standing: Option<&Program>,
+  run_env: &std::collections::BTreeMap<String, String>,
+  (prompt, session): (&str, &str),
+) {
+  let mut env = written.command.env.clone();
 
-    env.extend(run_variables(run_env));
-    env
-      .entry(DATA_ROOT.to_owned())
-      .or_insert_with(|| ground.roots.data.to_string_lossy().into_owned());
-
-    for name in ["PATH", "HOME"] {
-      if let Some(value) = ground.env().get(name) {
-        env.entry(name.to_owned()).or_insert_with(|| value.clone());
-      }
-    }
-
-    let payload = json!({ "session_id": session, "prompt": prompt, "cwd": program.command.cwd });
-
-    crate::on_heap(|| step_recall::ahead(&place.path, &payload, env)).await;
+  if let Some(token) = token_of(written).or_else(|| standing.and_then(token_of)) {
+    env.insert(token::TOKEN_VARIABLE.to_owned(), token.to_owned());
   }
 
+  env.extend(run_variables(run_env));
+  env
+    .entry(DATA_ROOT.to_owned())
+    .or_insert_with(|| ground.roots.data.to_string_lossy().into_owned());
+
+  for name in ["PATH", "HOME"] {
+    if let Some(value) = ground.env().get(name) {
+      env.entry(name.to_owned()).or_insert_with(|| value.clone());
+    }
+  }
+
+  let payload = json!({ "session_id": session, "prompt": prompt, "cwd": written.command.cwd });
+
+  crate::on_heap(|| step_recall::ahead(&place.path, &payload, env)).await;
+}
+
+// The program written into its place, the token it replaces given up; whether the one standing was ended.
+async fn write_program(ground: &Ground, place: &Place, written: &Program) -> Result<bool, Fault> {
   let (before, restarted) = place
-    .replace(&written)
+    .replace(written)
     .await
     .map_err(|refused| fault("program_not_written", refused.detail))?;
 
   // A token the place's program no longer carries is given up to the tool host, once no asynchronous call
   // asked under it still runs.
   if let Some(old) = before.as_ref().and_then(token_of)
-    && Some(old) != token_of(&written)
+    && Some(old) != token_of(written)
     && place.program().as_ref().and_then(token_of) != Some(old)
   {
     token::let_go(ground, old, Duration::from_secs(HANDOFF.calls_look_seconds)).await;
   }
 
+  Ok(restarted)
+}
+
+// The program waited for until it is up, its start has failed or the send is stopped.
+async fn wait_until_up<F, Fut>(
+  place: &Place,
+  home: &Home,
+  program: &Program,
+  restarted: bool,
+  poll: Duration,
+  stop: F,
+) -> Result<Stood, Fault>
+where
+  F: Fn() -> Fut,
+  Fut: Future<Output = bool>,
+{
   // A start failure written from now on, for this program, is the answer; one written before is a head
   // that may since have been stood again on another environment.
   let asked_at = now_ms();
@@ -343,6 +414,34 @@ where
       tokio::time::sleep(poll).await;
     }
   }
+}
+
+// The standing program a surface's send goes into, stood where it is not; given up where the send is stopped
+// while the program comes up.
+pub(super) async fn stand_for_send(
+  ground: &Ground,
+  place: &Place,
+  program: &Program,
+  send: &SurfaceSend,
+  provider: &str,
+  every: Duration,
+  execution: &Execution,
+) -> Result<Stood, Fault> {
+  crate::on_heap(|| {
+    stand_resident(
+      ground,
+      place,
+      &send.home,
+      program,
+      &send.run.env,
+      &send.run.line,
+      Some((provider, send.run.model.as_str())),
+      None,
+      every,
+      || execution.cancelled(ground, send),
+    )
+  })
+  .await
 }
 
 /// A working send of the place's program cut short by its surface's own interrupt. The pane stays

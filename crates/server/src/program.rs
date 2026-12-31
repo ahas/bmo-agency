@@ -199,19 +199,7 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     Some(data_root) => data_root,
     None => crate::verbs::data_root()?,
   };
-  let (db, machine) = stored(&data_root).await?;
-
-  store::seed::settle(&db, &crate::seeds::deployment(&machine))
-    .await
-    .map_err(|fault| format!("the store: {fault}"))?;
-
-  // The supervisors' homes stand in their own folder before any program is stood on one.
-  let machine_config = harness_providers::claude_code::ClaudeCode::machine_config_dir(&machine);
-
-  for line in crate::supervisor_homes::carried(&data_root, &machine_config) {
-    println!("agency: the supervisors' homes: {line}");
-  }
-
+  let (db, machine) = opened_store(&data_root).await?;
   let service = service_over(db.clone(), &data_root)?;
 
   // The stream's events are kept in the store and numbered above every number a process before this one
@@ -253,33 +241,8 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
   // The gate's kinds read before the routes stand, so an agent's switches list its gates from the
   // gate's own declaration and not from a copy agency would keep.
   crate::gate_kinds::refresh(&ground).await;
-  // Every send's liveness row the last process left open is closed with what is found of its program now,
-  // and the same written to the log, before anything that process left is picked up or taken down
-  // (docs/agent-control.md, 「Telling that a send's program is gone」).
-  if let Err(why) = crate::door::liveness::close_left_open(&ground.db).await {
-    eprintln!("agency: the sends' liveness rows the last process left open: {why:?}");
-  }
 
-  // A send the last process left in flight is handed back where its program's record holds its end, and
-  // waited on where the program goes on with it, before anything else reads what that process left.
-  if let Err(why) = crate::run_pickup::at_start(&ground).await {
-    eprintln!("agency: the sends left in flight: {}", why.detail);
-  }
-
-  // A thrown-away session does not outlive the process that started it, so the places such sessions on a
-  // road carrying its own sends left are ended, but for one carrying a send just picked up, which ends with
-  // that send.
-  let ended = crate::apart_places::sweep(&ground).await;
-
-  if ended > 0 {
-    println!("agency: {ended} places of thrown-away sessions the last process left ended");
-  }
-
-  // Execution rows the last process left open are closed on what they left, and a job whose process
-  // went away with the last one is ended before the routes stand. The same pass runs on its clock.
-  if let Err(why) = crate::queue::reconcile::pass(&ground.db, &ground.roots.data).await {
-    eprintln!("agency: the executions: {}", why.detail);
-  }
+  close_left_by_the_last(&ground).await;
 
   // Bound before anything is taken up, so what stands above knows the address the routes will answer on; a
   // connection made meanwhile waits until they are served.
@@ -301,15 +264,96 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
 
   let front = Arc::new(front);
 
+  take_over(&ground, &front, above.as_ref()).await;
+  clocks(&ground, &above, address);
+  above.keep(&ground, &front);
+  tokio::spawn(crate::order_run::clocks::keep_bound(
+    ground.db.clone(),
+    ground.events.clone(),
+    crate::queue::running::Running::new(ground.db.clone(), &ground.machine(), watch.clone()),
+  ));
+
+  // What the sends long over left in the prompts folder goes with each start.
+  let (agents, data) = (ground.roots.agents.clone(), ground.roots.data.clone());
+
+  tokio::task::spawn_blocking(move || crate::lines::sweep_prompts(&agents, &data, SystemTime::now()));
+
+  let quota = ground.clone();
+
+  tokio::spawn(async move {
+    if let Err(why) = control::quota::stand(args.quota_port, quota).await {
+      eprintln!("agency: the quota source: {why}");
+    }
+  });
+
+  if let Some(sessions) = front.sessions() {
+    session_clocks(&ground, sessions);
+  }
+
+  println!("agency: control routes on http://{address}");
+  control::serve(listener, front).await.map_err(|why| format!("the control port: {why}"))
+}
+
+// The store opened and settled to what the deployment's machine says, the supervisors' homes carried over.
+async fn opened_store(data_root: &Path) -> Result<(DatabaseConnection, Machine), String> {
+  let (db, machine) = stored(data_root).await?;
+
+  store::seed::settle(&db, &crate::seeds::deployment(&machine))
+    .await
+    .map_err(|fault| format!("the store: {fault}"))?;
+
+  // The supervisors' homes stand in their own folder before any program is stood on one.
+  let machine_config = harness_providers::claude_code::ClaudeCode::machine_config_dir(&machine);
+
+  for line in crate::supervisor_homes::carried(data_root, &machine_config) {
+    println!("agency: the supervisors' homes: {line}");
+  }
+
+  Ok((db, machine))
+}
+
+// What the last process left open or in flight, closed or taken up before the routes stand.
+async fn close_left_by_the_last(ground: &Arc<Ground>) {
+  // Every send's liveness row the last process left open is closed with what is found of its program now,
+  // and the same written to the log, before anything that process left is picked up or taken down
+  // (docs/agent-control.md, 「Telling that a send's program is gone」).
+  if let Err(why) = crate::door::liveness::close_left_open(&ground.db).await {
+    eprintln!("agency: the sends' liveness rows the last process left open: {why:?}");
+  }
+
+  // A send the last process left in flight is handed back where its program's record holds its end, and
+  // waited on where the program goes on with it, before anything else reads what that process left.
+  if let Err(why) = crate::run_pickup::at_start(ground).await {
+    eprintln!("agency: the sends left in flight: {}", why.detail);
+  }
+
+  // A thrown-away session does not outlive the process that started it, so the places such sessions on a
+  // road carrying its own sends left are ended, but for one carrying a send just picked up, which ends with
+  // that send.
+  let ended = crate::apart_places::sweep(ground).await;
+
+  if ended > 0 {
+    println!("agency: {ended} places of thrown-away sessions the last process left ended");
+  }
+
+  // Execution rows the last process left open are closed on what they left, and a job whose process
+  // went away with the last one is ended before the routes stand. The same pass runs on its clock.
+  if let Err(why) = crate::queue::reconcile::pass(&ground.db, &ground.roots.data).await {
+    eprintln!("agency: the executions: {}", why.detail);
+  }
+}
+
+// What the process before left of its sessions and notices, settled once the routes' front stands.
+async fn take_over(ground: &Arc<Ground>, front: &Arc<control::Front>, above: &dyn Above) {
   if let Some(sessions) = front.sessions() {
     sessions.number_past_kept().await;
   }
 
   // What stands above takes up what the last process left of its own before the routes stand.
-  above.take_up(&ground, &front).await;
+  above.take_up(ground, front).await;
 
   // A run whose send ended without closing it is closed as cut; the same pass runs on the executions' clock.
-  match crate::run_sweep::pass(&ground, above.as_ref()).await {
+  match crate::run_sweep::pass(ground, above).await {
     Ok(0) => {}
     Ok(closed) => println!("agency: {closed} runs left open by sends that had ended closed as cut"),
     Err(why) => eprintln!("agency: the runs left open: {}", why.detail),
@@ -317,7 +361,7 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
 
   // The demands a process before this one asked on the card master and left behind, given back:
   // no run of this process holds any yet (docs/own-llm.md, 「An engine the card master stands」).
-  if let Some(master) = crate::cards::master_of(&ground).await {
+  if let Some(master) = crate::cards::master_of(ground).await {
     match crate::cards::give_back_left(&ground.db, &master).await {
       Ok(0) => {}
       Ok(given) => println!("agency: {given} demands left on the card master given back"),
@@ -355,112 +399,81 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     Ok(due) => println!("agency: {due} notices owed to orderers are due again with this start"),
     Err(why) => eprintln!("agency: the notices owed: {why}"),
   }
+}
 
-  clocks(&ground, &above, address);
-  above.keep(&ground, &front);
-  tokio::spawn(crate::order_run::clocks::keep_bound(
-    ground.db.clone(),
-    ground.events.clone(),
-    crate::queue::running::Running::new(ground.db.clone(), &ground.machine(), watch.clone()),
-  ));
-
-  // What the sends long over left in the prompts folder goes with each start.
-  let (agents, data) = (ground.roots.agents.clone(), ground.roots.data.clone());
-
-  tokio::task::spawn_blocking(move || crate::lines::sweep_prompts(&agents, &data, SystemTime::now()));
-
-  let quota = ground.clone();
+// The supervisors' sessions on their clocks: the replacements owed, the cooled opened anew, the nightly sleep.
+fn session_clocks(ground: &Arc<Ground>, sessions: crate::herdr_backend::Shared) {
+  let at_start = sessions.clone();
 
   tokio::spawn(async move {
-    if let Err(why) = control::quota::stand(args.quota_port, quota).await {
-      eprintln!("agency: the quota source: {why}");
-    }
+    every(
+      "sessions' owed replacements",
+      Duration::from_secs(5),
+      Duration::from_secs(KEEPALIVE.tick_seconds),
+      move || {
+        let sessions = at_start.clone();
+
+        async move {
+          sessions.settle_pass().await;
+
+          Ok::<(), String>(())
+        }
+      },
+    )
+    .await
   });
 
-  // The replacements the supervisors' sessions owe, made while they are quiet: once as the server starts, so
-  // a deployment that moved a document is settled before anyone asks, and on the keepalive clock after
-  // (docs/sessions.md, 「Session replacement」).
-  if let Some(sessions) = front.sessions() {
-    let at_start = sessions.clone();
+  let cooling = sessions.clone();
 
-    tokio::spawn(async move {
-      every(
-        "sessions' owed replacements",
-        Duration::from_secs(5),
-        Duration::from_secs(KEEPALIVE.tick_seconds),
-        move || {
-          let sessions = at_start.clone();
+  tokio::spawn(async move {
+    every(
+      "supervisors' cooled sessions",
+      Duration::from_secs(KEEPALIVE.tick_seconds),
+      Duration::from_secs(KEEPALIVE.tick_seconds),
+      move || {
+        let sessions = cooling.clone();
 
-          async move {
-            sessions.settle_pass().await;
+        async move {
+          sessions.reopen_cooled().await;
 
-            Ok::<(), String>(())
-          }
-        },
-      )
-      .await
-    });
-  }
+          Ok::<(), String>(())
+        }
+      },
+    )
+    .await
+  });
 
-  // The supervisors' cooled sessions opened anew while they are quiet, on a clock of its own, so a handoff send
-  // the other pass waits on leaves none cooling unseen (docs/sessions.md, 「Session replacement」).
-  if let Some(sessions) = front.sessions() {
-    tokio::spawn(async move {
-      every(
-        "supervisors' cooled sessions",
-        Duration::from_secs(KEEPALIVE.tick_seconds),
-        Duration::from_secs(KEEPALIVE.tick_seconds),
-        move || {
-          let sessions = sessions.clone();
+  let night = Arc::new(crate::sleep::Nightly {
+    ground: ground.clone(),
+    sessions,
+  });
 
-          async move {
-            sessions.reopen_cooled().await;
+  let underway = Arc::new(crate::sleep::Underway::default());
 
-            Ok::<(), String>(())
-          }
-        },
-      )
-      .await
-    });
-  }
+  tokio::spawn(async move {
+    every(
+      "supervisors' sleep",
+      Duration::from_secs(SLEEP.start_delay_seconds),
+      Duration::from_secs(SLEEP.tick_seconds),
+      move || {
+        let (night, underway) = (night.clone(), underway.clone());
 
-  // The supervisors' nightly sleep, on a clock of its own whose passes do not wait on each other (docs/sleep.md).
-  if let Some(sessions) = front.sessions() {
-    let night = Arc::new(crate::sleep::Nightly {
-      ground: ground.clone(),
-      sessions,
-    });
+        async move {
+          tokio::spawn(async move {
+            let came =
+              crate::sleep::pass(&night.ground.db, night.as_ref(), &SLEEP, &underway, now_ms()).await;
 
-    let underway = Arc::new(crate::sleep::Underway::default());
+            if let Err(fault) = came {
+              eprintln!("agency: the supervisors' sleep: {}", fault.detail);
+            }
+          });
 
-    tokio::spawn(async move {
-      every(
-        "supervisors' sleep",
-        Duration::from_secs(SLEEP.start_delay_seconds),
-        Duration::from_secs(SLEEP.tick_seconds),
-        move || {
-          let (night, underway) = (night.clone(), underway.clone());
-
-          async move {
-            tokio::spawn(async move {
-              let came =
-                crate::sleep::pass(&night.ground.db, night.as_ref(), &SLEEP, &underway, now_ms()).await;
-
-              if let Err(fault) = came {
-                eprintln!("agency: the supervisors' sleep: {}", fault.detail);
-              }
-            });
-
-            Ok(())
-          }
-        },
-      )
-      .await
-    });
-  }
-
-  println!("agency: control routes on http://{address}");
-  control::serve(listener, front).await.map_err(|why| format!("the control port: {why}"))
+          Ok(())
+        }
+      },
+    )
+    .await
+  });
 }
 
 // Where the routes of what stands above are answered.
@@ -501,7 +514,33 @@ fn job_routes(said: Option<&str>) -> JobRoutes {
 // listened to.
 fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::SocketAddr) {
   tokio::spawn(crate::run_log::prune::keep(ground.db.clone()));
+  keep_gate_kinds(ground);
+  give_first_roads(ground);
+  tokio::spawn(crate::order_run::clocks::keep_pool(ground.db.clone(), ground.events.clone()));
+  tokio::spawn(crate::order_run::clocks::keep_card_demands(ground.clone()));
+  tokio::spawn(crate::order_run::clocks::keep_leftovers(ground.clone()));
+  tokio::spawn(crate::order_run::clocks::keep_usage_windows(ground.clone()));
+  tokio::spawn(crate::usage_sources::keep(ground.clone()));
+  tokio::spawn(crate::rest::keep_watching(ground.clone()));
+  tokio::spawn(crate::door::session_secrets::keep(ground.clone()));
+  let reviewing = ground.clone();
 
+  tokio::spawn(async move { crate::live_review::carry_until_held(&reviewing).await });
+
+  keep_owner_relations(ground);
+  keep_run_rights(ground);
+  watch_pull_requests(ground);
+  keep_background_work(ground);
+  crate::pocket_catalogue::stand(ground, address);
+  send_notices(ground, above);
+  reconcile_queues(ground, above);
+  watch_logins(ground);
+  watch_held_launches(ground);
+  watch_recalls(ground);
+  tokio::spawn(crate::watches::pressure::relay(ground.clone()));
+}
+
+fn keep_gate_kinds(ground: &Arc<Ground>) {
   let gated = ground.clone();
 
   tokio::spawn(async move {
@@ -516,6 +555,9 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::Socke
     })
     .await
   });
+}
+
+fn give_first_roads(ground: &Arc<Ground>) {
   let roaded = ground.clone();
 
   tokio::spawn(async move {
@@ -526,17 +568,9 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::Socke
     })
     .await
   });
-  tokio::spawn(crate::order_run::clocks::keep_pool(ground.db.clone(), ground.events.clone()));
-  tokio::spawn(crate::order_run::clocks::keep_card_demands(ground.clone()));
-  tokio::spawn(crate::order_run::clocks::keep_leftovers(ground.clone()));
-  tokio::spawn(crate::order_run::clocks::keep_usage_windows(ground.clone()));
-  tokio::spawn(crate::usage_sources::keep(ground.clone()));
-  tokio::spawn(crate::rest::keep_watching(ground.clone()));
-  tokio::spawn(crate::door::session_secrets::keep(ground.clone()));
-  let reviewing = ground.clone();
+}
 
-  tokio::spawn(async move { crate::live_review::carry_until_held(&reviewing).await });
-
+fn keep_owner_relations(ground: &Arc<Ground>) {
   let related = ground.clone();
 
   // The owner relations of every owned row, written at start for the rows that stood before them and set right
@@ -551,7 +585,9 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::Socke
     })
     .await
   });
+}
 
+fn keep_run_rights(ground: &Arc<Ground>) {
   let acting = ground.clone();
 
   // The right of each open run to act for its owner, written while the run is open and taken away when it ends.
@@ -565,7 +601,9 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::Socke
     })
     .await
   });
+}
 
+fn watch_pull_requests(ground: &Arc<Ground>) {
   let watched = ground.clone();
 
   tokio::spawn(async move {
@@ -578,7 +616,9 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::Socke
     })
     .await
   });
+}
 
+fn keep_background_work(ground: &Arc<Ground>) {
   let background = ground.clone();
   let background_watch =
     Arc::new(tokio::sync::Mutex::new(crate::watches::background_work::Watch::default()));
@@ -609,9 +649,9 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::Socke
     })
     .await
   });
+}
 
-  crate::pocket_catalogue::stand(ground, address);
-
+fn send_notices(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
   let (owed, owing) = (ground.clone(), above.clone());
 
   // The outbox's sender: what stands above owes its notices and lets go those whose condition ended, then every row
@@ -630,42 +670,45 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::Socke
     })
     .await
   });
+}
 
+fn reconcile_queues(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
   let (reconciled, above) = (ground.clone(), above.clone());
 
   tokio::spawn(async move {
     every("queue reconciliation", RECONCILE_PASS, RECONCILE_PASS, move || {
       let (ground, above) = (reconciled.clone(), above.clone());
 
-      async move {
-        crate::queue::reconcile::pass(&ground.db, &ground.roots.data)
-          .await
-          .map_err(|refusal| refusal.detail)?;
-        if let Err(refusal) = crate::queue::cancels::swept(&ground.db, crate::now_ms()).await {
-          eprintln!(
-            "queue reconciliation: the cancellations past their grace were not swept: {}",
-            refusal.detail
-          );
-        }
-        match crate::role_agents::settle_copies(&ground).await {
-          Ok(0) => {}
-          Ok(_) => {
-            ground.hooks.ask::<crate::job_listener::AgentsChanged>(()).await;
-          }
-          Err(why) => eprintln!("queue reconciliation: the agent copies were not settled: {why}"),
-        }
-        crate::run_pickup::reap_dead(&ground).await;
-        crate::send_keys::prune(&ground.db).await;
-        above.reconciled(&ground).await?;
-        crate::run_sweep::pass(&ground, above.as_ref())
-          .await
-          .map(drop)
-          .map_err(|refusal| refusal.detail)
-      }
+      async move { reconcile_pass(&ground, above.as_ref()).await }
     })
     .await
   });
+}
 
+async fn reconcile_pass(ground: &Arc<Ground>, above: &dyn Above) -> Result<(), String> {
+  crate::queue::reconcile::pass(&ground.db, &ground.roots.data)
+    .await
+    .map_err(|refusal| refusal.detail)?;
+  if let Err(refusal) = crate::queue::cancels::swept(&ground.db, crate::now_ms()).await {
+    eprintln!(
+      "queue reconciliation: the cancellations past their grace were not swept: {}",
+      refusal.detail
+    );
+  }
+  match crate::role_agents::settle_copies(ground).await {
+    Ok(0) => {}
+    Ok(_) => {
+      ground.hooks.ask::<crate::job_listener::AgentsChanged>(()).await;
+    }
+    Err(why) => eprintln!("queue reconciliation: the agent copies were not settled: {why}"),
+  }
+  crate::run_pickup::reap_dead(ground).await;
+  crate::send_keys::prune(&ground.db).await;
+  above.reconciled(ground).await?;
+  crate::run_sweep::pass(ground, above).await.map(drop).map_err(|refusal| refusal.detail)
+}
+
+fn watch_logins(ground: &Arc<Ground>) {
   let watched = ground.clone();
   let first = Duration::from_secs(KEEPALIVE.start_delay_seconds);
   let period = Duration::from_secs(KEEPALIVE.tick_seconds);
@@ -694,7 +737,9 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::Socke
     })
     .await
   });
+}
 
+fn watch_held_launches(ground: &Arc<Ground>) {
   let held = ground.clone();
   let period = Duration::from_secs(MACHINE_ROOM.clocks.held_watch_seconds);
 
@@ -717,7 +762,9 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::Socke
     })
     .await
   });
+}
 
+fn watch_recalls(ground: &Arc<Ground>) {
   let recalled = ground.clone();
   let period = Duration::from_secs(policy::job_notices::JOB_NOTICES.recall_watch_seconds);
 
@@ -737,8 +784,6 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>, address: std::net::Socke
     })
     .await
   });
-
-  tokio::spawn(crate::watches::pressure::relay(ground.clone()));
 }
 
 fn stand_stop_guard() -> std::io::Result<()> {

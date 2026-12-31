@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
-use agent_host::place::ResidentCommand;
+use agent_host::place::{ResidentCommand, RunningProgram};
+use herdr::Herdr;
 use policy::providers::Resident;
 use policy::resident_run::RESIDENT_RUN;
 use serde_json::{Value, json};
@@ -20,7 +21,7 @@ use super::looks::{GoneConfirm, Look, screen_of, status_of};
 use super::place_run::{begin_run, end_run, resident_environment, run_variables};
 use super::record::{ModelSpend, Reply, ReplyWindow, RequestUsage};
 use super::resident::{Watch, run_header};
-use super::stand::{interrupt_program, stand_resident};
+use super::stand::{interrupt_program, stand_for_send};
 use super::surface::{Execution, Run, SurfaceEnding, SurfaceSend, interrupt_of};
 use crate::lines::place::{Place, Program, command_digest};
 use crate::now_ms;
@@ -413,27 +414,10 @@ async fn put<W: Watch>(
   execution: &mut Execution,
   watch: &mut W,
 ) -> Result<SurfaceEnding, String> {
-  let herdr = &send.home.herdr;
   let every = send.clocks.poll.unwrap_or(Duration::from_millis(RESIDENT_RUN.poll_ms));
   let root = sessions_of(&Homes::of(ground).resident);
   let interrupt = interrupt_of(resident);
-  let shared: &Execution = execution;
-  let stood = match crate::on_heap(|| {
-    stand_resident(
-      ground,
-      place,
-      &send.home,
-      program,
-      &send.run.env,
-      &send.run.line,
-      Some((provider, send.run.model.as_str())),
-      None,
-      every,
-      || shared.cancelled(ground, send),
-    )
-  })
-  .await
-  {
+  let stood = match stand_for_send(ground, place, program, send, provider, every, execution).await {
     Ok(stood) => stood,
     Err(fault) => {
       return Ok(SurfaceEnding::Error(format!(
@@ -446,73 +430,11 @@ async fn put<W: Watch>(
 
   execution.set("paneId", json!(pane));
 
-  // Ready once herdr reads its input box — idle, or done after a send that ended, failed or was
-  // interrupted — and the screen is not the trust question herdr reads the same way. Waited for until
-  // then, the program stands at a question, its pane is gone or the send is stopped.
-  loop {
-    if execution.cancelled(ground, send).await {
-      execution.ending = "cancelled";
-
-      return Ok(SurfaceEnding::Error("the send was stopped before it went in".to_owned()));
-    }
-
-    match status_of(herdr, &pane, GoneConfirm::default()).await {
-      Look::Gone => return Err("codex's pane went away before its send".to_owned()),
-      // Herdr answering none of the looks says nothing of the program, and never that a person is asked
-      // something: it is waited out.
-      Look::Silent(_) => {}
-      now if now.at_rest() => {
-        let screen = screen_of(herdr, &pane).await;
-        let flat = screen.split_whitespace().collect::<Vec<_>>().join(" ");
-
-        if !resident
-          .trust_question
-          .as_ref()
-          .is_some_and(|question| flat.contains(question.as_str()))
-        {
-          break;
-        }
-
-        execution.ending = "cancelled";
-
-        return Ok(SurfaceEnding::Error(format!("codex's program is waiting on a person: {screen}")));
-      }
-      now => {
-        if now.is("blocked") {
-          execution.ending = "cancelled";
-
-          return Ok(SurfaceEnding::Error(format!(
-            "codex's program is waiting on a person: {}",
-            screen_of(herdr, &pane).await
-          )));
-        }
-      }
-    }
-
-    tokio::time::sleep(every).await;
+  if let Some(ending) = wait_ready(ground, resident, send, &pane, every, execution).await? {
+    return Ok(ending);
   }
 
-  let started = place.running();
-  let mut path = send.run.resume_session_id.as_deref().and_then(|thread| rollout_of(&root, thread));
-  let held = path.as_deref().map(std::fs::read_to_string).and_then(Result::ok).unwrap_or_default();
-  let mut from = read_lines(&held).len();
-  // How many of the rollout's whole lines the watch has been handed, or stood before the prompt.
-  let mut fed = whole_lines(&held).len();
-  let before: HashSet<PathBuf> = if path.is_none() {
-    recent_rollouts(&root, OPENED_DAYS).into_iter().collect()
-  } else {
-    HashSet::new()
-  };
-  let prompted_at = now_ms();
-  let resident_of = |path: &Option<PathBuf>, from: usize| {
-    json!({
-      "place": place.path,
-      "record": path.as_ref().map_or_else(String::new, |path| path.to_string_lossy().into_owned()),
-      "from": from,
-      "pid": started.as_ref().map(|running| running.pid),
-      "birth": started.as_ref().and_then(|running| running.birth.clone()),
-    })
-  };
+  let mut thread = Thread::before_prompt(send, place, &root);
 
   if execution.cancelled(ground, send).await {
     execution.ending = "cancelled";
@@ -520,15 +442,16 @@ async fn put<W: Watch>(
     return Ok(SurfaceEnding::Error("the send was stopped before it went in".to_owned()));
   }
 
-  execution.set("resident", resident_of(&path, from));
+  execution.set("resident", thread.resident());
 
-  let _ = begin_run(&place.path, &send.name, &send.title, prompted_at, own);
+  let _ = begin_run(&place.path, &send.name, &send.title, thread.prompted_at, own);
 
   if let Some(why) = prompt_refusal(&ground.machine()) {
     return Err(why);
   }
 
-  let text = format!("{}\n\n{}", run_header(&send.name, &send.title, prompted_at), send.run.prompt);
+  let text = format!("{}\n\n{}", run_header(&send.name, &send.title, thread.prompted_at), send.run.prompt);
+  let herdr = &send.home.herdr;
 
   if let Err(fault) = herdr.call("agent.prompt", json!({ "target": pane, "text": text }), None).await {
     execution.ending = "cancelled";
@@ -550,61 +473,193 @@ async fn put<W: Watch>(
       return Ok(SurfaceEnding::Error("the send was stopped".to_owned()));
     }
 
-    let now = status_of(herdr, &pane, GoneConfirm::default()).await;
+    thread.program_still_there(herdr, &pane).await?;
 
-    if now == Look::Gone {
-      return Err("codex's pane went away during the send".to_owned());
+    if thread.path.is_none() && thread.find(send) {
+      execution.set("resident", thread.resident());
+      execution.save(ground, send).await;
     }
 
-    // A herdr that does not answer is waited out while the rollout is read on, however long it is
-    // silent, and never read as a pane gone.
-    let alive = place.program_alive();
-
-    if alive.is_none()
-      || started
-        .as_ref()
-        .is_some_and(|started| alive.as_ref().is_some_and(|alive| alive.pid != started.pid))
+    if let Some(reading) = thread.look(send, provider, watch).await
+      && reading.state != State::Working
     {
-      return Err("codex's program went away during the send".to_owned());
-    }
-
-    if path.is_none() {
-      path = opened_rollout(&root, &before, &send.run.cwd, prompted_at);
-      from = 0;
-      fed = 0;
-
-      if path.is_some() {
-        execution.set("resident", resident_of(&path, from));
-        execution.save(ground, send).await;
-      }
-    }
-
-    if let Some(path) = &path {
-      let text = std::fs::read_to_string(path).unwrap_or_default();
-      let written = whole_lines(&text);
-
-      // What the rollout gained since the last look is the send's record as it goes.
-      if written.len() > fed {
-        let gained: Vec<String> = written[fed..].iter().map(|line| (*line).to_owned()).collect();
-
-        watch.record(&gained).await;
-        fed = written.len();
-      }
-
-      let reading = read_rollout(read_lines(&text).get(from..).unwrap_or_default(), &send.run, provider);
-
-      if reading.state != State::Working {
-        break reading;
-      }
+      break reading;
     }
 
     tokio::time::sleep(every).await;
   };
 
   execution.ending = if reading.state == State::Interrupted { "cancelled" } else { "exited" };
+  adopt_thread(send, place, program, &reading)?;
 
-  // A thread the program opened for itself is its thread from now on: the program standing is relabelled
-  // as the one on it, so the next send resuming it finds it rather than restarting it.
+  Ok(ending_of(reading))
+}
+
+// Ready once herdr reads its input box — idle, or done after a send that ended, failed or was
+// interrupted — and the screen is not the trust question herdr reads the same way. Waited for until
+// then, the program stands at a question, its pane is gone or the send is stopped.
+async fn wait_ready(
+  ground: &Ground,
+  resident: &Resident,
+  send: &SurfaceSend,
+  pane: &str,
+  every: Duration,
+  execution: &mut Execution,
+) -> Result<Option<SurfaceEnding>, String> {
+  let herdr = &send.home.herdr;
+
+  loop {
+    if execution.cancelled(ground, send).await {
+      execution.ending = "cancelled";
+
+      return Ok(Some(SurfaceEnding::Error("the send was stopped before it went in".to_owned())));
+    }
+
+    match status_of(herdr, pane, GoneConfirm::default()).await {
+      Look::Gone => return Err("codex's pane went away before its send".to_owned()),
+      // Herdr answering none of the looks says nothing of the program, and never that a person is asked
+      // something: it is waited out.
+      Look::Silent(_) => {}
+      now if now.at_rest() => {
+        let screen = screen_of(herdr, pane).await;
+        let flat = screen.split_whitespace().collect::<Vec<_>>().join(" ");
+
+        if !resident
+          .trust_question
+          .as_ref()
+          .is_some_and(|question| flat.contains(question.as_str()))
+        {
+          return Ok(None);
+        }
+
+        execution.ending = "cancelled";
+
+        return Ok(Some(SurfaceEnding::Error(format!("codex's program is waiting on a person: {screen}"))));
+      }
+      now => {
+        if now.is("blocked") {
+          execution.ending = "cancelled";
+
+          return Ok(Some(SurfaceEnding::Error(format!(
+            "codex's program is waiting on a person: {}",
+            screen_of(herdr, pane).await
+          ))));
+        }
+      }
+    }
+
+    tokio::time::sleep(every).await;
+  }
+}
+
+// The send's thread as its rollout holds it.
+struct Thread<'a> {
+  place: &'a Place,
+  root: &'a Path,
+  started: Option<RunningProgram>,
+  path: Option<PathBuf>,
+  // Where the send's own lines begin in the rollout.
+  from: usize,
+  // How many of the rollout's whole lines the watch has been handed, or stood before the prompt.
+  fed: usize,
+  // The rollouts that stood before the prompt of a send on no thread yet.
+  before: HashSet<PathBuf>,
+  prompted_at: i64,
+}
+
+impl<'a> Thread<'a> {
+  fn before_prompt(send: &SurfaceSend, place: &'a Place, root: &'a Path) -> Self {
+    let started = place.running();
+    let path = send.run.resume_session_id.as_deref().and_then(|thread| rollout_of(root, thread));
+    let held = path.as_deref().map(std::fs::read_to_string).and_then(Result::ok).unwrap_or_default();
+    let before: HashSet<PathBuf> = if path.is_none() {
+      recent_rollouts(root, OPENED_DAYS).into_iter().collect()
+    } else {
+      HashSet::new()
+    };
+
+    Self {
+      place,
+      root,
+      started,
+      path,
+      from: read_lines(&held).len(),
+      fed: whole_lines(&held).len(),
+      before,
+      prompted_at: now_ms(),
+    }
+  }
+
+  // What the send's row says of the program and the rollout its record is read from.
+  fn resident(&self) -> Value {
+    json!({
+      "place": self.place.path,
+      "record": self.path.as_ref().map_or_else(String::new, |path| path.to_string_lossy().into_owned()),
+      "from": self.from,
+      "pid": self.started.as_ref().map(|running| running.pid),
+      "birth": self.started.as_ref().and_then(|running| running.birth.clone()),
+    })
+  }
+
+  // A herdr that does not answer is waited out while the rollout is read on, however long it is
+  // silent, and never read as a pane gone.
+  async fn program_still_there(&self, herdr: &Herdr, pane: &str) -> Result<(), String> {
+    let now = status_of(herdr, pane, GoneConfirm::default()).await;
+
+    if now == Look::Gone {
+      return Err("codex's pane went away during the send".to_owned());
+    }
+
+    let alive = self.place.program_alive();
+
+    if alive.is_none()
+      || self
+        .started
+        .as_ref()
+        .is_some_and(|started| alive.as_ref().is_some_and(|alive| alive.pid != started.pid))
+    {
+      return Err("codex's program went away during the send".to_owned());
+    }
+
+    Ok(())
+  }
+
+  // The rollout the program opened for this send, where it has opened one.
+  fn find(&mut self, send: &SurfaceSend) -> bool {
+    self.path = opened_rollout(self.root, &self.before, &send.run.cwd, self.prompted_at);
+    self.from = 0;
+    self.fed = 0;
+    self.path.is_some()
+  }
+
+  async fn look<W: Watch>(&mut self, send: &SurfaceSend, provider: &str, watch: &mut W) -> Option<Reading> {
+    let text = std::fs::read_to_string(self.path.as_ref()?).unwrap_or_default();
+    let written = whole_lines(&text);
+
+    // What the rollout gained since the last look is the send's record as it goes.
+    if written.len() > self.fed {
+      let gained: Vec<String> = written[self.fed..].iter().map(|line| (*line).to_owned()).collect();
+
+      watch.record(&gained).await;
+      self.fed = written.len();
+    }
+
+    Some(read_rollout(
+      read_lines(&text).get(self.from..).unwrap_or_default(),
+      &send.run,
+      provider,
+    ))
+  }
+}
+
+// A thread the program opened for itself is its thread from now on: the program standing is relabelled
+// as the one on it, so the next send resuming it finds it rather than restarting it.
+fn adopt_thread(
+  send: &SurfaceSend,
+  place: &Place,
+  program: &Program,
+  reading: &Reading,
+) -> Result<(), String> {
   if send.run.resume_session_id.is_none()
     && let Some(thread) = &reading.reply.session_id
   {
@@ -613,7 +668,11 @@ async fn put<W: Watch>(
     place.adopt(&program.identity, &on).map_err(|why| why.detail)?;
   }
 
-  Ok(if reading.state == State::Interrupted {
+  Ok(())
+}
+
+fn ending_of(reading: Reading) -> SurfaceEnding {
+  if reading.state == State::Interrupted {
     SurfaceEnding::Error("the send was interrupted".to_owned())
   } else if let Some(error) = reading.error {
     SurfaceEnding::Error(error)
@@ -621,5 +680,5 @@ async fn put<W: Watch>(
     SurfaceEnding::Error("codex wrote no answer".to_owned())
   } else {
     SurfaceEnding::Reply(Box::new(reading.reply))
-  })
+  }
 }

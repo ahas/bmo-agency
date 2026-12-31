@@ -14,7 +14,7 @@ use harness_machine::model_use::with_user_bus;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use node_link::frame::Pull;
-use node_link::spec::{Forward, Hub, Landing, Local, Push, Spec};
+use node_link::spec::{Forward, Hub, Landing, Local, Push, Reach, Spec};
 use policy::account_isolation::ACCOUNT_ISOLATION;
 use policy::person_nodes::PERSON_NODES;
 use policy::providers::claude_code::CLAUDE_CODE;
@@ -621,19 +621,9 @@ pub async fn spec(
     return Ok(Err(refused.to_string()));
   }
 
-  let ssh = match &isolation {
-    Some(_) => None,
-    None => nodes.ssh_login(node).await?,
-  };
-  let hub = match (&ssh, &isolation) {
-    (Some(_), _) | (None, Some(_)) => None,
-    (None, None) => match nodes.hub_reach(node).await? {
-      None => return Ok(Err(format!("{node} has no SSH route and no hub"))),
-      Some(reach) => match hub_of(roots, node, reach) {
-        Ok(hub) => Some(hub),
-        Err(why) => return Ok(Err(why)),
-      },
-    },
+  let (ssh, hub) = match routes(nodes, roots, node, isolation.is_some()).await? {
+    Ok(routes) => routes,
+    Err(why) => return Ok(Err(why)),
   };
   let Some((workplace, home)) = workplace.and_then(|place| Some((place, place.home.clone()?))) else {
     return Ok(Err(format!("{node} has no workplace set up")));
@@ -655,91 +645,18 @@ pub async fn spec(
   let records = record_dirs(db, roots).await?;
   let here = roots.node_dir(node);
   let shown = |path: &Path| path.display().to_string();
-
-  // This machine's roots and the node's for each, and each supervisor's folder of an account sharing the node read
-  // as that folder under its account's root there (docs/person-nodes.md, 「Several accounts on one node」), the
-  // longest first, so a root under another is taken first.
-  let mut rewrite = vec![
-    (shown(&roots.data), join(&node_root, "data")),
-    (shown(&roots.deploy), join(&node_root, "deploy")),
-    (shown(&roots.agents), join(&node_root, "agents")),
-    (shown(&roots.home), home.clone()),
-  ];
-
-  for (supervisor, account) in crate::person_nodes::sharing_supervisors(db, node).await? {
-    let account_root = crate::person_nodes::account_root(&node_root, &account);
-    let homes = harness_machine::supervisor_prompt::homes;
-
-    rewrite.push((
-      shown(&homes(&roots.data).join(&supervisor)),
-      shown(&homes(Path::new(&account_root)).join(&supervisor)),
-    ));
-  }
-
-  rewrite.sort_by_key(|(from, _)| std::cmp::Reverse(from.len()));
-
+  let rewrite = rewrites(db, roots, node, &node_root, &home).await?;
   let to_node = |path: &str| {
     node_link::spec::rewrite(path, rewrite.iter().map(|(from, to)| (from.as_str(), to.as_str())))
   };
-  // One working directory's records under one configuration directory, pulled from the node to the folder this
-  // machine reads them in.
-  let landing = |remote_cwd: &str, local_cwd: &str, records: &str| Landing {
-    pull: Pull {
-      remote: project_dir(remote_cwd, &join(&to_node(records), "projects")),
-      files: vec![],
-      tree: true,
-      append: true,
-      alive: false,
-    },
-    local: project_dir(local_cwd, &join(records, "projects")).into(),
+  let carried = Carried {
+    roots,
+    agents: &agents,
+    sleeping: &sleeping,
+    to_node: &to_node,
   };
-  let mut pull = Vec::new();
-
-  for placed in &agents {
-    let place = shown(&roots.place(&placed.agent));
-    // A folder of this machine's reads as the node's through the same roots as every other path.
-    let cwd = if placed.checkout { placed.cwd.clone() } else { to_node(&placed.cwd) };
-
-    pull.push(Landing {
-      pull: Pull {
-        remote: to_node(&place),
-        files: PULLED_PLACE_FILES.map(str::to_owned).to_vec(),
-        tree: false,
-        append: false,
-        alive: true,
-      },
-      local: place.into(),
-    });
-
-    let own = program_records(&roots.place(&placed.agent)).filter(|own| !records.contains(own));
-    // A supervisor that stands on the node sleeps in a folder beneath its own, apart from its sessions, so
-    // that folder's records are pulled beside the ones its work goes out in: the sleep's send reads its end
-    // off them (docs/sleep.md, 「The run」).
-    let sleep = sleeping
-      .contains(&placed.agent)
-      .then(|| shown(&crate::sleep::folder(&roots.data, &placed.agent)));
-
-    for records in records.iter().chain(own.iter()) {
-      add_once(&mut pull, landing(&cwd, &placed.cwd, records));
-
-      if let Some(sleep) = &sleep {
-        add_once(&mut pull, landing(&to_node(sleep), sleep, records));
-      }
-    }
-  }
-
-  // A supervisor standing on the node works in its own folder and sleeps in the folder beneath it
-  // (docs/sleep.md, 「The run」), so the node makes both.
-  let mut folders = Vec::new();
-
-  for placed in agents.iter().filter(|placed| !placed.checkout) {
-    add_once(&mut folders, to_node(&placed.cwd));
-
-    if sleeping.contains(&placed.agent) {
-      add_once(&mut folders, to_node(&shown(&crate::sleep::folder(&roots.data, &placed.agent))));
-    }
-  }
-
+  let pull = carried.pulls(&records);
+  let folders = carried.folders();
   let bridge = join(&join(&node_root, "data"), "bridge.sock");
   let local = isolation.as_ref().map(|isolation| {
     let mut path = path_head(&home, &node_root);
@@ -751,38 +668,12 @@ pub async fn spec(
       herdr: isolation.herdr_socket(),
     }
   });
-  // A node an account's record names asks the bridge for the policy's verbs alone, so no session of a person's
-  // runs here what reaches the hub as this machine's user (docs/person-nodes.md, 「Who reaches a node」).
-  let owners = crate::person_nodes::owners_of(db, node).await?;
-  let owned = !owners.is_empty();
-  let bridge_verbs = owned.then(|| PERSON_NODES.bridge_verbs.clone());
-  // A person's node is sent the call keys of the accounts it is for and never the gateway's own key
-  // (docs/work-nodes.md, 「The model gateway on a node」).
-  let mut handed = Vec::new();
-
-  for owner in owners.iter().filter_map(|owner| owner.parse::<i64>().ok()) {
-    handed.push(crate::call_keys::ensure(db, &roots.data, owner).await?);
-  }
-
-  if !owned {
-    handed.push(roots.gateway_key.clone());
-  }
-
-  // A person's PC runs the personal tools of the one account whose record names it alone, and of none where several
-  // share it, since no account's tool is yet kept from another's there (docs/person-nodes.md, 「Personal tools on a
-  // PC」).
-  let runner_owner = match owners.as_slice() {
-    [owner] if hub.is_some() && !crate::person_nodes::co_owns(db, owner, node).await? => {
-      Some(owner.clone())
-    }
-    _ => None,
-  };
-  // The local AIs of that account the PC's link carries from here (docs/person-nodes.md, 「A local AI on a PC」).
-  let reach = match runner_owner.as_deref().and_then(|owner| owner.parse::<i64>().ok()) {
-    Some(owner) => crate::local_ai::reaches(db, owner).await?,
-    None => Vec::new(),
-  };
-
+  let Owned {
+    bridge_verbs,
+    handed,
+    runner_owner,
+    reach,
+  } = owned_by(db, roots, node, hub.is_some()).await?;
   // The workplace's own Claude Code runs in place of the word `claude`, its updater off, once the node's setup record
   // names it standing; a node whose record names none yet runs the word as it is (docs/work-nodes.md, 「The link」).
   let own_claude = setup.as_ref().is_some_and(names_own_claude).then(|| own_claude(&node_root));
@@ -845,6 +736,204 @@ pub async fn spec(
     hub,
     local,
   }))
+}
+
+type Routes = Result<(Option<Vec<String>>, Option<Hub>), String>;
+
+// The route the node is reached by, none of either for an isolation node.
+async fn routes(
+  nodes: &dyn Machines,
+  roots: &Roots,
+  node: &str,
+  isolated: bool,
+) -> Result<Routes, Refusal> {
+  let ssh = match isolated {
+    true => None,
+    false => nodes.ssh_login(node).await?,
+  };
+  let hub = match (&ssh, isolated) {
+    (Some(_), _) | (None, true) => None,
+    (None, false) => match nodes.hub_reach(node).await? {
+      None => return Ok(Err(format!("{node} has no SSH route and no hub"))),
+      Some(reach) => match hub_of(roots, node, reach) {
+        Ok(hub) => Some(hub),
+        Err(why) => return Ok(Err(why)),
+      },
+    },
+  };
+
+  Ok(Ok((ssh, hub)))
+}
+
+// This machine's roots and the node's for each, and each supervisor's folder of an account sharing the node read
+// as that folder under its account's root there (docs/person-nodes.md, 「Several accounts on one node」), the
+// longest first, so a root under another is taken first.
+async fn rewrites(
+  db: &DatabaseConnection,
+  roots: &Roots,
+  node: &str,
+  node_root: &str,
+  home: &str,
+) -> Result<Vec<(String, String)>, Refusal> {
+  let shown = |path: &Path| path.display().to_string();
+  let mut rewrite = vec![
+    (shown(&roots.data), join(node_root, "data")),
+    (shown(&roots.deploy), join(node_root, "deploy")),
+    (shown(&roots.agents), join(node_root, "agents")),
+    (shown(&roots.home), home.to_owned()),
+  ];
+
+  for (supervisor, account) in crate::person_nodes::sharing_supervisors(db, node).await? {
+    let account_root = crate::person_nodes::account_root(node_root, &account);
+    let homes = harness_machine::supervisor_prompt::homes;
+
+    rewrite.push((
+      shown(&homes(&roots.data).join(&supervisor)),
+      shown(&homes(Path::new(&account_root)).join(&supervisor)),
+    ));
+  }
+
+  rewrite.sort_by_key(|(from, _)| std::cmp::Reverse(from.len()));
+
+  Ok(rewrite)
+}
+
+// What the link carries of the agents placed on the node.
+struct Carried<'a, F: Fn(&str) -> String> {
+  roots: &'a Roots,
+  agents: &'a [Placed],
+  sleeping: &'a std::collections::BTreeSet<String>,
+  to_node: &'a F,
+}
+
+impl<F: Fn(&str) -> String> Carried<'_, F> {
+  fn pulls(&self, records: &[String]) -> Vec<Landing> {
+    let Carried {
+      roots,
+      agents,
+      sleeping,
+      to_node,
+    } = *self;
+    let shown = |path: &Path| path.display().to_string();
+    // One working directory's records under one configuration directory, pulled from the node to the folder this
+    // machine reads them in.
+    let landing = |remote_cwd: &str, local_cwd: &str, records: &str| Landing {
+      pull: Pull {
+        remote: project_dir(remote_cwd, &join(&to_node(records), "projects")),
+        files: vec![],
+        tree: true,
+        append: true,
+        alive: false,
+      },
+      local: project_dir(local_cwd, &join(records, "projects")).into(),
+    };
+    let mut pull = Vec::new();
+
+    for placed in agents {
+      let place = shown(&roots.place(&placed.agent));
+      // A folder of this machine's reads as the node's through the same roots as every other path.
+      let cwd = if placed.checkout { placed.cwd.clone() } else { to_node(&placed.cwd) };
+
+      pull.push(Landing {
+        pull: Pull {
+          remote: to_node(&place),
+          files: PULLED_PLACE_FILES.map(str::to_owned).to_vec(),
+          tree: false,
+          append: false,
+          alive: true,
+        },
+        local: place.into(),
+      });
+
+      let own = program_records(&roots.place(&placed.agent)).filter(|own| !records.contains(own));
+      // A supervisor that stands on the node sleeps in a folder beneath its own, apart from its sessions, so
+      // that folder's records are pulled beside the ones its work goes out in: the sleep's send reads its end
+      // off them (docs/sleep.md, 「The run」).
+      let sleep = sleeping
+        .contains(&placed.agent)
+        .then(|| shown(&crate::sleep::folder(&roots.data, &placed.agent)));
+
+      for records in records.iter().chain(own.iter()) {
+        add_once(&mut pull, landing(&cwd, &placed.cwd, records));
+
+        if let Some(sleep) = &sleep {
+          add_once(&mut pull, landing(&to_node(sleep), sleep, records));
+        }
+      }
+    }
+
+    pull
+  }
+
+  fn folders(&self) -> Vec<String> {
+    let Carried {
+      roots,
+      agents,
+      sleeping,
+      to_node,
+    } = *self;
+    let shown = |path: &Path| path.display().to_string();
+    // A supervisor standing on the node works in its own folder and sleeps in the folder beneath it
+    // (docs/sleep.md, 「The run」), so the node makes both.
+    let mut folders = Vec::new();
+
+    for placed in agents.iter().filter(|placed| !placed.checkout) {
+      add_once(&mut folders, to_node(&placed.cwd));
+
+      if sleeping.contains(&placed.agent) {
+        add_once(&mut folders, to_node(&shown(&crate::sleep::folder(&roots.data, &placed.agent))));
+      }
+    }
+
+    folders
+  }
+}
+
+// What the node is handed by whose it is.
+struct Owned {
+  bridge_verbs: Option<Vec<String>>,
+  handed: Vec<PathBuf>,
+  runner_owner: Option<String>,
+  reach: Vec<Reach>,
+}
+
+async fn owned_by(db: &DatabaseConnection, roots: &Roots, node: &str, hub: bool) -> Result<Owned, Refusal> {
+  // A node an account's record names asks the bridge for the policy's verbs alone, so no session of a person's
+  // runs here what reaches the hub as this machine's user (docs/person-nodes.md, 「Who reaches a node」).
+  let owners = crate::person_nodes::owners_of(db, node).await?;
+  let owned = !owners.is_empty();
+  let bridge_verbs = owned.then(|| PERSON_NODES.bridge_verbs.clone());
+  // A person's node is sent the call keys of the accounts it is for and never the gateway's own key
+  // (docs/work-nodes.md, 「The model gateway on a node」).
+  let mut handed = Vec::new();
+
+  for owner in owners.iter().filter_map(|owner| owner.parse::<i64>().ok()) {
+    handed.push(crate::call_keys::ensure(db, &roots.data, owner).await?);
+  }
+
+  if !owned {
+    handed.push(roots.gateway_key.clone());
+  }
+
+  // A person's PC runs the personal tools of the one account whose record names it alone, and of none where several
+  // share it, since no account's tool is yet kept from another's there (docs/person-nodes.md, 「Personal tools on a
+  // PC」).
+  let runner_owner = match owners.as_slice() {
+    [owner] if hub && !crate::person_nodes::co_owns(db, owner, node).await? => Some(owner.clone()),
+    _ => None,
+  };
+  // The local AIs of that account the PC's link carries from here (docs/person-nodes.md, 「A local AI on a PC」).
+  let reach = match runner_owner.as_deref().and_then(|owner| owner.parse::<i64>().ok()) {
+    Some(owner) => crate::local_ai::reaches(db, owner).await?,
+    None => Vec::new(),
+  };
+
+  Ok(Owned {
+    bridge_verbs,
+    handed,
+    runner_owner,
+    reach,
+  })
 }
 
 /// The ports of this machine's loopback every node reaches, as a link carries them and an isolation node's network

@@ -132,86 +132,22 @@ impl Arrangement {
   }
 
   fn answer(&mut self, method: &str, params: &Value) -> Value {
-    let text = |key: &str| params.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
-
     match method {
-      "workspace.create" => {
-        self.made += 1;
-
-        let id = format!("w{}", self.made);
-
-        self.workspaces.push(ModelWorkspace {
-          id: id.clone(),
-          label: text("label"),
-          tokens: None,
-          tabs: 0,
-          panes: 0,
-        });
-
-        let tab = self.new_tab(&id, None);
-        let cwd = params.get("cwd").and_then(Value::as_str).map(str::to_owned);
-        let pane = self.new_pane(&tab, None, None, cwd);
-
-        json!({ "workspace": { "workspace_id": id }, "tab": { "tab_id": tab }, "root_pane": { "pane_id": pane } })
-      }
-      "layout.apply" => {
-        let root = params.get("root").cloned().unwrap_or(Value::Null);
-        let replaced = params
-          .get("tab_id")
-          .and_then(Value::as_str)
-          .and_then(|tab| self.tabs.iter().find(|held| held.0 == tab).cloned());
-        let workspace = replaced.as_ref().map_or_else(|| text("workspace_id"), |held| held.1.clone());
-
-        if self.workspace(&workspace).is_none() {
-          return Value::Null;
-        }
-
-        if let Some((tab, _, _)) = &replaced {
-          self.panes.retain(|pane| pane.tab != *tab);
-          self.tabs.retain(|held| held.0 != *tab);
-        }
-
-        let label = params.get("tab_label").and_then(Value::as_str).map(str::to_owned);
-        let tab = self.new_tab(&workspace, label.as_deref());
-        let command: Option<Vec<String>> =
-          root.get("command").and_then(|command| serde_json::from_value(command.clone()).ok());
-        let pane = self.new_pane(
-          &tab,
-          root.get("label").and_then(Value::as_str).map(str::to_owned),
-          command.clone(),
-          root.get("cwd").and_then(Value::as_str).map(str::to_owned),
-        );
-
-        json!({ "layout": { "workspace_id": workspace, "tab_id": tab, "root": { "type": "pane", "pane_id": pane, "command": command } } })
-      }
-      "layout.export" => {
-        let Some(pane) = self.panes.iter().find(|pane| pane.id == text("pane_id")) else {
-          return Value::Null;
-        };
-        let tab = pane.tab.clone();
-        let in_tab: Vec<&ModelPane> = self.panes.iter().filter(|one| one.tab == tab).collect();
-        let node = |one: &ModelPane| match &one.command {
-          Some(command) => json!({ "type": "pane", "pane_id": one.id, "command": command }),
-          None => json!({ "type": "pane", "pane_id": one.id }),
-        };
-        let mut tree = node(in_tab[in_tab.len() - 1]);
-
-        for one in in_tab.iter().rev().skip(1) {
-          tree = json!({ "type": "split", "first": node(one), "second": tree });
-        }
-
-        json!({ "layout": { "tab_id": tab, "root": tree } })
-      }
+      "workspace.create" => self.create_workspace(params),
+      "layout.apply" => self.apply_layout(params),
+      "layout.export" => self.export_layout(params),
       "workspace.report_metadata" => {
         let tokens = params.get("tokens").and_then(Value::as_object).cloned().unwrap_or_default();
-        let Some(workspace) = self.workspace(&text("workspace_id")) else { return Value::Null };
+        let Some(workspace) = self.workspace(&param_text(params, "workspace_id")) else {
+          return Value::Null;
+        };
 
         workspace.tokens.get_or_insert_with(Map::new).extend(tokens);
         json!({ "type": "ok" })
       }
       "pane.report_metadata" => {
         let tokens = params.get("tokens").and_then(Value::as_object).cloned().unwrap_or_default();
-        let id = text("pane_id");
+        let id = param_text(params, "pane_id");
         let Some(pane) = self.panes.iter_mut().find(|pane| pane.id == id) else {
           return Value::Null;
         };
@@ -220,89 +156,34 @@ impl Arrangement {
         json!({ "type": "ok" })
       }
       "workspace.rename" => {
-        let label = text("label");
-        let Some(workspace) = self.workspace(&text("workspace_id")) else { return Value::Null };
+        let label = param_text(params, "label");
+        let Some(workspace) = self.workspace(&param_text(params, "workspace_id")) else {
+          return Value::Null;
+        };
 
         workspace.label = label;
         json!({ "type": "workspace_info" })
       }
       "tab.rename" | "pane.rename" => json!({ "type": "ok" }),
-      "agent.prompt" => {
-        let pane = text("target");
-
-        if self.refuses_prompts || !self.panes.iter().any(|one| one.id == pane) {
-          return Value::Null;
-        }
-
-        self.prompts.push((pane.clone(), text("text")));
-
-        if let Some((_, transcript)) = self.transcripts.iter().find(|(one, _)| *one == pane) {
-          queued(transcript, &text("text"));
-        }
-
-        if self.ends_when_asked {
-          self.panes.retain(|one| one.id != pane);
-          self.tidy();
-        }
-
-        json!({ "type": "ok" })
-      }
+      "agent.prompt" => self.take_prompt(params),
       "pane.read" => {
-        let pane = text("pane_id");
+        let pane = param_text(params, "pane_id");
 
         match self.screens.iter().find(|(one, _)| *one == pane) {
           Some((_, screen)) => json!({ "read": { "text": screen } }),
           None => Value::Null,
         }
       }
-      "pane.send_text" => {
-        let pane = text("pane_id");
-
-        if !self.panes.iter().any(|one| one.id == pane) {
-          return Value::Null;
-        }
-
-        let typed = text("text");
-
-        let paste = typed.strip_prefix("\x1b[200~").and_then(|rest| rest.strip_suffix("\x1b[201~"));
-
-        match paste.filter(|_| !self.types_pastes) {
-          Some(words) => self.pasted.push((pane, words.to_owned())),
-          None => self.typed.push((pane, typed)),
-        }
-        json!({ "type": "ok" })
-      }
+      "pane.send_text" => self.take_text(params),
       "agent.list" if !self.agents.is_empty() => json!({
         "agents": self.agents.iter().map(|(pane, status)| json!({ "pane_id": pane, "agent_status": status })).collect::<Vec<_>>(),
       }),
       "pane.list" if !self.agents.is_empty() => json!({
         "panes": self.panes.iter().map(|pane| json!({ "pane_id": pane.id })).collect::<Vec<_>>(),
       }),
-      "pane.send_keys" => {
-        let keys: Vec<String> = params
-          .get("keys")
-          .and_then(|keys| serde_json::from_value(keys.clone()).ok())
-          .unwrap_or_default();
-
-        let pane = text("pane_id");
-
-        if keys == ["enter"]
-          && let Some(at) = self.pasted.iter().position(|(one, _)| *one == pane)
-        {
-          if self.swallows > 0 {
-            self.swallows -= 1;
-          } else {
-            let words = self.pasted.remove(at);
-
-            self.prompts.push(words);
-          }
-        }
-
-        self.keys.push((pane, keys));
-        json!({ "type": "ok" })
-      }
+      "pane.send_keys" => self.take_keys(params),
       "workspace.move" => {
-        let id = text("workspace_id");
+        let id = param_text(params, "workspace_id");
         let Some(at) = self.workspaces.iter().position(|workspace| workspace.id == id) else {
           return Value::Null;
         };
@@ -312,31 +193,8 @@ impl Arrangement {
         self.workspaces.insert(to.min(self.workspaces.len()), held);
         json!({ "type": "ok" })
       }
-      "pane.close" => {
-        let before = self.panes.len();
-        let id = text("pane_id");
-
-        self.panes.retain(|pane| pane.id != id);
-
-        if self.panes.len() == before {
-          return Value::Null;
-        }
-
-        self.tidy();
-        json!({ "type": "ok" })
-      }
-      "workspace.close" => {
-        let id = text("workspace_id");
-
-        if self.workspace(&id).is_none() {
-          return Value::Null;
-        }
-
-        self.panes.retain(|pane| pane.workspace != id);
-        self.tabs.retain(|tab| tab.1 != id);
-        self.workspaces.retain(|workspace| workspace.id != id);
-        json!({ "type": "ok" })
-      }
+      "pane.close" => self.close_pane(params),
+      "workspace.close" => self.close_workspace(params),
       "session.snapshot" => {
         let seen = json!({ "snapshot": self.snapshot() });
 
@@ -350,6 +208,172 @@ impl Arrangement {
       _ => Value::Null,
     }
   }
+
+  fn create_workspace(&mut self, params: &Value) -> Value {
+    self.made += 1;
+
+    let id = format!("w{}", self.made);
+
+    self.workspaces.push(ModelWorkspace {
+      id: id.clone(),
+      label: param_text(params, "label"),
+      tokens: None,
+      tabs: 0,
+      panes: 0,
+    });
+
+    let tab = self.new_tab(&id, None);
+    let cwd = params.get("cwd").and_then(Value::as_str).map(str::to_owned);
+    let pane = self.new_pane(&tab, None, None, cwd);
+
+    json!({ "workspace": { "workspace_id": id }, "tab": { "tab_id": tab }, "root_pane": { "pane_id": pane } })
+  }
+
+  fn apply_layout(&mut self, params: &Value) -> Value {
+    let root = params.get("root").cloned().unwrap_or(Value::Null);
+    let replaced = params
+      .get("tab_id")
+      .and_then(Value::as_str)
+      .and_then(|tab| self.tabs.iter().find(|held| held.0 == tab).cloned());
+    let workspace = replaced
+      .as_ref()
+      .map_or_else(|| param_text(params, "workspace_id"), |held| held.1.clone());
+
+    if self.workspace(&workspace).is_none() {
+      return Value::Null;
+    }
+
+    if let Some((tab, _, _)) = &replaced {
+      self.panes.retain(|pane| pane.tab != *tab);
+      self.tabs.retain(|held| held.0 != *tab);
+    }
+
+    let label = params.get("tab_label").and_then(Value::as_str).map(str::to_owned);
+    let tab = self.new_tab(&workspace, label.as_deref());
+    let command: Option<Vec<String>> =
+      root.get("command").and_then(|command| serde_json::from_value(command.clone()).ok());
+    let pane = self.new_pane(
+      &tab,
+      root.get("label").and_then(Value::as_str).map(str::to_owned),
+      command.clone(),
+      root.get("cwd").and_then(Value::as_str).map(str::to_owned),
+    );
+
+    json!({ "layout": { "workspace_id": workspace, "tab_id": tab, "root": { "type": "pane", "pane_id": pane, "command": command } } })
+  }
+
+  fn export_layout(&mut self, params: &Value) -> Value {
+    let Some(pane) = self.panes.iter().find(|pane| pane.id == param_text(params, "pane_id")) else {
+      return Value::Null;
+    };
+    let tab = pane.tab.clone();
+    let in_tab: Vec<&ModelPane> = self.panes.iter().filter(|one| one.tab == tab).collect();
+    let node = |one: &ModelPane| match &one.command {
+      Some(command) => json!({ "type": "pane", "pane_id": one.id, "command": command }),
+      None => json!({ "type": "pane", "pane_id": one.id }),
+    };
+    let mut tree = node(in_tab[in_tab.len() - 1]);
+
+    for one in in_tab.iter().rev().skip(1) {
+      tree = json!({ "type": "split", "first": node(one), "second": tree });
+    }
+
+    json!({ "layout": { "tab_id": tab, "root": tree } })
+  }
+
+  fn take_prompt(&mut self, params: &Value) -> Value {
+    let pane = param_text(params, "target");
+
+    if self.refuses_prompts || !self.panes.iter().any(|one| one.id == pane) {
+      return Value::Null;
+    }
+
+    self.prompts.push((pane.clone(), param_text(params, "text")));
+
+    if let Some((_, transcript)) = self.transcripts.iter().find(|(one, _)| *one == pane) {
+      queued(transcript, &param_text(params, "text"));
+    }
+
+    if self.ends_when_asked {
+      self.panes.retain(|one| one.id != pane);
+      self.tidy();
+    }
+
+    json!({ "type": "ok" })
+  }
+
+  fn take_text(&mut self, params: &Value) -> Value {
+    let pane = param_text(params, "pane_id");
+
+    if !self.panes.iter().any(|one| one.id == pane) {
+      return Value::Null;
+    }
+
+    let typed = param_text(params, "text");
+
+    let paste = typed.strip_prefix("\x1b[200~").and_then(|rest| rest.strip_suffix("\x1b[201~"));
+
+    match paste.filter(|_| !self.types_pastes) {
+      Some(words) => self.pasted.push((pane, words.to_owned())),
+      None => self.typed.push((pane, typed)),
+    }
+    json!({ "type": "ok" })
+  }
+
+  fn take_keys(&mut self, params: &Value) -> Value {
+    let keys: Vec<String> = params
+      .get("keys")
+      .and_then(|keys| serde_json::from_value(keys.clone()).ok())
+      .unwrap_or_default();
+
+    let pane = param_text(params, "pane_id");
+
+    if keys == ["enter"]
+      && let Some(at) = self.pasted.iter().position(|(one, _)| *one == pane)
+    {
+      if self.swallows > 0 {
+        self.swallows -= 1;
+      } else {
+        let words = self.pasted.remove(at);
+
+        self.prompts.push(words);
+      }
+    }
+
+    self.keys.push((pane, keys));
+    json!({ "type": "ok" })
+  }
+
+  fn close_pane(&mut self, params: &Value) -> Value {
+    let before = self.panes.len();
+    let id = param_text(params, "pane_id");
+
+    self.panes.retain(|pane| pane.id != id);
+
+    if self.panes.len() == before {
+      return Value::Null;
+    }
+
+    self.tidy();
+    json!({ "type": "ok" })
+  }
+
+  fn close_workspace(&mut self, params: &Value) -> Value {
+    let id = param_text(params, "workspace_id");
+
+    if self.workspace(&id).is_none() {
+      return Value::Null;
+    }
+
+    self.panes.retain(|pane| pane.workspace != id);
+    self.tabs.retain(|tab| tab.1 != id);
+    self.workspaces.retain(|workspace| workspace.id != id);
+    json!({ "type": "ok" })
+  }
+}
+
+fn param_text(params: &Value, key: &str) -> String {
+  params.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
 /// The herdr stand-in and its socket.

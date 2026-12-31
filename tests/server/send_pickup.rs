@@ -555,10 +555,96 @@ async fn a_picked_up_send_standing_at_the_limit_menu_closes_it_and_rests_its_log
   picked_up_at_the_menu(false).await;
 }
 
-async fn picked_up_at_the_menu(failure_hook: bool) {
+// The job's record as it stands: two subagents sent out, the limit met, and their notices after it.
+fn the_work_ends_at_the_limit(transcript: &Path, model: &str, limit_words: &str) {
+  let subagent = |id: &str| {
+    json!({ "type": "assistant", "timestamp": stamp(now_ms()), "message": { "id": id, "model": model,
+      "content": [{ "type": "tool_use", "id": id, "name": "Agent", "input": { "prompt": "look" } }] } })
+  };
+  let notice = |id: &str| {
+    json!({ "type": "queue-operation", "operation": "enqueue", "timestamp": stamp(now_ms()),
+      "content": format!("<task-notification>\n<task-id>{id}</task-id>\n<status>completed</status>\n</task-notification>") })
+  };
+
+  append(
+    transcript,
+    &[
+      handed("the work", now_ms()),
+      subagent("toolu_1"),
+      subagent("toolu_2"),
+      json!({ "type": "assistant", "timestamp": stamp(now_ms()), "isApiErrorMessage": true,
+        "error": "rate_limit",
+        "message": { "id": "e", "model": "<synthetic>",
+          "content": [{ "type": "text", "text": format!("API Error: {limit_words}") }] } }),
+      json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(now_ms()) }),
+      notice("a1"),
+      notice("a2"),
+    ],
+  );
+}
+
+async fn the_end_is_the_login_s_limit(
+  told: &std::sync::Mutex<Vec<(i64, agency_server::job_listener::Moment)>>,
+  herdr_model: &HerdrModel,
+  ground: &Ground,
+  pane: &str,
+  model: &str,
+  failure_hook: bool,
+) {
   use agency_server::control::claude_accounts::{Judging, accounts, reopens_at};
-  use agency_server::job_listener::{JobMoment, Moment};
+  use agency_server::job_listener::Moment;
   use agent_session::{Failure, SendEnd};
+
+  let scratch_db = &ground.db;
+  let ends: Vec<SendEnd> = told
+    .lock()
+    .unwrap()
+    .iter()
+    .filter_map(|(_, moment)| match moment {
+      Moment::PickedUpEnded { end, .. } => Some(end.as_ref().clone()),
+      _ => None,
+    })
+    .collect();
+
+  assert_eq!(ends.len(), 1, "the send's picked-up end is told once");
+  assert!(
+    matches!(&ends[0].failure, Some(Failure::Limit { account: Some(account), .. }) if account == "met"),
+    "the send ends as that login's limit: {:?}",
+    ends[0].failure
+  );
+  assert_eq!(
+    herdr_model.keys(),
+    vec![(pane.to_owned(), vec!["escape".to_owned()])],
+    "the menu is closed with the interrupt and nothing else is typed"
+  );
+  assert!(herdr_model.prompts().is_empty(), "no words go into the menu");
+
+  let held = accounts(scratch_db).await.unwrap();
+
+  assert!(
+    reopens_at(Judging::of(ground), &held, Some(model)).await.unwrap().is_some(),
+    "the login is closed to the model"
+  );
+
+  let slot = usage_windows::Slot {
+    mode: "claude-code",
+    account: "met",
+  };
+  let kept = ground.windows.read(slot).await.unwrap().windows;
+
+  assert_eq!(
+    kept
+      .iter()
+      .map(|kept| (kept.window.name.as_str(), kept.window.utilization))
+      .collect::<Vec<_>>(),
+    if failure_hook { vec![("seven_day", 1.0)] } else { vec![] },
+    "a token account's windows are kept as the send is handed back"
+  );
+}
+
+async fn picked_up_at_the_menu(failure_hook: bool) {
+  use agency_server::control::claude_accounts::accounts;
+  use agency_server::job_listener::{JobMoment, Moment};
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -616,30 +702,8 @@ async fn picked_up_at_the_menu(failure_hook: bool) {
   let run = "job-51-1".to_owned();
   let model = "claude-sonnet-5";
   let limit_words = "You've hit your weekly limit · resets 2am (Asia/Seoul)";
-  let subagent = |id: &str| {
-    json!({ "type": "assistant", "timestamp": stamp(now_ms()), "message": { "id": id, "model": model,
-      "content": [{ "type": "tool_use", "id": id, "name": "Agent", "input": { "prompt": "look" } }] } })
-  };
-  let notice = |id: &str| {
-    json!({ "type": "queue-operation", "operation": "enqueue", "timestamp": stamp(now_ms()),
-      "content": format!("<task-notification>\n<task-id>{id}</task-id>\n<status>completed</status>\n</task-notification>") })
-  };
 
-  append(
-    &transcript,
-    &[
-      handed("the work", now_ms()),
-      subagent("toolu_1"),
-      subagent("toolu_2"),
-      json!({ "type": "assistant", "timestamp": stamp(now_ms()), "isApiErrorMessage": true,
-        "error": "rate_limit",
-        "message": { "id": "e", "model": "<synthetic>",
-          "content": [{ "type": "text", "text": format!("API Error: {limit_words}") }] } }),
-      json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(now_ms()) }),
-      notice("a1"),
-      notice("a2"),
-    ],
-  );
+  the_work_ends_at_the_limit(&transcript, model, limit_words);
 
   let program = Program::stand();
   let identity = ProcessIdentity::of(program.0.id() as i32).unwrap();
@@ -709,50 +773,7 @@ async fn picked_up_at_the_menu(failure_hook: bool) {
     .await
     .expect("the picked-up job send ends at the menu");
 
-  let ends: Vec<SendEnd> = told
-    .lock()
-    .unwrap()
-    .iter()
-    .filter_map(|(_, moment)| match moment {
-      Moment::PickedUpEnded { end, .. } => Some(end.as_ref().clone()),
-      _ => None,
-    })
-    .collect();
-
-  assert_eq!(ends.len(), 1, "the send's picked-up end is told once");
-  assert!(
-    matches!(&ends[0].failure, Some(Failure::Limit { account: Some(account), .. }) if account == "met"),
-    "the send ends as that login's limit: {:?}",
-    ends[0].failure
-  );
-  assert_eq!(
-    herdr_model.keys(),
-    vec![(pane.clone(), vec!["escape".to_owned()])],
-    "the menu is closed with the interrupt and nothing else is typed"
-  );
-  assert!(herdr_model.prompts().is_empty(), "no words go into the menu");
-
-  let held = accounts(scratch.db()).await.unwrap();
-
-  assert!(
-    reopens_at(Judging::of(&ground), &held, Some(model)).await.unwrap().is_some(),
-    "the login is closed to the model"
-  );
-
-  let slot = usage_windows::Slot {
-    mode: "claude-code",
-    account: "met",
-  };
-  let kept = ground.windows.read(slot).await.unwrap().windows;
-
-  assert_eq!(
-    kept
-      .iter()
-      .map(|kept| (kept.window.name.as_str(), kept.window.utilization))
-      .collect::<Vec<_>>(),
-    if failure_hook { vec![("seven_day", 1.0)] } else { vec![] },
-    "a token account's windows are kept as the send is handed back"
-  );
+  the_end_is_the_login_s_limit(&told, &herdr_model, &ground, &pane, model, failure_hook).await;
 }
 
 // A word put into a picked-up send just before its turn ends: the stop hook run before the program has written

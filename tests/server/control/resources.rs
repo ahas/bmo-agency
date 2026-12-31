@@ -595,6 +595,29 @@ async fn the_model_resource_is_one_record() {
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
+  the_list_holds_the_registrations(port, token).await;
+
+  a_model_is_made_edited_and_listed(port, token).await;
+
+  a_change_may_name_the_card_service_and_label_alone(port, token).await;
+
+  a_change_may_name_the_languages(port, token).await;
+
+  // The server stopped in the middle of the work and started again on the same store holds them as saved: they
+  // are the registry's rows, read afresh, never the process's.
+  drop(server);
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let port = server.port;
+
+  saved_languages_are_read_afresh_and_widened(port, token).await;
+
+  a_change_may_name_the_account_and_the_model_is_deleted(port, token).await;
+
+  the_catalogue_is_a_resource_of_its_own(port, token).await;
+}
+
+async fn the_list_holds_the_registrations(port: u16, token: &str) {
   // The list is the registrations the store holds.
   let (status, page) = get(port, token, "/models").await;
 
@@ -628,7 +651,9 @@ async fn the_model_resource_is_one_record() {
   // A provider that is not the registry's has no models here.
   assert_eq!(get(port, token, "/models?provider=registered").await.0, 200);
   assert_eq!(get(port, token, "/models?provider=claude-code").await.0, 404);
+}
 
+async fn a_model_is_made_edited_and_listed(port: u16, token: &str) {
   // A create makes a registration, and the list then shows the same record.
   let (status, made) = send(
     port,
@@ -662,7 +687,9 @@ async fn the_model_resource_is_one_record() {
   assert_eq!(status, 200, "{changed}");
   assert_eq!(changed["model"], json!("changed-model"));
   assert_eq!(get(port, token, "/models").await.1["items"][1]["model"], json!("changed-model"));
+}
 
+async fn a_change_may_name_the_card_service_and_label_alone(port: u16, token: &str) {
   // A change may name the card service its engine is alone, and none takes it away again.
   let (status, carded) = send(
     port,
@@ -702,7 +729,9 @@ async fn the_model_resource_is_one_record() {
   assert_eq!(status, 200, "{relabelled}");
   assert_eq!(relabelled["label"], json!("Made/Q8"));
   assert_eq!(get(port, token, "/models/registered::made").await.1["label"], json!("Made/Q8"));
+}
 
+async fn a_change_may_name_the_languages(port: u16, token: &str) {
   // A change may name the languages a run on it writes results in alone: trimmed, a name named twice kept once;
   // one out of the policy's shape is refused, and null names none again, which means every language.
   let (status, narrowed) = send(
@@ -728,14 +757,9 @@ async fn the_model_resource_is_one_record() {
     .0,
     400
   );
+}
 
-  // The server stopped in the middle of the work and started again on the same store holds them as saved: they
-  // are the registry's rows, read afresh, never the process's.
-  drop(server);
-
-  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
-  let port = server.port;
-
+async fn saved_languages_are_read_afresh_and_widened(port: u16, token: &str) {
   assert_eq!(
     get(port, token, "/models/registered::made").await.1["languages"],
     json!(["English", "Japanese"])
@@ -751,7 +775,9 @@ async fn the_model_resource_is_one_record() {
   .await;
 
   assert_eq!((status, &widened["languages"]), (200, &json!([])), "{widened}");
+}
 
+async fn a_change_may_name_the_account_and_the_model_is_deleted(port: u16, token: &str) {
   // A change may name the account the registration belongs to, a whole number, and null gives it back to
   // the platform.
   let owned = |account: Value| {
@@ -787,7 +813,9 @@ async fn the_model_resource_is_one_record() {
   );
   assert_eq!(get(port, token, "/models/registered::made").await.0, 404);
   assert_eq!(get(port, token, "/models").await.1["items"].as_array().unwrap().len(), 1);
+}
 
+async fn the_catalogue_is_a_resource_of_its_own(port: u16, token: &str) {
   // The catalogue is a resource of its own: an entry is made and read there, and the model route neither
   // lists it nor edits or deletes it.
   let (status, catalogue) = send(

@@ -233,7 +233,7 @@ pub async fn gateway_command(
   ground: &Ground,
   machine: &Machine,
   held: &GatewayModel,
-  on: OnGateway<'_>,
+  mut on: OnGateway<'_>,
   answer_tokens: Option<i64>,
   placement: Option<String>,
   words: impl FnOnce(&str, &str, bool, &Path) -> Result<Vec<String>, Refusal>,
@@ -256,7 +256,7 @@ pub async fn gateway_command(
   // place of the name the run is sent under (docs/own-llm.md, 「Claude Code in the pane」): the run as it
   // is placed.
   let placed = held.placed(&placement);
-  let mut picked = on.settings;
+  let mut picked = std::mem::take(&mut on.settings);
 
   picked.insert(
     "modelPicker".to_owned(),
@@ -270,6 +270,30 @@ pub async fn gateway_command(
   let settings = write_place_settings(&place.path, picked, &status_root(ground), holds)?;
   let answer_tokens = answer_tokens.unwrap_or(held.answer_tokens);
 
+  window_holds_answer(held, answer_tokens, placement.as_deref())?;
+
+  let supply = run_supply(ground, machine, held, &on, placed).await?;
+  let claude_word = on.claude_effort.unwrap_or(if thinking { "medium" } else { "low" });
+  let mut args = words(&supply.name, claude_word, thinking, &settings)?;
+
+  if let Some(at) = args.iter().position(|arg| arg == "--settings")
+    && let Some(given) = args.get(at + 1).cloned()
+  {
+    args[at + 1] = keyed_settings_at(&home, Some(&given), &supply.key_file)?.to_string_lossy().into_owned();
+  }
+
+  let env = gateway_environment(ground, held, &on, &home, &place, &supply, thinking, answer_tokens);
+  let command = agent_host::place::ResidentCommand {
+    args,
+    cwd: PathBuf::from(on.cwd),
+    env,
+    login_file: Some(config_file(&home)),
+  };
+
+  Ok((command, held.name.clone()))
+}
+
+fn window_holds_answer(held: &GatewayModel, answer_tokens: i64, node: Option<&str>) -> Result<(), Refusal> {
   // A window read from a card leaves the answer ceiling unchecked until now: one that leaves no room in it is
   // refused, since the program would fold at once and the engine refuse every request.
   if held
@@ -284,11 +308,28 @@ pub async fn gateway_command(
         ("answer", &answer_tokens.to_string()),
         ("name", &held.name),
         ("window", &held.context_tokens.to_string()),
-        ("node", placement.as_deref().unwrap_or(&CONTROL_WORDS.cards.any_node)),
+        ("node", node.unwrap_or(&CONTROL_WORDS.cards.any_node)),
       ],
     )));
   }
 
+  Ok(())
+}
+
+// Whose supply a run goes out on: the agent it is, the name it is sent under and the key it carries.
+struct RunSupply {
+  run_agent: String,
+  name: String,
+  key_file: PathBuf,
+}
+
+async fn run_supply(
+  ground: &Ground,
+  machine: &Machine,
+  held: &GatewayModel,
+  on: &OnGateway<'_>,
+  placed: String,
+) -> Result<RunSupply, Refusal> {
   // A person's run goes out under their own call key, and on their own key's member where its supply is
   // personal and its member is not theirs already (docs/own-llm.md, 「The keys」 and 「Personal members」;
   // docs/supply.md, 「Owned supply」).
@@ -330,21 +371,31 @@ pub async fn gateway_command(
       Registered::key_file(machine)
     }
   };
-  let claude_word = on.claude_effort.unwrap_or(if thinking { "medium" } else { "low" });
-  let mut args = words(&name, claude_word, thinking, &settings)?;
 
-  if let Some(at) = args.iter().position(|arg| arg == "--settings")
-    && let Some(given) = args.get(at + 1).cloned()
-  {
-    args[at + 1] = keyed_settings_at(&home, Some(&given), &key_file)?.to_string_lossy().into_owned();
-  }
+  Ok(RunSupply {
+    run_agent,
+    name,
+    key_file,
+  })
+}
 
+#[allow(clippy::too_many_arguments)]
+fn gateway_environment(
+  ground: &Ground,
+  held: &GatewayModel,
+  on: &OnGateway<'_>,
+  home: &Path,
+  place: &Place,
+  supply: &RunSupply,
+  thinking: bool,
+  answer_tokens: i64,
+) -> BTreeMap<String, String> {
   // A budget belongs to a run that thinks: the switch stands over it where the run thinks not.
   let thinking_budget = on.thinking_budget.filter(|_| thinking);
   let mut headers =
     gateway_headers(on.sampling.as_deref(), ClaudeCode.long_tools(), on.role, thinking_budget);
 
-  headers.push(format!("x-bmo-run: {run_agent}"));
+  headers.push(format!("x-bmo-run: {}", supply.run_agent));
 
   headers.extend(on.card_terms.headers());
 
@@ -364,7 +415,7 @@ pub async fn gateway_command(
   );
 
   for (variable, value) in
-    gateway_variables(ground, held, &home, &name, answer_tokens, on.compact_at, &headers)
+    gateway_variables(ground, held, home, &supply.name, answer_tokens, on.compact_at, &headers)
   {
     env.insert(variable.to_owned(), value);
   }
@@ -380,16 +431,7 @@ pub async fn gateway_command(
     Some(place.path.join("stderr.log").to_string_lossy().into_owned()),
   );
 
-  let env: BTreeMap<String, String> =
-    env.into_iter().filter_map(|(name, value)| Some((name, value?))).collect();
-  let command = agent_host::place::ResidentCommand {
-    args,
-    cwd: PathBuf::from(on.cwd),
-    env,
-    login_file: Some(config_file(&home)),
-  };
-
-  Ok((command, held.name.clone()))
+  env.into_iter().filter_map(|(name, value)| Some((name, value?))).collect()
 }
 
 /// Where a new session on the registration a model names stands, recorded as given now; nowhere in

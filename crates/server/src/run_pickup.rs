@@ -11,12 +11,14 @@
 //! or its program never took, is ended as lost.
 
 mod adopting;
+mod followed;
 mod following;
 mod handing_back;
 mod standing;
 mod watching;
 
 pub use adopting::*;
+use followed::Followed;
 pub use following::*;
 pub use handing_back::*;
 pub use standing::*;

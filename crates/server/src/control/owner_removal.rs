@@ -439,11 +439,19 @@ async fn reservations_gone(ground: &Ground, owner: Owner) -> Result<i64, Refused
 impl Removal {
   /// Everything of the account taken, each part through agency's own removal of it.
   async fn carry_out(self) -> Result<Tally, Refused> {
-    let ground = self.ground.clone();
-    let db = self.db().clone();
-    let account = self.account;
-    let text = account.to_string();
     let mut removed = Tally::of(&ACCOUNT_KINDS);
+
+    self.supervisors_gone(&mut removed).await?;
+    self.slots_gone(&mut removed).await?;
+    self.roles_and_work_gone(&mut removed).await?;
+    self.supply_gone(&mut removed).await?;
+    self.nodes_gone(&mut removed).await?;
+
+    Ok(removed)
+  }
+
+  async fn supervisors_gone(&self, removed: &mut Tally) -> Result<(), Refused> {
+    let db = self.db().clone();
 
     // Its supervisors, each as its own removal takes one once its reset has run, its brain kept for the brain's
     // own removal.
@@ -466,6 +474,14 @@ impl Removal {
 
       removed.add("supervisors", 1);
     }
+
+    Ok(())
+  }
+
+  async fn slots_gone(&self, removed: &mut Tally) -> Result<(), Refused> {
+    let db = self.db().clone();
+    let ground = self.ground.clone();
+    let text = self.account.to_string();
 
     // Its slot requests: each still open given back as its owner's release gives one back, the role session bound
     // to it ended, and then every row of them.
@@ -525,6 +541,15 @@ impl Removal {
       .await? as i64,
     );
 
+    Ok(())
+  }
+
+  async fn roles_and_work_gone(&self, removed: &mut Tally) -> Result<(), Refused> {
+    let db = self.db().clone();
+    let ground = self.ground.clone();
+    let account = self.account;
+    let text = self.account.to_string();
+
     // Its role agents, with their own plugins.
     for agent in names(
       &db,
@@ -573,8 +598,16 @@ impl Removal {
     removed.add("repositories", repositories);
     removed.add("repository-checkouts", checkouts);
 
+    Ok(())
+  }
+
+  async fn supply_gone(&self, removed: &mut Tally) -> Result<(), Refused> {
+    let db = self.db().clone();
+    let ground = self.ground.clone();
+    let account = self.account;
+
     // Its registrations, each as the registry removes one.
-    registrations_gone(&ground, "owner_account", account, &mut removed).await?;
+    registrations_gone(&ground, "owner_account", account, removed).await?;
 
     let ids = claude_accounts_of(&db, "owner_account", account).await?;
 
@@ -608,6 +641,15 @@ impl Removal {
       crate::paid_calls::remove_account(&db, &ground.roots.data, account).await? as i64,
     );
 
+    Ok(())
+  }
+
+  async fn nodes_gone(&self, removed: &mut Tally) -> Result<(), Refused> {
+    let db = self.db().clone();
+    let ground = self.ground.clone();
+    let account = self.account;
+    let text = self.account.to_string();
+
     // Its nodes: the PC its record names where it is the account's alone, its record, and its isolation node.
     if let Some(pc) = own_pc(&db, account).await? {
       if self.reach == Reach::Machine {
@@ -640,7 +682,7 @@ impl Removal {
     removed.add("workplaces", i64::from(torn.workplace));
     removed.add("isolation-users", i64::from(torn.user));
 
-    Ok(removed)
+    Ok(())
   }
 }
 

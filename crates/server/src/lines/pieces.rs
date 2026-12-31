@@ -24,7 +24,7 @@ use serde_json::Value;
 use super::chat::{Hands, Words, denied, standing_words};
 use super::claude::{Command, Runs, Session, command_env, line_environment};
 use super::place::{Holds, Place, write_place_settings};
-use super::standing::{OnGateway, gateway_command, status_root};
+use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
 use super::worker::{Reasoning, effort_of, system_prompt_file};
 use super::{Trees, fault};
 use crate::Refusal;
@@ -399,11 +399,80 @@ pub async fn compose(
     ),
     ("BMO_RUN_BEGAN", send.began.to_string()),
   ];
+  let composing = Composing {
+    ground,
+    machine,
+    send,
+    trees,
+    own,
+    road,
+    reasoning,
+    advisor,
+    effort,
+    thinking,
+    system,
+    folder,
+    cwd,
+    limits,
+    mcp,
+    variables,
+  };
 
   // A provider whose surface carries its own sends stands its pane program rather than a program that reads
   // the send's transcript: the program and harness it declares, on the overlay the chat line's words compose,
   // with the harness's key in the program's environment alone.
-  if !crate::supervisor_limits::keeps_a_limit(send.provider) {
+  match crate::supervisor_limits::keeps_a_limit(send.provider) {
+    false => composing.own_harness().await,
+    true => composing.on_claude_code().await,
+  }
+}
+
+// What a send is composed from, whichever road its program takes.
+struct Composing<'a> {
+  ground: &'a Ground,
+  machine: &'a Machine,
+  send: &'a SupervisorSend<'a>,
+  trees: Trees,
+  own: Vec<(String, String)>,
+  road: Option<Entry>,
+  reasoning: Reasoning,
+  advisor: Option<String>,
+  effort: String,
+  thinking: bool,
+  system: PathBuf,
+  folder: PathBuf,
+  cwd: String,
+  limits: crate::supervisor_limits::Limits,
+  mcp: PathBuf,
+  // The send's own variables, which the place holds for the run while the program keeps none of them.
+  variables: [(&'static str, String); 5],
+}
+
+// Where a send on Claude Code stands before the road it goes out on is known.
+struct Opening {
+  session: Session,
+  denied: String,
+  kept: Option<String>,
+  plugin: Option<PathBuf>,
+}
+
+impl Composing<'_> {
+  async fn own_harness(self) -> Result<ComposedSend, Refusal> {
+    let Composing {
+      ground,
+      machine,
+      send,
+      own,
+      effort,
+      thinking,
+      system,
+      cwd,
+      limits,
+      mcp,
+      variables,
+      reasoning,
+      ..
+    } = self;
     // Such a program takes its tools whole or not at all, so it cannot hold a limited supervisor to the
     // built-in tools its limit keeps (docs/supervisors.md, 「What each capability stands for」).
     if limits.kept().is_some() {
@@ -438,7 +507,7 @@ pub async fn compose(
     let command =
       super::chat::inbox_command(ground, machine, send.provider, send.place, send.agent, &laid, &env)?;
 
-    return Ok(ComposedSend {
+    Ok(ComposedSend {
       system_path: system,
       command,
       session: uuid::Uuid::new_v4().to_string(),
@@ -451,63 +520,99 @@ pub async fn compose(
       began: send.began,
       run_env: Some(env),
       given: Some(serde_json::json!({ "prompt": send.prompt })),
-    });
+    })
   }
 
-  let gateway =
-    super::standing::gateway_model(ground, machine, send.provider, send.model, send.card).await?;
-  // On Claude Code's own road the program goes out on the login the walk offers the supervisor now, as every
-  // Claude run does, and never on one that cannot answer: where none answers, the send is not run.
-  let login = match gateway {
-    Some(_) => None,
-    None => walked_login_for(ground, send.agent, send.place, false).await?,
-  };
-  // A program asked to resume a session it keeps no record of ends before it reads a word: such a session
-  // is refused in the program's own words, which the send reads as a session gone and opens a new one
-  // for. The record stands under the home the program keeps its records in: the model's, the login's
-  // directory, or the machine's own.
-  let home = match (&gateway, login.as_ref().and_then(|login| login.credential.own_home())) {
-    (Some(gateway), _) => gateway.home.clone(),
-    (None, Some(home)) => home.to_path_buf(),
-    (None, None) => ClaudeCode::machine_config_dir(machine),
-  };
+  async fn on_claude_code(self) -> Result<ComposedSend, Refusal> {
+    let Composing {
+      ground,
+      machine,
+      send,
+      folder,
+      ..
+    } = &self;
+    let gateway =
+      super::standing::gateway_model(ground, machine, send.provider, send.model, send.card).await?;
+    // On Claude Code's own road the program goes out on the login the walk offers the supervisor now, as every
+    // Claude run does, and never on one that cannot answer: where none answers, the send is not run.
+    let login = match gateway {
+      Some(_) => None,
+      None => walked_login_for(ground, send.agent, send.place, false).await?,
+    };
+    // A program asked to resume a session it keeps no record of ends before it reads a word: such a session
+    // is refused in the program's own words, which the send reads as a session gone and opens a new one
+    // for. The record stands under the home the program keeps its records in: the model's, the login's
+    // directory, or the machine's own.
+    let home = match (&gateway, login.as_ref().and_then(|login| login.credential.own_home())) {
+      (Some(gateway), _) => gateway.home.clone(),
+      (None, Some(home)) => home.to_path_buf(),
+      (None, None) => ClaudeCode::machine_config_dir(machine),
+    };
 
-  if let Some((id, _)) = send.resume
-    && !ClaudeCode::records_under(&home, &folder, id).iter().any(|record| record.exists())
-  {
-    return Err(fault(format!("{LOST_SESSION}: {id}")));
+    if let Some((id, _)) = send.resume
+      && !ClaudeCode::records_under(&home, folder, id).iter().any(|record| record.exists())
+    {
+      return Err(fault(format!("{LOST_SESSION}: {id}")));
+    }
+
+    let session = match send.resume {
+      Some((id, _)) => Session::Resume(id.to_owned()),
+      None => Session::Open(send.opens.map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned)),
+    };
+    let plugin = crate::attachments::supervisor_plugin(ground, send.agent, send.place).await?;
+    let opening = Opening {
+      session,
+      denied: self.limits.denied(&denied()),
+      kept: self.limits.kept(),
+      plugin,
+    };
+
+    match gateway {
+      Some(gateway) => self.on_gateway(gateway, opening).await,
+      None => self.on_login(login, home, opening).await,
+    }
   }
 
-  let (ceiling, sampling) = generation_run(send.generation);
-  let session = match send.resume {
-    Some((id, _)) => Session::Resume(id.to_owned()),
-    None => Session::Open(send.opens.map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned)),
-  };
-  let denied = limits.denied(&denied());
-  let kept = limits.kept();
-  let plugin = crate::attachments::supervisor_plugin(ground, send.agent, send.place).await?;
-  let room_skills = super::agent_plugin::room_skills_variable(&trees, plugin.as_deref());
-  let line = |model: &str, effort: &str, advisor: Option<&str>, settings: &std::path::Path| {
+  // The words the program is started with, on the model, effort and settings its road settles.
+  fn words(
+    &self,
+    opening: &Opening,
+    model: &str,
+    effort: &str,
+    settings: &std::path::Path,
+  ) -> Result<Vec<String>, Refusal> {
     standing_words(
       &Words {
         line: super::chat::LINE,
         model,
         effort,
-        advisor,
-        system: &system,
-        mcp: &mcp,
-        plugin: plugin.as_deref(),
+        advisor: self.advisor.as_deref(),
+        system: &self.system,
+        mcp: &self.mcp,
+        plugin: opening.plugin.as_deref(),
         hands: Hands::AllBut {
-          denied: &denied,
-          kept: kept.as_deref(),
+          denied: &opening.denied,
+          kept: opening.kept.as_deref(),
         },
         host_commands: true,
       },
       settings,
-      &session,
+      &opening.session,
     )
-  };
-  let Some(gateway) = gateway else {
+  }
+
+  async fn on_login(
+    self,
+    login: Option<Account>,
+    home: PathBuf,
+    opening: Opening,
+  ) -> Result<ComposedSend, Refusal> {
+    let room_skills = super::agent_plugin::room_skills_variable(&self.trees, opening.plugin.as_deref());
+    let (ground, send) = (self.ground, self.send);
+    let Composing {
+      trees, road, cwd, ..
+    } = &self;
+    let cwd = cwd.clone();
     let place = Place::of(&trees.data, send.place);
     let settings =
       write_place_settings(&place.path, serde_json::Map::new(), &status_root(ground), holds())?;
@@ -515,22 +620,31 @@ pub async fn compose(
       ground.env(),
       login.as_ref(),
       &Runs::of_place(&trees.data, &place.path),
-      thinking,
+      self.thinking,
       road.as_ref().and_then(|road| road.thinking_budget),
     )?;
+
+    let args = self.words(&opening, send.model, &self.effort, &settings)?;
+    let Composing {
+      own,
+      effort,
+      system,
+      variables,
+      ..
+    } = self;
 
     env.extend(own.into_iter().map(|(name, value)| (name, Some(value))));
     env.extend(room_skills.map(|(name, value)| (name, Some(value))));
     env.extend(variables.map(|(name, value)| (name.to_owned(), Some(value))));
 
     let command = Command {
-      args: line(send.model, &effort, advisor.as_deref(), &settings)?,
+      args,
       cwd: cwd.clone(),
       env,
     };
     let env = line_environment(&command, send.run, login.as_ref());
 
-    return Ok(ComposedSend {
+    Ok(ComposedSend {
       system_path: system,
       command: ResidentCommand {
         args: command.args,
@@ -540,7 +654,7 @@ pub async fn compose(
         // (docs/work-nodes.md, 「The logins on a node」).
         login_file: Some(config_file(&home)),
       },
-      session: session.id().to_owned(),
+      session: opening.session.id().to_owned(),
       prompt: send.prompt.to_owned(),
       model: send.model.to_owned(),
       effort: (!effort.is_empty()).then_some(effort),
@@ -550,88 +664,108 @@ pub async fn compose(
       began: send.began,
       run_env: None,
       given: None,
-    });
-  };
-
-  // A session it resumes stands where it stood; a fresh one is placed where the registration places it and
-  // kept as standing there. A member road is placed nowhere: its home is the member's alone.
-  let registration = gateway.registration.as_ref();
-  let (placement, kept) = match (registration, send.resume) {
-    (None, _) => (None, None),
-    (Some(_), _) if send.card.is_some() => (send.card.map(|card| card.node.clone()), None),
-    (Some(_), Some((_, Some(node)))) => (Some(node.to_owned()), Some(node.to_owned())),
-    (Some(_), Some((_, None))) => (super::standing::place_registered(ground, send.model).await?, None),
-    (Some(_), None) => {
-      let node = super::standing::place_registered(ground, send.model).await?;
-
-      (node.clone(), node)
-    }
-  };
-
-  if let Some(node) = &placement
-    && let Some(registration) = registration
-    && !registration.holds_node(node)
-  {
-    return Err(fault(fill_marks(
-      &REGISTERED.presence.node_missing,
-      &[("name", &registration.name), ("node", node)],
-    )));
+    })
   }
 
-  let sampled = (!sampling.is_empty())
-    .then(|| serde_json::to_string(&sampling))
-    .transpose()
-    .map_err(|why| fault(why.to_string()))?;
-  let model = gateway;
-  let member_thinking = reasoning.thinking.unwrap_or(model.thinking);
-  let claude_effort = model.road.and_then(|road| {
-    harness_providers::provider(road).and_then(|provider| provider.claude_effort(&effort))
-  });
-  let on = OnGateway {
-    agent: send.agent,
-    place: send.place,
-    model: send.model,
-    effort: &effort,
-    cwd: &cwd,
-    settings: serde_json::Map::new(),
-    holds: holds(),
-    sampling: sampled,
-    role: None,
-    card_terms: harness_machine::card_master::CardTerms {
-      rank: crate::cards::supervisor_rank(&ground.db, send.agent).await,
-      pool: None,
-    },
-    thinking: model.road.map(|_| member_thinking),
-    thinking_budget: road.as_ref().and_then(|road| road.thinking_budget),
-    claude_effort,
-    backend_effort: model.road.map(|_| effort.as_str()),
-    compact_at: None,
-  };
-  let (mut command, _) =
-    gateway_command(ground, machine, &model, on, ceiling, placement, |name, effort, _, settings| {
-      line(name, effort, advisor.as_deref(), settings)
+  async fn on_gateway(self, gateway: GatewayModel, opening: Opening) -> Result<ComposedSend, Refusal> {
+    let room_skills = super::agent_plugin::room_skills_variable(&self.trees, opening.plugin.as_deref());
+    let (ground, send) = (self.ground, self.send);
+    let Composing {
+      machine,
+      road,
+      reasoning,
+      effort,
+      cwd,
+      ..
+    } = &self;
+    let (ceiling, sampling) = generation_run(send.generation);
+    // A session it resumes stands where it stood; a fresh one is placed where the registration places it and
+    // kept as standing there. A member road is placed nowhere: its home is the member's alone.
+    let registration = gateway.registration.as_ref();
+    let (placement, kept) = match (registration, send.resume) {
+      (None, _) => (None, None),
+      (Some(_), _) if send.card.is_some() => (send.card.map(|card| card.node.clone()), None),
+      (Some(_), Some((_, Some(node)))) => (Some(node.to_owned()), Some(node.to_owned())),
+      (Some(_), Some((_, None))) => (super::standing::place_registered(ground, send.model).await?, None),
+      (Some(_), None) => {
+        let node = super::standing::place_registered(ground, send.model).await?;
+
+        (node.clone(), node)
+      }
+    };
+
+    if let Some(node) = &placement
+      && let Some(registration) = registration
+      && !registration.holds_node(node)
+    {
+      return Err(fault(fill_marks(
+        &REGISTERED.presence.node_missing,
+        &[("name", &registration.name), ("node", node)],
+      )));
+    }
+    let sampled = (!sampling.is_empty())
+      .then(|| serde_json::to_string(&sampling))
+      .transpose()
+      .map_err(|why| fault(why.to_string()))?;
+    let model = gateway;
+    let member_thinking = reasoning.thinking.unwrap_or(model.thinking);
+    let claude_effort = model.road.and_then(|road| {
+      harness_providers::provider(road).and_then(|provider| provider.claude_effort(effort))
+    });
+    let on = OnGateway {
+      agent: send.agent,
+      place: send.place,
+      model: send.model,
+      effort,
+      cwd,
+      settings: serde_json::Map::new(),
+      holds: holds(),
+      sampling: sampled,
+      role: None,
+      card_terms: harness_machine::card_master::CardTerms {
+        rank: crate::cards::supervisor_rank(&ground.db, send.agent).await,
+        pool: None,
+      },
+      thinking: model.road.map(|_| member_thinking),
+      thinking_budget: road.as_ref().and_then(|road| road.thinking_budget),
+      claude_effort,
+      backend_effort: model.road.map(|_| effort.as_str()),
+      compact_at: None,
+    };
+    let (mut command, _) =
+      gateway_command(ground, machine, &model, on, ceiling, placement, |name, effort, _, settings| {
+        self.words(&opening, name, effort, settings)
+      })
+      .await?;
+
+    let Composing {
+      own,
+      effort,
+      system,
+      variables,
+      ..
+    } = self;
+
+    command.env.extend(own);
+    command.env.extend(room_skills);
+    command.env.extend(variables.map(|(name, value)| (name.to_owned(), value)));
+
+    Ok(ComposedSend {
+      system_path: system,
+      command,
+      session: opening.session.id().to_owned(),
+      prompt: send.prompt.to_owned(),
+      model: send.model.to_owned(),
+      effort: (!effort.is_empty()).then_some(effort),
+      placement: kept,
+      window: Some(Window {
+        context_tokens: model.context_tokens,
+        home: model.home,
+      }),
+      account: None,
+      began: send.began,
+      run_env: None,
+      given: None,
     })
-    .await?;
-
-  command.env.extend(own);
-  command.env.extend(room_skills);
-  command.env.extend(variables.map(|(name, value)| (name.to_owned(), value)));
-
-  Ok(ComposedSend {
-    system_path: system,
-    command,
-    session: session.id().to_owned(),
-    prompt: send.prompt.to_owned(),
-    model: send.model.to_owned(),
-    effort: (!effort.is_empty()).then_some(effort),
-    placement: kept,
-    window: Some(Window {
-      context_tokens: model.context_tokens,
-      home: model.home,
-    }),
-    account: None,
-    began: send.began,
-    run_env: None,
-    given: None,
-  })
+  }
 }

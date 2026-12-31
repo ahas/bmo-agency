@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
-use tokio::process::Command;
+use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::mpsc;
 
 use crate::bridge;
@@ -921,43 +921,88 @@ fn carry(spec: &Spec, send: &mpsc::UnboundedSender<Frame>) {
 
 /// One connection, from its start to its end; answers why it ended.
 async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &mut State) -> String {
+  // The sides stand as long as this connection does.
+  let (mut child, _sides) = match started(spec) {
+    Ok(started) => started,
+    Err(why) => return why,
+  };
+  let (send, sending) = mpsc::unbounded_channel::<Frame>();
+  let Some(input) = child.stdin.take() else { return "ssh gave no input".into() };
+  let Some(output) = child.stdout.take() else { return "ssh gave no output".into() };
+  let writer = write_frames(input, sending);
+  // OpenSSH's own last words, which say why a connection ended where the node said nothing.
+  let last_said = Arc::new(Mutex::new(String::new()));
+  let errors = keep_last_line(child.stderr.take(), last_said.clone());
+
+  if let Ok(mut held) = current.lock() {
+    *held = Some(send.clone());
+  }
+
+  let mut link = Link {
+    spec_path,
+    spec,
+    state,
+    send,
+    pushing: Pushing::new(),
+    node_path: None,
+    stamp: spec_stamp(spec_path),
+  };
+  let reason = link.follow(output).await;
+
+  if let Ok(mut held) = current.lock() {
+    *held = None;
+  }
+
+  drop(link);
+  let _ = child.start_kill();
+  let _ = child.wait().await;
+  writer.abort();
+  let _ = errors.await;
+
+  let said = last_said.lock().map(|held| held.clone()).unwrap_or_default();
+
+  if said.is_empty() { reason } else { format!("{reason}: {said}") }
+}
+
+// The connection's program started, with what stands beside it.
+fn started(spec: &Spec) -> Result<(tokio::process::Child, Sides), String> {
   let remote_bridge = format!("{}/data/run/bridge-{}-{}.sock", spec.root, std::process::id(), now_ms());
-  let (command, sides) = match (&spec.hub, &spec.local) {
+  let (mut command, sides) = match (&spec.hub, &spec.local) {
     (Some(hub), _) => match hub_command(hub, hub.mirror_port) {
       Ok(command) => (command, hub_sides(spec, hub)),
-      Err(why) => return format!("the connection could not start: {why}"),
+      Err(why) => return Err(format!("the connection could not start: {why}")),
     },
     (None, Some(local)) => (local_command(spec, local), local_sides(spec, local)),
     (None, None) => (ssh_command(spec, &remote_bridge), Vec::new()),
   };
-  // The sides stand as long as this connection does.
-  let _sides = Sides(sides);
-  let mut command = command;
-  let mut child = match command.spawn() {
+  let sides = Sides(sides);
+  let child = match command.spawn() {
     Ok(child) => child,
     Err(error) => {
       let program = command.as_std().get_program().to_string_lossy().into_owned();
 
-      return format!("the connection could not start: {program}: {error}");
+      return Err(format!("the connection could not start: {program}: {error}"));
     }
   };
 
-  let (send, mut sending) = mpsc::unbounded_channel::<Frame>();
-  let Some(mut input) = child.stdin.take() else { return "ssh gave no input".into() };
-  let Some(output) = child.stdout.take() else { return "ssh gave no output".into() };
-  let errors = child.stderr.take();
+  Ok((child, sides))
+}
 
-  let writer = tokio::spawn(async move {
+fn write_frames(
+  mut input: ChildStdin,
+  mut sending: mpsc::UnboundedReceiver<Frame>,
+) -> tokio::task::JoinHandle<()> {
+  tokio::spawn(async move {
     while let Some(frame) = sending.recv().await {
       if input.write_all(frame.line().as_bytes()).await.is_err() || input.flush().await.is_err() {
         break;
       }
     }
-  });
-  // OpenSSH's own last words, which say why a connection ended where the node said nothing.
-  let last_said = Arc::new(Mutex::new(String::new()));
-  let said = last_said.clone();
-  let errors = tokio::spawn(async move {
+  })
+}
+
+fn keep_last_line(errors: Option<ChildStderr>, said: Arc<Mutex<String>>) -> tokio::task::JoinHandle<()> {
+  tokio::spawn(async move {
     let Some(errors) = errors else { return };
     let mut lines = BufReader::new(errors).lines();
 
@@ -968,131 +1013,150 @@ async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &
         *held = line;
       }
     }
-  });
+  })
+}
 
-  if let Ok(mut held) = current.lock() {
-    *held = Some(send.clone());
-  }
+// One connection as it is followed.
+struct Link<'a> {
+  spec_path: &'a Path,
+  spec: &'a mut Spec,
+  state: &'a mut State,
+  send: mpsc::UnboundedSender<Frame>,
+  pushing: Pushing,
+  // The path the node's programs are found on, once the far end has greeted.
+  node_path: Option<String>,
+  stamp: Option<(i64, i64, u64)>,
+}
 
-  let mut lines = BufReader::new(output).lines();
-  let mut pushing = Pushing::new();
-  let mut node_path: Option<String> = None;
-  let mut push_tick = tokio::time::interval(PUSH_EVERY);
-  let mut spec_tick = tokio::time::interval(SPEC_EVERY);
-  let mut stamp = spec_stamp(spec_path);
-  let unheard = bound_named("NODE_LINK_UNHEARD_MS", UNHEARD_BOUND);
-  let mut heard_at = tokio::time::Instant::now();
-  let beats = spec.hub.is_none() && spec.local.is_none();
-  let mut beat_tick = tokio::time::interval(BEAT_EVERY);
+impl Link<'_> {
+  // The node's frames applied and what it is sent kept up, until the connection ends; why it did.
+  async fn follow(&mut self, output: ChildStdout) -> String {
+    let mut lines = BufReader::new(output).lines();
+    let mut push_tick = tokio::time::interval(PUSH_EVERY);
+    let mut spec_tick = tokio::time::interval(SPEC_EVERY);
+    let unheard = bound_named("NODE_LINK_UNHEARD_MS", UNHEARD_BOUND);
+    let mut heard_at = tokio::time::Instant::now();
+    let beats = self.spec.hub.is_none() && self.spec.local.is_none();
+    let mut beat_tick = tokio::time::interval(BEAT_EVERY);
 
-  let reason = loop {
-    tokio::select! {
-      () = tokio::time::sleep_until(heard_at + unheard) => {
-        break format!("nothing was heard from the node in {} seconds", unheard.as_secs_f64());
-      }
-      line = lines.next_line() => {
-        let Ok(Some(line)) = line else { break "the session ended".to_owned() };
-        heard_at = tokio::time::Instant::now();
-        let Some(frame) = Frame::read(&line) else { continue };
-        let now = now_ms();
+    loop {
+      tokio::select! {
+        () = tokio::time::sleep_until(heard_at + unheard) => {
+          break format!("nothing was heard from the node in {} seconds", unheard.as_secs_f64());
+        }
+        line = lines.next_line() => {
+          let Ok(Some(line)) = line else { break "the session ended".to_owned() };
+          heard_at = tokio::time::Instant::now();
+          let Some(frame) = Frame::read(&line) else { continue };
 
-        // A connection made is said at once; while it stands, the state is written every few
-        // seconds of frames.
-        let hello = matches!(frame, Frame::Hello { .. });
-
-        if let Frame::Hello { path, .. } = &frame {
-          let head = spec.path_head.join(":");
-
-          node_path = Some(if head.is_empty() { path.clone() } else { format!("{head}:{path}") });
-
-          if state.connected_since.is_none() {
-            eprintln!("{}: link up", spec.node);
+          self.heard(frame);
+        }
+        // The first tick is due at once, so the first beat follows the far end's greeting.
+        _ = beat_tick.tick(), if beats && self.node_path.is_some() => {
+          let _ = self.send.send(Frame::Beat);
+        }
+        _ = push_tick.tick() => {
+          if self.node_path.is_some() {
+            self.pushing.push(self.spec, self.node_path.as_deref(), &self.send);
           }
-
-          state.connected_since = Some(now);
-          state.dropped = None;
-          let _ = send.send(Frame::Near { node: spec.node.clone() });
-          let _ = send.send(watch(spec, state));
-          let _ = send.send(Frame::Folders {
-            paths: spec.folders.clone(),
-            shared_with: spec.folders_shared_with,
-          });
-          carry(spec, &send);
-          pushing = Pushing::new();
         }
-
-        if let (Frame::Dial { id, to }, Some(hub)) = (&frame, &spec.hub) {
-          let (id, to, hub, ports, bridge) = (*id, *to, hub.clone(), spec.ports.clone(), spec.bridge.clone());
-          let node = spec.node.clone();
-
-          tokio::spawn(async move {
-            if let Err(why) = dial_home(&hub, id, to, &ports, &bridge).await {
-              eprintln!("{node}: a connection on the node was not dialed home: {why}");
-            }
-          });
-        }
-
-        apply(spec, frame, state);
-        state.heard = Some(now);
-
-        if hello || state.written.is_none_or(|at| now.saturating_sub(at) >= HEARD_EVERY.as_millis()) {
-          state.write(spec);
-        }
-      }
-      // The first tick is due at once, so the first beat follows the far end's greeting.
-      _ = beat_tick.tick(), if beats && node_path.is_some() => {
-        let _ = send.send(Frame::Beat);
-      }
-      _ = push_tick.tick() => {
-        if node_path.is_some() {
-          pushing.push(spec, node_path.as_deref(), &send);
-        }
-      }
-      _ = spec_tick.tick() => {
-        let now = spec_stamp(spec_path);
-
-        if now != stamp {
-          stamp = now;
-
-          match Spec::read(spec_path) {
-            Ok(read) if same_transport(spec, &read) => {
-              *spec = read;
-
-              // Before the far end greets, what it is asked waits for the greeting, which asks it whole and after
-              // the node's name.
-              if node_path.is_some() {
-                let _ = send.send(watch(spec, state));
-                let _ = send.send(Frame::Folders {
-                  paths: spec.folders.clone(),
-                  shared_with: spec.folders_shared_with,
-                });
-                carry(spec, &send);
-              }
-            }
-            Ok(read) => {
-              *spec = read;
-              break "the node's connection was changed".to_owned();
-            }
-            Err(error) => eprintln!("{error}"),
+        _ = spec_tick.tick() => {
+          if let Some(changed) = self.reread() {
+            break changed;
           }
         }
       }
     }
-  };
-
-  if let Ok(mut held) = current.lock() {
-    *held = None;
   }
 
-  drop(send);
-  let _ = child.start_kill();
-  let _ = child.wait().await;
-  writer.abort();
-  let _ = errors.await;
+  fn heard(&mut self, frame: Frame) {
+    let now = now_ms();
 
-  let said = last_said.lock().map(|held| held.clone()).unwrap_or_default();
+    // A connection made is said at once; while it stands, the state is written every few
+    // seconds of frames.
+    let hello = matches!(frame, Frame::Hello { .. });
 
-  if said.is_empty() { reason } else { format!("{reason}: {said}") }
+    if let Frame::Hello { path, .. } = &frame {
+      self.greeted(path, now);
+    }
+
+    if let (Frame::Dial { id, to }, Some(hub)) = (&frame, &self.spec.hub) {
+      let (id, to, hub, ports, bridge) =
+        (*id, *to, hub.clone(), self.spec.ports.clone(), self.spec.bridge.clone());
+      let node = self.spec.node.clone();
+
+      tokio::spawn(async move {
+        if let Err(why) = dial_home(&hub, id, to, &ports, &bridge).await {
+          eprintln!("{node}: a connection on the node was not dialed home: {why}");
+        }
+      });
+    }
+
+    apply(self.spec, frame, self.state);
+    self.state.heard = Some(now);
+
+    if hello || self.state.written.is_none_or(|at| now.saturating_sub(at) >= HEARD_EVERY.as_millis()) {
+      self.state.write(self.spec);
+    }
+  }
+
+  fn greeted(&mut self, path: &str, now: u128) {
+    let head = self.spec.path_head.join(":");
+
+    self.node_path = Some(if head.is_empty() { path.to_owned() } else { format!("{head}:{path}") });
+
+    if self.state.connected_since.is_none() {
+      eprintln!("{}: link up", self.spec.node);
+    }
+
+    self.state.connected_since = Some(now);
+    self.state.dropped = None;
+    let _ = self.send.send(Frame::Near {
+      node: self.spec.node.clone(),
+    });
+    self.ask_watched();
+    self.pushing = Pushing::new();
+  }
+
+  // What the far end is asked to watch, make and carry.
+  fn ask_watched(&mut self) {
+    let _ = self.send.send(watch(self.spec, self.state));
+    let _ = self.send.send(Frame::Folders {
+      paths: self.spec.folders.clone(),
+      shared_with: self.spec.folders_shared_with,
+    });
+    carry(self.spec, &self.send);
+  }
+
+  // The spec read again where its file moved; why the connection ends where it names another transport.
+  fn reread(&mut self) -> Option<String> {
+    let now = spec_stamp(self.spec_path);
+
+    if now == self.stamp {
+      return None;
+    }
+
+    self.stamp = now;
+
+    match Spec::read(self.spec_path) {
+      Ok(read) if same_transport(self.spec, &read) => {
+        *self.spec = read;
+
+        // Before the far end greets, what it is asked waits for the greeting, which asks it whole and after
+        // the node's name.
+        if self.node_path.is_some() {
+          self.ask_watched();
+        }
+      }
+      Ok(read) => {
+        *self.spec = read;
+        return Some("the node's connection was changed".to_owned());
+      }
+      Err(error) => eprintln!("{error}"),
+    }
+
+    None
+  }
 }
 
 // What a connection holds beside its mirror, ended with it.

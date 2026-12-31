@@ -358,22 +358,7 @@ pub async fn send<W: Watch>(side: &Side<'_>, asked: Asked<'_>, watch: &mut W) ->
   let model = &asked.model;
   let cwd = ground.checkout_of(asked.worker);
   let trees = Trees::of(ground);
-  let held: Option<WorkerSession> = match &asked.session {
-    None => None,
-    Some(id) => records::sessions(&ground.db, worker)
-      .await?
-      .into_iter()
-      .find(|one| &one.session_id == id),
-  };
-  let closed = match &held {
-    Some(held) => {
-      !claude_accounts::account_open(claude_accounts::Judging::of(ground), &held.account, now_ms())
-        .await
-        .map_err(|refused| fault(refused.error))?
-    }
-    None => false,
-  };
-  let (held, resume) = if closed { (None, None) } else { (held, asked.session.clone()) };
+  let (held, resume) = held_session(ground, &asked).await?;
   let user = checkout_carrying(ground, &asked.worker.name).await;
   let account = match &held {
     None => walked_account(ground, user).await?,
@@ -386,31 +371,8 @@ pub async fn send<W: Watch>(side: &Side<'_>, asked: Asked<'_>, watch: &mut W) ->
     return Ok(Sent::missed(Missed::Resting));
   }
 
-  let machine = ground.machine();
-  // The model the worker's pin names on Claude Code is the one its send goes out on (docs/model-tiers.md,
-  // 「An agent's own model」), the job key's mapping there otherwise.
-  let line = configured_pinned(
-    ground,
-    &machine,
-    worker_run(ground, &trees, Some(worker), account.as_ref(), model, &cwd).await?,
-    worker,
-    PROVIDER,
-  )
-  .await?;
-  let configured_model = line.model.clone();
-  let mut launched = line;
-
-  // A kept session the safeguard refused is turned on the model that answered it; a session the
-  // preparation replaced is a fresh one and goes out on its own model (docs/cache-fallback.md).
-  let held_road = held::held(ground, &held::scope_of(worker)).await?;
-
-  launched.model = launch_model(
-    &ground.db,
-    worker,
-    held.as_ref().and_then(|held| held.answered_model.as_deref()),
-    launched.model,
-  )
-  .await?;
+  let (launched, configured_model, held_road) =
+    launch_line(ground, &trees, &asked, held.as_ref(), account.as_ref(), &cwd).await?;
 
   // A ping is worth a send only where it reads a prefix again: not on a road this worker's key is set
   // away from, and not where the session held stands on another road than this run.
@@ -442,6 +404,11 @@ pub async fn send<W: Watch>(side: &Side<'_>, asked: Asked<'_>, watch: &mut W) ->
     return Ok(Sent::missed(Missed::Disabled));
   }
 
+  let at = Named {
+    row: asked.worker,
+    label: &asked.label,
+    model: &asked.model,
+  };
   let composed = compose(
     ground,
     asked.worker,
@@ -463,57 +430,161 @@ pub async fn send<W: Watch>(side: &Side<'_>, asked: Asked<'_>, watch: &mut W) ->
 
   let reply = match ending {
     Ending::Answered { reply, .. } => *reply,
+    other => return unanswered(ground, at, resume.is_some(), &account, other).await,
+  };
+
+  keep_answered(ground, &trees, at, &run, &configured_model, &account, reply).await
+}
+
+// The session the send resumes, where the one asked stands on a login still open.
+async fn held_session(
+  ground: &Ground,
+  asked: &Asked<'_>,
+) -> Result<(Option<WorkerSession>, Option<String>), Refusal> {
+  let worker = &asked.worker.name;
+  let held: Option<WorkerSession> = match &asked.session {
+    None => None,
+    Some(id) => records::sessions(&ground.db, worker)
+      .await?
+      .into_iter()
+      .find(|one| &one.session_id == id),
+  };
+  let closed = match &held {
+    Some(held) => {
+      !claude_accounts::account_open(claude_accounts::Judging::of(ground), &held.account, now_ms())
+        .await
+        .map_err(|refused| fault(refused.error))?
+    }
+    None => false,
+  };
+
+  Ok(if closed { (None, None) } else { (held, asked.session.clone()) })
+}
+
+// The line the send goes out on, with the model its worker's pin configures and the road its key is held on.
+async fn launch_line(
+  ground: &Ground,
+  trees: &Trees,
+  asked: &Asked<'_>,
+  held: Option<&WorkerSession>,
+  account: Option<&Account>,
+  cwd: &str,
+) -> Result<(WorkerRun, String, Option<held::Held>), Refusal> {
+  let worker = &asked.worker.name;
+  let model = &asked.model;
+  let machine = ground.machine();
+  // The model the worker's pin names on Claude Code is the one its send goes out on (docs/model-tiers.md,
+  // 「An agent's own model」), the job key's mapping there otherwise.
+  let line = configured_pinned(
+    ground,
+    &machine,
+    worker_run(ground, trees, Some(worker), account, model, cwd).await?,
+    worker,
+    PROVIDER,
+  )
+  .await?;
+  let configured_model = line.model.clone();
+  let mut launched = line;
+
+  // A kept session the safeguard refused is turned on the model that answered it; a session the
+  // preparation replaced is a fresh one and goes out on its own model (docs/cache-fallback.md).
+  let held_road = held::held(ground, &held::scope_of(worker)).await?;
+
+  launched.model =
+    launch_model(&ground.db, worker, held.and_then(|held| held.answered_model.as_deref()), launched.model)
+      .await?;
+
+  Ok((launched, configured_model, held_road))
+}
+
+// The worker a send goes to, as its lines name it.
+#[derive(Clone, Copy)]
+struct Named<'a> {
+  row: &'a AgentRow,
+  label: &'a str,
+  model: &'a str,
+}
+
+// What a send that was not answered came to.
+async fn unanswered(
+  ground: &Ground,
+  at: Named<'_>,
+  resumed: bool,
+  account: &str,
+  ending: Ending,
+) -> Result<Sent, Refusal> {
+  let worker = &at.row.name;
+  let label = at.label;
+  let model = at.model;
+
+  Ok(match ending {
     Ending::Blocked { .. } => {
       eprintln!("{label} {worker} {model}: the run is waiting on a person, so nothing was warmed");
 
-      return Ok(Sent::missed(Missed::Person));
+      Sent::missed(Missed::Person)
     }
     Ending::Untrusted { folder, config, .. } => {
       eprintln!(
         "{label} {worker} {model}: the program would not get past the folder-trust question in {folder} (trusted in {config}), so nothing was warmed"
       );
 
-      return Ok(Sent::missed(Missed::Untrusted));
+      Sent::missed(Missed::Untrusted)
     }
     Ending::Unsubmitted { .. } => {
       eprintln!("{label} {worker} {model}: the prompt never became a send, so nothing was warmed");
 
-      return Ok(Sent::missed(Missed::Unsubmitted));
+      Sent::missed(Missed::Unsubmitted)
     }
     Ending::Stopped { .. } => {
       eprintln!("{label} {worker} {model}: the run was stopped while it ran, so nothing was warmed");
 
-      return Ok(Sent::missed(Missed::Stopped));
+      Sent::missed(Missed::Stopped)
     }
     other => {
       // A session the send could not reach is not one to resume: the record goes, and the next job on
       // this model starts a fresh session.
-      if resume.is_some() {
-        records::forget(&ground.db, worker, model, Some(&account)).await?;
+      if resumed {
+        records::forget(&ground.db, worker, model, Some(account)).await?;
       }
 
       eprintln!("{label} {worker} {model}: {}", failure_line(&other));
 
       // A session the program no longer holds or cannot continue is one the words never reached; anything
       // else came apart after they went in, and saying them again would repeat the work.
-      return Ok(if unknown_session(evidence(&other)) {
+      if unknown_session(evidence(&other)) {
         Sent::missed(Missed::Lost)
       } else {
         Sent::reached(None)
-      });
+      }
     }
-  };
+  })
+}
 
+// What is kept of an answered send, its session folded where it is full.
+#[allow(clippy::too_many_arguments)]
+async fn keep_answered(
+  ground: &Ground,
+  trees: &Trees,
+  at: Named<'_>,
+  run: &SessionRun,
+  configured_model: &str,
+  account: &str,
+  reply: Reply,
+) -> Result<Sent, Refusal> {
+  let worker = &at.row.name;
+  let label = at.label;
+  let model = at.model;
+  let cwd = ground.checkout_of(at.row);
   let Some(session_id) = reply.session_id.clone() else {
     eprintln!("{label} {worker} {model}: the run named no session, so there is none to hold open");
 
     return Ok(Sent::reached(Some(reply)));
   };
 
-  remember(ground, worker, &run, &reply).await?;
+  remember(ground, worker, run, &reply).await?;
   note_usage(&ground.db, &ground.windows, &ground.events, worker, &reply).await?;
 
-  let fell = heal(ground, worker, model, &run.line.model, &account, &reply.spend, None).await?;
+  let fell = heal(ground, worker, model, &run.line.model, account, &reply.spend, None).await?;
 
   if fell.dropped {
     println!("{label} {worker} {model}: dropped {session_id}, the next job opens a fresh one");
@@ -521,11 +592,11 @@ pub async fn send<W: Watch>(side: &Side<'_>, asked: Asked<'_>, watch: &mut W) ->
     return Ok(Sent::reached(Some(reply)));
   }
 
-  let digest = worker_prefix_digest(ground, &trees, &cwd, &run.line.model, Some(&run.line.effort)).await?;
-  let fallen = fallen_model(&configured_model, &run.line.model, &fell.models);
+  let digest = worker_prefix_digest(ground, trees, &cwd, &run.line.model, Some(&run.line.effort)).await?;
+  let fallen = fallen_model(configured_model, &run.line.model, &fell.models);
 
-  record(&ground.db, worker, model, &account, &session_id, Some(&digest), fallen.as_deref()).await?;
-  note_carried(&ground.db, worker, model, &account, run.resume.is_none(), &reply).await?;
+  record(&ground.db, worker, model, account, &session_id, Some(&digest), fallen.as_deref()).await?;
+  note_carried(&ground.db, worker, model, account, run.resume.is_none(), &reply).await?;
   println!(
     "{label} {worker} {model}: {} {session_id}",
     if run.resume.is_none() { "brought up" } else { "resumed" }
@@ -535,7 +606,7 @@ pub async fn send<W: Watch>(side: &Side<'_>, asked: Asked<'_>, watch: &mut W) ->
 
   if fold::worker_session_full(reply.context_ratio, fold_ratio) {
     println!("{label} {worker} {model}: {session_id} is full, folding it");
-    fold::fold(ground, asked.worker, model, &account, &session_id).await;
+    fold::fold(ground, at.row, model, account, &session_id).await;
   }
 
   Ok(Sent::reached(Some(reply)))

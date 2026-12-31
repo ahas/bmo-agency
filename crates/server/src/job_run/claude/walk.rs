@@ -18,6 +18,7 @@
 //! send; a renewal that fails on the login, or that the run waited on and saw fail so, is that login's
 //! failure like a send's, and the walk carries the run on to the next login.
 
+use std::collections::BTreeSet;
 use std::future::Future;
 
 use super::failure::{AccountFailure, Failure, names_model};
@@ -92,127 +93,17 @@ pub async fn on_accounts<T, A: Attempt<T>>(
   user: impl Into<Carrying>,
   attempt: &mut A,
 ) -> Result<T, Failure> {
-  let db = &walking.ground.db;
   let user: Carrying = user.into();
-  let named = !walking.accounts.is_empty();
-  // A road naming a login offers it only to a run that may go out on it (docs/supply.md, 「Who owns a login」).
-  let usable = if named {
-    usable_named(walking.judging(), user).await.map_err(refused)?
-  } else {
-    Default::default()
-  };
-  let mut walk = if named {
-    walk_named(walking.judging(), walking.accounts, Some(walking.model))
-      .await
-      .map_err(refused)?
-  } else {
-    walk_for_user(walking.judging(), user, Some(walking.model)).await.map_err(refused)?
-  };
-
-  if named {
-    walk.retain(|account| usable.contains(&account.id));
-  }
-
-  walk.retain(|account| attempt.takes(account));
-
-  if walk.is_empty() {
-    let carried = if named {
-      let mut named = named_accounts(db, walking.accounts).await.map_err(refused)?;
-
-      named.retain(|account| usable.contains(&account.id));
-      named
-    } else {
-      carried_for_user(walking.judging(), user).await.map_err(refused)?
-    };
-    let (taken, passed): (Vec<Account>, Vec<Account>) =
-      carried.into_iter().partition(|account| attempt.takes(account));
-
-    if !taken.is_empty() {
-      return Err(closed(walking, key, &taken).await?);
-    }
-
-    if !passed.is_empty() {
-      let names = passed.iter().map(|account| account.id.as_str()).collect::<Vec<_>>().join(", ");
-
-      return Err(Failure::Account {
-        failure: AccountFailure::Login,
-        detail: format!("claude {key}: no login that carries this run can carry this send ({names})"),
-      });
-    }
-
-    // Nothing carries the run: it never goes out on the machine's own login, which no one owns
-    // (docs/supply.md, 「Who owns a login」).
-    if let Carrying::Own(user) = user {
-      return Err(Failure::error(format!(
-        "claude {key}: no Claude account of user {user} is there to carry this run"
-      )));
-    }
-
-    return Err(Failure::error(format!("claude {key}: {}", policy::roads::ROADS.reasons.none_carried)));
-  }
-
+  let walk = offered(walking, key, user, attempt).await?;
   // The last failure that was no refusal, and every login that refused the run with its words.
   let mut other: Option<Failure> = None;
   let mut refusals: Vec<(&Account, String)> = vec![];
 
-  for (place, walked) in walk.iter().enumerate() {
-    // The account as this attempt goes out on it: the walk's, or the same account handed its token after
-    // its login here refused the run.
-    let mut held = walked.clone();
-    let mut retried = false;
-    let account = walked;
-
-    let (failed, failure) = loop {
-      let on_token = held.carrying_token(&walking.ground.roots.data, now_ms()).is_some();
-      let tried = match renewed(walking.ground, &held, attempt).await {
-        Ok(()) => crate::on_heap(|| attempt.attempt(Some(held.clone()))).await,
-        Err(failed) => Err(failed),
-      };
-
-      let mut failed = match tried {
-        Ok(result) => return Ok(result),
-        Err(failed) => failed,
-      };
-      let failure = match failed.account_failure() {
-        None | Some(AccountFailure::Outage) => return Err(failed),
-        // A run handed the token for the work nodes that fails on its login has found that token gone.
-        Some(AccountFailure::Login) if on_token => {
-          failed = Failure::Account {
-            failure: AccountFailure::NodeToken,
-            detail: failed.message(),
-          };
-
-          AccountFailure::NodeToken
-        }
-        Some(failure) => failure,
-      };
-
-      match failure {
-        AccountFailure::Limit => rest_limit(walking, account, &mut failed).await?,
-        _ => {
-          if let Some(carried) = pass_over(walking, &held, failure).await?
-            && !on_token
-            && !retried
-          {
-            let words = format!(
-              "Claude account {} refused the send on its login here; the send goes out again on its token for \
-               the work nodes",
-              account.words()
-            );
-
-            println!("claude {key}: {words}");
-            attempt.say(&words).await;
-            held = carried;
-            retried = true;
-
-            continue;
-          }
-        }
-      }
-
-      break (failed, failure);
+  for (place, account) in walk.iter().enumerate() {
+    let (failed, failure) = match on_account(walking, key, account, attempt).await? {
+      Ok(result) => return Ok(result),
+      Err(passed) => passed,
     };
-
     let said = said_of(&failed, key);
     let next = walk.get(place + 1);
     let state = match (&failed, failure) {
@@ -249,6 +140,151 @@ pub async fn on_accounts<T, A: Attempt<T>>(
   }
 
   Err(other.unwrap_or_else(|| every_refused(key, &refusals)))
+}
+
+// The logins the send is offered, in their order, or why none may take it.
+async fn offered<T, A: Attempt<T>>(
+  walking: &Walking<'_>,
+  key: &str,
+  user: Carrying,
+  attempt: &A,
+) -> Result<Vec<Account>, Failure> {
+  let named = !walking.accounts.is_empty();
+  // A road naming a login offers it only to a run that may go out on it (docs/supply.md, 「Who owns a login」).
+  let usable = if named {
+    usable_named(walking.judging(), user).await.map_err(refused)?
+  } else {
+    Default::default()
+  };
+  let mut walk = if named {
+    walk_named(walking.judging(), walking.accounts, Some(walking.model))
+      .await
+      .map_err(refused)?
+  } else {
+    walk_for_user(walking.judging(), user, Some(walking.model)).await.map_err(refused)?
+  };
+
+  if named {
+    walk.retain(|account| usable.contains(&account.id));
+  }
+
+  walk.retain(|account| attempt.takes(account));
+
+  if walk.is_empty() {
+    return Err(none_offered(walking, key, user, &usable, attempt).await?);
+  }
+
+  Ok(walk)
+}
+
+// What the send fails with where the walk offers it no login.
+async fn none_offered<T, A: Attempt<T>>(
+  walking: &Walking<'_>,
+  key: &str,
+  user: Carrying,
+  usable: &BTreeSet<String>,
+  attempt: &A,
+) -> Result<Failure, Failure> {
+  let db = &walking.ground.db;
+  let named = !walking.accounts.is_empty();
+  let carried = if named {
+    let mut named = named_accounts(db, walking.accounts).await.map_err(refused)?;
+
+    named.retain(|account| usable.contains(&account.id));
+    named
+  } else {
+    carried_for_user(walking.judging(), user).await.map_err(refused)?
+  };
+  let (taken, passed): (Vec<Account>, Vec<Account>) =
+    carried.into_iter().partition(|account| attempt.takes(account));
+
+  if !taken.is_empty() {
+    return closed(walking, key, &taken).await;
+  }
+
+  if !passed.is_empty() {
+    let names = passed.iter().map(|account| account.id.as_str()).collect::<Vec<_>>().join(", ");
+
+    return Ok(Failure::Account {
+      failure: AccountFailure::Login,
+      detail: format!("claude {key}: no login that carries this run can carry this send ({names})"),
+    });
+  }
+
+  // Nothing carries the run: it never goes out on the machine's own login, which no one owns
+  // (docs/supply.md, 「Who owns a login」).
+  if let Carrying::Own(user) = user {
+    return Ok(Failure::error(format!(
+      "claude {key}: no Claude account of user {user} is there to carry this run"
+    )));
+  }
+
+  Ok(Failure::error(format!("claude {key}: {}", policy::roads::ROADS.reasons.none_carried)))
+}
+
+// The send on one login: its result, or the failure that passes it on to the next. A failure that is not the
+// login's ends the walk.
+async fn on_account<T, A: Attempt<T>>(
+  walking: &Walking<'_>,
+  key: &str,
+  account: &Account,
+  attempt: &mut A,
+) -> Result<Result<T, (Failure, AccountFailure)>, Failure> {
+  // The account as this attempt goes out on it: the walk's, or the same account handed its token after
+  // its login here refused the run.
+  let mut held = account.clone();
+  let mut retried = false;
+
+  loop {
+    let on_token = held.carrying_token(&walking.ground.roots.data, now_ms()).is_some();
+    let tried = match renewed(walking.ground, &held, attempt).await {
+      Ok(()) => crate::on_heap(|| attempt.attempt(Some(held.clone()))).await,
+      Err(failed) => Err(failed),
+    };
+
+    let mut failed = match tried {
+      Ok(result) => return Ok(Ok(result)),
+      Err(failed) => failed,
+    };
+    let failure = match failed.account_failure() {
+      None | Some(AccountFailure::Outage) => return Err(failed),
+      // A run handed the token for the work nodes that fails on its login has found that token gone.
+      Some(AccountFailure::Login) if on_token => {
+        failed = Failure::Account {
+          failure: AccountFailure::NodeToken,
+          detail: failed.message(),
+        };
+
+        AccountFailure::NodeToken
+      }
+      Some(failure) => failure,
+    };
+
+    match failure {
+      AccountFailure::Limit => rest_limit(walking, account, &mut failed).await?,
+      _ => {
+        if let Some(carried) = pass_over(walking, &held, failure).await?
+          && !on_token
+          && !retried
+        {
+          let words = format!(
+            "Claude account {} refused the send on its login here; the send goes out again on its token for \
+               the work nodes",
+            account.words()
+          );
+
+          println!("claude {key}: {words}");
+          attempt.say(&words).await;
+          held = carried;
+          retried = true;
+
+          continue;
+        }
+      }
+    }
+
+    return Ok(Err((failed, failure)));
+  }
 }
 
 // The words a login's failure came back with, without the work key the failure reading put in front of them.

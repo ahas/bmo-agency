@@ -493,8 +493,6 @@ pub async fn set_up_workplace(
   place: &SetupPlace<'_>,
   hands: &dyn SetupHands,
 ) -> SetupOutcome {
-  let mut missing = Vec::new();
-  let mut copied = false;
   let home_run = shell.run(r#"printf '%s\n' "$HOME""#).await;
   let home = home_run.stdout.trim().to_owned();
 
@@ -513,39 +511,132 @@ pub async fn set_up_workplace(
   }
 
   let root = node_path(&place.root, Some(&home));
-  let deploy = join(&root, "deploy");
-  let data = join(&root, "data");
-  let node = &place.node;
+  let mut setup = Setup {
+    shell,
+    place,
+    hands,
+    deploy: join(&root, "deploy"),
+    data: join(&root, "data"),
+    home,
+    root,
+    missing: Vec::new(),
+    copied: false,
+  };
 
-  hands.say(&format!("{node}: home {home}, workplace {root}"));
+  hands.say(&format!("{}: home {}, workplace {}", place.node, setup.home, setup.root));
+  setup.tools().await;
 
+  // A person's PC runs its owner's personal tools confined by bubblewrap, which is the machine's to have: installed
+  // with --install where the PC's own package manager may be asked without a password, and tried once it stands.
+  let confinement = match place.far_end {
+    Some(_) => confinement(shell, &setup.root, hands).await,
+    None => None,
+  };
+
+  setup.processor().await;
+
+  if let Some(rust) = &place.rust {
+    setup.toolchain(rust).await;
+  }
+
+  setup.folders().await;
+  setup.code().await;
+
+  let claude = setup.claude().await;
+
+  setup.herdr().await;
+
+  let herdr_socket = setup.herdr_session().await;
+
+  if let (Some(ports), Some(socket)) = (&place.far_end, &herdr_socket) {
+    setup.far_end(ports, socket).await;
+  }
+
+  // Every login a run on the node goes out on, its first-run screens marked as passed and the workplace's root
+  // trusted, under which the data root and every sharing account's root stand, with a supervisor's own folder and a
+  // run's folder: none of them stops a program at its start (docs/work-nodes.md, 「The workplace on a node」).
+  if hands.copy_code() {
+    for login in &place.logins {
+      setup.mark_login(login).await;
+    }
+  }
+
+  // The checkouts placed there, cloned where they are not, set up, and trusted under every login.
+  for checkout in &place.checkouts {
+    setup.checkout(checkout).await;
+  }
+
+  // Each login a run on the node goes out on, never a credential file copied: the account's token for
+  // the work nodes, which this machine hands every run, or else a login made on the node in the
+  // account's directory there.
+  for login in &place.logins {
+    setup.sign_in(login).await;
+  }
+
+  SetupOutcome {
+    home: Some(setup.home),
+    root: Some(setup.root),
+    missing: setup.missing,
+    herdr_socket,
+    copied: setup.copied,
+    confinement,
+    claude,
+  }
+}
+
+// One setup under way on a node whose home has answered.
+struct Setup<'a> {
+  shell: &'a dyn SetupShell,
+  place: &'a SetupPlace<'a>,
+  hands: &'a dyn SetupHands,
+  home: String,
+  root: String,
+  deploy: String,
+  data: String,
+  // What the node still misses, in the order it was found.
+  missing: Vec<String>,
+  copied: bool,
+}
+
+impl Setup<'_> {
   // The tools, each installed into the account where it is missing and the setup may install.
-  for tool in tools(place.bun.as_deref(), &root, !hands.runs_this_machines_builds()) {
-    let standing = match looked(shell, &root, tool.name).await {
+  async fn tools(&mut self) {
+    for tool in tools(self.place.bun.as_deref(), &self.root, !self.hands.runs_this_machines_builds()) {
+      self.tool(tool).await;
+    }
+  }
+
+  async fn tool(&mut self, tool: Tool) {
+    let shell = self.shell;
+    let hands = self.hands;
+    let root = &self.root;
+    let node = &self.place.node;
+
+    let standing = match looked(shell, root, tool.name).await {
       Ok(standing) => standing,
       Err(why) => {
-        missing.push(format!("{}: could not be looked for on the node: {why}", tool.name));
-        continue;
+        self.missing.push(format!("{}: could not be looked for on the node: {why}", tool.name));
+        return;
       }
     };
     let version = match (&tool.version, standing) {
-      (Some((ask, _)), true) => Some(shell.run(&with_path(&root, ask)).await.stdout.trim().to_owned()),
+      (Some((ask, _)), true) => Some(shell.run(&with_path(root, ask)).await.stdout.trim().to_owned()),
       _ => None,
     };
     let wanted = tool.version.as_ref().map(|(_, want)| want.clone());
 
     if standing && (wanted.is_none() || version == wanted) {
-      continue;
+      return;
     }
 
     if standing && !hands.install() {
-      missing.push(format!(
+      self.missing.push(format!(
         "{}: {} on the node, where this machine runs {}; run the setup with --install",
         tool.name,
         version.unwrap_or_default(),
         wanted.unwrap_or_default()
       ));
-      continue;
+      return;
     }
 
     if hands.install()
@@ -553,48 +644,49 @@ pub async fn set_up_workplace(
     {
       hands.say(&format!("{node}: installing {}", tool.name));
 
-      let installed = shell.run(&with_path(&root, install)).await;
+      let installed = shell.run(&with_path(root, install)).await;
       let now = match &tool.version {
-        Some((ask, _)) => Some(shell.run(&with_path(&root, ask)).await.stdout.trim().to_owned()),
+        Some((ask, _)) => Some(shell.run(&with_path(root, ask)).await.stdout.trim().to_owned()),
         None => None,
       };
 
-      if installed.code == 0 && found(shell, &root, tool.name).await && (wanted.is_none() || now == wanted)
-      {
-        continue;
+      if installed.code == 0 && found(shell, root, tool.name).await && (wanted.is_none() || now == wanted) {
+        return;
       }
     }
 
-    missing.push(match &tool.install {
+    self.missing.push(match &tool.install {
       None => format!("{}: not on the node, and the machine's to install", tool.name),
       Some(_) if hands.install() => format!("{}: not installed (its installer failed)", tool.name),
       Some(_) => format!("{}: not installed; run the setup with --install", tool.name),
     });
   }
 
-  // A person's PC runs its owner's personal tools confined by bubblewrap, which is the machine's to have: installed
-  // with --install where the PC's own package manager may be asked without a password, and tried once it stands.
-  let confinement = match place.far_end {
-    Some(_) => confinement(shell, &root, hands).await,
-    None => None,
-  };
+  async fn processor(&mut self) {
+    let shell = self.shell;
+    let root = &self.root;
 
-  // Bun, and every Claude Code release built on it, needs a processor with AVX: on one without, as a
-  // virtual machine on a generic processor type is, it crashes on its first line. A sandbox that hides the kernel's
-  // files, as an isolation node's does, gives no processor to read, and bun's own run below says whether it runs.
-  if shell.run("! test -r /proc/cpuinfo || grep -q -w avx /proc/cpuinfo").await.code != 0 {
-    missing.push("cpu: the node's processor offers no AVX, which bun and Claude Code need; a virtual machine takes it with a processor type that passes the host's through".into());
-  } else if found(shell, &root, "bun").await
-    && !shell.run(&with_path(&root, "bun -e 'console.log(6 * 7)'")).await.stdout.contains("42")
-  {
-    missing.push("bun: installed on the node, but it does not run there".into());
+    // Bun, and every Claude Code release built on it, needs a processor with AVX: on one without, as a
+    // virtual machine on a generic processor type is, it crashes on its first line. A sandbox that hides the kernel's
+    // files, as an isolation node's does, gives no processor to read, and bun's own run below says whether it runs.
+    if shell.run("! test -r /proc/cpuinfo || grep -q -w avx /proc/cpuinfo").await.code != 0 {
+      self.missing.push("cpu: the node's processor offers no AVX, which bun and Claude Code need; a virtual machine takes it with a processor type that passes the host's through".into());
+    } else if found(shell, root, "bun").await
+      && !shell.run(&with_path(root, "bun -e 'console.log(6 * 7)'")).await.stdout.contains("42")
+    {
+      self.missing.push("bun: installed on the node, but it does not run there".into());
+    }
   }
 
   // The Rust toolchain, brought to this machine's version through rustup.
-  if let Some(rust) = &place.rust {
+  async fn toolchain(&mut self, rust: &str) {
+    let shell = self.shell;
+    let hands = self.hands;
+    let root = &self.root;
+
     // The toolchain is named for the build alone, so the account's own default stays as it was.
     let rustc = shell
-      .run(&with_path(&root, &format!("RUSTUP_TOOLCHAIN={} rustc --version", shell_word(rust))))
+      .run(&with_path(root, &format!("RUSTUP_TOOLCHAIN={} rustc --version", shell_word(rust))))
       .await
       .stdout
       .trim()
@@ -611,13 +703,13 @@ pub async fn set_up_workplace(
           )
         );
 
-        Some(shell.run(&with_path(&root, &bring)).await)
+        Some(shell.run(&with_path(root, &bring)).await)
       } else {
         None
       };
 
       if pinned.is_none_or(|pinned| pinned.code != 0) {
-        missing.push(format!(
+        self.missing.push(format!(
           "rust: {} on the node, where this machine builds with {rust}{}",
           if rustc.is_empty() { "none" } else { &rustc },
           if hands.install() {
@@ -630,362 +722,463 @@ pub async fn set_up_workplace(
     }
   }
 
-  let folders = [
-    deploy.clone(),
-    join(&data, "run"),
-    join(&data, "agent-places"),
-    join(&data, "env"),
-    join(&root, "benches"),
-  ];
+  async fn folders(&mut self) {
+    let shell = self.shell;
+    let root = &self.root;
+    let deploy = &self.deploy;
+    let data = &self.data;
 
-  shell
-    .run(&format!(
-      "mkdir -p {}",
-      folders.iter().map(|folder| shell_word(folder)).collect::<Vec<_>>().join(" ")
-    ))
-    .await;
+    let folders = [
+      deploy.clone(),
+      join(data, "run"),
+      join(data, "agent-places"),
+      join(data, "env"),
+      join(root, "benches"),
+    ];
+
+    shell
+      .run(&format!(
+        "mkdir -p {}",
+        folders.iter().map(|folder| shell_word(folder)).collect::<Vec<_>>().join(" ")
+      ))
+      .await;
+  }
 
   // The code: the deploy tree's commit, installed there, and the node's own binaries built from it.
-  if !hands.copy_code() {
-    let standing = NODE_BINARIES
-      .iter()
-      .map(|binary| format!("test -x {}", shell_word(&join(&deploy, &format!("bin/{binary}")))))
-      .collect::<Vec<_>>()
-      .join(" && ");
+  async fn code(&mut self) {
+    let place = self.place;
+    let hands = self.hands;
+    let deploy = &self.deploy;
+    let node = &self.place.node;
 
-    if shell.run(&standing).await.code != 0 {
-      missing
-        .push("code: the deploy tree's copy or its binaries are not on the node; run the setup".into());
+    if !hands.copy_code() {
+      return self.code_standing().await;
     }
-  } else {
+
     hands.say(&format!("{node}: copying the code"));
 
     let (laid, said) = hands.copy(&format!("{}/", place.deploy), &format!("{deploy}/")).await;
 
-    copied = laid;
+    self.copied = laid;
 
     if !laid {
-      missing.push(format!("code: the deploy tree could not be copied: {said}"));
-    } else {
-      let install = shell
-        .run(&with_path(
-          &root,
-          &format!(
-            "cd {} && bun install --frozen-lockfile && cd {} && bun install --frozen-lockfile",
-            shell_word(&join(&deploy, BUN_WORKSPACE)),
-            shell_word(&join(&deploy, node_link::runner::SCREEN_KIT)),
-          ),
-        ))
-        .await;
+      self.missing.push(format!("code: the deploy tree could not be copied: {said}"));
+      return;
+    }
 
-      if install.code != 0 {
-        missing.push(format!("code: bun install failed: {}", last_lines(&install.stderr, 3)));
+    self.install_code().await;
+    self.binaries().await;
+  }
+
+  async fn code_standing(&mut self) {
+    let shell = self.shell;
+    let deploy = &self.deploy;
+
+    let standing = NODE_BINARIES
+      .iter()
+      .map(|binary| format!("test -x {}", shell_word(&join(deploy, &format!("bin/{binary}")))))
+      .collect::<Vec<_>>()
+      .join(" && ");
+
+    if shell.run(&standing).await.code != 0 {
+      self
+        .missing
+        .push("code: the deploy tree's copy or its binaries are not on the node; run the setup".into());
+    }
+  }
+
+  async fn install_code(&mut self) {
+    let shell = self.shell;
+    let root = &self.root;
+    let deploy = &self.deploy;
+
+    let install = shell
+      .run(&with_path(
+        root,
+        &format!(
+          "cd {} && bun install --frozen-lockfile && cd {} && bun install --frozen-lockfile",
+          shell_word(&join(deploy, BUN_WORKSPACE)),
+          shell_word(&join(deploy, node_link::runner::SCREEN_KIT)),
+        ),
+      ))
+      .await;
+
+    if install.code != 0 {
+      self
+        .missing
+        .push(format!("code: bun install failed: {}", last_lines(&install.stderr, 3)));
+    }
+  }
+
+  async fn binaries(&mut self) {
+    let shell = self.shell;
+    let place = self.place;
+    let hands = self.hands;
+    let root = &self.root;
+    let deploy = &self.deploy;
+    let data = &self.data;
+    let node = &self.place.node;
+
+    if self.hands.runs_this_machines_builds() {
+      hands.say(&format!("{node}: laying this machine's pane-head, agent-host and node-link there"));
+
+      if let Err(why) = lay_this_machines_binaries(shell, hands, root, &place.deploy, deploy, data).await {
+        self.missing.push(format!("binaries: {why}"));
       }
 
-      if hands.runs_this_machines_builds() {
-        hands.say(&format!("{node}: laying this machine's pane-head, agent-host and node-link there"));
+      return;
+    }
 
-        if let Err(why) =
-          lay_this_machines_binaries(shell, hands, &root, &place.deploy, &deploy, &data).await
-        {
-          missing.push(format!("binaries: {why}"));
-        }
-      } else {
-        hands.say(&format!("{node}: building pane-head, agent-host and node-link there"));
+    hands.say(&format!("{node}: building pane-head, agent-host and node-link there"));
 
-        // In a workspace of their own beside the code, from the crates they are made of and the
-        // repository's lockfile: the whole workspace names a git dependency a node may not reach.
-        let build = join(&root, "build");
-        let target = join(&root, "cargo-target");
-        let toolchain = place
-          .rust
-          .as_ref()
-          .map(|rust| format!("RUSTUP_TOOLCHAIN={} ", shell_word(rust)))
-          .unwrap_or_default();
-        // Each crate at the path it holds in the repository, so the paths between them read as they do there.
-        let parent = |one: &str| one.rsplit_once('/').map_or("", |(above, _)| above).to_owned();
-        let copies = NODE_CRATES
-          .iter()
-          .map(|one| {
-            format!(
-              "mkdir -p {above} && cp -r {} {above}/",
-              shell_word(&join(&deploy, one)),
-              above = shell_word(&join(&build, &parent(one)))
-            )
-          })
-          .collect::<Vec<_>>()
-          .join(" && ");
-        let steps = [
-          format!("rm -rf {}", shell_word(&build)),
-          format!("mkdir -p {} {}", shell_word(&build), shell_word(&join(&deploy, "bin"))),
-          copies,
+    // In a workspace of their own beside the code, from the crates they are made of and the
+    // repository's lockfile: the whole workspace names a git dependency a node may not reach.
+    let build = join(root, "build");
+    let target = join(root, "cargo-target");
+    let toolchain = place
+      .rust
+      .as_ref()
+      .map(|rust| format!("RUSTUP_TOOLCHAIN={} ", shell_word(rust)))
+      .unwrap_or_default();
+    // Each crate at the path it holds in the repository, so the paths between them read as they do there.
+    let parent = |one: &str| one.rsplit_once('/').map_or("", |(above, _)| above).to_owned();
+    let copies = NODE_CRATES
+      .iter()
+      .map(|one| {
+        format!(
+          "mkdir -p {above} && cp -r {} {above}/",
+          shell_word(&join(deploy, one)),
+          above = shell_word(&join(&build, &parent(one)))
+        )
+      })
+      .collect::<Vec<_>>()
+      .join(" && ");
+    let steps = [
+      format!("rm -rf {}", shell_word(&build)),
+      format!("mkdir -p {} {}", shell_word(&build), shell_word(&join(deploy, "bin"))),
+      copies,
+      format!(
+        "cp {} {}",
+        shell_word(&join(deploy, "crates/node-link/node-build.toml")),
+        shell_word(&join(&build, "Cargo.toml"))
+      ),
+      format!(
+        "cp {} {}",
+        shell_word(&join(deploy, "Cargo.lock")),
+        shell_word(&join(&build, "Cargo.lock"))
+      ),
+      format!("cd {}", shell_word(&build)),
+      format!("{toolchain}CARGO_TARGET_DIR={} cargo build --release -q", shell_word(&target)),
+      // Each binary copied beside the one in place and renamed over it, since a binary running there — the
+      // far end, the agent host — refuses to be written over but not to be replaced.
+      NODE_BINARIES
+        .iter()
+        .map(|one| {
+          let into = join(deploy, &format!("bin/{one}"));
+          let beside = join(deploy, &format!("bin/.{one}.new"));
+
           format!(
-            "cp {} {}",
-            shell_word(&join(&deploy, "crates/node-link/node-build.toml")),
-            shell_word(&join(&build, "Cargo.toml"))
-          ),
-          format!(
-            "cp {} {}",
-            shell_word(&join(&deploy, "Cargo.lock")),
-            shell_word(&join(&build, "Cargo.lock"))
-          ),
-          format!("cd {}", shell_word(&build)),
-          format!("{toolchain}CARGO_TARGET_DIR={} cargo build --release -q", shell_word(&target)),
-          // Each binary copied beside the one in place and renamed over it, since a binary running there — the
-          // far end, the agent host — refuses to be written over but not to be replaced.
-          NODE_BINARIES
-            .iter()
-            .map(|one| {
-              let into = join(&deploy, &format!("bin/{one}"));
-              let beside = join(&deploy, &format!("bin/.{one}.new"));
+            "cp {} {beside} && mv -f {beside} {into}",
+            shell_word(&join(&target, &format!("release/{one}"))),
+            beside = shell_word(&beside),
+            into = shell_word(&into),
+          )
+        })
+        .collect::<Vec<_>>()
+        .join(" && "),
+      end_old_agent_host(data),
+    ];
+    let built = shell.run(&with_path(root, &steps.join(" && "))).await;
 
-              format!(
-                "cp {} {beside} && mv -f {beside} {into}",
-                shell_word(&join(&target, &format!("release/{one}"))),
-                beside = shell_word(&beside),
-                into = shell_word(&into),
-              )
-            })
-            .collect::<Vec<_>>()
-            .join(" && "),
-          end_old_agent_host(&data),
-        ];
-        let built = shell.run(&with_path(&root, &steps.join(" && "))).await;
-
-        if built.code != 0 {
-          missing.push(format!("binaries: the build failed: {}", last_lines(&built.stderr, 3)));
-        }
-      }
+    if built.code != 0 {
+      self
+        .missing
+        .push(format!("binaries: the build failed: {}", last_lines(&built.stderr, 3)));
     }
   }
 
   // The workplace's own Claude Code, laid with every copy at this machine's release under a name no `claude` of the
   // account's takes, and read standing either way.
-  let own_claude = own_claude(&root);
-  let mut claude = claude_release(shell, &root, &own_claude).await;
+  async fn claude(&mut self) -> Option<String> {
+    let shell = self.shell;
+    let place = self.place;
+    let hands = self.hands;
+    let root = &self.root;
+    let node = &self.place.node;
 
-  if hands.copy_code()
-    && let Some(release) = &place.claude
-    && claude.as_ref() != Some(release)
-  {
-    hands.say(&format!("{node}: laying Claude Code {release} at {own_claude}"));
+    let own_claude = own_claude(root);
+    let mut claude = claude_release(shell, root, &own_claude).await;
 
-    let laid = match place.claude_program.as_deref().filter(|_| hands.runs_this_machines_builds()) {
-      Some(program) => copy_this_machines_program(shell, hands, program, &own_claude).await,
-      None => shell.run(&with_path(&root, &lay_claude(&own_claude, release))).await,
-    };
+    if hands.copy_code()
+      && let Some(release) = &place.claude
+      && claude.as_ref() != Some(release)
+    {
+      hands.say(&format!("{node}: laying Claude Code {release} at {own_claude}"));
 
-    claude = claude_release(shell, &root, &own_claude).await;
+      let laid = match place.claude_program.as_deref().filter(|_| hands.runs_this_machines_builds()) {
+        Some(program) => copy_this_machines_program(shell, hands, program, &own_claude).await,
+        None => shell.run(&with_path(root, &lay_claude(&own_claude, release))).await,
+      };
 
-    // A release that could not be laid where an earlier one still runs is said, and the earlier one serves on.
-    match (laid.code, &claude) {
-      (0, Some(_)) => {}
-      (_, Some(standing)) => hands.say(&format!(
-        "{node}: Claude Code {release} could not be laid, and {standing} serves on: {}",
-        last_lines(&laid.said(), 3)
-      )),
-      (_, None) => missing.push(format!(
-        "claude: Claude Code {release} could not be laid at {own_claude}: {}",
-        last_lines(&laid.said(), 3)
-      )),
+      claude = claude_release(shell, root, &own_claude).await;
+
+      // A release that could not be laid where an earlier one still runs is said, and the earlier one serves on.
+      match (laid.code, &claude) {
+        (0, Some(_)) => {}
+        (_, Some(standing)) => hands.say(&format!(
+          "{node}: Claude Code {release} could not be laid, and {standing} serves on: {}",
+          last_lines(&laid.said(), 3)
+        )),
+        (_, None) => self.missing.push(format!(
+          "claude: Claude Code {release} could not be laid at {own_claude}: {}",
+          last_lines(&laid.said(), 3)
+        )),
+      }
+    } else if claude.is_none() {
+      self.missing.push(format!(
+        "claude: the workplace holds no Claude Code of its own at {own_claude}; run the setup"
+      ));
     }
-  } else if claude.is_none() {
-    missing.push(format!(
-      "claude: the workplace holds no Claude Code of its own at {own_claude}; run the setup"
-    ));
+
+    claude
   }
 
   // herdr, and the session the agents stand in: this machine's herdr given to a node with none, and
   // herdr's own machine setup saving the node here, so herdr's sidebar shows it.
-  if hands.copy_code()
-    && let Some(herdr) = &place.herdr
-    && !found(shell, &root, "herdr").await
-  {
-    shell.run(r#"mkdir -p "$HOME/.local/bin""#).await;
+  async fn herdr(&mut self) {
+    let shell = self.shell;
+    let place = self.place;
+    let hands = self.hands;
+    let home = &self.home;
+    let root = &self.root;
+    let node = &self.place.node;
 
-    let (given, said) = hands.copy(herdr, &join(&home, ".local/bin/herdr")).await;
+    if hands.copy_code()
+      && let Some(herdr) = &place.herdr
+      && !found(shell, root, "herdr").await
+    {
+      shell.run(r#"mkdir -p "$HOME/.local/bin""#).await;
 
-    if !given {
-      hands.say(&format!("{node}: herdr could not be copied: {said}"));
+      let (given, said) = hands.copy(herdr, &join(home, ".local/bin/herdr")).await;
+
+      if !given {
+        hands.say(&format!("{node}: herdr could not be copied: {said}"));
+      }
+    }
+
+    if hands.copy_code() {
+      let (added, said) = hands.add_machine().await;
+
+      if !added && !said.to_lowercase().contains("already") {
+        hands.say(&format!("{node}: herdr machine add said: {said}"));
+      }
     }
   }
 
-  if hands.copy_code() {
-    let (added, said) = hands.add_machine().await;
+  async fn herdr_session(&mut self) -> Option<String> {
+    let shell = self.shell;
+    let place = self.place;
+    let root = &self.root;
+    let data = &self.data;
 
-    if !added && !said.to_lowercase().contains("already") {
-      hands.say(&format!("{node}: herdr machine add said: {said}"));
+    let mut herdr_socket = None;
+
+    if found(shell, root, "herdr").await {
+      let listing = shell.run(&with_path(root, "herdr session list </dev/null")).await;
+
+      herdr_socket = session_socket(&listing.stdout, &place.session);
+
+      if herdr_socket.is_none() {
+        shell
+          .run(&with_path(
+            root,
+            &format!(
+              "setsid -f herdr --session {} server </dev/null >{} 2>&1; sleep 2",
+              shell_word(&place.session),
+              shell_word(&join(data, "herdr-server.log"))
+            ),
+          ))
+          .await;
+        herdr_socket = session_socket(
+          &shell.run(&with_path(root, "herdr session list </dev/null")).await.stdout,
+          &place.session,
+        );
+      }
+
+      if herdr_socket.is_none() {
+        self
+          .missing
+          .push(format!("herdr: the session {} does not stand on the node", place.session));
+      }
+    } else {
+      self
+        .missing
+        .push("herdr: not installed; add the node to herdr with herdr machine add".into());
     }
-  }
 
-  let mut herdr_socket = None;
-
-  if found(shell, &root, "herdr").await {
-    let listing = shell.run(&with_path(&root, "herdr session list </dev/null")).await;
-
-    herdr_socket = session_socket(&listing.stdout, &place.session);
-
-    if herdr_socket.is_none() {
-      shell
-        .run(&with_path(
-          &root,
-          &format!(
-            "setsid -f herdr --session {} server </dev/null >{} 2>&1; sleep 2",
-            shell_word(&place.session),
-            shell_word(&join(&data, "herdr-server.log"))
-          ),
-        ))
-        .await;
-      herdr_socket = session_socket(
-        &shell.run(&with_path(&root, "herdr session list </dev/null")).await.stdout,
-        &place.session,
-      );
-    }
-
-    if herdr_socket.is_none() {
-      missing.push(format!("herdr: the session {} does not stand on the node", place.session));
-    }
-  } else {
-    missing.push("herdr: not installed; add the node to herdr with herdr machine add".into());
+    herdr_socket
   }
 
   // The far end standing as a service of the account's own where the node keeps it: written and started again
   // after a copy, so it runs the binary just built; read as running otherwise.
-  if let (Some(ports), Some(socket)) = (&place.far_end, &herdr_socket) {
-    let unit_file = join(&home, &format!(".config/systemd/user/{FAR_END_UNIT}"));
+  async fn far_end(&mut self, ports: &FarEnd, socket: &str) {
+    let shell = self.shell;
+    let place = self.place;
+    let hands = self.hands;
+    let home = &self.home;
+    let root = &self.root;
+    let node = &self.place.node;
+
+    let unit_file = join(home, &format!(".config/systemd/user/{FAR_END_UNIT}"));
 
     if hands.copy_code() {
       hands.say(&format!("{node}: standing the link's far end as {FAR_END_UNIT}"));
 
-      let unit = far_end_unit(&home, &root, &place.session, socket, ports);
+      let unit = far_end_unit(home, root, &place.session, socket, ports);
       let stood = shell
-        .run(&format!(
-          "mkdir -p {dir} && printf %s {unit} >{file} && systemctl --user daemon-reload && systemctl --user enable -q {FAR_END_UNIT} && systemctl --user restart {FAR_END_UNIT} && sleep 2 && systemctl --user is-active -q {FAR_END_UNIT}",
-          dir = shell_word(&join(&home, ".config/systemd/user")),
-          unit = shell_word(&unit),
-          file = shell_word(&unit_file),
-        ))
-        .await;
+      .run(&format!(
+        "mkdir -p {dir} && printf %s {unit} >{file} && systemctl --user daemon-reload && systemctl --user enable -q {FAR_END_UNIT} && systemctl --user restart {FAR_END_UNIT} && sleep 2 && systemctl --user is-active -q {FAR_END_UNIT}",
+        dir = shell_word(&join(home, ".config/systemd/user")),
+        unit = shell_word(&unit),
+        file = shell_word(&unit_file),
+      ))
+      .await;
 
       if stood.code != 0 {
-        missing.push(format!("far end: {FAR_END_UNIT} does not run: {}", last_lines(&stood.stderr, 2)));
+        self
+          .missing
+          .push(format!("far end: {FAR_END_UNIT} does not run: {}", last_lines(&stood.stderr, 2)));
       }
     } else if shell.run(&format!("systemctl --user is-active -q {FAR_END_UNIT}")).await.code != 0 {
-      missing.push(format!("far end: {FAR_END_UNIT} does not run on the node; run the setup"));
+      self
+        .missing
+        .push(format!("far end: {FAR_END_UNIT} does not run on the node; run the setup"));
     }
   }
 
-  // Every login a run on the node goes out on, its first-run screens marked as passed and the workplace's root
-  // trusted, under which the data root and every sharing account's root stand, with a supervisor's own folder and a
-  // run's folder: none of them stops a program at its start (docs/work-nodes.md, 「The workplace on a node」).
-  if hands.copy_code() {
-    for login in &place.logins {
-      let file = login_file(place, login, &home, &root);
-      let dir = std::path::Path::new(&file)
-        .parent()
-        .map(|dir| dir.to_string_lossy().into_owned())
-        .unwrap_or_default();
-      let marked = shell
+  async fn mark_login(&mut self, login: &SetupLogin) {
+    let shell = self.shell;
+    let place = self.place;
+    let home = &self.home;
+    let root = &self.root;
+    let deploy = &self.deploy;
+
+    let file = login_file(place, login, home, root);
+    let dir = std::path::Path::new(&file)
+      .parent()
+      .map(|dir| dir.to_string_lossy().into_owned())
+      .unwrap_or_default();
+    let marked = shell
+      .run(&with_path(
+        root,
+        &format!(
+          "mkdir -p {} && {} trust --onboarded {} {}",
+          shell_word(&dir),
+          shell_word(&join(deploy, "bin/agent-host")),
+          shell_word(&file),
+          shell_word(root)
+        ),
+      ))
+      .await;
+
+    // Each sharing account's supervisor folder trusted by its own path.
+    for home in &place.shared_homes {
+      let trusted = shell
         .run(&with_path(
-          &root,
+          root,
           &format!(
-            "mkdir -p {} && {} trust --onboarded {} {}",
-            shell_word(&dir),
-            shell_word(&join(&deploy, "bin/agent-host")),
+            "{} trust {} {}",
+            shell_word(&join(deploy, "bin/agent-host")),
             shell_word(&file),
-            shell_word(&root)
+            shell_word(&join(root, home))
           ),
         ))
         .await;
 
-      // Each sharing account's supervisor folder trusted by its own path.
-      for home in &place.shared_homes {
-        let trusted = shell
-          .run(&with_path(
-            &root,
-            &format!(
-              "{} trust {} {}",
-              shell_word(&join(&deploy, "bin/agent-host")),
-              shell_word(&file),
-              shell_word(&join(&root, home))
-            ),
-          ))
-          .await;
-
-        if trusted.code != 0 {
-          missing.push(format!(
-            "login {}: the folder {home} could not be trusted in it: {}",
-            login.account,
-            last_lines(&format!("{}{}", trusted.stdout, trusted.stderr), 2)
-          ));
-        }
-      }
-
-      if marked.code != 0 {
-        missing.push(format!(
-          "login {}: its configuration on the node could not be marked: {}",
+      if trusted.code != 0 {
+        self.missing.push(format!(
+          "login {}: the folder {home} could not be trusted in it: {}",
           login.account,
-          last_lines(&format!("{}{}", marked.stdout, marked.stderr), 2)
+          last_lines(&format!("{}{}", trusted.stdout, trusted.stderr), 2)
         ));
       }
     }
+
+    if marked.code != 0 {
+      self.missing.push(format!(
+        "login {}: its configuration on the node could not be marked: {}",
+        login.account,
+        last_lines(&format!("{}{}", marked.stdout, marked.stderr), 2)
+      ));
+    }
   }
 
-  // The checkouts placed there, cloned where they are not, set up, and trusted under every login.
-  for checkout in &place.checkouts {
-    let cwd = node_path(&checkout.cwd, Some(&home));
+  async fn checkout(&mut self, checkout: &SetupCheckout) {
+    let shell = self.shell;
+    let place = self.place;
+    let hands = self.hands;
+    let home = &self.home;
+    let root = &self.root;
+    let deploy = &self.deploy;
+    let node = &self.place.node;
+
+    let cwd = node_path(&checkout.cwd, Some(home));
     let standing = shell.run(&format!("test -d {}", shell_word(&join(&cwd, ".git")))).await;
 
     if standing.code != 0 && !hands.copy_code() {
-      missing.push(format!("{}: no checkout at {cwd}; run the setup", checkout.worker));
-      continue;
+      self.missing.push(format!("{}: no checkout at {cwd}; run the setup", checkout.worker));
+      return;
     }
 
     if standing.code != 0 {
       let Some(remote) = &checkout.remote else {
-        missing.push(format!(
+        self.missing.push(format!(
           "{}: no checkout at {cwd}, and its base names no remote to clone",
           checkout.worker
         ));
-        continue;
+        return;
       };
 
       hands.say(&format!("{node}: cloning {} into {cwd}", checkout.worker));
 
       let cloned = shell
-        .run(&with_path(&root, &format!("git clone -q {} {}", shell_word(remote), shell_word(&cwd))))
+        .run(&with_path(root, &format!("git clone -q {} {}", shell_word(remote), shell_word(&cwd))))
         .await;
 
       if cloned.code != 0 {
         let said = cloned.stderr.trim().split('\n').next_back().unwrap_or_default().to_owned();
 
-        missing.push(format!("{}: could not clone {remote}: {said}", checkout.worker));
-        continue;
+        self.missing.push(format!("{}: could not clone {remote}: {said}", checkout.worker));
+        return;
       }
     }
 
     if hands.copy_code() {
       let setup = shell
-        .run(&with_path(&root, &format!(
-          r#"cd {} && if grep -q '"worktree:setup"' package.json 2>/dev/null; then bun run worktree:setup; fi"#,
-          shell_word(&cwd)
-        )))
-        .await;
+      .run(&with_path(root, &format!(
+        r#"cd {} && if grep -q '"worktree:setup"' package.json 2>/dev/null; then bun run worktree:setup; fi"#,
+        shell_word(&cwd)
+      )))
+      .await;
 
       if setup.code != 0 {
-        missing.push(format!("{}: its setup failed: {}", checkout.worker, last_lines(&setup.stderr, 2)));
+        self.missing.push(format!(
+          "{}: its setup failed: {}",
+          checkout.worker,
+          last_lines(&setup.stderr, 2)
+        ));
       }
     }
 
     for login in &place.logins {
-      let file = login_file(place, login, &home, &root);
+      let file = login_file(place, login, home, root);
 
       shell
         .run(&with_path(
-          &root,
+          root,
           &format!(
             "{} trust {} {}",
-            shell_word(&join(&deploy, "bin/agent-host")),
+            shell_word(&join(deploy, "bin/agent-host")),
             shell_word(&file),
             shell_word(&cwd)
           ),
@@ -995,7 +1188,7 @@ pub async fn set_up_workplace(
 
     let push = shell
       .run(&with_path(
-        &root,
+        root,
         &format!("cd {} && git push --dry-run -q origin HEAD:refs/heads/bmo-node-check", shell_word(&cwd)),
       ))
       .await;
@@ -1003,19 +1196,25 @@ pub async fn set_up_workplace(
     if push.code != 0 {
       let said = push.stderr.trim().split('\n').next_back().unwrap_or_default().to_owned();
 
-      missing.push(format!("{}: the node cannot push to its remote: {said}", checkout.worker));
+      self
+        .missing
+        .push(format!("{}: the node cannot push to its remote: {said}", checkout.worker));
     }
   }
 
-  // Each login a run on the node goes out on, never a credential file copied: the account's token for
-  // the work nodes, which this machine hands every run, or else a login made on the node in the
-  // account's directory there.
-  for login in &place.logins {
+  async fn sign_in(&mut self, login: &SetupLogin) {
+    let shell = self.shell;
+    let place = self.place;
+    let hands = self.hands;
+    let home = &self.home;
+    let root = &self.root;
+    let node = &self.place.node;
+
     if login.node_token {
-      continue;
+      return;
     }
 
-    let path = (place.to_node)(&login.path, &home, &root);
+    let path = (place.to_node)(&login.path, home, root);
 
     if login.own_directory
       && shell
@@ -1024,27 +1223,17 @@ pub async fn set_up_workplace(
         .code
         == 0
     {
-      continue;
+      return;
     }
 
     if place.signs_in_there {
       hands.say(&format!("{node}: login {}: not signed in there", login.account));
     } else {
-      missing.push(format!(
+      self.missing.push(format!(
         "login {}: no token for the work nodes; on this machine, run {}",
         login.account, login.token_command
       ));
     }
-  }
-
-  SetupOutcome {
-    home: Some(home),
-    root: Some(root),
-    missing,
-    herdr_socket,
-    copied,
-    confinement,
-    claude,
   }
 }
 

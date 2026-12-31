@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use chrono::{FixedOffset, TimeZone};
+use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use herdr::{AGENT_BLOCKED, Fault, Herdr, RUN_TOKEN, TOO_LARGE};
 use policy::door_words::DOOR_WORDS;
@@ -383,27 +384,69 @@ fn holds_talk(place: &Place) -> bool {
 pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -> Result<Ending, String> {
   let received_at = now_ms();
   let herdr = send.seat.herdr();
-
   let machine = ground.machine();
 
   if let Some(why) = socket_refusal(herdr.socket(), &machine) {
     return Err(why);
   }
 
-  let machine_config = ClaudeCode::machine_config_dir(&machine);
-  let records_dir = send
-    .env
-    .get("CLAUDE_CONFIG_DIR")
-    .filter(|dir| !dir.is_empty())
-    .map_or_else(|| machine_config.clone(), PathBuf::from);
-  let record = ClaudeCode::records_under(&records_dir, Path::new(&send.cwd), &send.session).swap_remove(0);
-  let trust_config = config_file(
-    &send
-      .env
-      .get("CLAUDE_CONFIG_DIR")
-      .filter(|dir| !dir.is_empty())
-      .map_or_else(|| machine.home().to_path_buf(), PathBuf::from),
-  );
+  let mut door = open_door(ground, send, watch, &machine).await?;
+  let from = door.observed;
+
+  bound_take(&mut door, received_at);
+
+  // Begun before the window opens, so a reading of this send is none counted already.
+  let mut readings = door
+    .reading_place()
+    .map(|place| TokenReadings::new(place.to_path_buf(), Some(send.session.clone()), now_ms()));
+  let pane = open_window(&mut door).await?;
+
+  door.row.set("paneId", json!(pane));
+  door.liveness.pane(&pane);
+  door.liveness.write(&ground.db).await;
+  name_standing_row(&mut door, from);
+
+  let mut attempted = false;
+  let mut ending = End::Exited;
+  // Held on the heap: the wait is the deepest future of a send.
+  let watching = Box::pin(watch_run(&mut door, &pane, from, &mut attempted, &mut ending));
+  let watched = match readings.as_mut() {
+    Some(readings) => readings.look_beside(ground, watching).await,
+    None => watching.await,
+  };
+
+  // The last look comes before the pane is closed and a place of the send's own is deleted.
+  if let Some(readings) = readings.as_mut() {
+    await_limit_reading(&mut door, &watched, received_at, from).await;
+    readings.look(ground).await;
+  }
+
+  // The asks opened on the send's calls close with it, and so does a wait it told.
+  door.watch.call_ended(None).await;
+  door.take_settled().await;
+
+  if watched.is_err() {
+    ending = End::Cancelled;
+  }
+
+  close_liveness(&mut door, &watched).await;
+
+  match &send.seat {
+    Seat::Standing(home) => end_standing(&mut door, home, &pane, attempted, ending).await,
+    Seat::Own(..) => end_own(&mut door, &pane, attempted, ending).await,
+  }
+
+  watched
+}
+
+// The send's row and liveness kept, and the state the watch reads it through.
+async fn open_door<'a, W: Watch>(
+  ground: &'a Ground,
+  send: &'a ResidentRun,
+  watch: &'a mut W,
+  machine: &Machine,
+) -> Result<Door<'a, W>, String> {
+  let (record, trust_config) = record_and_trust(send, machine);
   let mut tail = Tail::at_end(&record);
   let from = tail.count();
   // A send of a standing program is for the agent whose program it is, where the caller names none.
@@ -433,37 +476,15 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     Seat::Standing(home) => Some((Place::of(&ground.roots.data, &home.agent), home)),
     Seat::Own(..) => None,
   };
-  // The send's liveness row names every record its wait reads: the session's, and the status line and
-  // hooks of the place the program answers to — a standing program's own, or the place a pane of the
-  // send's own was stood with its hooks on.
-  let mut read = vec![record.clone()];
+  let place = standing.as_ref().map(|(place, _)| place);
+  let liveness = keep_liveness(ground, send, place, row.id(), &record).await;
 
-  if let Some((place, _)) = &standing {
-    read.extend([status_file(&place.path), hooks_file(&place.path)]);
-  }
-
-  if let Seat::Own(_, Some(place)) = &send.seat {
-    read.push(status_file(&place.path));
-
-    if place.hooks {
-      read.push(hooks_file(&place.path));
-    }
-  }
-
-  let mut liveness = Liveness::new(row.id(), &send.name, &send.line, &send.session, read);
-
-  if let Err(why) = super::liveness::prune(&ground.db, now_ms()).await {
-    eprintln!("{}: the liveness rows past their week: {why:?}", send.name);
-  }
-
-  liveness.write(&ground.db).await;
-
-  let mut door = Door {
+  Ok(Door {
     ground,
     send,
-    record: record.clone(),
+    record,
     watch,
-    herdr,
+    herdr: send.seat.herdr(),
     standing,
     tail,
     row,
@@ -483,7 +504,67 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     sent_from: None,
     timed: vec![],
     talk: None,
-  };
+  })
+}
+
+// The session's record and the file the program's folder trust is written in.
+fn record_and_trust(send: &ResidentRun, machine: &Machine) -> (PathBuf, PathBuf) {
+  let machine_config = ClaudeCode::machine_config_dir(machine);
+  let records_dir = send
+    .env
+    .get("CLAUDE_CONFIG_DIR")
+    .filter(|dir| !dir.is_empty())
+    .map_or_else(|| machine_config.clone(), PathBuf::from);
+  let record = ClaudeCode::records_under(&records_dir, Path::new(&send.cwd), &send.session).swap_remove(0);
+  let trust_config = config_file(
+    &send
+      .env
+      .get("CLAUDE_CONFIG_DIR")
+      .filter(|dir| !dir.is_empty())
+      .map_or_else(|| machine.home().to_path_buf(), PathBuf::from),
+  );
+
+  (record, trust_config)
+}
+
+async fn keep_liveness(
+  ground: &Ground,
+  send: &ResidentRun,
+  standing: Option<&Place>,
+  id: &str,
+  record: &Path,
+) -> Liveness {
+  // The send's liveness row names every record its wait reads: the session's, and the status line and
+  // hooks of the place the program answers to — a standing program's own, or the place a pane of the
+  // send's own was stood with its hooks on.
+  let mut read = vec![record.to_path_buf()];
+
+  if let Some(place) = standing {
+    read.extend([status_file(&place.path), hooks_file(&place.path)]);
+  }
+
+  if let Seat::Own(_, Some(place)) = &send.seat {
+    read.push(status_file(&place.path));
+
+    if place.hooks {
+      read.push(hooks_file(&place.path));
+    }
+  }
+
+  let mut liveness = Liveness::new(id, &send.name, &send.line, &send.session, read);
+
+  if let Err(why) = super::liveness::prune(&ground.db, now_ms()).await {
+    eprintln!("{}: the liveness rows past their week: {why:?}", send.name);
+  }
+
+  liveness.write(&ground.db).await;
+
+  liveness
+}
+
+// A live talk's times begun, and the bound the program is held to until it takes the send.
+fn bound_take<W: Watch>(door: &mut Door<'_, W>, received_at: i64) {
+  let send = door.send;
 
   let talking = door.standing.as_ref().is_some_and(|(place, _)| holds_talk(place));
 
@@ -510,40 +591,36 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
       false => door.watch.local_take(),
     });
   }
+}
 
-  // Begun before the window opens, so a reading of this send is none counted already.
-  let mut readings = door
-    .reading_place()
-    .map(|place| TokenReadings::new(place.to_path_buf(), Some(send.session.clone()), now_ms()));
+// The window the send goes into: the standing program's pane, or one opened for the send alone.
+async fn open_window<W: Watch>(door: &mut Door<'_, W>) -> Result<String, String> {
+  let send = door.send;
   let opened = match &send.seat {
-    Seat::Standing(home) => stand(&mut door, home).await,
-    Seat::Own(..) => open_own(&mut door).await,
+    Seat::Standing(home) => stand(door, home).await,
+    Seat::Own(..) => open_own(door).await,
   };
   // Whatever the run starts once its program stands is the run's (docs/run-groups.md, 「A run in a standing
   // program」); a person's send waited out before it is not.
   door.began = crate::run_groups::ticks_now();
-  let pane = match opened {
-    Ok(pane) => pane,
-    Err(why) => {
-      door.take_settled().await;
-      door.close("launch-error").await;
-      door.liveness.close(&ground.db, "failed", &why).await;
 
-      return Err(why);
-    }
-  };
+  if let Err(why) = &opened {
+    door.take_settled().await;
+    door.close("launch-error").await;
+    door.liveness.close(&door.ground.db, "failed", why).await;
+  }
 
-  door.row.set("paneId", json!(pane));
-  door.liveness.pane(&pane);
-  door.liveness.write(&ground.db).await;
+  opened
+}
 
-  // A send of a standing program says so on its row, with where its record is read from and which process
-  // the program was, since the pane outlives the send and cannot be what closes it.
+// A send of a standing program says so on its row, with where its record is read from and which process
+// the program was, since the pane outlives the send and cannot be what closes it.
+fn name_standing_row<W: Watch>(door: &mut Door<'_, W>, from: usize) {
   if let Some((place, _)) = &door.standing {
     let running = place.running();
     let resident = json!({
       "place": place.path,
-      "record": record,
+      "record": door.record,
       "from": from,
       "pid": running.as_ref().map(|running| running.pid),
       "birth": running.as_ref().and_then(|running| running.birth.clone()),
@@ -551,109 +628,97 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
 
     door.row.set("resident", resident);
   }
+}
 
-  let mut attempted = false;
-  let mut ending = End::Exited;
-  // Held on the heap: the wait is the deepest future of a send.
-  let watching = Box::pin(watch_run(&mut door, &pane, from, &mut attempted, &mut ending));
-  let watched = match readings.as_mut() {
-    Some(readings) => readings.look_beside(ground, watching).await,
-    None => watching.await,
-  };
+// The token's reading waited for where the send ended on a limit, whose error names no reset.
+async fn await_limit_reading<W: Watch>(
+  door: &mut Door<'_, W>,
+  watched: &Result<Ending, String>,
+  received_at: i64,
+  from: usize,
+) {
+  if let Ok(Ending::Errored { error, kind }) = watched
+    && matches!(of_errored(error, kind.as_deref(), &door.send.name), Failure::Limit { .. })
+  {
+    let bound = door.ground.status_after();
 
-  // The last look comes before the pane is closed and a place of the send's own is deleted.
-  if let Some(readings) = readings.as_mut() {
-    if let Ok(Ending::Errored { error, kind }) = &watched
-      && matches!(of_errored(error, kind.as_deref(), &send.name), Failure::Limit { .. })
-    {
-      let bound = ground.status_after();
-
-      await_token_reading(&mut door, received_at, from, bound).await;
-    }
-
-    readings.look(ground).await;
+    await_token_reading(door, received_at, from, bound).await;
   }
+}
 
-  // The asks opened on the send's calls close with it, and so does a wait it told.
-  door.watch.call_ended(None).await;
-  door.take_settled().await;
-
-  let watched = match watched {
-    Ok(done) => Ok(done),
-    Err(why) => {
-      ending = End::Cancelled;
-      Err(why)
-    }
-  };
-
+// What the send came to kept on its liveness row, its question withdrawn and its shells kept.
+async fn close_liveness<W: Watch>(door: &mut Door<'_, W>, watched: &Result<Ending, String>) {
   door.feed().await;
   // A question still being put is about a pane that is going away.
   door.questions.withdraw();
 
-  match &watched {
+  match watched {
     Ok(ended) => {
       super::liveness::kept_ending(ended.word());
-      door.liveness.close(&ground.db, ended.word(), &ended.detail()).await
+      door.liveness.close(&door.ground.db, ended.word(), &ended.detail()).await
     }
-    Err(why) => door.liveness.close(&ground.db, "failed", why).await,
+    Err(why) => door.liveness.close(&door.ground.db, "failed", why).await,
   }
 
   door.keep_shells().await;
+}
 
-  match &send.seat {
-    Seat::Standing(home) => {
-      // The program and its pane stay for the next send; the run it was ends here, and the place says so
-      // to the program's status line.
-      if let Some((place, _)) = &door.standing {
-        let _ = end_run(&place.path, now_ms());
-      }
+// The program and its pane stay for the next send; the run it was ends here, and the place says so
+// to the program's status line.
+async fn end_standing<W: Watch>(
+  door: &mut Door<'_, W>,
+  home: &Home,
+  pane: &str,
+  attempted: bool,
+  ending: End,
+) {
+  if let Some((place, _)) = &door.standing {
+    let _ = end_run(&place.path, now_ms());
+  }
 
-      if !door.row.ended() {
-        door.close(if attempted { ending.word() } else { "launch-error" }).await;
-      }
+  if !door.row.ended() {
+    door.close(if attempted { ending.word() } else { "launch-error" }).await;
+  }
 
-      door.finish_children().await;
+  door.finish_children().await;
 
-      // A supervisor's program keeps what its sends start; a worker's and a co-work branch checkout's
-      // run ends what it started.
-      if let Some(place) = door.ends_here() {
-        let program = place.running().map(|running| running.pid);
-        let ended = crate::run_groups::end_of_standing_run(
-          &ground.roots.data,
-          door.row.id(),
-          &send.name,
-          &place.path,
-          door.began,
-          program,
-        )
-        .await;
+  // A supervisor's program keeps what its sends start; a worker's and a co-work branch checkout's
+  // run ends what it started.
+  if let Some(place) = door.ends_here() {
+    let program = place.running().map(|running| running.pid);
+    let ended = crate::run_groups::end_of_standing_run(
+      &door.ground.roots.data,
+      door.row.id(),
+      &door.send.name,
+      &place.path,
+      door.began,
+      program,
+    )
+    .await;
 
-        if let Some(line) = ended {
-          println!("{line}");
-        }
-      }
-
-      // A label that named the run goes back to what the agent is, once the row is closed.
-      home.rest(&pane).await;
-    }
-    Seat::Own(..) => {
-      // Closed before the archive's writes, so a broken archive never strands the program.
-      let _ = herdr.call("pane.close", json!({ "pane_id": pane }), None).await;
-
-      if !door.row.ended() {
-        door.settle_own(&pane, attempted, ending).await;
-      }
-
-      door.finish_children().await;
-
-      // Whatever the run started ends with it before the send is handed back (docs/run-groups.md).
-      if let Some(line) = crate::run_groups::end_of_run(&ground.roots.data, door.row.id()).await {
-        println!("{line}");
-      }
+    if let Some(line) = ended {
+      println!("{line}");
     }
   }
 
-  watched
+  // A label that named the run goes back to what the agent is, once the row is closed.
+  home.rest(pane).await;
+}
+
+async fn end_own<W: Watch>(door: &mut Door<'_, W>, pane: &str, attempted: bool, ending: End) {
+  // Closed before the archive's writes, so a broken archive never strands the program.
+  let _ = door.herdr.call("pane.close", json!({ "pane_id": pane }), None).await;
+
+  if !door.row.ended() {
+    door.settle_own(pane, attempted, ending).await;
+  }
+
+  door.finish_children().await;
+
+  // Whatever the run started ends with it before the send is handed back (docs/run-groups.md).
+  if let Some(line) = crate::run_groups::end_of_run(&door.ground.roots.data, door.row.id()).await {
+    println!("{line}");
+  }
 }
 
 // A send on a token waited out, no longer than `bound`, for the reading the program makes after its end: the

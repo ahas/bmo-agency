@@ -82,13 +82,19 @@ async fn seats_on(
         .as_deref()
         .map_or_else(|| agent.open_to_unnamed(held.run_place()), |wanted| wanted == agent.name)
   });
-  let mut seats: Vec<Seat> = vec![];
   // Peak hours are each agent's own, judged ahead of its roads and never kept in `judged`, which agents share.
   let peaks = match held.under_way {
     true => Peaks::default(),
     false => Peaks::read(&ground.db, on.clone()).await.map_err(|why| why.error)?,
   };
-  let now = peak_hours::now();
+  let mut judging = Judging {
+    ground,
+    held,
+    role,
+    peaks,
+    now: peak_hours::now(),
+    judged: vec![],
+  };
 
   if held.provider.is_empty() {
     // An agent that follows its asker takes the request on its asking supervisor's road; one that names no road
@@ -101,123 +107,17 @@ async fn seats_on(
         .and_then(|supervisor| supervisor.road()),
       _ => None,
     };
-    // One road, the login it names with it, is asked of its provider once, whichever agents stand on it.
-    let mut judged: Vec<RoadJudged> = vec![];
+    let mut seats: Vec<Seat> = vec![];
 
     for agent in on {
-      // The asker's road first where the agent follows it, then the agent's own, which stands where no
-      // supervisor's road does or where that road cannot answer now, then its fallbacks in order, each asked
-      // only where the road before it cannot answer for a clear reason.
-      let asker = followed.clone().filter(|_| role.follows(agent));
-      let asker_road = asker.as_ref().map(|asker| format!("{}/{}", asker.provider, asker.model));
-      // The agent's own road stands even where it is the asker's: its judgement is the asker's, read once, so a
-      // refusal of no clear reason there gives way to no fallback.
-      let roads: Vec<Entry> = agent.walk();
-
-      if asker.is_none() && roads.is_empty() {
-        continue;
-      }
-
-      let carrying = crate::supply::seat_logins(ground, agent).await;
-
-      let mut refusals: Vec<String> = vec![];
-      let mut taken: Option<Entry> = None;
-      let mut asker_refused: Option<String> = None;
-      let mut fell_back: Option<String> = None;
-      let mut moved: Option<(Option<crate::road::Road>, Entry)> = None;
-      let mut in_use_spent = false;
-
-      if let Some(asker) = &asker {
-        let answered = match peak_refused(&peaks, agent, asker, now) {
-          Some(refused) => Err(refused),
-          None => answers_now(ground, role, asker, carrying, &mut judged).await?,
-        };
-
-        match answered {
-          Ok(()) => taken = Some(asker.clone()),
-          Err(refused) => {
-            asker_refused = Some(refused.why.clone());
-            refusals.push(refused.why);
-          }
-        }
-      }
-
-      if taken.is_none() {
-        let mut before: Option<(String, String)> = None;
-
-        for (at, road) in roads.iter().enumerate() {
-          let fallback = at > 0;
-
-          if fallback && !fallbacks {
-            break;
-          }
-
-          let answered = match peak_refused(&peaks, agent, road, now) {
-            Some(refused) => Err(refused),
-            None => answers_in_list(ground, role, &roads, at, carrying, &mut judged).await?,
-          };
-
-          match answered {
-            Ok(()) => {
-              if let (true, Some((road_words, why))) = (fallback, &before) {
-                fell_back = Some(format!(
-                  "on its fallback road {}/{} (fallback {at}), its road {road_words} cannot answer now: {}",
-                  road.provider,
-                  road.model,
-                  one_line(why)
-                ));
-
-                if in_use_spent {
-                  moved = Some((agent.road_in_use.clone(), road.clone()));
-                }
-              }
-
-              taken = Some(road.clone());
-              break;
-            }
-            Err(refused) => {
-              let clear = refused.clear;
-
-              if at == 0 {
-                in_use_spent = refused.spent;
-              }
-
-              before = Some((format!("{}/{}", road.provider, road.model), refused.why.clone()));
-              refusals.push(refused.why);
-
-              if !clear {
-                break;
-              }
-            }
-          }
-        }
-      }
-
-      // The asker's road answered first where it was tried, so a refusal before a road taken is the asker's.
-      let passed_over = match (&taken, &asker_road, &asker_refused) {
-        (Some(_), Some(asker_road), Some(why)) => Some(format!(
-          "it follows {}, whose road {asker_road} cannot answer now: {}",
-          held.asked_by.as_deref().unwrap_or_default(),
-          one_line(why)
-        )),
-        _ => None,
-      };
-
-      seats.push(Seat {
-        agent: agent.name.clone(),
-        road: taken.ok_or_else(|| refusals.join("; on its own road, ")),
-        passed_over,
-        fell_back,
-        moved,
-      });
+      seats.extend(judging.own_road_seat(agent, followed.as_ref(), fallbacks).await?);
     }
 
     return Ok(seats);
   }
 
-  let named: Vec<&crate::role_agents::RoleAgent> =
-    on.clone().filter(|agent| agent.on(&held.provider, &held.model)).collect();
-  let taken: Vec<&crate::role_agents::RoleAgent> = match named.is_empty() {
+  let named: Vec<&RoleAgent> = on.clone().filter(|agent| agent.on(&held.provider, &held.model)).collect();
+  let taken: Vec<&RoleAgent> = match named.is_empty() {
     false => named,
     // None on it first: the seats that hold it as a fallback, and those that name no road.
     true => on
@@ -225,136 +125,263 @@ async fn seats_on(
       .collect(),
   };
 
-  if taken.is_empty() {
-    return Ok(seats);
+  judging.named_road_seats(taken).await
+}
+
+// What the seats of one request are judged by.
+struct Judging<'a> {
+  ground: &'a Ground,
+  held: &'a Request,
+  role: &'a AgentRole,
+  peaks: Peaks,
+  now: i64,
+  // One road, the login it names with it, is asked of its provider once, whichever agents stand on it.
+  judged: Vec<RoadJudged>,
+}
+
+// One agent's roads as they are walked: what each refused road said and what the road taken came after.
+#[derive(Default)]
+struct Walk {
+  refusals: Vec<String>,
+  fell_back: Option<String>,
+  moved: Option<(Option<crate::road::Road>, Entry)>,
+  // The road refused last and why.
+  before: Option<(String, String)>,
+  in_use_spent: bool,
+}
+
+impl Walk {
+  // The road at `at` answered; past the first, what it stands in for is said.
+  fn taken(&mut self, agent: &RoleAgent, at: usize, road: &Entry) {
+    if let (true, Some((road_words, why))) = (at > 0, &self.before) {
+      self.fell_back = Some(format!(
+        "on its fallback road {}/{} (fallback {at}), its road {road_words} cannot answer now: {}",
+        road.provider,
+        road.model,
+        one_line(why)
+      ));
+
+      if self.in_use_spent {
+        self.moved = Some((agent.road_in_use.clone(), road.clone()));
+      }
+    }
+  }
+
+  // The road refused; whether the road after it may be asked.
+  fn refused(&mut self, road: &Entry, refused: Refused) -> bool {
+    self.before = Some((format!("{}/{}", road.provider, road.model), refused.why.clone()));
+    self.refusals.push(refused.why);
+    refused.clear
+  }
+
+  fn seat(self, agent: &RoleAgent, road: Option<Entry>, passed_over: Option<String>) -> Seat {
+    Seat {
+      agent: agent.name.clone(),
+      road: road.ok_or_else(|| self.refusals.join("; on its own road, ")),
+      passed_over,
+      fell_back: self.fell_back,
+      moved: self.moved,
+    }
+  }
+}
+
+// A seat whose road was not walked: taken or refused as said.
+fn bare_seat(agent: &RoleAgent, road: Result<Entry, String>) -> Seat {
+  Seat {
+    agent: agent.name.clone(),
+    road,
+    passed_over: None,
+    fell_back: None,
+    moved: None,
+  }
+}
+
+impl Judging<'_> {
+  // An agent's seat for a request that names no road; none for an agent with no road to ask.
+  async fn own_road_seat(
+    &mut self,
+    agent: &RoleAgent,
+    followed: Option<&Entry>,
+    fallbacks: bool,
+  ) -> Result<Option<Seat>, Fault> {
+    // The asker's road first where the agent follows it, then the agent's own, which stands where no
+    // supervisor's road does or where that road cannot answer now, then its fallbacks in order, each asked
+    // only where the road before it cannot answer for a clear reason.
+    let asker = followed.filter(|_| self.role.follows(agent));
+    let asker_road = asker.map(|asker| format!("{}/{}", asker.provider, asker.model));
+    // The agent's own road stands even where it is the asker's: its judgement is the asker's, read once, so a
+    // refusal of no clear reason there gives way to no fallback.
+    let roads: Vec<Entry> = agent.walk();
+
+    if asker.is_none() && roads.is_empty() {
+      return Ok(None);
+    }
+
+    let carrying = crate::supply::seat_logins(self.ground, agent).await;
+    let mut walk = Walk::default();
+    let mut taken: Option<Entry> = None;
+    let mut asker_refused: Option<String> = None;
+
+    if let Some(asker) = asker {
+      let answered = match peak_refused(&self.peaks, agent, asker, self.now) {
+        Some(refused) => Err(refused),
+        None => answers_now(self.ground, self.role, asker, carrying, &mut self.judged).await?,
+      };
+
+      match answered {
+        Ok(()) => taken = Some(asker.clone()),
+        Err(refused) => {
+          asker_refused = Some(refused.why.clone());
+          walk.refusals.push(refused.why);
+        }
+      }
+    }
+
+    if taken.is_none() {
+      for (at, road) in roads.iter().enumerate() {
+        if at > 0 && !fallbacks {
+          break;
+        }
+
+        let answered = match peak_refused(&self.peaks, agent, road, self.now) {
+          Some(refused) => Err(refused),
+          None => answers_in_list(self.ground, self.role, &roads, at, carrying, &mut self.judged).await?,
+        };
+
+        match answered {
+          Ok(()) => {
+            walk.taken(agent, at, road);
+            taken = Some(road.clone());
+            break;
+          }
+          Err(refused) => {
+            if at == 0 {
+              walk.in_use_spent = refused.spent;
+            }
+
+            if !walk.refused(road, refused) {
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // The asker's road answered first where it was tried, so a refusal before a road taken is the asker's.
+    let passed_over = match (&taken, &asker_road, &asker_refused) {
+      (Some(_), Some(asker_road), Some(why)) => Some(format!(
+        "it follows {}, whose road {asker_road} cannot answer now: {}",
+        self.held.asked_by.as_deref().unwrap_or_default(),
+        one_line(why)
+      )),
+      _ => None,
+    };
+
+    Ok(Some(walk.seat(agent, taken, passed_over)))
   }
 
   // An agent on the road the request names is judged on its own roads of that provider and model, the login each
   // names with it, in its order: each asked only where the one before it cannot answer for a clear reason, as the
   // run that goes out there walks it (docs/role-agents.md, 「An agent's roads」). An agent that names no road takes
   // the request's road as asked.
-  let mut judged: Vec<RoadJudged> = vec![];
-  let mut asked: Option<Result<Entry, String>> = None;
+  async fn named_road_seats(&mut self, taken: Vec<&RoleAgent>) -> Result<Vec<Seat>, Fault> {
+    let held = self.held;
+    let mut seats: Vec<Seat> = vec![];
+    let mut asked: Option<Result<Entry, String>> = None;
 
-  for agent in taken {
-    let own: Vec<Entry> = agent
-      .walk()
-      .into_iter()
-      .filter(|road| road.provider == held.provider && road.model == held.model)
-      .map(|road| Entry {
-        effort: held.effort.clone().or(road.effort.clone()),
-        ..road
-      })
-      .collect();
+    for agent in taken {
+      let own: Vec<Entry> = agent
+        .walk()
+        .into_iter()
+        .filter(|road| road.provider == held.provider && road.model == held.model)
+        .map(|road| Entry {
+          effort: held.effort.clone().or(road.effort.clone()),
+          ..road
+        })
+        .collect();
 
-    if own.is_empty() {
-      let named = Entry {
-        provider: held.provider.clone(),
-        account: None,
-        model: held.model.clone(),
-        effort: None,
-        thinking: None,
-        thinking_budget: None,
-        answer_tokens: None,
-        advisor: None,
-        subagent_model: None,
+      let seat = match own.is_empty() {
+        true => self.asked_road_seat(agent, &mut asked).await?,
+        false => self.listed_road_seat(agent, &own).await?,
       };
 
-      if let Some(refused) = peak_refused(&peaks, agent, &named, now) {
-        seats.push(Seat {
-          agent: agent.name.clone(),
-          road: Err(refused.why),
-          passed_over: None,
-          fell_back: None,
-          moved: None,
-        });
-        continue;
-      }
-
-      let road = match &asked {
-        Some(road) => road.clone(),
-        None => {
-          let road = road_of(ground, held, role).await?;
-
-          asked = Some(road.clone());
-          road
-        }
-      };
-
-      seats.push(Seat {
-        agent: agent.name.clone(),
-        road,
-        passed_over: None,
-        fell_back: None,
-        moved: None,
-      });
-      continue;
+      seats.push(seat);
     }
 
-    let carrying = crate::supply::seat_logins(ground, agent).await;
-    let mut refusals: Vec<String> = vec![];
-    let mut chosen: Option<Entry> = None;
-    let mut fell_back: Option<String> = None;
-    let mut before: Option<(String, String)> = None;
-    let mut moved: Option<(Option<crate::road::Road>, Entry)> = None;
-    let mut in_use_spent = false;
+    Ok(seats)
+  }
+
+  // The seat of an agent that names no road of the request's: the road as asked, read once for every such agent.
+  async fn asked_road_seat(
+    &mut self,
+    agent: &RoleAgent,
+    asked: &mut Option<Result<Entry, String>>,
+  ) -> Result<Seat, Fault> {
+    let named = Entry {
+      provider: self.held.provider.clone(),
+      account: None,
+      model: self.held.model.clone(),
+      effort: None,
+      thinking: None,
+      thinking_budget: None,
+      answer_tokens: None,
+      advisor: None,
+      subagent_model: None,
+    };
+
+    if let Some(refused) = peak_refused(&self.peaks, agent, &named, self.now) {
+      return Ok(bare_seat(agent, Err(refused.why)));
+    }
+
+    let road = match asked {
+      Some(road) => road.clone(),
+      None => {
+        let road = road_of(self.ground, self.held, self.role).await?;
+
+        *asked = Some(road.clone());
+        road
+      }
+    };
+
+    Ok(bare_seat(agent, road))
+  }
+
+  async fn listed_road_seat(&mut self, agent: &RoleAgent, own: &[Entry]) -> Result<Seat, Fault> {
+    let carrying = crate::supply::seat_logins(self.ground, agent).await;
     let in_use = agent.road();
+    let mut walk = Walk::default();
+    let mut chosen: Option<Entry> = None;
 
     for (at, road) in own.iter().enumerate() {
-      let answered = match peak_refused(&peaks, agent, road, now) {
+      let answered = match peak_refused(&self.peaks, agent, road, self.now) {
         Some(refused) => Err(refused),
-        None => answers_now(ground, role, road, carrying, &mut judged).await?,
+        None => answers_now(self.ground, self.role, road, carrying, &mut self.judged).await?,
       };
 
       match answered {
         Ok(()) => {
-          if let (true, Some((road_words, why))) = (at > 0, &before) {
-            fell_back = Some(format!(
-              "on its fallback road {}/{} (fallback {at}), its road {road_words} cannot answer now: {}",
-              road.provider,
-              road.model,
-              one_line(why)
-            ));
-
-            if in_use_spent {
-              moved = Some((agent.road_in_use.clone(), road.clone()));
-            }
-          }
-
+          walk.taken(agent, at, road);
           chosen = Some(road.clone());
           break;
         }
         Err(refused) => {
-          let clear = refused.clear;
-
           if at == 0 {
-            in_use_spent = refused.spent
+            walk.in_use_spent = refused.spent
               && in_use.as_ref().is_some_and(|in_use| {
                 (&in_use.provider, &in_use.model, &in_use.account)
                   == (&road.provider, &road.model, &road.account)
               });
           }
 
-          before = Some((format!("{}/{}", road.provider, road.model), refused.why.clone()));
-          refusals.push(refused.why);
-
-          if !clear {
+          if !walk.refused(road, refused) {
             break;
           }
         }
       }
     }
 
-    seats.push(Seat {
-      agent: agent.name.clone(),
-      road: chosen.ok_or_else(|| refusals.join("; on its own road, ")),
-      passed_over: None,
-      fell_back,
-      moved,
-    });
+    Ok(walk.seat(agent, chosen, None))
   }
-
-  Ok(seats)
 }
 
 /// The road a run of the role could go out on now over its switched-on seats, each seat's roads walked with its own

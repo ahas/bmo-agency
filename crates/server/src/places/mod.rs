@@ -125,6 +125,40 @@ impl Places {
   /// the heads is done.
   pub fn stand(self, watch: Option<herdr::picture::Watch>) {
     let own = self.ground.roots.own_data_root();
+
+    self.settle_at_start(own);
+
+    match watch {
+      Some(watch) => self.follow_attachments(watch),
+      // With no herdr to attach to there is no head to stand, so the places stand as they are.
+      None => self.ground.readiness.stood(),
+    }
+
+    self.clock_heads(own);
+
+    // The bases' mains brought up on a clock of their own, since each fetches its remote.
+    if own {
+      self.clock_base_mains();
+    }
+
+    self.clock_nodes();
+
+    if own {
+      self.declare_to_the_account_service();
+      self.clock_links();
+
+      // A test's server binds nothing: the units are the machine's, not its ground's.
+      if !self.ground.testing() {
+        self.clock_background_processors();
+        self.clock_background_memory();
+        self.clock_background_disk();
+      }
+
+      self.clock_run_groups();
+    }
+  }
+
+  fn settle_at_start(&self, own: bool) {
     let starting = self.clone();
 
     tokio::spawn(async move {
@@ -136,31 +170,30 @@ impl Places {
         settle_supports(&starting.ground).await;
       }
     });
+  }
 
-    if let Some(watch) = watch {
-      let attaching = self.clone();
-      let mut attachments = watch.attachments();
+  fn follow_attachments(&self, watch: herdr::picture::Watch) {
+    let attaching = self.clone();
+    let mut attachments = watch.attachments();
 
-      // An attachment made before this follower began is acted on at once, and every one after as it
-      // comes.
-      tokio::spawn(async move {
-        loop {
-          let attached = *attachments.borrow_and_update() > 0;
+    // An attachment made before this follower began is acted on at once, and every one after as it
+    // comes.
+    tokio::spawn(async move {
+      loop {
+        let attached = *attachments.borrow_and_update() > 0;
 
-          if attached {
-            attaching.on_attached().await;
-          }
-
-          if attachments.changed().await.is_err() {
-            break;
-          }
+        if attached {
+          attaching.on_attached().await;
         }
-      });
-    } else {
-      // With no herdr to attach to there is no head to stand, so the places stand as they are.
-      self.ground.readiness.stood();
-    }
 
+        if attachments.changed().await.is_err() {
+          break;
+        }
+      }
+    });
+  }
+
+  fn clock_heads(&self, own: bool) {
     let clocked = self.clone();
 
     tokio::spawn(every("heads' clock", HEADS_PASS, HEADS_PASS, move || {
@@ -179,18 +212,19 @@ impl Places {
         Ok(())
       }
     }));
+  }
 
-    // The bases' mains brought up on a clock of their own, since each fetches its remote.
-    if own {
-      let fetching = self.clone();
+  fn clock_base_mains(&self) {
+    let fetching = self.clone();
 
-      tokio::spawn(every("bases' mains", BASE_MAINS_PASS, BASE_MAINS_PASS, move || {
-        let places = fetching.clone();
+    tokio::spawn(every("bases' mains", BASE_MAINS_PASS, BASE_MAINS_PASS, move || {
+      let places = fetching.clone();
 
-        async move { base_mains::pass(&places.ground, base_mains::Remote::Fetched).await.map(drop) }
-      }));
-    }
+      async move { base_mains::pass(&places.ground, base_mains::Remote::Fetched).await.map(drop) }
+    }));
+  }
 
+  fn clock_nodes(&self) {
     let noding = self.clone();
 
     tokio::spawn(every("nodes' clock", Duration::ZERO, NODES_PASS, move || {
@@ -202,112 +236,119 @@ impl Places {
         Ok(())
       }
     }));
+  }
 
-    if own {
-      let declaring = self.clone();
+  fn declare_to_the_account_service(&self) {
+    let declaring = self.clone();
 
-      // The settings agency reads off the delegation chain, declared on the authority as the server stands
-      // (docs/prompt-layers.md, 「The settings agency declares」); a resolution that finds a kind undeclared
-      // declares them again.
-      tokio::spawn(async move {
-        if let Err(why) = crate::chain::declare(&crate::apps::service(&declaring.ground)).await {
-          eprintln!("agency: the delegation chain's kinds were not declared: {why}");
-        }
-      });
-
-      let designing = self.clone();
-
-      // The relations the unit's design holds (relations.toml), declared under its own key as soon as the account
-      // service answers.
-      tokio::spawn(async move {
-        crate::designed::declare(&crate::apps::service(&designing.ground), &designing.ground.roots.data)
-          .await;
-      });
-
-      let linking = self.clone();
-
-      tokio::spawn(paced("node links' clock", LINKS_PASS, move || {
-        let places = linking.clone();
-
-        async move { places.settle_links().await.map(|soon| if soon { LINKS_SOON } else { LINKS_PASS }) }
-      }));
-
-      // A test's server binds nothing: the units are the machine's, not its ground's.
-      if !self.ground.testing() {
-        let binder = Arc::new(Binder::here(self.ground.machine()));
-        let ground = self.ground.clone();
-        let period = Duration::from_secs(BACKGROUND_PROCESSORS.pass_seconds);
-
-        tokio::spawn(every("background processors' clock", Duration::ZERO, period, move || {
-          let (binder, ground) = (binder.clone(), ground.clone());
-
-          async move {
-            let percent = BACKGROUND_PROCESSOR_PERCENT.in_force(&ground.db).await;
-            let spared = notice_settings::BACKGROUND_SPARED_UNITS.in_force(&ground.db).await;
-
-            for line in binder.pass(percent.unwrap_or(BACKGROUND_PROCESSORS.percent), &spared).await {
-              println!("background processors: {line}");
-            }
-
-            Ok(())
-          }
-        }));
-
-        let pass = Arc::new(memory::Pass::here(self.ground.machine()));
-        let ground = self.ground.clone();
-        let period = Duration::from_secs(BACKGROUND_MEMORY.pass_seconds);
-
-        tokio::spawn(every("background memory clock", Duration::ZERO, period, move || {
-          let (pass, ground) = (pass.clone(), ground.clone());
-
-          async move {
-            // A list that cannot be read is no empty list: the pass is skipped rather than lifting what it names.
-            let spared = notice_settings::BACKGROUND_SPARED_UNITS.read(&ground.db).await?;
-            let unswapped = notice_settings::UNSWAPPED_UNITS.read(&ground.db).await?;
-            let percent = BACKGROUND_MEMORY_PERCENT.in_force(&ground.db).await;
-            let percent = percent.unwrap_or(BACKGROUND_MEMORY.percent);
-
-            for line in pass.run(percent, &spared, &unswapped, Instant::now()).await {
-              println!("background memory: {line}");
-            }
-
-            Ok(())
-          }
-        }));
-
-        let pass = Arc::new(disk::Pass::here(self.ground.machine(), self.ground.roots.data.clone()));
-        let ground = self.ground.clone();
-        let period = Duration::from_secs(BACKGROUND_DISK.pass_seconds);
-
-        tokio::spawn(every("background disk clock", Duration::ZERO, period, move || {
-          let (pass, ground) = (pass.clone(), ground.clone());
-
-          async move {
-            let spared = notice_settings::BACKGROUND_SPARED_UNITS.read(&ground.db).await?;
-
-            for line in pass.run(&spared, Instant::now()).await {
-              println!("background disk: {line}");
-            }
-
-            Ok(())
-          }
-        }));
+    // The settings agency reads off the delegation chain, declared on the authority as the server stands
+    // (docs/prompt-layers.md, 「The settings agency declares」); a resolution that finds a kind undeclared
+    // declares them again.
+    tokio::spawn(async move {
+      if let Err(why) = crate::chain::declare(&crate::apps::service(&declaring.ground)).await {
+        eprintln!("agency: the delegation chain's kinds were not declared: {why}");
       }
+    });
 
-      let sweeping = self.clone();
+    let designing = self.clone();
 
-      tokio::spawn(every("run group sweep", SERVERS_PASS, SERVERS_PASS, move || {
-        let places = sweeping.clone();
+    // The relations the unit's design holds (relations.toml), declared under its own key as soon as the account
+    // service answers.
+    tokio::spawn(async move {
+      crate::designed::declare(&crate::apps::service(&designing.ground), &designing.ground.roots.data)
+        .await;
+    });
+  }
 
-        async move {
-          for line in crate::run_groups::sweep(&places.ground.roots.data, None, goes_on).await {
-            println!("{line}");
-          }
+  fn clock_links(&self) {
+    let linking = self.clone();
 
-          Ok(())
+    tokio::spawn(paced("node links' clock", LINKS_PASS, move || {
+      let places = linking.clone();
+
+      async move { places.settle_links().await.map(|soon| if soon { LINKS_SOON } else { LINKS_PASS }) }
+    }));
+  }
+
+  fn clock_background_processors(&self) {
+    let binder = Arc::new(Binder::here(self.ground.machine()));
+    let ground = self.ground.clone();
+    let period = Duration::from_secs(BACKGROUND_PROCESSORS.pass_seconds);
+
+    tokio::spawn(every("background processors' clock", Duration::ZERO, period, move || {
+      let (binder, ground) = (binder.clone(), ground.clone());
+
+      async move {
+        let percent = BACKGROUND_PROCESSOR_PERCENT.in_force(&ground.db).await;
+        let spared = notice_settings::BACKGROUND_SPARED_UNITS.in_force(&ground.db).await;
+
+        for line in binder.pass(percent.unwrap_or(BACKGROUND_PROCESSORS.percent), &spared).await {
+          println!("background processors: {line}");
         }
-      }));
-    }
+
+        Ok(())
+      }
+    }));
+  }
+
+  fn clock_background_memory(&self) {
+    let pass = Arc::new(memory::Pass::here(self.ground.machine()));
+    let ground = self.ground.clone();
+    let period = Duration::from_secs(BACKGROUND_MEMORY.pass_seconds);
+
+    tokio::spawn(every("background memory clock", Duration::ZERO, period, move || {
+      let (pass, ground) = (pass.clone(), ground.clone());
+
+      async move {
+        // A list that cannot be read is no empty list: the pass is skipped rather than lifting what it names.
+        let spared = notice_settings::BACKGROUND_SPARED_UNITS.read(&ground.db).await?;
+        let unswapped = notice_settings::UNSWAPPED_UNITS.read(&ground.db).await?;
+        let percent = BACKGROUND_MEMORY_PERCENT.in_force(&ground.db).await;
+        let percent = percent.unwrap_or(BACKGROUND_MEMORY.percent);
+
+        for line in pass.run(percent, &spared, &unswapped, Instant::now()).await {
+          println!("background memory: {line}");
+        }
+
+        Ok(())
+      }
+    }));
+  }
+
+  fn clock_background_disk(&self) {
+    let pass = Arc::new(disk::Pass::here(self.ground.machine(), self.ground.roots.data.clone()));
+    let ground = self.ground.clone();
+    let period = Duration::from_secs(BACKGROUND_DISK.pass_seconds);
+
+    tokio::spawn(every("background disk clock", Duration::ZERO, period, move || {
+      let (pass, ground) = (pass.clone(), ground.clone());
+
+      async move {
+        let spared = notice_settings::BACKGROUND_SPARED_UNITS.read(&ground.db).await?;
+
+        for line in pass.run(&spared, Instant::now()).await {
+          println!("background disk: {line}");
+        }
+
+        Ok(())
+      }
+    }));
+  }
+
+  fn clock_run_groups(&self) {
+    let sweeping = self.clone();
+
+    tokio::spawn(every("run group sweep", SERVERS_PASS, SERVERS_PASS, move || {
+      let places = sweeping.clone();
+
+      async move {
+        for line in crate::run_groups::sweep(&places.ground.roots.data, None, goes_on).await {
+          println!("{line}");
+        }
+
+        Ok(())
+      }
+    }));
   }
 
   /// What an attachment to herdr puts back: each dev server a job is at work for, then every head. The dev

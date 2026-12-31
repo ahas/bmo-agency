@@ -9,6 +9,7 @@ use agency_server::events::Bus;
 use agency_server::hooks::{HookPoint, Hooks, Remote, kept_token_path, register_remote, wired};
 use agency_server::job_listener::{JobMoment, JobMomentTold, Moment, SessionHandedOver, tell};
 use agency_server::places::Ground;
+use agent_session::SendEnd;
 use axum::Json;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -150,42 +151,13 @@ fn the_job_points_are_registered_by_address_and_outlive_a_restart() {
   }
 }
 
-// One moment of every kind, each with every part it can carry.
-fn every_moment() -> Vec<Moment> {
-  use agency_server::door::resident::RoundStanding;
-  use agency_server::door::stall::{RestingWait, StallChange, Stalled, Waits};
-  use agency_server::door::tool_clock::runlog::{Counts, LogRead};
-  use agency_server::door::tool_clock::{FailingCommand, FinishedRun};
-  use agency_server::job_hold::{Hold, SEAT};
-  use agency_server::job_listener::Resumed;
+fn an_end_with_every_field() -> SendEnd {
   use agent_session::{
     AccountFailure, EngineError, Failure, LiveTask, Opened, Reply, RequestUsage, SendEnd, SpannedAnswer,
     Spend, WentOut, Workflow,
   };
 
-  let log = LogRead {
-    path: "/tmp/run.log".into(),
-    grew_at: 5,
-    lines: vec!["test a ... FAILED".into()],
-    counts: Some(Counts {
-      passed: 3,
-      failed: 1,
-    }),
-  };
-  let stood = RoundStanding {
-    waited: 90,
-    sends_owed: 1,
-    queued: 2,
-  };
-  let worked = Resumed {
-    provider: "claude-code".into(),
-    account: Some("a1".into()),
-    model: "m".into(),
-    session: "s".into(),
-    effort: Some("high".into()),
-    prefix: Some("key".into()),
-  };
-  let end = SendEnd {
+  SendEnd {
     ending: Some("answered".into()),
     reason: Some("why".into()),
     engine_error: Some(EngineError {
@@ -249,7 +221,42 @@ fn every_moment() -> Vec<Moment> {
         ended_at: None,
       }],
     )
+  }
+}
+
+// One moment of every kind, each with every part it can carry.
+fn every_moment() -> Vec<Moment> {
+  use agency_server::door::resident::RoundStanding;
+  use agency_server::door::stall::{RestingWait, StallChange, Stalled, Waits};
+  use agency_server::door::tool_clock::runlog::{Counts, LogRead};
+  use agency_server::door::tool_clock::{FailingCommand, FinishedRun};
+  use agency_server::job_hold::{Hold, SEAT};
+  use agency_server::job_listener::Resumed;
+
+  let log = LogRead {
+    path: "/tmp/run.log".into(),
+    grew_at: 5,
+    lines: vec!["test a ... FAILED".into()],
+    counts: Some(Counts {
+      passed: 3,
+      failed: 1,
+    }),
   };
+  let stood = RoundStanding {
+    waited: 90,
+    sends_owed: 1,
+    queued: 2,
+  };
+  let worked = Resumed {
+    provider: "claude-code".into(),
+    account: Some("a1".into()),
+    model: "m".into(),
+    session: "s".into(),
+    effort: Some("high".into()),
+    prefix: Some("key".into()),
+  };
+  let end = an_end_with_every_field();
+
   vec![
     Moment::Stall(StallChange::Stalled(Stalled {
       since: 1,

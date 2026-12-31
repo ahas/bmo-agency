@@ -3,6 +3,8 @@
 //! provider's removal and reshaping, a name or a label another provider holds, headers that are no headers, and a
 //! field the form does not hold.
 
+use std::path::Path;
+
 use serde_json::{Value, json};
 
 use crate::support::scratch::Scratch;
@@ -72,6 +74,23 @@ async fn laid(scratch: &Scratch, model: &str) -> Vec<(String, Option<String>, Op
   .collect()
 }
 
+// The form a second provider is added by, with the fields a case changes.
+fn form(changes: Value) -> Value {
+  let mut body = json!({
+    "name": "lab-two",
+    "protocol": "openai",
+    "addresses": [{ "node": "main", "url": "https://engine.test/v1/chat/completions" }],
+    "models": ["plain"],
+    "account": 7,
+  });
+
+  for (field, value) in changes.as_object().unwrap() {
+    body[field] = value.clone();
+  }
+
+  body
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_its_models() {
   let scratch = Scratch::new().await;
@@ -96,6 +115,47 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let port = server.port;
 
+  a_provider_is_added_from_its_whole_form(&scratch, port, &key).await;
+
+  the_list_holds_built_in_then_custom(port).await;
+
+  a_change_names_the_fields_it_changes(&scratch, port).await;
+
+  switched_off_it_lays_no_address(&scratch, port).await;
+
+  its_address_is_its_own_and_goes_with_it(&scratch, port, &key).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_form_refuses_a_built_in_change_a_taken_name_and_what_it_does_not_hold() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+  // The relations the account service answers, which hold no administrator.
+  crate::support::relations::Stub::on(scratch.db(), &data).await;
+  registered(&scratch, "plain", None, None).await;
+  registered(&scratch, "carded", Some("arena"), None).await;
+  scratch
+    .run(
+      r#"INSERT INTO "model_catalogue" ("name", "label", "file", "bytes", "sha256", "registration", "added_at")
+         VALUES ('plain-file', 'Plain file', 'plain.gguf', 1, 'x', 'plain', 1)"#,
+      vec![],
+    )
+    .await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let port = server.port;
+
+  built_in_changes_and_taken_names_are_refused(port).await;
+
+  fields_the_form_does_not_hold_are_refused(port).await;
+
+  removals_and_members_are_held_to_their_bounds(port).await;
+}
+
+async fn a_provider_is_added_from_its_whole_form(scratch: &Scratch, port: u16, key: &Path) {
   // A form naming no owner, from the deployment's own call that acts for no person, is refused: every provider is
   // someone's.
   let (status, refused) = ask(
@@ -154,8 +214,10 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
   assert_eq!(added["models"][0]["key"], json!("dq8"));
   assert_eq!(added["models"][0]["answerTokens"], json!(4000));
   assert_eq!(added["headers"], json!({}), "a form naming no headers keeps none");
-  assert_eq!(laid(&scratch, "dq8").await, [("lab-one-main".into(), Some("lab-one".into()), Some(2))]);
+  assert_eq!(laid(scratch, "dq8").await, [("lab-one-main".into(), Some("lab-one".into()), Some(2))]);
+}
 
+async fn the_list_holds_built_in_then_custom(port: u16) {
   // The list holds the built-in providers first, each answering its place in the form, then the custom one.
   let (_, page) = ask(port, reqwest::Method::GET, "/providers", None).await;
   let items = page["items"].as_array().unwrap();
@@ -169,7 +231,9 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
     ask(port, reqwest::Method::GET, "/providers/lab-one", None).await.1["label"],
     json!("Lab One")
   );
+}
 
+async fn a_change_names_the_fields_it_changes(scratch: &Scratch, port: u16) {
   // A change names the fields it changes; a list replaces the one standing, and a model's settings are the model's.
   let (status, changed) = ask(
     port,
@@ -192,13 +256,15 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
   assert_eq!(changed["headers"], json!({ "x-engine-mode": "steady" }));
   assert_eq!(changed["models"][0]["answerTokens"], json!(8000));
   assert_eq!(
-    laid(&scratch, "dq8").await,
+    laid(scratch, "dq8").await,
     [
       ("lab-one-main".into(), Some("lab-one".into()), Some(1)),
       ("lab-one-two".into(), Some("lab-one".into()), None)
     ]
   );
+}
 
+async fn switched_off_it_lays_no_address(scratch: &Scratch, port: u16) {
   // Switched off it lays no address; on again, it lays them back.
   assert_eq!(
     ask(port, reqwest::Method::PATCH, "/providers/lab-one", Some(json!({ "enabled": false })))
@@ -206,20 +272,22 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
       .0,
     200
   );
-  assert!(laid(&scratch, "dq8").await.is_empty());
+  assert!(laid(scratch, "dq8").await.is_empty());
   assert_eq!(
     ask(port, reqwest::Method::PATCH, "/providers/lab-one", Some(json!({ "enabled": true })))
       .await
       .0,
     200
   );
-  assert_eq!(laid(&scratch, "dq8").await.len(), 2);
+  assert_eq!(laid(scratch, "dq8").await.len(), 2);
   // Its headers are the provider's own, so laying its addresses again keeps them.
   assert_eq!(
     ask(port, reqwest::Method::GET, "/providers/lab-one", None).await.1["headers"],
     json!({ "x-engine-mode": "steady" })
   );
+}
 
+async fn its_address_is_its_own_and_goes_with_it(scratch: &Scratch, port: u16, key: &Path) {
   // The address belongs to the provider: the model's own route leaves it alone, and the model stays while listed.
   let (status, refused) = ask(
     port,
@@ -235,48 +303,12 @@ async fn a_custom_provider_is_added_changed_and_removed_its_addresses_laid_on_it
 
   // Removed, it takes its addresses with it.
   assert_eq!(ask(port, reqwest::Method::DELETE, "/providers/lab-one", None).await.0, 204);
-  assert!(laid(&scratch, "dq8").await.is_empty());
+  assert!(laid(scratch, "dq8").await.is_empty());
   assert!(key.exists(), "a provider removes no key file");
   assert_eq!(ask(port, reqwest::Method::DELETE, "/providers/lab-one", None).await.0, 404);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn the_form_refuses_a_built_in_change_a_taken_name_and_what_it_does_not_hold() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let data = home.path().join("data");
-
-  std::fs::create_dir_all(&data).unwrap();
-  // The relations the account service answers, which hold no administrator.
-  crate::support::relations::Stub::on(scratch.db(), &data).await;
-  registered(&scratch, "plain", None, None).await;
-  registered(&scratch, "carded", Some("arena"), None).await;
-  scratch
-    .run(
-      r#"INSERT INTO "model_catalogue" ("name", "label", "file", "bytes", "sha256", "registration", "added_at")
-         VALUES ('plain-file', 'Plain file', 'plain.gguf', 1, 'x', 'plain', 1)"#,
-      vec![],
-    )
-    .await;
-
-  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
-  let port = server.port;
-  let form = |changes: Value| {
-    let mut body = json!({
-      "name": "lab-two",
-      "protocol": "openai",
-      "addresses": [{ "node": "main", "url": "https://engine.test/v1/chat/completions" }],
-      "models": ["plain"],
-      "account": 7,
-    });
-
-    for (field, value) in changes.as_object().unwrap() {
-      body[field] = value.clone();
-    }
-
-    body
-  };
-
+async fn built_in_changes_and_taken_names_are_refused(port: u16) {
   // A built-in provider is switched, never removed or reshaped.
   let (status, built_in) = ask(port, reqwest::Method::DELETE, "/providers/claude-code", None).await;
 
@@ -304,7 +336,9 @@ async fn the_form_refuses_a_built_in_change_a_taken_name_and_what_it_does_not_ho
     ask(port, reqwest::Method::POST, "/providers", Some(form(json!({ "name": "deepseek" })))).await;
 
   assert_eq!((status, taken["code"].clone()), (409, json!("provider-name-taken")), "{taken}");
+}
 
+async fn fields_the_form_does_not_hold_are_refused(port: u16) {
   // Each field the form does not hold is refused naming it.
   for (changes, field) in [
     (json!({ "label": "claude code" }), "label"),
@@ -346,7 +380,9 @@ async fn the_form_refuses_a_built_in_change_a_taken_name_and_what_it_does_not_ho
     .0,
     201
   );
+}
 
+async fn removals_and_members_are_held_to_their_bounds(port: u16) {
   // A field no provider holds, and a removal that would leave a named model with no address.
   assert_eq!(
     ask(port, reqwest::Method::PATCH, "/providers/lab-two", Some(json!({ "colour": "red" })))

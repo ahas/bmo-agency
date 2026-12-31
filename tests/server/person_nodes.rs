@@ -4,6 +4,7 @@
 //! a node」).
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -22,6 +23,7 @@ use agency_server::person_nodes::{
   until_placed, wait_bound_of,
 };
 use agency_server::places::AgentRow;
+use agency_server::relations::Relations;
 use agency_server::role_agents::composed_as;
 use agency_server::watches::links::{link_heard, mark_place_on, place_cwd, place_node};
 
@@ -661,16 +663,8 @@ async fn a_waiting_run_s_placement_is_read_from_the_present_records_and_a_role_r
   assert_eq!(node("u7").await, None, "a removed supervisor stands nowhere");
 }
 
-// "an account's caller reaches its own account's nodes alone, and the grant of a platform administrator's supervisor
-// the shared nodes and the nodes its account owns"
-#[tokio::test]
-async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrator_s_grant_the_shared_ones_and_its_own()
- {
-  let scratch = Scratch::new().await;
+async fn seven_and_nine_share_a_node(scratch: &Scratch) {
   let db = scratch.db();
-  let data = tempfile::tempdir().unwrap();
-  let stub = crate::support::relations::Stub::new().await;
-  let relations = &stub.admin(9).relations();
 
   rows::supervisor(db, "u7", &[("owner_account", 7i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
@@ -700,6 +694,68 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
       vec![],
     )
     .await;
+}
+
+async fn a_unit_s_seat_acts_for_its_unit(scratch: &Scratch, data: &Path, relations: &Relations) {
+  let db = scratch.db();
+  // A seat filed under an organisation unit answers that unit, so its runs are handed the unit's secret space
+  // (docs/accounts.md, 「The secret store」); an account's row names no unit.
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "owner_unit") VALUES ('coder-unit', 'coder', 5)"#,
+      vec![],
+    )
+    .await;
+  let acts_as = |agent: &'static str| {
+    let data = data.to_owned();
+
+    async move {
+      person_nodes::acting_for(
+        db,
+        &data,
+        Caller {
+          agent,
+          role: None,
+          checkout: None,
+        },
+        Some(relations),
+      )
+      .await
+      .unwrap()
+    }
+  };
+
+  let acting = acts_as("coder-unit").await;
+
+  assert!(!acting.administrator, "a unit's seat holds no grant of its own");
+  assert_eq!(acting.unit, Some(5), "{acting:?}");
+
+  assert_eq!(acts_as("u7").await.unit, None, "an account's agent names no unit");
+
+  // The grants a record holds follow the same judgement.
+  let acting = |administrator| ActingFor {
+    account: None,
+    administrator,
+    unit: None,
+    platform: false,
+  };
+
+  assert_eq!(acting(false).grants(), Vec::<String>::new());
+  assert_eq!(acting(true).grants(), ["node.admin", "platform.payment"]);
+}
+
+// "an account's caller reaches its own account's nodes alone, and the grant of a platform administrator's supervisor
+// the shared nodes and the nodes its account owns"
+#[tokio::test]
+async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrator_s_grant_the_shared_ones_and_its_own()
+ {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let data = tempfile::tempdir().unwrap();
+  let stub = crate::support::relations::Stub::new().await;
+  let relations = &stub.admin(9).relations();
+
+  seven_and_nine_share_a_node(&scratch).await;
 
   let access = |node: &'static str, agent: &'static str, role: Option<&'static str>, checkout| {
     let data = data.path().to_owned();
@@ -812,50 +868,7 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
   assert!(!access("pc-8", "worker", Some("coder"), Some("/work/seven")).await.reaches);
   assert!(!access("pc-8", "worker", Some("coder"), Some("/work/other")).await.reaches);
 
-  // A seat filed under an organisation unit answers that unit, so its runs are handed the unit's secret space
-  // (docs/accounts.md, 「The secret store」); an account's row names no unit.
-  scratch
-    .run(
-      r#"INSERT INTO "role_agents" ("name", "role", "owner_unit") VALUES ('coder-unit', 'coder', 5)"#,
-      vec![],
-    )
-    .await;
-  let acts_as = |agent: &'static str| {
-    let data = data.path().to_owned();
-
-    async move {
-      person_nodes::acting_for(
-        db,
-        &data,
-        Caller {
-          agent,
-          role: None,
-          checkout: None,
-        },
-        Some(relations),
-      )
-      .await
-      .unwrap()
-    }
-  };
-
-  let acting = acts_as("coder-unit").await;
-
-  assert!(!acting.administrator, "a unit's seat holds no grant of its own");
-  assert_eq!(acting.unit, Some(5), "{acting:?}");
-
-  assert_eq!(acts_as("u7").await.unit, None, "an account's agent names no unit");
-
-  // The grants a record holds follow the same judgement.
-  let acting = |administrator| ActingFor {
-    account: None,
-    administrator,
-    unit: None,
-    platform: false,
-  };
-
-  assert_eq!(acting(false).grants(), Vec::<String>::new());
-  assert_eq!(acting(true).grants(), ["node.admin", "platform.payment"]);
+  a_unit_s_seat_acts_for_its_unit(&scratch, data.path(), relations).await;
 }
 
 // "a role session's send runs as the seat of the slot it was started on, one asked with no path among them"

@@ -1097,6 +1097,22 @@ impl<W: Watch> Door<'_, W> {
   }
 
   // A notice typed into the working send, which holds its place in a talk's times like any word taken.
+  // A line of the send's, on the server's output and in the caller's run log.
+  pub(super) async fn say(&mut self, said: &str) {
+    println!("{said}");
+    self.watch.note(said).await;
+  }
+
+  // Words put into the working send as a notice, and what came of it said: `done`, or that `failed` and why.
+  pub(super) async fn tell(&mut self, pane: &str, words: &str, done: String, failed: &str) {
+    let said = match self.type_notice(pane, Put::Notice.lead(self.send.on_chat()), words).await {
+      Ok(_) => done,
+      Err(fault) => format!("{}: {failed}: {}: {}", self.send.name, fault.code, fault.message),
+    };
+
+    self.say(&said).await;
+  }
+
   pub(super) async fn type_notice(&mut self, pane: &str, lead: &str, text: &str) -> Result<Value, Fault> {
     if let Some(refused) = self.unread_refusal(pane).await {
       return Err(refused);

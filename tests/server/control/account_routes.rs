@@ -41,6 +41,14 @@ async fn a_running_server_answers_a_user_s_login_the_record_homes_and_a_job_s_us
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
 
+  let seven = a_user_holds_a_login_only_where_theirs_is_on(port, token).await;
+
+  every_login_answers_its_home_and_windows(port, token, seven).await;
+
+  a_full_window_rests_its_login_unless_credits_pay(&scratch, port, token).await;
+}
+
+async fn a_user_holds_a_login_only_where_theirs_is_on(port: u16, token: &str) -> Value {
   // A user holds a login only where one of their own is on.
   let held = |accounts: &serde_json::Value, id: &str| {
     accounts["items"]
@@ -67,6 +75,10 @@ async fn a_running_server_answers_a_user_s_login_the_record_homes_and_a_job_s_us
   let (_, someone) = get(port, token, "/accounts?userName=someone").await;
   assert!(someone["items"].as_array().unwrap().is_empty());
 
+  seven
+}
+
+async fn every_login_answers_its_home_and_windows(port: u16, token: &str, seven: Value) {
   // The deployment's own call reads every login, one no one owns among them; asked after one user's, it is answered
   // over every login, each with the home its records are kept under.
   let homes = |accounts: &serde_json::Value| -> Vec<String> {
@@ -118,7 +130,9 @@ async fn a_running_server_answers_a_user_s_login_the_record_homes_and_a_job_s_us
   assert_eq!(of("login-b")["session"], Value::Null);
   assert_eq!(of("login-c")["session"]["utilization"], 0.75);
   assert_eq!(of("login-c")["week"], Value::Null);
+}
 
+async fn a_full_window_rests_its_login_unless_credits_pay(scratch: &Scratch, port: u16, token: &str) {
   // A full session window rests its login until it resets; windows with half a percent left rest nothing.
   let until = 4_102_444_800_i64;
   let full = json!({ "usage": { "utilization": 1.0, "resetsAt": until, "weeklyUtilization": 0.2, "weeklyResetsAt": null } });

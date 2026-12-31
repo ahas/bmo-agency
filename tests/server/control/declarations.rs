@@ -434,6 +434,14 @@ async fn the_seat_of_a_service_declaration_is_made_once_follows_it_and_is_remove
   let home = tempfile::tempdir().unwrap();
   let ground = Arc::new(ground(&scratch, home.path()).await);
   let port = front_of(ground.clone()).await;
+  seats_are_given_once_to_an_account(port).await;
+
+  a_seat_follows_its_declaration(&scratch, &ground, port).await;
+
+  a_declaration_is_removed_with_its_seats(&scratch, port).await;
+}
+
+async fn seats_are_given_once_to_an_account(port: u16) {
   let seats = format!("/declarations/{PIPELINE_DECLARATION}/seats");
 
   let (status, made) =
@@ -505,11 +513,13 @@ async fn the_seat_of_a_service_declaration_is_made_once_follows_it_and_is_remove
   .await;
 
   assert_eq!(status, 422, "a link's declaration is given no seat by a service: {wrong}");
+}
 
-  let held = agency_server::organisation::own_agents::held(&ground, 7).await.unwrap();
+async fn a_seat_follows_its_declaration(scratch: &Scratch, ground: &Ground, port: u16) {
+  let held = agency_server::organisation::own_agents::held(ground, 7).await.unwrap();
 
   assert!(held.is_empty(), "a seat a service brought is no person's own");
-  assert!(agency_server::organisation::composition::compose(&ground, 7).await.unwrap().is_empty());
+  assert!(agency_server::organisation::composition::compose(ground, 7).await.unwrap().is_empty());
 
   let (status, changed) = call(
     port,
@@ -547,7 +557,9 @@ async fn the_seat_of_a_service_declaration_is_made_once_follows_it_and_is_remove
   .await;
 
   assert_eq!(status, 422, "{refused}");
+}
 
+async fn a_declaration_is_removed_with_its_seats(scratch: &Scratch, port: u16) {
   let (status, refused) = call(
     port,
     reqwest::Method::DELETE,

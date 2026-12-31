@@ -11,7 +11,7 @@ use tool_call::account_service::{AccountService, Mode};
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -230,8 +230,6 @@ fn save_plan(
   whole: bool,
   bearer: &str,
 ) -> Result<(StatusCode, Value), (StatusCode, Value)> {
-  let refused =
-    |status: StatusCode, code: &str, error: String| Err((status, json!({ "code": code, "error": error })));
   let standing = held.work_orders.get(&item).cloned();
   let leased = held.items.get(&item).is_some_and(|item| item["state"] == "leased");
   let given = change["steps"].as_array().cloned();
@@ -245,71 +243,7 @@ fn save_plan(
   };
 
   if given.is_some() {
-    if leased && bearer != "supervisors-token" {
-      return refused(
-        StatusCode::FORBIDDEN,
-        "steps-supervisor",
-        "The steps of a leased item are a supervising caller's to change, and only ahead of the work."
-          .to_owned(),
-      );
-    }
-
-    let held_tasks = held.tasks.get(&item).cloned().unwrap_or_default();
-    let bounds = standing.as_ref().and_then(|order| order["steps"].as_array()).map_or(0, Vec::len) as i64;
-    let reached = held_tasks
-      .iter()
-      .filter(|task| task["state"].as_str() != Some("waiting"))
-      .filter_map(|task| task["stage"].as_i64())
-      .filter(|stage| *stage <= bounds)
-      .max()
-      .unwrap_or_default();
-
-    for stage in 1..=reached {
-      let place = match usize::try_from(stage - 1) {
-        Ok(place) if place < plan.len() => place,
-        _ => {
-          return refused(
-            StatusCode::CONFLICT,
-            "conflict",
-            format!("Step {stage} has been reached by the work, and the plan you name ends before it."),
-          );
-        }
-      };
-      let worked = match held_tasks.iter().find(|task| task["stage"].as_i64() == Some(stage)) {
-        Some(task) => task,
-        None => continue,
-      };
-      let alike = worked["title"] == plan[place]["title"]
-        && worked["repository"].clone() == plan[place]["repository"]
-        && worked["examined"].as_bool().unwrap_or(true)
-          == plan[place]["examined"].as_bool().unwrap_or(true);
-
-      if !alike {
-        return refused(
-          StatusCode::CONFLICT,
-          "conflict",
-          format!(
-            "Step {stage} ({}) has been reached by the work and stands where it is.",
-            worked["title"].as_str().unwrap_or_default()
-          ),
-        );
-      }
-    }
-
-    // A plan of no steps is judged by none: the step that ends it has no work to examine.
-    if let Some(last) = plan.last()
-      && !last["examined"].as_bool().unwrap_or(true)
-    {
-      return refused(
-        StatusCode::BAD_REQUEST,
-        "bad-request",
-        format!(
-          "The plan's last step, {} ({}), is not examined.",
-          plan.len(),
-          last["title"].as_str().unwrap_or_default()
-        ),
-      );
-    }
+    steps_judged(held, item, &plan, standing.as_ref(), leased, bearer)?;
   }
 
   let standing = standing.unwrap_or(Value::Null);
@@ -322,6 +256,102 @@ fn save_plan(
     None => standing["open"].as_bool().unwrap_or(false),
   };
 
+  mark_judged(&mark, &plan)?;
+
+  // A save naming no steps moves the plan's marks alone: every task stands where it stands, with its repository
+  // and its examination, as the service leaves them.
+  if given.is_none() {
+    return Ok(marks_moved(held, item, &plan, &standing, mark, open));
+  }
+
+  Ok(tasks_saved(held, item, &plan, change, &standing, mark, open, whole))
+}
+
+type Saved = (StatusCode, Value);
+
+fn refused(status: StatusCode, code: &str, error: String) -> Result<(), Saved> {
+  Err((status, json!({ "code": code, "error": error })))
+}
+
+// Why steps a change names are not taken in place of those standing.
+fn steps_judged(
+  held: &Held,
+  item: i64,
+  plan: &[Value],
+  standing: Option<&Value>,
+  leased: bool,
+  bearer: &str,
+) -> Result<(), Saved> {
+  if leased && bearer != "supervisors-token" {
+    return refused(
+      StatusCode::FORBIDDEN,
+      "steps-supervisor",
+      "The steps of a leased item are a supervising caller's to change, and only ahead of the work."
+        .to_owned(),
+    );
+  }
+
+  let held_tasks = held.tasks.get(&item).cloned().unwrap_or_default();
+  let bounds = standing.and_then(|order| order["steps"].as_array()).map_or(0, Vec::len) as i64;
+  let reached = held_tasks
+    .iter()
+    .filter(|task| task["state"].as_str() != Some("waiting"))
+    .filter_map(|task| task["stage"].as_i64())
+    .filter(|stage| *stage <= bounds)
+    .max()
+    .unwrap_or_default();
+
+  for stage in 1..=reached {
+    let place = match usize::try_from(stage - 1) {
+      Ok(place) if place < plan.len() => place,
+      _ => {
+        return refused(
+          StatusCode::CONFLICT,
+          "conflict",
+          format!("Step {stage} has been reached by the work, and the plan you name ends before it."),
+        );
+      }
+    };
+    let worked = match held_tasks.iter().find(|task| task["stage"].as_i64() == Some(stage)) {
+      Some(task) => task,
+      None => continue,
+    };
+    let alike = worked["title"] == plan[place]["title"]
+      && worked["repository"].clone() == plan[place]["repository"]
+      && worked["examined"].as_bool().unwrap_or(true) == plan[place]["examined"].as_bool().unwrap_or(true);
+
+    if !alike {
+      return refused(
+        StatusCode::CONFLICT,
+        "conflict",
+        format!(
+          "Step {stage} ({}) has been reached by the work and stands where it is.",
+          worked["title"].as_str().unwrap_or_default()
+        ),
+      );
+    }
+  }
+
+  // A plan of no steps is judged by none: the step that ends it has no work to examine.
+  if let Some(last) = plan.last()
+    && !last["examined"].as_bool().unwrap_or(true)
+  {
+    return refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      format!(
+        "The plan's last step, {} ({}), is not examined.",
+        plan.len(),
+        last["title"].as_str().unwrap_or_default()
+      ),
+    );
+  }
+
+  Ok(())
+}
+
+// Why the stage marked as working on the live system is refused.
+fn mark_judged(mark: &Value, plan: &[Value]) -> Result<(), Saved> {
   if mark.is_number() {
     let stage = mark.as_i64().unwrap_or_default();
 
@@ -349,26 +379,45 @@ fn save_plan(
     }
   }
 
-  // A save naming no steps moves the plan's marks alone: every task stands where it stands, with its repository
-  // and its examination, as the service leaves them.
-  if given.is_none() {
-    let titles: Vec<Value> = plan.iter().map(|step| step["title"].clone()).collect();
-    let order = json!({
-      "itemId": item,
-      "purpose": standing["purpose"],
-      "directive": standing["directive"],
-      "steps": titles,
-      "liveStage": mark,
-      "open": open,
-      "state": standing["state"],
-      "changedAt": 2,
-    });
+  Ok(())
+}
 
-    held.work_orders.insert(item, order.clone());
+fn marks_moved(
+  held: &mut Held,
+  item: i64,
+  plan: &[Value],
+  standing: &Value,
+  mark: Value,
+  open: bool,
+) -> Saved {
+  let titles: Vec<Value> = plan.iter().map(|step| step["title"].clone()).collect();
+  let order = json!({
+    "itemId": item,
+    "purpose": standing["purpose"],
+    "directive": standing["directive"],
+    "steps": titles,
+    "liveStage": mark,
+    "open": open,
+    "state": standing["state"],
+    "changedAt": 2,
+  });
 
-    return Ok((StatusCode::OK, order));
-  }
+  held.work_orders.insert(item, order.clone());
 
+  (StatusCode::OK, order)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tasks_saved(
+  held: &mut Held,
+  item: i64,
+  plan: &[Value],
+  change: &Value,
+  standing: &Value,
+  mark: Value,
+  open: bool,
+  whole: bool,
+) -> Saved {
   let old = held.tasks.get(&item).cloned().unwrap_or_default();
   let tasks: Vec<Value> = plan
     .iter()
@@ -416,7 +465,7 @@ fn save_plan(
   held.work_orders.insert(item, order.clone());
   held.tasks.insert(item, tasks);
 
-  Ok((if whole && standing.is_null() { StatusCode::CREATED } else { StatusCode::OK }, order))
+  (if whole && standing.is_null() { StatusCode::CREATED } else { StatusCode::OK }, order)
 }
 
 fn query_of(uri: &Uri) -> BTreeMap<String, String> {
@@ -497,8 +546,163 @@ fn respond(
     return StatusCode::SERVICE_UNAVAILABLE.into_response();
   }
 
-  let answered = match (method.as_str(), path.as_str()) {
-    ("POST", "/instructions") => queued(&mut held),
+  let (verb, at) = (method.as_str(), path.as_str());
+  let answered = receiver_road(&mut held, verb, at, &body)
+    .or_else(|| record_road(&mut held, verb, at, &query, &body))
+    .or_else(|| order_road(&mut held, verb, at, &body, headers))
+    .or_else(|| item_road(&mut held, verb, at, &query, &body))
+    .or_else(|| lease_road(&mut held, verb, at))
+    .or_else(|| question_road(&mut held, verb, at, &query, &body))
+    .unwrap_or_else(|| StatusCode::NOT_FOUND.into_response());
+
+  if held.lost.contains(&format!("{method} {path}")) {
+    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+  }
+
+  answered
+}
+
+fn close_items(held: &mut Held, path: &str, body: &Value) -> Response {
+  let item: i64 = path
+    .trim_start_matches("/items/")
+    .trim_end_matches("/closes")
+    .parse()
+    .unwrap_or_default();
+  let Some(record) = held.items.get(&item).map(|item| item["closeRecord"].clone()) else {
+    return (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not-found" }))).into_response();
+  };
+  let mut entries: Vec<Value> = record.as_array().cloned().unwrap_or_default();
+
+  for moved in body["closes"].as_array().cloned().unwrap_or_default() {
+    let repository = moved["repository"].clone();
+    // The job service reads an entry's and a move's repository as one repository under either of its two
+    // names, with a leading `bmo-` or without it; two that name none are the record's one unnamed entry.
+    let holds = entries.iter().position(|entry| {
+      match (entry.get("repository").and_then(Value::as_str), repository.as_str()) {
+        (Some(held), Some(asked)) => bare(held) == bare(asked),
+        (None, None) => true,
+        _ => false,
+      }
+    });
+
+    match moved["phase"].as_str() {
+      None => {
+        if let Some(place) = holds {
+          entries.remove(place);
+        }
+      }
+      Some(phase) => {
+        let entry = json!({ "repository": repository, "phase": phase, "commit": moved["commit"] });
+
+        match holds {
+          Some(place) => entries[place] = entry,
+          None => entries.push(entry),
+        }
+      }
+    }
+  }
+
+  if let Some(held) = held.items.get_mut(&item) {
+    held["closeRecord"] = json!(entries);
+  }
+
+  axum::Json(json!(entries)).into_response()
+}
+
+fn post_review(held: &mut Held, path: &str, body: &Value) -> Response {
+  let item: i64 = path
+    .trim_start_matches("/items/")
+    .trim_end_matches("/reviews")
+    .parse()
+    .unwrap_or_default();
+  // The job service reads an entry's labels as metadata of strings and refuses the whole body where a value
+  // is anything else, so the stand-in reads them the same way: a review writing a structure leaves the move
+  // it records with no entry at all, which only a stand-in as strict as the real service shows.
+  if let Some((key, _)) =
+    body["labels"].as_object().into_iter().flatten().find(|(_, value)| !value.is_string())
+  {
+    return (
+      StatusCode::BAD_REQUEST,
+      axum::Json(json!({ "code": "bad-request", "error": format!("labels.{key}: expected a string") })),
+    )
+      .into_response();
+  }
+
+  let entries = held.reviews.entry(item).or_default();
+  let entry = json!({
+    "id": entries.len() as i64 + 1,
+    "itemId": item,
+    "kind": body["kind"],
+    "body": body["body"],
+    "actorName": body["actorName"],
+    "ref": body["ref"],
+    "stage": body["stage"],
+    "round": body["round"],
+    "labels": body["labels"],
+  });
+
+  entries.push(entry.clone());
+  (StatusCode::CREATED, axum::Json(entry)).into_response()
+}
+
+fn listed_items(held: &Held, query: &BTreeMap<String, String>) -> Response {
+  let states: Vec<&str> = query.get("state").map(|states| states.split(',').collect()).unwrap_or_default();
+  let asked: Vec<i64> = query
+    .get("ids")
+    .map(|ids| ids.split(',').filter_map(|id| id.trim().parse().ok()).collect())
+    .unwrap_or_default();
+  let labelled = query.get("label").and_then(|label| label.split_once('='));
+  let items: Vec<Value> = held
+    .items
+    .values()
+    .filter(|item| labelled.is_none_or(|(key, value)| item["labels"][key] == value))
+    .filter(|item| states.is_empty() || states.contains(&item["state"].as_str().unwrap_or_default()))
+    .filter(|item| asked.is_empty() || asked.contains(&item["id"].as_i64().unwrap_or_default()))
+    .cloned()
+    .collect();
+
+  axum::Json(json!({ "items": items, "more": false })).into_response()
+}
+
+fn label_items(held: &mut Held, body: &Value) -> Response {
+  // Several items' labels merged at once (the job service's docs/api.md, `PATCH /items`): each item the
+  // stand-in holds takes the merge whole, a key given null taken off it, and every one answers as it now
+  // stands with nothing refused.
+  let mut changed = Vec::new();
+
+  for id in body["ids"].as_array().cloned().unwrap_or_default() {
+    let Some(item) = held.items.get_mut(&id.as_i64().unwrap_or_default()) else {
+      continue;
+    };
+
+    if item.get("labels").is_none() {
+      item["labels"] = json!({});
+    }
+
+    if let Some(labels) = item["labels"].as_object_mut() {
+      for (key, value) in body["labels"].as_object().into_iter().flatten() {
+        // A merge's value is a string set to it, or null taken off; nothing else reaches this route.
+        match value.as_str() {
+          Some(said) => {
+            labels.insert(key.clone(), json!(said));
+          }
+          None => {
+            labels.remove(key);
+          }
+        }
+      }
+    }
+
+    changed.push(whole(item));
+  }
+
+  axum::Json(json!({ "changed": changed, "refused": [] })).into_response()
+}
+
+// What the receiver and the account service answer.
+fn receiver_road(held: &mut Held, method: &str, path: &str, body: &Value) -> Option<Response> {
+  let answered = match (method, path) {
+    ("POST", "/instructions") => queued(held),
     ("DELETE", path) if path.starts_with("/instructions/") => StatusCode::NO_CONTENT.into_response(),
     ("POST", "/spoken-lines") => axum::Json(json!({ "lines": held.spoken })).into_response(),
     ("GET", "/owner") => match &held.owner {
@@ -544,107 +748,23 @@ fn respond(
       }
     }
     ("PUT", path) if path.starts_with("/label-values/") => axum::Json(body.clone()).into_response(),
+    _ => return None,
+  };
+
+  Some(answered)
+}
+
+// An item's notes, reviews and closes, and the events.
+fn record_road(
+  held: &mut Held,
+  method: &str,
+  path: &str,
+  query: &BTreeMap<String, String>,
+  body: &Value,
+) -> Option<Response> {
+  let answered = match (method, path) {
     ("POST", path) if path.starts_with("/items/") && path.ends_with("/closes") => {
-      let item: i64 = path
-        .trim_start_matches("/items/")
-        .trim_end_matches("/closes")
-        .parse()
-        .unwrap_or_default();
-      let Some(record) = held.items.get(&item).map(|item| item["closeRecord"].clone()) else {
-        return (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not-found" }))).into_response();
-      };
-      let mut entries: Vec<Value> = record.as_array().cloned().unwrap_or_default();
-
-      for moved in body["closes"].as_array().cloned().unwrap_or_default() {
-        let repository = moved["repository"].clone();
-        // The job service reads an entry's and a move's repository as one repository under either of its two
-        // names, with a leading `bmo-` or without it; two that name none are the record's one unnamed entry.
-        let holds = entries.iter().position(|entry| {
-          match (entry.get("repository").and_then(Value::as_str), repository.as_str()) {
-            (Some(held), Some(asked)) => bare(held) == bare(asked),
-            (None, None) => true,
-            _ => false,
-          }
-        });
-
-        match moved["phase"].as_str() {
-          None => {
-            if let Some(place) = holds {
-              entries.remove(place);
-            }
-          }
-          Some(phase) => {
-            let entry = json!({ "repository": repository, "phase": phase, "commit": moved["commit"] });
-
-            match holds {
-              Some(place) => entries[place] = entry,
-              None => entries.push(entry),
-            }
-          }
-        }
-      }
-
-      if let Some(held) = held.items.get_mut(&item) {
-        held["closeRecord"] = json!(entries);
-      }
-
-      axum::Json(json!(entries)).into_response()
-    }
-    ("GET", "/queues") => {
-      axum::Json(json!({ "items": held.queues.clone(), "more": false })).into_response()
-    }
-    ("GET", "/items") => {
-      let states: Vec<&str> =
-        query.get("state").map(|states| states.split(',').collect()).unwrap_or_default();
-      let asked: Vec<i64> = query
-        .get("ids")
-        .map(|ids| ids.split(',').filter_map(|id| id.trim().parse().ok()).collect())
-        .unwrap_or_default();
-      let labelled = query.get("label").and_then(|label| label.split_once('='));
-      let items: Vec<Value> = held
-        .items
-        .values()
-        .filter(|item| labelled.is_none_or(|(key, value)| item["labels"][key] == value))
-        .filter(|item| states.is_empty() || states.contains(&item["state"].as_str().unwrap_or_default()))
-        .filter(|item| asked.is_empty() || asked.contains(&item["id"].as_i64().unwrap_or_default()))
-        .cloned()
-        .collect();
-
-      axum::Json(json!({ "items": items, "more": false })).into_response()
-    }
-    ("PATCH", "/items") => {
-      // Several items' labels merged at once (the job service's docs/api.md, `PATCH /items`): each item the
-      // stand-in holds takes the merge whole, a key given null taken off it, and every one answers as it now
-      // stands with nothing refused.
-      let mut changed = Vec::new();
-
-      for id in body["ids"].as_array().cloned().unwrap_or_default() {
-        let Some(item) = held.items.get_mut(&id.as_i64().unwrap_or_default()) else {
-          continue;
-        };
-
-        if item.get("labels").is_none() {
-          item["labels"] = json!({});
-        }
-
-        if let Some(labels) = item["labels"].as_object_mut() {
-          for (key, value) in body["labels"].as_object().into_iter().flatten() {
-            // A merge's value is a string set to it, or null taken off; nothing else reaches this route.
-            match value.as_str() {
-              Some(said) => {
-                labels.insert(key.clone(), json!(said));
-              }
-              None => {
-                labels.remove(key);
-              }
-            }
-          }
-        }
-
-        changed.push(whole(item));
-      }
-
-      axum::Json(json!({ "changed": changed, "refused": [] })).into_response()
+      close_items(held, path, body)
     }
     ("POST", path) if path.starts_with("/items/") && path.ends_with("/notes") => {
       let item: i64 = path
@@ -658,39 +778,7 @@ fn respond(
       (StatusCode::CREATED, axum::Json(held.notes[&item].last().cloned())).into_response()
     }
     ("POST", path) if path.starts_with("/items/") && path.ends_with("/reviews") => {
-      let item: i64 = path
-        .trim_start_matches("/items/")
-        .trim_end_matches("/reviews")
-        .parse()
-        .unwrap_or_default();
-      // The job service reads an entry's labels as metadata of strings and refuses the whole body where a value
-      // is anything else, so the stand-in reads them the same way: a review writing a structure leaves the move
-      // it records with no entry at all, which only a stand-in as strict as the real service shows.
-      if let Some((key, _)) =
-        body["labels"].as_object().into_iter().flatten().find(|(_, value)| !value.is_string())
-      {
-        return (
-          StatusCode::BAD_REQUEST,
-          axum::Json(json!({ "code": "bad-request", "error": format!("labels.{key}: expected a string") })),
-        )
-          .into_response();
-      }
-
-      let entries = held.reviews.entry(item).or_default();
-      let entry = json!({
-        "id": entries.len() as i64 + 1,
-        "itemId": item,
-        "kind": body["kind"],
-        "body": body["body"],
-        "actorName": body["actorName"],
-        "ref": body["ref"],
-        "stage": body["stage"],
-        "round": body["round"],
-        "labels": body["labels"],
-      });
-
-      entries.push(entry.clone());
-      (StatusCode::CREATED, axum::Json(entry)).into_response()
+      post_review(held, path, body)
     }
     ("GET", path) if path.starts_with("/items/") && path.ends_with("/reviews") => {
       let item: i64 = path
@@ -722,14 +810,48 @@ fn respond(
 
       axum::Json(json!({ "items": notes, "more": false })).into_response()
     }
+    ("GET", "/events") => {
+      let after: i64 = query.get("after").and_then(|after| after.parse().ok()).unwrap_or(0);
+
+      if after > 0 && after < held.window_from {
+        return Some((StatusCode::GONE, axum::Json(json!({ "code": "gone" }))).into_response());
+      }
+
+      let kinds: Vec<&str> = query.get("kinds").map(|kinds| kinds.split(',').collect()).unwrap_or_default();
+      let events: Vec<Value> = held
+        .events
+        .iter()
+        .filter(|event| event["id"].as_i64().unwrap_or_default() > after)
+        .filter(|event| event["id"].as_i64().unwrap_or_default() >= held.window_from)
+        .filter(|event| kinds.is_empty() || kinds.contains(&event["kind"].as_str().unwrap_or_default()))
+        .cloned()
+        .collect();
+
+      axum::Json(json!({ "items": events, "more": false })).into_response()
+    }
+    _ => return None,
+  };
+
+  Some(answered)
+}
+
+// An item's work order and its tasks.
+fn order_road(
+  held: &mut Held,
+  method: &str,
+  path: &str,
+  body: &Value,
+  headers: &HeaderMap,
+) -> Option<Response> {
+  let answered = match (method, path) {
     ("PATCH", path) if path.contains("/work-order/tasks/") => {
       let task = path.rsplit('/').next().unwrap_or_default().parse::<i64>().unwrap_or_default();
       let item = number(path, &format!("/work-order/tasks/{task}"));
       let Some(tasks) = held.tasks.get_mut(&item) else {
-        return (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-task" }))).into_response();
+        return Some((StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-task" }))).into_response());
       };
       let Some(moved) = tasks.iter_mut().find(|one| one["id"].as_i64() == Some(task)) else {
-        return (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-task" }))).into_response();
+        return Some((StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-task" }))).into_response());
       };
 
       moved["state"] = body["state"].clone();
@@ -756,7 +878,7 @@ fn respond(
         .and_then(|value| value.strip_prefix("Bearer "))
         .unwrap_or_default()
         .to_owned();
-      match save_plan(&mut held, item, &body, verb == "PUT", &bearer) {
+      match save_plan(held, item, body, verb == "PUT", &bearer) {
         Ok((status, order)) => (status, axum::Json(order)).into_response(),
         Err((status, refusal)) => (status, axum::Json(refusal)).into_response(),
       }
@@ -773,6 +895,26 @@ fn respond(
         None => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not_found" }))).into_response(),
       }
     }
+    _ => return None,
+  };
+
+  Some(answered)
+}
+
+// The queues, the items and their goals.
+fn item_road(
+  held: &mut Held,
+  method: &str,
+  path: &str,
+  query: &BTreeMap<String, String>,
+  body: &Value,
+) -> Option<Response> {
+  let answered = match (method, path) {
+    ("GET", "/queues") => {
+      axum::Json(json!({ "items": held.queues.clone(), "more": false })).into_response()
+    }
+    ("GET", "/items") => listed_items(held, query),
+    ("PATCH", "/items") => label_items(held, body),
     ("GET", path) if path.starts_with("/goals/") => {
       let id = path.trim_start_matches("/goals/");
 
@@ -797,6 +939,15 @@ fn respond(
         None => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not_found" }))).into_response(),
       }
     }
+    _ => return None,
+  };
+
+  Some(answered)
+}
+
+// The leases.
+fn lease_road(held: &mut Held, method: &str, path: &str) -> Option<Response> {
+  let answered = match (method, path) {
     ("PATCH", path) if path.starts_with("/leases/") => {
       let id: i64 = path.trim_start_matches("/leases/").parse().unwrap_or_default();
 
@@ -818,26 +969,22 @@ fn respond(
       Some(lease) => (StatusCode::CREATED, axum::Json(json!({ "id": lease }))).into_response(),
       None => (StatusCode::CONFLICT, axum::Json(json!({ "code": "conflict" }))).into_response(),
     },
-    ("GET", "/events") => {
-      let after: i64 = query.get("after").and_then(|after| after.parse().ok()).unwrap_or(0);
+    _ => return None,
+  };
 
-      if after > 0 && after < held.window_from {
-        return (StatusCode::GONE, axum::Json(json!({ "code": "gone" }))).into_response();
-      }
+  Some(answered)
+}
 
-      let kinds: Vec<&str> = query.get("kinds").map(|kinds| kinds.split(',').collect()).unwrap_or_default();
-      let events: Vec<Value> = held
-        .events
-        .iter()
-        .filter(|event| event["id"].as_i64().unwrap_or_default() > after)
-        .filter(|event| event["id"].as_i64().unwrap_or_default() >= held.window_from)
-        .filter(|event| kinds.is_empty() || kinds.contains(&event["kind"].as_str().unwrap_or_default()))
-        .cloned()
-        .collect();
-
-      axum::Json(json!({ "items": events, "more": false })).into_response()
-    }
-    ("POST", "/questions") => (StatusCode::CREATED, axum::Json(held.ask(&body))).into_response(),
+// The questions and their replies.
+fn question_road(
+  held: &mut Held,
+  method: &str,
+  path: &str,
+  query: &BTreeMap<String, String>,
+  body: &Value,
+) -> Option<Response> {
+  let answered = match (method, path) {
+    ("POST", "/questions") => (StatusCode::CREATED, axum::Json(held.ask(body))).into_response(),
     ("GET", path) if path.ends_with("/replies") && path.starts_with("/questions/") => {
       let id: i64 = path["/questions/".len()..path.len() - "/replies".len()].parse().unwrap_or_default();
 
@@ -864,14 +1011,10 @@ fn respond(
 
       axum::Json(json!({ "items": questions, "more": false })).into_response()
     }
-    _ => StatusCode::NOT_FOUND.into_response(),
+    _ => return None,
   };
 
-  if held.lost.contains(&format!("{method} {path}")) {
-    return StatusCode::SERVICE_UNAVAILABLE.into_response();
-  }
-
-  answered
+  Some(answered)
 }
 
 /// The stand-in served, with the settings that name it as both the job service and the receiver.

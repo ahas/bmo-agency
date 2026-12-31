@@ -20,6 +20,7 @@
 //! takes a turn at the machine (`[stall] turn_runs`) is progress for as long as it is alive, since it may print
 //! nothing new while it queues.
 
+use super::Proc;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 
 use std::path::Path;
@@ -103,6 +104,15 @@ struct Warmed {
   tasks: HashSet<String>,
   times: u32,
   after: i64,
+}
+
+// The program's process tree as one look scanned it.
+struct Tree {
+  procs: Vec<Proc>,
+  program: i32,
+  // Whether the program stands at a question of its own.
+  blocked: bool,
+  now: i64,
 }
 
 impl RestClock {
@@ -200,13 +210,45 @@ impl RestClock {
       })
       .collect();
 
+    self.note_rests(name, calls, &starts);
+    self.retire(calls, now);
+    self.adopt(&uses, calls, &starts, now);
+
+    if now.saturating_sub(self.watch.last_look) < self.watch.clock.look_ms {
+      return vec![];
+    }
+
+    self.watch.last_look = now;
+
+    let tree = Tree {
+      procs: scan(),
+      program,
+      blocked,
+      now,
+    };
+    let mut lines = vec![];
+
+    self.standing.clear();
+
+    for (used, handed) in uses.iter().zip(calls) {
+      self.read_command(name, used, handed, &tree, &mut lines);
+    }
+
+    self.note_logs(name, calls);
+    self.watch.hand_over_silent(&uses, now);
+    self.watch.judge_stall(&uses, now);
+
+    lines
+  }
+
+  fn note_rests(&self, name: &str, calls: &[RestCall], starts: &[i64]) {
     // What the round rests on is kept as the record names it, before any gate of this look: a person reading what
     // the job waits on is told each command and from when whether the look reads its log yet or not.
     crate::run_waits::note_rests(
       name,
       calls
         .iter()
-        .zip(&starts)
+        .zip(starts)
         .map(|(handed, &at)| crate::run_waits::RestRun {
           task: handed.task.clone(),
           command: handed.command.clone(),
@@ -215,10 +257,11 @@ impl RestClock {
         })
         .collect(),
     );
+  }
 
-    self.retire(calls, now);
-
-    for ((used, handed), &started_at) in uses.iter().zip(calls).zip(&starts) {
+  // Each command the clock does not hold yet, taken on as a background call.
+  fn adopt(&mut self, uses: &[ToolUse], calls: &[RestCall], starts: &[i64], now: i64) {
+    for ((used, handed), &started_at) in uses.iter().zip(calls).zip(starts) {
       self.watch.calls.entry(used.id.clone()).or_insert_with(|| Call {
         name: SHELL.to_owned(),
         summary: used.summary(),
@@ -233,81 +276,86 @@ impl RestClock {
         ..Call::default()
       });
     }
+  }
 
-    if now.saturating_sub(self.watch.last_look) < self.watch.clock.look_ms {
-      return vec![];
+  // One command the round rests on read against the program's tree and its log.
+  fn read_command(
+    &mut self,
+    name: &str,
+    used: &ToolUse,
+    handed: &RestCall,
+    tree: &Tree,
+    lines: &mut Vec<ClockNote>,
+  ) {
+    let &Tree {
+      ref procs,
+      program,
+      blocked,
+      now,
+    } = tree;
+    let Some(call) = self.watch.calls.get_mut(&used.id) else { return };
+    let owned = on_output(procs, program, &handed.task);
+
+    // Nothing of the command stands in the tree: its processes have gone and its notice is on its way, and
+    // with nothing to read there is nothing to judge.
+    if owned.is_empty() {
+      return;
     }
 
-    self.watch.last_look = now;
+    self.standing.insert(handed.task.clone());
 
-    let procs = scan();
-    let mut lines = vec![];
+    cpu_read(call, &owned, now);
+    read_activity(call, &owned, now, self.watch.clock.silent.window_ms);
+    made_progress(&mut self.watch.progress, call, now);
 
-    self.standing.clear();
-
-    for (used, handed) in uses.iter().zip(calls) {
-      let Some(call) = self.watch.calls.get_mut(&used.id) else { continue };
-      let owned = on_output(&procs, program, &handed.task);
-
-      // Nothing of the command stands in the tree: its processes have gone and its notice is on its way, and
-      // with nothing to read there is nothing to judge.
-      if owned.is_empty() {
-        continue;
-      }
-
-      self.standing.insert(handed.task.clone());
-
-      cpu_read(call, &owned, now);
-      read_activity(call, &owned, now, self.watch.clock.silent.window_ms);
-      made_progress(&mut self.watch.progress, call, now);
-
-      if !blocked && owned.iter().any(|proc| takes_a_turn(&proc.cmdline)) {
-        self.watch.progress.moved(now);
-      }
-
-      if let Some((path, writer)) = awaited_work(&procs, program, &owned, used) {
-        call.awaited_at = now;
-        work_progress(&mut self.watch.progress, call, &procs, &path, writer, now);
-        call.work = Some(super::WaitedWork {
-          path,
-          moved_at: now,
-        });
-      }
-
-      // A command gone silent and idle is asked whether it is a server before it is handed over: the reading
-      // looks at the machine's sockets, so it is made only where an ask would otherwise open.
-      if idle_percent(call, now, &self.watch.clock).is_some() {
-        call.serves = holds_listener(&call.pids);
-      }
-
-      // The log the command's output really reaches, read for what its reader has to check: which of the files
-      // its tree writes is the run's own log, when that grew, its last lines, and what the runner counted.
-      let (keep, chars) = (self.watch.progress.clock().lines, self.watch.progress.clock().chars);
-      let written = call.last_written.clone().or_else(|| call.outputs.keys().next().cloned());
-
-      call.log = call.log_watch.read(&call.pids, written.as_deref(), now, keep, chars);
-
-      // A run whose log keeps reporting failures is told before it ends, once over this rest. A job resting on
-      // it reads as a job making progress, since its log grows, and a reader looking only for growth would call
-      // such a run healthy.
-      let failed = call.log.as_ref().and_then(|log| log.counts).is_some_and(|counts| counts.failed > 0);
-
-      if failed && self.told.insert(handed.task.clone()) {
-        self.failing.push_back(FailingCommand {
-          task: handed.task.clone(),
-          command: handed.command.clone(),
-          minutes: (now - call.started_at).max(0) / 60_000,
-          log: call.log.clone().unwrap_or_default(),
-        });
-      }
-
-      if !call.started_said {
-        call.started_said = true;
-        call.still_said_at = now;
-        lines.push(call.note(name, &used.id, Some(now - call.started_at), ClockEvent::Started));
-      }
+    if !blocked && owned.iter().any(|proc| takes_a_turn(&proc.cmdline)) {
+      self.watch.progress.moved(now);
     }
 
+    if let Some((path, writer)) = awaited_work(procs, program, &owned, used) {
+      call.awaited_at = now;
+      work_progress(&mut self.watch.progress, call, procs, &path, writer, now);
+      call.work = Some(super::WaitedWork {
+        path,
+        moved_at: now,
+      });
+    }
+
+    // A command gone silent and idle is asked whether it is a server before it is handed over: the reading
+    // looks at the machine's sockets, so it is made only where an ask would otherwise open.
+    if idle_percent(call, now, &self.watch.clock).is_some() {
+      call.serves = holds_listener(&call.pids);
+    }
+
+    // The log the command's output really reaches, read for what its reader has to check: which of the files
+    // its tree writes is the run's own log, when that grew, its last lines, and what the runner counted.
+    let (keep, chars) = (self.watch.progress.clock().lines, self.watch.progress.clock().chars);
+    let written = call.last_written.clone().or_else(|| call.outputs.keys().next().cloned());
+
+    call.log = call.log_watch.read(&call.pids, written.as_deref(), now, keep, chars);
+
+    // A run whose log keeps reporting failures is told before it ends, once over this rest. A job resting on
+    // it reads as a job making progress, since its log grows, and a reader looking only for growth would call
+    // such a run healthy.
+    let failed = call.log.as_ref().and_then(|log| log.counts).is_some_and(|counts| counts.failed > 0);
+
+    if failed && self.told.insert(handed.task.clone()) {
+      self.failing.push_back(FailingCommand {
+        task: handed.task.clone(),
+        command: handed.command.clone(),
+        minutes: (now - call.started_at).max(0) / 60_000,
+        log: call.log.clone().unwrap_or_default(),
+      });
+    }
+
+    if !call.started_said {
+      call.started_said = true;
+      call.still_said_at = now;
+      lines.push(call.note(name, &used.id, Some(now - call.started_at), ClockEvent::Started));
+    }
+  }
+
+  fn note_logs(&self, name: &str, calls: &[RestCall]) {
     // What each command the round rests on came to in its own log, kept for the read that tells a person what
     // their job waits on. Only the moments and the counts stand there: the log's path is this machine's, and what
     // a reader weighs is how far the run has come and when it last wrote.
@@ -328,10 +376,6 @@ impl RestClock {
       .collect();
 
     crate::run_waits::note_logs(name, read);
-    self.watch.hand_over_silent(&uses, now);
-    self.watch.judge_stall(&uses, now);
-
-    lines
   }
 
   /// The commands the round no longer rests on are over: what stood asked about on each is closed, and each is

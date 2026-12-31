@@ -63,6 +63,34 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
+  a_supervisor_is_added(&scratch, port, token).await;
+
+  secret_settings_are_kept(port, token).await;
+
+  deploy_flush_and_subagent_cap_are_kept(port, token).await;
+
+  background_shares_are_kept(port, token).await;
+
+  temporary_folders_and_units_are_kept(port, token).await;
+
+  watch_and_review_switches_are_kept(port, token).await;
+
+  overrun_limits_are_kept(port, token).await;
+
+  notice_spans_are_kept(port, token).await;
+
+  a_save_naming_no_field_is_refused(&scratch, port, token).await;
+
+  a_session_takes_words_and_files(&scratch, port, token).await;
+
+  a_supervisor_is_taken_out(&scratch, port, token).await;
+
+  the_rest_is_kept_and_ended(&scratch, port, token).await;
+
+  a_run_of_the_ledger_is_read(&scratch, port, token).await;
+}
+
+async fn a_supervisor_is_added(scratch: &Scratch, port: u16, token: &str) {
   let added = json!({
     "name": "supervisor-a",
     "label": "Supervisor A",
@@ -124,7 +152,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
   assert_eq!((status, settings["agent"].as_str()), (200, Some("supervisor-a")), "{settings}");
   assert_eq!(settings["promptShape"], "pieces");
   assert_eq!(get(port, token, "/supervisors/nobody/settings").await.0, 404);
+}
 
+async fn secret_settings_are_kept(port: u16, token: &str) {
   // Agency's own settings naming the DeepSeek top-up's card and login secrets: none at first, a secret's name
   // kept apart from the other's, a name reaching past the secrets' folder refused by its field, and null
   // letting it go.
@@ -153,7 +183,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
 
     assert_eq!(switches[field], Value::Null);
   }
+}
 
+async fn deploy_flush_and_subagent_cap_are_kept(port: u16, token: &str) {
   // The minutes between two flushes of the deploy queue: the policy's at first, the owner's once set, anything but
   // a positive whole number refused by its field, and null returning to the policy's.
   let policy = policy::job_notices::JOB_NOTICES.deploy_flush_minutes;
@@ -197,7 +229,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
   let (_, switches) = patch(port, token, "/settings", json!({ "maxSubagents": null })).await;
 
   assert_eq!(switches["maxSubagents"], 3);
+}
 
+async fn background_shares_are_kept(port: u16, token: &str) {
   // The background work's share: the policy's at first, the owner's once set, and null returning to it.
   let share = policy::background_processors::BACKGROUND_PROCESSORS.percent;
 
@@ -246,7 +280,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
   let (_, switches) = patch(port, token, "/settings", json!({ "backgroundMemoryPercent": null })).await;
 
   assert_eq!(switches["backgroundMemoryPercent"], share);
+}
 
+async fn temporary_folders_and_units_are_kept(port: u16, token: &str) {
   // The temporary folders' period and large size, alike.
   let settings = &policy::session_temps::SESSION_TEMPS;
 
@@ -312,7 +348,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
   let (_, switches) = patch(port, token, "/settings", json!({ "unswappedUnits": null })).await;
 
   assert_eq!(switches["unswappedUnits"], json!([]));
+}
 
+async fn watch_and_review_switches_are_kept(port: u16, token: &str) {
   // The overrun watch: off at first, and only a boolean turns it.
   assert_eq!(get(port, token, "/settings").await.1["overrunWatch"], false);
 
@@ -338,7 +376,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
 
     assert_eq!((status, refused["field"].as_str()), (400, Some("liveReview")), "{wrong}: {refused}");
   }
+}
 
+async fn overrun_limits_are_kept(port: u16, token: &str) {
   // The overrun limits: every kind with its default; a repository's minutes stand before the kind's, and the
   // kind's before the default.
   let kinds = &policy::overruns::OVERRUNS.kinds;
@@ -397,7 +437,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
     patch(port, token, "/settings", json!({ "overrunLimits": null, "overrunWatch": false })).await;
 
   assert_eq!(switches["overrunLimits"][2]["minutes"], json!(null), "{switches}");
+}
 
+async fn notice_spans_are_kept(port: u16, token: &str) {
   // The queue notices' spans and sizes: each its default at first; the owner's once set,
   // anything but a whole number at least its least refused by its field, and null returning to its default.
   let notices = &policy::job_notices::JOB_NOTICES;
@@ -430,7 +472,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
   let (_, switches) = patch(port, token, "/settings", json!({ "waitRaiseSeconds": null })).await;
 
   assert_eq!(switches["waitRaiseSeconds"], notices.wait_raise_seconds);
+}
 
+async fn a_save_naming_no_field_is_refused(scratch: &Scratch, port: u16, token: &str) {
   // A reset point is kept for it, which its removal takes with it.
   scratch
     .run(
@@ -464,7 +508,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
       .await,
     0
   );
+}
 
+async fn a_session_takes_words_and_files(scratch: &Scratch, port: u16, token: &str) {
   words_and_files_of_a_session_are_asked(port, token).await;
 
   // The room messages the words carry are read as a list of numbers, and a body that names a different thing
@@ -491,7 +537,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
   assert_eq!((status, refused["field"].as_str()), (400, Some("answers")), "{refused}");
 
   crate::support::rows::room_settings(scratch.db(), "supervisor-a", -7, &[("effort", "high".into())]).await;
+}
 
+async fn a_supervisor_is_taken_out(scratch: &Scratch, port: u16, token: &str) {
   // Taken out again with everything of its own; one the deployment seeds, or no supervisor, is refused.
   let (status, _) = delete(port, token, "/supervisors/supervisor-a").await;
 
@@ -511,7 +559,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
   let (status, _) = delete(port, token, "/supervisors/helper").await;
 
   assert_eq!(status, 404);
+}
 
+async fn the_rest_is_kept_and_ended(scratch: &Scratch, port: u16, token: &str) {
   // The service's outage rest past its end: cleared as it is read, and told once.
   scratch
     .run(
@@ -570,7 +620,9 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
     (200, json!({ "resting": false, "until": null, "kind": null, "ended": false }))
   );
   assert_eq!(get(port, token, "/rest/passed").await.0, 404);
+}
 
+async fn a_run_of_the_ledger_is_read(scratch: &Scratch, port: u16, token: &str) {
   // A run of the ledger, opened and closed in the shapes the job unit sends and read as the room holder reads
   // it; a run with no row is nothing held, and a static path beside the id's is still its own route.
   let (status, opened) = post(

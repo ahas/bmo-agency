@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use harness_providers::claude_code::ClaudeCode;
 use policy::fill_marks;
 use policy::handoff::HANDOFF;
-use policy::providers::Sends;
+use policy::providers::{Resident, Sends};
 use policy::resident_run::RESIDENT_RUN;
 use policy::supervisor_runner::SUPERVISOR_RUNNER;
 use serde_json::{Value, json};
@@ -29,6 +29,7 @@ use crate::lines::pieces::ComposedSend;
 use crate::lines::place::{Place, Program, token_of};
 use crate::lines::token;
 use crate::person_nodes::{NodeWait, Placement, Waited};
+use crate::places::home::Home;
 use crate::places::locks::{agent_lock_path, hold, try_hold};
 use crate::places::{AgentRow, Ground};
 use crate::queue::running::EXECUTION_CANCEL_PREFIX;
@@ -577,41 +578,7 @@ pub async fn run_send(
   let failure = |why: String| NoAnswer::Failed(why);
   let run = log.run().to_owned();
   let gone = || failure(format!("{agent} no longer stands, so its send ends with it"));
-  let Some((label, node)) = placed(ground, agent).await.map_err(|why| failure(why.detail))? else {
-    return Err(failure(format!("no agent is named {agent}")));
-  };
-  // A supervisor of an account with a node stands there, and so does a role run of such an account, whose place
-  // is marked with it; either waits while the node's link is not heard, placed again by the present record on
-  // every ask, and a supervisor removed meanwhile ends its send (docs/person-nodes.md; docs/supervisors.md).
-  let present = || async {
-    Ok(match placed(ground, agent).await? {
-      Some((_, node)) => Placement::On(node),
-      None => Placement::Gone,
-    })
-  };
-  let mut waiting = NodeWaiting {
-    ground,
-    run: &run,
-    present,
-    shown,
-  };
-  let nodes = &policy::person_nodes::PERSON_NODES;
-  let waited = crate::person_nodes::until_placed(
-    &run,
-    node,
-    &mut waiting,
-    Duration::from_secs(nodes.wait_seconds),
-    crate::person_nodes::wait_bound_of(agent),
-  )
-  .await;
-  let node = match waited {
-    Waited::On(node) => node,
-    Waited::Gone => return Err(gone()),
-    Waited::Stopped => {
-      return Err(NoAnswer::Stopped(format!("a stop ended {agent}'s send while it waited")));
-    }
-    Waited::Overdue(why) => return Err(failure(why)),
-  };
+  let (label, node) = place_waited(ground, agent, &run, shown).await?;
   let home = ground
     .home_on(agent, &label, node.as_deref())
     .await
@@ -650,7 +617,130 @@ pub async fn run_send(
   let resident = harness_providers::provider(provider)
     .and_then(|declared| declared.declared().resident.as_ref())
     .ok_or_else(|| failure(format!("{provider} stands no resident program")))?;
-  let ended: Result<Result<Recorded, NoAnswer>, String> = if resident.sends == Sends::Transcript {
+  let sent = Sending {
+    ground,
+    agent,
+    line,
+    provider,
+    composed,
+    run: run.clone(),
+    title,
+    root,
+    own,
+    shown,
+  };
+  let ended = if resident.sends == Sends::Transcript {
+    sent.into_pane(home, resident, &mut watched).await
+  } else {
+    sent.through_surface(home, resumed, &mut watched).await
+  };
+
+  watched.record_tally().await;
+
+  // A cut stood over the run is the run's alone: once it has ended, nothing is left standing over its name.
+  if watched.cut.is_some() {
+    let _ = settings::forget(&ground.db, &format!("{EXECUTION_CANCEL_PREFIX}{run}")).await;
+  }
+
+  if super::overtaken::overtaken(&ground.db, super::own_rooms::supervisor_of(agent), composed.began).await {
+    return Err(NoAnswer::Overtaken);
+  }
+
+  // A stopped run may end in whatever way its door reads a stop; the cut is what it ended for.
+  if let Some(reason) = watched.cut {
+    return Err(NoAnswer::Cut(reason));
+  }
+
+  let reply = ended.map_err(failure)??;
+  // The windows the send's answer read are kept under the login that answered, as a job's are, so a person's login on
+  // their node, whose usage is read off its sends' answers alone, has its windows too (docs/usage-windows.md, 「Where
+  // readings come from」).
+  crate::usage_windows::keep_reply(&ground.windows, &ground.events, &reply, crate::now_ms() / 1000).await;
+
+  Ok(reply_of(composed, provider, reply))
+}
+
+// The node the agent's place stands on once it is heard, with the agent's label.
+async fn place_waited(
+  ground: &Ground,
+  agent: &str,
+  run: &str,
+  shown: Option<OutputWatch<'_>>,
+) -> Result<(String, Option<String>), NoAnswer> {
+  let failure = |why: String| NoAnswer::Failed(why);
+  let gone = || failure(format!("{agent} no longer stands, so its send ends with it"));
+  let Some((label, node)) = placed(ground, agent).await.map_err(|why| failure(why.detail))? else {
+    return Err(failure(format!("no agent is named {agent}")));
+  };
+  // A supervisor of an account with a node stands there, and so does a role run of such an account, whose place
+  // is marked with it; either waits while the node's link is not heard, placed again by the present record on
+  // every ask, and a supervisor removed meanwhile ends its send (docs/person-nodes.md; docs/supervisors.md).
+  let present = || async {
+    Ok(match placed(ground, agent).await? {
+      Some((_, node)) => Placement::On(node),
+      None => Placement::Gone,
+    })
+  };
+  let mut waiting = NodeWaiting {
+    ground,
+    run,
+    present,
+    shown,
+  };
+  let nodes = &policy::person_nodes::PERSON_NODES;
+  let waited = crate::person_nodes::until_placed(
+    run,
+    node,
+    &mut waiting,
+    Duration::from_secs(nodes.wait_seconds),
+    crate::person_nodes::wait_bound_of(agent),
+  )
+  .await;
+  let node = match waited {
+    Waited::On(node) => node,
+    Waited::Gone => return Err(gone()),
+    Waited::Stopped => {
+      return Err(NoAnswer::Stopped(format!("a stop ended {agent}'s send while it waited")));
+    }
+    Waited::Overdue(why) => return Err(failure(why)),
+  };
+
+  Ok((label, node))
+}
+
+// A send on its way into the supervisor's program.
+struct Sending<'a> {
+  ground: &'a Ground,
+  agent: &'a str,
+  line: &'a str,
+  provider: &'a str,
+  composed: &'a ComposedSend,
+  run: String,
+  title: String,
+  root: Option<String>,
+  own: Option<String>,
+  shown: Option<OutputWatch<'a>>,
+}
+
+// What the program's door came to, or why it could not be put.
+type Put = Result<Result<Recorded, NoAnswer>, String>;
+
+impl Sending<'_> {
+  // Put into a program that reads the send's transcript.
+  async fn into_pane(self, home: Home, resident: &Resident, watched: &mut Watched<'_>) -> Put {
+    let Sending {
+      ground,
+      agent,
+      line,
+      provider,
+      composed,
+      run,
+      title,
+      root,
+      own,
+      shown,
+    } = self;
+    let failure = |why: String| NoAnswer::Failed(why);
     let timings = match crate::supervisor_run::own_rooms::live_place_room(&home.agent) {
       Some(_) => Timings::live_talk(),
       None => Timings::default(),
@@ -687,7 +777,7 @@ pub async fn run_send(
     };
 
     let concurrency = crate::streaming::concurrency_watch(ground, &composed.session, &run, shown);
-    let put = put(ground, &send, &mut watched);
+    let put = put(ground, &send, watched);
 
     tokio::pin!(concurrency, put);
 
@@ -703,7 +793,23 @@ pub async fn run_send(
       Ending::Stalled { why, .. } => Err(NoAnswer::Stalled(why)),
       other => Err(failure(failed(&other))),
     })
-  } else {
+  }
+
+  // Put through the surface of a provider that carries its own sends.
+  async fn through_surface(self, home: Home, resumed: Option<&str>, watched: &mut Watched<'_>) -> Put {
+    let Sending {
+      ground,
+      agent,
+      line,
+      provider,
+      composed,
+      run,
+      title,
+      root,
+      own,
+      ..
+    } = self;
+    let failure = |why: String| NoAnswer::Failed(why);
     let send = SurfaceSend {
       run: Run {
         line: line.to_owned(),
@@ -725,7 +831,7 @@ pub async fn run_send(
       clocks: Default::default(),
     };
 
-    crate::door::surface::send(ground, provider, &send, &mut watched)
+    crate::door::surface::send(ground, provider, &send, watched)
       .await
       .map(|ending| match ending {
         SurfaceEnding::Reply(reply) => Ok(*reply),
@@ -734,37 +840,18 @@ pub async fn run_send(
         SurfaceEnding::Stalled(why) => Err(NoAnswer::Stalled(why)),
         SurfaceEnding::Error(why) | SurfaceEnding::Stopped(why) => Err(failure(why)),
       })
-  };
-
-  watched.record_tally().await;
-
-  // A cut stood over the run is the run's alone: once it has ended, nothing is left standing over its name.
-  if watched.cut.is_some() {
-    let _ = settings::forget(&ground.db, &format!("{EXECUTION_CANCEL_PREFIX}{run}")).await;
   }
+}
 
-  if super::overtaken::overtaken(&ground.db, super::own_rooms::supervisor_of(agent), composed.began).await {
-    return Err(NoAnswer::Overtaken);
-  }
-
-  // A stopped run may end in whatever way its door reads a stop; the cut is what it ended for.
-  if let Some(reason) = watched.cut {
-    return Err(NoAnswer::Cut(reason));
-  }
-
-  let reply = ended.map_err(failure)??;
-
-  // The windows the send's answer read are kept under the login that answered, as a job's are, so a person's login on
-  // their node, whose usage is read off its sends' answers alone, has its windows too (docs/usage-windows.md, 「Where
-  // readings come from」).
-  crate::usage_windows::keep_reply(&ground.windows, &ground.events, &reply, crate::now_ms() / 1000).await;
+// What the send answered as its caller keeps it.
+fn reply_of(composed: &ComposedSend, provider: &str, reply: Recorded) -> Reply {
   let session_id = reply.session_id.clone().unwrap_or_else(|| composed.session.clone());
 
   // On a registration the run is the registry's: every row filed under it and costing nothing, and its
   // context read off the record the program keeps under the registration's home against the window the
   // registration was sized to.
   let Some(window) = &composed.window else {
-    return Ok(Reply {
+    return Reply {
       text: reply.text,
       session_id,
       mode: provider.to_owned(),
@@ -776,14 +863,14 @@ pub async fn run_send(
       account: composed.account.clone(),
       answers: reply.answers,
       compacted: reply.compacted,
-    });
+    };
   };
   let record = ClaudeCode::records_under(&window.home, &composed.command.cwd, &session_id)
     .into_iter()
     .next()
     .and_then(|path| last_request_tokens(&path));
 
-  Ok(Reply {
+  Reply {
     text: reply.text,
     session_id,
     mode: provider.to_owned(),
@@ -805,5 +892,5 @@ pub async fn run_send(
     account: composed.account.clone(),
     answers: reply.answers,
     compacted: reply.compacted,
-  })
+  }
 }

@@ -347,46 +347,36 @@ pub fn count(value: Option<&str>) -> Option<Value> {
 // The registry's change, and the registry as it then stands.
 async fn registry_change(stand: &Stand<'_>, args: &AgentsArgs) -> Result<Said, VerbError> {
   let mut said = Said::default();
-  let body = if let Some(name) = &args.register {
-    let mut body = json!({ "action": "save", "name": name });
+  let body = match change_asked(stand, args) {
+    Ok(body) => body,
+    Err(why) => return Ok(said.refused(why)),
+  };
 
-    for (field, value) in [
-      ("label", args.label.as_ref().map(|label| json!(label))),
-      ("model", args.model.as_ref().map(|model| json!(model))),
-      ("contextTokens", count(args.context.as_deref())),
-      ("answerTokens", count(args.answer.as_deref())),
-    ] {
-      if let Some(value) = value {
-        body[field] = value;
-      }
-    }
+  if let Some(body) = body
+    && let Err(why) = registry::change(&stand.ground.db, &stand.ground.roots.data, &body)
+      .await
+      .map_err(failed)?
+  {
+    return Ok(said.refused(why));
+  }
 
-    if let Some(service) = &args.card_service {
-      body["cardService"] = if service.trim() == "none" { Value::Null } else { json!(service) };
-    }
+  let view = registry::view(&stand.ground.db, &stand.ground.roots.data).await.map_err(failed)?;
+  for one in view["registrations"].as_array().into_iter().flatten() {
+    say_registration(&mut said, one);
+  }
 
-    if let Some(languages) = &args.languages {
-      body["languages"] = match languages.as_slice() {
-        [none] if none.trim() == "none" => Value::Null,
-        named => json!(named),
-      };
-    }
+  say_gateway(&mut said, &view["gateway"]);
 
-    for (field, value, flag) in [
-      ("thinking", &args.thinking, "--thinking"),
-      ("walked", &args.walked, "--walked"),
-      ("keepsResearch", &args.research, "--research"),
-      ("roleFiles", &args.role_files, "--role-files"),
-    ] {
-      match on_off(value.as_deref(), flag) {
-        Ok(Some(on)) => body[field] = json!(on),
-        Ok(None) => {}
-        Err(why) => return Ok(said.refused(why)),
-      }
-    }
+  Ok(said)
+}
 
-    Some(body)
-  } else if let Some(address) = &args.register_address {
+// The change the arguments ask of the registry, none where they only look, or why one reads as no switch.
+fn change_asked(stand: &Stand<'_>, args: &AgentsArgs) -> Result<Option<Value>, String> {
+  if let Some(name) = &args.register {
+    return saving(name, args);
+  }
+
+  if let Some(address) = &args.register_address {
     let mut body =
       json!({ "action": "set-address", "name": address[0], "node": address[1], "url": address[2] });
 
@@ -399,96 +389,129 @@ async fn registry_change(stand: &Stand<'_>, args: &AgentsArgs) -> Result<Said, V
     match on_off(args.role_files.as_deref(), "--role-files") {
       Ok(Some(on)) => body["roleFiles"] = json!(on),
       Ok(None) => {}
-      Err(why) => return Ok(said.refused(why)),
+      Err(why) => return Err(why),
     }
 
-    Some(body)
-  } else {
+    return Ok(Some(body));
+  }
+
+  Ok(
     args
       .unregister
       .as_ref()
       .map(|named| match named.get(1).filter(|node| !node.starts_with("--")) {
         Some(node) => json!({ "action": "remove-address", "name": named[0], "node": node }),
         None => json!({ "action": "remove", "name": named[0] }),
-      })
+      }),
+  )
+}
+
+fn saving(name: &String, args: &AgentsArgs) -> Result<Option<Value>, String> {
+  let mut body = json!({ "action": "save", "name": name });
+
+  for (field, value) in [
+    ("label", args.label.as_ref().map(|label| json!(label))),
+    ("model", args.model.as_ref().map(|model| json!(model))),
+    ("contextTokens", count(args.context.as_deref())),
+    ("answerTokens", count(args.answer.as_deref())),
+  ] {
+    if let Some(value) = value {
+      body[field] = value;
+    }
+  }
+
+  if let Some(service) = &args.card_service {
+    body["cardService"] = if service.trim() == "none" { Value::Null } else { json!(service) };
+  }
+
+  if let Some(languages) = &args.languages {
+    body["languages"] = match languages.as_slice() {
+      [none] if none.trim() == "none" => Value::Null,
+      named => json!(named),
+    };
+  }
+
+  for (field, value, flag) in [
+    ("thinking", &args.thinking, "--thinking"),
+    ("walked", &args.walked, "--walked"),
+    ("keepsResearch", &args.research, "--research"),
+    ("roleFiles", &args.role_files, "--role-files"),
+  ] {
+    match on_off(value.as_deref(), flag) {
+      Ok(Some(on)) => body[field] = json!(on),
+      Ok(None) => {}
+      Err(why) => return Err(why),
+    }
+  }
+
+  Ok(Some(body))
+}
+
+fn say_registration(said: &mut Said, one: &Value) {
+  let number = |field: &str| grouped(one[field].as_u64().unwrap_or_default() as usize);
+  let flag = |field: &str| one[field].as_bool().unwrap_or_default();
+
+  // a registration naming a card service holds no window: a run on it reads the one its card's instance opened
+  let window = match one["contextTokens"].as_u64() {
+    Some(window) => format!("context {}", grouped(window as usize)),
+    None => "context as its card's instance opened it".to_owned(),
   };
 
-  if let Some(body) = body
-    && let Err(why) = registry::change(&stand.ground.db, &stand.ground.roots.data, &body)
-      .await
-      .map_err(failed)?
-  {
-    return Ok(said.refused(why));
+  said.line(format!(
+    "{} ({}): {}, {window}, answer {}, thinking {}, {}, {}",
+    text(&one["name"]),
+    text(&one["label"]),
+    text(&one["model"]),
+    number("answerTokens"),
+    if flag("thinking") { "on" } else { "off" },
+    if flag("walked") { "walked" } else { "not walked" },
+    if flag("keepsResearch") { "keeps its research" } else { "research elsewhere" },
+  ));
+
+  let languages: Vec<String> = one["languages"].as_array().into_iter().flatten().map(text).collect();
+
+  if !languages.is_empty() {
+    said.line(format!("  writes results in {} alone", crate::text::listed(&languages)));
   }
 
-  let view = registry::view(&stand.ground.db, &stand.ground.roots.data).await.map_err(failed)?;
+  if let Some(service) = one["cardService"].as_str() {
+    let kept = if flag("roleFiles") { ", role files" } else { "" };
 
-  for one in view["registrations"].as_array().into_iter().flatten() {
-    let number = |field: &str| grouped(one[field].as_u64().unwrap_or_default() as usize);
-    let flag = |field: &str| one[field].as_bool().unwrap_or_default();
+    said.line(format!("  card service {service}, standing where the card master grants it{kept}"));
+  }
 
-    // a registration naming a card service holds no window: a run on it reads the one its card's instance opened
-    let window = match one["contextTokens"].as_u64() {
-      Some(window) => format!("context {}", grouped(window as usize)),
-      None => "context as its card's instance opened it".to_owned(),
+  for address in one["addresses"].as_array().into_iter().flatten() {
+    let key = match address["key"].as_str() {
+      Some("usable") => &VERB_WORDS.agents.key_usable,
+      Some("none") => &VERB_WORDS.agents.key_none,
+      _ => &VERB_WORDS.agents.key_unusable,
     };
 
+    let kept = if address["roleFiles"].as_bool().unwrap_or_default() { ", role files" } else { "" };
+    let most = address["mostRuns"]
+      .as_i64()
+      .map(|most| format!(", at most {most} at once"))
+      .unwrap_or_default();
+    let laid = address["provider"]
+      .as_str()
+      .map(|provider| format!(", the provider {provider}'s"))
+      .unwrap_or_default();
+
     said.line(format!(
-      "{} ({}): {}, {window}, answer {}, thinking {}, {}, {}",
-      text(&one["name"]),
-      text(&one["label"]),
-      text(&one["model"]),
-      number("answerTokens"),
-      if flag("thinking") { "on" } else { "off" },
-      if flag("walked") { "walked" } else { "not walked" },
-      if flag("keepsResearch") { "keeps its research" } else { "research elsewhere" },
+      "  {} {} {key}{kept}{most}{laid}",
+      text(&address["node"]),
+      text(&address["url"])
     ));
-
-    let languages: Vec<String> = one["languages"].as_array().into_iter().flatten().map(text).collect();
-
-    if !languages.is_empty() {
-      said.line(format!("  writes results in {} alone", crate::text::listed(&languages)));
-    }
-
-    if let Some(service) = one["cardService"].as_str() {
-      let kept = if flag("roleFiles") { ", role files" } else { "" };
-
-      said.line(format!("  card service {service}, standing where the card master grants it{kept}"));
-    }
-
-    for address in one["addresses"].as_array().into_iter().flatten() {
-      let key = match address["key"].as_str() {
-        Some("usable") => &VERB_WORDS.agents.key_usable,
-        Some("none") => &VERB_WORDS.agents.key_none,
-        _ => &VERB_WORDS.agents.key_unusable,
-      };
-
-      let kept = if address["roleFiles"].as_bool().unwrap_or_default() { ", role files" } else { "" };
-      let most = address["mostRuns"]
-        .as_i64()
-        .map(|most| format!(", at most {most} at once"))
-        .unwrap_or_default();
-      let laid = address["provider"]
-        .as_str()
-        .map(|provider| format!(", the provider {provider}'s"))
-        .unwrap_or_default();
-
-      said.line(format!(
-        "  {} {} {key}{kept}{most}{laid}",
-        text(&address["node"]),
-        text(&address["url"])
-      ));
-    }
-
-    let naming: Vec<String> = one["referrers"].as_array().into_iter().flatten().map(text).collect();
-
-    if !naming.is_empty() {
-      said.line(format!("  named by: {}", naming.join(", ")));
-    }
   }
 
-  let gateway = &view["gateway"];
+  let naming: Vec<String> = one["referrers"].as_array().into_iter().flatten().map(text).collect();
 
+  if !naming.is_empty() {
+    said.line(format!("  named by: {}", naming.join(", ")));
+  }
+}
+
+fn say_gateway(said: &mut Said, gateway: &Value) {
   said.line(if gateway.is_null() {
     "gateway: no status written".to_owned()
   } else {
@@ -511,8 +534,6 @@ async fn registry_change(stand: &Stand<'_>, args: &AgentsArgs) -> Result<Said, V
 
     format!("gateway: serving {serving}{starting}{draining}")
   });
-
-  Ok(said)
 }
 
 // A value as a template literal writes it: a string as it stands, anything else as its JSON.

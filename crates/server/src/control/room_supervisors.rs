@@ -11,7 +11,7 @@ use bmo_agency_client::{
 use harness_providers::{ARCHIVE_PROVIDERS, Machine};
 use policy::control_words::CONTROL_WORDS;
 use policy::supervisors::SUPERVISORS;
-use sea_orm::TransactionTrait;
+use sea_orm::{DatabaseTransaction, TransactionTrait};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use store::run;
@@ -646,75 +646,82 @@ crate::moved!(Read {
   codes: ["not-found", "app-refused"],
 });
 
-/// `PATCH /room-supervisors/{supervisorName}`: the fields the body names changed; only its owner adds to what it
-/// is handed.
-pub struct Change;
+type Kinds = Vec<(&'static str, Option<Vec<RoomSupervisorItem>>, Option<Kept>)>;
 
-impl Route for Change {
-  const METHOD: Method = Method::PATCH;
-  const PATH: &'static str = "/room-supervisors/{supervisorName}";
+// The label and icon a change names.
+fn shown_as(body: &Value) -> Result<(Option<String>, Option<String>), Refused> {
+  let label = match body.get("label") {
+    None => None,
+    Some(Value::String(label)) if !label.trim().is_empty() => Some(label.trim().to_owned()),
+    Some(_) => return Err(bad("label", "A supervisor has a name.")),
+  };
+  let icon = match body.get("icon") {
+    None => None,
+    Some(named) => Some(icon_of(named)?.unwrap_or_else(|| SUPERVISORS.added_icon.clone())),
+  };
 
-  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let body = call.body().await?;
-    let person = person(Acting::of(&call).await?)?;
-    let name = call.param("supervisorName").unwrap_or_default().to_owned();
-    let ground = call.ground();
-    let (row, _) = bound(ground, &name).await?;
-    let owner = row
-      .owner_account
-      .ok_or_else(|| forbidden(format!("{name} has no owner, so nothing of it is changed")))?;
+  Ok((label, icon))
+}
 
-    fields(&body, &CHANGED)?;
+// The capabilities a change adds to what the supervisor holds, those it asks for judged.
+fn tools_added(body: &Value, lines: &plugged::Lines, settings: &Settings) -> Result<Vec<String>, Refused> {
+  let tools = body.get("toolsAllowed").map(limit_of).transpose()?;
+  if let Some(Some(next)) = &tools {
+    let may = held_in_a_room(lines, Some(next.clone()));
 
-    let label = match body.get("label") {
-      None => None,
-      Some(Value::String(label)) if !label.trim().is_empty() => Some(label.trim().to_owned()),
-      Some(_) => return Err(bad("label", "A supervisor has a name.")),
-    };
-    let icon = match body.get("icon") {
-      None => None,
-      Some(named) => Some(icon_of(named)?.unwrap_or_else(|| SUPERVISORS.added_icon.clone())),
-    };
-    let held = row.roads().into_iter().next();
-    let road = road_judged(ground, &body, held.as_ref(), person, owner).await?;
-
-    let settings = Settings::of(&ground.db, &name).await?;
-    let tools = body.get("toolsAllowed").map(limit_of).transpose()?;
-    let lines = plugged::current(ground).await;
-    if let Some(Some(next)) = &tools {
-      let may = held_in_a_room(&lines, Some(next.clone()));
-
-      if let Some(tool) = next.iter().find(|tool| !may.contains(tool)) {
-        return Err(
-          forbidden(format!("The capability {tool} is none a supervisor of one room holds"))
-            .with_field("toolsAllowed"),
-        );
-      }
+    if let Some(tool) = next.iter().find(|tool| !may.contains(tool)) {
+      return Err(
+        forbidden(format!("The capability {tool} is none a supervisor of one room holds"))
+          .with_field("toolsAllowed"),
+      );
     }
+  }
 
-    let added: Vec<String> = match &tools {
-      Some(next) => {
-        let before = held_in_a_room(&lines, settings.tools_allowed.clone());
+  let added: Vec<String> = match &tools {
+    Some(next) => {
+      let before = held_in_a_room(lines, settings.tools_allowed.clone());
 
-        held_in_a_room(&lines, next.clone())
-          .into_iter()
-          .filter(|tool| !before.contains(tool))
-          .collect()
-      }
-      None => Vec::new(),
-    };
-    sets_readable(ground, &body).await?;
-
-    let handed = Handed::of(ground, &name).await?;
-    let mut kinds = Vec::new();
-
-    for (kind, field) in [(SKILL, "skills"), (MCP, "mcp")] {
-      let wanted = items_of(&body, field)?;
-      let next = wanted.as_deref().map(|wanted| kept(&handed, kind, wanted));
-
-      kinds.push((kind, wanted, next));
+      held_in_a_room(lines, next.clone())
+        .into_iter()
+        .filter(|tool| !before.contains(tool))
+        .collect()
     }
+    None => Vec::new(),
+  };
 
+  Ok(added)
+}
+
+// The skills and MCP servers a change asks for, beside what each would come to.
+fn kinds_asked(body: &Value, handed: &Handed) -> Result<Kinds, Refused> {
+  let mut kinds = Vec::new();
+
+  for (kind, field) in [(SKILL, "skills"), (MCP, "mcp")] {
+    let wanted = items_of(body, field)?;
+    let next = wanted.as_deref().map(|wanted| kept(handed, kind, wanted));
+
+    kinds.push((kind, wanted, next));
+  }
+
+  Ok(kinds)
+}
+
+// What a change would add to what a supervisor is handed, and who asks it.
+struct Adding<'a> {
+  name: &'a str,
+  person: i64,
+  owner: i64,
+  added: &'a [String],
+}
+
+impl Adding<'_> {
+  async fn judged(&self, ground: &Ground, handed: &Handed, kinds: &Kinds) -> Result<(), Refused> {
+    let Adding {
+      name,
+      person,
+      owner,
+      added,
+    } = *self;
     // Judged before any name is looked for, so a refusal says nothing of what the account holds.
     let extends = kinds.iter().any(|(_, _, next)| next.as_ref().is_some_and(|next| next.adds));
 
@@ -737,11 +744,125 @@ impl Route for Change {
       may_extend(ground, person).await?;
     }
 
-    for (kind, wanted, _) in &kinds {
+    for (kind, wanted, _) in kinds {
       if let Some(wanted) = wanted {
-        names_judged(ground, &handed, kind, wanted, owner).await?;
+        names_judged(ground, handed, kind, wanted, owner).await?;
       }
     }
+
+    Ok(())
+  }
+}
+
+async fn row_written(
+  written: &DatabaseTransaction,
+  name: &str,
+  label: Option<String>,
+  icon: Option<String>,
+  road: Option<&Entry>,
+) -> Result<(), Refused> {
+  run(
+    written,
+    r#"UPDATE "supervisors" SET "label" = COALESCE($2, "label"), "icon" = COALESCE($3, "icon"), "updated_at" = $4
+       WHERE "name" = $1"#,
+    vec![name.to_owned().into(), label.into(), icon.into(), crate::now_ms().into()],
+  )
+  .await?;
+
+  if let Some(road) = road {
+    run(
+      written,
+      r#"UPDATE "supervisors" SET "provider" = $2, "model" = $3, "effort" = $4, "thinking" = $5,
+           "answer_tokens" = $6, "advisor" = $7, "thinking_budget" = $8, "account" = $9
+         WHERE "name" = $1"#,
+      vec![
+        name.to_owned().into(),
+        road.provider.clone().into(),
+        road.model.clone().into(),
+        road.effort.clone().into(),
+        road.thinking.clone().into(),
+        road.answer_tokens.into(),
+        road.advisor.clone().into(),
+        road.thinking_budget.into(),
+        road.account.clone().into(),
+      ],
+    )
+    .await?;
+  }
+
+  Ok(())
+}
+
+// The skills and servers written where they changed; whether the sessions holding the old ones are reset.
+async fn extensions_changed(
+  written: &DatabaseTransaction,
+  name: &str,
+  owner: i64,
+  person: i64,
+  handed: &Handed,
+  kinds: Kinds,
+) -> Result<bool, Refused> {
+  let mut resets = false;
+  let changes = kinds.iter().any(|(_, _, next)| next.as_ref().is_some_and(|next| next.changes));
+
+  if changes {
+    let mut next = kinds.into_iter().map(|(kind, _, next)| next.unwrap_or_else(|| handed.unchanged(kind)));
+
+    if let (Some(skills), Some(mcp)) = (next.next(), next.next()) {
+      extensions_written(written, name, owner, &skills, &mcp).await?;
+    }
+
+    // A session reads its skills as it starts and its record names its entries as it is issued, so every one it
+    // holds is started afresh.
+    let reason = &CONTROL_WORDS.supervisors.reset_reason;
+
+    resets |= super::sessions::ask_agent_resets(written, name, &person.to_string(), reason).await?;
+  }
+
+  Ok(resets)
+}
+
+/// `PATCH /room-supervisors/{supervisorName}`: the fields the body names changed; only its owner adds to what it
+/// is handed.
+pub struct Change;
+
+impl Route for Change {
+  const METHOD: Method = Method::PATCH;
+  const PATH: &'static str = "/room-supervisors/{supervisorName}";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let body = call.body().await?;
+    let person = person(Acting::of(&call).await?)?;
+    let name = call.param("supervisorName").unwrap_or_default().to_owned();
+    let ground = call.ground();
+    let (row, _) = bound(ground, &name).await?;
+    let owner = row
+      .owner_account
+      .ok_or_else(|| forbidden(format!("{name} has no owner, so nothing of it is changed")))?;
+
+    fields(&body, &CHANGED)?;
+
+    let (label, icon) = shown_as(&body)?;
+    let held = row.roads().into_iter().next();
+    let road = road_judged(ground, &body, held.as_ref(), person, owner).await?;
+
+    let settings = Settings::of(&ground.db, &name).await?;
+    let lines = plugged::current(ground).await;
+    let added = tools_added(&body, &lines, &settings)?;
+
+    sets_readable(ground, &body).await?;
+
+    let handed = Handed::of(ground, &name).await?;
+    let kinds = kinds_asked(&body, &handed)?;
+
+    let adding = Adding {
+      name: &name,
+      person,
+      owner,
+      added: &added,
+    };
+
+    adding.judged(ground, &handed, &kinds).await?;
 
     let moved = match (&held, &road) {
       (Some(held), Some(road)) => road.moved_from(held),
@@ -749,34 +870,7 @@ impl Route for Change {
     };
     let written = ground.db.begin().await?;
 
-    run(
-      &written,
-      r#"UPDATE "supervisors" SET "label" = COALESCE($2, "label"), "icon" = COALESCE($3, "icon"), "updated_at" = $4
-         WHERE "name" = $1"#,
-      vec![name.clone().into(), label.into(), icon.into(), crate::now_ms().into()],
-    )
-    .await?;
-
-    if let Some(road) = &road {
-      run(
-        &written,
-        r#"UPDATE "supervisors" SET "provider" = $2, "model" = $3, "effort" = $4, "thinking" = $5,
-             "answer_tokens" = $6, "advisor" = $7, "thinking_budget" = $8, "account" = $9
-           WHERE "name" = $1"#,
-        vec![
-          name.clone().into(),
-          road.provider.clone().into(),
-          road.model.clone().into(),
-          road.effort.clone().into(),
-          road.thinking.clone().into(),
-          road.answer_tokens.into(),
-          road.advisor.clone().into(),
-          road.thinking_budget.into(),
-          road.account.clone().into(),
-        ],
-      )
-      .await?;
-    }
+    row_written(&written, &name, label, icon, road.as_ref()).await?;
 
     let mut saved = json!({ "agent": name });
 
@@ -795,23 +889,7 @@ impl Route for Change {
       Err(fault) => return fault.answer(),
     };
 
-    let changes = kinds.iter().any(|(_, _, next)| next.as_ref().is_some_and(|next| next.changes));
-    let mut resets = made.resets;
-
-    if changes {
-      let mut next =
-        kinds.into_iter().map(|(kind, _, next)| next.unwrap_or_else(|| handed.unchanged(kind)));
-
-      if let (Some(skills), Some(mcp)) = (next.next(), next.next()) {
-        extensions_written(&written, &name, owner, &skills, &mcp).await?;
-      }
-
-      // A session reads its skills as it starts and its record names its entries as it is issued, so every one it
-      // holds is started afresh.
-      let reason = &CONTROL_WORDS.supervisors.reset_reason;
-
-      resets |= super::sessions::ask_agent_resets(&written, &name, &person.to_string(), reason).await?;
-    }
+    let resets = made.resets | extensions_changed(&written, &name, owner, person, &handed, kinds).await?;
 
     written.commit().await?;
 
