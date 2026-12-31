@@ -97,7 +97,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The head is composed as the words go out,** from the same reading of the job's row its other words are composed
   from, and it stands in the words kept for a send: a job launched again after a restart opens with the head of the
   stage it was carried on to, and a send whose session could not be resumed carries the head with its own words
-  above the stage's own record, never the record of the stages before it.
+  above the stage's own record, never the record of the stages before it; an implementation's also lists every commit
+  the job's checkouts hold outside their mains.
 
 ## Stages
 
