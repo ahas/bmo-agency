@@ -1239,14 +1239,16 @@ its key.
 A send's context may name `round`, the receiver's name for the round of the room the send belongs to,
 which the send's run keeps (「runs」 below).
 
-**A send names the files its words hand over.** Its context may name `files`, each a path on this machine its
-prompt names, a file of the room a person sent; none where it names none. Where the session's program stands on
-a node of this machine, an account's isolation node, each file the node's link would send along with a program
-that names it is laid on the node at the path the link reads it at, written by the account's own user, and the
-prompt names that path in its place (`docs/account-isolation.md`, 「A room's files on the node」). A file
-that is not there, that may not go or that could not be laid is left as the words name it. On a program of
-this machine, or on a node of another machine, the words go as they are. Words pushed into a working send name
-their files the same way, as `files` beside `words`.
+**A send names the files its words hand over.** Its context may name `files`, each a path on this machine
+its prompt names, a file of the room a person sent or, on a handoff's send, the handoff file; none where it
+names none. Where the session's program stands on a node of this machine, an account's isolation node, each
+file the node's link would send along with a program that names it is laid on the node at the path the link
+reads it at, written by the account's own user, and the prompt names that path in its place
+(`docs/account-isolation.md`, 「A room's files on the node」). A file that is not there, that may not go or
+that could not be laid is left as the words name it, save that a handoff send of a session across rooms or
+of a room's own also names at its node path the handoff file not written yet, which is brought back before
+the send ends. On a program of this machine, or on a node of another machine, the words go as they are.
+Words pushed into a working send name their files the same way, as `files` beside `words`.
 
 A send on the chat line ends its system prompt with the base persona: the base layer of the agent's own
 brain, read at the send's launch (「Calls agency makes」). The send context's `basePersona` is the fallback,
@@ -1306,7 +1308,7 @@ would have, its run closed and its end published as `session.changed`. Agency's 
 next, and its end is published as `session.changed` under the same `run`, a job's send ending its job; a send no record names ends failed (`docs/sessions.md`, 「A restart hands the session over」). The output
 read answers a send picked up after a restart under its `run` as it answered it before.
 
-**A send's body is `SendAsk`.** `POST /sessions/{sessionId}/messages` takes `prompt`, required, and every other part optional: `key`, the caller's key for a re-attachment below; `endsSession`, below; its context parts — `room`, the room it answers (`chatId`, with `text` and `mark` where it carries them); `round`, the receiver's name for the round of the room the send belongs to; `via`, the road it answers on where it is not the room's own; `basePersona`; `answers`, the messages it answers; `began`, the moment it took its words; `files`, the paths of the room's files the prompt names; `handoff`, true on each send of a handoff agency asked for, which alone goes into the session lent to it (`docs/sessions.md`, 「A restart hands the session over」); `job` and `item`, the job and item a worker's send is of; and, for a role's session's send, the parts it names of its own: `name`, `title`, `chat`, `unit`, `user`, `resume`, `hearsWords`, `variables` and `orderer`. It answers 201 with the send's `SendEnd`, and is refused 400 `bad-request` where the prompt is not text or a part does not read, 404 `unknown-session` where the id names no session, 409 `session-busy` where the session is in a run and takes no other send until it ends, and 503 `stopping` with `key` and `Retry-After` where the server drains. A repeat of a keyed send is answered `201` with its kept end as below.
+**A send's body is `SendAsk`.** `POST /sessions/{sessionId}/messages` takes `prompt`, required, and every other part optional: `key`, the caller's key for a re-attachment below; `endsSession`, below; its context parts — `room`, the room it answers (`chatId`, with `text` and `mark` where it carries them); `round`, the receiver's name for the round of the room the send belongs to; `via`, the road it answers on where it is not the room's own; `basePersona`; `answers`, the messages it answers; `began`, the moment it took its words; `files`, the paths of the files the prompt names, the room's and, on a handoff's send, the handoff file, which may not stand yet; `handoff`, true on each send of a handoff agency asked for, which alone goes into the session lent to it (`docs/sessions.md`, 「A restart hands the session over」); `job` and `item`, the job and item a worker's send is of; and, for a role's session's send, the parts it names of its own: `name`, `title`, `chat`, `unit`, `user`, `resume`, `hearsWords`, `variables` and `orderer`. It answers 201 with the send's `SendEnd`, and is refused 400 `bad-request` where the prompt is not text or a part does not read, 404 `unknown-session` where the id names no session, 409 `session-busy` where the session is in a run and takes no other send until it ends, and 503 `stopping` with `key` and `Retry-After` where the server drains. A repeat of a keyed send is answered `201` with its kept end as below.
 
 **A send may end its session.** With `endsSession` true, agency ends the session, as `DELETE /sessions/{sessionId}` does, once the send has ended, however it ended and whether or not its sender still waits, so a role slot bound to the session is given back. A send refused `session-busy`, or refused for what its body asks before it is handed to the session, ends nothing. The session's id is unknown from then on; a repeat of a keyed send is still answered with its kept end.
 

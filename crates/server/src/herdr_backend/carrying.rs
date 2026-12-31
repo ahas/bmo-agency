@@ -144,6 +144,12 @@ impl HerdrSessions {
       (lent, waits)
     };
 
+    // Once the session is this send's alone: a send refused as busy leaves the working one's handoff in
+    // place.
+    let owed =
+      crate::handoff_files::before_send(self.ground(), &agent, &scope, &send.context, &mut send.prompt)
+        .await;
+
     // A send standing aside leaves the output to the handoff's sends until its turn comes.
     if !waits {
       self.outputs.begun(&send.session, &run);
@@ -418,6 +424,7 @@ impl HerdrSessions {
       }
     };
 
+    owed.brought().await;
     self.ended(&send.session, &run);
 
     if matches!(scope, Scope::OwnRoom(_) | Scope::LiveTalk(_)) {

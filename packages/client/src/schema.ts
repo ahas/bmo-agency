@@ -4886,8 +4886,10 @@ export interface components {
             /** @description The round of the room the send belongs to, which the send's run keeps. */
             round?: string | null;
             /**
-             * @description The room files the prompt names, each a path on agency's machine, laid on the node the session's program
-             *     stands on where that is an isolation node of this machine.
+             * @description The files the prompt names, each a path on agency's machine: the room's files, and on a handoff's send
+             *     the handoff file, which may not stand yet. Where the session's program stands on an isolation node of
+             *     this machine, a standing file is laid on the node, and a handoff file written there is brought back
+             *     before the send ends.
              */
             files?: string[] | null;
             /**

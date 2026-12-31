@@ -22,6 +22,8 @@ setup_again_seconds = 3600
 
 # How long laying one of a send's files on the node may take, in seconds: past it the send goes on with the words
 # naming the file where it stands on this machine (docs/account-isolation.md, 「A room's files on the node」).
+# Readying a handoff file's path there and reading the file back are each held to it too, for each file; a file not
+# read back in time does not come back.
 lay_seconds = 60
 
 # The folder that stands only where systemd is the system manager, which the sandbox's transient units need.

@@ -179,9 +179,10 @@ pub struct RoomBlock {
 /// of the room it belongs to, as the caller names it; the job a worker's send is of; a work send's parts; a
 /// gate's one send; the key its caller re-attaches to it by, which the backend keeps with the send across its own
 /// restart and names on its end; the files of this machine its prompt hands over, which a backend whose
-/// program stands elsewhere lays where that program reads them; and whether it is one of the sends of a handoff
-/// the caller was asked for. A backend carries each part as the line
-/// declares and judges none of it.
+/// program stands elsewhere lays where that program reads them, and on a handoff's send the file the
+/// program is to write, which such a backend brings back here before the send ends; and whether it is one
+/// of the sends of a handoff the caller was asked for. A backend carries each part as the line declares and
+/// judges none of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SendContext {
   pub key: Option<String>,

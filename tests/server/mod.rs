@@ -188,6 +188,7 @@ mod door {
 mod events;
 mod ground;
 mod handoff;
+mod handoff_files;
 mod herdr_backend;
 mod hooks;
 

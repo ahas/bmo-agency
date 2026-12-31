@@ -66,6 +66,7 @@ pub mod drain;
 pub mod events;
 pub mod gate_kinds;
 pub mod handoff;
+pub mod handoff_files;
 pub mod herdr_backend;
 pub mod hooks;
 pub mod host_run;

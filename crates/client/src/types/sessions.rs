@@ -728,8 +728,10 @@ pub struct SendAsk {
   /// The round of the room the send belongs to, which the send's run keeps.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub round: Option<String>,
-  /// The room files the prompt names, each a path on agency's machine, laid on the node the session's program
-  /// stands on where that is an isolation node of this machine.
+  /// The files the prompt names, each a path on agency's machine: the room's files, and on a handoff's send
+  /// the handoff file, which may not stand yet. Where the session's program stands on an isolation node of
+  /// this machine, a standing file is laid on the node, and a handoff file written there is brought back
+  /// before the send ends.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub files: Option<Vec<String>>,
   /// Whether this is one of the sends of a handoff agency asked for, which alone goes into the session lent to

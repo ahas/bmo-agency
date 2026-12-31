@@ -89,7 +89,7 @@ async fn lay(
 
 // Whether the link would send `path` along with a program that names it: a whole path under one of the roots it
 // sends files from and under none of those it withholds.
-fn goes(spec: &Spec, path: &Path) -> bool {
+pub(crate) fn goes(spec: &Spec, path: &Path) -> bool {
   path.is_absolute()
     && path.components().all(|part| matches!(part, Component::RootDir | Component::Normal(_)))
     && spec.follow.iter().any(|root| path.starts_with(root))

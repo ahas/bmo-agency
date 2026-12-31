@@ -24,16 +24,16 @@ use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 
 /// A data root with an isolation node `account-7` whose link reads the data root under `node/data`.
-struct Ground {
-  dir: tempfile::TempDir,
+pub(super) struct Ground {
+  pub(super) dir: tempfile::TempDir,
 }
 
 impl Ground {
-  fn new(local: bool) -> Self {
+  pub(super) fn new(local: bool) -> Self {
     Self::named("account-7", local)
   }
 
-  fn named(node: &str, local: bool) -> Self {
+  pub(super) fn named(node: &str, local: bool) -> Self {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     let there = dir.path().join("node").join("data");
@@ -55,7 +55,7 @@ impl Ground {
     Self { dir }
   }
 
-  fn data(&self) -> std::path::PathBuf {
+  pub(super) fn data(&self) -> std::path::PathBuf {
     self.dir.path().join("data")
   }
 
@@ -68,7 +68,7 @@ impl Ground {
     path.display().to_string()
   }
 
-  fn on_node(&self, relative: &str) -> std::path::PathBuf {
+  pub(super) fn on_node(&self, relative: &str) -> std::path::PathBuf {
     self.dir.path().join("node").join("data").join(relative)
   }
 }

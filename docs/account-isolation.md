@@ -362,7 +362,7 @@ isolation node cannot read the data root. So the send that hands the file over l
   node's, so a file under the data root lands at the same place under the node's data root.
 - **Only what the link would send goes:** a regular file that stands under a root the link sends a program's files
   from, the data root among them, never one under the data root's credential directory. Anything else is left as
-  the words name it.
+  the words name it, save the handoff file below.
 - **The account's own user writes it,** in the sandbox the link runs in, with the file streamed into it; nothing
   of the owner's user writes into the home, where a link the account's user laid could lead it elsewhere. A file
   already standing there at the same length is not written again.
@@ -370,6 +370,19 @@ isolation node cannot read the data root. So the send that hands the file over l
   its bound (`policy/account-isolation.toml`); the send goes on either way.
 - **On any other node nothing is laid,** since only an isolation node stands on this machine to be written
   before the send goes, and the words go as they are.
+- **A handoff send also names the file the session is to write,** which stands nowhere yet. Only a handoff send
+  of a session across rooms or of a room's own is looked at, and of its `files` only those absent here that the
+  link would send and that stand at `handoffs/<folder>/<digits>.md` under the data root, so no other file is ever
+  written here from the node. Once the session has taken the send, the account's own user makes the file's folder on
+  the node and removes a file left at the path before, and the words name the node's path; no file is made, so the
+  session writes a new one and nothing older comes back as its handoff.
+- **What was written there is brought back before the send ends,** whether or not the send succeeded, since the
+  caller reads the file as the send ends. The account's own user reads it: read as the owner's user, a link the
+  account laid there could hand it a file of the owner's.
+- **Nothing comes back of an empty file, one past 1 MiB or one not read within the bound** of
+  `policy/account-isolation.toml`, nor where the path could not be readied on the node, the words then naming the
+  file as they did, nor where the server goes down during the send; the fresh session then opens without the
+  handoff.
 
 ## Where it is checked
 
