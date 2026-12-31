@@ -1,21 +1,23 @@
 //! `bmo-agency supervisor persona` (docs/cli.md, 「A persona from the public lists」): a persona plugin of the public
-//! lists found, shown and installed from the shell for the account that will own the supervisor, through the store's
-//! own routes on agency's server.
+//! lists found, shown and installed from the shell for the account that will own the supervisor, through the tool
+//! host's catalogue asked as the deployment's issuer.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use bmo_agency_client::{CatalogueApp, CataloguePreview, CataloguePublicPage};
+use bmo_pocket_client::Pocket;
+use bmo_pocket_client::catalogue::{CatalogueApp, CataloguePreview, CataloguePublicPage};
 use clap::{Parser, Subcommand};
+use policy::organisation::ORGANISATION;
 use reqwest::Method;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::supervisor_add::{account_service, operator, owner_of, said, settings};
-use super::{Answer, VerbError, control_call_at, control_port_in};
-use crate::catalogue;
-use crate::control::Refused;
+use super::{Answer, VerbError};
+use crate::chain::{self, Subject};
 use crate::installed_items::PERSONA;
+use crate::lines::token::issuer_pocket_in;
 
 const LIST: &str = "supervisor persona list";
 const SHOW: &str = "supervisor persona show";
@@ -77,16 +79,15 @@ pub struct InstallArgs {
   pub owner: Option<i64>,
 }
 
-/// Agency's server and the deployment a persona verb asks it under.
+/// The tool host and the deployment a persona verb asks it under.
 pub struct At<'a> {
-  pub token: &'a str,
-  pub port: u16,
+  pub pocket: &'a Pocket,
   pub data_root: &'a Path,
   pub vars: &'a BTreeMap<String, String>,
 }
 
 impl At<'_> {
-  // A store route asked as the deployment's own call, which the review's road is taken from.
+  // A catalogue route asked as the deployment's own call, which the review's road is taken from.
   async fn ask<T: DeserializeOwned>(
     &self,
     noun: &str,
@@ -95,17 +96,35 @@ impl At<'_> {
     body: Option<&Value>,
   ) -> Result<T, VerbError> {
     let refused = |why: String| VerbError::Refused(format!("{noun}: {why}"));
-    let (status, answer) = control_call_at(self.data_root, self.port, self.token, method, path, body, None)
+    let reply = self
+      .pocket
+      .ask(method, path, body)
       .await
-      .map_err(|why| refused(format!("agency's server did not answer: {why}")))?;
+      .map_err(|why| refused(format!("the tool host did not answer: {why}")))?;
 
-    if !(200..300).contains(&status) {
-      return Err(refused(said(status, answer.as_ref())));
+    if !reply.status.is_success() {
+      return Err(refused(said(reply.status.as_u16(), reply.json().as_ref())));
     }
 
-    serde_json::from_value(answer.unwrap_or_default())
-      .map_err(|why| refused(format!("the answer does not read: {why}")))
+    serde_json::from_slice(&reply.body).map_err(|why| refused(format!("the answer does not read: {why}")))
   }
+}
+
+// The company the person stands in, as their chain's path for the share scope names it: its first unit.
+async fn company_of(at: &At<'_>, person: i64) -> Result<i64, VerbError> {
+  let unread = |why: String| {
+    VerbError::Refused(format!("{ADD}: the company of account {person} was not read: {why}"))
+  };
+  let service = account_service(at.data_root, at.vars);
+  let answer = chain::resolve(&service, ORGANISATION.personal_apps.share_scope.key.as_str(), Subject::Person(person))
+    .await
+    .map_err(|why| unread(why.to_string()))?
+    .ok_or_else(|| unread("the account service holds no such person".to_owned()))?;
+
+  chain::path_of(&answer)
+    .iter()
+    .find_map(|link| link.strip_prefix("unit:")?.parse().ok())
+    .ok_or_else(|| unread("they stand in no company".to_owned()))
 }
 
 pub async fn list(asked: &ListArgs, at: &At<'_>) -> Result<Answer, VerbError> {
@@ -194,16 +213,8 @@ pub async fn show(asked: &ShowArgs, at: &At<'_>) -> Result<Answer, VerbError> {
 
 pub async fn install(asked: &InstallArgs, at: &At<'_>) -> Result<Answer, VerbError> {
   let owner = owner_of(ADD, asked.owner, at.data_root, at.vars).await?;
-  // The store installs nothing for an administrator who names no company.
-  let service = account_service(at.data_root, at.vars);
-  let company = catalogue::place_from(&service, owner)
-    .await
-    .map_err(|why| {
-      let why = Refused::from(why).error;
-
-      VerbError::Refused(format!("{ADD}: the company of account {owner} was not read: {why}"))
-    })?
-    .company;
+  // The catalogue installs nothing for an administrator who names no company.
+  let company = company_of(at, owner).await?;
   let mut road = json!({ "provider": asked.provider, "model": asked.model });
 
   if let Some(effort) = &asked.effort {
@@ -247,12 +258,12 @@ pub async fn run(data_root: &Path, asked: &PersonaVerb) -> Result<Answer, VerbEr
     PersonaVerb::Show(_) => SHOW,
     PersonaVerb::Add(_) => ADD,
   };
-  let token = operator(noun, data_root)?;
-  let port = control_port_in(data_root).map_err(|why| VerbError::Refused(format!("{noun}: {why}")))?;
+  operator(noun, data_root)?;
   let vars = settings(data_root);
+  let pocket = issuer_pocket_in(data_root, &vars)
+    .ok_or_else(|| VerbError::Refused(format!("{noun}: the tool host's issuer token is not there")))?;
   let at = At {
-    token: &token,
-    port,
+    pocket: &pocket,
     data_root,
     vars: &vars,
   };

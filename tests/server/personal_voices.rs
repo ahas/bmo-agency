@@ -6,26 +6,24 @@ use std::collections::BTreeMap;
 use reqwest::Method;
 use serde_json::{Value, json};
 
-use crate::server::catalogue::repositories::repository;
-use crate::server::catalogue::voices::{Narrator, narrator};
-use crate::server::catalogue::{NEIGHBOUR, TEAMMATE};
 use crate::support::access::{call, front, send};
 use crate::support::rows;
+use crate::support::speech::{NEIGHBOUR, TEAMMATE, Voiced, repository, voiced};
 
 struct Own {
-  narrator: Narrator,
+  voiced: Voiced,
   port: u16,
   commit: String,
 }
 
 async fn own() -> Own {
-  let narrator = narrator().await;
+  let voiced = voiced(BTreeMap::new()).await;
   let files = BTreeMap::from([("me/reference.wav".to_owned(), "sound".to_owned())]);
-  let commit = repository(narrator.mirror.path(), "team", "mine", &files);
-  let port = front(narrator.stood.ground.clone()).await;
+  let commit = repository(voiced.mirror.path(), "team", "mine", &files);
+  let port = front(voiced.ground.clone()).await;
 
   Own {
-    narrator,
+    voiced,
     port,
     commit,
   }
@@ -75,7 +73,7 @@ async fn a_voice_is_added_at_the_commit_its_address_names_and_removed_with_its_c
   assert_eq!(listed["voices"], json!([added]));
 
   rows::supervisor(
-    &own.narrator.stood.ground.db,
+    &own.voiced.ground.db,
     "alpha",
     &[("owner_account", TEAMMATE.into()), ("voice", "own-voice".into())],
   )
@@ -91,7 +89,7 @@ async fn a_voice_is_added_at_the_commit_its_address_names_and_removed_with_its_c
   let remove = || own.write(Method::DELETE, TEAMMATE, &path, Value::Null);
 
   assert_eq!(remove().await.0, 200);
-  assert_eq!(own.narrator.speech.of(TEAMMATE), Vec::<String>::new());
+  assert_eq!(own.voiced.speech.of(TEAMMATE), Vec::<String>::new());
   assert_eq!(own.get(TEAMMATE, "/supervisors/alpha").await.1["voice"], json!("own-voice"));
   assert_eq!(remove().await.0, 404);
 
@@ -120,7 +118,7 @@ async fn another_host_another_repository_s_adapter_and_another_account_are_refus
 
   apart["adapter"] = json!("https://github.com/team/other/blob/main/adapter.safetensors");
   assert_eq!(own.write(Method::PUT, TEAMMATE, &voice_path("mine"), apart).await.0, 400);
-  assert_eq!(own.narrator.speech.of(TEAMMATE), Vec::<String>::new());
+  assert_eq!(own.voiced.speech.of(TEAMMATE), Vec::<String>::new());
 
   let path = voice_path("mine");
 
@@ -135,7 +133,7 @@ async fn another_host_another_repository_s_adapter_and_another_account_are_refus
 #[tokio::test]
 async fn the_personas_listed_are_the_account_s_supervisors_own_and_never_an_installed_one() {
   let own = own().await;
-  let db = &own.narrator.stood.ground.db;
+  let db = &own.voiced.ground.db;
 
   for (name, owner) in [("alpha", TEAMMATE), ("gamma", NEIGHBOUR)] {
     rows::supervisor(db, name, &[("prompt_shape", "pieces".into()), ("owner_account", owner.into())]).await;
@@ -147,8 +145,17 @@ async fn the_personas_listed_are_the_account_s_supervisors_own_and_never_an_inst
     assert_eq!(status, 200, "{answer}");
   }
 
-  let (_, installed, _) = own.narrator.install().await;
-  let chosen = json!({ "persona": format!("{}/persona/guide", installed.key) });
+  own
+    .voiced
+    .scratch
+    .run(
+      r#"INSERT INTO "catalogue_pieces" ("account", "item", "kind", "text", "version", "at")
+         VALUES ($1, 'shared-3-21-guide/persona/guide', 'persona', 'You are a guide.', '1', 1)"#,
+      vec![TEAMMATE.to_string().into()],
+    )
+    .await;
+
+  let chosen = json!({ "persona": "shared-3-21-guide/persona/guide" });
   let (status, answer) = own.write(Method::PUT, TEAMMATE, "/supervisors/alpha/choices", chosen).await;
 
   assert_eq!(status, 200, "{answer}");
@@ -163,7 +170,7 @@ async fn a_ref_is_pinned_by_its_whole_name() {
   use crate::support::git::{at, git};
 
   let own = own().await;
-  let mirror = own.narrator.mirror.path();
+  let mirror = own.voiced.mirror.path();
   let (work, bare) = (mirror.join("work-mine"), mirror.join("team/mine.git"));
   let next = |branch: &str| {
     git(&["-C", &at(&work), "checkout", "-q", "-b", branch, "main"]);

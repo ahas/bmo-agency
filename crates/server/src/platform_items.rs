@@ -353,7 +353,7 @@ async fn personal(ground: &Ground, account: &str, users: &[User]) -> Result<Vec<
     });
   }
 
-  for server in crate::attachments::mcp_items(ground, account, true)
+  for server in crate::attachments::mcp_items(ground, account)
     .await
     .map_err(|why| unread(HOST_UNREAD, why))?
   {

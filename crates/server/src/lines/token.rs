@@ -59,28 +59,36 @@ pub fn host_socket_in(vars: &BTreeMap<String, String>) -> PathBuf {
 /// The issuer token a launcher asks the host with: the one the environment names, else the host's own
 /// under the data root, which it makes at its first start.
 fn issuer_token(ground: &Ground) -> Option<String> {
-  ground
-    .vars()
+  issuer_token_in(&ground.roots.data, ground.vars())
+}
+
+fn issuer_token_in(data_root: &Path, vars: &BTreeMap<String, String>) -> Option<String> {
+  vars
     .get(ISSUER_TOKEN_VARIABLE)
     .filter(|token| !token.is_empty())
     .cloned()
-    .or_else(|| std::fs::read_to_string(ground.roots.data.join("tool-host").join("issuer-token")).ok())
+    .or_else(|| std::fs::read_to_string(data_root.join("tool-host").join("issuer-token")).ok())
     .map(|token| token.trim().to_owned())
     .filter(|token| !token.is_empty())
 }
 
 // The client the host is asked with, where the issuer's token stands: under agency's key where the data root holds
 // one, and under the issuer's token where the host refuses the key.
-fn pocket(ground: &Ground, issuer: String) -> Pocket {
-  match tool_call::account_service::identity_key(&ground.roots.data) {
-    Some(key) => Pocket::at(host_socket(ground), key).with_fallback(Some(issuer)),
-    None => Pocket::at(host_socket(ground), issuer),
+fn pocket(data_root: &Path, vars: &BTreeMap<String, String>, issuer: String) -> Pocket {
+  match tool_call::account_service::identity_key(data_root) {
+    Some(key) => Pocket::at(host_socket_in(vars), key).with_fallback(Some(issuer)),
+    None => Pocket::at(host_socket_in(vars), issuer),
   }
 }
 
 /// The client the host is asked with as the issuer, none where the issuer token is not there.
 pub(crate) fn issuer_pocket(ground: &Ground) -> Option<Pocket> {
-  issuer_token(ground).map(|token| pocket(ground, token))
+  issuer_pocket_in(&ground.roots.data, ground.vars())
+}
+
+/// The same for a process that holds no ground, as a shell verb does.
+pub(crate) fn issuer_pocket_in(data_root: &Path, vars: &BTreeMap<String, String>) -> Option<Pocket> {
+  issuer_token_in(data_root, vars).map(|token| pocket(data_root, vars, token))
 }
 
 /// What the placed tools say the run line of this name takes, asked as the issuer.
@@ -90,7 +98,7 @@ pub async fn line_part(ground: &Ground, line: &str) -> Result<bmo_pocket_client:
     return Err(format!("mcp-host at {}: the issuer token is not there", socket.display()));
   };
 
-  pocket(ground, token)
+  pocket(&ground.roots.data, ground.vars(), token)
     .line(line)
     .await
     .map_err(|why| format!("mcp-host at {}: {why}", socket.display()))
@@ -105,7 +113,7 @@ pub async fn facts(ground: &Ground, namespace: &str) -> Option<Value> {
     return None;
   };
 
-  match pocket(ground, token).namespace(namespace).await {
+  match pocket(&ground.roots.data, ground.vars(), token).namespace(namespace).await {
     Ok(namespace) => Some(Value::Object(namespace.facts)),
     Err(Failure::Refused { status, .. }) => {
       eprintln!("mcp-host at {}: no {namespace} facts ({status})", socket.display());
@@ -124,7 +132,7 @@ pub async fn connected(ground: &Ground, token: &str) -> Option<Vec<String>> {
   let socket = host_socket(ground);
   let issuer = issuer_token(ground)?;
 
-  match pocket(ground, issuer).tool_session(token).await {
+  match pocket(&ground.roots.data, ground.vars(), issuer).tool_session(token).await {
     Ok(session) => {
       let reached: Vec<String> = session.connected.into_iter().map(|reached| reached.namespace).collect();
 
@@ -143,7 +151,7 @@ pub async fn connected(ground: &Ground, token: &str) -> Option<Vec<String>> {
 pub async fn holder_of(ground: &Ground, token: &str) -> Option<(String, BTreeSet<String>)> {
   let issuer = issuer_token(ground)?;
 
-  match pocket(ground, issuer).tool_session(token).await {
+  match pocket(&ground.roots.data, ground.vars(), issuer).tool_session(token).await {
     Ok(session) => Some((session.holder_name, session.capabilities)),
     Err(Failure::Refused { .. }) => None,
     Err(why) => {
@@ -334,7 +342,7 @@ pub(crate) struct Served {
 /// Every entry the tool host serves, or why they were not read.
 pub(crate) async fn every_tool(ground: &Ground) -> Result<Served, String> {
   let token = issuer_token(ground).ok_or("the tool host's issuer token is not there")?;
-  let host = pocket(ground, token);
+  let host = pocket(&ground.roots.data, ground.vars(), token);
   let said = |why: Failure| format!("the tool host's entries were not read: {why}");
   let mut served = Served {
     tools: Vec::new(),
@@ -1047,7 +1055,7 @@ async fn issue_record(ground: &Ground, request: &SessionRequest) -> Result<Strin
   loop {
     match issuer_token(ground) {
       None => {}
-      Some(token) => match pocket(ground, token).issue(request).await {
+      Some(token) => match pocket(&ground.roots.data, ground.vars(), token).issue(request).await {
         Ok(session) => return Ok(session.token),
         Err(Failure::Refused { status, error }) => {
           return Err(host_down(&socket, format!("{status} {} ({})", error.error, error.code.as_str())));
@@ -1077,7 +1085,7 @@ pub async fn revoke(ground: &Ground, token: &str) {
     return;
   };
 
-  let _ = pocket(ground, issuer).revoke(token).await;
+  let _ = pocket(&ground.roots.data, ground.vars(), issuer).revoke(token).await;
 }
 
 /// The token a replaced or taken-down resident program carried, given up (docs/sessions.md, 「A restart hands the
@@ -1089,7 +1097,7 @@ pub async fn let_go(ground: &Ground, token: &str, look: Duration) {
   let Some(issuer) = issuer_token(ground) else {
     return;
   };
-  let host = pocket(ground, issuer);
+  let host = pocket(&ground.roots.data, ground.vars(), issuer);
 
   if calls_running(&host, token).await == 0 {
     let _ = host.revoke(token).await;

@@ -342,7 +342,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   installed voices at the service behind its answer. Each persona says by `picture` whether its plugin's icon is an
   SVG, PNG or JPEG.
 - **`GET /supervisors/{supervisorName}/choices/persona-picture?item=`** answers that icon's bytes under its type, for
-  a persona the owner holds, with the headers of the catalogue's pictures (`docs/api.md`, 「catalogue」); nothing is
+  a persona the owner holds, as an image a browser runs nothing of; nothing is
   copied or changed by the read.
 - **`PUT` on the same path** takes `persona`, `voice` or both, each an item or null for its own, and is judged as
   any change of the supervisor. Both are judged before either is written. An item its owner does not hold is
@@ -1206,7 +1206,7 @@ rule to.
   no later step makes the brain in its place. A brain made this way holds no memory of its own; only the install's
   first chat agent is given lessons to start from (below). Once a brain is newly made, the owner's copies of shared items are
   kept again in the background, so their memory packs stand in it even where it is the account's first, which no
-  holder could reach before (`docs/person-nodes.md`, 「Shared apps」).
+  holder could reach before (`docs/person-nodes.md`, 「Installed items」).
 - **A room forgotten never takes a supervisor.** A supervisor is its owner account's, never a room's, and only
   its own removal below ends it. Its row carries the room its session last ran in, so the
   forgetting of a room (`DELETE /room-holdings/{roomId}`, `docs/api.md`) declares every row of `supervisors`

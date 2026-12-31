@@ -1,36 +1,35 @@
 //! The tool host serves the marketplace catalogue (docs/api.md, 「Calls agency makes」): agency registers itself as
-//! its receiver of installed items, hands over what it still keeps of the catalogue, hands the settings the host
-//! judges by over to its declaring, and asks it first to keep an account's copies.
+//! its receiver of installed items, asks it to keep an account's copies, and reads what an account has installed.
 
+use std::collections::BTreeSet;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use bmo_pocket_client::catalogue::{
-  CatalogueHandover, CatalogueHandoverAnswer, Handed, HandoverCounts, ItemReceiver, RegistryRow,
-  RepositoryRow,
-};
+use bmo_pocket_client::catalogue::{CatalogueInstalled, CatalogueInstalledList, ItemReceiver};
 use bmo_pocket_client::{ErrorCode, Failure, Pocket};
 use policy::person_nodes::PERSON_NODES;
 use reqwest::Method;
-use sea_orm::QueryResult;
-use store::all;
-use tokio::sync::Mutex;
 
 use crate::clock::every;
 use crate::lines::token::issuer_pocket;
 use crate::places::Ground;
-use crate::{apps, catalogue, catalogue_index, chain};
 
-/// What the passes before have settled: the line last said, and whether the settings' declaring was taken.
+// The nodes heard at the last pass, so a PC heard again is one that was not among them.
+static HEARD: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(Default::default);
+
+// The accounts whose keeping the tool host did not answer, by their data root; each is asked again at the next pass.
+static OWED: LazyLock<Mutex<BTreeSet<(PathBuf, String)>>> = LazyLock::new(Default::default);
+
+/// What the pass before has said, so a line is logged where it differs.
 #[derive(Default)]
 pub struct Registrar {
   said: String,
-  declared: bool,
 }
 
 /// The registration on its clock, for the server of the machine's own data root, and the copies' keeping
-/// (docs/person-nodes.md, 「Keeping the copies」).
+/// (docs/person-nodes.md, 「Installed items」).
 pub fn stand(ground: &Arc<Ground>, address: SocketAddr) {
   let period = Duration::from_secs(PERSON_NODES.copies_seconds);
   let copies = ground.clone();
@@ -39,7 +38,7 @@ pub fn stand(ground: &Arc<Ground>, address: SocketAddr) {
     every("shared apps' copies", period, period, move || {
       let ground = copies.clone();
 
-      async move { catalogue::pass(&ground).await }
+      async move { pass(&ground).await }
     })
     .await
   });
@@ -50,7 +49,7 @@ pub fn stand(ground: &Arc<Ground>, address: SocketAddr) {
   }
 
   let registered = ground.clone();
-  let registrar = Arc::new(Mutex::new(Registrar::default()));
+  let registrar = Arc::new(tokio::sync::Mutex::new(Registrar::default()));
 
   tokio::spawn(async move {
     every("tool host's catalogue", Duration::ZERO, period, move || {
@@ -69,18 +68,10 @@ impl Registrar {
   /// One registration: the line it came to is logged where it differs from the last one.
   pub async fn pass(&mut self, ground: &Ground, address: SocketAddr) -> Option<String> {
     let said = match register(ground, address).await {
-      Ok(Some(answer)) => counted(&answer),
-      Ok(None) => return None,
-      Err(why) => format!("the tool host did not take the catalogue: {why}"),
+      Ok(true) => "the tool host places installed items through this server".to_owned(),
+      Ok(false) => return None,
+      Err(why) => format!("the tool host did not take the catalogue's receiver: {why}"),
     };
-
-    if !self.declared {
-      match chain::declare_pocket(&apps::service(ground)).await {
-        Ok(()) => self.declared = true,
-        Err(why) if said != self.said => eprintln!("agency: {why}"),
-        Err(_) => {}
-      }
-    }
 
     if said == self.said {
       return None;
@@ -92,151 +83,140 @@ impl Registrar {
   }
 }
 
-// The receiver registered and the handover made: none where there is no host to ask or it has no such route.
-async fn register(ground: &Ground, address: SocketAddr) -> Result<Option<CatalogueHandoverAnswer>, String> {
+// The receiver registered: not where there is no host to ask or it has no such route.
+async fn register(ground: &Ground, address: SocketAddr) -> Result<bool, String> {
   let Some(pocket) = issuer_pocket(ground) else {
-    return Ok(None);
+    return Ok(false);
   };
   let receiver = ItemReceiver {
     address: format!("http://{address}"),
   };
 
   match pocket.set_item_receiver(&receiver).await {
-    Ok(()) => {}
-    Err(Failure::Refused { error, .. }) if error.code == ErrorCode::NoRoute => return Ok(None),
-    Err(why) => return Err(why.to_string()),
+    Ok(()) => Ok(true),
+    Err(Failure::Refused { error, .. }) if error.code == ErrorCode::NoRoute => Ok(false),
+    Err(why) => Err(why.to_string()),
+  }
+}
+
+/// One pass of the copies' keeping: each account whose PC's link is heard now and was not at the last pass, and each
+/// still owed one, has its copies kept, in the background.
+pub async fn pass(ground: &Arc<Ground>) -> Result<(), String> {
+  let nodes = crate::person_nodes::every(&ground.db).await.map_err(|why| why.detail)?;
+  let mut heard_now = BTreeSet::new();
+  let mut fresh = BTreeSet::new();
+
+  for node in nodes {
+    if crate::watches::links::link_heard(&ground.roots.data, &node.node) {
+      if !locked(&HEARD).contains(&node.node) {
+        fresh.insert(node.owner_account.clone());
+      }
+
+      heard_now.insert(node.node);
+    }
   }
 
-  let handover = handover(ground).await?;
+  *locked(&HEARD) = heard_now;
 
-  pocket.hand_over_catalogue(&handover).await.map(Some).map_err(|why| why.to_string())
+  locked(&OWED).retain(|(root, account)| {
+    let ours = *root == ground.roots.data;
+
+    if ours {
+      fresh.insert(account.clone());
+    }
+
+    !ours
+  });
+
+  spawn_keep(ground, fresh.into_iter().collect());
+  Ok(())
 }
 
-// What agency keeps of the catalogue: the origins of the installs and the list setting, left out where none is kept.
-async fn handover(ground: &Ground) -> Result<CatalogueHandover, String> {
-  let github = rows(
-    ground,
-    r#"SELECT "company", "item", "repository", "git_ref", "commit", "account", "checked_at", "upstream",
-              "waiting", "listed"
-       FROM "catalogue_github" ORDER BY "company", "item""#,
-    |row| {
-      Ok(RepositoryRow {
-        repository: row.try_get("", "repository")?,
-        git_ref: row.try_get("", "git_ref")?,
-        commit: row.try_get("", "commit")?,
-        account: row.try_get("", "account")?,
-        checked_at: row.try_get("", "checked_at")?,
-        upstream: row.try_get("", "upstream")?,
-        waiting: row.try_get::<i64>("", "waiting")? != 0,
-        listed: row.try_get::<i64>("", "listed")? != 0,
-      })
-    },
-  )
-  .await?;
-  let registry = rows(
-    ground,
-    r#"SELECT "company", "item", "registry", "publisher", "slug", "version", "source_hash", "verdict",
-              "account", "checked_at", "upstream", "waiting"
-       FROM "catalogue_registry" ORDER BY "company", "item""#,
-    |row| {
-      Ok(RegistryRow {
-        registry: row.try_get("", "registry")?,
-        publisher: row.try_get("", "publisher")?,
-        slug: row.try_get("", "slug")?,
-        version: row.try_get("", "version")?,
-        source_hash: row.try_get("", "source_hash")?,
-        verdict: row.try_get("", "verdict")?,
-        account: row.try_get("", "account")?,
-        checked_at: row.try_get("", "checked_at")?,
-        upstream: row.try_get("", "upstream")?,
-        waiting: row.try_get::<i64>("", "waiting")? != 0,
-      })
-    },
-  )
-  .await?;
-  let indexes = catalogue_index::kept_setting(&ground.db)
-    .await?
-    .map(|kept| serde_json::to_value(kept).and_then(serde_json::from_value))
-    .transpose()
-    .map_err(|why| format!("the list setting does not hand over: {why}"))?;
-
-  Ok(CatalogueHandover {
-    github,
-    registry,
-    indexes,
-  })
+fn locked<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+  held.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-async fn rows<T>(
-  ground: &Ground,
-  query: &str,
-  read: impl Fn(&QueryResult) -> Result<T, sea_orm::DbErr>,
-) -> Result<Vec<Handed<T>>, String> {
-  let unread = |why: sea_orm::DbErr| format!("an origin was not read: {why}");
-  let found = all(&ground.db, query, vec![]).await.map_err(|why| why.to_string())?;
-
-  found
-    .iter()
-    .map(|row| {
-      Ok(Handed {
-        company: row.try_get("", "company").map_err(unread)?,
-        item: row.try_get("", "item").map_err(unread)?,
-        row: read(row).map_err(unread)?,
-      })
-    })
-    .collect()
+/// The account whose copies are kept again as an agent's brain is born (docs/supervisors.md, 「Adding and removing
+/// a supervisor」): its owner's, where the brain was newly made, so a memory pack no holder could stand before the
+/// account owned a brain stands in it; none where the brain was kept, is not deployed or failed, or it has no owner.
+pub fn kept_on_birth(birth: bmo_agency_client::BrainBirth, owner: Option<i64>) -> Option<String> {
+  (birth == bmo_agency_client::BrainBirth::Made)
+    .then_some(owner)
+    .flatten()
+    .map(|owner| owner.to_string())
 }
 
-fn counted(answer: &CatalogueHandoverAnswer) -> String {
-  let of = |name: &str, counts: HandoverCounts| {
-    let HandoverCounts {
-      given,
-      held,
-      kept,
-      missing,
-    } = counts;
-
-    format!("{name} {given} given, {held} held, {kept} kept, {missing} missing")
-  };
-
-  format!(
-    "catalogue handed over to the tool host: {}; {}; {}",
-    of("repositories", answer.github),
-    of("registries", answer.registry),
-    of("lists", answer.indexes)
-  )
-}
-
-/// The accounts' copies kept in the background, by the tool host where it does, else by agency.
+/// The accounts' copies kept in the background by the tool host.
 pub fn spawn_keep(ground: &Arc<Ground>, accounts: Vec<String>) {
   let wait = Duration::from_secs(PERSON_NODES.keep_wait_seconds);
 
   for account in accounts {
     let ground = ground.clone();
 
-    tokio::spawn(async move {
-      if let Some(Err(why)) = keep(&ground, &account, wait).await {
-        eprintln!("catalogue: the copies of account {account} were not kept: {why}");
-      }
-    });
+    tokio::spawn(async move { keep(&ground, &account, wait).await });
   }
 }
 
-/// One account's copies kept: the tool host is asked first, and waited on no longer than `wait`. None where it
-/// kept them; anything but its success leaves the keeping to agency, whose outcome is answered.
-pub async fn keep(ground: &Ground, account: &str, wait: Duration) -> Option<Result<(), String>> {
-  if let Some(pocket) = issuer_pocket(ground)
-    && kept_by(&pocket, account, wait).await
-  {
-    return None;
-  }
-
-  Some(catalogue::keep(ground, account).await)
-}
-
-async fn kept_by(pocket: &Pocket, account: &str, wait: Duration) -> bool {
+/// One account's copies kept by the tool host, waited on no longer than `wait`. One it did not answer, or failed
+/// at, is owed to the next pass; what it refused is not asked again.
+pub async fn keep(ground: &Ground, account: &str, wait: Duration) {
+  let Some(pocket) = issuer_pocket(ground) else {
+    return;
+  };
   let path = format!("/catalogue/{account}/keep");
-  let asked = tokio::time::timeout(wait, pocket.ask(Method::POST, &path, None)).await;
+  let (why, owed) = match tokio::time::timeout(wait, pocket.ask(Method::POST, &path, None)).await {
+    Ok(Ok(reply)) if reply.status.is_success() => return,
+    Ok(Ok(reply)) => (format!("answered {}", reply.status), reply.status.is_server_error()),
+    Ok(Err(why)) => (why.to_string(), true),
+    Err(_) => ("did not answer in time".to_owned(), true),
+  };
 
-  matches!(asked, Ok(Ok(reply)) if reply.status.is_success())
+  eprintln!("catalogue: the copies of account {account} were not kept: the tool host {why}");
+
+  if owed {
+    locked(&OWED).insert((ground.roots.data.clone(), account.to_owned()));
+  }
+}
+
+// One reading of the account's catalogue, waited on no longer than a person waits at a screen.
+async fn read(pocket: &Pocket, path: &str) -> Result<bmo_pocket_client::transport::Reply, String> {
+  let wait = Duration::from_secs(PERSON_NODES.catalogue_read_seconds);
+  let reply = tokio::time::timeout(wait, pocket.ask(Method::GET, path, None))
+    .await
+    .map_err(|_| "the tool host did not answer in time".to_owned())?
+    .map_err(|why| why.to_string())?;
+
+  if !reply.status.is_success() {
+    return Err(format!("the tool host answered {}", reply.status));
+  }
+
+  Ok(reply)
+}
+
+/// The personas and voices installed for the account, as the tool host's catalogue titles and pictures them.
+pub async fn installed(ground: &Ground, account: &str) -> Result<Vec<CatalogueInstalled>, String> {
+  let pocket = issuer_pocket(ground).ok_or("there is no tool host to ask")?;
+  let reply = read(&pocket, &format!("/catalogue/{account}/installed")).await?;
+
+  serde_json::from_slice::<CatalogueInstalledList>(&reply.body)
+    .map(|list| list.items)
+    .map_err(|why| format!("the tool host's installed items do not read: {why}"))
+}
+
+/// A picture of an app of the account's catalogue, its type and bytes.
+pub async fn picture(
+  ground: &Ground,
+  account: &str,
+  app: &str,
+  sha256: &str,
+) -> Result<(String, Vec<u8>), String> {
+  let pocket = issuer_pocket(ground).ok_or("there is no tool host to ask")?;
+  let reply = read(&pocket, &format!("/catalogue/{account}/apps/{app}/pictures/{sha256}")).await?;
+  let kind = reply
+    .headers
+    .get(reqwest::header::CONTENT_TYPE)
+    .and_then(|kind| kind.to_str().ok())
+    .ok_or("the picture names no type")?;
+
+  Ok((kind.to_owned(), reply.body.to_vec()))
 }

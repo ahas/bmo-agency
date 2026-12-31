@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use axum::http::{Method, StatusCode};
+use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use bmo_agency_client::BrainBirth;
 use policy::control_words::CONTROL_WORDS;
@@ -20,7 +20,6 @@ use std::sync::{Arc, LazyLock};
 use store::run;
 
 use super::agent_sampling;
-use super::catalogue_routes::picture_answer;
 use super::claude_accounts::Judging;
 use super::harness;
 use super::role_agents::{queue_told, queue_told_on};
@@ -30,7 +29,6 @@ use super::supervisor_reset::{reset_whole, rooms_named, to_its_end};
 use super::supervisor_settings::{Settings, written_in};
 use super::{Call, Refused, Route, answer, set_setting, setting};
 use crate::access::Acting;
-use crate::catalogue;
 use crate::conversational::Settings as Conversation;
 use crate::lines::plugged;
 use crate::live_review;
@@ -317,7 +315,7 @@ impl Route for SupervisorPersonaPicture {
     let acting = Acting::of(&call).await?;
     let supervisor = reached(call.ground(), &name, acting).await?;
     let found = match supervisor.owner_account {
-      Some(owner) => catalogue::persona_picture(call.ground(), &owner.to_string(), &item).await?,
+      Some(owner) => supervisor_choices::persona_picture(call.ground(), &owner.to_string(), &item).await?,
       None => None,
     };
     let (kind, bytes) = found.ok_or_else(|| {
@@ -336,6 +334,23 @@ crate::moved!(SupervisorPersonaPicture {
   answers: [200],
   codes: ["bad-request", "not-found", "app-refused", "access-unchecked"],
 });
+
+// A persona picture's bytes under its type, one of those a picture is served as. An SVG opened by its own address
+// runs nothing under these headers.
+fn picture_answer(kind: &str, bytes: Vec<u8>) -> Result<Response, Refused> {
+  let kind = ["image/png", "image/jpeg", "image/svg+xml"]
+    .into_iter()
+    .find(|one| *one == kind)
+    .ok_or_else(|| Refused::failed(format!("{kind:?} is no picture's type")))?;
+  let headers = [
+    (header::CONTENT_TYPE, kind),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+    (header::CACHE_CONTROL, "private, max-age=31536000, immutable"),
+  ];
+
+  Ok((headers, bytes).into_response())
+}
 
 /// `PUT /supervisors/{supervisorName}/choices`: a persona or a voice chosen for it, or its own again.
 pub struct SupervisorChoicesChoose;
@@ -986,8 +1001,8 @@ impl Route for SupervisorCreate {
 
     // An account's first agent brain holds none of its copies' memory packs, the brain refusing a holder whose
     // reach takes in no brain yet, so its copies are kept again to stand them there (docs/person-nodes.md,
-    // 「Shared apps」); a brain made beside others of the account is given them by the brain itself.
-    if let Some(account) = crate::catalogue::kept_on_birth(brain, owner) {
+    // 「Installed items」); a brain made beside others of the account is given them by the brain itself.
+    if let Some(account) = crate::pocket_catalogue::kept_on_birth(brain, owner) {
       crate::pocket_catalogue::spawn_keep(&call.shared_ground(), vec![account]);
     }
 

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use store::run;
 use url::Url;
 
-use crate::catalogue_github;
+use crate::github_ref;
 use crate::control::Refused;
 use crate::installed_items::{VOICE, own_voice_name};
 use crate::peers::PeerFault;
@@ -131,9 +131,9 @@ fn blob(field: &'static str, address: &str, suffix: &str) -> Result<Blob, Refuse
   match parts.as_slice() {
     [owner, name, marker, git_ref, path @ ..]
       if marker == "blob"
-        && catalogue_github::word(owner)
-        && catalogue_github::word(name)
-        && catalogue_github::git_ref_ok(git_ref)
+        && github_ref::word(owner)
+        && github_ref::word(name)
+        && github_ref::git_ref_ok(git_ref)
         && path.last().is_some_and(|file| file.ends_with(suffix)) =>
     {
       Ok(Blob {
@@ -156,7 +156,7 @@ async fn pinned(ground: &Ground, file: &Blob) -> Result<String, Refused> {
   let repository = format!("{}/{}", file.owner, file.name);
 
   Ok(
-    catalogue_github::looked(&repository, &file.git_ref, catalogue_github::mirror(ground).as_deref())
+    github_ref::looked(&repository, &file.git_ref, github_ref::mirror(ground).as_deref())
       .await?,
   )
 }

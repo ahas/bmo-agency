@@ -226,10 +226,6 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
 
 ## The settings agency declares
 
-- **The kinds the tool host judges the marketplace by** — `personal-apps.share-scope`,
-  `personal-apps.share-review`, `personal-apps.install` and each `catalogue.registry.<id>.attached` — are declared
-  as `pocket`'s, with `Declared-By: agency`, so one agency declared before changes hands. A refusal leaves the other
-  kinds declared, and once the host takes the registration its clock asks again until they are taken.
 - **Agency declares the kinds of its layers on the account service** (`PUT /chain/kinds/{key}`, under the unit
   name `agency`) as its server stands, from the declarations `policy/prompt-layers.toml` holds — the organisation's
   instructions, the persona's choice, the person's instructions with whether they may give them, and the

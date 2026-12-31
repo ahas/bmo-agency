@@ -9,7 +9,6 @@ use serde_json::{Map, Value, json};
 
 mod committed;
 mod described;
-mod operations;
 pub mod params;
 pub mod wire;
 
@@ -297,13 +296,11 @@ fn written(path: &str, said: &Described, generator: &mut SchemaGenerator) -> Val
   written
 }
 
-/// What a route is: what it says of itself where it registers, or else its row in the catalogue's table.
+/// What a route says of itself where it registers.
 pub fn description(route: &'static Moved) -> Option<&'static Described> {
-  let Moved(answers, _, own) = route;
+  let Moved(_, _, own) = route;
 
-  own
-    .as_ref()
-    .or_else(|| operations::catalogue::said_of(answers.method().as_str(), answers.path()))
+  own.as_ref()
 }
 
 // Every operation said, by path and lowercase method.

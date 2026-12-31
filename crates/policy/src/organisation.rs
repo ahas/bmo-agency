@@ -27,8 +27,6 @@ pub struct PersonalApps {
   pub network: Kind,
   pub secrets: Kind,
   pub share_scope: Kind,
-  pub share_review: Kind,
-  pub install: Kind,
 }
 
 /// A person's own changes over the agents their organisation supplies: whether they may change the set, whether they

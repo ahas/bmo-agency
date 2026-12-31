@@ -12,7 +12,6 @@ mod attachment_routes;
 mod away;
 mod background_work;
 mod base_prompts;
-mod catalogue_routes;
 mod chat_documents;
 pub mod claude_account_changes;
 pub mod claude_accounts;

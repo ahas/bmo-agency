@@ -12,7 +12,6 @@ pub mod background_processors;
 pub mod background_work;
 pub mod base_prompts;
 pub mod browser;
-pub mod catalogue;
 pub mod chat_line;
 pub mod control_words;
 pub mod deployment;

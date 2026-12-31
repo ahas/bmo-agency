@@ -7,7 +7,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::LazyLock;
 
 use axum::http::StatusCode;
 use bmo_agency_client::{
@@ -389,24 +388,11 @@ pub struct McpItem {
   pub titles: BTreeMap<String, String>,
 }
 
-// A tool under a shared key as it stands at home: the key, its name and the version put there.
-type HomedTool = (String, String, String);
-
-// The kind read for each.
-static KINDS: LazyLock<std::sync::Mutex<BTreeMap<HomedTool, String>>> = LazyLock::new(Default::default);
-
-// The company a shared app's key names.
-fn company_of(key: &str) -> Option<&str> {
-  key.strip_prefix(SHARED_KEY_HEAD).and_then(|rest| rest.split('-').next())
-}
-
 /// The account's MCP servers (docs/person-nodes.md, 「MCP servers」): of its personal tools as the tool host lists
 /// them, each standing under an own key or a plugin's MCP server's, and each whose shared key is a catalogue record's
-/// holding an MCP server of its name, its company read off the key. `texts` reads each shared one's text from the catalogue as well.
-pub async fn mcp_items(ground: &Ground, account: &str, texts: bool) -> Result<Vec<McpItem>, String> {
-  let tools = listed(ground, account).await?;
-
-  Ok(mcp_items_of(ground, account, &tools, texts).await)
+/// holding an MCP server of its name, as the listing's `kind` says with the record's text.
+pub async fn mcp_items(ground: &Ground, account: &str) -> Result<Vec<McpItem>, String> {
+  Ok(mcp_items_of(&listed(ground, account).await?))
 }
 
 // The account's personal tools as the tool host lists them, or why they were not read.
@@ -417,75 +403,32 @@ async fn listed(ground: &Ground, account: &str) -> Result<Vec<Value>, String> {
 }
 
 // The MCP servers among the personal tools listed.
-async fn mcp_items_of(ground: &Ground, account: &str, tools: &[Value], texts: bool) -> Vec<McpItem> {
+fn mcp_items_of(tools: &[Value]) -> Vec<McpItem> {
   let mut items = Vec::new();
-  let plugins = if texts {
-    server_plugins(&ground.db, account).await.unwrap_or_default()
-  } else {
-    BTreeMap::new()
-  };
 
   for tool in tools {
     let (Some(name), Some(key)) = (tool["name"].as_str(), tool["app"].as_str()) else {
       continue;
     };
-    let item = |own: bool, title: Option<String>, titles: BTreeMap<String, String>| McpItem {
+    let own = key.starts_with(OWN_KEY_HEAD);
+    // A plugin's MCP server's own key is an MCP server's by that alone; a shared key holds one where the listing says.
+    let shared = key.starts_with(SHARED_KEY_HEAD) && tool["kind"] == MCP;
+
+    if !own && !key.starts_with(PART_KEY_HEAD) && !shared {
+      continue;
+    }
+
+    let recorded = tool["title"].as_str().filter(|_| !own);
+
+    items.push(McpItem {
       name: name.to_owned(),
       key: key.to_owned(),
       own,
-      title,
-      titles,
-    };
-
-    if key.starts_with(OWN_KEY_HEAD) {
-      items.push(item(true, first_title(tool), BTreeMap::new()));
-      continue;
-    }
-
-    // A plugin's MCP server's own key is an MCP server's by that alone; its plugin names its text.
-    if key.starts_with(PART_KEY_HEAD) {
-      let plugin = plugins.get(key);
-      let record = match plugin.and_then(|plugin| Some((company_of(plugin)?, plugin))) {
-        Some((company, plugin)) => {
-          crate::catalogue::item_of_key(ground, company, plugin, account, name).await
-        }
-        None => None,
-      };
-
-      items.push(match record {
-        Some(record) => item(false, Some(record.title), record.titles),
-        None => item(false, first_title(tool), BTreeMap::new()),
-      });
-      continue;
-    }
-
-    let Some(company) = company_of(key) else {
-      continue;
-    };
-    let read = (key.to_owned(), name.to_owned(), tool["version"].as_str().unwrap_or_default().to_owned());
-    let known = KINDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&read).cloned();
-
-    if known.as_deref().is_some_and(|kind| kind != MCP) {
-      continue;
-    }
-
-    if known.is_some() && !texts {
-      items.push(item(false, None, BTreeMap::new()));
-      continue;
-    }
-
-    let Some(record) = crate::catalogue::item_of_key(ground, company, key, account, name).await else {
-      continue;
-    };
-
-    KINDS
-      .lock()
-      .unwrap_or_else(std::sync::PoisonError::into_inner)
-      .insert(read, record.kind.clone());
-
-    if record.kind == MCP {
-      items.push(item(false, Some(record.title), record.titles));
-    }
+      title: recorded.map(str::to_owned).or_else(|| first_title(tool)),
+      titles: recorded
+        .and_then(|_| serde_json::from_value(tool["titles"].clone()).ok())
+        .unwrap_or_default(),
+    });
   }
 
   items
@@ -649,7 +592,7 @@ pub async fn withheld_mcp(
 
   match listed(ground, account).await {
     Ok(tools) => {
-      listed_items = mcp_items_of(ground, account, &tools, false).await;
+      listed_items = mcp_items_of(&tools);
 
       if let Err(fault) = reconcile(ground, account, &mut recorded, &tools, &listed_items).await {
         eprintln!(
@@ -915,7 +858,7 @@ pub async fn listing(ground: &Ground, account: &str) -> Result<AttachmentList, R
       }
     })
     .collect();
-  let mcp = mcp_items(ground, account, true)
+  let mcp = mcp_items(ground, account)
     .await
     .map_err(|why| Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code("app-refused"))?
     .into_iter()
@@ -976,7 +919,7 @@ pub async fn set(
   }
 
   if !mcp.is_empty() {
-    let held_mcp: BTreeSet<String> = mcp_items(ground, account, false)
+    let held_mcp: BTreeSet<String> = mcp_items(ground, account)
       .await
       .map_err(|why| Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code("app-refused"))?
       .into_iter()

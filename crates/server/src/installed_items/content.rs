@@ -1,5 +1,5 @@
 //! What stands of a plugin's content items for an account: the pieces agency keeps, the voices at the speech
-//! service and the lessons in the brains of the account's agents (docs/person-nodes.md, 「Shared apps」).
+//! service and the lessons in the brains of the account's agents (docs/person-nodes.md, 「Installed items」).
 
 use bmo_brain_client::DeclaredMemory;
 use sea_orm::{ConnectionTrait, TransactionTrait};
@@ -16,7 +16,7 @@ use crate::places::Ground;
 // The most characters the brain takes as a situation.
 const SITUATION_MOST: usize = 300;
 
-/// A version's memory pack as the lessons a holder declares (agency's `docs/person-nodes.md`, 「Shared apps」):
+/// A version's memory pack as the lessons a holder declares (agency's `docs/person-nodes.md`, 「Installed items」):
 /// each keyed under the item's key, written by the holder, and only a tip or a check that reads whole.
 pub fn pack_lessons(app_key: &str, holder: &str, memories: &[Value]) -> Vec<DeclaredMemory> {
   memories

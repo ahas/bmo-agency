@@ -17,10 +17,7 @@ use policy::prompt_layers::{Kind, PROMPT_LAYERS};
 use serde_json::{Value, json};
 use tool_call::account_service::{AccountService, Mode};
 
-use crate::catalogue_registry::Registry;
 
-// The tool host's name as the declarer of the kinds it judges by.
-const POCKET: &str = "pocket";
 
 /// The chain as agency asks it: the account service's address and token, agency's key beside the token where it
 /// holds one, agency named as the unit declaring its kinds (bmo-chat's `docs/chain.md`).
@@ -113,34 +110,6 @@ pub fn kinds() -> Vec<Kind> {
   kinds
 }
 
-/// The kinds the tool host judges by and declares as its own: the personal apps' and one switch per outside skill
-/// registry this build carries an adapter for, its default the adapter's own.
-pub fn pocket_kinds() -> Vec<Kind> {
-  let apps = &ORGANISATION.personal_apps;
-  let registries = Registry::ALL.map(|registry| Kind {
-    key: registry.attached_key(),
-    description: format!(
-      "Whether the store searches and installs from {} under this link: a link turns the registry off for \
-       everyone below it; none turns it back on.",
-      registry.title()
-    ),
-    shape: "flag".to_owned(),
-    choices: Vec::new(),
-    mode: "narrowing".to_owned(),
-    rules: true,
-    levels: vec!["platform".to_owned(), "unit".to_owned()],
-    unit_permission: "manage".to_owned(),
-    person_writer: "heads".to_owned(),
-    default: Some(toml::Value::Boolean(registry.attached_by_default())),
-  });
-
-  [&apps.share_scope, &apps.share_review, &apps.install]
-    .into_iter()
-    .map(own)
-    .chain(registries)
-    .collect()
-}
-
 fn own(kind: &Kind) -> Kind {
   Kind {
     key: kind.key.clone(),
@@ -186,54 +155,7 @@ pub async fn declare(service: &AccountService) -> Result<(), String> {
     return Ok(());
   }
 
-  let declared = chain.declare(&kinds().iter().map(declaration).collect::<Vec<_>>()).await;
-
-  if let Err(why) = declare_pocket(service).await {
-    eprintln!("agency: {why}");
-  }
-
-  declared
-}
-
-/// Each of `pocket_kinds` declared as the tool host's, agency named as the declarer asking, so a kind agency
-/// declared before changes hands where the account service takes that. One refusal stops none of the others.
-pub async fn declare_pocket(service: &AccountService) -> Result<(), String> {
-  if !of(service).named() {
-    return Ok(());
-  }
-
-  let wait = Duration::from_secs(PROMPT_LAYERS.ask_seconds);
-  let client = bmo_app_transport::apply(reqwest::Client::builder().timeout(wait), &service.address)
-    .build()
-    .map_err(|why| format!("no client for the account service: {why}"))?;
-  let mut refused = Vec::new();
-
-  for kind in pocket_kinds() {
-    let mut body = declaration(&kind);
-    body["declaredBy"] = json!(POCKET);
-
-    let mut request = client
-      .put(format!("{}/chain/kinds/{}", service.address, kind.key))
-      .bearer_auth(&service.token)
-      .header("Declared-By", &PROMPT_LAYERS.declared_by)
-      .json(&body);
-
-    if let Some(key) = &service.key {
-      request = request.header(bmo_chain::CALLER_KEY, key);
-    }
-
-    match request.send().await {
-      Ok(answer) if answer.status().is_success() => {}
-      Ok(answer) => refused.push(format!("{} with {}", kind.key, answer.status().as_u16())),
-      Err(why) => refused.push(format!("{}: {why}", kind.key)),
-    }
-  }
-
-  if refused.is_empty() {
-    Ok(())
-  } else {
-    Err(format!("the tool host's setting kinds were not declared: {}", refused.join(", ")))
-  }
+  chain.declare(&kinds().iter().map(declaration).collect::<Vec<_>>()).await
 }
 
 /// One kind resolved for a subject, every kind declared again and the kind asked once more where it stood

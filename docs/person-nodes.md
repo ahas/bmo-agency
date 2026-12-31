@@ -478,38 +478,8 @@ bmo-ui the console runs, which the console attaches for that person alone (the t
 
 ## Shared apps
 
-A person shares a plugin of items they made with people of their own company: its source is copied into the company's
-catalogue at home (the tool host's `docs/catalogue.md`), and each receiver holds a copy of their own. Nothing of it
-reaches another company.
-
-- **An item is one of seven kinds,** which the catalogue reads off its source as it is shared (the tool host's
-  `docs/catalogue.md`, 「Kinds」), and every rule of this section holds for each unless it says otherwise:
-  - **an app**, a personal app (「Personal apps」): each receiver's PC builds and runs a copy of its own, whose data
-    stays on that PC;
-  - **a skill** (「Skills at home」): instructions an agent's program reads, kept at home, so no PC is involved in
-    sharing, installing, moving, dropping or adopting one;
-  - **an MCP server** (「MCP servers」): a personal app of its own shape, shared, received, placed and put as an
-    app is;
-  - **a persona**: a piece of an agent's character, which nothing builds or runs. An installed one is held for
-    the account as a piece, worn by a supervisor of theirs only once it is chosen for it (`docs/supervisors.md`,
-    「A chosen persona and voice」), and taken away when the copy goes;
-  - **a system prompt**: an instruction an agent is given, which nothing builds or runs. An installed one is held for
-    the account as a piece of their prompt and composed into their instruction layer while the copy stands
-    (`docs/prompt-layers.md`, 「The installed pieces」);
-  - **a voice**: what an agent speaks in, its `voice.toml` naming the files the speech service fetches from their
-    maker's repository (「Own voices and personas」); no file of it is in the catalogue;
-  - **a memory pack**: the lessons alone, an item of `memory.toml` with nothing beside it. Installing it places
-    nothing anywhere; its lessons stand in the brains of whoever holds a copy, as any item's pack does.
-- **Nothing of a content item is placed on a PC or in a folder:** it asks for no network and no secret, needs no
-  runner, and is kept whatever their PC is. What stands of it stands in a brain, in a prompt or, for a voice, at
-  the speech service, and only while the copy stands.
-- **An item's text is in the maker's language, and in others where somebody wrote them** (the tool host's
-  `docs/catalogue.md`, 「Text in several languages」): a share names the maker's language as the share request
-  names it, else `en`, and nothing translates at share and nothing fills an item shared before. The maker, the
-  owner or a head of the maker's home unit asks for the other languages to be filled: each of `ko`, `en`, `ja` and
-  `zh-CN` holding no title is translated from the maker's title, description and long description by the translator role
-  (`docs/launch-lines.md`, 「Translate runner」), as a document's part is, and written with `catalogue text
-  --machine`. The owner sets one locale's text, which takes its machine mark away, or clears it.
+What a person shares and installs, who may, and how a copy is reviewed, listed and kept are the tool host's (its
+`docs/catalogue.md`). Agency places and takes away the items of one account's copy (「Installed items」).
 
 - **The runner keeps each version's source, and receives a shared one,** beside its other keepings:
 
@@ -530,85 +500,6 @@ reaches another company.
     app is never written over; a received copy is replaced whole, the app's data folder left standing, and an empty
     folder, which holds no app, is written over. The folder is marked with the app it is a copy of.
   - **An adoption** takes the mark away, so the folder is the person's own app from then.
-- **Who may share, with whom, and who may install, is the delegation chain's,** three kinds agency declares with the
-  others (`docs/prompt-layers.md`, 「The settings agency declares」):
-  - `personal-apps.share-scope`, the targets a person may share with, keys out of `team` (their home unit and every
-    unit under it), `heads` (the heads of the units on their line) and `company` (anyone of the company), narrowing
-    down the chain, `team` and `heads` unless a link says otherwise;
-  - `personal-apps.share-review`, whether a head of the maker's home unit must approve a shared version before
-    anybody installs it, a flag the nearest link decides, off until a company turns it on;
-  - `personal-apps.install`, whether a person may install a received app, a flag narrowing down the chain, on.
-  A person who may not make personal apps (「Personal apps」) shares none.
-- **A plugin holds the items its share names,** `parts` of kind `app`, `skill` or `mcp`: apps and MCP servers from
-  the person's PC, skills from their skills at home, never a copy installed from a plugin. A share naming no `parts`
-  holds the one item of its name. One item of the plugin's own name is the bundle itself; anything else is filed in
-  a folder each under a manifest agency writes, carrying their one memory pack and the dependencies their manifests
-  name, and a plugin once filed so stays filed so. Each share is a version of its own, so items come and go between
-  versions while install, update and removal act on the plugin whole.
-- **A plugin's listing is its owner's to set,** as it is shared or later with no new version (`catalogue listing`):
-  its title, one-line and long description, category, icon, links and developer. Who sets it is the `editor` relation
-  on `agency/plugin:<company>-<id>` (`docs/account-isolation.md`, 「Relations」).
-- **A share** names the plugin and its targets: a person, a group of the chain, a unit, or the words `team`, `heads`
-  and `company` (the tool host's `docs/catalogue.md`, 「Targets」). Each target is judged against the maker's ceiling:
-  `team` and a unit at or under their home unit need `team`; `heads`, and a person heading their home unit, need
-  `heads`; a person of their home unit needs `team`; any other person or unit of the company, a group by its
-  widest member, and `company` need `company`. A person, a unit or a group of another company is refused, whatever
-  the ceiling. An app's source is read from the version the person's PC points at; the bundle is put in
-  the catalogue with `bmo-pocket catalogue share`, naming the maker's language, which records its hash and kind and
-  declares the app on the chain, neither offered nor on; a skill's source is read from the skills at home
-  (「Skills at home」); agency then offers it to the maker's company alone, the platform's rule naming the company written
-  in the maker's name, so nobody of another company is offered it. Where the maker does not write the platform, the
-  account service takes that one rule through agency's relation, and refuses it for an app recalled there. The
-  review is asked once it is kept.
-- **The review report** is written as a supervisor, the maker's own or else the research supervisor in force for them
-  (`docs/launch-lines.md`, 「The app review」), a run apart of one send on that supervisor's road, the way a translation goes out (`docs/launch-lines.md`, 「Translate runner」): its
-  input's first line names the item's kind, then the permissions the version asks for, then every file of the source
-  under a line naming its path — for a skill its `SKILL.md` and its reference files, for an MCP server its
-  `mcp.toml` and its code. It answers what the item does and what it reaches for: for an app, anything beyond its
-  manifest; for a skill, any hidden or dangerous instruction, any ask to send data anywhere and any prompt
-  injection; for an MCP server, the address, the auth and what its secret grants, or the command, its code and
-  anything beyond its permissions. The report is written onto the version with
-  `catalogue review`, or the review written failed with why. It decides nothing by itself.
-- **Who sees an app:** its maker and its owner, the heads of the maker's home unit, whoever one of its targets takes
-  in, and whoever holds a copy. Everyone else of the company, and everyone of another company, never meets it.
-- **The administrator is a member of their own company's catalogue:** reading the company their home unit stands in,
-  they install, update, drop and adopt a copy there as any member does, on the runner their records name, besides
-  recalling at the platform; in any other company they see every app and install nothing.
-- **Installing one,** by the receiver: the app seen, not withdrawn, its newest version approved where a head must
-  approve it, offered to them on the chain and installing allowed them. The catalogue's source is read checked
-  against its hash, handed to the runner to receive under the app's name, placed, put at home with `put --owner
-  --app <key>` so the copy stands for the shared app, and pointed at; then the receiver's own link of the app's `on`
-  is turned on in their name and the copy recorded as theirs. A refusal anywhere leaves the PC's pointer where it
-  stood.
-- **Its dependencies and pack install with it:** each extension the item's manifest names under `dependencies` or
-  `pack` — and, of those, each they in turn name — is read as the receiver sees it and installed for them beside the
-  item. The whole set is resolved and checked before any copy is placed, so an item that is not shared with the
-  receiver, has no version, was withdrawn, waits for approval or is not offered refuses the install with a reason
-  naming the item and that member, and nothing is left placed; members that name one another in a ring are refused as
-  a cycle. A member the receiver already holds is left as it stands rather than placed again.
-  A skill's copy is written into the receiver's skills at home instead, checked against the same hash, with no PC
-  (「Skills at home」); an MCP server's place carries what its version asks for (「MCP servers」).
-- **A receiver's copy is theirs to drop or adopt:** dropping it removes it as a personal app is removed — a skill's
-  folder at home, and every attachment of it (「Attaching skills and MCP servers」) — and turns their link of `on`
-  off, so a head's turning on does not bring it back; adopting it adopts
-  the folder on the runner, puts it again as the person's own personal app naming no shared app — an MCP server
-  under its own key — turns their link off and lets the catalogue's record of the copy go, so no update reaches it
-  again; a skill's copy is adopted by taking its mark away at home. Neither is open where a lock
-  above keeps the app on for them.
-- **A head turns an app on for a unit they head:** the unit's link of `on` turned on, locked where the head asks,
-  and its `offered` left to follow above. Each member under the unit whose PC is reached then has a copy installed
-  for them; one whose PC is off has it installed as their PC is next heard (「Keeping the copies」). Turning it off
-  there leaves the copies, which the chain withholds.
-- **A recall** — a head's at a unit they head, the administrator's at the platform — turns the app's `offered` off
-  at that link and locks it; the administrator's takes the platform's rule offering it to the company away too. Every session under it is withheld the app from its next send (`docs/tools.md`, 「The
-  apps a person reaches」), and each copy under it is taken off its PC as the PC is reached.
-- **A withdrawal** is the owner's or the maker's: no new install from then, every copy going on.
-- **When the maker leaves,** their shared apps stay, and each passes to a head of the maker's home unit, the nearest
-  unit up the line holding one who has not left, as the catalogue is next read; the maker's own apps are sealed with
-  the account, since no session of it starts again.
-- **A promotion** — a request to make the app a platform app — is asked by its owner, its maker or a head of the
-  maker's unit, and listed for the administrator.
-
 ### Own voices and personas
 
 - **A voice of one's own is added by address.** `reference.wav`, and an adapter beside it where there is one, are
@@ -627,104 +518,19 @@ reaches another company.
   the person's to share.
 - **A persona or voice given no description is described by its title,** a persona with neither by its name.
 
-### Installing from a repository
+## Installed items
 
-- **The store installs what a person names by its GitHub address,** the way the marketplace's "install from a VSIX"
-  works: `https://github.com/<owner>/<name>`, that address with a `/tree/<ref>` part, or the short
-  `<owner>/<name>@<ref>`. Only `github.com` is read; an address carrying a user, a port, a query or another host is
-  refused. The repository is cloned shallowly at the ref it names — its default branch where none is named, a commit
-  fetched directly where the ref is one — and its files are read as the item's source: text files and PNG and JPEG
-  pictures, no other binary and no `.git`, within the bounds one bundle holds. A file past the size one may hold is not downloaded and refuses the repository,
-  unless a `voice.toml` names it: a voice's files are fetched by the speech service of whoever installs it, so a
-  `voice.toml` naming no origin is given the repository and commit it was read at. A repository holding several items, ours or another tool's, is one plugin,
-  named by the repository where it names none itself; what it holds that has no place here, hooks among it, is shown
-  and neither installed nor run.
-- **What it is is shown before anything is kept:** the tool host reads the bundle as a share would, and the store
-  answers the kind, the name, the texts, the items it holds, what is left out, its listing, what it contributes
-  and what it asks for, with the commit it stands on and the repository's README where it carries one. The person confirms that
-  list — nothing is installed on a name alone.
-- **An install is a share aimed at the installer alone:** the bundle is shared into their company's catalogue with
-  them as its maker and its only target, offered to their company by the platform's own rule as every share is so
-  their own copy may stand, installed for them
-  as any copy is, and reviewed by the reviewer as any shared version is, before it is installed where a public list
-  names it. It reaches no other person of the company
-  unless they share it further, and its install counts as theirs.
-- **A repository the installation or a public list blocks is read no further,** by its address or from a list
-  (`docs/api.md`, 「The public plugin lists」): no preview, install or update. A preview, install or update looks at the
-  lists due a look, the first time waiting for them.
-- **A repository a public list names is installed only past the review:** each item it holds is reviewed before
-  anything is kept, by the reviewer or, where no registered supervisor can, on the road the install names, and every report must end on `Verdict: install`; where no report comes back, nothing is
-  installed. The reports are written onto the version. The copy is marked `listed`, and every update of it passes the
-  same review, listed still or not, as does an update of one listed since it was installed. A list that was never
-  read names nothing.
-- **An install names the commit it was shown,** and is refused where the ref stands elsewhere now; the ref is kept,
-  so an update is still told of.
-- **The copy is pinned to the commit it came from,** kept beside the store's own rows: the address, the ref, the
-  commit, who installed it, when the repository was last looked at and what stands there now. Where the ref has moved
-  past the pinned commit the store says so — the item's row and its notices tell of an update — and nothing moves by
-  itself.
-- **An update is asked for:** reading the store's `update` of such an item looks at the repository again, shares what
-  its ref stands on now as a new version of the same item, aimed at the installer as ever, and moves the copy onto it.
-  A repository that stands where the copy does changes nothing.
+The items of a plugin are checked, placed, removed, adopted and settled for one account by one module, which the
+installed items' routes (`docs/api.md`, 「installed items」) call. One account's copy of one plugin changes one at a
+time.
 
-### Installing from a registry
-
-- **The store reads outside skill registries through adapters,** one per registry the build carries, several side by
-  side. Each adapter names itself and its site, says whether it is attached where nothing else is said, and answers a
-  search, a version's description and each of its files. ClawHub is one, at `https://clawhub.ai`.
-- **Each adapter has a switch on the delegation chain,** `catalogue.registry.<id>.attached`, which a company or a unit
-  turns off and nothing below turns back on. A registry that is not attached for the reader is neither listed,
-  searched, installed from nor updated from.
-- **A version is read whole or not at all:** its listing is held to the bounds one bundle holds before anything is
-  fetched, each file must match the hash the registry lists and be text, and the item must be a skill. A version
-  whose name carries a `+` is refused, since the catalogue keeps none. The preview shows what a repository's does,
-  with the version, the source hash, the registry's verdict and the skill's page on the registry.
-- **An install names the publisher, version and source hash it was shown,** and is refused where what is read now
-  differs. A registry's skill is a plugin holding that one skill.
-- **Three gates stand before anything is kept:** the files' hashes; the registry's malware flag, which refuses a
-  `malicious` verdict alone; and our reviewer's verdict on the same source, which must say to install. Where no
-  review comes back, nothing is installed.
-- **Past the gates it takes the road a repository's item does:** shared aimed at the installer alone, offered to
-  their company, installed, and carrying the report it passed on. Its version in the catalogue is the registry's. A
-  skill whose name the installer already has on another item is refused.
-- **The copy is pinned to the registry's version and our source hash,** kept beside the store's own rows with the
-  verdict, the installer, when the registry was last looked at and the newest version seen there. A newer version
-  makes an update wait, and nothing moves by itself; asking for the update, which only the installer does, puts the
-  newest version through the same gates.
-
-### Built-in extensions
-
-- **The platform's own services stand in the store as built-in extensions,** as VS Code lists its built-ins: each
-  service's repository holds its own `bmo-extension.toml` and its deployment declares it once the service answers
-  ready, the way the same deployment declares its brain holder line (「A fresh brain's starting lessons」 in
-  `docs/supervisors.md`). The tool host keeps the records and the store reads them; nothing of a built-in is ever
-  shared, copied or placed.
-- **A built-in is installed by nobody and uninstalled by nobody.** Its switch is its app's own setting on the
-  delegation chain — the same setting that gates the service's console screen and withholds its tools — held at the
-  person's own link or at a unit's. Reading the store answers each built-in with whether it stands on for the reader,
-  and the store answers its `builtins` route with the entry as it then stands. A lock above a person's link is refused
-  as `locked`, the same way a shared app's switch is.
-- **What a built-in contributes is named, not carried:** its record lists the screen its app is, the tools' entries,
-  the skills, the servers, the lessons it leaves in every brain and any persona or prompt piece it speaks with, so the
-  store can show where a service reaches without anybody reading its repository. The record also tells what each
-  of them is, as the service's own files say it (the tool host's `docs/catalogue.md`, 「Built-in extensions」), and
-  the store answers that as the extension's `about` and the lessons it leaves as the entry's `memories`.
-
-### Keeping the copies
-
-- **A person's copies are kept to what the chain and the catalogue say** each time their PC is heard after it was not,
-  each time a head turns an app on or recalls it for a unit above them, and each time a new version of an app they
-  hold is shared:
-  - a copy of an app no longer offered to them is taken off their PC and let go;
-  - a copy standing on an older version moves onto the newest where the newest asks for nothing its own version did
-    not, and is left for the receiver to confirm otherwise, the console asking them again for what grew;
-  - an app turned on for them by a unit's link, offered, not withdrawn and approved where it must be, is installed
-    where they hold no copy and may install received apps.
-- **The tool host keeps them where it can.** As a PC is heard again or a brain is newly made, agency asks
-  `POST /catalogue/{account}/keep` of the tool host first and keeps the copies itself where that answers anything
-  but success within `keep_wait_seconds`.
-- **A PC that cannot be reached is kept next time,** and nothing at home waits on it. A person's skills are kept
-  whether or not their PC is heard, since they stand at home.
+- **A skill's copy** is written into the receiver's skills at home, checked against the version's hash, with no PC
+  (「Skills at home」); an MCP server's place carries what its version asks for (「MCP servers」). A persona or a system
+  prompt is held for the account as a piece (`docs/supervisors.md`, 「A chosen persona and voice」;
+  `docs/prompt-layers.md`, 「The installed pieces」).
+- **Keeping the copies is the tool host's.** As a PC is heard again or a brain is newly made, agency asks
+  `POST /catalogue/{account}/keep` of the tool host, waiting no longer than `keep_wait_seconds`, and asks again on a
+  later pass where the host did not answer.
 - **An item's memory pack stands in its holder's agents' brains while they hold a copy** (the tool host's
   `docs/catalogue.md`, 「Kinds」): the lessons of the copy's version, declared to the brain as one holder for that
   item and that account, reaching the agents' brains the account owns, and each lesson keyed under the item's key so
@@ -740,14 +546,6 @@ reaches another company.
   leaves its `voice.toml` as a piece, and the speech service is held to those pieces: each is written as the voice
   `i-` and a digest of the account and the item, and an installed voice no piece stands for is removed. An install,
   an update, a drop, a failed install and every keeping settle it.
-- **What a reader is told:** the apps shared with them since they last looked, and the copies waiting for their
-  confirmation, which the console lists as notices; and for a head, the versions waiting for their approval.
-
-## Installed items
-
-The items of a plugin are checked, placed, removed, adopted and settled for one account by one module, which the
-catalogue's own routes and the installed items' routes (`docs/api.md`, 「installed items」) both call. One account's
-copy of one plugin changes one at a time.
 
 ## Skills at home
 
@@ -799,8 +597,7 @@ it with `bmo/app_put`.
   A `[permissions]` table beside it names the network and the secrets as an app's does. What a version asks for is
   that table's, and for a remote server its address's host, with its port where it names one, among the network and
   its `secret` among the secrets.
-- **A shared plugin's MCP server** reads its `mcp.toml` in its folder of the bundle, and the catalogue's answer
-  tells how each of the newest version's is reached.
+- **A shared plugin's MCP server** reads its `mcp.toml` in its folder of the bundle, which tells how it is reached.
 - **A place of a folder holding `mcp.toml`:**
   - it is built where `build` is named, confined as an app's build, and copied as an app is, its source kept;
   - its tools are listed by running the runner's own binary confined as a call runs, at `/.bmo/node-link`, as
@@ -837,8 +634,8 @@ it with `bmo/app_put`.
   the manifest the runner answered. So the tool host withholds each from a record as the record's withheld-apps file
   names it (「Attaching skills and MCP servers」).
 - **Which personal tools of an account are MCP servers** is read from the tool host's listing of the account's
-  personal tools: one whose key is an own key, and one whose shared key is the key of a catalogue record of the kind
-  `mcp`, its company read off the key.
+  personal tools: one whose key is an own key, and one whose shared key the listing names of the kind
+  `mcp`.
 - **Agency keeps its own record of them,** `mcp_servers` in its store (`docs/store.md`): one row a server of an
   account's, its name and the key its home copy stands under. Agency puts every one at home itself, so the row is
   written before the put — an own server's under its own key, a received copy's under its shared app's key, an
@@ -846,7 +643,7 @@ it with `bmo/app_put`.
   no MCP server takes away any row of its name, and a removal at home takes the row away with the server, a dropped
   copy's among them. Each time a record's withheld-apps file is resolved and the tool host's listing reads for the
   account, the record is made to agree with it: every server it lists is written, and a row whose key the listing holds no tool of is taken away; a row whose key
-  the listing holds but the catalogue cannot class is kept.
+  the listing holds but cannot class is kept.
 
 ## Attaching skills and MCP servers
 

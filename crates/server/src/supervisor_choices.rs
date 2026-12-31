@@ -4,20 +4,22 @@
 
 use std::collections::BTreeMap;
 
+use bmo_pocket_client::catalogue::CatalogueInstalled;
+
 use axum::http::StatusCode;
 use bmo_agency_client::{
   ChoiceSpeech, PersonaChoice, PersonaChoices, SupervisorChoices, VoiceChoice, VoiceChoices,
 };
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use serde_json::json;
-use store::{Fault, one, run};
+use store::{Fault, all, one, run};
 
-use crate::catalogue;
 use crate::control::Refused;
 use crate::control::supervisor_settings::Settings;
 use crate::installed_items::{PERSONA, VOICE, installed_voice_name};
 use crate::peers::voices::HeldVoice;
 use crate::places::Ground;
+use crate::pocket_catalogue;
 use crate::supervisors::Supervisor;
 
 /// What the name of a voice a person added themselves opens with at the speech service; it is its item too.
@@ -310,13 +312,63 @@ fn voice_choice(
   }
 }
 
+// One persona or voice standing for an account.
+struct Standing {
+  kind: String,
+  item: String,
+  titles: BTreeMap<String, String>,
+  picture: bool,
+}
+
+// The personas and voices standing for the account, each titled and pictured as the tool host's catalogue says; one
+// it does not say, or does not answer for, is titled by its item's name.
+async fn standing(ground: &Ground, account: &str) -> Result<Vec<Standing>, Fault> {
+  let rows = all(
+    &ground.db,
+    r#"SELECT "item", "kind" FROM "catalogue_pieces" WHERE "account" = $1 AND "kind" IN ($2, $3)
+       ORDER BY "item""#,
+    vec![account.into(), PERSONA.into(), VOICE.into()],
+  )
+  .await?;
+
+  if rows.is_empty() {
+    return Ok(Vec::new());
+  }
+
+  let said: Vec<CatalogueInstalled> = match pocket_catalogue::installed(ground, account).await {
+    Ok(said) => said,
+    Err(why) => {
+      eprintln!("agency: the titles of what {account} installed were not read: {why}");
+      Vec::new()
+    }
+  };
+
+  rows
+    .iter()
+    .map(|row| {
+      let (item, kind): (String, String) = (row.try_get("", "item")?, row.try_get("", "kind")?);
+      let held = said.iter().find(|one| one.item == item && one.kind == kind);
+      let name = item.rsplit('/').next().unwrap_or(&item).to_owned();
+
+      Ok(Standing {
+        titles: held.map_or_else(|| BTreeMap::from([("en".to_owned(), name)]), |one| one.titles.clone()),
+        picture: held
+          .and_then(|one| one.icon.as_ref())
+          .is_some_and(|icon| icon.svg.is_some() || icon.picture.is_some()),
+        kind,
+        item,
+      })
+    })
+    .collect()
+}
+
 /// What can be chosen for a supervisor and what is: its owner's installed personas and voices and the voices they
 /// added. A speech service that is unfilled or does not answer is said so, and the personas are answered either way.
 pub async fn choices(ground: &Ground, supervisor: &Supervisor) -> Result<SupervisorChoices, Refused> {
   let (name, owner) = (supervisor.name.as_str(), supervisor.owner_account);
   let account = owner.map(|owner| owner.to_string());
   let installed = match &account {
-    Some(account) => catalogue::installed_choices(ground, account).await?,
+    Some(account) => standing(ground, account).await?,
     None => Vec::new(),
   };
   let (speech, held) = match &account {
@@ -341,7 +393,7 @@ pub async fn choices(ground: &Ground, supervisor: &Supervisor) -> Result<Supervi
       personas.push(PersonaChoice {
         item: one.item,
         title,
-        picture: one.icon.is_some_and(|icon| icon.svg.is_some() || icon.picture.is_some()),
+        picture: one.picture,
       });
     } else {
       let voice_name = installed_voice_name(account.as_deref().unwrap_or_default(), &one.item);
@@ -381,4 +433,42 @@ pub async fn choices(ground: &Ground, supervisor: &Supervisor) -> Result<Supervi
       own: added,
     },
   })
+}
+
+/// The picture of a persona standing for the account, its plugin's icon: none where the account holds no such
+/// persona, its plugin's icon is no file or the tool host does not answer.
+pub async fn persona_picture(
+  ground: &Ground,
+  account: &str,
+  item: &str,
+) -> Result<Option<(String, Vec<u8>)>, Fault> {
+  if !installed(&ground.db, account, PERSONA, item).await? {
+    return Ok(None);
+  }
+
+  let read = async {
+    let said = pocket_catalogue::installed(ground, account).await?;
+    let Some(persona) = said.into_iter().find(|one| one.kind == PERSONA && one.item == item) else {
+      return Ok(None);
+    };
+    let Some(icon) = persona.icon else {
+      return Ok(None);
+    };
+
+    if let Some(svg) = icon.svg {
+      return Ok(Some(("image/svg+xml".to_owned(), svg.into_bytes())));
+    }
+
+    match icon.picture {
+      Some(picture) => {
+        pocket_catalogue::picture(ground, account, &persona.app, &picture.sha256).await.map(Some)
+      }
+      None => Ok(None),
+    }
+  };
+
+  Ok(read.await.unwrap_or_else(|why: String| {
+    eprintln!("agency: the picture of the persona {item} was not read: {why}");
+    None
+  }))
 }

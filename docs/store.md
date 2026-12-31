@@ -257,17 +257,8 @@ none of another repository's.
   - what the store of extensions holds beside the tool host's catalogue: `catalogue_pieces`, one row an instruction
     piece an installed content item left with an account — the item's key, whether it is that item's persona, its
     system prompt or its voice, the text, the version it came with and when it was stood (`docs/person-nodes.md`, 「Shared
-    apps」); `catalogue_owners`, one row a shared plugin — its relation object and the account that owns it
-    (`docs/account-isolation.md`, 「Relations」); `supervisor_choices`, one row a persona or a voice chosen for a
-    supervisor — the account that chose it, the item and for a voice its name at the speech service
-    (`docs/supervisors.md`, 「A chosen persona and voice」); `catalogue_github`, one row an item a company's store installed from a GitHub repository — its
-    catalogue id, where it came from, the ref and commit it is pinned to, whether a public list named it (`listed`), who installed it, when the repository was
-    last looked at, what stands there now and whether that makes an update wait (`docs/person-nodes.md`,
-    「Installing from a repository」); `catalogue_index`, one row a public plugin list — its address, its file as last read with its `ETag`, when it was read and asked, and why the latest look failed (`docs/api.md`, 「The public plugin lists」); and `catalogue_registry`, one row an item a company's store installed from an
-    outside skill registry — its catalogue id, the registry, publisher and slug it came from, the version and source
-    hash it is pinned to, the registry's verdict, who installed it, when the registry was last looked at, the newest
-    version seen there and whether that makes an update wait (`docs/person-nodes.md`,
-    「Installing from a registry」);
+    apps」); and `supervisor_choices`, one row a persona or a voice chosen for a supervisor — the account that chose it,
+    the item and for a voice its name at the speech service (`docs/supervisors.md`, 「A chosen persona and voice」);
   - the owner relations agency wrote to the account service: `relation_writes`, one row a tuple — its object,
     its subject and when it was written — so a removal takes back only what agency wrote
     (`docs/account-isolation.md`, 「Relations」);

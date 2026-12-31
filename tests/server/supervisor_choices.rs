@@ -1,33 +1,79 @@
 //! A persona and a voice chosen for a supervisor (docs/supervisors.md, 「A chosen persona and voice」): installing
-//! changes nothing, a choice changes that supervisor alone, and removal returns its own.
+//! changes nothing, a choice changes that supervisor alone, removal returns its own, and a choice holds while the
+//! tool host does not answer.
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
-use agency_server::catalogue;
+use agency_server::installed_items::installed_voice_name;
 use agency_server::lines::Trees;
 use agency_server::lines::chat::composed_system;
-use agency_server::places::Ground;
-use bmo_agency_client::{CatalogueApp, CatalogueIconEdit, CatalogueListingEdit, CataloguePictureEdit};
+use axum::extract::State;
+use axum::http::{Method as Verb, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
 use reqwest::Method;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
-use crate::server::catalogue::voices::{Narrator, narrator};
-use crate::server::catalogue::{NEIGHBOUR, Stood, TEAMMATE};
-use crate::support::access::{TOKEN, front, send};
+use crate::support::access::{TOKEN, call, front, send};
 use crate::support::rows;
+use crate::support::speech::{NEIGHBOUR, TEAMMATE, Voiced, voiced};
 
 const PERSONA: &str = "You are a patient guide.";
+const PLUGIN: &str = "shared-3-21-guide";
+const GUIDE: &str = "shared-3-21-guide/persona/guide";
+const NARRATOR: &str = "shared-3-21-guide/voice/narrator";
+
+/// What the tool host's stand-in says of the installed persona, none where it does not answer.
+#[derive(Clone, Default)]
+struct ToolHost {
+  icon: Arc<Mutex<Option<Value>>>,
+  down: Arc<Mutex<bool>>,
+}
+
+async fn answered(State(host): State<ToolHost>, method: Verb, uri: Uri) -> Response {
+  if *host.down.lock().unwrap() {
+    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+  }
+
+  match (method.as_str(), uri.path()) {
+    ("GET", "/catalogue/21/installed") => {
+      let item = |kind: &str, item: &str, title: &str| {
+        json!({ "kind": kind, "item": item, "titles": { "en": title }, "app": "a-guide",
+                "icon": *host.icon.lock().unwrap() })
+      };
+      let items = [item("persona", GUIDE, "Guide"), item("voice", NARRATOR, "A narrator")];
+
+      axum::Json(json!({ "items": items })).into_response()
+    }
+    ("GET", "/catalogue/21/apps/a-guide/pictures/abc") => {
+      ([(header::CONTENT_TYPE, "image/png")], "raster").into_response()
+    }
+    _ => StatusCode::NOT_FOUND.into_response(),
+  }
+}
 
 struct Chosen {
-  narrator: Narrator,
+  voiced: Voiced,
+  host: ToolHost,
   port: u16,
+  _socket: tempfile::TempDir,
 }
 
 // Two supervisors of the teammate's, one composed in pieces and one in a window, and one of a neighbour's.
 async fn chosen() -> Chosen {
-  let narrator = narrator().await;
-  let db = &narrator.stood.ground.db;
+  let host = ToolHost::default();
+  let socket = tempfile::tempdir().unwrap();
+  let path = socket.path().join("mcp-host.sock");
+  let listener = tokio::net::UnixListener::bind(&path).unwrap();
+  let app = axum::Router::new().fallback(answered).with_state(host.clone());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let voiced = voiced(BTreeMap::from([
+    ("BMO_MCP_HOST_SOCKET".to_owned(), path.to_string_lossy().into_owned()),
+    ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
+  ]))
+  .await;
 
   for (name, shape, owner) in [
     ("alpha", "pieces", TEAMMATE),
@@ -35,7 +81,7 @@ async fn chosen() -> Chosen {
     ("gamma", "pieces", NEIGHBOUR),
   ] {
     rows::supervisor(
-      db,
+      &voiced.ground.db,
       name,
       &[
         ("prompt_shape", shape.into()),
@@ -46,24 +92,67 @@ async fn chosen() -> Chosen {
     .await;
   }
 
-  let port = front(narrator.stood.ground.clone()).await;
+  let port = front(voiced.ground.clone()).await;
 
-  Chosen { narrator, port }
+  Chosen {
+    voiced,
+    host,
+    port,
+    _socket: socket,
+  }
+}
+
+fn part(kind: &str, name: &str, path: &str) -> Value {
+  json!({ "kind": kind, "name": name, "path": path, "titles": {}, "descriptions": {},
+          "permissions": { "network": [], "secrets": [] }, "tools": [], "hooks": [], "server": null })
+}
+
+fn parts() -> [Value; 2] {
+  [
+    part("persona", "guide", "personas/guide"),
+    part("voice", "narrator", "voices/narrator"),
+  ]
+}
+
+fn voice_toml() -> String {
+  format!(
+    r#"[voice]
+name = "narrator"
+title = "A narrator"
+description = "Reads calmly."
+speaks = "ko"
+source = "Recorded by the team."
+license = "CC BY 4.0"
+
+[reading]
+reference_words = "A short sentence."
+
+[origin]
+repository = "https://github.com/team/narrator"
+commit = "{}"
+
+[[file]]
+name = "reference.wav"
+path = "voices/narrator/reference.wav"
+sha256 = "{}"
+bytes = 614400
+"#,
+    "c".repeat(40),
+    "a".repeat(64)
+  )
+}
+
+fn own() -> (String, String) {
+  ("own-voice".to_owned(), "own-voice".to_owned())
+}
+
+fn narrator() -> String {
+  installed_voice_name(&TEAMMATE.to_string(), NARRATOR)
 }
 
 impl Chosen {
-  fn stood(&self) -> &Stood {
-    &self.narrator.stood
-  }
-
-  fn ground(&self) -> &Arc<Ground> {
-    &self.narrator.stood.ground
-  }
-
   async fn read_as(&self, account: i64, path: &str) -> (u16, Value) {
-    let key = account.to_string();
-
-    crate::support::access::call(self.port, Method::GET, path, Some(&key), Some("member")).await
+    call(self.port, Method::GET, path, Some(&account.to_string()), Some("member")).await
   }
 
   async fn read(&self, path: &str) -> Value {
@@ -74,9 +163,7 @@ impl Chosen {
   }
 
   async fn write(&self, method: Method, account: i64, path: &str, body: Value) -> (u16, Value) {
-    let key = account.to_string();
-
-    send(self.port, method, path, Some(&key), Some("member"), body).await
+    send(self.port, method, path, Some(&account.to_string()), Some("member"), body).await
   }
 
   async fn choose(&self, supervisor: &str, body: Value) -> Value {
@@ -98,33 +185,54 @@ impl Chosen {
   async fn wears(&self) -> (bool, bool) {
     let settings = self.read("/supervisors/alpha/settings").await;
     let pieces = settings["system"]["text"].as_str().expect("the pieces prompt").contains(PERSONA);
-    let trees: Trees = Trees::of(self.ground());
-    let window = composed_system(self.ground(), &trees, "beta", "beta", None, None)
+    let trees: Trees = Trees::of(&self.voiced.ground);
+    let window = composed_system(&self.voiced.ground, &trees, "beta", "beta", None, None)
       .await
       .unwrap_or_else(|why| panic!("{}", why.detail));
 
     (pieces, window.system.contains(PERSONA))
   }
 
-  // The teammate's copy of the narrator, with its persona's and its voice's items and the voice's name.
-  async fn install(&self) -> (CatalogueApp, String, String, String) {
-    let (_, installed, voice_name) = self.narrator.install().await;
-    let persona = format!("{}/persona/guide", installed.key);
-    let voice = format!("{}/voice/narrator", installed.key);
+  // A call of the tool host's on the teammate's copy, which names no person.
+  async fn copy(&self, act: &str, body: Value) {
+    let path = format!("/installed-items/{TEAMMATE}/guide/{act}");
+    let answer = reqwest::Client::new()
+      .post(format!("http://127.0.0.1:{}{path}", self.port))
+      .bearer_auth(TOKEN)
+      .json(&body)
+      .send()
+      .await
+      .unwrap();
+    let status = answer.status().as_u16();
 
-    (installed, persona, voice, voice_name)
+    assert_eq!(status, 200, "{path}: {}", answer.text().await.unwrap_or_default());
   }
-}
 
-fn own() -> (String, String) {
-  ("own-voice".to_owned(), "own-voice".to_owned())
+  async fn install(&self) {
+    let persona = format!("---\nname: guide\ndescription: Leads the way.\n---\n{PERSONA}\n");
+
+    self
+      .copy(
+        "place",
+        json!({
+          "key": PLUGIN, "version": "1", "hash": "unused-for-items-in-folders",
+          "files": { "personas/guide/persona.md": persona, "voices/narrator/voice.toml": voice_toml() },
+          "parts": parts(), "every": parts(), "lessons": [], "first": true,
+        }),
+      )
+      .await;
+  }
+
+  async fn remove(&self) {
+    self.copy("remove", json!({ "key": PLUGIN, "every": parts() })).await;
+  }
 }
 
 #[tokio::test]
 async fn installing_changes_nothing_and_a_choice_changes_that_supervisor_alone() {
   let chosen = chosen().await;
-  let (_, persona, voice, voice_name) = chosen.install().await;
 
+  chosen.install().await;
   assert_eq!((chosen.voice("alpha").await, chosen.wears().await), (own(), (false, false)));
 
   let offered = chosen.read("/supervisors/alpha/choices").await;
@@ -133,12 +241,12 @@ async fn installing_changes_nothing_and_a_choice_changes_that_supervisor_alone()
     offered,
     json!({
       "speech": "answering",
-      "persona": { "original": null, "chosen": null, "installed": [{ "item": persona, "title": { "en": "Guide" }, "picture": false }] },
+      "persona": { "original": null, "chosen": null, "installed": [{ "item": GUIDE, "title": { "en": "Guide" }, "picture": false }] },
       "voice": {
         "original": "own-voice",
         "chosen": null,
         "installed": [{
-          "item": voice, "voiceName": voice_name, "title": { "en": "A narrator" },
+          "item": NARRATOR, "voiceName": narrator(), "title": { "en": "A narrator" },
           "state": "ready", "failure": null,
         }],
         "own": [],
@@ -146,13 +254,13 @@ async fn installing_changes_nothing_and_a_choice_changes_that_supervisor_alone()
     })
   );
 
-  let answer = chosen.choose("alpha", json!({ "persona": persona, "voice": voice })).await;
+  let answer = chosen.choose("alpha", json!({ "persona": GUIDE, "voice": NARRATOR })).await;
 
   assert_eq!(
     (&answer["persona"]["chosen"], &answer["voice"]["chosen"]),
-    (&json!(persona), &json!(voice))
+    (&json!(GUIDE), &json!(NARRATOR))
   );
-  assert_eq!(chosen.voice("alpha").await, (voice_name.clone(), "own-voice".to_owned()));
+  assert_eq!(chosen.voice("alpha").await, (narrator(), "own-voice".to_owned()));
   assert_eq!(chosen.voice("beta").await, own());
   assert_eq!(chosen.wears().await, (true, false));
 
@@ -166,10 +274,10 @@ async fn installing_changes_nothing_and_a_choice_changes_that_supervisor_alone()
     assert_eq!(status, 200, "{path}: {answer}");
   }
 
-  assert_eq!(chosen.voice("alpha").await, (voice_name, "own-voice".to_owned()));
+  assert_eq!(chosen.voice("alpha").await, (narrator(), "own-voice".to_owned()));
   assert_eq!(chosen.read("/supervisors/alpha/settings").await["settings"]["persona"], Value::Null);
 
-  chosen.choose("beta", json!({ "persona": persona })).await;
+  chosen.choose("beta", json!({ "persona": GUIDE })).await;
   chosen.choose("alpha", json!({ "persona": null, "voice": null })).await;
   assert_eq!((chosen.voice("alpha").await, chosen.wears().await), (own(), (false, true)));
 }
@@ -177,27 +285,26 @@ async fn installing_changes_nothing_and_a_choice_changes_that_supervisor_alone()
 #[tokio::test]
 async fn removal_returns_its_own_and_neither_a_reinstall_nor_a_former_owner_s_choice_brings_one_back() {
   let chosen = chosen().await;
-  let ground = chosen.ground();
-  let (installed, persona, voice, voice_name) = chosen.install().await;
-  let both = json!({ "persona": persona, "voice": voice });
+  let both = json!({ "persona": GUIDE, "voice": NARRATOR });
 
+  chosen.install().await;
+  assert_eq!(chosen.voiced.speech.of(TEAMMATE), [narrator()]);
   chosen.choose("alpha", both.clone()).await;
   chosen.choose("beta", both.clone()).await;
 
-  let teammate = crate::server::catalogue::reader(chosen.stood(), TEAMMATE).await;
-
-  catalogue::uninstall(ground, &teammate, &installed.id).await.unwrap();
+  chosen.remove().await;
   assert_eq!((chosen.voice("alpha").await, chosen.wears().await), (own(), (false, false)));
+  assert_eq!(chosen.voiced.speech.of(TEAMMATE), Vec::<String>::new());
 
-  catalogue::install(ground, &teammate, &installed.id).await.unwrap();
+  chosen.install().await;
   assert_eq!((chosen.voice("alpha").await, chosen.wears().await), (own(), (false, false)));
   assert_eq!(chosen.read("/supervisors/alpha/choices").await["voice"]["chosen"], Value::Null);
 
   chosen.choose("alpha", both).await;
-  assert_eq!(chosen.voice("alpha").await.0, voice_name);
+  assert_eq!(chosen.voice("alpha").await.0, narrator());
   chosen
-    .stood()
-    ._scratch
+    .voiced
+    .scratch
     .run(
       r#"UPDATE "supervisors" SET "owner_account" = $1 WHERE "name" = 'alpha'"#,
       vec![NEIGHBOUR.into()],
@@ -214,16 +321,43 @@ async fn removal_returns_its_own_and_neither_a_reinstall_nor_a_former_owner_s_ch
 }
 
 #[tokio::test]
+async fn a_chosen_persona_and_voice_hold_while_the_tool_host_does_not_answer() {
+  let chosen = chosen().await;
+
+  chosen.install().await;
+  chosen.choose("alpha", json!({ "persona": GUIDE, "voice": NARRATOR })).await;
+  *chosen.host.down.lock().unwrap() = true;
+
+  assert_eq!(chosen.wears().await, (true, false));
+  assert_eq!(chosen.voice("alpha").await.0, narrator());
+
+  let offered = chosen.read("/supervisors/alpha/choices").await;
+
+  assert_eq!(
+    offered["persona"],
+    json!({ "original": null, "chosen": GUIDE,
+            "installed": [{ "item": GUIDE, "title": { "en": "guide" }, "picture": false }] })
+  );
+  assert_eq!(offered["voice"]["chosen"], json!(NARRATOR));
+  chosen.choose("beta", json!({ "persona": GUIDE })).await;
+  assert_eq!(chosen.wears().await, (true, true));
+
+  let picture = format!("/supervisors/alpha/choices/persona-picture?item={GUIDE}");
+
+  assert_eq!(chosen.read_as(TEAMMATE, &picture).await.0, 404);
+}
+
+#[tokio::test]
 async fn another_s_supervisor_or_item_and_a_voice_that_cannot_be_spoken_in_are_refused() {
   let chosen = chosen().await;
-  let (_, persona, voice, voice_name) = chosen.install().await;
   let alpha = "/supervisors/alpha/choices";
 
+  chosen.install().await;
   assert_eq!(chosen.read_as(NEIGHBOUR, alpha).await.0, 404);
 
   for (account, path, body) in [
     (NEIGHBOUR, alpha, json!({ "persona": null })),
-    (TEAMMATE, "/supervisors/gamma/choices", json!({ "persona": persona })),
+    (TEAMMATE, "/supervisors/gamma/choices", json!({ "persona": GUIDE })),
   ] {
     let (status, answer) = chosen.write(Method::PUT, account, path, body).await;
 
@@ -238,23 +372,23 @@ async fn another_s_supervisor_or_item_and_a_voice_that_cannot_be_spoken_in_are_r
   let not_found = (404, "not-found".to_owned());
 
   // A neighbour's supervisor takes no item of the teammate's, and no kind takes the other's item.
-  for body in [json!({ "persona": persona }), json!({ "voice": voice })] {
+  for body in [json!({ "persona": GUIDE }), json!({ "voice": NARRATOR })] {
     assert_eq!(refused(NEIGHBOUR, "/supervisors/gamma/choices", body).await, not_found);
   }
 
   for body in [
-    json!({ "persona": voice }),
-    json!({ "voice": persona }),
+    json!({ "persona": NARRATOR }),
+    json!({ "voice": GUIDE }),
     json!({ "voice": "o-00000000000000aa" }),
   ] {
     assert_eq!(refused(TEAMMATE, alpha, body).await, not_found);
   }
 
-  let speech = &chosen.narrator.speech;
+  let speech = &chosen.voiced.speech;
 
-  speech.stands(TEAMMATE, &voice_name, "fetching");
+  speech.stands(TEAMMATE, &narrator(), "fetching");
   assert_eq!(
-    refused(TEAMMATE, alpha, json!({ "persona": persona, "voice": voice })).await,
+    refused(TEAMMATE, alpha, json!({ "persona": GUIDE, "voice": NARRATOR })).await,
     (409, "voice-not-ready".to_owned())
   );
   assert_eq!(chosen.wears().await, (false, false), "a refused change writes neither choice");
@@ -266,7 +400,7 @@ async fn another_s_supervisor_or_item_and_a_voice_that_cannot_be_spoken_in_are_r
   speech.set_down(true);
   assert_eq!(chosen.read(alpha).await["speech"], json!("unanswered"));
   assert_eq!(
-    refused(TEAMMATE, alpha, json!({ "voice": voice })).await,
+    refused(TEAMMATE, alpha, json!({ "voice": NARRATOR })).await,
     (502, "upstream-failed".to_owned())
   );
   chosen.choose("alpha", json!({ "voice": null })).await;
@@ -275,17 +409,17 @@ async fn another_s_supervisor_or_item_and_a_voice_that_cannot_be_spoken_in_are_r
 
 #[tokio::test]
 async fn where_nothing_speaks_no_voice_is_chosen() {
-  let stood = crate::server::catalogue::stood_with(Default::default()).await;
+  let mut voiced = voiced(BTreeMap::new()).await;
 
-  rows::supervisor(&stood.ground.db, "alpha", &[("owner_account", TEAMMATE.into())]).await;
+  Arc::get_mut(&mut voiced.ground).unwrap().peers.voices = Default::default();
+  rows::supervisor(&voiced.ground.db, "alpha", &[("owner_account", TEAMMATE.into())]).await;
 
-  let port = front(stood.ground.clone()).await;
-  let key = TEAMMATE.to_string();
+  let port = front(voiced.ground.clone()).await;
   let (status, answer) = send(
     port,
     Method::PUT,
     "/supervisors/alpha/choices",
-    Some(&key),
+    Some(&TEAMMATE.to_string()),
     Some("member"),
     json!({ "voice": "o-00000000000000aa" }),
   )
@@ -297,39 +431,21 @@ async fn where_nothing_speaks_no_voice_is_chosen() {
 #[tokio::test]
 async fn a_persona_s_picture_is_its_plugin_s_icon_read_by_its_owner_alone() {
   let chosen = chosen().await;
-  let (installed, persona, voice, _) = chosen.install().await;
-  let ground = chosen.ground();
-  let maker = crate::server::catalogue::reader(chosen.stood(), TEAMMATE).await;
   let at =
     |supervisor: &str, item: &str| format!("/supervisors/{supervisor}/choices/persona-picture?item={item}");
 
-  assert_eq!(chosen.read_as(TEAMMATE, &at("alpha", &persona)).await.0, 404, "no icon yet");
+  chosen.install().await;
+  assert_eq!(chosen.read_as(TEAMMATE, &at("alpha", GUIDE)).await.0, 404, "no icon yet");
 
-  let source = catalogue::source(ground, &maker, &installed.id, None).await.unwrap();
-  let text = source.files.values().next().expect("a file of the plugin").clone();
-  let raster = CatalogueIconEdit {
-    picture: Some(CataloguePictureEdit {
-      data: None,
-      sha256: Some(hex::encode(Sha256::digest(&text))),
-    }),
-    ..CatalogueIconEdit::default()
-  };
-  let svg = CatalogueIconEdit {
-    svg: Some("<svg/>".to_owned()),
-    ..CatalogueIconEdit::default()
-  };
-
-  for (icon, kind, bytes) in [(svg, "image/svg+xml", "<svg/>"), (raster, "image/png", text.as_str())] {
-    let edit = CatalogueListingEdit {
-      icon: Some(Some(icon)),
-      ..CatalogueListingEdit::default()
-    };
-
-    catalogue::set_listing(ground, &maker, &installed.id, &edit).await.unwrap();
+  for (icon, kind, bytes) in [
+    (json!({ "svg": "<svg/>" }), "image/svg+xml", "<svg/>"),
+    (json!({ "picture": { "sha256": "abc", "type": "image/png" } }), "image/png", "raster"),
+  ] {
+    *chosen.host.icon.lock().unwrap() = Some(icon);
 
     let offered = chosen.read("/supervisors/alpha/choices").await;
     let served = reqwest::Client::new()
-      .get(format!("http://127.0.0.1:{}{}", chosen.port, at("alpha", &persona)))
+      .get(format!("http://127.0.0.1:{}{}", chosen.port, at("alpha", GUIDE)))
       .bearer_auth(TOKEN)
       .header("Owner-Key", TEAMMATE.to_string())
       .header("Owner-Role", "member")
@@ -346,9 +462,9 @@ async fn a_persona_s_picture_is_its_plugin_s_icon_read_by_its_owner_alone() {
 
   // Another account, its own supervisor, and an item that is no held persona.
   for (account, path) in [
-    (NEIGHBOUR, at("alpha", &persona)),
-    (NEIGHBOUR, at("gamma", &persona)),
-    (TEAMMATE, at("alpha", &voice)),
+    (NEIGHBOUR, at("alpha", GUIDE)),
+    (NEIGHBOUR, at("gamma", GUIDE)),
+    (TEAMMATE, at("alpha", NARRATOR)),
     (TEAMMATE, at("alpha", "nothing")),
   ] {
     assert_eq!(chosen.read_as(account, &path).await.0, 404, "{account} {path}");

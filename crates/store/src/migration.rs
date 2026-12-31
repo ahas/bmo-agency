@@ -114,6 +114,7 @@ mod m20280206_000002_supervisor_live_forwardness;
 mod m20280207_000001_session_prompts;
 mod m20280208_000001_live_review_owners;
 mod m20280209_000001_supervisor_live_talk_session;
+mod m20280210_000001_marketplace_gone;
 
 use bmo_app_store::adopt;
 use sea_orm::DatabaseConnection;
@@ -300,6 +301,8 @@ pub const SUPERVISOR_LIVE_FORWARDNESS: &str = m20280206_000002_supervisor_live_f
 pub const LIVE_REVIEW_OWNERS: &str = m20280208_000001_live_review_owners::NAME;
 /// The migration that keeps what a live talk's own session runs with beside its road.
 pub const SUPERVISOR_LIVE_TALK_SESSION: &str = m20280209_000001_supervisor_live_talk_session::NAME;
+/// The migration that drops the marketplace catalogue's tables and list setting.
+pub const MARKETPLACE_GONE: &str = m20280210_000001_marketplace_gone::NAME;
 /// The migration that keeps the result files a job named.
 pub const JOB_RESULTS: &str = m20280202_000001_job_results::NAME;
 /// The migration that keeps the overruns of a job or a deployment and what closed each.
@@ -385,7 +388,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 97] = [
+pub const OWN_TABLES: [&str; 93] = [
   "paid_call_permits",
   "paid_calls",
   "supervisors",
@@ -467,10 +470,6 @@ pub const OWN_TABLES: [&str; 97] = [
   "queue_asks",
   "queue_reasons",
   "catalogue_pieces",
-  "catalogue_github",
-  "catalogue_registry",
-  "catalogue_index",
-  "catalogue_owners",
   "usage_sources",
   "relation_writes",
   "pipelines",
@@ -716,6 +715,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280207_000001_session_prompts::Migration),
       Box::new(m20280208_000001_live_review_owners::Migration),
       Box::new(m20280209_000001_supervisor_live_talk_session::Migration),
+      Box::new(m20280210_000001_marketplace_gone::Migration),
     ]
   }
 

@@ -158,7 +158,7 @@ pub(super) async fn of_account(
   }
 
   Ok(
-    crate::attachments::mcp_items(ground, &account, false)
+    crate::attachments::mcp_items(ground, &account)
       .await
       .map_err(|why| Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code("app-refused"))?
       .into_iter()

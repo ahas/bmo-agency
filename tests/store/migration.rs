@@ -8,7 +8,7 @@ use sea_orm_migration::MigratorTrait;
 use store::migration::AGENT_FUNCTIONS;
 use store::migration::PAID_CALL_PERMITS;
 use store::migration::SESSION_PROMPTS;
-use store::migration::SUPERVISOR_LIVE_TALK_SESSION;
+use store::migration::{MARKETPLACE_GONE, SUPERVISOR_LIVE_TALK_SESSION};
 use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, ACCOUNT_REST_HOURS, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS,
   AGENT_FOLLOWS_SOURCE, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PLACE_USE,
@@ -115,6 +115,7 @@ const SUPERVISOR_LIVE_TALK_SESSION_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_talk_session.sql");
 const SUPERVISOR_LIVE_REVIEW_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_live_review.sql");
+const MARKETPLACE_GONE_SQL: &str = include_str!("../../crates/store/src/migration/marketplace_gone.sql");
 const LIVE_REVIEW_OWNERS_SQL: &str =
   include_str!("../../crates/store/src/migration/live_review_owners.sql");
 const CATALOGUE_INDEX_SQL: &str = include_str!("../../crates/store/src/migration/catalogue_index.sql");
@@ -522,6 +523,7 @@ fn every_run() -> Vec<String> {
       SESSION_PROMPTS.to_owned(),
       LIVE_REVIEW_OWNERS.to_owned(),
       SUPERVISOR_LIVE_TALK_SESSION.to_owned(),
+      MARKETPLACE_GONE.to_owned(),
     ])
     .collect()
 }
@@ -858,6 +860,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(SESSION_PROMPTS_SQL).await.unwrap();
   laid.db().execute_unprepared(LIVE_REVIEW_OWNERS_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_LIVE_TALK_SESSION_SQL).await.unwrap();
+  laid.db().execute_unprepared(MARKETPLACE_GONE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

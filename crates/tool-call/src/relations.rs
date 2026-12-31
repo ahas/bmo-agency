@@ -91,8 +91,6 @@ pub enum Kind {
   Provider,
   /// A supervisor's memory as another supervisor reads it, `agency/memory:<name>`.
   Memory,
-  /// A shared plugin, `agency/plugin:<company>-<id>`.
-  Plugin,
   /// A person as the object of `act_for`, `agency/user:<id>`.
   User,
 }
@@ -110,7 +108,6 @@ impl Kind {
       Self::Node => "node",
       Self::Provider => "provider",
       Self::Memory => "memory",
-      Self::Plugin => "plugin",
       Self::User => "user",
     }
   }

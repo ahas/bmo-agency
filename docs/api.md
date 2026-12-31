@@ -11,7 +11,7 @@ none of it.
 `docs/openapi.json` is the machine contract: every route's parameters, bodies, answers and codes, the
 events, the tools of the harness plugin, and the removed and moved-out members. It is generated from
 the service's own types by `bmo-agency openapi`, each route saying what it is where it registers
-(`moved!`; the catalogue's in a short table beside the generator), over what the committed document holds of the routes this binary does not link; a test fails
+(`moved!`), over what the committed document holds of the routes this binary does not link; a test fails
 where the committed document differs from what the code generates. The pipeline's routes are linked into
 bmo-pipeline's program alone, so after a change of one the document is written by `bmo-pipeline openapi`,
 and bmo-pipeline's tests hold the committed document to every route of both. The committed document is compiled
@@ -2640,13 +2640,6 @@ new login the same way where it names neither, a name another account here holds
   `live_review`, false where no row says one. It is one switch for the installation and holds for the platform's
   supervisors, which have no owner, and those an administrator owns; `GET /supervisors/{supervisorName}/live-review`
   answers it for one. `PATCH /settings` takes true or false; anything else is refused 400 with `field`.
-- **`catalogueIndexes`** is the public plugin lists the installation reads and what it leaves out of them,
-  `{lists: [{address, on}], blocked: []}`, the settings row `catalogue_indexes`; `policy/catalogue.toml`'s where no row
-  says any. An `address` is a GitHub repository's, `https://github.com/<owner>/<name>`, whose list is read from its
-  Pages at `index.json`, or an `https` address ending in `.json`, with no user, port or fragment; at most ten, each
-  named once. `blocked` holds owners and `<owner>/<name>` repositories, compared with no regard to case.
-  `PATCH /settings` takes the whole value, or null to return to the policy's; anything else is refused 400 with
-  `field`.
 - **The queue notices' spans and sizes** (`docs/agent-control.md`, 「An item's change is told to its orderer」)
   stand at the platform alone, each a settings row of its own name in snake case, read from the store at each use,
   so a change holds from the next notice with no restart and no deployment. The read answers each as it is in
@@ -3053,151 +3046,6 @@ where the shell stands in an agent's program, else the owner.
   account service that cannot be asked is 503 `access-unchecked`; going back with no older version kept is 409
   `no-older-version`; an app the account holds none of is 404 `not-found`; a name outside an app's alphabet is 400;
   an MCP server asking for a secret the account's secret space holds no file of is 409 `secret-missing`, naming it.
-
-### catalogue
-
-| Method | Path | Does |
-|---|---|---|
-| GET | `/catalogue/{ownerAccount}` | The apps of the account's company's catalogue the account sees, what each lets it do, its notices and its share ceiling; `company` names the company for the administrator. |
-| GET | `/catalogue/{ownerAccount}/apps/{appId}/source` | The newest version's source, checked against its hash, for a reader who sees the app; `version` names another. |
-| GET | `/catalogue/{ownerAccount}/apps/{appId}/pictures/{sha256}` | One picture of the app's listing, for a reader who sees the app (「Pictures」). |
-| GET | `/catalogue/{ownerAccount}/public/pictures/{sha256}` | A picture kept of what was read off a repository (「Pictures」). |
-| POST | `/catalogue/{ownerAccount}/apps` | Share a plugin of the account's items: `name`, `parts` (each `kind` and `name`), `targets`, `language` and `listing`; with no `parts`, the one item of `name` and `kind`. A `persona` part carries `text` and may carry `title` and `description`; a `voice` part names a voice of the account's own and may carry the two. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/install` | Install the app's newest version for the account. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/update` | Move the account's copy onto the newest version, confirming what it asks for. |
-| DELETE | `/catalogue/{ownerAccount}/apps/{appId}/install` | Drop the account's copy. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/clone` | Adopt the account's copy as its own personal app. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/units/{unit}` | Turn the app on or off for a unit the account heads: `on`, and `lock`. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/recall` | Recall the app at a unit the account heads, `unit`, or at the platform for the administrator. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/withdraw` | Withdraw the app, for its owner or maker. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/approve` | Approve a version, `version`, for a head of the maker's home unit. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/promote` | Ask for the app to be made a platform app, with a `note`. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/listing` | Set the plugin's listing, with no new version, for its owner: `language`, `title`, `description`, `details`, `category`, `icon`, `pictures`, `links` and `developer`; a key left out stays, `null` takes away. A new picture is sent as `data` in base64, one that stays as its `sha256`, and `pictures` is the whole list in order. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/text` | Set one locale's text, `locale`, `title` and `description`, or clear it with both null, for the owner. |
-| POST | `/catalogue/{ownerAccount}/apps/{appId}/translate` | Fill each locale holding no text by the translator role, for the maker, the owner or a head of the maker's home unit. |
-| POST | `/catalogue/{ownerAccount}/github/preview` | Read an item of a GitHub repository and show it, keeping nothing: its kind, name, texts, publisher, icon, categories, what it contributes and asks for, the commit it would pin to, its README. |
-| POST | `/catalogue/{ownerAccount}/github/install` | Install an item of a GitHub repository: shared into the company's catalogue aimed at the account alone, offered at its home unit, installed, pinned to its commit (`commit`, where given, is the one shown) and reviewed; one a public list names is installed only past the review, and the answer waits it out. |
-| GET | `/catalogue/{ownerAccount}/public` | The plugins the public lists name (「The public plugin lists」). |
-| GET | `/catalogue/{ownerAccount}/registries` | The outside skill registries attached for the account: `items`, each `id`, `title` and `site`. |
-| GET | `/catalogue/{ownerAccount}/registries/{registry}/search` | A registry's skills for `q`, or its most downloaded ones for none, a page at a time by `cursor`. |
-| POST | `/catalogue/{ownerAccount}/registries/{registry}/preview` | Read a registry's skill, `publisher`, `slug` and optionally `version`, and show it with the source hash and the registry's verdict, keeping nothing. |
-| POST | `/catalogue/{ownerAccount}/registries/{registry}/install` | Install a registry's skill at the `publisher`, `version` and `sourceHash` shown, once it passes the gates; the answer waits out the review. |
-| POST | `/catalogue/{ownerAccount}/builtins/{name}` | Switch a built-in extension off or on: for the account itself, or for a unit it heads with `unit`. |
-| POST | `/catalogue/{ownerAccount}/seen` | Keep that the account has looked at what was shared with it. |
-| GET | `/catalogue-promotions` | Every company's requests to make an app a platform app, for the administrator. |
-
-- **Pictures** are a listing's PNG or JPEG icon and its introduction pictures (the tool host's `docs/catalogue.md`,
-  「The listing」). A repository's PNG and JPEG files of up to 2 MiB are read with it. Previewing a repository keeps
-  the bytes its listing names under `agency/catalogue/pictures/` in the data root, bounded by `kept_bytes` of
-  `policy/catalogue.toml`, the longest unread dropped first. A public list's icon not yet kept is fetched by the
-  public route from its repository at the listed commit (`BMO_CATALOGUE_PICTURE_BASE` naming another address, read
-  at `<base>/raw.githubusercontent.com/<owner>/<name>/<commit>/<path>`), with no redirect, within the icon's size,
-  and kept only where its SHA-256 is the listed one; a failed fetch is not tried again for ten minutes. Both picture routes take the SHA-256 as 64 lower-case hex
-  digits and answer the bytes under the recorded type with `nosniff`, a content security policy that runs nothing and
-  a year's private caching.
-- **A refused picture** is answered 422 as `picture-unreadable`, `picture-too-large`, `picture-too-many` or
-  `picture-missing`, its message naming the file and the limit.
-- **What each does is `docs/person-nodes.md`, 「Shared apps」:** the company's catalogue through `bmo-pocket
-  catalogue`, the account service's delegation chain in the account's name, and the runner its records name.
-- **Who acts:** as for 「personal-apps」, a caller naming a person with `Owner-Key` acts for that person's account
-  alone; a caller of the deployment's own names the account, as the console does for the person signed in. The
-  administrator's account reads any company's catalogue by `company`, an empty one where it names none, and recalls
-  at the platform; in the company its home unit stands in it is a member as well, installing, updating, dropping and
-  adopting a copy there as any member does, and in any other company it holds no copy, 403 `forbidden`;
-  `GET /catalogue-promotions` answers the administrator's account and the deployment's own callers
-  alone, 403 otherwise.
-- **The listing** answers `company`; `ceiling`, the targets the account may share with; `apps`, the items of the
-  company's catalogue the reader sees with the platform's built-in extensions after them, each `id`, `kind` (`app`,
-  `skill`, `mcp`, `persona`, `system-prompt` or `memory-pack`), `key`, `name`, `title` and `description` (the maker's language's), `language` (the
-  maker's, or null), `titles` and `descriptions` (by locale, each locale written), `machine` (the locales a
-  translation wrote), `server` (for an MCP server, how it is reached, read off its newest version's `mcp.toml`:
-  `transport`, `local` or `remote`, and `url`, `auth`, `header`, `secret` for a remote one or `command` for a local
-  one, each null where it names none; null for any other kind), `extension` (the newest version's extension manifest as
-  the tool host read it, its texts standing as the entry's own: `publisher`, `version`, `iconSvg`, `iconName`,
-  `categories`, `repository`, `engines`, `dependencies`, `contributes`, by contribution point, and `about`, what
-  each contributed thing is by point and then by name as the tool host read it off the item's own files; null where
-  it carries none), `builtIn` (whether the entry is one of the platform's own built-in extensions), `on` (for a built-in,
-  whether its app stands on for the reader; null for any other entry, whose standing is told by its `installed`
-  copy),
-  `maker`, `owner`, `targets`, `version` (the newest), `versions` (each `version`,
-  `sharedAt`, `sourceHash`, `permissions`, `memories` and `review`), `permissions`, `memories` and `review` of the
-  newest, `memories` being the version's memory pack as the tool host kept it, each lesson `key`, `type` (`tip` or
-  `check`), `text`, `situations`, `matters`, `always` and `importance` (null where the maker gave none), empty where it carries none
-  (the tool host's `docs/catalogue.md`, 「Kinds」), `approval`
-  (`required`, `approved`), `installs` (how many), `withdrawn`, `promotion`, `installed` (the account's copy,
-  `version` and `how`, or null), `origin` (where the store installed the entry from a GitHub repository: `repository`,
-  `gitRef`, the `commit` it is pinned to, the `upstream` commit the store last saw, and whether that makes an update
-  `waiting`; null for an item a person shared), `registryOrigin` (where the store installed the entry from an outside registry: `registry`, `publisher`, `slug`, the `version` and `sourceHash` it is pinned to, the registry's `verdict`, the `upstream` version the store last saw, and whether that makes an update `waiting`; null otherwise), `updateWaiting` (a newer version stands), `permissionsGrown` (it asks
-  for more than the copy's), and `may`, what the account may do with it — `install`, `update`, `uninstall`, `clone`, `withdraw`,
-  `approve`, `promote`, `text` (set a locale's text), `translate` (fill the other languages), `recall` and `turnOn`, the last two the units it heads on the account's path, or `platform`
-  for the administrator, and `turnOnOwn` (whether the account switches it off and on for itself, which a built-in
-  answers true and a shared item false); `notices`, each `kind` (`shared`, `update` or `approval`), `app` and `at`, an
-  update told both for a shared version whose asks grew and for an installed repository the store has seen move past
-  its pinned commit; and `seenAt`.
-- **A registry** is read and installed as `docs/person-nodes.md`, 「Installing from a registry」 tells; one that is
-  not attached for the account is 403 `forbidden`, one the build carries no adapter for 404 `not-found`, and a
-  registry refusing more calls 429 `rate-limited`. A `malicious` verdict or a review that refuses is 403
-  `forbidden`; a file off its hash, past the bounds or not text, a source hash that differs from the one shown,
-  and a review that does not come back are 400.
-- **A GitHub install** names the `url` and, where the item gives none, the `language` its plain text is written in.
-  The preview answers `repository`, `gitRef`, `commit`, `fileCount`, `readme`, `kind`, `name`, `title`, `description`,
-  `language`, `permissions`, `memories` and `extension`, the texts standing as the item writes them — one string, or
-  the text of each locale. The install answers the entry as the listing answers it. It may name `reviewRoad`, a
-  `provider`, `model` and optional `effort`, which reviews it where no registered supervisor can; the platform's own
-  call or the administrator's alone names one, any other being 403 `forbidden`. Every later read of the store
-  looks at the repository again in the background when the look has fallen behind, never on the reader's wait.
-- **A persona of an entry's `parts`** carries `piece`, the name a supervisor's choice, a greeting and a registration
-  take once it is installed; a preview names none.
-- **A built-in switch** names `on` and, for a unit, `unit`; it answers the entry as it then stands. A reader who heads
-  no such unit is refused `forbidden`, and a lock above the link is refused `locked`.
-- **A share** names the item by `name`, and `kind`: `app` where left out, and for an app or an MCP server the
-  folder of 'my apps' its PC places, the kind read off its source; `skill` for one of the account's own skills at
-  home. `language`, one of `ko`, `en`, `ja` and `zh-CN`, names the language its plain text is written in, `en` where
-  left out. Nothing is translated at share. It answers the app's entry as the listing answers it; each target is `{"team": true}`, `{"heads":
-  true}`, `{"company": true}`, `{"person": <user>}`, `{"group": <id>}` or `{"unit": <id>}`, and none given shares
-  with `team` and `heads`.
-- **The source** answers `version`, `sourceHash` and `files`, by path.
-- **Every change** answers the app's entry as it then stands; a removal of a copy answers it too.
-- **The text** sets `locale`'s `title` and `description` with no machine mark, or clears the locale where both are
-  null. **The translation** translates the maker's title and description into each of `ko`, `en`, `ja` and `zh-CN`
-  whose title the item does not hold, on the translator role's road as a document's part is (「translations」), and
-  writes each with the machine mark; it answers once every locale is written, and a locale whose translation failed
-  is left out and the rest written.
-- **Refusals:** a target the ceiling leaves out is 403 `scope-withheld`, and one of another company 403
-  `other-company`; a person who may not make personal apps is 403 `personal-apps-withheld`, and one who may not
-  install received apps 403 `install-withheld`; an app the account does not see is 404 `not-found`; installing a
-  withdrawn app is 409 `withdrawn`, one waiting for a head's approval 409 `awaiting-approval`, one not offered to
-  the account 403 `not-offered`, and over an app of the account's own of the same name 409 `name-taken`; dropping or
-  adopting a copy a lock above keeps on, or turning an app on where a lock above holds it, is 409 `locked`; a unit
-  the account does not head is 403 `forbidden`; text or a translation asked by anyone the route does not name is 403
-  `forbidden`, and a locale outside the four is 400; installing a skill over one of the account's own of the same
-  name is 409 `name-taken`; a share of a voice still being fetched or failed is 409 `voice-not-ready`, of a voice where nothing speaks 409 `no-speech`;
-  a share, a repository or registry install, or an update that would offer again an app recalled at
-  the platform is 409 `recalled`, and one whose offer the account service refuses the person 403 `forbidden`;
-  and the personal apps' own refusals (「personal-apps」) stand as they are.
-- **A repository's refusals** (`docs/person-nodes.md`, 「Installing from a repository」): one that `catalogueIndexes`
-  or a list it names blocks is 403 `repository-blocked` at preview, install and update; an install naming a `commit`
-  its ref no longer stands on is 409 `repository-moved`; a listed one the review refuses is 403 `review-refused`,
-  and one no review came back for 502 `review-unavailable`.
-
-#### The public plugin lists
-
-- **`GET /catalogue/{ownerAccount}/public`** searches the lists `catalogueIndexes` names (「settings」), each a file in
-  the tool host's public index format, and answers `items`, `total`, `nextCursor` and `sources`, 24 items a page.
-  `q`'s words must each stand in the name, a title or description of any locale, the repository or the developer;
-  `category` is a listing category, `other` also taking a plugin that names none; `contents` is one item kind;
-  `sort` is `popular` (by the repository's stars, the default), `newest` or `name`; `adult`, false by default,
-  answers the plugins marked for adults too; `cursor` is the page's before. A bad `sort`, `contents`, `adult` or
-  `cursor` is refused 400 with `field`.
-- **A repository several lists name is the first one's,** adult where any says so. One that any list read blocks, or
-  the installation's `blocked`, is left out.
-- **Each file is kept as last read** (`catalogue_index`), so the search goes on while a list cannot be reached. A list
-  is looked at again only when someone searches, or previews, installs or updates a repository's item: after six hours behind the answer, five minutes where it was never
-  read, and waited for only the first time. The look sends the kept `ETag`, follows no redirect, takes at most 30
-  seconds and 16 MiB unpacked, and a file that is not the format leaves the kept one standing.
-- **`sources`** holds each list read: `address`, which an item's `source` names, `title`, `site`, `report` and `topic`
-  where a file was read, `readAt` and `failure`.
-- **`BMO_CATALOGUE_INDEX_BASE`** names another address the files are read at, each at `<base>/<host>/<path>`.
 
 ### personal-voices
 
@@ -4557,7 +4405,7 @@ input, so `bmo` finds it from any directory.
 | `supervisor reset` | `<supervisor>`, `--conversation`, `--person`, `--dry-run`, `--alone <rooms>` and `--shared <rooms>` | the service's `/supervisors/{supervisorName}/resets` route |
 | `supervisor add` | `[<name>]`, `--label`, `--provider`, `--model`, `--effort`, `--persona-file`, `--persona-item` and `--owner` (`docs/cli.md`, 「A supervisor added from the shell」) | the receiver's `POST /supervisors`, and the account service's `POST /relations/subjects` where no owner is named |
 | `supervisor greet` | `--label`, `--provider`, `--model`, `--effort`, `--persona-file`, `--persona-item`, `--language` and `--owner` | the service's `/greeting-runs` route |
-| `supervisor persona list`, `show` and `add` | `docs/cli.md`, 「A persona from the public lists」 | the service's `/catalogue/{ownerAccount}/public` and `/github/preview` and `/github/install` routes; `add` also the account service's chain, for the owner's company |
+| `supervisor persona list`, `show` and `add` | `docs/cli.md`, 「A persona from the public lists」 | the tool host's `/catalogue/{ownerAccount}/public` and `/github/preview` and `/github/install` routes; `add` also the account service's chain, for the owner's company |
 | `claude batch` | `--model`, `--effort`, `--config-dir`, `--system-file` and `--title`, with the batch on standard input; the run lasts until it ends | the provider's program on this machine |
 | `live-claude` | `--purpose <what it measures and why>`, or `--list` | the store's run ledger |
 | `paid-calls` | `--ask`, `--grant <permit>`, `--close <permit>` or `--list` (`docs/paid-calls.md`) | the store, the gateway's members and the data root's `env/` |
@@ -4644,9 +4492,11 @@ the slots they fill, below): brain,
 pocket, testbed, gate and chat through their clients.
 The tool host that serves the marketplace is registered with agency's loopback address as the receiver of installed
 items (`PUT /item-receiver`) as the server of the machine's own data root stands and every
-`copies_seconds` after, and then handed the origins of the installs and the kept list setting
-(`PUT /catalogue-handover`); a host with no such route is left be. Each skill registry the store is attached to is read over its public HTTP API
-(`docs/person-nodes.md`, 「Installing from a registry」). The job service's bodies and answers are the same kind of published thing: agency
+`copies_seconds` after. It is also asked to keep an account's copies (`POST /catalogue/{ownerAccount}/keep`), for
+the personas and voices installed for an account with their titles (`GET /catalogue/{ownerAccount}/installed`)
+and for a persona's picture (`GET /catalogue/{ownerAccount}/apps/{appId}/pictures/{sha256}`); neither reading is
+waited on past `catalogue_read_seconds` of `policy/person-nodes.toml`, and a choice stands without either.
+The job service's bodies and answers are the same kind of published thing: agency
 sends and reads the types `bmo-job-client` holds, so a body is shaped by the contract it is handed to rather than by
 a copy of it kept here, and a body the route cannot read is never written by accident. These routes below it are
 called: as a job is written, and with each renewal
@@ -4827,7 +4677,7 @@ asked」). It reaches the service filling the
   /voices/{name}` writes one, the same body again changing nothing; `DELETE /voices/{name}` removes it, 404 for
   none. The bodies are the filler's `docs/boundary-api.md`, 「Account voices」. With the slot unfilled no voice is
   written or removed; a filler that does not answer holds up no install or removal, and the next settling asks
-  again (`docs/person-nodes.md`, 「Keeping the copies」).
+  again (`docs/person-nodes.md`, 「Installed items」).
 - **Where the gate is.** `BMO_GATE_URL` names its address and `BMO_GATE_TOKEN_FILE` the path of the file
   its token stands in. With no address, no reference is asked and a job carries only its own
   words.

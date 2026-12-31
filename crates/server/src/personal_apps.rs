@@ -548,7 +548,7 @@ pub async fn put(ground: &Ground, account: &str, name: &str) -> Result<Outcome, 
 }
 
 /// A received copy of a shared app put as a personal app standing for the shared app's key (docs/person-nodes.md,
-/// 「Shared apps」): its source already in its folder, built, put at home with the key and pointed at; held to the
+/// 「Installed items」): its source already in its folder, built, put at home with the key and pointed at; held to the
 /// permissions the chain allows a personal app, not to whether the person may make one. The caller holds the app.
 /// `asks` names the network and the secrets the shared version asks for, which the place of an MCP server carries.
 pub async fn put_received(
@@ -750,7 +750,7 @@ pub async fn remove(ground: &Ground, account: &str, name: &str) -> Result<Outcom
 /// null where the PC was not reached; and whether it was.
 pub async fn list(ground: &Ground, account: &str) -> Result<Value, Fault> {
   let tools = listed_tools(ground, account).await?;
-  let servers: std::collections::BTreeSet<String> = crate::attachments::mcp_items(ground, account, false)
+  let servers: std::collections::BTreeSet<String> = crate::attachments::mcp_items(ground, account)
     .await
     .unwrap_or_default()
     .into_iter()

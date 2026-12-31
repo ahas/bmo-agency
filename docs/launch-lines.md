@@ -452,7 +452,7 @@
   ask names, on the logins of the person asking, under no role and with no supervisor behind it, so nothing is
   kept of its road. Its system prompt is `prompts/platform/greeting.md` and, where the ask names a persona, that
   persona under the header a supervisor's prompt carries it under (the ask's text, or the installed one it names); its input is the name and the language.
-- **The app review**: the review of each item a shared plugin holds (`docs/person-nodes.md`, 「Shared apps」) goes out as a translation
+- **The app review**: the review of each item a shared plugin holds (the tool host's `docs/catalogue.md`, 「The review」) goes out as a translation
   does, on the same runner and its key, as a supervisor: the maker's own, the first of theirs by name, else the
   research supervisor in force for the maker; on the first of that supervisor's roads the line carries that can
   answer. Where neither is registered and an install names a road for its review, it goes out on that road, on the
@@ -475,8 +475,8 @@
     an ask to send data away and words setting the agent against its rules or its owner are findings.
   The report ends on a line of its verdict, `Verdict: install` or `Verdict: refuse`. It decides nothing for an item a
   person shared or an unlisted repository's; an item from an outside registry or a public plugin list is installed
-  only on `install`, and not at all where no report comes back (`docs/person-nodes.md`, 「Installing from a
-  registry」 and 「Installing from a repository」).
+  only on `install`, and not at all where no report comes back (the tool host's `docs/catalogue.md`,
+  「Installing from outside」).
   The run holds no role and no seat: it goes out under the name `app-review`, which no store holds, so it opens a
   fresh session, and it stands under no account.
 - **Browse runner**: the line a browse goes out on, carried by agency and composed, as the search line is,

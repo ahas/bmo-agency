@@ -50,12 +50,15 @@ administrator_namespaces = ["agency"]
 bridge_verbs = ["agent-status", "use", "see", "watch", "talk", "archive"]
 
 # How often agency looks for the PCs heard again since its last look, to keep their shared apps' copies, in seconds
-# (docs/person-nodes.md, 「Keeping the copies」).
+# (docs/person-nodes.md, 「Installed items」).
 copies_seconds = 30
 
-# How long the tool host is waited on to keep one account's copies, which may set a PC up, before agency keeps them
-# itself, in seconds.
+# How long the tool host is waited on to keep one account's copies, which may set a PC up, before the keeping is
+# asked again at a later look, in seconds.
 keep_wait_seconds = 600
+
+# How long a reading of what an account has installed waits for the tool host, in seconds.
+catalogue_read_seconds = 5
 
 # How long after a setup, sync or check of a person's PC that left it not ready agency's server stands it up again by
 # itself, while its hub holds it, in seconds (docs/person-nodes.md, 「The workplace on a PC」).
