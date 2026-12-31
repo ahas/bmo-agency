@@ -209,13 +209,17 @@ Each repository holds three things beside the work of its jobs:
 - **It is one of the job's own places,** so a confirmation on a command that stays inside it is
   answered by the job's runner, never put to the owner (`docs/agent-control.md`, 「A command the runner allows
   itself」).
-- **It goes once no job of the item is open.** Agency's sweep looks every minute, and acts once as its
-  process starts and again whenever the set of items with an open job changes: every `items/<n>/` folder
-  of every workbench whose item has no open job is removed, and every `bmo_item_<n>_…` database on the
-  store's cluster likewise dropped. An item stays while agency holds a job of it open
-  or its lease kept, and while the job service holds it unfinished (`draft`, `open`, `leased`, `held`); where the job service is not named or cannot be read, no item's scratch and
-  no database is touched. The same look removes every empty workbench folder no repository's
-  checkout names, whoever answers. A database the account cannot drop stays, and agency's journal names it.
+- **It goes once no job of the item is open.** Agency's sweep looks every minute, and acts once as its process
+  starts and again whenever the set of items with an open job changes: every `items/<n>/` folder of every workbench
+  whose item has no open job is removed, and every `bmo_item_<n>_…` database on the store's cluster likewise
+  dropped. An item stays while agency holds a job of it open or its lease kept, and while the job service holds it
+  unfinished (`draft`, `open`, `leased`, `held`); where the job service is not named or cannot be read, no item's
+  scratch and no database is touched. A job creates its database as the machine's login role and leaves its owner as
+  it is: the sweep acts as the role of the store's connection and drops only a database whose owner's privileges
+  that role has. Any other database is not tried, and it, like one whose drop fails, stays, said once in agency's
+  journal for each reason (with its owner, the sweep's role and that its owner or a superuser drops it); what was
+  said is kept in the `settings` table, across a restart, until the database is gone or its item is open again. The
+  same look removes every empty workbench folder no repository's checkout names, whoever answers.
 - **What outlives the item stays beside it,** in the workbench folder itself: the dev server's data
   copy, logins, a tool's environment several items reuse. Nothing outside `items/` is removed by the
   watch.

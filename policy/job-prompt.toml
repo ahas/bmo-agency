@@ -53,7 +53,7 @@ origin = "its origin is `{origin}`"
 no_origin = "it has no origin"
 not_checkout = "`{path}` is not a git checkout: there is nothing to commit, push or deploy. Skip the closing steps that need git, and make no repository."
 branch = "It stands on the item's branch `{branch}`. The close lands that branch, so it is never pushed."
-workbench = "Its workbench folder is `{workbench}`, where what jobs here reuse across sessions is kept. What this item alone needs goes in `{scratch}`, and a PostgreSQL database made for it on this machine's cluster is named `{database}` followed by anything; both go once no job of the item is open."
+workbench = "Its workbench folder is `{workbench}`, where what jobs here reuse across sessions is kept. What this item alone needs goes in `{scratch}`, and a PostgreSQL database made for it on this machine's cluster is named `{database}` followed by anything; both go once no job of the item is open. Create that database as this machine's login role and leave its owner unchanged, or it cannot be dropped then."
 dev = "The repository's dev server stands in a pane outside this job, and only once this job starts it: start it before looking at what it serves. Start it with `{start}`, restart it with `{restart}` and stop it with `{stop}`; its log is `{log}`. A dev server that is down, failing or serving stale code is restarted and the work goes on; it is never left as unfinished."
 preamble_heading = "## The repository's preamble"
 
