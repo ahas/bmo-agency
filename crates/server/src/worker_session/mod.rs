@@ -433,7 +433,13 @@ pub async fn send<W: Watch>(side: &Side<'_>, asked: Asked<'_>, watch: &mut W) ->
     other => return unanswered(ground, at, resume.is_some(), &account, other).await,
   };
 
-  keep_answered(ground, &trees, at, &run, &configured_model, &account, reply).await
+  let answered = Answered {
+    configured_model: &configured_model,
+    account: &account,
+    reply,
+  };
+
+  keep_answered(ground, &trees, at, &run, answered).await
 }
 
 // The session the send resumes, where the one asked stands on a login still open.
@@ -560,17 +566,26 @@ async fn unanswered(
   })
 }
 
+// An answered send: its reply, the login it went out on and the model its worker is configured on.
+struct Answered<'a> {
+  configured_model: &'a str,
+  account: &'a str,
+  reply: Reply,
+}
+
 // What is kept of an answered send, its session folded where it is full.
-#[allow(clippy::too_many_arguments)]
 async fn keep_answered(
   ground: &Ground,
   trees: &Trees,
   at: Named<'_>,
   run: &SessionRun,
-  configured_model: &str,
-  account: &str,
-  reply: Reply,
+  answered: Answered<'_>,
 ) -> Result<Sent, Refusal> {
+  let Answered {
+    configured_model,
+    account,
+    reply,
+  } = answered;
   let worker = &at.row.name;
   let label = at.label;
   let model = at.model;

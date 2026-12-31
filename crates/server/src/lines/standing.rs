@@ -282,7 +282,14 @@ pub async fn gateway_command(
     args[at + 1] = keyed_settings_at(&home, Some(&given), &supply.key_file)?.to_string_lossy().into_owned();
   }
 
-  let env = gateway_environment(ground, held, &on, &home, &place, &supply, thinking, answer_tokens);
+  let run = GatewayRun {
+    home: &home,
+    place: &place,
+    supply: &supply,
+    thinking,
+    answer_tokens,
+  };
+  let env = gateway_environment(ground, held, &on, run);
   let command = agent_host::place::ResidentCommand {
     args,
     cwd: PathBuf::from(on.cwd),
@@ -379,17 +386,29 @@ async fn run_supply(
   })
 }
 
-#[allow(clippy::too_many_arguments)]
+// Where a gateway run stands and what it is supplied.
+struct GatewayRun<'a> {
+  home: &'a Path,
+  place: &'a Place,
+  supply: &'a RunSupply,
+  thinking: bool,
+  answer_tokens: i64,
+}
+
 fn gateway_environment(
   ground: &Ground,
   held: &GatewayModel,
   on: &OnGateway<'_>,
-  home: &Path,
-  place: &Place,
-  supply: &RunSupply,
-  thinking: bool,
-  answer_tokens: i64,
+  run: GatewayRun<'_>,
 ) -> BTreeMap<String, String> {
+  let GatewayRun {
+    home,
+    place,
+    supply,
+    thinking,
+    answer_tokens,
+  } = run;
+
   // A budget belongs to a run that thinks: the switch stands over it where the run thinks not.
   let thinking_budget = on.thinking_budget.filter(|_| thinking);
   let mut headers =

@@ -264,7 +264,7 @@ fn save_plan(
     return Ok(marks_moved(held, item, &plan, &standing, mark, open));
   }
 
-  Ok(tasks_saved(held, item, &plan, change, &standing, mark, open, whole))
+  Ok(tasks_saved(held, item, &plan, change, &standing, Head { mark, open, whole }))
 }
 
 type Saved = (StatusCode, Value);
@@ -407,17 +407,22 @@ fn marks_moved(
   (StatusCode::OK, order)
 }
 
-#[allow(clippy::too_many_arguments)]
+// What a save says of the order's head: the stage it goes live at, and whether it is open and replaced whole.
+struct Head {
+  mark: Value,
+  open: bool,
+  whole: bool,
+}
+
 fn tasks_saved(
   held: &mut Held,
   item: i64,
   plan: &[Value],
   change: &Value,
   standing: &Value,
-  mark: Value,
-  open: bool,
-  whole: bool,
+  head: Head,
 ) -> Saved {
+  let Head { mark, open, whole } = head;
   let old = held.tasks.get(&item).cloned().unwrap_or_default();
   let tasks: Vec<Value> = plan
     .iter()

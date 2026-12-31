@@ -601,11 +601,17 @@ async fn place(
     return refused;
   }
 
-  let files =
-    match finished(runner, owned, tool, &shape, &source, &staged, screen, carried, input, said).await {
-      Ok(files) => files,
-      Err(refused) => return refused,
-    };
+  let version = Staged {
+    tool,
+    shape: &shape,
+    source: &source,
+    staged: &staged,
+    screen,
+  };
+  let files = match finished(runner, owned, version, carried, input, said).await {
+    Ok(files) => files,
+    Err(refused) => return refused,
+  };
   let placed = owned.versions(tool).join(&version);
 
   if let Err(why) = std::fs::rename(&staged, &placed) {
@@ -765,20 +771,32 @@ fn copy_named(source: &Path, staged: &Path, files: Vec<String>) -> Result<(), An
   Ok(())
 }
 
+// A version staged and not yet placed: the tool's, its shape, the source it was built from and the folder.
+struct Staged<'a> {
+  tool: &'a str,
+  shape: &'a Shape,
+  source: &'a Path,
+  staged: &'a Path,
+  screen: bool,
+}
+
 // What a staged version is given before it is placed, and the description of the files it holds.
-#[allow(clippy::too_many_arguments)]
 async fn finished(
   runner: &Runner,
   owned: &Owned,
-  tool: &str,
-  shape: &Shape,
-  source: &Path,
-  staged: &Path,
-  screen: bool,
+  version: Staged<'_>,
   carried: Carried<'_>,
   input: &mut (impl AsyncRead + Unpin),
   said: &mut (impl AsyncWrite + Unpin),
 ) -> Result<BTreeMap<String, String>, Answered> {
+  let Staged {
+    tool,
+    shape,
+    source,
+    staged,
+    screen,
+  } = version;
+
   if screen && let Err(why) = write_index(staged) {
     return Err(Answered::Refused {
       why: format!("the app {tool}'s placed version: {why}"),
