@@ -601,14 +601,14 @@ async fn place(
     return refused;
   }
 
-  let version = Staged {
+  let unplaced = Unplaced {
     tool,
     shape: &shape,
     source: &source,
     staged: &staged,
     screen,
   };
-  let files = match finished(runner, owned, version, carried, input, said).await {
+  let files = match finished(runner, owned, unplaced, carried, input, said).await {
     Ok(files) => files,
     Err(refused) => return refused,
   };
@@ -772,7 +772,7 @@ fn copy_named(source: &Path, staged: &Path, files: Vec<String>) -> Result<(), An
 }
 
 // A version staged and not yet placed: the tool's, its shape, the source it was built from and the folder.
-struct Staged<'a> {
+struct Unplaced<'a> {
   tool: &'a str,
   shape: &'a Shape,
   source: &'a Path,
@@ -784,12 +784,12 @@ struct Staged<'a> {
 async fn finished(
   runner: &Runner,
   owned: &Owned,
-  version: Staged<'_>,
+  version: Unplaced<'_>,
   carried: Carried<'_>,
   input: &mut (impl AsyncRead + Unpin),
   said: &mut (impl AsyncWrite + Unpin),
 ) -> Result<BTreeMap<String, String>, Answered> {
-  let Staged {
+  let Unplaced {
     tool,
     shape,
     source,
