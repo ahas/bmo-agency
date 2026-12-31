@@ -143,6 +143,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   | `challenge-reader` | Challenge reader | translate | none | 1 | none | none | policy | fresh |
   | `screen-watcher` | Screen watcher | translate | none | 1 | none | none | policy | fresh |
   | `talk-listener` | Talk listener | translate | none | 1 | none | none | policy | fresh |
+  | `speech-mender` | Speech mender | translate | none | 1 | none | none | policy | fresh |
   | `research-reviewer` | Research reviewer | search | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 1 | none | none | policy | fresh |
 
   A prompt and a provider prompt named by file are files under `prompts/roles/`. A `policy` description is
@@ -310,11 +311,11 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   administrator's, on the newest model that provider's declaration calls of that tier, else another it offers,
   that passes. The role's declaration takes the same road where it holds none. From then on the agent is the
   owner's to change.
-- **`reviewer`, `picture-reader`, `challenge-reader`, `screen-watcher` and `talk-listener` take a light
-  model** filed under whose registration it is; `narrator` a light one and `voyager`, `seeker`, `translator` and
+- **`reviewer`, `picture-reader`, `challenge-reader`, `screen-watcher`, `talk-listener` and `speech-mender`
+  take a light model** filed under whose registration it is; `narrator` a light one and `voyager`, `seeker`, `translator` and
   `note-assistant` a main one, filed under no one, since other units copy them.
 - **A model on the gateway is tried on the role's own kind of work** (`policy/role-trials.toml`): `judgement`, a
-  decision answered in a schema, for the roles whose callers send one (`reviewer`, `talk-listener`); `verdict`,
+  decision answered in a schema, for the roles whose callers send one (`reviewer`, `talk-listener`, `speech-mender`); `verdict`,
   the same decision answered as a JSON object, for the others that decide; `tool`, a tool called where the answer
   needs it (`voyager`, `seeker`); `translation` (`translator`). A program's own models are not tried. A
   `translate` role filed under no one (`translator`, `narrator`) is asked under the gateway's key, which its
@@ -336,7 +337,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 ## A feature's agent
 
 - **A feature an agent is picked for** is declared under `[[functions]]`: `picture-reader`, `challenge-reader`,
-  `screen-watcher`, `talk-listener`, `research` and `research-review`, each with the role whose agent takes it where
+  `screen-watcher`, `talk-listener`, `speech-mender`, `research` and `research-review`, each with the role whose agent takes it where
   none is picked.
 - **A platform administrator picks an agent, switches the feature off or leaves the default** (`docs/api.md`,
   「agent-functions」). A picked agent that is gone, switched off or with no road rests the feature, and no other

@@ -272,6 +272,39 @@ impl Receiver {
     answer.json().await.map(Some).map_err(|why| why.to_string())
   }
 
+  /// What was said in the voice messages among `lines`, each a message's number and when it was sent, looked for
+  /// in `room` first (`POST /spoken-lines`); the receiver hears and mends what it has not yet before it answers.
+  pub async fn spoken_lines(&self, room: Option<i64>, lines: &[(i64, i64)]) -> Result<Vec<Value>, String> {
+    let lines: Vec<Value> = lines
+      .iter()
+      .map(|&(id, sent_at)| json!({ "messageId": id, "sentAt": sent_at }))
+      .collect();
+    let mut body = json!({ "wait": true, "lines": lines });
+
+    if let Some(room) = room {
+      body["room"] = json!(room);
+    }
+
+    let client = self.client().map_err(|why| why.to_string())?;
+    let answer = self
+      .credential
+      .send(client.post(format!("{}/spoken-lines", self.url)).json(&body))
+      .await
+      .map_err(|why| why.to_string())?;
+    let status = answer.status();
+
+    if !status.is_success() {
+      return Err(format!("the receiver answered {} to the spoken lines", status.as_u16()));
+    }
+
+    let mut read: Value = answer.json().await.map_err(|why| why.to_string())?;
+
+    match read["lines"].take() {
+      Value::Array(lines) => Ok(lines),
+      _ => Err("the receiver answered the spoken lines without their list".to_owned()),
+    }
+  }
+
   // Where the receiver's instruction of `id` stands: `pending`, `handed` or `delivered`, none where it let the
   // instruction go, and why where the receiver could not be asked.
   async fn instruction_state(&self, id: i64) -> Result<Option<String>, String> {

@@ -85,6 +85,8 @@ about a message is not agency's: the judgement records belong to the units that 
   lines a person reads and they are a small share of what fills the table.
 - The console reads the log through agency's run-log route, by supervisor or role and from an id onward
   (`docs/api.md`, 「log-lines」), so a finished run is scrolled back page by page.
+- **Words said aloud are not kept.** What a run was handed is filed with every span `item_words::spoken` marked
+  replaced by a fixed sentence: the words belong to their room, and the record is read beyond it.
 - **A job's lines are numbered in order within the job,** whichever of its writers files them: the send's own log, the lines of a word said to the job, a note in the bot's
   own words. Each line's number is read and the
   line filed under a lock of the job's own, so two writers of one job never take the same number and no line is

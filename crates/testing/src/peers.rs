@@ -71,6 +71,8 @@ pub struct Held {
   /// Each account's private room as the receiver keeps it; an account with none here is answered 404
   /// `private-room-missing`.
   pub private_rooms: BTreeMap<i64, i64>,
+  /// The voice messages the receiver's `POST /spoken-lines` answers, as it answers them.
+  pub spoken: Vec<Value>,
   /// The voice of each room as the receiver's `GET /rooms/{roomId}/answerers` names it.
   pub voices: BTreeMap<i64, String>,
   /// The account service's owner records by their label, as its `GET /owners/{owner}` answers them; a label with
@@ -453,6 +455,16 @@ async fn answer(
   answered
 }
 
+/// The receiver's answer to a queued instruction.
+fn queued(held: &Held) -> axum::response::Response {
+  match held.unqueued {
+    Some(code) => {
+      (StatusCode::NOT_FOUND, axum::Json(json!({ "code": code, "error": "not queued" }))).into_response()
+    }
+    None => (StatusCode::CREATED, axum::Json(json!({ "id": held.instructions }))).into_response(),
+  }
+}
+
 fn respond(
   peers: &Peers,
   method: &Method,
@@ -483,16 +495,9 @@ fn respond(
   }
 
   let answered = match (method.as_str(), path.as_str()) {
-    ("POST", "/instructions") => match held.unqueued {
-      Some(code) => {
-        (StatusCode::NOT_FOUND, axum::Json(json!({ "code": code, "error": "not queued" }))).into_response()
-      }
-      None => {
-        held.instructions += 1;
-        (StatusCode::CREATED, axum::Json(json!({ "id": held.instructions }))).into_response()
-      }
-    },
+    ("POST", "/instructions") => queued(&held),
     ("DELETE", path) if path.starts_with("/instructions/") => StatusCode::NO_CONTENT.into_response(),
+    ("POST", "/spoken-lines") => axum::Json(json!({ "lines": held.spoken })).into_response(),
     ("GET", "/owner") => match &held.owner {
       Some(senders) => axum::Json(json!({ "sender": senders.first(), "senders": senders })).into_response(),
       None => (

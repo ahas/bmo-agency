@@ -71,6 +71,7 @@ async fn with_claude_code_alone_each_role_takes_its_own_tier_once_and_a_gateway_
     ("reviewer", "claude-haiku-5-5", Some(SEED_OWNER)),
     ("picture-reader", "claude-haiku-5-5", Some(SEED_OWNER)),
     ("challenge-reader", "claude-haiku-5-5", Some(SEED_OWNER)),
+    ("speech-mender", "claude-haiku-5-5", Some(SEED_OWNER)),
     ("narrator", "claude-haiku-5-5", None),
     ("voyager", "claude-opus-5-5", None),
     ("translator", "claude-opus-5-5", None),
@@ -134,7 +135,7 @@ async fn a_store_that_already_held_agents_keeps_every_road_it_had() {
   catalogue(home.path());
   // The store as it stood before the features: none of their roles, and roads of the deployment's own.
   for sql in [
-    r#"DELETE FROM "role_agents" WHERE "role" IN ('picture-reader', 'challenge-reader', 'screen-watcher', 'talk-listener', 'research-reviewer')"#,
+    r#"DELETE FROM "role_agents" WHERE "role" IN ('picture-reader', 'challenge-reader', 'screen-watcher', 'talk-listener', 'speech-mender', 'research-reviewer')"#,
     r#"UPDATE "role_agents" SET "provider" = NULL, "model" = NULL WHERE "role" IN ('narrator', 'seeker')"#,
   ] {
     scratch.run(sql, vec![]).await;

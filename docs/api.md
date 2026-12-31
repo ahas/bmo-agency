@@ -4609,7 +4609,7 @@ job is written, its item's `GET /items/{itemId}/notes` is read for its handoff, 
 another session, `POST /items/{itemId}/notes` is handed the handoff the old session left; as an item is filed, the
 receiver's `GET /supervisors/{supervisorName}/asked-rooms` says which room the filing was asked in, the messages the
 filing names are read at the receiver's `GET /rooms/{roomId}/messages/{messageId}` and the item is raised
-with the job service's `POST /items`; as a further instruction is put on an item filed already, the item's own
+with the job service's `POST /items`; as the job pipeline writes an investigation's send, the receiver's `POST /spoken-lines` says, for agency's outbox, what was said in the voice messages of the item's conversation; as a further instruction is put on an item filed already, the item's own
 words, the words that instruction was said in and the plan behind the work are saved in one ask of the job
 service's `POST /items/{itemId}/rewrites`; as a job's review puts
 its work to the owner, the job service's `GET /questions` by `itemId` is read for a question asking the same that

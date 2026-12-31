@@ -446,7 +446,7 @@ impl RunLog {
         db,
         Line {
           kind: "prompt",
-          text: prompt.to_owned(),
+          text: crate::item_words::unspoken(prompt).into_owned(),
           ..Line::default()
         },
       )

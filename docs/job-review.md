@@ -752,7 +752,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   report, or its own part of it; the verification its goal, the report of the implementation it checks, the
   investigation's report as the plan the work was to follow (`plan_told`), what the orderer said of the work since,
   each sending back and correction it wrote in the order they came with the latest standing (`orderer_said`), and
-  the diff of the job's branch against its main. The item's conversation is given to the investigation alone.
+  the diff of the job's branch against its main. The item's conversation is given to the investigation alone. A piece of it that was said in a voice message holds what was
+  said, asked of the receiver (`POST /spoken-lines`) and marked so the run's record keeps none of it; a receiver
+  that cannot say leaves the piece as the item holds it.
 - **A part's send is told its part, not that the stage before it is done.** In place of `next_stage` the head's
   step is followed by `next_part`, which names the part's number, the count and its words and says the rest of the
   plan is other sends' work; the instruction ends with `part_done_ask`, also on a part's resumed send and on a
