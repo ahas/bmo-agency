@@ -13,6 +13,8 @@ pub struct Classified {
   pub language: Option<String>,
   pub command: Option<Vec<String>>,
   pub instead: Option<String>,
+  /// Why a Cargo run the line holds would wait on this machine, told to the job beside its command.
+  pub stays: Option<String>,
 }
 
 /// Why the command may not run as written, with the line that runs it in the testbed, or nothing.

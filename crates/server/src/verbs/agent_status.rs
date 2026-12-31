@@ -35,7 +35,7 @@ use super::work_records::{self, UNRECORDED_EVENT, Unrecorded, Verdict};
 use super::{CONTROL_PORT, CONTROL_TOKEN, control_port, talk_guard};
 use crate::command_reading::alongside;
 use crate::command_reading::job_guard::{
-  FILE_WRITERS, JobGround, edit_refusal, file_refusal, job_refusal, supervisor_refusal,
+  FILE_WRITERS, JobGround, edit_refusal, file_refusal, job_verdict, supervisor_refusal,
 };
 use crate::command_reading::records::claude_launch;
 use crate::command_reading::waits::{waited_since, waits_of};
@@ -467,6 +467,11 @@ pub struct Refuses {
 /// asked to run in the background; and nothing for any other call. Input it cannot read lets the call through as
 /// it is: one hook failing must not stop every call the agent makes.
 pub fn shell_guard(input: &str, refuses: Refuses) -> Option<String> {
+  guarded(input, refuses, None)
+}
+
+// The shell guard's answer, a call it lets through carrying `notice` to the agent beside it.
+fn guarded(input: &str, refuses: Refuses, notice: Option<&str>) -> Option<String> {
   let input = hook_input(input).ok()?;
   let command = input.command.filter(|_| input.tool == "Bash")?;
 
@@ -476,34 +481,39 @@ pub fn shell_guard(input: &str, refuses: Refuses) -> Option<String> {
     return Some(hook_refusal(&refused));
   }
 
-  Some(rewritten_call(input.given, &command, input.tool_use_id.as_deref()))
+  Some(rewritten_call(input.given, &command, input.tool_use_id.as_deref(), notice))
 }
 
 /// The shell hook's answer to a PreToolUse call, the job guard first where `refuses` asks it: its refusal of a
 /// job's shell command or of a file tool's write, read with what `job` stands on and the paths spelled under
 /// `home`, a foreground call that waits read against the session's own record too; otherwise the shell guard's
-/// answer, which is nothing for a file tool's call. Input it cannot read lets the call through as it is.
+/// answer, which is nothing for a file tool's call, with what the job guard tells beside a command it lets
+/// through. Input it cannot read lets the call through as it is.
 pub async fn shell_hook(input: &str, refuses: Refuses, home: &str, job: &impl JobGround) -> Option<String> {
+  let mut notice = None;
+
   if refuses.job
     && let Ok(read) = hook_input(input)
   {
-    let refused = match (read.tool.as_str(), read.command.as_deref(), read.path.as_deref()) {
+    let verdict = match (read.tool.as_str(), read.command.as_deref(), read.path.as_deref()) {
       ("Bash", Some(command), _) => {
         let call = ShellCall {
           waited: recently_waited(&read, command),
           ..read.call
         };
 
-        job_refusal(command, call, home, read.cwd.as_deref(), job).await
+        job_verdict(command, call, home, read.cwd.as_deref(), job).await
       }
-      (tool, _, Some(path)) if FILE_WRITERS.contains(&tool) => {
-        file_refusal(path, job).await.or_else(|| edit_refusal(tool, &read.given))
-      }
-      _ => None,
+      (tool, _, Some(path)) if FILE_WRITERS.contains(&tool) => file_refusal(path, job)
+        .await
+        .or_else(|| edit_refusal(tool, &read.given))
+        .map_or(Ok(None), Err),
+      _ => Ok(None),
     };
 
-    if let Some(refused) = refused {
-      return Some(hook_refusal(&refused));
+    match verdict {
+      Ok(told) => notice = told,
+      Err(refused) => return Some(hook_refusal(&refused)),
     }
   }
 
@@ -528,7 +538,7 @@ pub async fn shell_hook(input: &str, refuses: Refuses, home: &str, job: &impl Jo
     }
   }
 
-  shell_guard(input, refuses)
+  guarded(input, refuses, notice.as_deref())
 }
 
 // What the session's calls of the last window waited, read off its record only for a call that waits in the
@@ -556,6 +566,7 @@ fn rewritten_call(
   mut given: serde_json::Map<String, Value>,
   command: &str,
   tool_use_id: Option<&str>,
+  notice: Option<&str>,
 ) -> String {
   let scope = tool_use_id.and_then(|id| command_scope::line(&std::env::current_exe().ok()?, id));
   let lines = [Some(CLOSED_INPUT), scope.as_deref(), Some(as_written(command))];
@@ -569,7 +580,14 @@ fn rewritten_call(
     given.insert("run_in_background".to_owned(), Value::Bool(true));
   }
 
-  json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "updatedInput": given } }).to_string()
+  let mut answer =
+    json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "updatedInput": given } });
+
+  if let Some(notice) = notice {
+    answer["hookSpecificOutput"]["additionalContext"] = json!(notice);
+  }
+
+  answer.to_string()
 }
 
 /// Why a conversational agent's shell may not run this command, or nothing: it starts Claude Code

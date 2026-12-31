@@ -453,6 +453,10 @@ gateway's members that cost something, the `api-key` accounts' secrets and every
   `--`, as the testbed's `classify` verb writes it, to be run with no `timeout` or the largest.
 - **What it lets through:** a light command no language claims, the testbed's own run, and a verb of the checkout's own
   that takes the lock itself — the close, the suite's script, a cargo wrapper.
+- **What it tells beside a command it lets through:** where `classify` answers `stays`, that line, as the
+  call's additional context. It says why a Cargo run of the testbed would wait on this machine and, where
+  one is taken, the command to run instead, so a job whose command filters the testbed's output learns it
+  too. The command runs as it was written.
 - **Nothing opens it.**
 
 ## Second layer: the guard in agency's code

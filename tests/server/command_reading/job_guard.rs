@@ -306,6 +306,7 @@ async fn a_heavy_command_is_refused_with_the_testbed_s_line() {
       language: Some("cargo".into()),
       command: Some(vec!["cargo".into(), "test".into()]),
       instead: Some("bmo-testbed run -- cargo test".into()),
+      ..Classified::default()
     }),
     ..Stand::default()
   };
@@ -313,6 +314,29 @@ async fn a_heavy_command_is_refused_with_the_testbed_s_line() {
 
   assert!(reason.contains("cargo test (cargo) is a heavy command"), "{reason}");
   assert!(reason.contains("bmo-testbed run -- cargo test"), "{reason}");
+}
+
+#[tokio::test]
+async fn why_a_run_would_stay_here_is_told_beside_the_command_it_lets_through() {
+  let command = "bmo-testbed cargo test --no-run 2>&1 | tail -5";
+  let why = "stays on this machine";
+
+  for stays in [Some(why), None] {
+    let stand = Stand {
+      heavy: Some(Classified {
+        stays: stays.map(str::to_owned),
+        ..Classified::default()
+      }),
+      ..Stand::default()
+    };
+    let answer = shell_hook(&call(command, None), JOB, HOME, &stand).await.unwrap();
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    let out = &answer["hookSpecificOutput"];
+
+    assert_eq!(out["updatedInput"]["command"], format!("{CLOSED_INPUT}\n{command}"));
+    assert_eq!(out.get("permissionDecision"), None);
+    assert_eq!(out.get("additionalContext").and_then(Value::as_str), stays);
+  }
 }
 
 #[tokio::test]

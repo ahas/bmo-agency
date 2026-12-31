@@ -276,22 +276,23 @@ pub fn live_claude_refusal(refused: &str) -> String {
   )
 }
 
-/// Why a job's shell may not run this command as written, or nothing; `home` is the home the command's
-/// paths are spelled under, and `cwd` the directory the shell stands in, where the hook was handed one.
-pub async fn job_refusal(
+/// Whether a job's shell may run this command as written: the refusal saying why not, or what the job is told
+/// beside a command let through, if anything; `home` is the home the command's paths are spelled under, and
+/// `cwd` the directory the shell stands in, where the hook was handed one.
+pub async fn job_verdict(
   command: &str,
   call: ShellCall,
   home: &str,
   cwd: Option<&str>,
   ground: &impl JobGround,
-) -> Option<String> {
+) -> Result<Option<String>, String> {
   if let Some(refused) = print_mode_refusal(command)
     .or_else(|| removal_refusal(command))
     .or_else(|| habit_refusal(command, call))
     .or_else(|| print_refusal(command, home, cwd))
     .or_else(|| search_refusal(command, home, cwd))
   {
-    return Some(refused);
+    return Err(refused);
   }
 
   let standing = Standing {
@@ -304,7 +305,7 @@ pub async fn job_refusal(
   if judged.may_spend()
     && let Some(refused) = paid_key_refusal(&judged, &ground.paid_keys().await)
   {
-    return Some(refused);
+    return Err(refused);
   }
 
   if let Some(refused) = place_refusal(
@@ -320,17 +321,19 @@ pub async fn job_refusal(
   )
   .await
   {
-    return Some(refused);
+    return Err(refused);
   }
 
   // Judged before the testbed's reading, so a command the send may not run is not first told how to run it.
   let ran = match look_verdict(browser::looks(command, &standing), ground).await {
     Ok(ran) => ran,
-    Err(refused) => return Some(refused),
+    Err(refused) => return Err(refused),
   };
 
-  if let Some(refused) = ground.classify(command).await.as_ref().and_then(testbed_refusal) {
-    return Some(refused);
+  let classified = ground.classify(command).await;
+
+  if let Some(refused) = classified.as_ref().and_then(testbed_refusal) {
+    return Err(refused);
   }
 
   // Which accounts there are is the store's, asked only where the text could name their records at all.
@@ -340,7 +343,7 @@ pub async fn job_refusal(
   };
   if let Some(refused) = command_refusal(command, &CliRecords::of(&dirs, home)) {
     let Some(opening) = ground.opening().await else {
-      return Some(live_claude_refusal(&refused));
+      return Err(live_claude_refusal(&refused));
     };
 
     ground
@@ -352,7 +355,7 @@ pub async fn job_refusal(
     ground.count_browser(&ran).await;
   }
 
-  None
+  Ok(classified.and_then(|classified| classified.stays))
 }
 
 // What the command's looks count as, or why the send may not take one. The store is asked only where the command
