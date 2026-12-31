@@ -51,13 +51,6 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "CatalogueRegistryPick" => g.subschema_for::<CatalogueRegistryPick>(),
     "CatalogueRegistryPreview" => g.subschema_for::<CatalogueRegistryPreview>(),
     "CatalogueBuiltin" => g.subschema_for::<CatalogueBuiltin>(),
-    "InstalledItemCheck" => g.subschema_for::<InstalledItemCheck>(),
-    "InstalledItemPlace" => g.subschema_for::<InstalledItemPlace>(),
-    "InstalledItemHeld" => g.subschema_for::<InstalledItemHeld>(),
-    "InstalledItemSettle" => g.subschema_for::<InstalledItemSettle>(),
-    "OwnItem" => g.subschema_for::<OwnItem>(),
-    "ReviewRunAsk" => g.subschema_for::<ReviewRunAsk>(),
-    "ReviewRun" => g.subschema_for::<ReviewRun>(),
     "PersonalSkill" => g.subschema_for::<PersonalSkill>(),
     "PersonalSkillList" => g.subschema_for::<PersonalSkillList>(),
     "PersonalSkillFiles" => g.subschema_for::<PersonalSkillFiles>(),
@@ -423,6 +416,20 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "DeclaredGate" => g.subschema_for::<DeclaredGate>(),
     "GateKindDeclaration" => g.subschema_for::<GateKindDeclaration>(),
     "Value" => g.subschema_for::<Value>(),
+    other => installed_schema(g, other),
+  }
+}
+
+// The types of the installed items' routes.
+fn installed_schema(g: &mut SchemaGenerator, name: &str) -> Schema {
+  match name {
+    "InstalledItemCheck" => g.subschema_for::<InstalledItemCheck>(),
+    "InstalledItemPlace" => g.subschema_for::<InstalledItemPlace>(),
+    "InstalledItemHeld" => g.subschema_for::<InstalledItemHeld>(),
+    "InstalledItemSettle" => g.subschema_for::<InstalledItemSettle>(),
+    "OwnItem" => g.subschema_for::<OwnItem>(),
+    "ReviewRunAsk" => g.subschema_for::<ReviewRunAsk>(),
+    "ReviewRun" => g.subschema_for::<ReviewRun>(),
     other => panic!("no type is named {other}"),
   }
 }
