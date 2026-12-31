@@ -113,7 +113,7 @@ impl Route for WorkspaceOverlapList {
 crate::moved!(WorkspaceOverlapList {
   id: "listWorkspaceOverlaps",
   tag: "workspaces",
-  summary: "The files two items at work change alike in one repository, with those whose merge would clash.",
+  summary: "The files two live items change alike in one repository, with those whose merge would clash, and each branch's clash with main.",
   answers: [200: WorkspaceOverlaps],
 });
 

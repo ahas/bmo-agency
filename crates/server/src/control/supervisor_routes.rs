@@ -419,7 +419,13 @@ impl Route for SupervisorLiveReview {
   }
 }
 
-crate::moved!(SupervisorLiveReview);
+crate::moved!(SupervisorLiveReview {
+  id: "getSupervisorLiveReview",
+  summary: "Whether a supervisor's ended live talks are reviewed.",
+  params: [SUPERVISOR_NAME_IN_PATH],
+  answers: [200: SupervisorLiveReview],
+  codes: ["not-found", "access-unchecked"],
+});
 
 /// `GET /supervisors/{supervisorName}/road`: the supervisor's one road and whether a send would go out on it now,
 /// judged as a send's start judges it, with the sentence a send would fail with where it cannot

@@ -2145,7 +2145,13 @@ impl Route for SessionRestAsk {
   }
 }
 
-crate::moved!(SessionRestAsk);
+crate::moved!(SessionRestAsk {
+  id: "createSessionsRests",
+  summary: "Put a live talk's session to rest: its program and workspace are taken down once the rest span has passed with no talk standing in the room again, the session kept.",
+  params: [SESSION_ID_IN_PATH],
+  answers: [201: SessionRest],
+  codes: ["not-found", "session-busy", "backend-refused"],
+});
 
 /// A session ended and its program taken down.
 pub struct SessionEnd;

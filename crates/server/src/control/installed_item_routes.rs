@@ -96,7 +96,25 @@ impl Route for CheckInstalledItems {
   }
 }
 
-crate::moved!(CheckInstalledItems);
+crate::moved!(CheckInstalledItems {
+  id: "checkInstalledItems",
+  summary: "Whether these items could be placed for the account, nothing written.",
+  params: [OWNER_ACCOUNT_IN_PATH, APP_ID_IN_PATH],
+  body: InstalledItemCheck,
+  answers: [200: Value],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "name-taken",
+    "no-runner",
+    "runner-unreached",
+    "app-refused",
+    "permission-withheld",
+    "access-unchecked",
+    "secret-missing",
+  ],
+});
 
 /// `POST /installed-items/{ownerAccount}/{appId}/place`: the account's copy moved onto a version.
 pub struct PlaceInstalledItems;
@@ -127,7 +145,25 @@ impl Route for PlaceInstalledItems {
   }
 }
 
-crate::moved!(PlaceInstalledItems);
+crate::moved!(PlaceInstalledItems {
+  id: "placeInstalledItems",
+  summary: "Move the account's copy onto a version, a first copy that fails taken back.",
+  params: [OWNER_ACCOUNT_IN_PATH, APP_ID_IN_PATH],
+  body: InstalledItemPlace,
+  answers: [200: Value],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "name-taken",
+    "no-runner",
+    "runner-unreached",
+    "app-refused",
+    "permission-withheld",
+    "access-unchecked",
+    "secret-missing",
+  ],
+});
 
 /// `POST /installed-items/{ownerAccount}/{appId}/remove`: the account's copy taken away.
 pub struct RemoveInstalledItems;
@@ -149,7 +185,25 @@ impl Route for RemoveInstalledItems {
   }
 }
 
-crate::moved!(RemoveInstalledItems);
+crate::moved!(RemoveInstalledItems {
+  id: "removeInstalledItems",
+  summary: "Take the account's copy away.",
+  params: [OWNER_ACCOUNT_IN_PATH, APP_ID_IN_PATH],
+  body: InstalledItemHeld,
+  answers: [200: Value],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "name-taken",
+    "no-runner",
+    "runner-unreached",
+    "app-refused",
+    "permission-withheld",
+    "access-unchecked",
+    "secret-missing",
+  ],
+});
 
 /// `POST /installed-items/{ownerAccount}/{appId}/adopt`: the copy's items made the account's own.
 pub struct AdoptInstalledItems;
@@ -171,7 +225,25 @@ impl Route for AdoptInstalledItems {
   }
 }
 
-crate::moved!(AdoptInstalledItems);
+crate::moved!(AdoptInstalledItems {
+  id: "adoptInstalledItems",
+  summary: "Make the items of the account's copy the account's own.",
+  params: [OWNER_ACCOUNT_IN_PATH, APP_ID_IN_PATH],
+  body: InstalledItemHeld,
+  answers: [200: Value],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "name-taken",
+    "no-runner",
+    "runner-unreached",
+    "app-refused",
+    "permission-withheld",
+    "access-unchecked",
+    "secret-missing",
+  ],
+});
 
 /// `POST /installed-items/{ownerAccount}/{appId}/settle`: the lessons and voices held for the account set to the
 /// installed copy.
@@ -190,7 +262,25 @@ impl Route for SettleInstalledItems {
   }
 }
 
-crate::moved!(SettleInstalledItems);
+crate::moved!(SettleInstalledItems {
+  id: "settleInstalledItems",
+  summary: "Set the lessons and voices held for the account to the installed copy.",
+  params: [OWNER_ACCOUNT_IN_PATH, APP_ID_IN_PATH],
+  body: InstalledItemSettle,
+  answers: [200: Value],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "name-taken",
+    "no-runner",
+    "runner-unreached",
+    "app-refused",
+    "permission-withheld",
+    "access-unchecked",
+    "secret-missing",
+  ],
+});
 
 /// `GET /own-items/{ownerAccount}/{kind}/{name}`: the files of an item of the account's own.
 pub struct GetOwnItem;
@@ -212,7 +302,24 @@ impl Route for GetOwnItem {
   }
 }
 
-crate::moved!(GetOwnItem);
+crate::moved!(GetOwnItem {
+  id: "getOwnItem",
+  tag: "installed-items",
+  summary: "The files of an app, MCP server, skill or voice of the account's own.",
+  params: [OWNER_ACCOUNT_IN_PATH, OWN_KIND_IN_PATH, OWN_NAME_IN_PATH, TITLE_IN_QUERY, DESCRIPTION_IN_QUERY],
+  answers: [200: OwnItem],
+  codes: [
+    "bad-request",
+    "forbidden",
+    "not-found",
+    "no-runner",
+    "runner-unreached",
+    "app-refused",
+    "no-speech",
+    "voice-not-ready",
+    "upstream-failed",
+  ],
+});
 
 /// `POST /review-runs`: one input reviewed by the maker's reviewer.
 pub struct CreateReviewRun;
@@ -242,4 +349,11 @@ impl Route for CreateReviewRun {
   }
 }
 
-crate::moved!(CreateReviewRun);
+crate::moved!(CreateReviewRun {
+  id: "createReviewRuns",
+  tag: "reviews",
+  summary: "One input reviewed by the maker's reviewer, on the road named where neither stands.",
+  body: ReviewRunAsk,
+  answers: [200: ReviewRun],
+  codes: ["bad-request", "forbidden", "review-unavailable"],
+});
