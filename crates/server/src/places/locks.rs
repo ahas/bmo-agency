@@ -1,7 +1,7 @@
 //! The file locks agency's server holds (docs/worker-bench.md, 「It stands only while a job of the worker runs」): one file per checkout, per agent's
 //! program and per worker's dev pane under the data root's `locks/`, and one per repository in its git directory
-//! for the commands that change its worktrees, all held by `flock`, so a lock of a process that died is no lock
-//! at all.
+//! for the commands that change its worktrees, and the mark of each main copy, all held by `flock`, so a lock of
+//! a process that died is no lock at all.
 
 use std::fs::{File, OpenOptions};
 use std::os::fd::AsRawFd;
@@ -138,6 +138,17 @@ pub async fn hold_worktrees(checkout: &Path) -> Result<Held, String> {
     .map_err(|why| why.to_string())??;
 
   hold(path).await.map_err(|why| format!("the worktrees lock: {why}"))
+}
+
+// The name is shared with the testbed, which finds a main copy by it and reads the copy under its lock.
+const MAIN_COPY_MARK: &str = "bmo-main-copy";
+
+/// The mark of the main copy at `copy`, in its git directory: the lock the copy is moved under, holding the commit
+/// its setup last ran on.
+pub fn main_copy_mark(copy: &str) -> Result<PathBuf, String> {
+  let dir = git_at(copy, &["rev-parse", "--path-format=absolute", "--git-dir"])?;
+
+  Ok(Path::new(&dir).join(MAIN_COPY_MARK))
 }
 
 /// Whether somebody holds the lock. A file that is not there is held by nobody; one that cannot be

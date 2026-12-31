@@ -499,10 +499,16 @@
   to its main copy where one stands (「Names and places」), so a job compiles and tests against what landed,
   whatever the base checkout holds: people and harness sessions work in the base, on any branch and with files
   open, and none of it reaches a job.
-- **Only the pass that brings the bases' mains up moves it** (「The base checkout's main brought up to the
-  remote's」): made where it is missing, moved to the remote's main where that moved, what was left in it put
-  away, and the repository's setup run after either. It takes none of the base's locks and asks nothing of what
-  holds the base. A folder standing where a copy goes that is no worktree is somebody's and is left.
+- **Two move it:** the pass that brings the bases' mains up (「The base checkout's main brought up to the
+  remote's」), which makes it where it is missing, and the testbed, as a check or a test is about to read it
+  (the testbed's `docs/checks.md`, 「The main copies」). Either puts away what was left in it. Neither takes any of
+  the base's locks or asks what holds the base. A folder standing where a copy goes that is no worktree is
+  somebody's and is left.
+- **The file `bmo-main-copy` in its git directory marks it.** The testbed moves no work tree without it. The file
+  is the copy's lock, held alone to move the copy, submodules included, and shared to copy from it; the pass
+  leaves a held copy for its next turn. It holds the commit the pass last set the copy up on.
+- **The pass sets the copy up where that commit is not the one it stands on,** whoever moved it, holding no lock
+  on the mark; a setup that fails is said once, and its commit is recorded.
 - **No job writes in one.** The job guard reads every main copy as another worker's checkout, by its own path as
   well as through the trees, and names the repository to borrow (`docs/live-claude-guard.md`).
 

@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::checkouts::{Installers, git_at, main_branch, set_up, worktree_at};
+use super::checkouts::{Installers, bring_submodules, git_at, main_branch, set_up, worktree_at};
 use super::loan_branch::{has_open, is_job_branch, standing_branch};
 use super::workspace::same_place;
 use super::{Ground, locks};
@@ -152,9 +152,9 @@ async fn bring_up(ground: &Ground, repository: &Repository, remote: Remote) -> R
 
 // A repository's main copy kept on the remote's main (「The main copies」): made where it is missing, moved where
 // the remote's main moved, and set up as every checkout agency moves under its installs is. It takes none of the
-// base's locks and asks nothing of what holds the base, since it is a worktree of its own that only this pass
-// moves: what people or jobs leave open in the base, or the branch it stands on, never reaches it. Answers whether
-// it was made or moved.
+// base's locks and asks nothing of what holds the base, since it is a worktree of its own that only this pass and
+// the testbed's checks move: what people or jobs leave open in the base, or the branch it stands on, never reaches
+// it. Answers whether this pass made or moved it.
 async fn keep_copy(
   ground: &Ground,
   repository: &Repository,
@@ -187,43 +187,118 @@ async fn keep_copy(
   .map_err(|why| why.to_string())?
 }
 
-/// The main copy of the base at `base` standing at `copy`, detached at the remote's main: a worktree of the base
-/// made where none stands, its head moved to the remote's main where that moved and what was left in it put away,
-/// and the repository's setup run after either. A folder standing there that is no worktree is somebody's and is
-/// left. Answers whether the copy was made or moved.
+/// The main copy of the base at `base` standing at `copy`, detached at the remote's main and marked: a worktree of
+/// the base made where none stands, its head moved to the remote's main where that moved and what was left in it
+/// put away, and the repository's setup run where its mark names another commit, whoever moved it. A copy somebody
+/// holds still is left for a later pass, and a folder standing there that is no worktree is somebody's and is
+/// left. Answers whether this call made or moved the copy.
 pub fn keep_main_copy(base: &str, copy: &Path, installers: &Installers) -> Result<bool, String> {
   let Some((main, follows)) = remote_main(base) else { return Ok(false) };
-  let Ok(theirs) = git_at(
-    base,
-    &["rev-parse", "--verify", "--quiet", &format!("refs/remotes/{follows}/{main}^{{commit}}")],
-  ) else {
-    return Ok(false);
-  };
+  let published = format!("refs/remotes/{follows}/{main}^{{commit}}");
+  let theirs = || git_at(base, &["rev-parse", "--verify", "--quiet", &published]);
+  let Ok(wanted) = theirs() else { return Ok(false) };
   let at = copy.to_string_lossy().into_owned();
-
-  if copy.join(".git").exists() {
-    if git_at(&at, &["rev-parse", "HEAD"]).is_ok_and(|head| head == theirs) {
-      return Ok(false);
-    }
-
-    git_at(&at, &["checkout", "--detach", "--force", "--quiet", &theirs])?;
+  let moved = if copy.join(".git").exists() {
+    move_copy(copy, &at, &theirs)?
   } else {
-    if std::fs::read_dir(copy).is_ok_and(|mut entries| entries.next().is_some()) {
-      return Err(format!("{at} stands and is no main copy, so none is made there"));
-    }
+    make_copy(base, copy, &at, &wanted)?;
+    true
+  };
 
-    if let Some(parent) = copy.parent() {
-      std::fs::create_dir_all(parent).map_err(|why| format!("{}: {why}", parent.display()))?;
-    }
+  set_up_copy(copy, &at, installers)?;
 
-    worktree_at(base, &["add", "--detach", "--quiet", &at, &theirs])?;
+  Ok(moved)
+}
+
+fn make_copy(base: &str, copy: &Path, at: &str, commit: &str) -> Result<(), String> {
+  if std::fs::read_dir(copy).is_ok_and(|mut entries| entries.next().is_some()) {
+    return Err(format!("{at} stands and is no main copy, so none is made there"));
   }
+
+  if let Some(parent) = copy.parent() {
+    std::fs::create_dir_all(parent).map_err(|why| format!("{}: {why}", parent.display()))?;
+  }
+
+  worktree_at(base, &["add", "--detach", "--quiet", at, commit])?;
+
+  // Marked only once whole, so no check reads it half made. A submodule that does not come is the setup's to say.
+  let _ = bring_submodules(copy, false);
+
+  write_mark(&locks::main_copy_mark(at)?, "")
+}
+
+// The copy put on the remote's main under its lock, submodules with it, so no bench is laid from half of either;
+// whether it moved. The remote's main is read again under the lock, since a check may have fetched and moved the
+// copy meanwhile.
+fn move_copy(copy: &Path, at: &str, theirs: &dyn Fn() -> Result<String, String>) -> Result<bool, String> {
+  let mark = locks::main_copy_mark(at)?;
+  let head = || git_at(at, &["rev-parse", "HEAD"]);
+  let standing = head()?;
+
+  if standing == theirs()? {
+    // A copy from before the marks was set up as it was moved.
+    if !mark.exists() {
+      write_mark(&mark, &standing)?;
+    }
+
+    return Ok(false);
+  }
+
+  let Some(_alone) = locks::try_hold(&mark) else { return Ok(false) };
+  let (before, commit) = (head()?, theirs()?);
+
+  if before == commit {
+    return Ok(false);
+  }
+
+  let checkout = |commit: &str| git_at(at, &["checkout", "--detach", "--force", "--quiet", commit]);
+
+  checkout(&commit)?;
+
+  if let Err(why) = bring_submodules(copy, false) {
+    checkout(&before)?;
+    let _ = bring_submodules(copy, false);
+
+    return Err(why);
+  }
+
+  Ok(true)
+}
+
+// The repository's setup run where the copy's mark names another commit than it stands on, and the commit written
+// there whether or not the setup passed, so a failing one is said once. One pass at a time sets a copy up, and none
+// while the copy is being moved.
+fn set_up_copy(copy: &Path, at: &str, installers: &Installers) -> Result<(), String> {
+  let mark = locks::main_copy_mark(at)?;
+  let due = || -> Result<Option<String>, String> {
+    let head = git_at(at, &["rev-parse", "HEAD"])?;
+
+    Ok((std::fs::read_to_string(&mark).ok().as_deref() != Some(head.as_str())).then_some(head))
+  };
+
+  if due()?.is_none() {
+    return Ok(());
+  }
+
+  let turn = locks::lock_path(&installers.data_root, &format!("main-copy-setup:{at}"));
+  let Some(_setting) = locks::try_hold(&turn) else { return Ok(()) };
+
+  if locks::try_hold(&mark).is_none() {
+    return Ok(());
+  }
+
+  let Some(head) = due()? else { return Ok(()) };
 
   if let Err(why) = set_up(copy, installers, false) {
     eprintln!("{at}: its main copy moved, and its setup failed: {why}");
   }
 
-  Ok(true)
+  write_mark(&mark, &head)
+}
+
+// Written in place: the file is the copy's lock, which one renamed over it would not carry.
+fn write_mark(mark: &Path, commit: &str) -> Result<(), String> {
+  std::fs::write(mark, commit).map_err(|why| format!("{}: {why}", mark.display()))
 }
 
 // The repository's main and the remote it follows, else `origin`, where the base is a checkout and that

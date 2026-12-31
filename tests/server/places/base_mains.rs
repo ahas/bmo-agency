@@ -7,7 +7,8 @@
 use std::path::Path;
 
 use agency_server::places::Ground;
-use agency_server::places::base_mains::{Pass, Remote};
+use agency_server::places::base_mains::{Pass, Remote, keep_main_copy};
+use agency_server::places::checkouts::Installers;
 
 use crate::support::git::{at, git};
 use crate::support::grounds::ground_on;
@@ -267,6 +268,66 @@ async fn a_main_copy_follows_the_remote_s_main_whatever_its_base_stands_on() {
   let still = agency_server::places::base_mains::pass(&ground, Remote::Fetched).await.unwrap();
 
   assert!(still.copied.is_empty(), "a copy on the remote's main is left: {still:?}");
+}
+
+// A main copy is marked, moved under the lock its mark is, and set up once per commit, whoever moved it
+// (docs/worker-slots.md, 「The main copies」).
+#[test]
+fn a_main_copy_is_marked_held_still_and_set_up_once_whoever_moved_it() {
+  let home = tempfile::tempdir().unwrap();
+  let (base, _) = base_with_remote(home.path());
+  let copy = home.path().join("mains/repo");
+  let at = copy.to_string_lossy().into_owned();
+  let ran = home.path().join("ran");
+  let broken = home.path().join("broken");
+  // `sh run worktree:setup` runs the committed file `run`, which counts itself and fails while `broken` stands.
+  let installers = Installers {
+    bun: "sh".into(),
+    testbed: "bmo-testbed".into(),
+    data_root: home.path().join("data"),
+  };
+  let script = format!("echo x >> '{}'\ntest ! -e '{}'\n", ran.display(), broken.display());
+
+  std::fs::write(Path::new(&base).join("run"), script).unwrap();
+  std::fs::write(Path::new(&base).join("package.json"), r#"{"scripts":{"worktree:setup":"sh run"}}"#).unwrap();
+  git(&["-C", &base, "add", "run", "package.json"]);
+  git(&["-C", &base, "commit", "-q", "-m", "setup"]);
+  git(&["-C", &base, "push", "-q", "origin", "HEAD:main"]);
+
+  let keep = || keep_main_copy(&base, &copy, &installers).unwrap();
+  let runs = || std::fs::read_to_string(&ran).unwrap_or_default().lines().count();
+  let head = || git(&["-C", &at, "rev-parse", "HEAD"]);
+
+  assert!(keep(), "the copy is made");
+
+  let mark = Path::new(&git(&["-C", &at, "rev-parse", "--absolute-git-dir"])).join("bmo-main-copy");
+  let marked = || std::fs::read_to_string(&mark).unwrap();
+
+  assert_eq!((marked(), runs()), (head(), 1));
+
+  std::fs::remove_file(&mark).unwrap();
+  assert!(!keep(), "a copy already there is only marked");
+  assert_eq!((marked(), runs()), (head(), 1));
+
+  // Moved as the testbed moves it.
+  let landed = pushed(&base, "first.txt");
+
+  git(&["-C", &at, "checkout", "-q", "--detach", "--force", &landed]);
+  assert!(!keep());
+  assert!(!keep());
+  assert_eq!((marked(), runs()), (landed.clone(), 2), "set up once");
+
+  let next = pushed(&base, "second.txt");
+  let reader = std::fs::File::open(&mark).unwrap();
+
+  reader.lock_shared().unwrap();
+  assert!(!keep(), "a copy held still is left for a later pass");
+  assert_eq!((head(), runs()), (landed, 2));
+  reader.unlock().unwrap();
+  std::fs::write(&broken, "").unwrap();
+  assert!(keep());
+  assert!(!keep());
+  assert_eq!((head(), marked(), runs()), (next.clone(), next, 3), "a failed setup is not run again");
 }
 
 // The base put on a new branch where it stands, its main written down beside it as a launch writes it.
