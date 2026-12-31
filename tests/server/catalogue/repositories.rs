@@ -208,7 +208,7 @@ async fn an_item_of_a_repository_is_read_pinned_and_its_piece_stands_while_the_c
 
   assert_eq!(prompt.kind, "system-prompt");
   assert_eq!(
-    catalogue::prompt_pieces(&ground.db, &teammate.account()).await,
+    agency_server::installed_items::prompt_pieces(&ground.db, &teammate.account()).await,
     vec!["Answer in short lines."]
   );
 
@@ -217,7 +217,11 @@ async fn an_item_of_a_repository_is_read_pinned_and_its_piece_stands_while_the_c
   catalogue::uninstall(ground, &teammate, &prompt.id).await.unwrap();
 
   assert!(pieces(ground, &teammate.account()).await.is_empty());
-  assert!(catalogue::prompt_pieces(&ground.db, &teammate.account()).await.is_empty());
+  assert!(
+    agency_server::installed_items::prompt_pieces(&ground.db, &teammate.account())
+      .await
+      .is_empty()
+  );
 }
 
 #[tokio::test]

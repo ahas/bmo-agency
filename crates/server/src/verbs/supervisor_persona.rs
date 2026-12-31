@@ -13,8 +13,9 @@ use serde_json::{Value, json};
 
 use super::supervisor_add::{account_service, operator, owner_of, said, settings};
 use super::{Answer, VerbError, control_call_at, control_port_in};
-use crate::catalogue::{self, PERSONA};
+use crate::catalogue;
 use crate::control::Refused;
+use crate::installed_items::PERSONA;
 
 const LIST: &str = "supervisor persona list";
 const SHOW: &str = "supervisor persona show";

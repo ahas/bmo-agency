@@ -3,6 +3,7 @@
 pub(super) mod accounts;
 pub(super) mod catalogue;
 pub(super) mod executions;
+pub(super) mod installed_items;
 pub(super) mod jobs;
 pub(super) mod nodes;
 pub(super) mod pipelines;

@@ -96,7 +96,7 @@ fn a_versions_memory_pack_becomes_lessons_keyed_under_the_item_and_only_whole_ti
     serde_json::json!({ "key": "no-condition", "type": "tip", "text": "Missing its situation." }),
   ];
   let lessons =
-    agency_server::catalogue::pack_lessons("shared-3-17-week", "app-shared-3-17-week-21", &pack);
+    agency_server::installed_items::pack_lessons("shared-3-17-week", "app-shared-3-17-week-21", &pack);
 
   assert_eq!(
     lessons
@@ -127,7 +127,7 @@ fn a_versions_memory_pack_becomes_lessons_keyed_under_the_item_and_only_whole_ti
       .all(|lesson| lesson.actor_name.as_deref() == Some("app-shared-3-17-week-21"))
   );
   assert!(lessons.iter().all(|lesson| lesson.subjects.is_empty()));
-  assert!(agency_server::catalogue::pack_lessons("x", "y", &[]).is_empty());
+  assert!(agency_server::installed_items::pack_lessons("x", "y", &[]).is_empty());
 }
 
 #[tokio::test]

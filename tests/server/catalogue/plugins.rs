@@ -510,7 +510,7 @@ async fn a_persona_and_a_voice_of_one_s_own_are_shared_alone_or_together() {
   let narrator = super::voices::narrator().await;
   let ground = &narrator.stood.ground;
   let teammate = reader(&narrator.stood, TEAMMATE).await;
-  let name = catalogue::own_voice_name(&teammate.account(), "mine");
+  let name = agency_server::installed_items::own_voice_name(&teammate.account(), "mine");
   let commit = "c".repeat(40);
 
   narrator.speech.voices.lock().unwrap().insert(
@@ -576,8 +576,10 @@ async fn words_with_a_placeholder_an_installed_voice_and_one_not_ready_are_not_s
   assert!(unfilled.error.contains("{{owner.name}}"), "{}", unfilled.error);
   assert_eq!(refused(voice_part("narrator")).await.status, 404);
 
-  narrator
-    .speech
-    .stands(TEAMMATE, &catalogue::own_voice_name(&teammate.account(), "mine"), "fetching");
+  narrator.speech.stands(
+    TEAMMATE,
+    &agency_server::installed_items::own_voice_name(&teammate.account(), "mine"),
+    "fetching",
+  );
   assert_eq!(refused(voice_part("mine")).await.code.as_deref(), Some("voice-not-ready"));
 }

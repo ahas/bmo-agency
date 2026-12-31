@@ -737,6 +737,12 @@ reaches another company.
 - **What a reader is told:** the apps shared with them since they last looked, and the copies waiting for their
   confirmation, which the console lists as notices; and for a head, the versions waiting for their approval.
 
+## Installed items
+
+The items of a plugin are checked, placed, removed, adopted and settled for one account by one module, which the
+catalogue's own routes and the installed items' routes (`docs/api.md`, 「installed items」) both call. One account's
+copy of one plugin changes one at a time.
+
 ## Skills at home
 
 A skill is instructions an agent's program reads: `SKILL.md`, opening on its front matter, and the reference files

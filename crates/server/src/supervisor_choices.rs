@@ -12,9 +12,10 @@ use sea_orm::{ConnectionTrait, TransactionTrait};
 use serde_json::json;
 use store::{Fault, one, run};
 
-use crate::catalogue::{self, PERSONA, VOICE, installed_voice_name};
+use crate::catalogue;
 use crate::control::Refused;
 use crate::control::supervisor_settings::Settings;
+use crate::installed_items::{PERSONA, VOICE, installed_voice_name};
 use crate::peers::voices::HeldVoice;
 use crate::places::Ground;
 use crate::supervisors::Supervisor;

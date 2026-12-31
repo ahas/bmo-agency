@@ -213,6 +213,7 @@ mod order_run {
 mod catalogue;
 mod catalogue_index;
 mod catalogue_registry;
+mod installed_items;
 mod person_nodes;
 mod personal_apps;
 mod platform_items;

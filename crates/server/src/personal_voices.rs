@@ -11,9 +11,9 @@ use serde_json::{Value, json};
 use store::run;
 use url::Url;
 
-use crate::catalogue::{VOICE, own_voice_name};
 use crate::catalogue_github;
 use crate::control::Refused;
+use crate::installed_items::{VOICE, own_voice_name};
 use crate::peers::PeerFault;
 use crate::peers::voices::HeldVoice;
 use crate::places::Ground;

@@ -9,10 +9,10 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{
-  APP, Asked, DEFAULT_LANGUAGE, DEFAULT_TARGETS, Fault, Kept, LOCALES, MCP, PERSONA, Reader, SKILL,
-  STAGING, VOICE, VOICE_FILE, entry, kept_json, listed, needs, offer_to_company, own_voice_name, owners,
-  share_reviewed, spawn_keep, spawn_review,
+  Asked, DEFAULT_LANGUAGE, DEFAULT_TARGETS, Fault, Kept, LOCALES, Reader, STAGING, entry, kept_json,
+  listed, needs, offer_to_company, owners, share_reviewed, spawn_keep, spawn_review,
 };
+use crate::installed_items::{self, APP, MCP, PERSONA, PERSONA_FILE, SKILL, VOICE, VOICE_FILE};
 use crate::personal_apps::{self, Fault as AppFault};
 use crate::places::Ground;
 
@@ -68,8 +68,6 @@ impl Item {
   }
 }
 
-const PERSONA_FILE: &str = "persona.md";
-
 // A persona's front matter, as the tool host reads a markdown item's.
 #[derive(Serialize)]
 struct PersonaFront<'a> {
@@ -110,67 +108,6 @@ fn persona_file(part: &CataloguePartRef) -> Result<String, Fault> {
     .map_err(|why| Fault::BadRequest(format!("the persona {name} was not written: {why}")))?;
 
   Ok(format!("---\n{front}---\n{text}\n"))
-}
-
-// A voice of the person's own as the `voice.toml` its item carries: where its files stand and what they are, as the
-// speech service holds them, and none of their bytes.
-async fn voice_file(ground: &Ground, account: &str, part: &CataloguePartRef) -> Result<String, Fault> {
-  let name = part.name.as_str();
-  let held = ground
-    .peers
-    .voices
-    .list(account)
-    .await
-    .map_err(|why| Fault::SpeechFailed(why.to_string()))?
-    .ok_or(Fault::NoSpeech)?;
-  let voice_name = own_voice_name(account, name);
-  let voice = held
-    .iter()
-    .find(|voice| voice.name == voice_name)
-    .ok_or_else(|| Fault::NotFound(format!("the account {account} has no voice {name} of its own")))?;
-  let asked = match voice.kept.as_ref() {
-    Some(kept) if voice.ready() => &kept.asked,
-    _ => return Err(Fault::VoiceNotReady(name.to_owned())),
-  };
-  let title = said(&part.title).map(Value::from).unwrap_or_else(|| asked.title.clone());
-  let description = said(&part.description).map(Value::from).unwrap_or_else(|| title.clone());
-  let mut table = json!({
-    "name": name,
-    "title": title,
-    "description": description,
-    "speaks": asked.speaks,
-    "source": asked.source,
-    "license": asked.license,
-  });
-
-  if let Some(url) = &asked.license_url {
-    table["license_url"] = json!(url);
-  }
-
-  // The service answers its reading in its wire's keys; a `voice.toml` writes them as TOML does.
-  let reading: serde_json::Map<String, Value> = asked
-    .reading
-    .iter()
-    .map(|(key, value)| {
-      let key = match key.as_str() {
-        "referenceWords" => "reference_words",
-        "topP" => "top_p",
-        "gainDb" => "gain_db",
-        key => key,
-      };
-
-      (key.to_owned(), value.clone())
-    })
-    .collect();
-  let file = json!({
-    "voice": table,
-    "reading": reading,
-    "file": asked.files,
-    "origin": { "repository": asked.repository, "commit": asked.commit },
-  });
-
-  toml::to_string(&file)
-    .map_err(|why| Fault::BadRequest(format!("the voice {name} was not written: {why}")))
 }
 
 // The items the ask names, each checked: one item of the plugin's own name where it names none.
@@ -248,10 +185,12 @@ fn own(apps: &[Kept], account: &str, part: &CataloguePartRef) -> Result<(), Faul
 
 async fn read(ground: &Ground, account: &str, part: &CataloguePartRef) -> Result<Item, Fault> {
   let files = match part.kind.as_str() {
-    SKILL => crate::skills::own_source(&ground.roots.data, account, &part.name)?.1,
     PERSONA => BTreeMap::from([(PERSONA_FILE.to_owned(), persona_file(part)?)]),
-    VOICE => BTreeMap::from([(VOICE_FILE.to_owned(), voice_file(ground, account, part).await?)]),
-    _ => pc_source(ground, account, &part.name).await?,
+    kind => {
+      let (title, description) = (part.title.as_deref(), part.description.as_deref());
+
+      installed_items::own_item(ground, account, kind, &part.name, title, description).await?
+    }
   };
 
   Ok(Item {
@@ -259,29 +198,6 @@ async fn read(ground: &Ground, account: &str, part: &CataloguePartRef) -> Result
     name: part.name.clone(),
     files,
   })
-}
-
-// The source of the version of an app or an MCP server the person's PC points at.
-async fn pc_source(ground: &Ground, account: &str, name: &str) -> Result<BTreeMap<String, String>, Fault> {
-  let runner = personal_apps::runner(ground, account).await?;
-  let kept = personal_apps::ask(&runner, &json!({ "owner": account, "versions": {} })).await?;
-
-  personal_apps::expect(&kept, "versions")?;
-
-  let version = kept.last["tools"][name]["current"]
-    .as_str()
-    .ok_or_else(|| Fault::NotFound(format!("the account {account} has no app {name} in place")))?
-    .to_owned();
-  let source = personal_apps::ask(
-    &runner,
-    &json!({ "owner": account, "source": { "tool": name, "version": version } }),
-  )
-  .await?;
-
-  personal_apps::expect(&source, "source")?;
-
-  serde_json::from_value(source.last["files"].clone())
-    .map_err(|why| Fault::App(AppFault::Refused(format!("the source of {name} does not read: {why}"))))
 }
 
 // A record's text as a manifest writes it, each locale somebody wrote; none where it holds none.

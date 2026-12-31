@@ -4115,6 +4115,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/installed-items/{ownerAccount}/{appId}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether these items could be placed for the account, nothing written. */
+        post: operations["checkInstalledItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installed-items/{ownerAccount}/{appId}/place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move the account's copy onto a version, a first copy that fails taken back. */
+        post: operations["placeInstalledItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installed-items/{ownerAccount}/{appId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take the account's copy away. */
+        post: operations["removeInstalledItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installed-items/{ownerAccount}/{appId}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make the items of the account's copy the account's own. */
+        post: operations["adoptInstalledItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installed-items/{ownerAccount}/{appId}/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the lessons and voices held for the account to the installed copy. */
+        post: operations["settleInstalledItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/own-items/{ownerAccount}/{kind}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The files of an app, MCP server, skill or voice of the account's own. */
+        get: operations["getOwnItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/review-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One input reviewed by the maker's reviewer, on the road named where neither stands. */
+        post: operations["createReviewRuns"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/nodes/reach": {
         parameters: {
             query?: never;
@@ -12296,6 +12415,59 @@ export interface components {
             /** Format: int64 */
             at: number;
             note: string;
+        };
+        /** @description InstalledItemCheck: whether these items could be placed for the account, nothing written. */
+        InstalledItemCheck: {
+            /** @description The app key the plugin stands on the chain under. */
+            key: string;
+            parts: components["schemas"]["CataloguePart"][];
+        };
+        /**
+         * @description InstalledItemPlace: the account's copy moved onto a version: that version's items in `parts`, the items of every
+         *     version in `every`, which tells what of an older copy to drop, the bundle's files and source hash, the version's
+         *     memory pack and `first` where the account holds no copy, so what a failure placed is taken back.
+         */
+        InstalledItemPlace: {
+            key: string;
+            version: string;
+            hash: string;
+            files: {
+                [key: string]: string;
+            };
+            parts: components["schemas"]["CataloguePart"][];
+            every: components["schemas"]["CataloguePart"][];
+            /** @default [] */
+            lessons: unknown[];
+            first: boolean;
+        };
+        /** @description InstalledItemHeld: the account's copy to take away, or to make the account's own. */
+        InstalledItemHeld: {
+            key: string;
+            every: components["schemas"]["CataloguePart"][];
+        };
+        /**
+         * @description InstalledItemSettle: the lessons of the installed copy, none where the account holds none or its version carries
+         *     none.
+         */
+        InstalledItemSettle: {
+            key: string;
+            lessons: unknown[];
+        };
+        /** @description OwnItem: an item of the account's own as a share files it, each file of its folder by its path. */
+        OwnItem: {
+            files: {
+                [key: string]: string;
+            };
+        };
+        /** @description ReviewRun: the report of a review. */
+        ReviewRun: {
+            report: string;
+        };
+        /** @description ReviewRunAsk: one input reviewed for the maker's account, on the road named where one is. */
+        ReviewRunAsk: {
+            account?: string | null;
+            road?: components["schemas"]["CatalogueReviewRoad"] | null;
+            input: string;
         };
         /**
          * @description NodeReach: the nodes one account reaches, which a service above reads in one call instead of restating
@@ -23645,6 +23817,238 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["AppRefused"];
+        };
+    };
+    checkInstalledItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstalledItemCheck"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NameTaken"];
+            422: components["responses"]["AppRefused"];
+            502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    placeInstalledItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstalledItemPlace"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NameTaken"];
+            422: components["responses"]["AppRefused"];
+            502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    removeInstalledItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstalledItemHeld"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NameTaken"];
+            422: components["responses"]["AppRefused"];
+            502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    adoptInstalledItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstalledItemHeld"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NameTaken"];
+            422: components["responses"]["AppRefused"];
+            502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    settleInstalledItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstalledItemSettle"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NameTaken"];
+            422: components["responses"]["AppRefused"];
+            502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    getOwnItem: {
+        parameters: {
+            query?: {
+                title?: string;
+                description?: string;
+            };
+            header?: never;
+            path: {
+                ownerAccount: string;
+                kind: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NoRunner"];
+            422: components["responses"]["AppRefused"];
+            502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    createReviewRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRunAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            502: components["responses"]["ReviewUnavailable"];
         };
     };
     getNodeReach: {

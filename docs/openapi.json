@@ -269,6 +269,12 @@
       "name": "catalogue"
     },
     {
+      "name": "installed-items"
+    },
+    {
+      "name": "reviews"
+    },
+    {
       "name": "slots"
     }
   ],
@@ -18062,6 +18068,571 @@
           "forbidden",
           "app-refused"
         ]
+      }
+    },
+    "/installed-items/{ownerAccount}/{appId}/check": {
+      "post": {
+        "operationId": "checkInstalledItems",
+        "tags": [
+          "installed-items"
+        ],
+        "summary": "Whether these items could be placed for the account, nothing written.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NameTaken"
+          },
+          "502": {
+            "$ref": "#/components/responses/RunnerUnreached"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "name-taken",
+          "no-runner",
+          "runner-unreached",
+          "app-refused",
+          "permission-withheld",
+          "access-unchecked",
+          "secret-missing"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the app's id in its company's catalogue"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstalledItemCheck"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/installed-items/{ownerAccount}/{appId}/place": {
+      "post": {
+        "operationId": "placeInstalledItems",
+        "tags": [
+          "installed-items"
+        ],
+        "summary": "Move the account's copy onto a version, a first copy that fails taken back.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NameTaken"
+          },
+          "502": {
+            "$ref": "#/components/responses/RunnerUnreached"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "name-taken",
+          "no-runner",
+          "runner-unreached",
+          "app-refused",
+          "permission-withheld",
+          "access-unchecked",
+          "secret-missing"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the app's id in its company's catalogue"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstalledItemPlace"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/installed-items/{ownerAccount}/{appId}/remove": {
+      "post": {
+        "operationId": "removeInstalledItems",
+        "tags": [
+          "installed-items"
+        ],
+        "summary": "Take the account's copy away.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NameTaken"
+          },
+          "502": {
+            "$ref": "#/components/responses/RunnerUnreached"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "name-taken",
+          "no-runner",
+          "runner-unreached",
+          "app-refused",
+          "permission-withheld",
+          "access-unchecked",
+          "secret-missing"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the app's id in its company's catalogue"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstalledItemHeld"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/installed-items/{ownerAccount}/{appId}/adopt": {
+      "post": {
+        "operationId": "adoptInstalledItems",
+        "tags": [
+          "installed-items"
+        ],
+        "summary": "Make the items of the account's copy the account's own.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NameTaken"
+          },
+          "502": {
+            "$ref": "#/components/responses/RunnerUnreached"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "name-taken",
+          "no-runner",
+          "runner-unreached",
+          "app-refused",
+          "permission-withheld",
+          "access-unchecked",
+          "secret-missing"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the app's id in its company's catalogue"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstalledItemHeld"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/installed-items/{ownerAccount}/{appId}/settle": {
+      "post": {
+        "operationId": "settleInstalledItems",
+        "tags": [
+          "installed-items"
+        ],
+        "summary": "Set the lessons and voices held for the account to the installed copy.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NameTaken"
+          },
+          "502": {
+            "$ref": "#/components/responses/RunnerUnreached"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "name-taken",
+          "no-runner",
+          "runner-unreached",
+          "app-refused",
+          "permission-withheld",
+          "access-unchecked",
+          "secret-missing"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the app's id in its company's catalogue"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstalledItemSettle"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/own-items/{ownerAccount}/{kind}/{name}": {
+      "get": {
+        "operationId": "getOwnItem",
+        "tags": [
+          "installed-items"
+        ],
+        "summary": "The files of an app, MCP server, skill or voice of the account's own.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoRunner"
+          },
+          "502": {
+            "$ref": "#/components/responses/RunnerUnreached"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "no-runner",
+          "runner-unreached",
+          "app-refused",
+          "no-speech",
+          "voice-not-ready",
+          "upstream-failed"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "`app`, `mcp`, `skill` or `voice`"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the item's name"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the title a voice is shared under"
+            }
+          },
+          {
+            "name": "description",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the one-line description a voice is shared under"
+            }
+          }
+        ]
+      }
+    },
+    "/review-runs": {
+      "post": {
+        "operationId": "createReviewRuns",
+        "tags": [
+          "reviews"
+        ],
+        "summary": "One input reviewed by the maker's reviewer, on the road named where neither stands.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "502": {
+            "$ref": "#/components/responses/ReviewUnavailable"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "review-unavailable"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRunAsk"
+              }
+            }
+          }
+        }
       }
     },
     "/nodes/reach": {
@@ -39926,6 +40497,168 @@
           "note"
         ],
         "description": "CataloguePromotion: one request to make a shared app a platform app."
+      },
+      "InstalledItemCheck": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The app key the plugin stands on the chain under."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePart"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "parts"
+        ],
+        "description": "InstalledItemCheck: whether these items could be placed for the account, nothing written."
+      },
+      "InstalledItemPlace": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePart"
+            }
+          },
+          "every": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePart"
+            }
+          },
+          "lessons": {
+            "type": "array",
+            "items": true,
+            "default": []
+          },
+          "first": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "version",
+          "hash",
+          "files",
+          "parts",
+          "every",
+          "lessons",
+          "first"
+        ],
+        "description": "InstalledItemPlace: the account's copy moved onto a version: that version's items in `parts`, the items of every\nversion in `every`, which tells what of an older copy to drop, the bundle's files and source hash, the version's\nmemory pack and `first` where the account holds no copy, so what a failure placed is taken back."
+      },
+      "InstalledItemHeld": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "every": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CataloguePart"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "every"
+        ],
+        "description": "InstalledItemHeld: the account's copy to take away, or to make the account's own."
+      },
+      "InstalledItemSettle": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "lessons": {
+            "type": "array",
+            "items": true
+          }
+        },
+        "required": [
+          "key",
+          "lessons"
+        ],
+        "description": "InstalledItemSettle: the lessons of the installed copy, none where the account holds none or its version carries\nnone."
+      },
+      "OwnItem": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "description": "OwnItem: an item of the account's own as a share files it, each file of its folder by its path."
+      },
+      "ReviewRun": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "description": "ReviewRun: the report of a review."
+      },
+      "ReviewRunAsk": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "road": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueReviewRoad"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "input": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "description": "ReviewRunAsk: one input reviewed for the maker's account, on the road named where one is."
       },
       "NodeReach": {
         "type": "object",

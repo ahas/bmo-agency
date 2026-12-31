@@ -3189,6 +3189,21 @@ where the shell stands in an agent's program, else the owner.
   commit, or what the speech service refuses, in its words; 409 `no-speech` where nothing speaks; 502
   `upstream-failed` where the speech service does not answer; 404 removing a voice the account does not hold.
 
+### installed items
+
+The service that keeps the plugin catalogue (bmo-pocket) has a plugin's items placed for an account and taken away
+here, under its own key; a call naming a person is refused 403. `docs/person-nodes.md`, 「Installed items」.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| POST | `/installed-items/{ownerAccount}/{appId}/check` | Whether `parts` could be placed: no name taken and the computer they need connected. |
+| POST | `.../place` | The account's copy moved onto `version`; a `first` copy that fails is taken back. |
+| POST | `.../remove` | The account's copy taken away. |
+| POST | `.../adopt` | The copy's items made the account's own. |
+| POST | `.../settle` | The `lessons` and voices held for the account set to the installed copy. |
+| GET | `/own-items/{ownerAccount}/{kind}/{name}` | The files of an `app`, `mcp`, `skill` or `voice` of the account's own. |
+| POST | `/review-runs` | One `input` reviewed by the maker's reviewer, on `road` where neither stands; answers `report`. |
+
 ### personal-skills
 
 | Method | Path | Does |

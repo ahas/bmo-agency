@@ -68,6 +68,7 @@ pub mod handoff;
 pub mod herdr_backend;
 pub mod hooks;
 pub mod host_run;
+pub mod installed_items;
 pub mod item_words;
 pub mod job_facts;
 pub mod job_hold;

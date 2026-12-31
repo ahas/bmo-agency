@@ -31,6 +31,7 @@ pub mod greeting_runs;
 pub mod harness;
 mod health;
 mod hook_routes;
+mod installed_item_routes;
 mod keepalive;
 mod kept_runs;
 mod machine;

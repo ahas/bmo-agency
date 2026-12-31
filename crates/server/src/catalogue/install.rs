@@ -2,26 +2,18 @@
 
 use bmo_agency_client::CatalogueApp;
 use policy::organisation::ORGANISATION;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use super::{
-  Asked, CONTENT, Fault, Kept, MEMORY_PACK, Part, Place, Reader, entry, forget_pieces, kept_json, listed,
-  one, parts, seen_app, settle_one, settle_voices, source_files,
+  Asked, Fault, Kept, Part, Place, Reader, entry, kept_json, listed, one, seen_app, settle_one,
+  source_files,
 };
-use crate::control::Refused;
+use crate::installed_items::{self, CONTENT, MEMORY_PACK, Placing};
 use crate::places::Ground;
 use crate::{chain, personal_apps};
 
-// The hold every change of an account's copy of a plugin is made under, its items placed or dropped one at a time.
-fn plugin_hold(account: &str, id: &str) -> Arc<tokio::sync::Mutex<()>> {
-  personal_apps::hold(account, &format!("plugin:{id}"))
-}
-
-// The account's copy moved onto a version, every item it holds placed and what it holds no more dropped; `how` is
-// `self` or `unit`. A name already taken or a PC not connected places nothing; a first install that fails takes back
-// what it placed, and a failed update stays as it stands until it is asked again. `seen` is the installed version the
+// The account's copy moved onto a version and recorded; `how` is `self` or `unit`. `seen` is the installed version the
 // caller decided on: where the copy has moved since, nothing is done.
 pub(super) async fn install_version(
   ground: &Ground,
@@ -32,8 +24,7 @@ pub(super) async fn install_version(
   company: i64,
   seen: Option<&str>,
 ) -> Result<(), Fault> {
-  let held = plugin_hold(account, &app.id);
-  let _held = held.lock().await;
+  let _held = installed_items::hold(account, &app.id).await;
   // Read again under the hold: another change of this copy may have ended since the caller read it.
   let app = &one(ground, company, &app.id).await?;
 
@@ -44,84 +35,41 @@ pub(super) async fn install_version(
   let kept = app
     .version(version)
     .ok_or_else(|| Fault::NotFound(format!("the app {} has no version {version}", app.id)))?;
-  let parts = app.parts(kept);
+  let (parts, every) = (app.placed(kept), app.every_part());
+  let company = company.to_string();
+  let (mut hash, mut files) = (String::new(), BTreeMap::new());
 
-  parts::check_names(ground, account, app, &parts).await?;
+  // A memory pack places nothing, so a plugin of one alone needs no source.
+  if parts.iter().any(|part| part.kind != MEMORY_PACK) {
+    let (source, read) = source_files(ground, &company, &app.id, version).await?;
 
-  let before = parts::standing(ground, account, app).await?;
-  let moved = async {
-    let company = company.to_string();
-
-    // A memory pack places nothing, so a plugin of one alone needs no source.
-    if parts.iter().any(|part| part.kind != MEMORY_PACK) {
-      let (source, files) = source_files(ground, &company, &app.id, version).await?;
-      let hash = source["sourceHash"].as_str().unwrap_or_default();
-      let mut ordered: Vec<&Part> = parts.iter().collect();
-
-      // The PC's items first: theirs are the places likeliest to refuse.
-      ordered.sort_by_key(|part| !part.on_pc());
-
-      for part in ordered {
-        parts::place(ground, account, app, part, version, &files, hash).await?;
-      }
-    }
-
-    for part in before.iter().filter(|old| !parts.iter().any(|part| part.same(old))) {
-      parts::drop(ground, account, part).await?;
-    }
-
-    forget_pieces(ground, account, &app.key, &parts::pieces(app, &parts)).await;
-
-    let installed = [
-      "install",
-      "--company",
-      company.as_str(),
-      app.id.as_str(),
-      "--account",
-      account,
-      "--version",
-      version,
-      "--how",
-      how,
-    ];
-
-    kept_json(ground, &installed).await.map(|_| ())
-  }
-  .await;
-
-  if moved.is_err() {
-    if !app.installs.contains_key(account) {
-      take_back(ground, account, app, &before).await;
-    }
-
-    settle_voices(ground, account).await;
+    hash = source["sourceHash"].as_str().unwrap_or_default().to_owned();
+    files = read;
   }
 
-  moved
-}
-
-// What a first install placed before it failed, taken away; what cannot be is said, and the first failure stands.
-async fn take_back(ground: &Ground, account: &str, app: &Kept, before: &[Part]) {
-  let said = |fault: Fault| {
-    eprintln!(
-      "catalogue: {account}'s install of {} was not taken back whole: {}",
-      app.id,
-      Refused::from(fault).error
-    )
+  let placing = Placing {
+    version,
+    hash: &hash,
+    files: &files,
+    parts: &parts,
+    every: &every,
+    first: !app.installs.contains_key(account),
   };
+  let installed = [
+    "install",
+    "--company",
+    company.as_str(),
+    app.id.as_str(),
+    "--account",
+    account,
+    "--version",
+    version,
+    "--how",
+    how,
+  ];
+  let recorded = async { kept_json(ground, &installed).await.map(|_| ()) };
 
-  match parts::standing(ground, account, app).await {
-    Ok(standing) => {
-      for part in standing.iter().filter(|part| !before.iter().any(|old| old.same(part))) {
-        if let Err(why) = parts::drop(ground, account, part).await {
-          said(why);
-        }
-      }
-    }
-    Err(why) => said(why),
-  }
-
-  forget_pieces(ground, account, &app.key, &[]).await;
+  installed_items::install(ground, account, app.plugin(), placing, recorded).await
 }
 
 // A copy taken off the account whole and let go in the catalogue.
@@ -131,16 +79,11 @@ pub(super) async fn drop_copy(
   app: &Kept,
   company: i64,
 ) -> Result<(), Fault> {
-  let held = plugin_hold(account, &app.id);
-  let _held = held.lock().await;
+  let _held = installed_items::hold(account, &app.id).await;
   // Read again under the hold, so what a version shared since holds goes too.
   let app = &one(ground, company, &app.id).await?;
 
-  for part in parts::standing(ground, account, app).await? {
-    parts::drop(ground, account, &part).await?;
-  }
-
-  forget_pieces(ground, account, &app.key, &[]).await;
+  installed_items::remove(ground, account, app.plugin(), &app.every_part()).await?;
   kept_json(ground, &["uninstall", "--company", &company.to_string(), &app.id, "--account", account])
     .await?;
   Ok(())
@@ -237,7 +180,7 @@ pub async fn install(ground: &Ground, reader: &Reader, id: &str) -> Result<Catal
 
   for one in members.iter().chain([&app]) {
     if let Some(version) = one.latest() {
-      parts::check_names(ground, &account, one, &one.parts(version)).await?;
+      installed_items::check(ground, &account, one.plugin(), &one.placed(version)).await?;
     }
   }
 
@@ -472,33 +415,10 @@ pub async fn adopt(ground: &Ground, reader: &Reader, id: &str) -> Result<Catalog
   own_is_open(ground, &app, place.person).await?;
   personal_apps::may_make(ground, &account).await?;
 
-  let held = plugin_hold(&account, &app.id);
-  let _held = held.lock().await;
+  let _held = installed_items::hold(&account, &app.id).await;
   let app = one(ground, place.company, &app.id).await?;
-  let mut standing = parts::standing(ground, &account, &app).await?;
 
-  // The PC is asked for once and its items adopted first, so one not connected leaves every item as it was.
-  standing.sort_by_key(|part| !part.on_pc());
-
-  let runner = match standing.iter().any(Part::on_pc) {
-    true => Some(personal_apps::runner(ground, &account).await?),
-    false => None,
-  };
-
-  for part in standing {
-    match &runner {
-      Some(runner) if part.on_pc() => {
-        let adopted =
-          personal_apps::ask(runner, &json!({ "owner": account, "adopt": { "tool": part.name } })).await?;
-
-        personal_apps::expect(&adopted, "adopted")?;
-        personal_apps::put(ground, &account, &part.name).await?;
-      }
-      _ => crate::skills::adopt(&ground.roots.data, &account, &part.name)?,
-    }
-  }
-
-  forget_pieces(ground, &account, &app.key, &[]).await;
+  installed_items::adopt(ground, &account, app.plugin(), &app.every_part()).await?;
   write_own(ground, &app, place.person, Value::Bool(false)).await?;
   kept_json(
     ground,

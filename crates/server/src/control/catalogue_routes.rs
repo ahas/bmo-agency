@@ -12,8 +12,8 @@ use bmo_agency_client::{
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use super::installed_item_routes::review_entry;
 use super::personal_skill_routes::{account_of, json};
-use super::supervisor_routes::road_of;
 use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::catalogue;
@@ -234,12 +234,7 @@ async fn review_road(
     );
   }
 
-  let bad = |why: &str| Refused::new(StatusCode::BAD_REQUEST, why).with_code("bad-request");
-
-  road_of(ground, &json(named), None)
-    .await
-    .and_then(|road| road.ok_or_else(|| bad("A review's road names its provider and its model.")))
-    .map_err(|refused| refused.with_field("reviewRoad"))
+  review_entry(ground, named).await.map_err(|refused| refused.with_field("reviewRoad"))
 }
 
 /// `POST /catalogue/{ownerAccount}/github/install`: an item of a GitHub repository installed for the account.

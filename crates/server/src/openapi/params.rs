@@ -130,6 +130,38 @@ pub(super) const JOB_ID_IN_PATH: Param = Param {
   description: "",
 };
 
+pub(super) const OWN_KIND_IN_PATH: Param = Param {
+  name: "kind",
+  place: "path",
+  required: true,
+  kind: "string",
+  description: "`app`, `mcp`, `skill` or `voice`",
+};
+
+pub(super) const OWN_NAME_IN_PATH: Param = Param {
+  name: "name",
+  place: "path",
+  required: true,
+  kind: "string",
+  description: "the item's name",
+};
+
+pub(super) const TITLE_IN_QUERY: Param = Param {
+  name: "title",
+  place: "query",
+  required: false,
+  kind: "string",
+  description: "the title a voice is shared under",
+};
+
+pub(super) const DESCRIPTION_IN_QUERY: Param = Param {
+  name: "description",
+  place: "query",
+  required: false,
+  kind: "string",
+  description: "the one-line description a voice is shared under",
+};
+
 pub(super) const PIPELINE_NAME_IN_PATH: Param = Param {
   name: "name",
   place: "path",

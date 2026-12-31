@@ -18,6 +18,7 @@ use tokio::io::AsyncWriteExt;
 use crate::catalogue::{self, Asks, Fault, Part, Reader};
 use crate::catalogue_index::{self, Standing};
 use crate::catalogue_pictures;
+use crate::installed_items;
 use crate::order::Entry;
 use crate::personal_apps;
 use crate::places::Ground;
@@ -367,7 +368,7 @@ fn voice_files(files: &BTreeMap<String, String>) -> impl Iterator<Item = (&Strin
   files.iter().filter(|(path, _)| {
     matches!(
       path.split('/').collect::<Vec<_>>().as_slice(),
-      [catalogue::VOICE_FILE] | ["voices", _, catalogue::VOICE_FILE]
+      [installed_items::VOICE_FILE] | ["voices", _, installed_items::VOICE_FILE]
     )
   })
 }

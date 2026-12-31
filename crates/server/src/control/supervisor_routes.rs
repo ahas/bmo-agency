@@ -269,7 +269,7 @@ impl Route for SupervisorChoicesRead {
     if let Some(owner) = supervisor.owner_account {
       let ground = call.shared_ground();
 
-      tokio::spawn(async move { crate::catalogue::settle_voices(&ground, &owner.to_string()).await });
+      tokio::spawn(async move { crate::installed_items::settle_voices(&ground, &owner.to_string()).await });
     }
 
     Ok(answer(StatusCode::OK, json!(choices)))

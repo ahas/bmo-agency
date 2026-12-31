@@ -138,6 +138,38 @@ relation = "viewer"
 object = "agency/route:runs"
 why = "The testbed's wait reads a run of the ledger until it leaves a going state."
 
+# --- The service that keeps the plugin catalogue and places its items here
+
+[[relation]]
+subject = "service:pocket"
+relation = "editor"
+object = "agency/route:installed-items"
+why = "The catalogue places a plugin's items for an account and takes them away."
+
+[[relation]]
+subject = "service:pocket"
+relation = "viewer"
+object = "agency/route:own-items"
+why = "The catalogue reads an item of the account's own as it is shared."
+
+[[relation]]
+subject = "service:pocket"
+relation = "editor"
+object = "agency/route:review-runs"
+why = "The catalogue has a shared item reviewed."
+
+[[relation]]
+subject = "service:pocket"
+relation = "editor"
+object = "agency/route:translation-runs"
+why = "The catalogue has a shared item's texts translated."
+
+[[relation]]
+subject = "service:pocket"
+relation = "act_for"
+object = "agency/user:*"
+why = "A translation is for the person who asked for it."
+
 # --- A sender from outside
 
 [[relation]]

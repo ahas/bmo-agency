@@ -84,7 +84,7 @@ pub async fn read_chain(service: &AccountService, person: i64) -> Result<Read, S
 // their copies stand (docs/person-nodes.md, 「Shared apps」). An item that names no text of its own leaves the layer
 // as the person wrote it.
 async fn installed<C: ConnectionTrait>(mut personal: Personal, db: &C, account: i64) -> Personal {
-  let pieces = crate::catalogue::prompt_pieces(db, &account.to_string()).await;
+  let pieces = crate::installed_items::prompt_pieces(db, &account.to_string()).await;
 
   if pieces.is_empty() {
     return personal;

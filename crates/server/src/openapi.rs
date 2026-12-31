@@ -221,6 +221,7 @@ const OPERATION_GROUPS: &[&[Operation]] = &[
   operations::roles::ROLES,
   operations::nodes::REPOSITORIES_AND_NODES,
   operations::catalogue::CATALOGUE,
+  operations::installed_items::INSTALLED_ITEMS,
   operations::nodes::NODE_REACH,
   operations::pool::SLOTS,
   operations::providers::PROVIDER_MODELS,

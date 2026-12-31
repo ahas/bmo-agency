@@ -158,8 +158,10 @@ impl Narrator {
       catalogue_github::install(&self.stood.ground, &teammate, "team/narrator", None, None, None)
         .await
         .unwrap();
-    let name =
-      catalogue::installed_voice_name(&teammate.account(), &format!("{}/voice/narrator", installed.key));
+    let name = agency_server::installed_items::installed_voice_name(
+      &teammate.account(),
+      &format!("{}/voice/narrator", installed.key),
+    );
 
     (teammate, installed, name)
   }

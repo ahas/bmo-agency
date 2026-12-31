@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use crate::access::Acting;
 use crate::chain;
 use crate::control::Refused;
+use crate::installed_items::{self, APP, MCP, MEMORY_PACK, PERSONA, SKILL, SYSTEM_PROMPT, VOICE};
 use crate::personal_apps::Fault as AppFault;
 use crate::places::Ground;
 
@@ -48,22 +49,6 @@ pub(crate) const STAGING: &str = "agency/catalogue";
 
 /// The targets a share names where it names none.
 const DEFAULT_TARGETS: [&str; 2] = ["team", "heads"];
-
-/// The kinds of item the catalogue keeps.
-pub const APP: &str = "app";
-pub const SKILL: &str = "skill";
-pub const MCP: &str = "mcp";
-pub const PERSONA: &str = "persona";
-pub const SYSTEM_PROMPT: &str = "system-prompt";
-pub const MEMORY_PACK: &str = "memory-pack";
-pub const VOICE: &str = "voice";
-
-/// The file a voice item is read off.
-pub(crate) const VOICE_FILE: &str = "voice.toml";
-
-/// The kinds whose whole is a text: nothing of theirs is placed on a PC or written into a folder, and what stands of
-/// them stands in a brain, in a prompt or in the voice service while the copy stands.
-pub const CONTENT: [&str; 4] = [PERSONA, SYSTEM_PROMPT, MEMORY_PACK, VOICE];
 
 /// The locales an item's text is written in, each with the language's name a translation is asked in.
 pub const LOCALES: [(&str, &str); 4] =
@@ -100,10 +85,8 @@ pub enum Fault {
   Unreviewed(String),
   Skill(crate::skills::Fault),
   Locked(String),
-  /// Nothing fills the speech slot, so no voice can be read to be shared.
-  NoSpeech,
-  VoiceNotReady(String),
-  SpeechFailed(String),
+  /// A refusal of the account's items said as they say it.
+  Item(installed_items::Fault),
   Forbidden(String),
   /// The platform took the app back from the maker's company, so no share offers it again.
   Recalled(String),
@@ -133,6 +116,21 @@ impl From<AppFault> for Fault {
         }
       }
       other => Self::App(other),
+    }
+  }
+}
+
+impl From<installed_items::Fault> for Fault {
+  fn from(fault: installed_items::Fault) -> Self {
+    use installed_items::Fault as Items;
+
+    match fault {
+      Items::App(fault) => fault.into(),
+      Items::NameTaken(why) => Self::NameTaken(why),
+      Items::Skill(fault) => Self::Skill(fault),
+      Items::NotFound(what) => Self::NotFound(what),
+      Items::BadRequest(why) => Self::BadRequest(why),
+      other => Self::Item(other),
     }
   }
 }
@@ -193,15 +191,7 @@ impl From<Fault> for Refused {
       Fault::Unreviewed(why) => Refused::new(StatusCode::BAD_GATEWAY, why).with_code("review-unavailable"),
       Fault::Skill(fault) => fault.into(),
       Fault::Locked(why) => Refused::new(StatusCode::CONFLICT, why).with_code("locked"),
-      Fault::NoSpeech => {
-        Refused::new(StatusCode::CONFLICT, "Nothing here speaks, so no voice can be shared.")
-          .with_code("no-speech")
-      }
-      Fault::VoiceNotReady(name) => {
-        Refused::new(StatusCode::CONFLICT, format!("The voice {name} is not ready to be shared."))
-          .with_code("voice-not-ready")
-      }
-      Fault::SpeechFailed(why) => Refused::new(StatusCode::BAD_GATEWAY, why).with_code("upstream-failed"),
+      Fault::Item(fault) => fault.into(),
       Fault::Forbidden(why) => Refused::new(StatusCode::FORBIDDEN, why).with_code("forbidden"),
       Fault::Recalled(why) => Refused::new(StatusCode::CONFLICT, why).with_code("recalled"),
       Fault::BadRequest(why) => Refused::new(StatusCode::BAD_REQUEST, why),

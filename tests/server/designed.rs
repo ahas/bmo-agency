@@ -231,7 +231,16 @@ async fn the_work_units_keys_pass_the_doors_the_declaration_gives_them_and_no_ot
   let data = home.path().join("data");
   let stub = Stub::on(scratch.db(), &data).await;
   let (get, post, put) = (Method::GET, Method::POST, Method::PUT);
-  let doors: [(&str, &[(&Method, &str)]); 8] = [
+  let doors: [(&str, &[(&Method, &str)]); 9] = [
+    (
+      "pocket",
+      &[
+        (&post, "/installed-items/{ownerAccount}/{appId}/place"),
+        (&get, "/own-items/{ownerAccount}/{kind}/{name}"),
+        (&post, "/review-runs"),
+        (&post, "/translation-runs"),
+      ],
+    ),
     (
       "project",
       &[
@@ -289,6 +298,13 @@ async fn the_work_units_keys_pass_the_doors_the_declaration_gives_them_and_no_ot
 
     assert!(shut.is_err(), "{unit} holds no change of a node record");
   }
+
+  let placing = Door::of(&post, "/installed-items/{ownerAccount}/{appId}/place");
+
+  assert!(
+    judge(&ground, "research-key", &placing, None).await.is_err(),
+    "no other service places an item"
+  );
 
   let wording = Door::of(&post, "/translation-runs");
 
