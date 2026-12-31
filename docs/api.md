@@ -4318,7 +4318,8 @@ The facts beside the code:
   ended any other way and `deploy-failed` where the lease of an item whose deployment failed was given back, and
   the console keeps `hold-released` at its release. Where no label stands, the
   reason is derived of the item's last ended job — a reading of the items that stood in the queue before their
-  reason was kept, never the guarantee. The label's words are carried unchanged and never rewritten, and the
+  reason was kept, never the guarantee. An item the queue's last look found held by the testbed's line answers
+  `test-line-held` ahead of its label. The label's words are carried unchanged and never rewritten, and the
   fact is null at every other place and where nothing of the item holds a reason;
 - `jobWaiting`, what the job of it under way waits on, and null where it waits on nothing or where its row names no
   kind of hold. It is the same object `GET /jobs` answers under the same key (「assignments and jobs」 below): the
