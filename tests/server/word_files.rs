@@ -7,6 +7,7 @@
 //! administrator's lays the files it names on that account's node before it goes out.
 
 use std::collections::HashMap;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -135,7 +136,10 @@ async fn a_file_is_placed_on_the_node_and_what_is_written_there_is_read_back() {
   let there = ground.on_node(note);
   let at_node = there.display().to_string();
 
-  // A file to write is given its folder alone, so the program's first write meets no file.
+  // A file to write is given its folder alone, so the program's first write meets no file and an older one never
+  // comes back as the new.
+  std::fs::create_dir_all(there.parent().unwrap()).unwrap();
+  std::fs::write(&there, "an older note").unwrap();
   assert_eq!(placed_on(&data, "account-7", &file, FileUse::Write).await, Ok(at_node.clone()));
   assert!(there.parent().unwrap().is_dir() && !there.exists());
 
@@ -179,6 +183,31 @@ async fn a_file_the_node_may_not_hold_or_give_back_is_refused_with_why() {
 
   std::fs::write(&there, vec![b'a'; most as usize + 1]).unwrap();
   assert!(fetched_from(&data, "account-7", &unwritten).await.is_err());
+}
+
+#[tokio::test]
+async fn what_a_node_prints_past_the_bound_is_not_taken_in() {
+  let ground = Ground::new(true);
+  let data = ground.data();
+  let note = data.join("handoffs/supervisor-a/1.md").display().to_string();
+  let tools = ground.dir.path().join("tools");
+  // A node whose reader does not stop at the count it is given.
+  let head = tools.join("head");
+  let record = spec_file(&data, "account-7");
+  let mut spec = Spec::read(&record).unwrap();
+
+  std::fs::create_dir_all(&tools).unwrap();
+  std::fs::write(&head, "#!/bin/sh\nexec yes\n").unwrap();
+  std::fs::set_permissions(&head, std::fs::Permissions::from_mode(0o755)).unwrap();
+  spec.local.as_mut().unwrap().run_as =
+    vec!["env".into(), format!("PATH={}:/usr/bin:/bin", tools.display())];
+  std::fs::write(&record, serde_json::to_string(&spec).unwrap()).unwrap();
+  std::fs::create_dir_all(ground.on_node("handoffs/supervisor-a")).unwrap();
+  std::fs::write(ground.on_node("handoffs/supervisor-a/1.md"), "short").unwrap();
+
+  let refused = fetched_from(&data, "account-7", &note).await.unwrap_err();
+
+  assert!(refused.contains("longer than"), "{refused}");
 }
 
 #[tokio::test]
