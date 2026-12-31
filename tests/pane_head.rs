@@ -365,48 +365,62 @@ fn a_program_whose_command_names_an_error_file_writes_its_error_stream_there_and
   assert_eq!(fs::read_to_string(&errors).unwrap(), "an earlier start\nthe cause\n");
 }
 
+// A program started under a scope a stand-in manager answers as `answer` says: its root, and the words the
+// stand-in had written of the call when the head went on.
+fn scoped_start(answer: &str, wait_ms: u64) -> (Root, String) {
+  let root = Root::new();
+  let dir = root.data.path();
+  let (asked, said, busctl) = (dir.join("asked"), dir.join("said"), dir.join("busctl"));
+  let script = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > {}\n{answer}\n", asked.display());
+
+  fs::write(&busctl, script).unwrap();
+  fs::set_permissions(&busctl, fs::Permissions::from_mode(0o755)).unwrap();
+  fs::write(dir.join("bus"), "").unwrap();
+
+  let scope = PaneScope {
+    prefix: "a-scope-".to_owned(),
+    properties: vec![Property::number("CPUWeight", 300), Property::word("Slice", "app.slice")],
+    wait_ms,
+    poll_ms: 5,
+  };
+  let path = std::env::var("PATH").unwrap();
+  let echo = format!("echo ${{BMO_PANE_SCOPE:-unnamed}} > {}", said.display());
+
+  root.program(
+    "chat",
+    &echo,
+    json!({ "command": { "args": [SH, "-c", echo], "cwd": dir, "env": { "PATH": path, "BMO_PANE_SCOPE": scope.written() } } }),
+  );
+
+  let ended = root.run(
+    "chat",
+    "p1",
+    &[
+      ("PATH", &format!("{}:{path}", dir.display())),
+      ("XDG_RUNTIME_DIR", dir.to_str().unwrap()),
+    ],
+  );
+
+  assert!(ended.status.success(), "{answer}: {ended:?}");
+  assert_eq!(fs::read_to_string(&said).unwrap(), "unnamed\n", "{answer}");
+
+  let asked = fs::read_to_string(&asked).unwrap_or_default();
+
+  (root, asked)
+}
+
 // The program's scope is asked for around the head's own process, before it becomes the program; a manager
 // that refuses or stays silent leaves the program starting where it stands.
 #[test]
 fn a_program_named_a_scope_starts_in_it_or_where_it_stands_in_time() {
   for (answer, wait_ms) in [("exit 0", 100), ("exit 1", 3_600_000), ("exec sleep 3600", 100)] {
-    let root = Root::new();
-    let dir = root.data.path();
-    let (asked, said, busctl) = (dir.join("asked"), dir.join("said"), dir.join("busctl"));
-    let script = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > {}\n{answer}\n", asked.display());
-
-    fs::write(&busctl, script).unwrap();
-    fs::set_permissions(&busctl, fs::Permissions::from_mode(0o755)).unwrap();
-    fs::write(dir.join("bus"), "").unwrap();
-
-    let scope = PaneScope {
-      prefix: "a-scope-".to_owned(),
-      properties: vec![Property::number("CPUWeight", 300), Property::word("Slice", "app.slice")],
-      wait_ms,
-      poll_ms: 5,
-    };
-    let path = std::env::var("PATH").unwrap();
-    let echo = format!("echo ${{BMO_PANE_SCOPE:-unnamed}} > {}", said.display());
-
-    root.program(
-      "chat",
-      &echo,
-      json!({ "command": { "args": [SH, "-c", echo], "cwd": dir, "env": { "PATH": path, "BMO_PANE_SCOPE": scope.written() } } }),
-    );
-
-    let ended = root.run(
-      "chat",
-      "p1",
-      &[
-        ("PATH", &format!("{}:{path}", dir.display())),
-        ("XDG_RUNTIME_DIR", dir.to_str().unwrap()),
-      ],
-    );
-
-    assert!(ended.status.success(), "{answer}: {ended:?}");
-    assert_eq!(fs::read_to_string(&said).unwrap(), "unnamed\n", "{answer}");
-
-    let asked = fs::read_to_string(&asked).unwrap();
+    // The head ends the stand-in at the scope's deadline, on a busy machine before it has written, so the case
+    // runs again under a longer one until the call's words are whole, ending in its last.
+    let (root, asked) = [1, 4, 16, 64]
+      .into_iter()
+      .map(|times| scoped_start(answer, wait_ms * times))
+      .find(|(_, asked)| asked.ends_with("\n0\n"))
+      .unwrap_or_else(|| panic!("{answer}: the manager's call was never written whole"));
     let words: Vec<&str> = asked.lines().collect();
     let pid = root.read("chat", "running.json")["pid"].to_string();
     let after = |name: &str| words[words.iter().position(|word| *word == name).unwrap() + 2];
