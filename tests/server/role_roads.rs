@@ -431,3 +431,20 @@ async fn a_road_given_untried_is_taken_back_only_where_no_person_changed_it() {
   assert_eq!(world.model_of("narrator-01").await.as_deref(), Some("general"));
   assert_eq!(world.model_of("platform-narrator").await, None);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_administrator_s_own_model_goes_to_the_roles_asked_under_their_key() {
+  let world = Registered::new(&["general"]).await;
+
+  world
+    .scratch
+    .run(r#"UPDATE "registered_models" SET "owner_account" = $1"#, vec![SEED_OWNER.into()])
+    .await;
+  give(&world.ground).await.unwrap();
+
+  assert_eq!(world.model_of("talk-listener-01").await.as_deref(), Some("general"));
+  assert_eq!(
+    world.wanting("translator").await,
+    Some(vec![("general".to_owned(), "not-owner".to_owned())])
+  );
+}

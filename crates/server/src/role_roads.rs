@@ -305,10 +305,12 @@ async fn first_offered(
     }
 
     for model in models_of(ground, &registration, declared.model).await? {
-      match owed.pictures.then_some(reads_pictures(ground, &registration, &model).await?) {
-        Some(None) => return Ok(None),
-        Some(Some(false)) => continue,
-        _ => {}
+      if owed.pictures {
+        match reads_pictures(ground, &registration, &model, true).await? {
+          None => return Ok(None),
+          Some(false) => continue,
+          Some(true) => {}
+        }
       }
 
       let agent = drafted(seat, &registration, declared, model)?;
@@ -549,11 +551,18 @@ async fn seated(
   for model in models_of(ground, registration, declared.model).await? {
     match fitness(ground, seat, registration, role, declared, &model, pass).await? {
       Fitness::Fit => return drafted(seat, registration, declared, model).map(Some),
-      Fitness::Unfit(code) => unfit.push(Unfit {
-        provider: registration.provider.clone(),
-        model,
-        code: code.to_owned(),
-      }),
+      Fitness::Unfit(code) => {
+        unfit.push(Unfit {
+          provider: registration.provider.clone(),
+          model,
+          code: code.to_owned(),
+        });
+
+        // A registration that answers nothing is asked no more in this pass.
+        if code == "no-answer" {
+          break;
+        }
+      }
       Fitness::Untried => {}
     }
   }
@@ -581,9 +590,10 @@ async fn fitness(
   pass: &mut Pass,
 ) -> Result<Fitness, String> {
   let gateway = on_the_gateway(&registration.provider);
-  // A translation's line goes out under the agent's own key, any other role is asked under the registrant's.
+  // A translation's line run by no one's agent goes out under the gateway's key, any other role is asked under
+  // the registrant's.
   let asker = RoleAgent {
-    owner_account: if role.line == LINE { seat.owner_account } else { registration.owner },
+    owner_account: registration.owner.filter(|_| declared.owned || role.line != LINE),
     ..seat.clone()
   };
 
@@ -620,10 +630,16 @@ async fn fitness(
   };
 
   if owed_of(&role.name).pictures {
-    match reads_pictures(ground, registration, model).await? {
+    let ask = !pass.silent.contains(registration);
+
+    match reads_pictures(ground, registration, model, ask).await? {
       Some(true) => {}
       Some(false) => return Ok(Fitness::Unfit("no-pictures")),
-      None => return Ok(Fitness::Unfit("no-answer")),
+      None => {
+        pass.silent.insert(registration.clone());
+
+        return Ok(Fitness::Unfit("no-answer"));
+      }
     }
   }
 
@@ -680,12 +696,13 @@ const PROBE: &[u8] = include_bytes!("picture_probe.png");
 const PROBE_WORD: &str = "K7M4";
 
 // Whether the model reads pictures: by its provider's declaration, else, for a registered model, by one question
-// asked of it, whose answer is kept. A question nothing answered keeps none and answers none, so it is asked
-// again.
+// asked of it where `ask` says, whose answer is kept. A question not asked or unanswered keeps none and answers
+// none, so it is asked again.
 async fn reads_pictures(
   ground: &Ground,
   registration: &Registration,
   model: &str,
+  ask: bool,
 ) -> Result<Option<bool>, String> {
   if road::reads(ground, &registration.provider, model).await.contains(&Media::Image) {
     return Ok(Some(true));
@@ -698,6 +715,9 @@ async fn reads_pictures(
 
   if let Some(answer) = settings::get(&ground.db, &kept).await.map_err(|why| why.detail)? {
     return Ok(Some(answer == "reads"));
+  }
+  if !ask {
+    return Ok(None);
   }
 
   let key_file = match registration.owner {

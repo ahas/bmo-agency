@@ -317,8 +317,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   decision answered in a schema, for the roles whose callers send one (`reviewer`, `talk-listener`); `verdict`,
   the same decision answered as a JSON object, for the others that decide; `tool`, a tool called where the answer
   needs it (`voyager`, `seeker`); `translation` (`translator`). A program's own models are not tried. A
-  `translate` role is asked under the key its agent's questions go out under, any other under the registrant's; a
-  model the gateway keeps from that key is not asked.
+  `translate` role filed under no one (`translator`, `narrator`) is asked under the gateway's key, which its
+  questions go out under, any other under the registrant's; a model the gateway keeps from that key is not asked.
 - **What a trial found is kept** in a settings row named by the trial's words, so a change of them asks again. An
   engine that refuses the question's shape has failed; a question nothing answered keeps nothing and ends the pass
   for that registration. One pass tries at most three models of a registration anew.

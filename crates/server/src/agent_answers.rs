@@ -319,9 +319,9 @@ pub(crate) async fn withheld(
     return Ok(false);
   }
 
-  // A unit's model is judged by the gateway for an owned agent, whose account may hold a share of it.
+  // An agent's question takes no organisation supply, so a unit's model is kept from every agent.
   if crate::supply::model_unit(ground, provider, model).await?.is_some() {
-    return Ok(owner.is_none());
+    return Ok(true);
   }
 
   Ok(crate::supply::owner_of(ground, provider, model).await? != owner)
