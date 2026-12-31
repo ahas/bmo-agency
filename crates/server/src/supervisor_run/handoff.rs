@@ -16,9 +16,10 @@ use super::going::going;
 use super::overtaken::{self, ResetHold};
 use super::run::{NoAnswer, Reply, run_send};
 use super::sessions::{self};
+use crate::Refusal;
 use crate::door::record::UsageSpent;
 use crate::door::resident::chat_line;
-use crate::lines::pieces::{SupervisorSend, compose};
+use crate::lines::pieces::{ComposedSend, SupervisorSend, compose};
 use crate::places::Ground;
 use crate::run_log::lines::Line;
 use crate::run_log::{AgentKind, RunLog, Target};
@@ -204,10 +205,8 @@ async fn handed(
   kept: &mut Option<Carrying>,
 ) -> bool {
   let began = crate::now_ms();
-  let db = ground.db.clone();
-  let name = supervisor.shown();
   let now = crate::now_ms() / 1000;
-  let mut log = RunLog::new(Target {
+  let log = RunLog::new(Target {
     agent: supervisor.name.clone(),
     kind: AgentKind::Supervisor,
     run: fill_marks(
@@ -220,145 +219,60 @@ async fn handed(
   .keeping_launch();
   let percent = (due.ratio * 100.0).round().to_string();
   let took = Instant::now();
-  let end = |text: String, state: &'static str| Line {
-    kind: "end",
-    text,
-    state: Some(state),
-    ..Line::default()
-  };
   let instruction = due.why.instruction(began);
   let model = due.model.clone();
   let run_name = log.run().to_owned();
-  let machine = harness_providers::Machine::of_process(ground.roots.data.clone());
+  let mut handing = Handing {
+    ground,
+    hold,
+    supervisor,
+    chat_id,
+    due: &due,
+    began,
+    run_name,
+    model,
+    log,
+  };
   // A registration whose engine the card master stands is asked a card for the handoff's send, as every send on
   // it is (docs/own-llm.md, 「An engine the card master stands」).
   let card = match crate::cards::hold_for_model(
     ground,
     due.provider.name(),
-    &model,
+    &handing.model,
     &supervisor.name,
     Some(&due.session),
-    &mut log,
+    &mut handing.log,
     None,
   )
   .await
   {
     Ok(card) => card,
     Err(refused) => {
-      log.write(&db, end(refused.detail.clone(), "failed")).await;
-      eprintln!(
-        "supervisor {} in chat {chat_id}: the handoff failed: {}",
-        supervisor.name, refused.detail
-      );
+      handing.failed(&refused.detail).await;
       return false;
     }
   };
-  // The handoff goes into the program the room's sends go into: the main one, or the room's own.
-  let place = match super::own_rooms::room_place(&db, &supervisor.name, chat_id).await {
-    Ok(place) => place,
-    Err(why) => {
-      eprintln!(
-        "supervisor {} in chat {chat_id}: where its program stands: {}",
-        supervisor.name, why.detail
-      );
-      supervisor.name.clone()
-    }
-  };
-  let session = room_session_id(&supervisor.name, &place, chat_id);
-  let composed = compose(
-    ground,
-    &machine,
-    &SupervisorSend {
-      agent: &supervisor.name,
-      place: &place,
-      session: &session,
-      chat_id,
-      provider: due.provider.name(),
-      model: &model,
-      system: &due.system,
-      prompt: &instruction,
-      resume: Some((&due.session, due.placement.as_deref())),
-      opens: None,
-      card: card.as_ref(),
-      run: &run_name,
-      answers: &[],
-      generation: &due.generation,
-      began,
-      talk: None,
-    },
-  )
-  .await;
+  let (place, composed) = handing.composed(&instruction, card.as_ref()).await;
 
-  let opening = match due.why {
-    Why::Limit => {
-      fill_marks(&SUPERVISOR_RUNNER.log.handoff_start, &[("name", name), ("percent", &percent)])
-    }
-    Why::Documents => fill_marks(&SUPERVISOR_RUNNER.log.handoff_documents, &[("name", name)]),
-    Why::Road => fill_marks(&SUPERVISOR_RUNNER.log.handoff_road, &[("name", name)]),
-    Why::Reset => fill_marks(&SUPERVISOR_RUNNER.log.handoff_reset, &[("name", name)]),
-    Why::CleanReset => fill_marks(&SUPERVISOR_RUNNER.log.handoff_clean, &[("name", name)]),
-    Why::Cold => SUPERVISOR_RUNNER.log.handoff_cold.clone(),
-  };
-
-  log
-    .write(
-      &db,
-      Line {
-        kind: "start",
-        text: opening,
-        ..Line::default()
-      },
-    )
-    .await;
+  handing.say_start(&percent).await;
 
   let composed = match composed {
     Ok(composed) => composed,
     Err(refused) => {
-      if let Some(card) = &card {
-        crate::cards::give_back(ground, card).await;
-      }
-
-      let _keeping = hold.keeping().await;
-
-      if overtaken::overtaken(&db, &supervisor.name, began).await {
-        overtaken::take_back(&db, &run_name).await;
-        return false;
-      }
-
-      log.write(&db, end(refused.detail.clone(), "failed")).await;
-      eprintln!(
-        "supervisor {} in chat {chat_id}: the handoff failed: {}",
-        supervisor.name, refused.detail
-      );
+      handing.refused_compose(card.as_ref(), &refused.detail).await;
       return false;
     }
   };
 
-  log.launched(&db, Some(&composed.system_path), &instruction, &[]).await;
+  handing.log.launched(&ground.db, Some(&composed.system_path), &instruction, &[]).await;
   println!(
     "supervisor {} in chat {chat_id}: its context reached {percent}% of the window, the session hands itself over",
     supervisor.name
   );
 
-  let _going = going(&ground.events, &supervisor.name, &run_name, chat_id);
+  let _going = going(&ground.events, &supervisor.name, &handing.run_name, chat_id);
 
-  crate::run_pickup::keep(
-    &db,
-    &InFlight {
-      session: session.clone(),
-      run: run_name.clone(),
-      key: None,
-      agent: supervisor.name.clone(),
-      chat_id: Some(chat_id),
-      ledger: None,
-      job: None,
-      seat: None,
-      handoff: Some(due.why),
-      started_at: began,
-    },
-  )
-  .await;
-  *kept = Some(Carrying::of(&run_name));
+  *kept = Some(handing.kept_in_flight(&place).await);
 
   let replied = run_send(
     ground,
@@ -367,7 +281,7 @@ async fn handed(
     due.provider.name(),
     &composed,
     Some(&due.session),
-    &mut log,
+    &mut handing.log,
     true,
     None,
     None,
@@ -383,7 +297,7 @@ async fn handed(
   let keeping = hold.keeping().await;
   let replied = match replied {
     Ok(_) | Err(NoAnswer::Cut(_) | NoAnswer::Failed(_))
-      if overtaken::overtaken(&db, &supervisor.name, began).await =>
+      if overtaken::overtaken(&ground.db, &supervisor.name, began).await =>
     {
       Err(NoAnswer::Overtaken)
     }
@@ -393,10 +307,7 @@ async fn handed(
     Ok(reply) => reply,
     Err(NoAnswer::Overtaken) => {
       drop(keeping);
-      overtaken::take_back(&db, &run_name).await;
-      super::run::let_go_overtaken(ground, &supervisor.name, due.provider, &model, &composed.session).await;
-      println!("supervisor {} in chat {chat_id}: its reset overtook the handoff", supervisor.name);
-
+      handing.overtaken(&composed.session).await;
       return false;
     }
     Err(
@@ -407,13 +318,12 @@ async fn handed(
       | NoAnswer::Stalled(reason)
       | NoAnswer::Errored { error: reason, .. },
     ) => {
-      log.write(&db, end(reason.clone(), "failed")).await;
-      eprintln!("supervisor {} in chat {chat_id}: the handoff failed: {reason}", supervisor.name);
+      handing.failed(&reason).await;
       return false;
     }
   };
   // What the handoff spent is the supervisor's own, and the send is the last of the generation it closes.
-  record_usage(ground, &supervisor.name, &reply, &run_name).await;
+  record_usage(ground, &supervisor.name, &reply, &handing.run_name).await;
 
   let taken = Taken {
     agent: &supervisor.name,
@@ -422,7 +332,163 @@ async fn handed(
     seconds: took.elapsed().as_secs(),
   };
 
-  taken.in_(&db, &mut log, trim(&reply.text)).await
+  taken.in_(&ground.db, &mut handing.log, trim(&reply.text)).await
+}
+
+// A handoff send under way: whose it is, what it is made from and the run it is written down as.
+struct Handing<'a> {
+  ground: &'a Ground,
+  hold: &'a ResetHold,
+  supervisor: &'a Speaker,
+  chat_id: i64,
+  due: &'a Due,
+  began: i64,
+  run_name: String,
+  model: String,
+  log: RunLog,
+}
+
+impl Handing<'_> {
+  async fn failed(&mut self, detail: &str) {
+    let line = Line {
+      kind: "end",
+      text: detail.to_owned(),
+      state: Some("failed"),
+      ..Line::default()
+    };
+
+    self.log.write(&self.ground.db, line).await;
+    eprintln!(
+      "supervisor {} in chat {}: the handoff failed: {detail}",
+      self.supervisor.name, self.chat_id
+    );
+  }
+
+  // The place the room's program stands in and the send composed for it. The handoff goes into the program the
+  // room's sends go into: the main one, or the room's own.
+  async fn composed(
+    &self,
+    instruction: &str,
+    card: Option<&crate::cards::Held>,
+  ) -> (String, Result<ComposedSend, Refusal>) {
+    let (supervisor, chat_id, due) = (self.supervisor, self.chat_id, self.due);
+    let machine = harness_providers::Machine::of_process(self.ground.roots.data.clone());
+    let place = match super::own_rooms::room_place(&self.ground.db, &supervisor.name, chat_id).await {
+      Ok(place) => place,
+      Err(why) => {
+        eprintln!(
+          "supervisor {} in chat {chat_id}: where its program stands: {}",
+          supervisor.name, why.detail
+        );
+        supervisor.name.clone()
+      }
+    };
+    let session = room_session_id(&supervisor.name, &place, chat_id);
+    let composed = compose(
+      self.ground,
+      &machine,
+      &SupervisorSend {
+        agent: &supervisor.name,
+        place: &place,
+        session: &session,
+        chat_id,
+        provider: due.provider.name(),
+        model: &self.model,
+        system: &due.system,
+        prompt: instruction,
+        resume: Some((&due.session, due.placement.as_deref())),
+        opens: None,
+        card,
+        run: &self.run_name,
+        answers: &[],
+        generation: &due.generation,
+        began: self.began,
+        talk: None,
+      },
+    )
+    .await;
+
+    (place, composed)
+  }
+
+  async fn say_start(&mut self, percent: &str) {
+    let name = self.supervisor.shown();
+    let opening = match self.due.why {
+      Why::Limit => {
+        fill_marks(&SUPERVISOR_RUNNER.log.handoff_start, &[("name", name), ("percent", percent)])
+      }
+      Why::Documents => fill_marks(&SUPERVISOR_RUNNER.log.handoff_documents, &[("name", name)]),
+      Why::Road => fill_marks(&SUPERVISOR_RUNNER.log.handoff_road, &[("name", name)]),
+      Why::Reset => fill_marks(&SUPERVISOR_RUNNER.log.handoff_reset, &[("name", name)]),
+      Why::CleanReset => fill_marks(&SUPERVISOR_RUNNER.log.handoff_clean, &[("name", name)]),
+      Why::Cold => SUPERVISOR_RUNNER.log.handoff_cold.clone(),
+    };
+
+    self
+      .log
+      .write(
+        &self.ground.db,
+        Line {
+          kind: "start",
+          text: opening,
+          ..Line::default()
+        },
+      )
+      .await;
+  }
+
+  async fn refused_compose(&mut self, card: Option<&crate::cards::Held>, detail: &str) {
+    if let Some(card) = card {
+      crate::cards::give_back(self.ground, card).await;
+    }
+
+    let _keeping = self.hold.keeping().await;
+
+    if overtaken::overtaken(&self.ground.db, &self.supervisor.name, self.began).await {
+      overtaken::take_back(&self.ground.db, &self.run_name).await;
+      return;
+    }
+
+    self.failed(detail).await;
+  }
+
+  // The send kept while it goes, so a server started after this one goes down takes it up.
+  async fn kept_in_flight(&self, place: &str) -> Carrying {
+    crate::run_pickup::keep(
+      &self.ground.db,
+      &InFlight {
+        session: room_session_id(&self.supervisor.name, place, self.chat_id),
+        run: self.run_name.clone(),
+        key: None,
+        agent: self.supervisor.name.clone(),
+        chat_id: Some(self.chat_id),
+        ledger: None,
+        job: None,
+        seat: None,
+        handoff: Some(self.due.why),
+        started_at: self.began,
+      },
+    )
+    .await;
+
+    Carrying::of(&self.run_name)
+  }
+
+  async fn overtaken(&self, session: &str) {
+    overtaken::take_back(&self.ground.db, &self.run_name).await;
+    super::run::let_go_overtaken(
+      self.ground,
+      &self.supervisor.name,
+      self.due.provider,
+      &self.model,
+      session,
+    )
+    .await;
+    println!(
+      "supervisor {} in chat {}: its reset overtook the handoff",
+      self.supervisor.name, self.chat_id
+    );
+  }
 }
 
 // A handoff send that ended answered, whose note a next generation opens on.
