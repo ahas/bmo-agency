@@ -4309,7 +4309,7 @@ The facts beside the code:
   `item-merge`, the item under `item`, `merge-release`, or `unknown`; an `item-merge` part has `come` only once
   that item's change is merged, and `merge-release` not while the label stands. Where a job or a launch of the item
   waits for an earlier job's files, `wait` answers that ahead of everything else: `named` the items waited for,
-  `reason` the files shared, and an `item-merge` part an item;
+  `reason` null, and an `item-merge` part an item;
 - `waitReason`, the reason an item in the queue with no job of it under way waits, answered beside `waiting`
   alone: one code, each screen having fixed words of its own for it. The code stands on the item under the
   `wait-reason` label, kept there at the moment the event that put the item in the queue happened: the job
@@ -4318,8 +4318,8 @@ The facts beside the code:
   ended any other way and `deploy-failed` where the lease of an item whose deployment failed was given back, and
   the console keeps `hold-released` at its release. Where no label stands, the
   reason is derived of the item's last ended job — a reading of the items that stood in the queue before their
-  reason was kept, never the guarantee. An item the queue's last look found held by the testbed's line answers
-  `test-line-held` ahead of its label. The label's words are carried unchanged and never rewritten, and the
+  reason was kept, never the guarantee. An item the queue's last look found held from starting answers
+  `test-line-held`, `machine-room-held` or `same-files` ahead of its label. The label's words are carried unchanged and never rewritten, and the
   fact is null at every other place and where nothing of the item holds a reason;
 - `jobWaiting`, what the job of it under way waits on, and null where it waits on nothing or where its row names no
   kind of hold. It is the same object `GET /jobs` answers under the same key (「assignments and jobs」 below): the
