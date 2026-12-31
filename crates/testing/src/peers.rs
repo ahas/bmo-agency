@@ -455,6 +455,16 @@ async fn answer(
   answered
 }
 
+/// The receiver's answer to a queued instruction.
+fn queued(held: &Held) -> axum::response::Response {
+  match held.unqueued {
+    Some(code) => {
+      (StatusCode::NOT_FOUND, axum::Json(json!({ "code": code, "error": "not queued" }))).into_response()
+    }
+    None => (StatusCode::CREATED, axum::Json(json!({ "id": held.instructions }))).into_response(),
+  }
+}
+
 fn respond(
   peers: &Peers,
   method: &Method,
@@ -485,15 +495,7 @@ fn respond(
   }
 
   let answered = match (method.as_str(), path.as_str()) {
-    ("POST", "/instructions") => match held.unqueued {
-      Some(code) => {
-        (StatusCode::NOT_FOUND, axum::Json(json!({ "code": code, "error": "not queued" }))).into_response()
-      }
-      None => {
-        held.instructions += 1;
-        (StatusCode::CREATED, axum::Json(json!({ "id": held.instructions }))).into_response()
-      }
-    },
+    ("POST", "/instructions") => queued(&held),
     ("DELETE", path) if path.starts_with("/instructions/") => StatusCode::NO_CONTENT.into_response(),
     ("POST", "/spoken-lines") => axum::Json(json!({ "lines": held.spoken })).into_response(),
     ("GET", "/owner") => match &held.owner {
