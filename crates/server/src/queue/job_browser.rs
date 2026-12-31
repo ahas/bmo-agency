@@ -3,8 +3,6 @@
 //! and stood each screen up. Whoever hands a send writes it anew, the job guard reads and counts it, and a job
 //! with no mark is held to nothing.
 
-use std::collections::BTreeMap;
-
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use store::{one, run};
 

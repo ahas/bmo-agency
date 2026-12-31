@@ -40,6 +40,7 @@ pub use self::ground::{
 use self::locks::{agent_lock_path, try_hold};
 use self::nodes::NodeList;
 use crate::clock::{every, paced};
+use crate::door::place_run::goes_on;
 use crate::hooks::HookPoint;
 use crate::lines::place::Place;
 use crate::notice_settings::{self, BACKGROUND_MEMORY_PERCENT, BACKGROUND_PROCESSOR_PERCENT};
@@ -299,9 +300,7 @@ impl Places {
         let places = sweeping.clone();
 
         async move {
-          for line in
-            crate::run_groups::sweep(&places.ground.roots.data, None, crate::door::place_run::goes_on).await
-          {
+          for line in crate::run_groups::sweep(&places.ground.roots.data, None, goes_on).await {
             println!("{line}");
           }
 

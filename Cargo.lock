@@ -69,6 +69,7 @@ dependencies = [
  "secret-request-tool",
  "serde",
  "serde_json",
+ "server-base",
  "session-temps",
  "sha2",
  "shlex",
@@ -155,6 +156,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
+ "server-base",
  "session-temps",
  "sha2",
  "shlex",
@@ -4129,6 +4131,22 @@ dependencies = [
  "itoa",
  "ryu",
  "serde",
+]
+
+[[package]]
+name = "server-base"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "inventory",
+ "policy",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "store",
+ "tokio",
+ "toml 0.8.23",
+ "tool-call",
 ]
 
 [[package]]
