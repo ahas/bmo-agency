@@ -802,8 +802,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   the handoff and the stage's own record, read from the job service, before the send's own words. A rework with no
   session to go on in is given the plan as well.
 - **An implementation that takes the work up without its session is told every commit made so far,** for each
-  checkout of the job with commits outside main (`policy/job-review.toml`, `carried_commits`): after a restart or a
-  session that cannot be resumed, and after its stage moved to another seat. No other stage is told them.
+  checkout of the job with commits outside main (`policy/job-review.toml`, `carried_commits`): where it has no
+  session to go on in or that session cannot be resumed, and where its stage moved to another seat. No other stage
+  is told them.
 - **A stage naming no agent asks for a free seat of its role as its send begins,** and is let in on the first
   seat that is free and whose road answers then, which the job writes on its row for that stage. The rest go out
   on the seat the job holds, asking for no slot of its own, so the job's next stage, question or rework runs on
