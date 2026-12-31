@@ -318,7 +318,6 @@ pub(super) fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "WorkPartsAsk" => g.subschema_for::<WorkPartsAsk>(),
     "SendAsk" => g.subschema_for::<SendAsk>(),
     "SendWords" => g.subschema_for::<SendWords>(),
-    "SessionFileAsk" => g.subschema_for::<SessionFileAsk>(),
     "WordsAsk" => g.subschema_for::<WordsAsk>(),
     "WordFile" => g.subschema_for::<WordFile>(),
     "WordsSent" => g.subschema_for::<WordsSent>(),
@@ -422,8 +421,6 @@ fn session_schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "RunInterrupted" => g.subschema_for::<RunInterrupted>(),
     "WordsTaken" => g.subschema_for::<WordsTaken>(),
     "WordsUnread" => g.subschema_for::<WordsUnread>(),
-    "SessionFilePlace" => g.subschema_for::<SessionFilePlace>(),
-    "SessionFileText" => g.subschema_for::<SessionFileText>(),
     "Answer" => g.subschema_for::<QuestionAnswer>(),
     "Fold" => g.subschema_for::<Fold>(),
     "SessionRest" => g.subschema_for::<SessionRest>(),
@@ -441,6 +438,16 @@ fn installed_schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "OwnItem" => g.subschema_for::<OwnItem>(),
     "ReviewRunAsk" => g.subschema_for::<ReviewRunAsk>(),
     "ReviewRun" => g.subschema_for::<ReviewRun>(),
+    other => session_file(g, other),
+  }
+}
+
+// The types of one file of a session's.
+fn session_file(g: &mut SchemaGenerator, name: &str) -> Schema {
+  match name {
+    "SessionFileAsk" => g.subschema_for::<SessionFileAsk>(),
+    "SessionFilePlace" => g.subschema_for::<SessionFilePlace>(),
+    "SessionFileText" => g.subschema_for::<SessionFileText>(),
     other => panic!("no type is named {other}"),
   }
 }
