@@ -77,8 +77,8 @@ firewall = "add table inet {user}; delete table inet {user}; table inet {user} {
 
 # The programs that make an isolation node's user, its home and its folders, the firewall's program its sandbox
 # stands the network rule with, and the programs its teardown stops the user's units, ends its processes and takes
-# the user and its group away with (docs/account-isolation.md, 「Taking it down」), run as root by these paths and never by a name a
-# search path resolves; the setup refuses a machine where one does not stand at its path.
+# the user and its group away with (docs/account-isolation.md, 「Taking it down」), run as root by these paths and
+# never by a name a search path resolves; the setup refuses a machine where one does not stand at its path.
 [user_programs]
 useradd = "/usr/sbin/useradd"
 chmod = "/usr/bin/chmod"
