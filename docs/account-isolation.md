@@ -58,8 +58,10 @@ every node shares are `docs/work-nodes.md`.
   wrote once the row is gone or moved: `relations::reconcile` sets the service right against the store after each
   change a route made, on a beat of `policy/organisation.toml`'s `relations.reconcile_seconds` and once as the
   server starts, which is the backfill of the rows a store already holds. The tuples it wrote stand in the store's
-  `relation_writes` (`docs/store.md`), so it removes only its own. A write the service does not take is tried on the
-  next pass.
+  `relation_writes` (`docs/store.md`), so it removes only its own. A write or removal the service does not answer is
+  tried on the next pass, each reason said once until it succeeds. A write whose subject the service answers 404
+  `no-such-user` or `no-such-unit` is said once and not sent again by that process; every other answer, a 404
+  naming neither code among them, counts as unanswered.
 - **A shared pair of supervisors holds each other's memory:** `(agency/supervisor:<a>, viewer, agency/memory:<b>)`
   and the reverse, written and removed by `relations::reconcile` as the pair is made and taken off
   (`docs/supervisors.md`, 「Sharing memories」).

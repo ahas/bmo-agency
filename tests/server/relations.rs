@@ -100,6 +100,31 @@ async fn an_owner_the_service_did_not_take_is_written_on_the_next_pass() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_owner_of_no_account_is_written_once_and_an_unknown_one_again() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let stub = Stub::new().await;
+
+  stub.name_to(&home.path().join("data"));
+  stub.missing(Subject::User(8), true).missing(Subject::User(9), false);
+
+  let ground = ground_on(db.clone(), home.path());
+  let gone = Tuple::new(Subject::User(8), Relation::Owner, Kind::Supervisor.object("gone"));
+  let unknown = Tuple::new(Subject::User(9), Relation::Owner, Kind::Supervisor.object("unknown"));
+
+  rows::supervisor(db, "gone", &[("owner_account", 8i64.into())]).await;
+  rows::supervisor(db, "unknown", &[("owner_account", 9i64.into())]).await;
+  reconcile(&ground).await.unwrap();
+  // A narrower pass between two full ones forgets nothing outside its own scope.
+  agency_server::relations::reconcile_runs(&ground).await.unwrap();
+  reconcile(&ground).await.unwrap();
+
+  assert_eq!(stub.writes_asked(&gone), 1);
+  assert_eq!(stub.writes_asked(&unknown), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_deployment_naming_no_account_service_writes_nothing() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();

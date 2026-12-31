@@ -2516,6 +2516,9 @@ new login the same way where it names neither, a name another account here holds
   - `repositories` and `repository-checkouts`: the repositories filed under the account, as
     `DELETE /repositories/{repositoryName}` removes one at its confirmed second call, the cascade asking no
     confirmation, and their node and support checkouts' rows with them;
+  - `custom-providers`: the custom providers the account owns, with the addresses each laid, as
+    `DELETE /providers/{name}` removes one, before the registrations; one whose going would leave a model something
+    names with no address is refused 409 `conflict`, naming what names it;
   - `registered-models`: the registrations the account owns, its local AIs among them, as the registry removes one;
   - `claude-accounts`: the Claude accounts whose `userId` is the account, with their usage windows, balances,
     rests and marks;
@@ -2540,6 +2543,7 @@ new login the same way where it names neither, a name another account here holds
 - **An organisation unit's kinds:**
   - `role-agents`: the declarations filed under the unit, with their own plugins of attached skills; the agents
     given of them stay their people's;
+  - `custom-providers`: the custom providers filed under the unit, as above;
   - `registered-models`: the registrations filed under the unit, as the registry removes one;
   - `repositories` and `repository-checkouts`: the repositories the unit owns, as above;
   - `organisation-supply`: the unit's own keys for the gateway's roads;

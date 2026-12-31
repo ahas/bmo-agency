@@ -4,7 +4,7 @@
 //! (「The platform mode」): standalone judging nothing and asking nothing.
 
 use tool_call::account_service::{AccountService, MODE_FILE, Mode};
-use tool_call::relations::{Kind, Relation, Relations, Subject, Tuple};
+use tool_call::relations::{Kind, Relation, Relations, Subject, Tuple, Untaken};
 
 use crate::support::relations::Stub;
 
@@ -80,6 +80,35 @@ async fn a_service_unnamed_refusing_the_token_or_not_answering_answers_no_check(
 
   assert!(stub.relations().check(&admin).await.is_err());
   assert!(stub.relations().checks(std::slice::from_ref(&admin)).await.is_err());
+}
+
+#[tokio::test]
+async fn only_a_refusal_naming_a_missing_subject_is_told_from_no_answer() {
+  let stub = Stub::new().await;
+  let relations = stub.relations();
+  let object = Kind::Supervisor.object("tester");
+  let owned = |subject: Subject| Tuple::new(subject, Relation::Owner, object.clone());
+
+  stub
+    .missing(Subject::User(8), true)
+    .missing(Subject::Unit(4), true)
+    .missing(Subject::User(9), false);
+
+  for gone in [Subject::User(8), Subject::Unit(4)] {
+    let refused = relations.write(&owned(gone)).await;
+
+    assert!(matches!(refused, Err(Untaken::NoSubject(_))), "{refused:?}");
+  }
+
+  let uncoded = relations.write(&owned(Subject::User(9))).await;
+
+  assert!(matches!(uncoded, Err(Untaken::Unanswered(_))), "{uncoded:?}");
+
+  stub.answering(false);
+
+  let unanswered = relations.write(&owned(Subject::User(8))).await;
+
+  assert!(matches!(unanswered, Err(Untaken::Unanswered(_))), "{unanswered:?}");
 }
 
 #[test]

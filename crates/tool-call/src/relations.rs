@@ -160,6 +160,50 @@ impl fmt::Display for Unanswered {
 
 impl std::error::Error for Unanswered {}
 
+/// The codes the account service names a subject that does not exist by.
+const MISSING: [&str; 2] = ["no-such-user", "no-such-unit"];
+
+/// Why a write or a removal of a tuple was not made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Untaken {
+  /// The account service answered that the subject does not exist, so asking again changes nothing.
+  NoSubject(String),
+  Unanswered(Unanswered),
+}
+
+impl fmt::Display for Untaken {
+  fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match self {
+      Self::NoSubject(why) => write!(formatter, "the account service holds no such subject: {why}"),
+      Self::Unanswered(why) => why.fmt(formatter),
+    }
+  }
+}
+
+impl std::error::Error for Untaken {}
+
+impl From<Unanswered> for Untaken {
+  fn from(why: Unanswered) -> Self {
+    Self::Unanswered(why)
+  }
+}
+
+impl From<Untaken> for Unanswered {
+  fn from(why: Untaken) -> Self {
+    match why {
+      Untaken::NoSubject(why) => Self(why),
+      Untaken::Unanswered(why) => why,
+    }
+  }
+}
+
+// What the account service's refusal body names itself by.
+#[derive(Default, Deserialize)]
+struct Refused {
+  #[serde(default)]
+  code: String,
+}
+
 #[derive(Deserialize)]
 struct Checked {
   allowed: bool,
@@ -263,7 +307,7 @@ impl Relations {
   }
 
   /// Writes the tuple; writing one that stands already changes nothing, and standalone mode writes none.
-  pub async fn write(&self, tuple: &Tuple) -> Result<(), Unanswered> {
+  pub async fn write(&self, tuple: &Tuple) -> Result<(), Untaken> {
     if !self.judges() {
       return Ok(());
     }
@@ -272,7 +316,7 @@ impl Relations {
   }
 
   /// Removes the tuple; removing one that stands not changes nothing, and standalone mode removes none.
-  pub async fn remove(&self, tuple: &Tuple) -> Result<(), Unanswered> {
+  pub async fn remove(&self, tuple: &Tuple) -> Result<(), Untaken> {
     if !self.judges() {
       return Ok(());
     }
@@ -285,9 +329,9 @@ impl Relations {
     method: reqwest::Method,
     path: &str,
     body: serde_json::Value,
-  ) -> Result<serde_json::Value, Unanswered> {
+  ) -> Result<serde_json::Value, Untaken> {
     if !self.named() {
-      return Err(Unanswered("no account service is named".to_owned()));
+      return Err(Unanswered("no account service is named".to_owned()).into());
     }
 
     let url = format!("{}{path}", self.service.address);
@@ -305,7 +349,17 @@ impl Relations {
     let status = answer.status();
 
     if !status.is_success() {
-      return Err(Unanswered(format!("{path} answered {status}")));
+      let why = format!("{path} answered {status}");
+
+      if status == reqwest::StatusCode::NOT_FOUND {
+        let refused = answer.json::<Refused>().await.unwrap_or_default();
+
+        if MISSING.contains(&refused.code.as_str()) {
+          return Err(Untaken::NoSubject(format!("{why} {}", refused.code)));
+        }
+      }
+
+      return Err(Unanswered(why).into());
     }
 
     Ok(answer.json::<serde_json::Value>().await.unwrap_or(serde_json::Value::Null))

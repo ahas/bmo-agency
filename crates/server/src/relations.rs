@@ -3,11 +3,12 @@
 //! account or a unit are written there by `reconcile`, which sets the account service right against the store: a
 //! row's owner written where it is missing, and one agency wrote for a row gone or moved removed.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, PoisonError};
 
 use sea_orm::ConnectionTrait;
 use store::{all, run};
-pub use tool_call::relations::{Kind, PLATFORM, Relation, Relations, Subject, Tuple, Unanswered};
+pub use tool_call::relations::{Kind, PLATFORM, Relation, Relations, Subject, Tuple, Unanswered, Untaken};
 
 use crate::now_ms;
 use crate::places::Ground;
@@ -120,6 +121,76 @@ fn acting(run: Option<i64>) -> String {
 // One pass writes at a time, so a write of a run's right and a reconcile never take each other's pair twice.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// What this process remembers of the writes and removals not made, by object and subject: a pair whose subject
+/// does not exist is not written again, and each reason a pair failed for is said once until it succeeds.
+#[derive(Default)]
+pub struct Misses(Mutex<BTreeMap<(String, String), Missed>>);
+
+#[derive(Default)]
+struct Missed {
+  no_subject: bool,
+  said: BTreeSet<String>,
+}
+
+impl Misses {
+  fn held(&self) -> std::sync::MutexGuard<'_, BTreeMap<(String, String), Missed>> {
+    self.0.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  fn no_subject(&self, pair: &(String, String)) -> bool {
+    self.held().get(pair).is_some_and(|missed| missed.no_subject)
+  }
+
+  // Keeps why the pair was not taken, and whether that is yet to be said.
+  fn missed(&self, pair: &(String, String), why: &Untaken) -> bool {
+    let mut held = self.held();
+    let missed = held.entry(pair.clone()).or_default();
+
+    missed.no_subject = matches!(why, Untaken::NoSubject(_));
+    missed.said.insert(why.to_string())
+  }
+
+  fn taken(&self, pair: &(String, String)) {
+    self.held().remove(pair);
+  }
+
+  // Forgets the pairs of the pass's scope that no row names and agency holds no write of.
+  fn keep(&self, scope: Scope, wanted: &BTreeSet<(String, String)>, written: &BTreeSet<(String, String)>) {
+    self
+      .held()
+      .retain(|pair, _| !scope.covers(&pair.1) || wanted.contains(pair) || written.contains(pair));
+  }
+}
+
+/// The writes one pass sets right: every one, those of the runs, or those of one run.
+#[derive(Clone, Copy)]
+enum Scope {
+  Every,
+  Runs,
+  Run(i64),
+}
+
+impl Scope {
+  // The query of the writes agency made within the scope.
+  fn kept(self) -> String {
+    let every = r#"SELECT "object", "subject" FROM "relation_writes""#;
+
+    match self {
+      Self::Every => every.to_owned(),
+      Self::Runs => format!(r#"{every} WHERE "subject" LIKE 'agency/run:%'"#),
+      Self::Run(run) => format!(r#"{every} WHERE "subject" = 'agency/run:{run}'"#),
+    }
+  }
+
+  fn covers(self, subject: &str) -> bool {
+    match self {
+      Self::Every => true,
+      Self::Runs => subject.starts_with("agency/run:"),
+      Self::Run(run) => subject == format!("agency/run:{run}"),
+    }
+  }
+}
+
 /// What one reconcile changed: the owner relations written and removed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Reconciled {
@@ -129,8 +200,9 @@ pub struct Reconciled {
 
 /// Sets the account service's relations right against the store: each owned row's owner, each open run's right and
 /// each shared pair's rights written where agency has not written it, and each one agency wrote that no row names any
-/// longer removed. A relation the service does not take is left for the next pass; a standalone deployment, where
-/// no relation store stands, and one naming no account service are passed over.
+/// longer removed. A relation the service does not answer for is left for the next pass, one whose subject does not
+/// exist is not written again by this process; a standalone deployment, where no relation store stands, and one
+/// naming no account service are passed over.
 pub async fn reconcile(ground: &Ground) -> Result<Reconciled, String> {
   let relations = of(ground);
 
@@ -145,7 +217,7 @@ pub async fn reconcile(ground: &Ground) -> Result<Reconciled, String> {
   wanted.extend(pairs(db, &acting(None)).await?);
   wanted.extend(pairs(db, SHARED).await?);
 
-  settle(ground, &relations, wanted, r#"SELECT "object", "subject" FROM "relation_writes""#).await
+  settle(ground, &relations, wanted, Scope::Every).await
 }
 
 /// Sets the right of each open run to act for its owner right against the store, on a beat much shorter than the
@@ -161,13 +233,7 @@ pub async fn reconcile_runs(ground: &Ground) -> Result<Reconciled, String> {
   let _held = ONE_AT_A_TIME.lock().await;
   let wanted = pairs(&ground.db, &acting(None)).await?;
 
-  settle(
-    ground,
-    &relations,
-    wanted,
-    r#"SELECT "object", "subject" FROM "relation_writes" WHERE "subject" LIKE 'agency/run:%'"#,
-  )
-  .await
+  settle(ground, &relations, wanted, Scope::Runs).await
 }
 
 /// Sets the right of one run to act for its owner right against the store, as the run is opened or closed: written
@@ -184,10 +250,8 @@ pub async fn settle_run(ground: &Ground, run: i64) {
   let _held = ONE_AT_A_TIME.lock().await;
   let outcome = async {
     let wanted = pairs(&ground.db, &acting(Some(run))).await?;
-    let kept =
-      format!(r#"SELECT "object", "subject" FROM "relation_writes" WHERE "subject" = 'agency/run:{run}'"#);
 
-    settle(ground, &relations, wanted, &kept).await
+    settle(ground, &relations, wanted, Scope::Run(run)).await
   }
   .await;
 
@@ -196,23 +260,31 @@ pub async fn settle_run(ground: &Ground, run: i64) {
   }
 }
 
-// Writes each pair wanted that the writes read by `kept` do not hold, and removes each of those that is no longer
+// Writes each pair wanted that the writes of the scope do not hold, and removes each of those that is no longer
 // wanted.
 async fn settle(
   ground: &Ground,
   relations: &Relations,
   wanted: BTreeSet<(String, String)>,
-  kept: &str,
+  scope: Scope,
 ) -> Result<Reconciled, String> {
   let db = &ground.db;
-  let written = pairs(db, kept).await?;
+  let misses = &ground.relation_misses;
+  let written = pairs(db, &scope.kept()).await?;
   let mut done = Reconciled::default();
 
-  for (object, subject) in wanted.difference(&written) {
+  misses.keep(scope, &wanted, &written);
+
+  for pair @ (object, subject) in wanted.difference(&written) {
     let Some(tuple) = tuple_of(object, subject) else { continue };
+
+    if misses.no_subject(pair) {
+      continue;
+    }
 
     match relations.write(&tuple).await {
       Ok(()) => {
+        misses.taken(pair);
         run(
           db,
           r#"INSERT INTO "relation_writes" ("object", "subject", "written_at") VALUES ($1, $2, $3)
@@ -223,15 +295,20 @@ async fn settle(
         .map_err(|fault| fault.to_string())?;
         done.written += 1;
       }
-      Err(why) => eprintln!("agency: the relation of {object} was not written: {why}"),
+      Err(why) => {
+        if misses.missed(pair, &why) {
+          eprintln!("agency: the relation of {object} was not written: {why}");
+        }
+      }
     }
   }
 
-  for (object, subject) in written.difference(&wanted) {
+  for pair @ (object, subject) in written.difference(&wanted) {
     let Some(tuple) = tuple_of(object, subject) else { continue };
 
     match relations.remove(&tuple).await {
       Ok(()) => {
+        misses.taken(pair);
         run(
           db,
           r#"DELETE FROM "relation_writes" WHERE "object" = $1 AND "subject" = $2"#,
@@ -241,7 +318,11 @@ async fn settle(
         .map_err(|fault| fault.to_string())?;
         done.removed += 1;
       }
-      Err(why) => eprintln!("agency: the relation of {object} was not removed: {why}"),
+      Err(why) => {
+        if misses.missed(pair, &why) {
+          eprintln!("agency: the relation of {object} was not removed: {why}");
+        }
+      }
     }
   }
 

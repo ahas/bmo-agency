@@ -257,6 +257,8 @@ pub struct Ground {
   pub hooks: Hooks,
   pub readiness: Arc<Readiness>,
   pub roots: Roots,
+  /// The relation writes not made, as this process remembers them (docs/account-isolation.md, 「Relations」).
+  pub relation_misses: crate::relations::Misses,
   /// The platform mode permissions are judged in, read from the data root once as the ground stands
   /// (docs/account-isolation.md, 「The platform mode」).
   pub mode: tool_call::account_service::Mode,
@@ -338,6 +340,7 @@ impl Ground {
       events: service.events.clone(),
       hooks: service.hooks.clone(),
       readiness: service.readiness.clone(),
+      relation_misses: Default::default(),
       mode: tool_call::account_service::Mode::read(&roots.data),
       roots,
       herdr,

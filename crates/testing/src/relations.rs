@@ -15,6 +15,7 @@ use agency_server::relations::{PLATFORM, Relation, Relations, Subject, Tuple};
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
@@ -37,6 +38,10 @@ struct Shared {
   written: Arc<Mutex<BTreeSet<Tuple>>>,
   db: Option<DatabaseConnection>,
   answering: Arc<Mutex<bool>>,
+  /// The subjects that do not stand, each with whether the refusal names its code.
+  missing: Arc<Mutex<BTreeMap<Subject, bool>>>,
+  /// Every write asked, taken or not.
+  asked: Arc<Mutex<Vec<Tuple>>>,
   token: String,
   /// The keys the stand-in knows, each the namespace it belongs to.
   keys: Arc<Mutex<BTreeMap<String, String>>>,
@@ -73,6 +78,8 @@ impl Stub {
       written: Arc::default(),
       db,
       answering: Arc::new(Mutex::new(true)),
+      missing: Arc::default(),
+      asked: Arc::default(),
       token: token.to_owned(),
       keys: Arc::default(),
       granted: Arc::default(),
@@ -204,6 +211,17 @@ impl Stub {
     *self.state.refusing_declarations.lock().unwrap() = refusing;
   }
 
+  /// A subject that does not stand: a write naming it is refused 404, with its code where `coded`.
+  pub fn missing(&self, subject: Subject, coded: bool) -> &Self {
+    self.state.missing.lock().unwrap().insert(subject, coded);
+    self
+  }
+
+  /// How many writes of a tuple were asked, taken or not.
+  pub fn writes_asked(&self, tuple: &Tuple) -> usize {
+    self.state.asked.lock().unwrap().iter().filter(|asked| *asked == tuple).count()
+  }
+
   /// Whether the stand-in answers; one that does not answers every call 503.
   pub fn answering(&self, answering: bool) {
     *self.state.answering.lock().unwrap() = answering;
@@ -327,9 +345,25 @@ async fn write(
   State(state): State<Shared>,
   headers: HeaderMap,
   Json(body): Json<Value>,
-) -> Result<Json<Value>, StatusCode> {
-  authorised(&state, &headers)?;
-  state.written.lock().unwrap().insert(tuple_of(&body).ok_or(StatusCode::BAD_REQUEST)?);
+) -> Result<Json<Value>, Response> {
+  let tuple = tuple_of(&body);
+
+  state.asked.lock().unwrap().extend(tuple.clone());
+  authorised(&state, &headers).map_err(IntoResponse::into_response)?;
+
+  let tuple = tuple.ok_or_else(|| StatusCode::BAD_REQUEST.into_response())?;
+
+  if let Some(coded) = state.missing.lock().unwrap().get(&tuple.subject) {
+    let code = match tuple.subject {
+      Subject::Unit(_) => "no-such-unit",
+      _ => "no-such-user",
+    };
+    let said = if *coded { json!({ "code": code }) } else { json!({}) };
+
+    return Err((StatusCode::NOT_FOUND, Json(said)).into_response());
+  }
+
+  state.written.lock().unwrap().insert(tuple);
 
   Ok(Json(json!({})))
 }

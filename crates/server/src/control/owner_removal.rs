@@ -29,7 +29,7 @@ const REMOVED_BY: &str = "owner-removal";
 const GIVEN_BACK: &str = "its account was removed for good";
 
 /// The kinds an account's count and removal answer, every one always present.
-pub const ACCOUNT_KINDS: [&str; 19] = [
+pub const ACCOUNT_KINDS: [&str; 20] = [
   "supervisors",
   "slot-requests",
   "role-agents",
@@ -39,6 +39,7 @@ pub const ACCOUNT_KINDS: [&str; 19] = [
   "repositories",
   "repository-checkouts",
   "registered-models",
+  "custom-providers",
   "claude-accounts",
   "personal-supply",
   "usage-sources",
@@ -52,11 +53,12 @@ pub const ACCOUNT_KINDS: [&str; 19] = [
 ];
 
 /// The kinds an organisation unit's count and removal answer, every one always present.
-pub const UNIT_KINDS: [&str; 7] = [
+pub const UNIT_KINDS: [&str; 8] = [
   "repositories",
   "repository-checkouts",
   "role-agents",
   "registered-models",
+  "custom-providers",
   "organisation-supply",
   "claude-accounts",
   "supply-reservations",
@@ -265,6 +267,7 @@ async fn account_counts(ground: &Ground, reach: Reach, account: i64) -> Result<T
     ("attachments", "agent_attachments", "account", true),
     ("mcp-servers", "mcp_servers", "account", true),
     ("registered-models", "registered_models", "owner_account", false),
+    ("custom-providers", "custom_providers", "owner_account", false),
     ("claude-accounts", "claude_accounts", "owner_account", false),
     ("personal-supply", "personal_supply", "owner_account", false),
     ("usage-sources", "usage_sources", "owner_account", false),
@@ -641,13 +644,16 @@ impl Removal {
   }
 }
 
-// An owner's registrations, each removed as the registry removes one and counted.
+// An owner's registrations, each removed as the registry removes one and counted, its custom providers first since a
+// registration a provider lists is not removed.
 async fn registrations_gone(
   ground: &Ground,
   column: &str,
   owner: i64,
   removed: &mut Tally,
 ) -> Result<(), Refused> {
+  custom_providers_gone(ground, column, owner, removed).await?;
+
   for name in names(
     &ground.db,
     &format!(r#"SELECT "name" FROM "registered_models" WHERE "{column}" = $1 ORDER BY "name""#),
@@ -667,12 +673,56 @@ async fn registrations_gone(
   Ok(())
 }
 
+// An owner's custom providers, each removed as its own removal takes one and counted; those switched off go first,
+// so none of them still lists a model another leaves with no address.
+async fn custom_providers_gone(
+  ground: &Ground,
+  column: &str,
+  owner: i64,
+  removed: &mut Tally,
+) -> Result<(), Refused> {
+  for name in names(
+    &ground.db,
+    &format!(r#"SELECT "name" FROM "custom_providers" WHERE "{column}" = $1 ORDER BY "enabled", "name""#),
+    vec![owner.into()],
+  )
+  .await?
+  {
+    match super::custom_providers::removed(&ground.db, &ground.roots.data, &name).await {
+      Ok(()) => removed.add("custom-providers", 1),
+      Err(super::fault::Fault::Field(_, sentence)) => {
+        return Err(Refused::new(StatusCode::CONFLICT, sentence).with_code("conflict"));
+      }
+      Err(super::fault::Fault::Failed(refused)) => return Err(refused),
+    }
+  }
+
+  Ok(())
+}
+
+// How many rows of an owner's change the roads models stand on as they go.
+async fn road_rows(db: &DatabaseConnection, column: &str, owner: i64) -> Result<i64, Refused> {
+  count(
+    db,
+    &format!(
+      r#"SELECT (SELECT COUNT(*) FROM "registered_models" WHERE "{column}" = $1)
+              + (SELECT COUNT(*) FROM "custom_providers" WHERE "{column}" = $1) AS "n""#
+    ),
+    vec![owner.into()],
+  )
+  .await
+}
+
 /// What agency keeps of an organisation unit, counted as its removal would take it now.
 async fn unit_counts(ground: &Ground, unit: i64) -> Result<Tally, Refused> {
   let db = &ground.db;
   let mut tally = Tally::of(&UNIT_KINDS);
 
-  for (kind, table) in [("role-agents", "role_agents"), ("registered-models", "registered_models")] {
+  for (kind, table) in [
+    ("role-agents", "role_agents"),
+    ("registered-models", "registered_models"),
+    ("custom-providers", "custom_providers"),
+  ] {
     tally.add(
       kind,
       count(
@@ -795,12 +845,7 @@ impl Route for OwnerRemoval {
       .map(|name| reset_whole(&call, name, vec![], REMOVED_BY, false))
       .collect();
     let removal = Removal::of(&call, account, supervisors).await;
-    let registrations = count(
-      call.store(),
-      r#"SELECT COUNT(*) AS "n" FROM "registered_models" WHERE "owner_account" = $1"#,
-      vec![account.into()],
-    )
-    .await?;
+    let roads = road_rows(call.store(), "owner_account", account).await?;
     let removed = to_its_end(async move {
       for reset in resets {
         reset.await?;
@@ -810,7 +855,7 @@ impl Route for OwnerRemoval {
     })
     .await?;
 
-    if registrations > 0 {
+    if roads > 0 {
       super::models::roads_moved(&call);
     }
 
@@ -869,12 +914,7 @@ impl Route for UnitRemoval {
 
     none_held(call.ground(), "owner_unit", unit).await?;
 
-    let registrations = count(
-      call.store(),
-      r#"SELECT COUNT(*) AS "n" FROM "registered_models" WHERE "owner_unit" = $1"#,
-      vec![unit.into()],
-    )
-    .await?;
+    let roads = road_rows(call.store(), "owner_unit", unit).await?;
     let seats = count(
       call.store(),
       r#"SELECT COUNT(*) AS "n" FROM "role_agents" WHERE "owner_unit" = $1"#,
@@ -884,7 +924,7 @@ impl Route for UnitRemoval {
     let ground = call.shared_ground();
     let removed = to_its_end(unit_removed(ground, unit)).await?;
 
-    if registrations > 0 {
+    if roads > 0 {
       super::models::roads_moved(&call);
     }
 

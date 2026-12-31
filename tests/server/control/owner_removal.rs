@@ -63,6 +63,43 @@ fn written(path: &Path, text: &str) {
   std::fs::write(path, text).unwrap();
 }
 
+// A custom provider of each owner of `three_owners`.
+async fn providers_of_each(scratch: &Scratch) {
+  for (name, user, unit) in [
+    ("seven-road", Some(7i64), None),
+    ("eight-road", Some(8), None),
+    ("forty-road", None, Some(40i64)),
+    ("forty-one-road", None, Some(41)),
+  ] {
+    scratch
+      .run(
+        r#"INSERT INTO "custom_providers" ("name", "label", "protocol", "key_file", "enabled", "added_at",
+             "owner_account", "owner_unit", "headers")
+           VALUES ($1, $1, 'openai', '', 1, 0, $2, $3, '{}')"#,
+        vec![name.into(), user.into(), unit.into()],
+      )
+      .await;
+  }
+}
+
+// The provider listing the model and laying its one address.
+async fn laying(scratch: &Scratch, provider: &str, model: &str) {
+  scratch
+    .run(
+      r#"INSERT INTO "custom_provider_models" ("provider", "registration", "position") VALUES ($1, $2, 0)"#,
+      vec![provider.into(), model.into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "registered_model_addresses" ("registration", "node", "position", "url", "key_owned",
+           "role_files", "placed_at", "provider")
+         VALUES ($1, '', 0, 'https://example.com/v1', 0, 0, 0, $2)"#,
+      vec![model.into(), provider.into()],
+    )
+    .await;
+}
+
 // Everything agency keeps of person 7, of person 8 beside them, and of no account, a row or a file of each kind.
 // Three owners' rows, account 1 a platform administrator in the relations the account service answers.
 async fn three_owners(scratch: &Scratch, data: &Path) {
@@ -306,6 +343,9 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
   let data = home.path().join("data");
 
   three_owners(&scratch, &data).await;
+  providers_of_each(&scratch).await;
+  laying(&scratch, "seven-road", "seven-ai").await;
+  laying(&scratch, "eight-road", "eight-ai").await;
 
   let removals = Arc::new(Removals::default());
   let mut ground = ground_on(scratch.db().clone(), home.path());
@@ -324,6 +364,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("repositories", 1),
     ("repository-checkouts", 2),
     ("registered-models", 1),
+    ("custom-providers", 1),
     ("claude-accounts", 1),
     ("personal-supply", 1),
     ("usage-sources", 1),
@@ -422,6 +463,8 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ),
     ("repository_node_checkouts", r#""repository" = 'eight-repo'"#, 1),
     ("registered_models", r#""owner_account" = 8 OR "owner_account" IS NULL"#, 2),
+    ("custom_providers", r#""owner_account" = 8"#, 1),
+    ("registered_model_addresses", r#""registration" = 'eight-ai'"#, 1),
     ("claude_accounts", r#""owner_account" = 8"#, 1),
     ("personal_supply", r#""owner_account" = 8"#, 1),
     ("usage_sources", r#""owner_account" = 8"#, 1),
@@ -459,6 +502,7 @@ async fn a_unit_s_count_is_what_its_removal_takes_and_another_unit_s_stand() {
   let home = tempfile::tempdir().unwrap();
 
   three_owners(&scratch, &home.path().join("data")).await;
+  providers_of_each(&scratch).await;
 
   // A seat and a registration filed under each unit, so the unit's own kinds are counted and taken beside the
   // ones the fixture stands; a unit holds no supervisor, so its count names none.
@@ -479,12 +523,15 @@ async fn a_unit_s_count_is_what_its_removal_takes_and_another_unit_s_stand() {
       .await;
   }
 
+  laying(&scratch, "forty-road", "model-unit-40").await;
+
   let port = front(ground_on(scratch.db().clone(), home.path())).await;
   let owner = administrator(port);
   let company = OrgUnitRemovalQuery { company: Some(40) };
   let expected = kinds(&[
     ("role-agents", 1),
     ("registered-models", 1),
+    ("custom-providers", 1),
     ("repositories", 1),
     ("repository-checkouts", 0),
     ("organisation-supply", 1),
@@ -504,6 +551,8 @@ async fn a_unit_s_count_is_what_its_removal_takes_and_another_unit_s_stand() {
     ("registered_models", r#""owner_unit" = 41"#, 1),
     ("repositories", r#""owner_unit" = 40"#, 0),
     ("personal_supply", r#""owner_unit" = 40"#, 0),
+    ("custom_providers", r#""owner_unit" = 40"#, 0),
+    ("custom_providers", r#""owner_unit" = 41"#, 1),
     ("claude_accounts", r#""owner_unit" = 40"#, 0),
     ("supply_reservations", r#""unit_id" = 40"#, 0),
     ("repositories", r#""owner_unit" = 41"#, 1),
@@ -524,6 +573,35 @@ async fn a_unit_s_count_is_what_its_removal_takes_and_another_unit_s_stand() {
       left,
       "{table} where {column}"
     );
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_another_still_names_keeps_its_owner_s_provider_and_address() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  three_owners(&scratch, &home.path().join("data")).await;
+  providers_of_each(&scratch).await;
+  laying(&scratch, "seven-road", "seven-ai").await;
+  scratch
+    .run(
+      r#"UPDATE "supervisors" SET "provider" = 'registered', "model" = 'seven-ai' WHERE "name" = 'eight-bmo'"#,
+      vec![],
+    )
+    .await;
+
+  let port = front(ground_on(scratch.db().clone(), home.path())).await;
+
+  assert_eq!(refused(administrator(port).remove_owner(7).await), (409, "conflict".to_owned()));
+
+  for (table, column) in [
+    ("custom_providers", r#""name" = 'seven-road'"#),
+    ("registered_model_addresses", r#""registration" = 'seven-ai'"#),
+  ] {
+    let sql = format!(r#"SELECT COUNT(*) FROM "{table}" WHERE {column}"#);
+
+    assert_eq!(rows_of(&scratch, &sql).await, 1, "{table}");
   }
 }
 
