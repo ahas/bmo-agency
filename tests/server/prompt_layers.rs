@@ -330,7 +330,7 @@ async fn a_supervisor_of_no_account_carries_the_platform_s_rules_and_an_account_
 }
 
 // Agency declares every setting it keeps on the chain as its policy holds them — the prompt layers' two beside the
-// supply sources, repository management, personal apps and their sharing — and a kind a resolution finds undeclared is
+// supply sources, repository management and personal apps — and a kind a resolution finds undeclared is
 // declared and asked again.
 #[tokio::test]
 async fn the_kinds_are_declared_as_the_policy_holds_them_and_again_where_found_undeclared() {
@@ -373,15 +373,9 @@ async fn the_kinds_are_declared_as_the_policy_holds_them_and_again_where_found_u
       "personal-apps.make",
       "personal-apps.network",
       "personal-apps.secrets",
-      "personal-apps.share-scope",
-      "personal-apps.share-review",
-      "personal-apps.install",
       "supply.personal-local-ai",
-      "catalogue.registry.clawhub.attached",
     ])
   );
-  assert_eq!(declared["personal-apps.share-scope"]["shape"], "keys");
-  assert_eq!(declared["personal-apps.share-scope"]["default"], json!(["team", "heads"]));
   assert_eq!(declared["agency.org-instructions"]["declaredBy"], "agency");
   assert_eq!(declared["agency.org-instructions"]["mode"], "layered");
   assert_eq!(declared["agency.org-instructions"]["shape"], "text");

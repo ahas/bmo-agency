@@ -112,14 +112,14 @@ impl At<'_> {
 
 // The company the person stands in, as their chain's path for the share scope names it: its first unit.
 async fn company_of(at: &At<'_>, person: i64) -> Result<i64, VerbError> {
-  let unread = |why: String| {
-    VerbError::Refused(format!("{ADD}: the company of account {person} was not read: {why}"))
-  };
+  let unread =
+    |why: String| VerbError::Refused(format!("{ADD}: the company of account {person} was not read: {why}"));
   let service = account_service(at.data_root, at.vars);
-  let answer = chain::resolve(&service, ORGANISATION.personal_apps.share_scope.key.as_str(), Subject::Person(person))
-    .await
-    .map_err(|why| unread(why.to_string()))?
-    .ok_or_else(|| unread("the account service holds no such person".to_owned()))?;
+  let answer =
+    chain::resolve(&service, ORGANISATION.personal_apps.share_scope.key.as_str(), Subject::Person(person))
+      .await
+      .map_err(|why| unread(why.to_string()))?
+      .ok_or_else(|| unread("the account service holds no such person".to_owned()))?;
 
   chain::path_of(&answer)
     .iter()

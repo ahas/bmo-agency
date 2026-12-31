@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use store::run;
 use url::Url;
 
-use crate::github_ref;
 use crate::control::Refused;
+use crate::github_ref;
 use crate::installed_items::{VOICE, own_voice_name};
 use crate::peers::PeerFault;
 use crate::peers::voices::HeldVoice;
@@ -155,10 +155,7 @@ async fn pinned(ground: &Ground, file: &Blob) -> Result<String, Refused> {
 
   let repository = format!("{}/{}", file.owner, file.name);
 
-  Ok(
-    github_ref::looked(&repository, &file.git_ref, github_ref::mirror(ground).as_deref())
-      .await?,
-  )
+  Ok(github_ref::looked(&repository, &file.git_ref, github_ref::mirror(ground).as_deref()).await?)
 }
 
 /// The voice of that name added or changed, its files pinned to the commit their ref stands on.

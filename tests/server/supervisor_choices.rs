@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use agency_server::installed_items::installed_voice_name;
 use agency_server::lines::Trees;
 use agency_server::lines::chat::composed_system;
+use agency_server::peers::voices::NoVoices;
 use axum::extract::State;
 use axum::http::{Method as Verb, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
@@ -108,10 +109,7 @@ fn part(kind: &str, name: &str, path: &str) -> Value {
 }
 
 fn parts() -> [Value; 2] {
-  [
-    part("persona", "guide", "personas/guide"),
-    part("voice", "narrator", "voices/narrator"),
-  ]
+  [part("persona", "guide", "personas/guide"), part("voice", "narrator", "voices/narrator")]
 }
 
 fn voice_toml() -> String {
@@ -221,10 +219,17 @@ impl Chosen {
         }),
       )
       .await;
+    self.settle().await;
+  }
+
+  // What the tool host asks once a copy changed.
+  async fn settle(&self) {
+    self.copy("settle", json!({ "key": PLUGIN, "lessons": [] })).await;
   }
 
   async fn remove(&self) {
     self.copy("remove", json!({ "key": PLUGIN, "every": parts() })).await;
+    self.settle().await;
   }
 }
 
@@ -411,7 +416,7 @@ async fn another_s_supervisor_or_item_and_a_voice_that_cannot_be_spoken_in_are_r
 async fn where_nothing_speaks_no_voice_is_chosen() {
   let mut voiced = voiced(BTreeMap::new()).await;
 
-  Arc::get_mut(&mut voiced.ground).unwrap().peers.voices = Default::default();
+  Arc::get_mut(&mut voiced.ground).unwrap().peers.voices = Arc::new(NoVoices);
   rows::supervisor(&voiced.ground.db, "alpha", &[("owner_account", TEAMMATE.into())]).await;
 
   let port = front(voiced.ground.clone()).await;

@@ -293,6 +293,7 @@ bmo-agency-client = { path = "crates/client" }
 bmo-brain-client.workspace = true
 credential.workspace = true
 bmo-gate-client.workspace = true
+bmo-pocket-client.workspace = true
 agent-host = { path = "crates/agent-host" }
 agent-session = { path = "crates/agent-session" }
 usage-windows = { path = "crates/usage-windows" }

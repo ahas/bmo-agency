@@ -10,6 +10,7 @@ use agency_server::verbs::supervisor_persona::{At, InstallArgs, PersonaVerb, ins
 use axum::Json;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::routing::{get, post};
+use bmo_pocket_client::Pocket;
 use serde_json::{Value, json};
 
 struct Peers {
@@ -53,20 +54,10 @@ async fn peers(administrators: &[i64]) -> Peers {
         Json(json!({ "text": "Hello." }))
       }),
     );
-  let app = app
-    .route(
-      "/chain/kinds/{key}/resolve",
-      get(|| async {
-        Json(json!({ "path": ["platform", "unit:5", "unit:50", "person:7"], "layers": [] }))
-      }),
-    )
-    .route(
-      "/catalogue/{owner}/github/install",
-      post(move |uri: Uri, Json(body): Json<Value>| async move {
-        asked_install.lock().unwrap().push((uri.to_string(), body));
-        (StatusCode::FORBIDDEN, Json(json!({ "error": "the review refused it" })))
-      }),
-    );
+  let app = app.route(
+    "/chain/kinds/{key}/resolve",
+    get(|| async { Json(json!({ "path": ["platform", "unit:5", "unit:50", "person:7"], "layers": [] })) }),
+  );
   let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
   let port = listener.local_addr().unwrap().port();
   let address = format!("http://127.0.0.1:{port}");
@@ -77,6 +68,22 @@ async fn peers(administrators: &[i64]) -> Peers {
 
   std::fs::create_dir_all(data.path().join("env")).unwrap();
   std::fs::write(data.path().join("env/platform-mode"), "console").unwrap();
+
+  // The tool host, whose catalogue refuses every install.
+  let host = axum::Router::new().route(
+    "/catalogue/{owner}/github/install",
+    post(move |uri: Uri, Json(body): Json<Value>| async move {
+      asked_install.lock().unwrap().push((uri.to_string(), body));
+      (
+        StatusCode::FORBIDDEN,
+        Json(json!({ "code": "forbidden", "error": "the review refused it" })),
+      )
+    }),
+  );
+  let socket = data.path().join("mcp-host.sock");
+  let listening = tokio::net::UnixListener::bind(&socket).unwrap();
+
+  tokio::spawn(async move { axum::serve(listening, host).await.unwrap() });
 
   let vars = BTreeMap::from(
     [
@@ -184,9 +191,9 @@ async fn a_persona_is_installed_for_the_owner_s_company_at_the_commit_shown_with
     model: "a-model".to_owned(),
     ..InstallArgs::default()
   };
+  let pocket = Pocket::at(peers.data.path().join("mcp-host.sock"), "issuer".to_owned());
   let at = At {
-    token: "control",
-    port: peers.port,
+    pocket: &pocket,
     data_root: peers.data.path(),
     vars: &peers.vars,
   };

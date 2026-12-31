@@ -460,9 +460,9 @@ pub async fn persona_picture(
     }
 
     match icon.picture {
-      Some(picture) => {
-        pocket_catalogue::picture(ground, account, &persona.app, &picture.sha256).await.map(Some)
-      }
+      Some(picture) => pocket_catalogue::picture(ground, account, &persona.app, &picture.sha256)
+        .await
+        .map(Some),
       None => Ok(None),
     }
   };

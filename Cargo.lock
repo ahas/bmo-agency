@@ -28,6 +28,7 @@ dependencies = [
  "bmo-brain-client",
  "bmo-chain",
  "bmo-gate-client",
+ "bmo-pocket-client",
  "bmo-secret-shapes",
  "bmo-text",
  "chrono",

@@ -183,7 +183,11 @@ impl Speech {
 }
 
 fn caller(headers: &HeaderMap) -> String {
-  headers.get("owner-key").and_then(|key| key.to_str().ok()).unwrap_or_default().to_owned()
+  headers
+    .get("owner-key")
+    .and_then(|key| key.to_str().ok())
+    .unwrap_or_default()
+    .to_owned()
 }
 
 /// A repository `owner/name` of `files` made under `base`, answered by its commit.

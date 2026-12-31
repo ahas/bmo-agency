@@ -345,7 +345,10 @@ fn picture_answer(kind: &str, bytes: Vec<u8>) -> Result<Response, Refused> {
   let headers = [
     (header::CONTENT_TYPE, kind),
     (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-    (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+    (
+      header::CONTENT_SECURITY_POLICY,
+      "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    ),
     (header::CACHE_CONTROL, "private, max-age=31536000, immutable"),
   ];
 

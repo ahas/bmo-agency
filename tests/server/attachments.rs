@@ -492,23 +492,13 @@ async fn each_record_withholds_the_mcp_servers_its_holder_is_not_attached_to() {
     "owner-40",
     json!([
       { "name": "tracker", "app": "own-40-tracker", "entries": [{ "name": "my/list_issues", "title": "Issues" }] },
-      { "name": "files", "app": "shared-3-17-files", "entries": [] },
-      { "name": "weekly", "app": "shared-3-17-weekly", "entries": [] },
+      { "name": "files", "app": "shared-3-17-files", "kind": "mcp", "title": "Files", "entries": [] },
+      { "name": "weekly", "app": "shared-3-17-weekly", "kind": "skill", "entries": [] },
       { "name": "notes", "entries": [] },
     ]),
   );
-  stood.stand_in(
-    "catalogue-3",
-    json!([
-      { "id": "17-files", "kind": "mcp", "key": "shared-3-17-files", "name": "files", "title": "Files",
-        "titles": { "en": "Files" }, "description": "", "maker": "17", "owner": "17", "unit": "40", "targets": [],
-        "versions": [] },
-      { "id": "17-weekly", "key": "shared-3-17-weekly", "name": "weekly", "title": "Weekly", "description": "",
-        "maker": "17", "owner": "17", "unit": "40", "targets": [], "versions": [] },
-    ]),
-  );
 
-  let items: Vec<(String, bool)> = attachments::mcp_items(ground, ACCOUNT, true)
+  let items: Vec<(String, bool)> = attachments::mcp_items(ground, ACCOUNT)
     .await
     .unwrap()
     .into_iter()
