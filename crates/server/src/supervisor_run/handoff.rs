@@ -22,6 +22,7 @@ use crate::lines::pieces::{SupervisorSend, compose};
 use crate::places::Ground;
 use crate::run_log::lines::Line;
 use crate::run_log::{AgentKind, RunLog, Target};
+use crate::run_pickup::{Came, Carrying, InFlight};
 use crate::text::{length, trim};
 use crate::worker_session::records::{note_answer, slot_account};
 
@@ -170,7 +171,13 @@ pub async fn hand_over(
   due: Due,
 ) -> bool {
   let why = due.why;
-  let opened = handed(ground, hold, supervisor, chat_id, due).await;
+  let mut kept = None;
+  let opened = handed(ground, hold, supervisor, chat_id, due, &mut kept).await;
+
+  // Let go only once the note is taken in, so a restart before then still takes it.
+  if let Some(carrying) = kept {
+    crate::run_pickup::forget(&ground.db, carrying.run(), "its handoff came to an end").await;
+  }
 
   if opened {
     told(ground, &supervisor.name, chat_id, why).await;
@@ -188,7 +195,14 @@ fn room_session_id(supervisor: &str, place: &str, chat_id: i64) -> String {
   }
 }
 
-async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id: i64, due: Due) -> bool {
+async fn handed(
+  ground: &Ground,
+  hold: &ResetHold,
+  supervisor: &Speaker,
+  chat_id: i64,
+  due: Due,
+  kept: &mut Option<Carrying>,
+) -> bool {
   let began = crate::now_ms();
   let db = ground.db.clone();
   let name = supervisor.shown();
@@ -212,8 +226,6 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
     state: Some(state),
     ..Line::default()
   };
-
-  let clean = due.why == Why::CleanReset;
   let instruction = due.why.instruction(began);
   let model = due.model.clone();
   let run_name = log.run().to_owned();
@@ -329,6 +341,25 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
   );
 
   let _going = going(&ground.events, &supervisor.name, &run_name, chat_id);
+
+  crate::run_pickup::keep(
+    &db,
+    &InFlight {
+      session: session.clone(),
+      run: run_name.clone(),
+      key: None,
+      agent: supervisor.name.clone(),
+      chat_id: Some(chat_id),
+      ledger: None,
+      job: None,
+      seat: None,
+      handoff: Some(due.why),
+      started_at: began,
+    },
+  )
+  .await;
+  *kept = Some(Carrying::of(&run_name));
+
   let replied = run_send(
     ground,
     &place,
@@ -381,67 +412,217 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
       return false;
     }
   };
-  let note = trim(&reply.text).to_owned();
-
   // What the handoff spent is the supervisor's own, and the send is the last of the generation it closes.
   record_usage(ground, &supervisor.name, &reply, &run_name).await;
 
-  if let Ok(Some(closing)) = sessions::session(&db, &supervisor.name, chat_id).await {
-    let _ = sessions::record_answer(&db, &closing, None, None).await;
-  }
+  let taken = Taken {
+    agent: &supervisor.name,
+    chat_id,
+    why: due.why,
+    seconds: took.elapsed().as_secs(),
+  };
 
-  // A clean reset opens its generation on no note, whatever the send answered.
-  if clean {
-    return match sessions::open_generation(&db, &supervisor.name, chat_id).await {
+  taken.in_(&db, &mut log, trim(&reply.text)).await
+}
+
+// A handoff send that ended answered, whose note a next generation opens on.
+struct Taken<'a> {
+  agent: &'a str,
+  chat_id: i64,
+  why: Why,
+  seconds: u64,
+}
+
+impl Taken<'_> {
+  // The next generation opened on `note`, a clean reset's on none; a send that wrote none leaves the session as it
+  // was. Answers whether a generation opened.
+  async fn in_(&self, db: &sea_orm::DatabaseConnection, log: &mut RunLog, note: &str) -> bool {
+    let (agent, chat_id) = (self.agent, self.chat_id);
+    let end = |text: String, state: &'static str| Line {
+      kind: "end",
+      text,
+      state: Some(state),
+      ..Line::default()
+    };
+    let clean = self.why == Why::CleanReset;
+
+    if let Ok(Some(closing)) = sessions::session(db, agent, chat_id).await {
+      let _ = sessions::record_answer(db, &closing, None, None).await;
+    }
+
+    if !clean && (note.is_empty() || note.to_lowercase() == SUPERVISOR_RUNNER.no_note) {
+      log.write(db, end(SUPERVISOR_RUNNER.log.no_handoff.clone(), "failed")).await;
+      eprintln!(
+        "supervisor {agent} in chat {chat_id}: the session wrote no handoff note, it goes on as it was"
+      );
+      return false;
+    }
+
+    // A clean reset opens its generation on no note, whatever the send answered.
+    let opened = if clean {
+      sessions::open_generation(db, agent, chat_id).await
+    } else {
+      sessions::hand_over(db, agent, chat_id, note).await
+    };
+
+    match opened {
       Ok(opened) => {
-        let seconds = (took.elapsed().as_millis() as f64 / 1000.0).round().to_string();
-        let text = fill_marks(
-          &SUPERVISOR_RUNNER.log.started_clean,
-          &[("seconds", &seconds), ("generation", &opened.generation.to_string())],
-        );
+        let seconds = self.seconds.to_string();
+        let generation = opened.generation.to_string();
+        let text = if clean {
+          fill_marks(
+            &SUPERVISOR_RUNNER.log.started_clean,
+            &[("seconds", &seconds), ("generation", &generation)],
+          )
+        } else {
+          let chars = length(note).to_string();
+          let marks = [("chars", chars.as_str()), ("seconds", &seconds), ("generation", &generation)];
 
-        log.write(&db, end(text, "succeeded")).await;
+          fill_marks(&SUPERVISOR_RUNNER.log.handed_over, &marks)
+        };
+
+        log.write(db, end(text, "succeeded")).await;
         true
       }
       Err(why) => {
-        log.write(&db, end(why.detail.clone(), "failed")).await;
-        eprintln!(
-          "supervisor {} in chat {chat_id}: the clean reset failed: {}",
-          supervisor.name, why.detail
-        );
+        let what = if clean { "clean reset" } else { "handoff" };
+
+        log.write(db, end(why.detail.clone(), "failed")).await;
+        eprintln!("supervisor {agent} in chat {chat_id}: the {what} failed: {}", why.detail);
         false
       }
-    };
+    }
   }
+}
 
-  if note.is_empty() || note.to_lowercase() == SUPERVISOR_RUNNER.no_note {
-    log.write(&db, end(SUPERVISOR_RUNNER.log.no_handoff.clone(), "failed")).await;
+/// The next generation opened without the note the room's session was owed, the loss written down and the
+/// receiver told.
+pub async fn opened_without_note(ground: &Ground, agent: &str, chat_id: i64, why: Why, cold: bool) {
+  let db = &ground.db;
+
+  if let Err(why) = sessions::open_generation(db, agent, chat_id).await {
     eprintln!(
-      "supervisor {} in chat {chat_id}: the session wrote no handoff note, it goes on as it was",
-      supervisor.name
+      "supervisor {agent} in chat {chat_id}: the next generation did not open after the handover: {}",
+      why.detail
     );
-    return false;
   }
 
-  match sessions::hand_over(&db, &supervisor.name, chat_id, &note).await {
-    Ok(opened) => {
-      let seconds = (took.elapsed().as_millis() as f64 / 1000.0).round().to_string();
-      let text = fill_marks(
-        &SUPERVISOR_RUNNER.log.handed_over,
-        &[
-          ("chars", &length(&note).to_string()),
-          ("seconds", &seconds),
-          ("generation", &opened.generation.to_string()),
-        ],
-      );
+  // The generation opened without the note it was owed: the receiver opens its first send on what it keeps of
+  // the room's answers (docs/sessions.md, 「A restart hands the session over」), unless the reset it carries out
+  // is clean, whose generation opens on nothing.
+  // The state is read by the id the room's sends go by, which a program of the room's own names apart.
+  let own = super::own_rooms::place_key(agent, &chat_id.to_string());
+  let id = match super::own_rooms::room_place(db, agent, chat_id).await {
+    Ok(place) if place == own => super::own_rooms::session_id(agent, &chat_id.to_string()),
+    _ => sessions::room_session_id(agent, chat_id),
+  };
+  let marked = match why {
+    Why::CleanReset => Ok(()),
+    _ if cold => super::replacement::skip(db, &id, crate::now_ms()).await,
+    _ => super::replacement::lose(db, &id).await,
+  };
 
-      log.write(&db, end(text, "succeeded")).await;
-      true
+  if let Err(lost) = marked {
+    eprintln!(
+      "supervisor {agent} in chat {chat_id}: the handoff it lost was not written down: {}",
+      lost.detail
+    );
+  }
+
+  told(ground, agent, chat_id, why).await;
+}
+
+/// What a room's owed handover leaves once its generation opened: the program that stood on `session` let go, the
+/// reset it carried out settled and the debt with it.
+pub async fn carried_out(ground: &Ground, agent: &str, chat_id: i64, session: &str) {
+  let db = &ground.db;
+
+  super::run::let_go(ground, agent, &[session.to_owned()]).await;
+
+  if sessions::reset_waiting(db, agent, chat_id).await.unwrap_or(false)
+    && let Err(why) = sessions::settle_reset(db, agent, chat_id).await
+  {
+    eprintln!(
+      "supervisor {agent} in chat {chat_id}: the reset its handover carried out was not settled: {}",
+      why.detail
+    );
+  }
+
+  if let Err(why) = super::replacement::settle_room(db, agent, chat_id).await {
+    eprintln!("supervisor {agent} in chat {chat_id}: the handover owed was not let go: {}", why.detail);
+  }
+}
+
+// The harness session the room holds, where its handover is the one owed.
+async fn owed_session(ground: &Ground, agent: &str, chat_id: i64) -> Option<String> {
+  let db = &ground.db;
+  let owed = super::replacement::room_owed(db, agent, chat_id).await.ok().flatten()?;
+  let held = sessions::session(db, agent, chat_id).await.ok().flatten()?.harness?;
+
+  (held.id == owed.session).then_some(owed.session)
+}
+
+/// A handoff send a server before this one left in flight, come to its end: only one that ended answered hands its
+/// note over, and the receiver is told of the generation it opened. One the restart cut before it `reached` its
+/// program asked the session nothing, so a handover owed stays owed.
+pub async fn taken_up(
+  ground: &Ground,
+  flight: &InFlight,
+  why: Why,
+  came: &Came,
+  reached: bool,
+  log: &mut RunLog,
+) {
+  let (db, agent) = (&ground.db, flight.agent.as_str());
+  let Some(chat_id) = flight.chat_id else { return };
+
+  if overtaken::overtaken(db, agent, flight.started_at).await {
+    overtaken::take_back(db, &flight.run).await;
+    println!("supervisor {agent} in chat {chat_id}: its reset overtook the handoff");
+
+    return;
+  }
+
+  // Read before anything opens the next generation.
+  let owed = owed_session(ground, agent, chat_id).await;
+  let Came::Answered(reply) = came else {
+    let text = format!("the handoff's send did not end answered: {came:?}");
+
+    log
+      .write(
+        db,
+        Line {
+          kind: "end",
+          text: text.clone(),
+          state: Some("failed"),
+          ..Line::default()
+        },
+      )
+      .await;
+    eprintln!("supervisor {agent} in chat {chat_id}: {text}");
+
+    // The session was asked once, so the next generation opens without the note, as after a send made here.
+    if let Some(session) = owed.filter(|_| reached) {
+      opened_without_note(ground, agent, chat_id, why, false).await;
+      carried_out(ground, agent, chat_id, &session).await;
     }
-    Err(why) => {
-      log.write(&db, end(why.detail.clone(), "failed")).await;
-      eprintln!("supervisor {} in chat {chat_id}: the handoff failed: {}", supervisor.name, why.detail);
-      false
-    }
+
+    return;
+  };
+  let taken = Taken {
+    agent,
+    chat_id,
+    why,
+    seconds: u64::try_from((crate::now_ms() - flight.started_at) / 1000).unwrap_or_default(),
+  };
+
+  if taken.in_(db, log, trim(&reply.text)).await {
+    told(ground, agent, chat_id, why).await;
+  } else if owed.is_some() {
+    opened_without_note(ground, agent, chat_id, why, false).await;
+  }
+
+  if let Some(session) = owed {
+    carried_out(ground, agent, chat_id, &session).await;
   }
 }

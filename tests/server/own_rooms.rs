@@ -1642,6 +1642,7 @@ async fn a_linked_room_s_send_in_flight_holds_the_own_room_whose_session_carries
       ledger: None,
       job: None,
       seat: None,
+      handoff: None,
       started_at: now_ms(),
     },
   )

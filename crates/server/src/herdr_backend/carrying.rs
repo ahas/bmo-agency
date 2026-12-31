@@ -216,10 +216,8 @@ impl HerdrSessions {
         chat_id: room_id,
         ledger,
         job: send.context.job.as_ref().map(|job| job.job),
-        seat: match &scope {
-          Scope::Apart(apart) => apart.seat.clone(),
-          _ => None,
-        },
+        handoff: None,
+        seat: seat_of(&scope),
         started_at: at,
       },
     )
@@ -694,4 +692,12 @@ impl HerdrSessions {
 // The scopes whose files are laid on their node.
 fn takes_files(scope: &Scope) -> bool {
   matches!(scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_) | Scope::Agent)
+}
+
+// The seat a role session started with no slot stands on.
+fn seat_of(scope: &Scope) -> Option<String> {
+  match scope {
+    Scope::Apart(apart) => apart.seat.clone(),
+    _ => None,
+  }
 }

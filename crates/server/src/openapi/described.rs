@@ -28,6 +28,8 @@ pub struct Described {
   pub params: &'static [Param],
   /// The request body's type, where the route takes one.
   pub body: Option<Typed>,
+  /// Whether that body may be left out.
+  pub optional: bool,
   pub answers: &'static [Answered],
   /// The codes beside `unauthorized` the route can answer.
   pub codes: &'static [&'static str],
@@ -43,6 +45,7 @@ macro_rules! described {
     summary: $summary:expr,
     $(params: [$($param:expr),* $(,)?],)?
     $(body: $body:ident,)?
+    $(optional: $optional:literal,)?
     answers: [$($status:literal $(: $answer:ident)? $(+ $stream:ident)?),* $(,)?]
     $(, codes: [$($code:expr),* $(,)?])?
     $(,)?
@@ -56,6 +59,7 @@ macro_rules! described {
       summary: $summary,
       params: &[$($($param),*)?],
       body: $crate::described!(@typed $($body)?),
+      optional: false $(|| $optional)?,
       answers: &[$($crate::openapi::Answered {
         status: $status,
         body: $crate::described!(@typed $($answer)?),

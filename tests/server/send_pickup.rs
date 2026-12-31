@@ -26,11 +26,14 @@ use agency_server::run_pickup::{
   HookEnd, InFlight, OwnPane, at_start, hook_round_end, hooked_round, keep, kept, waited,
 };
 use agency_server::send_keys::{Claim, Settled};
+use agency_server::supervisor_run::handoff::Why;
+use agency_server::supervisor_run::replacement::{RoomOwed, owe_room, room_owed};
 use agency_server::supervisor_run::{prompt_change, sessions};
 use agency_testing::door::{answer, send_end};
 use agent_host::identity::ProcessIdentity;
 use agent_session::{Aside, FaultKind, SessionId, Sessions};
 use harness_providers::Machine;
+use policy::handoff::HANDOFF;
 use serde_json::{Value, json};
 
 use crate::support::common;
@@ -125,6 +128,7 @@ async fn a_picked_up_job_send_is_cut_with_the_surface_interrupt_and_no_stop_word
     ledger: None,
     job: Some(51),
     seat: None,
+    handoff: None,
     started_at,
   };
 
@@ -271,6 +275,7 @@ async fn stopped_placed_job(said: impl FnOnce() -> Vec<Value>) -> PlacedJob {
     ledger: None,
     job: Some(51),
     seat: None,
+    handoff: None,
     started_at,
   };
 
@@ -494,6 +499,7 @@ async fn a_picked_up_job_send_at_the_limit_menu_hands_back_a_limit_failure() {
     ledger: None,
     job: Some(51),
     seat: None,
+    handoff: None,
     started_at,
   };
 
@@ -593,9 +599,8 @@ async fn picked_up_at_the_menu(failure_hook: bool) {
     .await;
 
   // One of the two runs on a login that ended, carried by the account's token for the work nodes.
-  let on_token = failure_hook;
 
-  if on_token {
+  if failure_hook {
     scratch.run(r#"UPDATE "claude_accounts" SET "needs_login_at" = 1"#, vec![]).await;
 
     let file = accounts(scratch.db()).await.unwrap()[0].node_token_file(&ground.roots.data).unwrap();
@@ -681,6 +686,7 @@ async fn picked_up_at_the_menu(failure_hook: bool) {
     ledger: None,
     job: Some(51),
     seat: None,
+    handoff: None,
     started_at,
   };
 
@@ -744,7 +750,7 @@ async fn picked_up_at_the_menu(failure_hook: bool) {
       .iter()
       .map(|kept| (kept.window.name.as_str(), kept.window.utilization))
       .collect::<Vec<_>>(),
-    if on_token { vec![("seven_day", 1.0)] } else { vec![] },
+    if failure_hook { vec![("seven_day", 1.0)] } else { vec![] },
     "a token account's windows are kept as the send is handed back"
   );
 }
@@ -811,6 +817,7 @@ async fn a_word_put_into_a_picked_up_send_holds_its_run_open_until_the_record_ho
     ledger: None,
     job: Some(52),
     seat: None,
+    handoff: None,
     started_at,
   };
 
@@ -953,6 +960,7 @@ async fn picked_up_chat(status: &str) -> PickedUpChat {
       ledger: None,
       job: None,
       seat: None,
+      handoff: None,
       started_at,
     },
   )
@@ -1177,6 +1185,7 @@ async fn on_a_node_begun(run: &str, records: &[Value], node_status: &str, ago: i
     ledger: None,
     job: None,
     seat: None,
+    handoff: None,
     started_at,
   };
 
@@ -1544,6 +1553,7 @@ async fn a_picked_up_job_send_reads_its_long_record_once_and_then_what_it_gains(
     ledger: None,
     job: Some(54),
     seat: None,
+    handoff: None,
     started_at,
   };
 
@@ -1661,6 +1671,7 @@ async fn a_picked_up_job_send_ends_on_the_record_its_hooks_turn_to() {
     ledger: None,
     job: Some(55),
     seat: None,
+    handoff: None,
     started_at,
   };
 
@@ -1811,6 +1822,7 @@ async fn picked_up(
     ledger: None,
     job: Some(53),
     seat: None,
+    handoff: None,
     started_at,
   };
   // The program stands in a pane of its own on every reading, as the send's execution row names it.
@@ -2037,5 +2049,187 @@ async fn a_picked_up_job_send_cut_over_a_running_shell_keeps_it_and_kills_its_pr
       .collect();
 
     assert_eq!(kept, [(53, run, "b1")], "{read:?}");
+  }
+}
+
+// The receiver's handoff send goes out in the place where the send it cuts in on waits: picking up after a restart,
+// the waiting send is lost and ended, and the one writing keeps its run.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_lost_in_a_place_leaves_the_run_of_the_send_writing_there() {
+  let chat = picked_up_chat("working").await;
+
+  keep(
+    chat.scratch.db(),
+    &InFlight {
+      session: CHAT_SESSION.to_owned(),
+      run: "chat:-5:waiting".to_owned(),
+      key: None,
+      agent: "chat-agent".to_owned(),
+      chat_id: Some(-5),
+      ledger: None,
+      job: None,
+      seat: None,
+      handoff: None,
+      started_at: now_ms() - 2_000,
+    },
+  )
+  .await;
+
+  assert_eq!(at_start(&chat.ground).await.unwrap(), 2);
+  assert!(!kept(chat.scratch.db(), "chat:-5:waiting").await);
+  assert!(kept(chat.scratch.db(), &chat.run).await);
+  assert_eq!(read_run(&chat.place.path).unwrap().ended_at, None);
+}
+
+// A handoff send the restart left the program writing: nothing is taken until it ends answered, and then the next
+// generation opens on the whole note.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_handoff_send_hands_its_whole_note_to_the_next_generation() {
+  let chat = picked_up_chat("working").await;
+  let db = chat.scratch.db();
+  let room = async || sessions::session(db, "chat-agent", -5).await.unwrap().unwrap();
+
+  kept_handoff(&chat, now_ms()).await;
+  owe_handover(db).await;
+  chat
+    .scratch
+    .run(
+      r#"INSERT INTO "session_resets" ("agent", "chat_id", "asked_by", "asked_at", "reason")
+         VALUES ('chat-agent', -5, '7', 1, 'asked')"#,
+      vec![],
+    )
+    .await;
+  assert_eq!(at_start(&chat.ground).await.unwrap(), 1);
+  assert_eq!(room().await.generation, 1);
+
+  append(&chat.transcript, &[said("a", "The first half,")]);
+  assert_eq!(room().await.generation, 1);
+
+  append(
+    &chat.transcript,
+    &[
+      said("b", "the whole note."),
+      stamped(json!({ "type": "system", "subtype": "turn_duration" })),
+    ],
+  );
+  record_call(&chat.place.path, "stop", &chat.hook, now_ms(), false, None).unwrap();
+  chat.herdr_model.agent_status(&chat.pane, "done");
+
+  tokio::time::timeout(Duration::from_secs(10), async {
+    while kept(db, &chat.run).await {
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("the handoff send's end is taken");
+
+  let room = room().await;
+
+  assert_eq!(room.generation, 2);
+  assert!(room.handoff.as_deref().is_some_and(|note| note.contains("the whole note.")), "{room:?}");
+  // The reset the handover carried out waits no more, so no later send opens past the note.
+  assert!(!sessions::reset_waiting(db, "chat-agent", -5).await.unwrap());
+  assert_eq!(room_owed(db, "chat-agent", -5).await.unwrap(), None);
+}
+
+// A room's session and the handoff send kept for it, begun at `started_at`, as a restart leaves them.
+async fn kept_handoff(chat: &PickedUpChat, started_at: i64) {
+  chat
+    .scratch
+    .run(
+      r#"INSERT INTO "room_sessions"
+           ("agent", "chat_id", "generation", "opened_at", "harness_session", "harness_road")
+         VALUES ('chat-agent', -5, 1, 1, 's-1', 'claude-code::claude-sonnet-5')"#,
+      vec![],
+    )
+    .await;
+  keep(
+    chat.scratch.db(),
+    &InFlight {
+      session: CHAT_SESSION.to_owned(),
+      run: chat.run.clone(),
+      key: None,
+      agent: "chat-agent".to_owned(),
+      chat_id: Some(-5),
+      ledger: None,
+      job: None,
+      seat: None,
+      handoff: Some(Why::Limit),
+      started_at,
+    },
+  )
+  .await;
+}
+
+// A room's handover owed for its documents, of the session the room holds.
+async fn owe_handover(db: &sea_orm::DatabaseConnection) {
+  let owed = RoomOwed {
+    supervisor: "chat-agent".into(),
+    label: None,
+    pinned_model: None,
+    provider: "claude-code".into(),
+    model: "claude-sonnet-5".into(),
+    system: String::new(),
+    generation: indexmap::IndexMap::new(),
+    session: "s-1".into(),
+    placement: None,
+    why: Why::Documents,
+  };
+
+  owe_room(db, "chat-agent", -5, &owed).await.unwrap();
+}
+
+async fn comes_to_end(db: &sea_orm::DatabaseConnection, run: &str) {
+  tokio::time::timeout(Duration::from_secs(10), async {
+    while kept(db, run).await {
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("the handoff send is ended");
+}
+
+// A handoff send still waiting for its turn, behind the send writing in the place, as the restart came asked the
+// session nothing, so the handover stays owed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_handoff_send_cut_before_it_reached_its_program_leaves_the_handover_owed() {
+  let mut chat = picked_up_chat("working").await;
+  let db = chat.scratch.db().clone();
+
+  owe_handover(&db).await;
+  chat.run = "handoff:-5:waiting".to_owned();
+  kept_handoff(&chat, now_ms()).await;
+  assert_eq!(at_start(&chat.ground).await.unwrap(), 2);
+  comes_to_end(&db, &chat.run).await;
+
+  let room = sessions::session(&db, "chat-agent", -5).await.unwrap().unwrap();
+
+  assert_eq!(room.generation, 1);
+  assert!(room_owed(&db, "chat-agent", -5).await.unwrap().is_some());
+}
+
+// One still writing past the handoff's wait is stopped and hands nothing over: the session goes on as it was, or,
+// where the handover was owed, is not asked twice and opens on no note.
+#[tokio::test]
+async fn a_picked_up_handoff_send_past_its_bound_is_cut_and_leaves_no_note() {
+  let past = i64::try_from(HANDOFF.wait_seconds + 60).unwrap() * 1_000;
+
+  for (owed, generation) in [(false, 1), (true, 2)] {
+    let chat = picked_up_chat("working").await;
+    let db = chat.scratch.db();
+
+    if owed {
+      owe_handover(db).await;
+    }
+
+    kept_handoff(&chat, now_ms() - past).await;
+    append(&chat.transcript, &[said("a", "The first half,")]);
+    assert_eq!(at_start(&chat.ground).await.unwrap(), 1);
+    comes_to_end(db, &chat.run).await;
+
+    let room = sessions::session(db, "chat-agent", -5).await.unwrap().unwrap();
+
+    assert_eq!((room.generation, room.handoff), (generation, None), "owed: {owed}");
+    assert_eq!(room_owed(db, "chat-agent", -5).await.unwrap(), None);
   }
 }

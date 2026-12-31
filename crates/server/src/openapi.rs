@@ -289,7 +289,7 @@ fn written(path: &str, said: &Described, generator: &mut SchemaGenerator) -> Val
   }
   if let Some(made) = said.body {
     written["requestBody"] = json!({
-      "required": true,
+      "required": !said.optional,
       "content": { "application/json": { "schema": made(generator) } },
     });
   }

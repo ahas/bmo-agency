@@ -108,6 +108,9 @@ pub struct InFlight {
   /// The seat a role session started with no slot stands on, which nothing else keeps.
   #[serde(default)]
   pub seat: Option<String>,
+  /// Why the session hands over, where the send is the handoff send agency asks itself, whose answer is the note.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub handoff: Option<crate::supervisor_run::handoff::Why>,
   pub started_at: i64,
 }
 
@@ -212,6 +215,12 @@ impl Carrying {
     carried().insert(run.to_owned());
 
     Self(run.to_owned())
+  }
+}
+
+impl Carrying {
+  pub fn run(&self) -> &str {
+    &self.0
   }
 }
 

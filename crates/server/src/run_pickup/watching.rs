@@ -1,6 +1,7 @@
 //! A followed run watched to its end: its words, tools, rest and bounds.
 
 use super::*;
+use policy::handoff::HANDOFF;
 
 // An adopted send waited on until its end is handed back: read in its place, or in its pane of its own (`pane`),
 // its program the one in its pane of its own (`own`) wherever it is read. Its record is read into the run log
@@ -1102,7 +1103,12 @@ pub async fn over_bound(ground: &Ground, flight: &InFlight, answered: bool, now:
   }
 
   let Some(job) = flight.job else {
-    let minutes = RESIDENT_RUN.adopted_bound_minutes.max(1);
+    // A handoff send is waited on as long as its note is, since its room's sends wait behind it.
+    let minutes = match flight.handoff {
+      Some(_) => HANDOFF.wait_seconds / 60,
+      None => RESIDENT_RUN.adopted_bound_minutes,
+    }
+    .max(1);
 
     if now.saturating_sub(flight.started_at) < minutes_ms(minutes) {
       return None;

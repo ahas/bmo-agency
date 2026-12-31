@@ -13,6 +13,9 @@ use agency_server::herdr_backend::{HerdrSessions, agent_session, keep_agent_sess
 use agency_server::lines::place::Place;
 use agency_server::now_ms;
 use agency_server::places::{Ground, Places};
+use agency_server::run_pickup::{InFlight, forget, in_flight, keep};
+use agency_server::supervisor_run::handoff::Why;
+use agency_server::supervisor_run::sessions;
 use agent_session::{FaultKind, Scope, Send, SessionId, Sessions, Start};
 use serde_json::{Value, json};
 
@@ -58,6 +61,8 @@ struct Played {
   compact: Arc<Mutex<Compact>>,
   stands: Arc<AtomicUsize>,
   held_send: Arc<Mutex<bool>>,
+  // Whether the system's own lines wait to be answered.
+  held_lines: Arc<Mutex<bool>>,
   // Whether the next words end in the program's failure rather than an answer.
   fails: Arc<Mutex<bool>>,
 }
@@ -81,7 +86,9 @@ impl Played {
     self.herdr.agent_status(&self.pane, "working");
     written(record, &[user(words)]);
 
-    while *self.held_send.lock().unwrap() {
+    while *self.held_send.lock().unwrap()
+      || (words.starts_with("[session]") && *self.held_lines.lock().unwrap())
+    {
       tokio::time::sleep(Duration::from_millis(20)).await;
     }
 
@@ -208,6 +215,7 @@ pub(crate) struct Stand {
   compact: Arc<Mutex<Compact>>,
   stands: Arc<AtomicUsize>,
   held_send: Arc<Mutex<bool>>,
+  held_lines: Arc<Mutex<bool>>,
   pub(crate) fails: Arc<Mutex<bool>>,
   pub(crate) session: SessionId,
   _home: tempfile::TempDir,
@@ -248,6 +256,7 @@ impl Stand {
     let compact = Arc::new(Mutex::new(Compact::Folds));
     let stands = Arc::new(AtomicUsize::new(0));
     let held_send = Arc::new(Mutex::new(false));
+    let held_lines = Arc::new(Mutex::new(false));
     let fails = Arc::new(Mutex::new(false));
 
     herdr.agent_status(&pane, "idle");
@@ -260,6 +269,7 @@ impl Stand {
         compact: compact.clone(),
         stands: stands.clone(),
         held_send: held_send.clone(),
+        held_lines: held_lines.clone(),
         fails: fails.clone(),
       }
       .run(),
@@ -286,6 +296,7 @@ impl Stand {
       compact,
       stands,
       held_send,
+      held_lines,
       fails,
       session,
       _home: home,
@@ -484,4 +495,75 @@ fn only_a_program_that_folds_itself_is_refused_for_it() {
     agency_server::herdr_backend::folds_itself(&session, false).map(|fault| fault.kind),
     None
   );
+}
+
+// The handoff send agency asks itself stands among the sends in flight while it goes, so the server started after
+// this one takes its note.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rooms_handoff_send_is_kept_in_flight_until_its_note_is_taken() {
+  let stand = Stand::up_with(Scope::Room("-5".into()), vec![]).await;
+  let db = stand.scratch.db();
+
+  stand.scratch.run(r#"UPDATE "supervisors" SET "fold_ratio" = 0.1"#, vec![]).await;
+  *stand.held_lines.lock().unwrap() = true;
+  tokio::time::timeout(Duration::from_secs(60), stand.sessions.send(stand.send()))
+    .await
+    .expect("the send ends")
+    .unwrap();
+
+  let handing =
+    async || in_flight(db).await.unwrap().into_iter().find(|send| send.handoff == Some(Why::Limit));
+
+  within("the handoff send in flight", async {
+    while handing().await.is_none() {
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await;
+  *stand.held_lines.lock().unwrap() = false;
+  within("the note taken", async {
+    while handing().await.is_some() {
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await;
+
+  let room = sessions::session(db, AGENT, -5).await.unwrap().unwrap();
+
+  assert_eq!((room.generation, room.handoff.as_deref()), (2, Some("an answer")));
+}
+
+// A room's send waits out a handoff send standing for the room, one picked up after a restart among them, so the
+// session is not asked for its note again and the send opens after it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rooms_send_waits_out_a_handoff_send_standing_for_it() {
+  let stand = Stand::up_with(Scope::Room("-5".into()), vec![]).await;
+  let db = stand.scratch.db();
+  let standing = InFlight {
+    session: format!("{AGENT}@-5"),
+    run: "handoff:-5:1".into(),
+    key: None,
+    agent: AGENT.into(),
+    chat_id: Some(-5),
+    ledger: None,
+    job: None,
+    seat: None,
+    handoff: Some(Why::Limit),
+    started_at: now_ms(),
+  };
+
+  keep(db, &standing).await;
+
+  let send = stand.sessions.send(stand.send());
+
+  tokio::pin!(send);
+  assert!(
+    tokio::time::timeout(Duration::from_millis(500), &mut send).await.is_err(),
+    "the send waits"
+  );
+  forget(db, &standing.run, "its handoff came to an end").await;
+  tokio::time::timeout(Duration::from_secs(60), send)
+    .await
+    .expect("the send ends")
+    .unwrap();
 }

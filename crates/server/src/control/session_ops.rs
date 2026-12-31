@@ -30,6 +30,7 @@ use crate::lines::runner;
 use crate::lines::standing::session_ttl_ms;
 use crate::lines::worker::worker_run;
 use crate::places::{AgentRow, Ground};
+use crate::queue::stops::Stops;
 use crate::send_keys::{Claim, KeptEnd, Settled, Waiting};
 use crate::supervisor_run::own_rooms::Lane;
 use crate::worker_session::held as held_session;
@@ -2065,6 +2066,41 @@ pub fn interrupted(
   )
 }
 
+// The send standing under `key` in the session stopped by its own run, a send picked up across a restart among
+// them, and waited on as the interrupt of a session is; the session's other sends are left going.
+async fn interrupt_keyed(
+  ground: Arc<Ground>,
+  stops: Stops,
+  session: SessionId,
+  key: String,
+) -> Result<Response, Refused> {
+  let kept = crate::run_pickup::in_flight(&ground.db).await.map_err(Refused::failed)?;
+  let named = kept.into_iter().find(|send| {
+    send.session == session.0 && send.key.as_deref() == Some(key.as_str()) && send.job.is_none()
+  });
+  let Some(flight) = named else {
+    let why = format!("no send stands under that key in {session}");
+
+    return Ok(faulted(Fault {
+      kind: FaultKind::NoRun,
+      message: why,
+    }));
+  };
+
+  stops.cancel(&flight.run).await?;
+
+  let stop = &policy::run_stop::RUN_STOP;
+  let ended = ended_within(
+    || async { !ground.send_keys.holds(&session.0, &key) },
+    Duration::from_millis(stop.interrupt_wait_ms),
+    Duration::from_millis(stop.interrupt_look_ms),
+  )
+  .await;
+  let (status, body) = interrupted(&session, &flight.run, ended, None);
+
+  Ok(answer(status, body))
+}
+
 /// The run a session is carrying cut short: a stop stood over it, or only a cut where it is a job's still at work,
 /// and the run waited on, up to the interrupt's bound, so the answer says whether it ended.
 pub struct SessionInterrupt;
@@ -2073,8 +2109,15 @@ impl Route for SessionInterrupt {
   const METHOD: Method = Method::POST;
   const PATH: &'static str = "/sessions/{sessionId}/interrupt";
 
-  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
+
+    let asked = call.optional_body().await?;
+
+    if let Some(key) = asked.get("key").and_then(Value::as_str) {
+      return interrupt_keyed(call.ground_arc().clone(), call.stops(), session, key.to_owned()).await;
+    }
+
     let backend = backend(&call)?;
     let run = backend.output(&session).await.ok().map(|output| output.run).unwrap_or_default();
 
@@ -2103,8 +2146,10 @@ impl Route for SessionInterrupt {
 
 crate::moved!(SessionInterrupt {
   id: "createSessionsInterrupt",
-  summary: "Interrupt the run a session is carrying.",
+  summary: "Interrupt the run a session is carrying, or the send standing under a key.",
   params: [SESSION_ID_IN_PATH],
+  body: InterruptAsk,
+  optional: true,
   answers: [200: RunInterrupted, 202: RunInterrupted],
   codes: ["not-found", "no-run", "run-ended"],
 });

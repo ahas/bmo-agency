@@ -1314,7 +1314,7 @@
         "tags": [
           "sessions"
         ],
-        "summary": "Interrupt the run a session is carrying.",
+        "summary": "Interrupt the run a session is carrying, or the send standing under a key.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -1365,7 +1365,17 @@
               "description": ""
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterruptAsk"
+              }
+            }
+          }
+        }
       }
     },
     "/sessions/{sessionId}/words": {
@@ -42463,6 +42473,19 @@
           "assignmentId"
         ],
         "description": "The body that releases an assignment the harness will not run."
+      },
+      "InterruptAsk": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the send to stop, which stops that send alone, one picked up across a restart too."
+          }
+        },
+        "description": "What an interrupt names; with nothing named it interrupts the run the session is carrying."
       }
     },
     "responses": {

@@ -19,7 +19,11 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
 
     // The send answers the output read under the run it went in with, and a repeat of its send attaches to
     // it by its caller's key, from before its end is read until that end is handed back.
-    ground.outputs.begun(&SessionId(flight.session.clone()), &flight.run);
+    // A handoff send of agency's own is no send of the session's: its output is read by no one and it hears no
+    // words.
+    if flight.handoff.is_none() {
+      ground.outputs.begun(&SessionId(flight.session.clone()), &flight.run);
+    }
 
     if let Some(key) = &flight.key {
       ground.send_keys.stand(&flight.session, key);
@@ -123,7 +127,7 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
         carried_apart(ground, &flight, &place, own.as_ref()).await;
 
         // A job's send may hear no words, and only its live send knows which.
-        if flight.job.is_none() {
+        if flight.job.is_none() && flight.handoff.is_none() {
           let session = SessionId(flight.session.clone());
 
           crate::herdr_backend::remember_picked_up(ground, session, flight.run.clone());

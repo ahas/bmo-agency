@@ -5,6 +5,7 @@ use super::*;
 use crate::run_pickup::InFlight;
 use crate::watches::background_work::running_tasks;
 use crate::worker_session::warmth;
+use policy::resident_run::RESIDENT_RUN;
 
 impl HerdrSessions {
   // Held while a send of `agent` must wait: a replacement of its session being made outside any send.
@@ -394,6 +395,9 @@ impl HerdrSessions {
     let db = &ground.db;
 
     self.wait_room_settled(agent, chat_id).await;
+    // A handoff send standing, one picked up across agency's restart among them, is waited out rather than the
+    // session asked again.
+    self.wait_handoff_send(agent, chat_id).await;
 
     let Ok(Some(held)) = sessions::session(db, agent, chat_id).await else { return };
     let Some(harness) = held.harness.clone() else { return };
@@ -430,6 +434,20 @@ impl HerdrSessions {
     self.settle_room(agent, chat_id).await;
     // A pass that took the handover between the two is making it still.
     self.wait_room_settled(agent, chat_id).await;
+  }
+
+  async fn wait_handoff_send(&self, agent: &str, chat_id: i64) {
+    let db = &self.ground().db;
+    let poll = Duration::from_millis(RESIDENT_RUN.inbox_poll_ms);
+
+    while crate::run_pickup::in_flight(db)
+      .await
+      .unwrap_or_default()
+      .iter()
+      .any(|send| send.handoff.is_some() && send.agent == agent && send.chat_id == Some(chat_id))
+    {
+      tokio::time::sleep(poll).await;
+    }
   }
 
   // Held while a room's owed handover is being made by another pass.
@@ -814,38 +832,7 @@ impl HerdrSessions {
     let unwritten = after.is_some_and(|session| session.harness.map(|harness| harness.id) == before);
 
     if unwritten {
-      if let Err(why) = sessions::open_generation(&db, agent, chat_id).await {
-        eprintln!(
-          "supervisor {agent} in chat {chat_id}: the next generation did not open after the handover: {}",
-          why.detail
-        );
-      }
-
-      // The generation opened without the note it was owed: the receiver opens its first send on what it
-      // keeps of the room's answers (docs/sessions.md, 「A restart hands the session over」), unless the reset
-      // it carries out is clean, whose generation opens on nothing.
-      // The state is read by the id the room's sends go by, which a program of the room's own names apart.
-      let own = crate::supervisor_run::own_rooms::place_key(agent, &chat_id.to_string());
-      let id = match crate::supervisor_run::own_rooms::room_place(&db, agent, chat_id).await {
-        Ok(place) if place == own => {
-          crate::supervisor_run::own_rooms::session_id(agent, &chat_id.to_string())
-        }
-        _ => sessions::room_session_id(agent, chat_id),
-      };
-      let marked = match why {
-        Why::CleanReset => Ok(()),
-        _ if cold => crate::supervisor_run::replacement::skip(&db, &id, now_ms()).await,
-        _ => crate::supervisor_run::replacement::lose(&db, &id).await,
-      };
-
-      if let Err(lost) = marked {
-        eprintln!(
-          "supervisor {agent} in chat {chat_id}: the handoff it lost was not written down: {}",
-          lost.detail
-        );
-      }
-
-      crate::supervisor_run::handoff::told(&ground, agent, chat_id, why).await;
+      crate::supervisor_run::handoff::opened_without_note(&ground, agent, chat_id, why, cold).await;
     }
 
     if why == Why::Cold {
@@ -866,17 +853,6 @@ impl HerdrSessions {
 
     // The program stood on the session that went, so it ends with it (docs/supervisors.md, 「The program on an
     // ended session」), and a reset the room waited for is what the handover carried out.
-    let_go(&ground, agent, std::slice::from_ref(&owed.session)).await;
-
-    if sessions::reset_waiting(&db, agent, chat_id).await.unwrap_or(false)
-      && let Err(why) = sessions::settle_reset(&db, agent, chat_id).await
-    {
-      eprintln!(
-        "supervisor {agent} in chat {chat_id}: the reset its handover carried out was not settled: {}",
-        why.detail
-      );
-    }
-
-    settled.await;
+    crate::supervisor_run::handoff::carried_out(&ground, agent, chat_id, &owed.session).await;
   }
 }

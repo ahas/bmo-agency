@@ -997,7 +997,7 @@ is what that person and the supervisor's owner may use. A run's session token ta
 | DELETE | `/sessions/{sessionId}` | End a session, or clear a room's session. |
 | POST | `/sessions/{sessionId}/messages` | Send a message into a session and be answered with its end. |
 | GET | `/sessions/{sessionId}/output` | What the session's current or last run has written so far. |
-| POST | `/sessions/{sessionId}/interrupt` | Interrupt the run a session is carrying. |
+| POST | `/sessions/{sessionId}/interrupt` | Interrupt the run a session is carrying, or the send standing under a key. |
 | POST | `/sessions/{sessionId}/words` | Push words into the session's working run. |
 | GET | `/sessions/{sessionId}/words` | Which of the pushed words the run's program has not read. |
 | POST | `/sessions/{sessionId}/files` | Where the session's program opens a file of this machine. |
@@ -1354,6 +1354,11 @@ send act on the run going now; each answers `unknown-session` where the id names
 on it is cut in a stop's place: a working send is cut and read on, a resting one is told and goes on waiting, and
 the answer below then reads a send still going as `202` (`docs/agent-control.md`, 「An interrupt ends no job's
 session」).
+
+**An interrupt may name a send by its key.** A body `InterruptAsk` with `key` stops the send standing under that
+key in the session and no other, one picked up across a restart included, which the session's current run does not
+name. It is answered as below, and 409 `no-run` where no send stands under that key. With no body, or none naming a
+key, the run the session is carrying is interrupted.
 
 **The interrupt says whether the send has ended.** Any other send gets a stop over its run, which the send reads
 wherever it stands — waiting for its card or its node, in its program, or after its program's end while the

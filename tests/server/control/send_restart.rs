@@ -83,6 +83,7 @@ async fn left_in_flight(scratch: &Scratch, place: &Place, program: &Program, run
       ledger: None,
       job: None,
       seat: None,
+      handoff: None,
       started_at: now_ms() - 1_000,
     },
   )
@@ -339,6 +340,7 @@ async fn a_picked_up_role_session_still_shows_on_its_seat() {
       ledger: None,
       job: None,
       seat: Some("producer-01".into()),
+      handoff: None,
       started_at: now_ms() - 1_000,
     },
   )
@@ -353,4 +355,51 @@ async fn a_picked_up_role_session_still_shows_on_its_seat() {
     (200, Some(true), Some(1)),
     "{role}"
   );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_send_is_stopped_by_its_own_key_and_by_no_other() {
+  let home = tempfile::tempdir().unwrap();
+  let scratch = Scratch::new().await;
+  let place = Place::of(&home.path().join("data"), "agent-b");
+  let program = Program::stand();
+
+  left_in_flight(&scratch, &place, &program, "chat:5:1", "handoff-1").await;
+
+  let server = server(home.path(), &scratch);
+  let interrupt = |key: &str| {
+    reqwest::Client::new()
+      .post(format!("http://127.0.0.1:{}/sessions/{SESSION}/interrupt", server.port))
+      .bearer_auth(TOKEN)
+      .json(&json!({ "key": key }))
+      .send()
+  };
+  let stopped = async || {
+    store::all(
+      scratch.db(),
+      r#"SELECT 1 FROM "settings" WHERE "key" = 'execution_cancel:chat:5:1'"#,
+      vec![],
+    )
+    .await
+    .unwrap()
+    .len()
+  };
+
+  let other = interrupt("handoff-2").await.unwrap();
+
+  assert_eq!(other.status(), 409);
+  assert_eq!(other.json::<Value>().await.unwrap()["code"], "no-run");
+  assert_eq!(stopped().await, 0);
+
+  let (answered, ()) = tokio::join!(interrupt("handoff-1"), async {
+    while stopped().await == 0 {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    answer(&place);
+  });
+  let answered = answered.unwrap();
+
+  assert_eq!(answered.status(), 200);
+  assert_eq!(answered.json::<Value>().await.unwrap()["run"], "chat:5:1");
 }

@@ -612,6 +612,18 @@ impl Call {
 
     serde_json::from_slice(&bytes).map_err(|_| Refused::failed(CONTROL_WORDS.request.not_json.as_str()))
   }
+
+  /// The body of a route that may be asked with none, an empty object where it was.
+  pub async fn optional_body(&mut self) -> Result<Value, Refused> {
+    let body = std::mem::take(self.request.body_mut());
+    let bytes = axum::body::to_bytes(body, BODY_LIMIT).await.map_err(Refused::failed)?;
+
+    if bytes.is_empty() {
+      return Ok(Value::Object(serde_json::Map::new()));
+    }
+
+    serde_json::from_slice(&bytes).map_err(|_| Refused::failed(CONTROL_WORDS.request.not_json.as_str()))
+  }
 }
 
 // The most a body read whole may carry: 128 MiB.

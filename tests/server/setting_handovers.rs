@@ -172,6 +172,7 @@ async fn a_road_moved_while_the_room_carries_a_send_signals_nothing_and_hands_ov
     ledger: None,
     job: None,
     seat: None,
+    handoff: None,
     started_at: agency_server::now_ms(),
   };
 

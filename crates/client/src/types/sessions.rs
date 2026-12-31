@@ -148,6 +148,15 @@ pub struct RunOutput {
   pub waiting: Option<RunWaiting>,
 }
 
+/// What an interrupt names; with nothing named it interrupts the run the session is carrying.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InterruptAsk {
+  /// The key of the send to stop, which stops that send alone, one picked up across a restart too.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub key: Option<String>,
+}
+
 /// RunInterrupted: the answer to interrupting a session's run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

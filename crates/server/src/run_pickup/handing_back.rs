@@ -1,6 +1,7 @@
 //! A run's end handed back: its rows closed, its spend told and the dead reaped.
 
 use super::*;
+use crate::supervisor_run::handoff::Why;
 use crate::supervisor_run::prompt_change;
 
 // A number of minutes in milliseconds, held at the largest a moment holds.
@@ -185,6 +186,10 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
     log.write(db, Line::note(NOTED)).await;
   }
 
+  if let Some(why) = flight.handoff {
+    return hand_back_note(ground, place, flight, why, &came, &mut log).await;
+  }
+
   log
     .write(
       db,
@@ -203,8 +208,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
     .await;
 
   close_rows(ground, &flight.run, answered).await;
-
-  let _ = end_run(&place.path, now_ms());
+  close_place_run(place, flight);
   crate::herdr_backend::forget_carried(ground, &SessionId(flight.session.clone()));
   crate::herdr_backend::forget_picked_up(ground, &SessionId(flight.session.clone()), &flight.run);
 
@@ -297,6 +301,36 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
   }
 
   forget(db, &flight.run, "its end was handed back").await;
+}
+
+// The place's run closed where it is this send's: a send that waited on another in the same place ends without
+// closing the other's.
+fn close_place_run(place: &Place, flight: &InFlight) {
+  if run_of(place, flight).is_some() {
+    let _ = end_run(&place.path, now_ms());
+  }
+}
+
+// A picked-up handoff send ends as its live one does: its note taken in, and no send's end told to anyone.
+async fn hand_back_note(
+  ground: &Ground,
+  place: &Place,
+  flight: &InFlight,
+  why: Why,
+  came: &Came,
+  log: &mut RunLog,
+) {
+  if let Came::Answered(reply) = came {
+    spend_told(ground, flight, reply).await;
+  }
+
+  close_rows(ground, &flight.run, matches!(came, Came::Answered(_))).await;
+  // The place records a run once its program is handed it.
+  let reached = run_of(place, flight).is_some();
+
+  close_place_run(place, flight);
+  crate::supervisor_run::handoff::taken_up(ground, flight, why, came, reached, log).await;
+  forget(&ground.db, &flight.run, "its handoff came to an end").await;
 }
 
 // A limit a picked-up send ended on rests its login as one the account walk passes over does: the login its

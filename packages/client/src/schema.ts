@@ -325,7 +325,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Interrupt the run a session is carrying. */
+        /** Interrupt the run a session is carrying, or the send standing under a key. */
         post: operations["createSessionsInterrupt"];
         delete?: never;
         options?: never;
@@ -13197,6 +13197,11 @@ export interface components {
             /** Format: int64 */
             assignmentId: number;
         };
+        /** @description What an interrupt names; with nothing named it interrupts the run the session is carrying. */
+        InterruptAsk: {
+            /** @description The key of the send to stop, which stops that send alone, one picked up across a restart too. */
+            key?: string | null;
+        };
     };
     responses: {
         /** @description access-unchecked */
@@ -15433,7 +15438,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InterruptAsk"];
+            };
+        };
         responses: {
             /** @description Answered. */
             200: {

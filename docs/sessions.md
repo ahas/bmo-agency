@@ -27,6 +27,11 @@ statements below about either are kept for a rollback to the road a deployment l
     pickup below would find nothing to attach to: a send still in agency's own hands, waiting for its card,
     for the handoff of the session it replaces, or for its program to stand and take it. The pickup's own
     reading of the send's place decides it, so the count and the pickup never disagree.
+  - **A room's own handoff send is picked up as any send is:** its note is taken only where the run ended
+    answered, within the handoff's `wait_seconds` of its start (`policy/handoff.toml`), past which it is stopped;
+    the room's sends wait behind it. A handover that was owed is not asked twice: one that reached its program and
+    left no note opens the next generation without it, and one the restart cut before it reached the program
+    stays owed.
   - **What is not:** a send a program has taken, which the next server picks up and its caller re-attaches
     to; a running job, below; a send of a supervisor that no longer stands, which ends with its removal
     (`docs/supervisors.md`, 「Adding and removing a supervisor」); the receiver's own work, which an agency
