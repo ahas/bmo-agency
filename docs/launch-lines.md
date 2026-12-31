@@ -34,7 +34,9 @@
   the model, the effort level and the thinking its road names (`docs/provider-order.md`, 「Effort and
   thinking」). On Claude Code the level is the
   `--effort` word and thinking off is `MAX_THINKING_TOKENS=0` in the environment, handed to the pane the
-  program stands in beside the line's own variables, so no flag moves that is not already the line's. Where the entry names nothing, each line below is as written: a road naming no
+  program stands in beside the line's own variables, so no flag moves that is not already the line's. Off leaves
+  thinking out only on a model that takes it off: another decides for itself at its effort level whether to think.
+  Where the entry names nothing, each line below is as written: a road naming no
   effort hands the program no `--effort` word at all, and it stands at its own level. A pieces-shaped send reads
   its road the same way as a window-shaped one, its effort and its thinking taken from the road it goes out on.
 - **A road's thinking budget is the environment's on Claude Code's own road.** A road naming one hands the

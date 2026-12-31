@@ -4,9 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use clap::{Arg, ArgAction, Command};
 use policy::door_words::DOOR_WORDS;
 use regex::Regex;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::behind::session_of;
 use super::tool_brief::{session_name, tool_named};
@@ -54,6 +55,17 @@ fn asks(words: &str) -> bool {
         || said.asks.iter().any(|opening| rest.starts_with(opening))
     })
   })
+}
+
+/// Whether a prompt's words are all said and wait for an answer: its last line that asks or is a part said.
+pub(crate) fn waits(words: &str) -> bool {
+  let said = &DOOR_WORDS.talk_guard;
+
+  words
+    .lines()
+    .rev()
+    .find(|line| asks(line) || HEAD.find(line).is_some_and(|head| head.as_str().contains(&said.part)))
+    .is_some_and(asks)
 }
 
 fn written(file: &Path, text: &str) {
@@ -122,39 +134,101 @@ pub fn ended(place: &Path, payload: &Value) {
 /// tool or the program's own name for it.
 pub fn called(payload: &Value) -> Option<String> {
   let name = payload.get("tool_name").and_then(Value::as_str)?;
-  let shell_answer = (name == "Bash")
-    .then(|| payload.pointer("/tool_input/command").and_then(Value::as_str))
-    .flatten()
-    .and_then(answer_in);
+  let shell_answer = shell_command(payload).and_then(answer_in).map(|(tool, _)| tool);
 
   shell_answer.or_else(|| tool_named(payload)).or_else(|| Some(name.to_owned()))
 }
 
-fn answer_in(command: &str) -> Option<String> {
-  split(command)
+fn shell_command(payload: &Value) -> Option<&str> {
+  (payload.get("tool_name").and_then(Value::as_str) == Some("Bash"))
+    .then(|| payload.pointer("/tool_input/command").and_then(Value::as_str))
+    .flatten()
+}
+
+// The call a shell line makes that answers or decides on held lines, with its arguments: a spoken one first.
+fn answer_in(command: &str) -> Option<(String, Value)> {
+  let said = &DOOR_WORDS.talk_guard;
+  let calls: Vec<(String, Value)> = split(command)
     .commands
     .iter()
     .filter_map(|command| program_of(&command.words))
-    .find_map(|run| {
-      let mut args = run.args.iter().map(|arg| unquoted(arg));
-      let used = run.program == "bmo" && args.next().is_some_and(|word| word == "use");
+    .filter(|run| run.program == "bmo")
+    .filter_map(|run| used(run.args.iter().map(|arg| unquoted(arg).to_string())))
+    .collect();
+  let spoken = calls.iter().position(|(tool, _)| said.speaks.contains(tool));
+  let held = calls.iter().position(|(tool, _)| *tool == said.holds);
 
-      used
-        .then(|| args.next())
-        .flatten()
-        .map(|tool| tool.to_string())
-        .filter(|tool| DOOR_WORDS.talk_guard.speaks.contains(tool))
-    })
+  spoken.or(held).and_then(|at| calls.into_iter().nth(at))
 }
 
-/// What a call is refused with before it runs, or nothing. A call that answers aloud settles what is owed; the
-/// first other call over owed words is refused, and that once for them.
+// The tool and arguments of a `bmo use` line, its program's words behind it.
+fn used(words: impl Iterator<Item = String>) -> Option<(String, Value)> {
+  let found = Command::new("bmo")
+    .no_binary_name(true)
+    .ignore_errors(true)
+    .subcommand(
+      Command::new("use")
+        .ignore_errors(true)
+        .arg(Arg::new("tool"))
+        .arg(Arg::new("json").long("json"))
+        .arg(Arg::new("arg").long("arg").action(ArgAction::Append)),
+    )
+    .try_get_matches_from(words)
+    .ok()?;
+  let used = found.subcommand_matches("use")?;
+  let tool = used.get_one::<String>("tool")?.clone();
+  let mut input = used
+    .get_one::<String>("json")
+    .and_then(|text| serde_json::from_str::<Value>(text).ok())
+    .filter(Value::is_object)
+    .unwrap_or_else(|| json!({}));
+
+  for (key, value) in used
+    .get_many::<String>("arg")
+    .into_iter()
+    .flatten()
+    .filter_map(|arg| arg.split_once('='))
+  {
+    input[key] = json!(value);
+  }
+
+  Some((tool, input))
+}
+
+/// Whether a call of the program's says a line aloud.
+pub(crate) fn speaks(name: &str, input: &Value) -> bool {
+  called(&json!({ "tool_name": name, "tool_input": input }))
+    .is_some_and(|tool| DOOR_WORDS.talk_guard.speaks.contains(&tool))
+}
+
+// Whether a call decides on held lines without keeping them, which says nothing to him.
+fn lets_go(payload: &Value) -> bool {
+  let said = &DOOR_WORDS.talk_guard;
+  let input = shell_command(payload)
+    .and_then(answer_in)
+    .map(|(_, input)| input)
+    .or_else(|| payload.get("tool_input").cloned());
+
+  input.is_none_or(|input| input.get("act").and_then(Value::as_str) != Some(said.keeps.as_str()))
+}
+
+/// What a call is refused with before it runs, or nothing. A call that answers aloud, or keeps the held lines that
+/// then sound, settles what is owed; the first other call over owed words is refused, and that once for them. A
+/// call that only lets held lines go runs and leaves the answer owed.
 pub fn before_call(place: &Path, payload: &Value) -> Option<String> {
   take_new(place, payload);
 
-  let speaks = called(payload).is_some_and(|tool| DOOR_WORDS.talk_guard.speaks.contains(&tool));
+  let said = &DOOR_WORDS.talk_guard;
+  let tool = called(payload);
+  let holds = tool.as_ref() == Some(&said.holds);
+
+  if holds && lets_go(payload) {
+    return None;
+  }
+
+  let answers = holds || tool.is_some_and(|tool| said.speaks.contains(&tool));
   // Removing is the claim: of two calls at once only one finds it.
   let was_owed = std::fs::remove_file(owed(place)).is_ok();
 
-  (was_owed && !speaks).then(|| DOOR_WORDS.talk_guard.refused.clone())
+  (was_owed && !answers).then(|| said.refused.clone())
 }

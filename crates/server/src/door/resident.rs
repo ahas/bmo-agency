@@ -70,7 +70,7 @@ use super::record::{
 };
 use super::stall::Standstill;
 use super::stand::{Interrupt, end_program, interrupt_program, person_send_done, stand_resident};
-use super::tool_clock::{RestCall, RestClock};
+use super::tool_clock::{RestCall, RestClock, tool_uses};
 use super::word_timing::{self, WordTiming};
 use crate::control::claude_accounts;
 use crate::door::talk_times::TalkTimes;
@@ -83,6 +83,7 @@ use crate::places::home::{Home, METADATA_SOURCE, short_title};
 use crate::places::trust::{Trust, approve_key, config_file, trust_folder};
 use crate::supervisor_run::own_rooms::live_place_room;
 use crate::usage_windows::{TokenReadings, account_on_token};
+use crate::verbs::talk_guard;
 use crate::worker_session::fold::FOLD_WORD;
 use crate::worker_session::warmth;
 

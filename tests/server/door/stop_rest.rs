@@ -1472,6 +1472,67 @@ async fn a_word_asked_to_be_read_at_once_is_pressed_on_into_the_working_program(
   assert!(matches!(ended, Ending::Answered { .. }), "the send answers: {ended:?}");
 }
 
+// A live talk's prompt put behind a program waiting on a tool is pressed on into it where its words are said to their
+// end and wait for an answer; never while the program writes or says a line.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_live_talk_s_prompt_behind_a_waiting_program_is_pressed_on_into_it() {
+  const PART: &str = "[chat:-100][voice][user:7][message:-1][live][time:01-01 10:00:00]: what came in?";
+  const MORE: &str = "[chat:-100][voice][user:7][message:-2][live][more][time:01-01 10:00:01]: and then";
+  const NOTE: &str = "[live-talk][time:01-01 10:00]: [live-talk] The working session renewed its note.";
+  let call = |name: &str, input: Value| {
+    json!({ "type": "assistant", "message": { "id": "m-1", "model": "claude-sonnet-5", "role": "assistant",
+      "content": [{ "type": "tool_use", "id": "t_open", "name": name, "input": input }] } })
+  };
+  let looking = || call("Bash", json!({ "command": "date" }));
+  let speaking = call("Bash", json!({ "command": "bmo use bmo/speak --json '{}'" }));
+  let finished = format!("{PART}\n[live-talk] His turn is over.");
+  let cases = [
+    ("said", finished.clone(), Some(looking()), 1),
+    ("note", NOTE.to_owned(), Some(looking()), 0),
+    ("more", format!("{PART}\n{MORE}"), Some(looking()), 0),
+    ("speaking", finished.clone(), Some(speaking), 0),
+    ("writing", finished, None, 0),
+  ];
+
+  for (name, prompt, open, presses) in cases {
+    let mut stage = standing_stage_at("live--100_agent", &format!("behind-{name}")).await;
+
+    stage.send.line = "chat".into();
+    stage.send.prompt = prompt.clone();
+    append(&stage.record, &[handed(NOTICE)]);
+    append(&stage.record, &open.into_iter().collect::<Vec<_>>());
+    stage.herdr.agent_status(&stage.pane, "working");
+
+    let herdr = stage.herdr.clone();
+    let record = stage.record.clone();
+    let pane = stage.pane.clone();
+    let run = stage.send.name.clone();
+    let writing = tokio::spawn(async move {
+      comes_to("the prompt goes into the working program", || !herdr.prompts().is_empty()).await;
+      append(&record, &[queued("enqueue", &prompt)]);
+
+      // Words offered after it are taken only once the prompt is dealt with.
+      let word = pushed(&herdr, &run, "one more thing", vec![]).await;
+
+      append(&record, &[queued("enqueue", "one more thing")]);
+      assert_eq!(word.await.unwrap(), AsideOutcome::Delivered);
+
+      let pressed = herdr.keys().iter().filter(|(_, keys)| keys == &["ctrl+x", "ctrl+s"]).count();
+
+      assert_eq!(pressed, presses, "{name}: {:?}", herdr.keys());
+      append(&record, &absorbed(&prompt));
+      append(&record, &absorbed("one more thing"));
+      append(&record, &[answer("Both taken in."), send_end()]);
+      herdr.agent_status(&pane, "idle");
+    });
+    let notes = Arc::new(Mutex::new(Vec::new()));
+    let (ended, ()) =
+      put_unstopped(&stage.ground, &stage.send, &stage.herdr, &stage.record, &notes, writing).await;
+
+    assert!(matches!(ended, Ending::Answered { .. }), "{name}: {ended:?}");
+  }
+}
+
 // The program's own work can end with the prompt still queued behind it: that end closes no run and answers no
 // send, and words offered then still go in.
 #[tokio::test(flavor = "multi_thread")]

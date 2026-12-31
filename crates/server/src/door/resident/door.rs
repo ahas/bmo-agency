@@ -29,6 +29,21 @@ impl OwnAnswers {
   }
 }
 
+// Whether the program's latest message only waits on a tool it called: it writes nothing meanwhile, and no line
+// of it is on its way to be said.
+fn waits_on_tool(records: &[Value]) -> bool {
+  let message = |record: &Value| {
+    (record.get("type").and_then(Value::as_str) == Some("assistant")
+      && record.get("isSidechain").and_then(Value::as_bool) != Some(true))
+    .then(|| record.pointer("/message/id").cloned())
+  };
+  let Some(latest) = records.iter().rev().find_map(message) else { return false };
+  let first = records.iter().position(|record| message(record).as_ref() == Some(&latest)).unwrap_or(0);
+  let open = tool_uses(records, first);
+
+  !open.is_empty() && !open.iter().any(|call| talk_guard::speaks(&call.name, &call.input))
+}
+
 // One send's state as it is watched.
 pub(super) struct Door<'a, W: Watch> {
   pub(super) ground: &'a Ground,
@@ -1188,14 +1203,40 @@ impl<W: Watch> Door<'_, W> {
     said
   }
 
-  // Presses the keys that have the program read a word it holds queued, on a line that reads its background
-  // work apart and only while herdr reads it working: a program at rest takes the word by itself, and one
-  // stopped on a question is not to be typed at.
+  // A prompt typed behind work the program is at. A live talk's words that wait for an answer are pressed on into
+  // it where it is only waiting on a tool: while it writes, the keys would drop a line half written.
+  pub(super) async fn type_behind(
+    &mut self,
+    pane: &str,
+    from: usize,
+    lead: &str,
+    text: &str,
+  ) -> Result<Value, Fault> {
+    self.hand(true);
+    self.pushing(true);
+
+    let said = self.type_marked(pane, from, from, lead, text, self.send.timings.poll).await;
+
+    if said.is_ok() && self.talk.is_some() && talk_guard::waits(text) && waits_on_tool(self.lines()) {
+      self.press(pane, from).await;
+    }
+
+    said
+  }
+
   async fn press_on(&mut self, pane: &str, at: usize, mut timing: WordTiming) {
     if word_written_down(self.lines(), at) {
       timing.seen(at);
     }
 
+    self.press(pane, at).await;
+    self.timed.push(timing);
+  }
+
+  // Presses the keys that have the program read a word it holds queued, on a line that reads its background
+  // work apart and only while herdr reads it working: a program at rest takes the word by itself, and one
+  // stopped on a question is not to be typed at.
+  async fn press(&mut self, pane: &str, at: usize) {
     let keys = send_now_keys(&self.send.provider);
     let queued = sends_owed(self.lines().get(at..).unwrap_or_default(), Notices::Apart).queued > 0;
 
@@ -1208,8 +1249,6 @@ impl<W: Watch> Door<'_, W> {
     {
       println!("{}: the keys to read a word at once did not go: {fault}", self.send.name);
     }
-
-    self.timed.push(timing);
   }
 
   // Each word put in to be read at once is logged once the record shows it taken.

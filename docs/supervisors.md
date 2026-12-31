@@ -422,8 +422,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   `liveRoad` names or else the supervisor's own, in the shape of the supervisor's own scope.
 - **Its program answers at once.** It takes its model from the road the session opens on, and its effort,
   thinking and advisor from the settings alone (「Its settings」), whatever the road, the row or the room names, so
-  a talk whose settings name nothing runs at the lowest level its model takes, without thinking or an advisor. It
-  lists `bmo/speak`, `bmo/talk_report` and `bmo/held_line` by name (`live_shown` in `policy/run-lines.toml`).
+  a talk whose settings name nothing runs at the lowest level its model takes, with thinking off and no advisor.
+  Off leaves thinking out only on a model that takes it off; another decides for itself at that level whether to
+  think. The program lists `bmo/speak`, `bmo/talk_report` and `bmo/held_line` by name (`live_shown` in `policy/run-lines.toml`).
 - **A start decides whether the talk goes on in the session kept.** It does while the model's cache is warm (an
   hour where its provider declares no lifetime), the road and login are those it opened on, the settings give it
   the model, effort, thinking and advisor it opened with, what its prefix is composed of has not changed and its

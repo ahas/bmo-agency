@@ -468,9 +468,7 @@ pub(super) async fn watch_run<W: Watch>(
       };
 
       if behind {
-        door.hand(true);
-        door.pushing(true);
-        door.type_marked(pane, from, from, &lead, &send.prompt, send.timings.poll).await
+        door.type_behind(pane, from, &lead, &send.prompt).await
       } else {
         door.put_words(pane, from, from, &lead, &send.prompt).await
       }

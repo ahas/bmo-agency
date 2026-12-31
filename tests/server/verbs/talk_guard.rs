@@ -168,3 +168,28 @@ async fn words_recorded_as_a_user_line_are_refused_over_once() {
   assert!(talk.refused(lookup()).await);
   assert!(!talk.refused(lookup()).await);
 }
+
+#[tokio::test]
+async fn held_lines_kept_are_an_answer_and_held_lines_dropped_leave_it_owed() {
+  let talk = Talk::new();
+  let tool = |act: &str| json!({ "tool_name": "mcp__bmo__held_line", "tool_input": { "act": act } });
+  let shell = |words: &str| {
+    json!({ "tool_name": "Bash",
+    "tool_input": { "command": format!("bmo use bmo/held_line {words}") } })
+  };
+
+  for kept in [tool("keep"), shell(r#"--json '{"act":"keep"}'"#), shell("--arg act=keep")] {
+    talk.hears(PART).await;
+
+    assert!(!talk.refused(kept.clone()).await, "{kept}");
+    assert!(!talk.refused(lookup()).await, "{kept}");
+  }
+
+  for dropped in [tool("drop"), shell(r#"--json '{"act":"drop"}'"#)] {
+    talk.hears(PART).await;
+
+    assert!(!talk.refused(dropped.clone()).await, "{dropped}");
+    assert!(talk.refused(lookup()).await, "{dropped}");
+    assert!(!talk.refused(lookup()).await, "{dropped}");
+  }
+}

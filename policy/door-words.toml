@@ -160,4 +160,6 @@ part = "[live]"
 unfinished = "[more]"
 asks = ["[live-talk] He has stopped", "[live-talk] Your line "]
 speaks = ["bmo/speak"]
+holds = "bmo/held_line"
+keeps = "keep"
 refused = "answer owed: his words in the live talk have no answer, this call was not run"

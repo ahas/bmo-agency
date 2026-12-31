@@ -1080,6 +1080,9 @@ The owner's words:
   that reads its background work apart, and only while herdr reads the program working. Each such word is
   logged once: `offeredMs` from the offer to the keys, `queuedMs` to the record holding it, `takenMs` from
   there to the program reading it.
+  A live talk's own prompt put behind the program's work is pressed on the same way, where its words are said to
+  their end and wait for an answer, and the program's latest message only waits on a tool other than `speak`: while
+  the program writes, or says a line, no key goes.
 - **A word that lands after the end anyway is still the round's.** The end can come between that
   last reading and the keys reaching the program, which then submits the word as a prompt of its
   own. The bot marks the run in the place as handed a word just before typing it, and takes the mark
@@ -5576,6 +5579,8 @@ Launch adapters require an installed archive before opening included work. Refus
 - **While they have none, the first call other than `speak` is refused,** once for those words, with a line saying
   an answer is owed; what to do then stands on the live talk's page. A `speak` call, made as the tool or through `bmo use`, and the send's end settle them. A subagent's call
   is never refused.
+- **A decision on held lines is never refused.** `held_line` with `keep` settles the words, since the held lines then
+  sound; with any other `act` it runs and leaves the answer owed.
 
 ## A recall that falls behind is told to the owner
 

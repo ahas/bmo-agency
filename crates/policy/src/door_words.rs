@@ -163,6 +163,9 @@ pub struct TalkGuard {
   /// The openings of the talk's instructions that ask for an answer.
   pub asks: Vec<String>,
   pub speaks: Vec<String>,
+  /// The tool that decides on lines held unsounded, and its word that lets them sound.
+  pub holds: String,
+  pub keeps: String,
   pub refused: String,
   /// How the instruction that opens a talk begins.
   pub opening: String,
