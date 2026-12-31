@@ -3,14 +3,16 @@
 //! put through a stand-in of `bmo-pocket` under the version the runner placed, the runner pointed at it, an update
 //! moving both, going back to the version before, and a removal taking it out at home and on the machine; a person
 //! with no runner, one whose chain withholds personal apps, and one whose app asks for a permission their chain leaves
-//! off refused.
+//! off refused; and an MCP server of a plugin placed with its secret, removed and adopted through the installed items.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use agency_server::personal_apps;
+use agency_server::installed_items::{self, Fault as ItemFault, Placing, Plugin};
 use agency_server::personal_apps::Fault;
 use agency_server::places::Ground;
+use agency_server::{attachments, personal_apps};
+use bmo_agency_client::CataloguePart;
 use serde_json::{Value, json};
 
 use crate::support::common::executable;
@@ -42,7 +44,10 @@ if verb == "put":
     if not os.path.isdir(placed):
         shutil.copytree(folder, placed)
     os.makedirs(pointers, exist_ok=True)
-    json.dump({"name": name, "version": version, "dir": placed, "origin": "machine:" + owner, "owner": owner, "putAt": 5}, open(os.path.join(pointers, name + ".json"), "w"))
+    pointer = {"name": name, "version": version, "dir": placed, "origin": "machine:" + owner, "owner": owner, "putAt": 5}
+    if "--app" in args:
+        pointer["app"] = args[args.index("--app") + 1]
+    json.dump(pointer, open(os.path.join(pointers, name + ".json"), "w"))
     print("put %s's %s %s" % (owner, name, version))
 elif verb == "list":
     rows = []
@@ -437,4 +442,139 @@ async fn a_screen_session_acts_for_the_account_alone_and_lapses() {
 
   assert_eq!(refused.status, axum::http::StatusCode::CONFLICT);
   assert_eq!(refused.code.as_deref(), Some("no-runner"));
+}
+
+// A PC's runner standing in for one remote MCP server signing in with a secret: a place carrying none is answered
+// with what it wants, and every asking is written down.
+fn mcp_runner(socket: &Path) -> std::sync::Arc<std::sync::Mutex<Vec<Value>>> {
+  let asks = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+  let written = asks.clone();
+  let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+
+  std::thread::spawn(move || {
+    use std::io::{BufRead, Write};
+
+    let manifest = "[tool]\nname = \"tracker\"\nprotocol = 1\nrun = [\"/.bmo/node-link\", \"mcp\"]\n\n[permissions]\nsecrets = [\"tracker_token\"]\n";
+
+    for mut stream in listener.incoming().flatten() {
+      let mut line = String::new();
+
+      if std::io::BufReader::new(&stream).read_line(&mut line).is_err() {
+        continue;
+      }
+
+      let asked: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+      let answer = if asked.get("receive").is_some() {
+        json!({ "t": "received" })
+      } else if asked["place"].get("secrets").is_some() {
+        json!({ "t": "placed", "version": "1-abc", "files": { "tool.toml": manifest } })
+      } else if asked.get("place").is_some() {
+        json!({ "t": "wants", "network": [], "secrets": ["tracker_token"] })
+      } else if asked.get("point").is_some() {
+        json!({ "t": "pointed", "version": "1-abc", "kept": [] })
+      } else if asked.get("adopt").is_some() {
+        json!({ "t": "adopted" })
+      } else {
+        json!({ "t": "taken" })
+      };
+
+      written.lock().unwrap().push(asked);
+      let _ = writeln!(stream, "{answer}");
+    }
+  });
+  asks
+}
+
+#[tokio::test]
+async fn a_plugin_s_mcp_server_is_placed_with_its_secret_and_goes_with_the_plugin_unless_adopted() {
+  let app = axum::Router::new().route(
+    "/chain/kinds/{key}/resolve",
+    axum::routing::get(|| async { axum::Json(json!({ "value": true })) }),
+  );
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let stood = stood(&[("WEB_ADDRESS", &address), ("WEB_TOKEN", "chain-token")]).await;
+  let ground = &stood.ground;
+  let socket = ground.roots.runner_socket("u8pc");
+  let spec_path = ground.roots.spec_path("u8pc");
+
+  sea_orm::ConnectionTrait::execute_unprepared(
+    &ground.db,
+    r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('8', 'u8pc', false, 1)"#,
+  )
+  .await
+  .unwrap();
+  std::fs::create_dir_all(spec_path.parent().unwrap()).unwrap();
+  std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+  std::fs::write(
+    &spec_path,
+    json!({
+      "node": "u8pc", "ssh": [], "root": "/pc", "binary": "/pc/deploy/bin/node-link",
+      "herdr": { "local": "/h.sock", "remote": "/rh.sock" }, "bridge": "/b.sock", "deploy": "/d",
+      "control": "/c.sock", "proc": "/proc-here", "state": "/state.json",
+      "runner": socket, "runner_owner": "8",
+    })
+    .to_string(),
+  )
+  .unwrap();
+
+  let asks = mcp_runner(&socket);
+  let space = ground.roots.data.join("env/users/8");
+
+  std::fs::create_dir_all(&space).unwrap();
+  std::fs::write(space.join("tracker_token"), "value").unwrap();
+
+  let part: CataloguePart = serde_json::from_value(json!({
+    "kind": "mcp", "name": "tracker", "path": "mcp/tracker", "titles": {}, "descriptions": {},
+    "permissions": { "network": [], "secrets": ["tracker_token"] }, "tools": [], "hooks": [], "server": null
+  }))
+  .unwrap();
+  let parts = [part];
+  let files = BTreeMap::from([("mcp/tracker/mcp.toml".to_owned(), "[server]\n".to_owned())]);
+  let plugin = Plugin {
+    id: "3-pack",
+    key: "shared-3-17-pack",
+  };
+  let install = async || {
+    let placing = Placing {
+      version: "1",
+      hash: "unused-for-items-in-folders",
+      files: &files,
+      parts: &parts,
+      every: &parts,
+      first: true,
+    };
+
+    installed_items::install(ground, "8", plugin, placing, async { Ok::<_, ItemFault>(()) })
+      .await
+      .unwrap_or_else(|why| panic!("{}", agency_server::control::Refused::from(why).error));
+  };
+  let recorded = async || attachments::recorded_servers(&ground.db, "8").await.unwrap();
+
+  install().await;
+
+  let carried: Vec<Value> = asks
+    .lock()
+    .unwrap()
+    .iter()
+    .filter(|asked| asked.get("place").is_some())
+    .map(|asked| asked["place"]["secrets"]["tracker_token"].clone())
+    .collect();
+
+  assert_eq!(carried, [json!("dmFsdWU=")], "the first place carries what the version asks for");
+  assert!(recorded().await["tracker"].starts_with("part-"));
+
+  installed_items::remove(ground, "8", plugin, &parts).await.ok().expect("removed");
+  assert!(recorded().await.is_empty());
+  assert!(stood.home_pointer("8", "tracker").is_none());
+
+  install().await;
+  installed_items::adopt(ground, "8", plugin, &parts).await.ok().expect("adopted");
+  assert!(
+    recorded().await["tracker"].starts_with("own-"),
+    "the adopted server is the person's own"
+  );
 }
