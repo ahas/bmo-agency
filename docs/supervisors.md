@@ -200,7 +200,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   supervisor's. `liveExchange` says whether the two sessions pass words to each other, on where it is null.
   `liveEffort`, `liveThinking` and `liveAdvisor` are the effort, thinking and advisor of the separate session, and
   the supervisor's roads give it none of the three: a null effort is the lowest level its model takes, a null
-  thinking is `live_thinking` of `policy/supervisors.toml` and a null advisor is none. A save naming `liveRoad` or
+  thinking is `live_thinking` of `policy/supervisors.toml` and a null advisor is none. Thinking off leaves thinking
+  out only on a model that takes it off; another decides for itself at its effort level whether to think. A save naming `liveRoad` or
   one of the three is refused where the model that session takes does not take the effort or the advisor as they
   would stand. The settings read answers what the session takes as `liveTaken`, leaving out what a model the
   supervisor has since moved to does not take.

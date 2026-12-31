@@ -1082,7 +1082,8 @@ The owner's words:
   there to the program reading it.
   A live talk's own prompt put behind the program's work is pressed on the same way, where its words are said to
   their end and wait for an answer, and the program's latest message only waits on a tool other than `speak`: while
-  the program writes, or says a line, no key goes.
+  the program writes, or a `speak` call of its is open, no key goes; a line a `speak` already handed to the room
+  is the room's to sound, which the key does not reach.
 - **A word that lands after the end anyway is still the round's.** The end can come between that
   last reading and the keys reaching the program, which then submits the word as a prompt of its
   own. The bot marks the run in the place as handed a word just before typing it, and takes the mark

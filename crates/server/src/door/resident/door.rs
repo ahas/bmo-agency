@@ -29,8 +29,8 @@ impl OwnAnswers {
   }
 }
 
-// Whether the program's latest message only waits on a tool it called: it writes nothing meanwhile, and no line
-// of it is on its way to be said.
+// Whether the program's latest message only waits on tools it called, none of them saying a line: it writes
+// nothing meanwhile.
 fn waits_on_tool(records: &[Value]) -> bool {
   let message = |record: &Value| {
     (record.get("type").and_then(Value::as_str) == Some("assistant")

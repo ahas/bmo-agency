@@ -1479,19 +1479,26 @@ async fn a_live_talk_s_prompt_behind_a_waiting_program_is_pressed_on_into_it() {
   const PART: &str = "[chat:-100][voice][user:7][message:-1][live][time:01-01 10:00:00]: what came in?";
   const MORE: &str = "[chat:-100][voice][user:7][message:-2][live][more][time:01-01 10:00:01]: and then";
   const NOTE: &str = "[live-talk][time:01-01 10:00]: [live-talk] The working session renewed its note.";
-  let call = |name: &str, input: Value| {
+  let call = |id: &str, name: &str, input: Value| {
     json!({ "type": "assistant", "message": { "id": "m-1", "model": "claude-sonnet-5", "role": "assistant",
-      "content": [{ "type": "tool_use", "id": "t_open", "name": name, "input": input }] } })
+      "content": [{ "type": "tool_use", "id": id, "name": name, "input": input }] } })
   };
-  let looking = || call("Bash", json!({ "command": "date" }));
-  let speaking = call("Bash", json!({ "command": "bmo use bmo/speak --json '{}'" }));
+  let looking = || call("t_open", "Bash", json!({ "command": "date" }));
+  let speaking = call("t_open", "Bash", json!({ "command": "bmo use bmo/speak --json '{}'" }));
   let finished = format!("{PART}\n[live-talk] His turn is over.");
+  let spoken = [
+    call("t_said", "Bash", json!({ "command": "bmo use bmo/speak --json '{}'" })),
+    json!({ "type": "user", "message": { "content": [
+      { "type": "tool_result", "tool_use_id": "t_said", "content": "Sent." } ] } }),
+  ];
   let cases = [
-    ("said", finished.clone(), Some(looking()), 1),
-    ("note", NOTE.to_owned(), Some(looking()), 0),
-    ("more", format!("{PART}\n{MORE}"), Some(looking()), 0),
-    ("speaking", finished.clone(), Some(speaking), 0),
-    ("writing", finished, None, 0),
+    ("said", finished.clone(), vec![looking()], 1),
+    ("note", NOTE.to_owned(), vec![looking()], 0),
+    ("more", format!("{PART}\n{MORE}"), vec![looking()], 0),
+    ("speaking", finished.clone(), vec![speaking], 0),
+    // A line already handed to the room is no line the program still writes.
+    ("handed-over", finished.clone(), [spoken.to_vec(), vec![looking()]].concat(), 1),
+    ("writing", finished, vec![], 0),
   ];
 
   for (name, prompt, open, presses) in cases {
@@ -1500,7 +1507,7 @@ async fn a_live_talk_s_prompt_behind_a_waiting_program_is_pressed_on_into_it() {
     stage.send.line = "chat".into();
     stage.send.prompt = prompt.clone();
     append(&stage.record, &[handed(NOTICE)]);
-    append(&stage.record, &open.into_iter().collect::<Vec<_>>());
+    append(&stage.record, &open);
     stage.herdr.agent_status(&stage.pane, "working");
 
     let herdr = stage.herdr.clone();
