@@ -589,9 +589,19 @@ async fn place(
   }
 
   let copied = match build.filter(|build| !build.trim().is_empty()) {
-    Some(build) => built(runner, tool, &source, &staged, build, input, said)
-      .await
-      .and_then(|()| copy_named(&source, &staged, files)),
+    Some(build) => built(
+      runner,
+      tool,
+      Build {
+        source: &source,
+        staged: &staged,
+        build,
+      },
+      input,
+      said,
+    )
+    .await
+    .and_then(|()| copy_named(&source, &staged, files)),
     None => copy_tree(&source, &staged).map_err(|why| Answered::Refused {
       why: format!("{} could not be copied: {why}", source.display()),
     }),
@@ -664,16 +674,26 @@ impl Shape {
   }
 }
 
+// What an app is built from, where to, and with which command.
+struct Build<'a> {
+  source: &'a Path,
+  staged: &'a Path,
+  build: &'a str,
+}
+
 // The app's build run confined into the staged folder, its error lines said as they come.
 async fn built(
   runner: &Runner,
   tool: &str,
-  source: &Path,
-  staged: &Path,
-  build: &str,
+  build: Build<'_>,
   input: &mut (impl AsyncRead + Unpin),
   said: &mut (impl AsyncWrite + Unpin),
 ) -> Result<(), Answered> {
+  let Build {
+    source,
+    staged,
+    build,
+  } = build;
   if !program_stands(&runner.bwrap) {
     return Err(Answered::Refused {
       why: format!(

@@ -522,6 +522,17 @@ fn queued(held: &mut Held) -> axum::response::Response {
   }
 }
 
+// Marks a refusal that landed nothing, whose answer is therefore never lost.
+#[derive(Clone)]
+struct Unlanded;
+
+fn unlanded(refusal: impl IntoResponse) -> Response {
+  let mut refusal = refusal.into_response();
+
+  refusal.extensions_mut().insert(Unlanded);
+  refusal
+}
+
 fn respond(
   peers: &Peers,
   method: &Method,
@@ -560,7 +571,7 @@ fn respond(
     .or_else(|| question_road(&mut held, verb, at, &query, &body))
     .unwrap_or_else(|| StatusCode::NOT_FOUND.into_response());
 
-  if held.lost.contains(&format!("{method} {path}")) {
+  if answered.extensions().get::<Unlanded>().is_none() && held.lost.contains(&format!("{method} {path}")) {
     return StatusCode::SERVICE_UNAVAILABLE.into_response();
   }
 
@@ -574,7 +585,7 @@ fn close_items(held: &mut Held, path: &str, body: &Value) -> Response {
     .parse()
     .unwrap_or_default();
   let Some(record) = held.items.get(&item).map(|item| item["closeRecord"].clone()) else {
-    return (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not-found" }))).into_response();
+    return unlanded((StatusCode::NOT_FOUND, axum::Json(json!({ "code": "not-found" }))));
   };
   let mut entries: Vec<Value> = record.as_array().cloned().unwrap_or_default();
 
@@ -626,11 +637,10 @@ fn post_review(held: &mut Held, path: &str, body: &Value) -> Response {
   if let Some((key, _)) =
     body["labels"].as_object().into_iter().flatten().find(|(_, value)| !value.is_string())
   {
-    return (
+    return unlanded((
       StatusCode::BAD_REQUEST,
       axum::Json(json!({ "code": "bad-request", "error": format!("labels.{key}: expected a string") })),
-    )
-      .into_response();
+    ));
   }
 
   let entries = held.reviews.entry(item).or_default();
@@ -819,7 +829,7 @@ fn record_road(
       let after: i64 = query.get("after").and_then(|after| after.parse().ok()).unwrap_or(0);
 
       if after > 0 && after < held.window_from {
-        return Some((StatusCode::GONE, axum::Json(json!({ "code": "gone" }))).into_response());
+        return Some(unlanded((StatusCode::GONE, axum::Json(json!({ "code": "gone" })))));
       }
 
       let kinds: Vec<&str> = query.get("kinds").map(|kinds| kinds.split(',').collect()).unwrap_or_default();
@@ -853,10 +863,10 @@ fn order_road(
       let task = path.rsplit('/').next().unwrap_or_default().parse::<i64>().unwrap_or_default();
       let item = number(path, &format!("/work-order/tasks/{task}"));
       let Some(tasks) = held.tasks.get_mut(&item) else {
-        return Some((StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-task" }))).into_response());
+        return Some(unlanded((StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-task" })))));
       };
       let Some(moved) = tasks.iter_mut().find(|one| one["id"].as_i64() == Some(task)) else {
-        return Some((StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-task" }))).into_response());
+        return Some(unlanded((StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-task" })))));
       };
 
       moved["state"] = body["state"].clone();

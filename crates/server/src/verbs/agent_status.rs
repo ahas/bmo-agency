@@ -695,25 +695,6 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   // recording it opens the person's send.
   let notices = if asked.carry_background { Notices::Apart } else { Notices::Joined };
   let notice = kind == "submit" && notice_submitted(&payload);
-  // A background task's notice the program hands itself, on a line that carries its background apart: the
-  // program's own send, written down as such.
-  if notice && asked.carry_background {
-    if let Err(why) = record_notice(place, &payload, ground.now_ms) {
-      eprintln!("agent-status: {why}");
-    }
-
-    // The notice's words reach the chat as the line `[agency]` tells; only what they call up is added here.
-    let ended = command_ended::at_notice(&payload, ground.env).await;
-    let beside = ended.as_deref().unwrap_or_default();
-    let memories =
-      super::step_recall::at_prompt(place, &payload, ground.env, asked.behind.as_deref(), beside).await;
-    let context: Vec<String> = ended.into_iter().chain(memories).collect();
-
-    return (!context.is_empty())
-      .then(|| submit_output(&context.join("\n\n")))
-      .into_iter()
-      .collect();
-  }
   if notice && asked.carry_background {
     return at_own_notice(asked, place, &payload, ground).await;
   }

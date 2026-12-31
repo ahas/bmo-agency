@@ -21,7 +21,7 @@ use super::looks::{GoneConfirm, Look, screen_of, status_of};
 use super::place_run::{begin_run, end_run, resident_environment, run_variables};
 use super::record::{ModelSpend, Reply, ReplyWindow, RequestUsage};
 use super::resident::{Watch, run_header};
-use super::stand::{interrupt_program, stand_for_send};
+use super::stand::{Waiting, interrupt_program, stand_for_send};
 use super::surface::{Execution, Run, SurfaceEnding, SurfaceSend, interrupt_of};
 use crate::lines::place::{Place, Program, command_digest};
 use crate::now_ms;
@@ -417,15 +417,16 @@ async fn put<W: Watch>(
   let every = send.clocks.poll.unwrap_or(Duration::from_millis(RESIDENT_RUN.poll_ms));
   let root = sessions_of(&Homes::of(ground).resident);
   let interrupt = interrupt_of(resident);
-  let stood = match stand_for_send(ground, place, program, send, provider, every, execution).await {
-    Ok(stood) => stood,
-    Err(fault) => {
-      return Ok(SurfaceEnding::Error(format!(
-        "codex's program did not stand: {}: {}",
-        fault.code, fault.message
-      )));
-    }
-  };
+  let stood =
+    match stand_for_send(ground, place, program, send, provider, Waiting { every, execution }).await {
+      Ok(stood) => stood,
+      Err(fault) => {
+        return Ok(SurfaceEnding::Error(format!(
+          "codex's program did not stand: {}: {}",
+          fault.code, fault.message
+        )));
+      }
+    };
   let pane = stood.pane;
 
   execution.set("paneId", json!(pane));

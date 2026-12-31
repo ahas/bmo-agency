@@ -364,9 +364,6 @@ async fn a_command_with_no_process_left_is_not_one_a_rest_is_kept_warm_for() {
   assert!(rest.standing(&calls).is_empty());
 }
 
-/// One resting job in its order: the word goes in at rest while its run still lives, the silent run is handed to
-/// the ask road as a background command with the log its output really reaches, and the stop asked there is
-/// answered with the handoff of the send its words opened.
 // The parts the program the pane plays is handed.
 struct ProgramParts {
   herdr: HerdrModel,
@@ -625,6 +622,9 @@ async fn the_stop_ends_in_the_handoff(stopped: Stopped<'_>) {
   );
 }
 
+/// One resting job in its order: the word goes in at rest while its run still lives, the silent run is handed to
+/// the ask road as a background command with the log its output really reaches, and the stop asked there is
+/// answered with the handoff of the send its words opened.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_order() {
   let told: Arc<Mutex<Told>> = Arc::new(Mutex::new(Told::default()));

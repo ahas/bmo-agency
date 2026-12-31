@@ -17,7 +17,7 @@ use server_base::RUN_NAME;
 use super::place_run::{begin_run, end_run, run_variables};
 use super::record::{ModelSpend, Reply};
 use super::resident::Watch;
-use super::stand::{interrupt_program, stand_for_send};
+use super::stand::{Waiting, interrupt_program, stand_for_send};
 use super::surface::{Execution, Run, SurfaceEnding, SurfaceSend, interrupt_of};
 use crate::lines::dsh;
 use crate::lines::place::{Place, Program, command_digest, is_run_variable};
@@ -378,15 +378,16 @@ async fn put<W: Watch>(
   watch: &mut W,
 ) -> Result<SurfaceEnding, String> {
   let every = send.clocks.poll.unwrap_or(Duration::from_millis(RESIDENT_RUN.inbox_poll_ms));
-  let stood = match stand_for_send(ground, place, program, send, provider, every, execution).await {
-    Ok(stood) => stood,
-    Err(fault) => {
-      return Ok(SurfaceEnding::Error(format!(
-        "the pane program did not stand: {}: {}",
-        fault.code, fault.message
-      )));
-    }
-  };
+  let stood =
+    match stand_for_send(ground, place, program, send, provider, Waiting { every, execution }).await {
+      Ok(stood) => stood,
+      Err(fault) => {
+        return Ok(SurfaceEnding::Error(format!(
+          "the pane program did not stand: {}: {}",
+          fault.code, fault.message
+        )));
+      }
+    };
   let pane = stood.pane;
   let started = place.running();
   let from = read_record(&place.path).len();

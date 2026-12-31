@@ -610,7 +610,7 @@ async fn run_on<W: Watch>(
 
   ready_named_config(&apart).await;
 
-  let send = resident_send(ground, herdr, apart, name, env, &hooks, resident);
+  let send = resident_send(ground, herdr, apart, Words { name, env }, &hooks, resident);
   let hooks_place = hooks.as_ref().map(|(name, _)| Place::of(&ground.roots.data, name));
 
   // The run goes into its hooks' place before its words go in, so the prompt the program takes is the bot's.
@@ -678,16 +678,22 @@ async fn ready_named_config(apart: &Apart<'_>) {
   }
 }
 
+// The name a run goes out under and the variables it is handed.
+struct Words {
+  name: String,
+  env: BTreeMap<String, String>,
+}
+
 // The send the run goes out as, in a pane of its own.
 fn resident_send(
   ground: &Ground,
   herdr: Herdr,
   apart: Apart<'_>,
-  name: String,
-  env: BTreeMap<String, String>,
+  words: Words,
   hooks: &Option<(String, Vec<String>)>,
   resident: &policy::providers::Resident,
 ) -> ResidentRun {
+  let Words { name, env } = words;
   let own = own_unit(ground.env());
   // The place travels on the seat, so the door reads what the program writes into it.
   let own_place = hooks.as_ref().map(|(name, _)| OwnPlace {

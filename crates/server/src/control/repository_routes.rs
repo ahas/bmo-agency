@@ -585,6 +585,17 @@ async fn shape_judged(
   Ok(())
 }
 
+// A change naming both owners is refused before its caller is read.
+fn one_owner(body: &Value) -> Result<(), Refused> {
+  if body.get("ownerAccount").is_some_and(|one| !one.is_null())
+    && body.get("ownerUnit").is_some_and(|one| !one.is_null())
+  {
+    return Err(bad("ownerUnit", "A repository is filed under an account or a unit, not both."));
+  }
+
+  Ok(())
+}
+
 // The account or unit a row is filed under anew, where the body names its owner: an account the caller
 // reaches, a unit they head, or the platform where the account named is null (docs/api.md, 「Who a caller acts
 // for」).
@@ -594,12 +605,6 @@ async fn refiled_to(
   name: &str,
   body: &Value,
 ) -> Result<(Option<i64>, Option<i64>), Refused> {
-  if body.get("ownerAccount").is_some_and(|one| !one.is_null())
-    && body.get("ownerUnit").is_some_and(|one| !one.is_null())
-  {
-    return Err(bad("ownerUnit", "A repository is filed under an account or a unit, not both."));
-  }
-
   match body.get("ownerUnit").and_then(Value::as_i64) {
     Some(unit) => {
       crate::organisation::repositories::may_file_under_unit(ground, acting, unit).await?;
@@ -704,7 +709,10 @@ impl Route for RepositoryChange {
     };
 
     let refiled = match body.get("ownerAccount").is_some() || body.get("ownerUnit").is_some() {
-      true => Some(refiled_to(call.ground(), Acting::of(&call).await?, &name, &body).await?),
+      true => {
+        one_owner(&body)?;
+        Some(refiled_to(call.ground(), Acting::of(&call).await?, &name, &body).await?)
+      }
       false => None,
     };
 

@@ -451,6 +451,13 @@ pub struct Watch {
   subagents_read_at: i64,
 }
 
+// What the record answers of the calls in flight.
+struct Answers<'a> {
+  uses: &'a [ToolUse],
+  results: &'a HashMap<String, bool>,
+  outputs: &'a HashMap<String, ShellOutput>,
+}
+
 impl Watch {
   /// A watch over a send just put in, its stall judged by the policy's numbers.
   pub fn new(clock: ToolClock) -> Self {
@@ -673,7 +680,16 @@ impl Watch {
 
     self.progress.records(records, from, now);
     self.open_calls(&uses, now);
-    self.close_answered(name, &uses, &results, &outputs, now, &mut lines);
+    self.close_answered(
+      name,
+      Answers {
+        uses: &uses,
+        results: &results,
+        outputs: &outputs,
+      },
+      now,
+      &mut lines,
+    );
 
     let scanning = now - self.last_look >= self.clock.look_ms;
 
@@ -723,15 +739,12 @@ impl Watch {
     }
   }
 
-  fn close_answered(
-    &mut self,
-    name: &str,
-    uses: &[ToolUse],
-    results: &HashMap<String, bool>,
-    outputs: &HashMap<String, ShellOutput>,
-    now: i64,
-    lines: &mut Vec<ClockNote>,
-  ) {
+  fn close_answered(&mut self, name: &str, answers: Answers<'_>, now: i64, lines: &mut Vec<ClockNote>) {
+    let Answers {
+      uses,
+      results,
+      outputs,
+    } = answers;
     // A call the record now answers is over. It is read before the process scan so its own last look sees
     // it; the line is the duration it stood and what the answer said.
     let inflight: HashSet<&str> = uses.iter().map(|used| used.id.as_str()).collect();

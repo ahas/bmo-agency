@@ -63,6 +63,16 @@ fn stopped_by_cut(end: &mut SendEnd, reason: String) {
   }
 }
 
+// A send about to stand in the ledger.
+struct Opening<'a> {
+  send: &'a Send,
+  agent: &'a str,
+  run: &'a str,
+  room: Option<&'a str>,
+  work: Option<&'a WorkParts>,
+  at: i64,
+}
+
 impl HerdrSessions {
   // A room's and a supervisor's words with the room files they name laid on the node the supervisor stands on,
   // a room with a program of its own standing there too (docs/account-isolation.md, 「A room's files on the
@@ -160,7 +170,16 @@ impl HerdrSessions {
       self.outputs.begun(&send.session, &run);
     }
 
-    let ledger = self.ledger_opened(&send, &agent, &run, room.as_deref(), work, at).await;
+    let ledger = self
+      .ledger_opened(Opening {
+        send: &send,
+        agent: &agent,
+        run: &run,
+        room: room.as_deref(),
+        work,
+        at,
+      })
+      .await;
 
     if !hears_words(work) {
       self.deaf().insert(send.session.clone());
@@ -259,15 +278,15 @@ impl HerdrSessions {
   // A send agency carries stands in the ledger from its start, wherever it is no job's and no gate's: a chat
   // send into a room, and a role session's send under its title, in the room it names, under the name its log
   // lines are written under (docs/run-records.md, 「The run ledger」).
-  async fn ledger_opened(
-    &self,
-    send: &Send,
-    agent: &str,
-    run: &str,
-    room: Option<&str>,
-    work: Option<&WorkParts>,
-    at: i64,
-  ) -> Option<i64> {
+  async fn ledger_opened(&self, opening: Opening<'_>) -> Option<i64> {
+    let Opening {
+      send,
+      agent,
+      run,
+      room,
+      work,
+      at,
+    } = opening;
     let carried = match (room, work, &send.context.gate, &send.context.job) {
       (Some(room), None, None, _) => CarriedRun {
         kind: AgentKind::Supervisor,

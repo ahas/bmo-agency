@@ -18,7 +18,7 @@ mod standing;
 mod watching;
 
 pub use adopting::*;
-use followed::Followed;
+use followed::{Followed, Panes};
 pub use following::*;
 pub use handing_back::*;
 pub use standing::*;

@@ -22,7 +22,18 @@ pub async fn waited(
     .job
     .map(|job| CallAsks::new(&flight.run, &flight.agent, job, JobService::of(ground.vars())));
 
-  let watched = Followed::taken_up(ground, place, pane, own.or(pane), flight, clock, asks.as_mut()).await;
+  let watched = Followed::taken_up(
+    ground,
+    place,
+    Panes {
+      pane,
+      own: own.or(pane),
+    },
+    flight,
+    clock,
+    asks.as_mut(),
+  )
+  .await;
 
   watched.follow().await;
 
@@ -440,7 +451,7 @@ pub(super) async fn rest_tools(
     job_listener::tell(ground, flight.job, Moment::Stall(change)).await;
   }
 
-  rest_finished(ground, told.herdr, flight, resting, told.log, told.target, told.provider).await;
+  rest_finished(ground, flight, resting, told).await;
 
   let going = resting.standing(shells);
 
@@ -491,16 +502,13 @@ pub(super) async fn rest_tools(
 // failed again over checkouts nobody changed.
 pub(super) async fn rest_finished(
   ground: &Ground,
-  herdr: Option<&Herdr>,
   flight: &InFlight,
   resting: &mut RestClock,
-  log: &mut RunLog,
-  target: Option<&str>,
-  provider: &str,
+  told: &mut RestTold<'_>,
 ) {
   while let Some(done) = resting.take_finished() {
     if let Some(looping) = job_listener::tell(ground, flight.job, Moment::RunFinished(done)).await {
-      told_looping(ground, herdr, flight, log, provider, target, &looping).await;
+      told_looping(ground, told.herdr, flight, told.log, told.provider, told.target, &looping).await;
     }
   }
 }

@@ -1096,7 +1096,6 @@ impl<W: Watch> Door<'_, W> {
     said
   }
 
-  // A notice typed into the working send, which holds its place in a talk's times like any word taken.
   // A line of the send's, on the server's output and in the caller's run log.
   pub(super) async fn say(&mut self, said: &str) {
     println!("{said}");
@@ -1113,6 +1112,7 @@ impl<W: Watch> Door<'_, W> {
     self.say(&said).await;
   }
 
+  // A notice typed into the working send, which holds its place in a talk's times like any word taken.
   pub(super) async fn type_notice(&mut self, pane: &str, lead: &str, text: &str) -> Result<Value, Fault> {
     if let Some(refused) = self.unread_refusal(pane).await {
       return Err(refused);

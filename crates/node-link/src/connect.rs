@@ -928,7 +928,7 @@ async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &
   };
   let (send, sending) = mpsc::unbounded_channel::<Frame>();
   let Some(input) = child.stdin.take() else { return "ssh gave no input".into() };
-  let Some(output) = child.stdout.take() else { return "ssh gave no output".into() };
+  let Some(mut output) = child.stdout.take() else { return "ssh gave no output".into() };
   let writer = write_frames(input, sending);
   // OpenSSH's own last words, which say why a connection ended where the node said nothing.
   let last_said = Arc::new(Mutex::new(String::new()));
@@ -947,7 +947,7 @@ async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &
     node_path: None,
     stamp: spec_stamp(spec_path),
   };
-  let reason = link.follow(output).await;
+  let reason = link.follow(&mut output).await;
 
   if let Ok(mut held) = current.lock() {
     *held = None;
@@ -1030,7 +1030,7 @@ struct Link<'a> {
 
 impl Link<'_> {
   // The node's frames applied and what it is sent kept up, until the connection ends; why it did.
-  async fn follow(&mut self, output: ChildStdout) -> String {
+  async fn follow(&mut self, output: &mut ChildStdout) -> String {
     let mut lines = BufReader::new(output).lines();
     let mut push_tick = tokio::time::interval(PUSH_EVERY);
     let mut spec_tick = tokio::time::interval(SPEC_EVERY);

@@ -721,7 +721,7 @@ async fn stand(
 
   let notes = match (&door, &place.far_end) {
     (Door::Hub(door), Some(far_end)) => {
-      pc_findings(door, far_end, data_root, node, &home_ports, &machine, &mut outcome).await
+      pc_findings(PcRoad { door, far_end }, data_root, node, &home_ports, &machine, &mut outcome).await
     }
     _ => Vec::new(),
   };
@@ -836,16 +836,23 @@ fn hands_for<'a>(
   }
 }
 
+// How a PC is reached: its hub's door and the far end it keeps there.
+struct PcRoad<'a> {
+  door: &'a HubDoor,
+  far_end: &'a FarEnd,
+}
+
 // What a PC lacks of what its workplace and link need, missing with the rest, and what is said beside them.
 async fn pc_findings(
-  door: &HubDoor,
-  far_end: &FarEnd,
+  road: PcRoad<'_>,
   data_root: &Path,
   node: &str,
   home_ports: &[(u16, &str)],
   machine: &Option<Result<String, String>>,
   outcome: &mut SetupOutcome,
 ) -> Vec<String> {
+  let PcRoad { door, far_end } = road;
+
   if let Some(Err(why)) = &machine {
     outcome.missing.push(format!(
       "far end: the PC's machine id could not be read, so whether another workplace holds its far end is not known: {why}"

@@ -176,7 +176,18 @@ where
     .as_ref()
     .is_none_or(|standing| standing.identity != program.identity || token_of(standing).is_none())
   {
-    hand_token(ground, place, home, &mut written, run_env, line, road).await?;
+    hand_token(
+      ground,
+      place,
+      &mut written,
+      Issue {
+        home,
+        run_env,
+        line,
+        road,
+      },
+    )
+    .await?;
   }
 
   if let Some((prompt, session)) = first
@@ -235,16 +246,27 @@ async fn left_working(place: &Place, home: &Home, program: &Program) -> Result<O
   Ok(None)
 }
 
+// Whose token a program is issued: its home, its run's variables, its line and its road.
+struct Issue<'a> {
+  home: &'a Home,
+  run_env: &'a std::collections::BTreeMap<String, String>,
+  line: &'a str,
+  road: Option<(&'a str, &'a str)>,
+}
+
 // The program about to be written handed its session token.
 async fn hand_token(
   ground: &Ground,
   place: &Place,
-  home: &Home,
   written: &mut Program,
-  run_env: &std::collections::BTreeMap<String, String>,
-  line: &str,
-  road: Option<(&str, &str)>,
+  issue: Issue<'_>,
 ) -> Result<(), Fault> {
+  let Issue {
+    home,
+    run_env,
+    line,
+    road,
+  } = issue;
   let program = written.clone();
   let checkout = token::record_checkout(ground, &place.path, &program.command.cwd.to_string_lossy());
   let deadline = u64::try_from(now_ms()).unwrap_or_default() + RECORD_BACKSTOP.as_millis() as u64;
@@ -416,6 +438,12 @@ where
   }
 }
 
+// How often a program coming up is looked at, and the execution whose stop gives it up.
+pub(super) struct Waiting<'a> {
+  pub(super) every: Duration,
+  pub(super) execution: &'a Execution,
+}
+
 // The standing program a surface's send goes into, stood where it is not; given up where the send is stopped
 // while the program comes up.
 pub(super) async fn stand_for_send(
@@ -424,9 +452,9 @@ pub(super) async fn stand_for_send(
   program: &Program,
   send: &SurfaceSend,
   provider: &str,
-  every: Duration,
-  execution: &Execution,
+  waiting: Waiting<'_>,
 ) -> Result<Stood, Fault> {
+  let Waiting { every, execution } = waiting;
   crate::on_heap(|| {
     stand_resident(
       ground,

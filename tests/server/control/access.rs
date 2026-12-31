@@ -245,6 +245,11 @@ async fn the_administrator_files_the_platform_s_repository_under_his_account_and
     .await;
 
     assert_eq!(status, code, "{body}: {answer}");
+
+    if body.get("ownerUnit").is_some() {
+      assert_eq!(answer["field"], "ownerUnit", "{answer}");
+      assert!(answer["error"].as_str().unwrap().contains("not both"), "{answer}");
+    }
   }
 }
 

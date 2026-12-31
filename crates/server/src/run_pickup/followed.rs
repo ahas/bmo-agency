@@ -68,16 +68,22 @@ pub(super) struct Followed<'a> {
   target: Option<String>,
 }
 
+// The pane an adopted send is read in, and the one its program runs in.
+pub(super) struct Panes<'a> {
+  pub(super) pane: Option<&'a OwnPane>,
+  pub(super) own: Option<&'a OwnPane>,
+}
+
 impl<'a> Followed<'a> {
   pub(super) async fn taken_up(
     ground: &'a Ground,
     place: &'a Place,
-    pane: Option<&'a OwnPane>,
-    own: Option<&'a OwnPane>,
+    panes: Panes<'a>,
     flight: &'a InFlight,
     clock: ToolClock,
     asks: Option<&'a mut CallAsks>,
   ) -> Self {
+    let Panes { pane, own } = panes;
     let clocked = holds_call_clock(flight);
     let stop_bound_ms = clocked.then_some(clock.stop_bound_ms);
     let grace_ms = clock.in_process_grace_ms;
@@ -712,10 +718,16 @@ impl<'a> Followed<'a> {
       // A command that ended while the program woke, or with nothing of the round going, is handed over now,
       // since no later rest may come to look.
       resting.retire(&shells, seen.now);
-      let log = &mut self.following.log;
+      let mut told = RestTold {
+        herdr: self.herdr.as_ref(),
+        asks: None,
+        log: &mut self.following.log,
+        target,
+        provider: self.provider,
+        records: &[],
+      };
 
-      rest_finished(self.ground, self.herdr.as_ref(), self.flight, resting, log, target, self.provider)
-        .await;
+      rest_finished(self.ground, self.flight, resting, &mut told).await;
     }
   }
 

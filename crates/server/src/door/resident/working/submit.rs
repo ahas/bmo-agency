@@ -129,9 +129,6 @@ impl<W: Watch> Working<'_, '_, W> {
 
     tried(self.door.check_launch().await)?;
     *self.attempted = true;
-    // The run this send is goes into the place before the prompt, and the prompt's first line names it
-    // where the screen shows it. A command of the program's own is the whole of what it is told, since
-    // the program reads it as a command only when nothing stands before it.
     self.prompted_at = now_ms();
 
     if let Some((place, _)) = &self.door.standing
