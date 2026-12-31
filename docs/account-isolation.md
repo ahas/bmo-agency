@@ -328,9 +328,8 @@ every node shares are `docs/work-nodes.md`.
   another program holds the list's lock, until the policy's while has passed, and then the refusal gives their
   words; any other failure is answered at once.
 - **A part already gone is nothing to do,** never a failure: a user, a group, a table, a unit, a folder or a row
-  that does not
-  stand is passed over, so a teardown broken half-way is finished by running it again, and one run twice finds
-  nothing the second time.
+  that does not stand is passed over, so a teardown broken half-way is finished by running it again, and one run
+  twice finds nothing the second time.
 - **Its programs are run as root by the paths the policy names,** as the setup's are, never by a name a search path
   resolves; where the account's user stands on a machine that lacks one of them, nothing is taken and the answer
   names each program missing.
