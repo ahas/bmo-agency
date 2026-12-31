@@ -19,6 +19,7 @@ mod integration;
 mod layout;
 mod literals;
 mod llm_gateway;
+mod measures;
 mod node_link;
 mod pane_head;
 mod plan_words;

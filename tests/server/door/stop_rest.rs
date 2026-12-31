@@ -137,17 +137,17 @@ impl Watch for Stopping {
 
 // What a job's send stands on in these tests: the store, a fake herdr, the program the door finds by its
 // session, and the send itself, put into a pane of its own.
-struct Stage {
+pub(crate) struct Stage {
   _scratch: Scratch,
   _home: tempfile::TempDir,
   _program: Program,
-  ground: Ground,
-  herdr: HerdrModel,
-  record: std::path::PathBuf,
-  send: ResidentRun,
+  pub(crate) ground: Ground,
+  pub(crate) herdr: HerdrModel,
+  pub(crate) record: std::path::PathBuf,
+  pub(crate) send: ResidentRun,
 }
 
-async fn stage(name: &str) -> Stage {
+pub(crate) async fn stage(name: &str) -> Stage {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let config = home.path().join("config");
@@ -746,7 +746,7 @@ async fn standing_stage_running(agent: &str, name: &str, script: &str) -> Standi
 
 // The pane the door opened for the send, found by the send's command, read idle until the prompt goes in and
 // then working: what the program does once it has taken the prompt.
-async fn prompt_taken(herdr: &HerdrModel, command: &[String]) -> String {
+pub(crate) async fn prompt_taken(herdr: &HerdrModel, command: &[String]) -> String {
   let pane = door_pane(herdr, command).await;
 
   herdr.agent_status(&pane, "idle");
@@ -869,7 +869,7 @@ async fn a_job_stopped_while_its_program_rests_ends_stopped_and_wakes_no_send() 
 }
 
 // The send put in with a watch no stop is raised on, while `writing` plays its program, on either seat's stage.
-async fn put_unstopped<T>(
+pub(crate) async fn put_unstopped<T>(
   ground: &Ground,
   send: &ResidentRun,
   herdr: &HerdrModel,

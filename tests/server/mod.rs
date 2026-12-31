@@ -134,7 +134,7 @@ mod control {
 mod conversational;
 mod designed;
 
-mod door {
+pub(crate) mod door {
   mod apart;
   mod aside;
   mod background_keep;
@@ -163,7 +163,7 @@ mod door {
   mod session_secrets;
   mod stall;
   mod stand;
-  mod stop_rest;
+  pub(crate) mod stop_rest;
   mod written_call;
 }
 mod events;
