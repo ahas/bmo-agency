@@ -289,7 +289,8 @@ fn a_main_copy_is_marked_held_still_and_set_up_once_whoever_moved_it() {
   let script = format!("echo x >> '{}'\ntest ! -e '{}'\n", ran.display(), broken.display());
 
   std::fs::write(Path::new(&base).join("run"), script).unwrap();
-  std::fs::write(Path::new(&base).join("package.json"), r#"{"scripts":{"worktree:setup":"sh run"}}"#).unwrap();
+  std::fs::write(Path::new(&base).join("package.json"), r#"{"scripts":{"worktree:setup":"sh run"}}"#)
+    .unwrap();
   git(&["-C", &base, "add", "run", "package.json"]);
   git(&["-C", &base, "commit", "-q", "-m", "setup"]);
   git(&["-C", &base, "push", "-q", "origin", "HEAD:main"]);
