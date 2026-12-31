@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use agency_server::installed_items;
 use serde_json::{Value, json};
 use store::all;
 
@@ -32,7 +33,7 @@ fn placing(more: &[Value]) -> Value {
     "key": "shared-3-21-pack",
     "version": "1",
     "hash": "unused-for-items-in-folders",
-    "files": { "skills/helper/SKILL.md": skill("helper"), "prompts/tone/prompt.md": "Be brief." },
+    "files": { "skills/helper/SKILL.md": skill("helper"), "prompts/tone/prompt.md": "---\nname: tone\ndescription: Says how.\n---\nBe brief." },
     "parts": parts,
     "every": parts,
     "lessons": [],
@@ -94,6 +95,7 @@ async fn a_failed_first_copy_is_taken_back_and_no_call_for_a_person_is_answered(
   assert_eq!(status, 200, "{said}");
   assert_eq!(skills().await, ["helper", "mine"]);
   assert_eq!(pieces().await, 1);
+  assert_eq!(installed_items::prompt_pieces(scratch.db(), "21").await, ["Be brief."]);
 
   let held = json!({ "key": "shared-3-21-pack", "every": placing(&[])["every"] });
 
@@ -116,4 +118,46 @@ async fn a_failed_first_copy_is_taken_back_and_no_call_for_a_person_is_answered(
   assert_eq!(status, 200, "{said}");
   assert_eq!(skills().await, ["mine"]);
   assert_eq!(pieces().await, 0);
+  assert!(installed_items::prompt_pieces(scratch.db(), "21").await.is_empty());
+}
+
+#[test]
+fn a_memory_pack_becomes_lessons_keyed_under_the_item_and_only_whole_tips_and_checks_stand() {
+  let pack = vec![
+    json!({ "key": "notes-first", "type": "tip", "text": "Read the notes first.", "recallCondition": "the week is asked about", "importance": 6 }),
+    json!({ "key": "verify", "type": "check", "text": "Check the date.", "recallCondition": "a date is written" }),
+    json!({ "key": "long", "type": "tip", "text": "Keep it short.", "recallCondition": "é".repeat(301) }),
+    json!({ "key": "a-fact", "type": "fact", "text": "Not a lesson.", "recallCondition": "never" }),
+    json!({ "key": "no-condition", "type": "tip", "text": "Missing its situation." }),
+  ];
+  let lessons = installed_items::pack_lessons("shared-3-17-week", "app-shared-3-17-week-21", &pack);
+
+  assert_eq!(
+    lessons
+      .iter()
+      .map(|lesson| (lesson.key.as_str(), lesson.kind.as_str(), lesson.importance))
+      .collect::<Vec<_>>(),
+    [
+      ("shared-3-17-week.notes-first", "tip", Some(6)),
+      ("shared-3-17-week.verify", "check", None),
+      ("shared-3-17-week.long", "tip", None)
+    ]
+  );
+  // A recall condition alone becomes the situation, unless it is longer than one may be.
+  assert_eq!(
+    lessons
+      .iter()
+      .map(|lesson| (lesson.situations.clone(), lesson.always))
+      .collect::<Vec<_>>(),
+    [
+      (Some(vec!["the week is asked about".to_owned()]), Some(true)),
+      (Some(vec!["a date is written".to_owned()]), Some(true)),
+      (None, Some(true))
+    ]
+  );
+  assert!(
+    lessons
+      .iter()
+      .all(|lesson| lesson.actor_name.as_deref() == Some("app-shared-3-17-week-21"))
+  );
 }

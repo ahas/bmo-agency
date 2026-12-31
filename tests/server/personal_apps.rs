@@ -524,9 +524,6 @@ async fn a_plugin_s_mcp_server_is_placed_with_its_secret_and_goes_with_the_plugi
   let asks = mcp_runner(&socket);
   let space = ground.roots.data.join("env/users/8");
 
-  std::fs::create_dir_all(&space).unwrap();
-  std::fs::write(space.join("tracker_token"), "value").unwrap();
-
   let part: CataloguePart = serde_json::from_value(json!({
     "kind": "mcp", "name": "tracker", "path": "mcp/tracker", "titles": {}, "descriptions": {},
     "permissions": { "network": [], "secrets": ["tracker_token"] }, "tools": [], "hooks": [], "server": null
@@ -548,13 +545,22 @@ async fn a_plugin_s_mcp_server_is_placed_with_its_secret_and_goes_with_the_plugi
       first: true,
     };
 
-    installed_items::install(ground, "8", plugin, placing, async { Ok::<_, ItemFault>(()) })
-      .await
-      .unwrap_or_else(|why| panic!("{}", agency_server::control::Refused::from(why).error));
+    installed_items::install(ground, "8", plugin, placing, async { Ok::<_, ItemFault>(()) }).await
   };
   let recorded = async || attachments::recorded_servers(&ground.db, "8").await.unwrap();
 
-  install().await;
+  // No file of the secret in the account's space: refused by its name, and nothing is put at home.
+  let refused = install().await;
+
+  assert!(
+    matches!(&refused, Err(ItemFault::App(Fault::SecretMissing(name))) if name == "tracker_token"),
+    "{refused:?}"
+  );
+  assert!(stood.home_pointer("8", "tracker").is_none());
+  std::fs::create_dir_all(&space).unwrap();
+  std::fs::write(space.join("tracker_token"), "value").unwrap();
+  asks.lock().unwrap().clear();
+  install().await.expect("installed");
 
   let carried: Vec<Value> = asks
     .lock()
@@ -571,7 +577,7 @@ async fn a_plugin_s_mcp_server_is_placed_with_its_secret_and_goes_with_the_plugi
   assert!(recorded().await.is_empty());
   assert!(stood.home_pointer("8", "tracker").is_none());
 
-  install().await;
+  install().await.expect("installed again");
   assert!(installed_items::adopt(ground, "8", plugin, &parts).await.is_ok(), "adopted");
   assert!(
     recorded().await["tracker"].starts_with("own-"),

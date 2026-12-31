@@ -76,5 +76,6 @@ machine.
   <effort>] [--owner <account>]`** installs it for the owner's company, at the commit shown, past the review the
   marketplace runs, which goes out on the road named where no supervisor stands. It prints the name each persona is
   chosen by, which `--persona-item` takes.
-- **All three ask the store's routes** on agency's server under the control token, for the owner named, else the
-  platform's one administrator.
+- **All three ask the tool host's catalogue routes** (bmo-pocket's `docs/api.md`, 「The catalogue」) as the
+  deployment's issuer, for the owner named, else the platform's one administrator; agency's server is not asked.
+  They run only for a process that holds the control token.
