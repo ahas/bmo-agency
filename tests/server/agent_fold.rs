@@ -8,15 +8,20 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use agency_server::apart_places::place_name;
+use agency_server::apart_sessions;
 use agency_server::door::endpoint::session_named;
-use agency_server::herdr_backend::{HerdrSessions, agent_session, keep_agent_session};
+use agency_server::herdr_backend::{HerdrSessions, agent_session, apart_id, keep_agent_session};
 use agency_server::lines::place::Place;
 use agency_server::now_ms;
 use agency_server::places::{Ground, Places};
 use agency_server::run_pickup::{InFlight, forget, in_flight, keep};
 use agency_server::supervisor_run::handoff::Why;
 use agency_server::supervisor_run::sessions;
-use agent_session::{FaultKind, Scope, Send, SessionId, Sessions, Start};
+use agent_session::{
+  Apart, FaultKind, Mapping, Outcome, Resume, Scope, Send, SendContext, SessionId, Sessions, Start,
+  WorkParts,
+};
 use serde_json::{Value, json};
 
 use crate::support::common::Scratch;
@@ -251,7 +256,12 @@ impl Stand {
     .await;
 
     let (herdr, ground) = ground_over_herdr(&scratch, home.path(), AGENT, env);
-    let place = Place::of(&ground.roots.data, AGENT);
+    // A thrown-away session's program stands in a place of its own, named for the session's number.
+    let placed = match &scope {
+      Scope::Apart(_) => place_name(&apart_id(AGENT, 1)),
+      _ => AGENT.to_owned(),
+    };
+    let place = Place::of(&ground.roots.data, &placed);
     let (_, pane) = herdr.workspace("played", Value::Null, None);
     let compact = Arc::new(Mutex::new(Compact::Folds));
     let stands = Arc::new(AtomicUsize::new(0));
@@ -264,7 +274,7 @@ impl Stand {
     tokio::spawn(
       Played {
         herdr: herdr.clone(),
-        place: Place::of(&ground.roots.data, AGENT),
+        place: Place::of(&ground.roots.data, &placed),
         pane,
         compact: compact.clone(),
         stands: stands.clone(),
@@ -599,6 +609,131 @@ async fn a_rooms_send_whose_session_was_lost_is_asked_again_on_a_fresh_one() {
   let session = sessions::session(stand.scratch.db(), AGENT, -5).await.unwrap().unwrap();
 
   assert_eq!(session.generation, 2);
+}
+
+// A send of the worker role's session as the session's route lays its work parts on it.
+fn role_send(session: &SessionId) -> Send {
+  Send {
+    session: session.clone(),
+    prompt: "Draw the figures.".into(),
+    context: SendContext {
+      work: Some(WorkParts {
+        accounts: Default::default(),
+        provider: "deepseek".into(),
+        model: "deepseek-flash".into(),
+        mapping: Mapping {
+          model: "deepseek-flash".into(),
+          effort: None,
+          tier: None,
+          answer_tokens: None,
+          thinking: None,
+          thinking_budget: None,
+          subagent_model: None,
+        },
+        resume: Resume::Auto,
+        cwd: String::new(),
+        name: "role-tester-1".into(),
+        title: "a run under test".into(),
+        chat: 0,
+        unit: None,
+        user: None,
+        work_key: "worker".into(),
+        hears_words: true,
+        variables: Default::default(),
+      }),
+      ..SendContext::default()
+    },
+  }
+}
+
+// The one session the role's runs keep, and whether a run holds it.
+async fn kept_of_role(stand: &Stand) -> Option<(String, bool)> {
+  let rows = store::all(stand.scratch.db(), r#"SELECT "session" FROM "role_sessions""#, vec![])
+    .await
+    .unwrap();
+
+  assert!(rows.len() <= 1, "one session a key");
+
+  let session: String = rows.first()?.try_get("", "session").unwrap();
+  let held = apart_sessions::kept(stand.scratch.db(), &session).await.unwrap().unwrap().held;
+
+  Some((session, held))
+}
+
+// A role's run keeps the session it answered on for its next run, which takes it and, coming to no answer,
+// gives it back (docs/sessions.md, 「A role's session」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_run_keeps_its_answered_session_and_gives_it_back_where_no_answer_came() {
+  let home = tempfile::tempdir().unwrap();
+  let scope = Scope::Apart(Apart {
+    provider: "deepseek".into(),
+    model: "deepseek-flash".into(),
+    cwd: home.path().to_string_lossy().into_owned(),
+    role: Some("worker".into()),
+    seat: Some("worker-01".into()),
+    ..Apart::default()
+  });
+  let stand = Stand::up_with(scope, vec![]).await;
+  let sent = async || {
+    tokio::time::timeout(Duration::from_secs(60), stand.sessions.send(role_send(&stand.session)))
+      .await
+      .expect("the send ends")
+      .unwrap()
+  };
+
+  let first = sent().await;
+
+  assert_eq!(first.outcome, Outcome::Answered, "{first:?}");
+
+  let (session, held) = kept_of_role(&stand).await.expect("the answered run's session is kept");
+
+  assert!(!held, "no run holds it between two");
+
+  *stand.fails.lock().unwrap() = true;
+
+  let second = sent().await;
+
+  assert_eq!(second.outcome, Outcome::Failed, "{second:?}");
+  assert_eq!(kept_of_role(&stand).await, Some((session, false)), "given back for the next run");
+}
+
+// A session across rooms on Claude Code's own road whose record is gone is let go, and the same send asked
+// again on a fresh one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_across_rooms_whose_session_was_lost_is_asked_again_on_a_fresh_one() {
+  let stand = Stand::up().await;
+
+  store::run(
+    stand.scratch.db(),
+    r#"UPDATE "supervisors" SET "provider" = 'claude-code', "model" = 'claude-opus-5' WHERE "name" = $1"#,
+    vec![AGENT.into()],
+  )
+  .await
+  .unwrap();
+
+  let sent = async || {
+    tokio::time::timeout(Duration::from_secs(60), stand.sessions.send(stand.send()))
+      .await
+      .expect("the send ends")
+      .unwrap()
+  };
+
+  assert_eq!(sent().await.outcome, Outcome::Answered);
+
+  let held = agent_session(stand.scratch.db(), AGENT).await.unwrap().unwrap();
+
+  forget_records(stand.ground.roots.data.parent().unwrap(), &held);
+
+  let words = stand.herdr.prompts().len();
+  let again = sent().await;
+
+  assert_eq!(again.outcome, Outcome::Answered, "{again:?}");
+  assert!(stand.herdr.prompts().len() > words);
+  assert_ne!(
+    agent_session(stand.scratch.db(), AGENT).await.unwrap(),
+    Some(held),
+    "on a fresh session"
+  );
 }
 
 fn forget_records(folder: &std::path::Path, session: &str) {

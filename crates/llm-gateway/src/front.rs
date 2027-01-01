@@ -355,7 +355,6 @@ fn refused() -> Response {
     .into_response()
 }
 
-// What a request names of its demand, for a card asked at the door.
 // The child's answer with what is held until it has been carried.
 struct Answered {
   answer: hyper::Response<hyper::body::Incoming>,
@@ -415,6 +414,7 @@ async fn send_once(
   Ok((answer, connection))
 }
 
+// What a request names of its demand, for a card asked at the door.
 fn terms_of(headers: &HeaderMap) -> CardTerms {
   let named = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
   CardTerms::of_headers(named(RANK_HEADER), named(POOL_HEADER))
