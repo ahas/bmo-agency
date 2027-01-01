@@ -118,6 +118,18 @@ pub(super) async fn filed(ground: &Ground, flight: &InFlight) -> usize {
   .max(0) as usize
 }
 
+// The send's end published as its session's change, and its output marked ended.
+fn tell_end(ground: &Ground, flight: &InFlight, end: &SendEnd) {
+  ground.events.publish(SessionChanged {
+    session: flight.session.clone(),
+    run: flight.run.clone(),
+    at: now_ms(),
+    waiting: None,
+    end: Some(end.clone()),
+  });
+  ground.outputs.ended(&SessionId(flight.session.clone()), &flight.run);
+}
+
 // A supervisor's send picked up is refused by its model's side as one followed to its end is.
 fn end_refused(end: &mut SendEnd, flight: &InFlight) {
   use agent_session::Scope;
@@ -290,14 +302,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
     end.ending = Some(crate::herdr_backend::ending_of(&end).to_owned());
   }
 
-  ground.events.publish(SessionChanged {
-    session: flight.session.clone(),
-    run: flight.run.clone(),
-    at: now_ms(),
-    waiting: None,
-    end: Some(end.clone()),
-  });
-  ground.outputs.ended(&SessionId(flight.session.clone()), &flight.run);
+  tell_end(ground, flight, &end);
 
   // Kept under the caller's key before the send is let go of, so a repeat of its send is answered with it.
   if let Some(key) = &flight.key {
