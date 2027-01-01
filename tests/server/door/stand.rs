@@ -4,6 +4,8 @@
 //! replace it.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use agency_server::Service;
@@ -19,6 +21,7 @@ use agent_host::identity::ProcessIdentity;
 use agent_host::place::ResidentCommand;
 use harness_providers::Machine;
 use serde_json::json;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 fn record(place: &Place, lines: &[serde_json::Value]) {
   let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
@@ -235,8 +238,12 @@ impl OnNode {
   }
 
   fn link(&self, state: &str) {
+    self.link_since(state, 1);
+  }
+
+  fn link_since(&self, state: &str, since: i64) {
     let folder = self.ground.roots.data.join("nodes/u4");
-    let said = json!({ "state": state, "heard": agency_server::now_ms(), "pid": std::process::id() });
+    let said = json!({ "state": state, "since": since, "heard": agency_server::now_ms(), "pid": std::process::id() });
 
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("link-state.json"), said.to_string()).unwrap();
@@ -345,4 +352,66 @@ async fn a_program_on_a_node_whose_link_is_not_heard_is_not_waited_on_to_end() {
   let ended = tokio::time::timeout(Duration::from_secs(10), end_program(&node.place)).await;
 
   assert_eq!(ended.ok(), Some(true));
+}
+
+#[tokio::test]
+async fn a_link_made_again_between_two_looks_is_told_the_old_program_s_end_again() {
+  let node = OnNode::new();
+  let running = node.place.path.join("running.json");
+  let mut old: serde_json::Value = serde_json::from_slice(&std::fs::read(&running).unwrap()).unwrap();
+  let pid = old["pid"].as_i64().unwrap();
+
+  old["identity"] = json!("old");
+  std::fs::write(&running, old.to_string()).unwrap();
+  node.link("connected");
+
+  let signalled = Arc::new(Mutex::new(Vec::new()));
+  let stood = std::cell::OnceCell::new();
+
+  // The first signal finds no socket of the link's, and the link is made again before anything sees it gone.
+  node
+    .stand(|| {
+      stood.get_or_init(|| {
+        let listener =
+          tokio::net::UnixListener::bind(node.ground.roots.data.join("nodes/u4/control.sock")).unwrap();
+
+        tokio::spawn(end_as_told(listener, node.place.path.clone(), signalled.clone()));
+        node.link_since("connected", 2);
+        node.node_herdr()
+      });
+
+      false
+    })
+    .await
+    .unwrap();
+
+  assert_eq!(*signalled.lock().unwrap(), [pid]);
+}
+
+// The node's end of a signal: the program signalled is gone, and the new one, this process, stands in its place.
+async fn end_as_told(listener: tokio::net::UnixListener, place: PathBuf, signalled: Arc<Mutex<Vec<i64>>>) {
+  while let Ok((stream, _)) = listener.accept().await {
+    let mut stream = BufReader::new(stream);
+    let mut line = String::new();
+
+    stream.read_line(&mut line).await.unwrap();
+
+    let asked: serde_json::Value = serde_json::from_str(&line).unwrap();
+    let own = ProcessIdentity::own();
+
+    signalled.lock().unwrap().push(asked["signal"]["pid"].as_i64().unwrap());
+    std::fs::write(
+      place.join("node-alive.json"),
+      json!({ "at": agency_server::now_ms(), "alive": [own] }).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+      place.join("running.json"),
+      json!({ "identity": "same", "pid": own.pid, "birth": own.birth, "loop": own,
+              "starts": 2, "startedAt": 2, "paneId": "pane-1", "recent": [] })
+      .to_string(),
+    )
+    .unwrap();
+    stream.write_all(b"{}\n").await.unwrap();
+  }
 }

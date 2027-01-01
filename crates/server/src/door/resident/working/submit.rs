@@ -161,6 +161,9 @@ impl<W: Watch> Working<'_, '_, W> {
 
     self.door.gather(self.listening.as_ref(), &mut self.typed);
 
+    // Once words may be in the program, a link unheard ends nothing: the program may be working on them.
+    let gap = self.door.node_gap.take();
+
     let sent = if send.prompt.starts_with('/') {
       prompt(self.door.herdr, self.pane, &self.typed).await
     } else if self.door.standing.is_some() {
@@ -177,6 +180,10 @@ impl<W: Watch> Working<'_, '_, W> {
       // A pane of the send's own runs nothing else, so its first line needs no name of the run.
       prompt_with_lead(self.door.herdr, self.pane, &send.lead, &self.typed).await
     };
+
+    if sent.is_err() {
+      self.door.node_gap = gap;
+    }
 
     sent.map(drop)
   }

@@ -1040,6 +1040,12 @@ pub fn link_heard(data_root: &Path, node: &str) -> bool {
   heard.is_some_and(|heard| crate::now_ms() - heard <= HEARD_WITHIN_MS)
 }
 
+/// Since when the connection a node's link stands on has stood, none while it stands on none: another moment is
+/// another connection.
+pub(crate) fn link_since(data_root: &Path, node: &str) -> Option<i64> {
+  connected_state(data_root, node)?.get("since")?.as_i64()
+}
+
 // The state a node's link wrote here as connected, where the process that wrote it still runs: a link killed or
 // stopped leaves its last words behind.
 fn connected_state(data_root: &Path, node: &str) -> Option<Value> {

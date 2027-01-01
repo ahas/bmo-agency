@@ -26,7 +26,7 @@ use crate::places::Ground;
 use crate::places::home::{Home, Standing};
 use crate::supervisor_run::own_rooms::live_place_room;
 use crate::verbs::{DATA_ROOT, step_recall};
-use crate::watches::links::{HEARD_WITHIN_MS, link_heard};
+use crate::watches::links::{HEARD_WITHIN_MS, link_heard, link_since};
 
 // How far back the starts of a place are remembered, and how many within it make a program one in a
 // loop.
@@ -176,6 +176,7 @@ where
     every: poll,
     stop,
     gap: place.node().map(|node| Unheard::new(&node, wait_bound_of(&home.agent))),
+    since: place.node().and_then(|node| link_since(place.data_root(), &node)),
     dropped: false,
   };
 
@@ -377,7 +378,9 @@ struct Standup<'a, F> {
   stop: F,
   // The count of the node's link going unheard; none for a place here.
   gap: Option<Unheard>,
-  // Whether the link went unheard since the program was last written.
+  // The connection the link stood on as it was last looked at.
+  since: Option<i64>,
+  // Whether the link went unheard, or was made again, since the program was last written.
   dropped: bool,
 }
 
@@ -401,6 +404,14 @@ where
     if !heard && !self.dropped {
       println!("{}: waits for {}, whose link is not heard", self.home.agent, gap.node());
       self.dropped = true;
+    }
+
+    // A connection made again between two looks, never seen unheard.
+    if heard {
+      let since = link_since(self.place.data_root(), gap.node());
+
+      self.dropped |= since != self.since;
+      self.since = since;
     }
 
     Ok(heard)
