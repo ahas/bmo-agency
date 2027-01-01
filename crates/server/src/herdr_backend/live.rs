@@ -4,6 +4,7 @@
 //! session opened on; only the send that opens it may go out on the supervisor's road in place of the one chosen.
 
 use super::rests::{self, place_keys};
+use super::sends::answered_line;
 use super::*;
 
 use crate::door::resident::takes_words_mid_send;
@@ -368,16 +369,7 @@ impl HerdrSessions {
       }
     };
 
-    ground.events.publish(RoadWalked::of(
-      chat_id,
-      run,
-      &reply.mode,
-      &reply.model,
-      true,
-      started,
-      &reply.spend,
-      reply.context_ratio,
-    ));
+    self.walked_answered(chat_id, run, &reply, started);
     self.record_usage_on(lane, &reply, run).await;
 
     if !reply.session_id.is_empty() {
@@ -391,17 +383,7 @@ impl HerdrSessions {
     };
 
     answered_on(&db, lane, &opened, reply.context_ratio).await.map_err(store_fault)?;
-    log
-      .write(
-        &db,
-        Line {
-          kind: "end",
-          text: SUPERVISOR_RUNNER.log.answered.clone(),
-          state: Some("succeeded"),
-          ..Line::default()
-        },
-      )
-      .await;
+    answered_line(&mut log, &db).await;
 
     Ok(Came::answered(&reply))
   }

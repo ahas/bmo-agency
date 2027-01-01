@@ -145,101 +145,77 @@ fn end_refused(end: &mut SendEnd, flight: &InFlight) {
   }
 }
 
-/// A kept send's end handed back through the path a live send's end takes: what of its record its run log
-/// lacks filed there with the end, its execution row and its place's run closed, its road and spend
-/// published for a chat send, its run in the ledger closed where it is no job's, its end published as `session.changed` under its
-/// run, a job ended with it, and the send no longer kept.
-pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: Came, noted: bool) {
-  let db = &ground.db;
+// What the send's own program left says of the session it worked in, the road it went out on and the effort it
+// answered at, read while its execution row still stands open — off its pane of its own, or off the row of the
+// standing program that carried it: a job's review goes on in that session (docs/sessions.md, 「A restart hands
+// the session over」).
+async fn worked_of(
+  db: &sea_orm::DatabaseConnection,
+  flight: &InFlight,
+  rows: &[Row],
+) -> Option<crate::job_listener::Resumed> {
+  flight.job?;
 
-  crate::run_waits::released(&flight.run);
-  let (written, records) = record_of(&place.path);
-  let rows = open_rows(ground, &flight.run).await;
-  // What the send's own program left says of the session it worked in, the road it went out on and the effort it
-  // answered at, read while its execution row still stands open — off its pane of its own, or off the row of the
-  // standing program that carried it: a job's review goes on in that session (docs/sessions.md, 「A restart hands
-  // the session over」).
-  let worked = match flight.job {
-    Some(_) => match own_pane(db, &flight.run).await {
-      Ok(Some(pane)) => Some(resumed_from(&pane)),
-      Ok(None) => resident_worked(&rows),
-      Err(why) => {
-        eprintln!(
-          "send {}: its pane could not be read, so no session is kept for its job: {why}",
-          flight.run
-        );
-        None
+  match own_pane(db, &flight.run).await {
+    Ok(Some(pane)) => Some(resumed_from(&pane)),
+    Ok(None) => resident_worked(rows),
+    Err(why) => {
+      eprintln!(
+        "send {}: its pane could not be read, so no session is kept for its job: {why}",
+        flight.run
+      );
+      None
+    }
+  }
+}
+
+// What the send's span of the record holds that its run log does not have yet.
+async fn feed_rest(
+  ground: &Ground,
+  flight: &InFlight,
+  (written, records): (&[String], &[Value]),
+  source: &str,
+  log: &mut RunLog,
+) {
+  let Some(span) = span_named(records, &flight.run) else { return };
+  let skip = filed(ground, flight).await;
+  let mut seen = 0;
+  let rest: Vec<String> = written[span.clone()]
+    .iter()
+    .zip(&records[span])
+    .filter(|(_, record)| {
+      let filed = matches!(record.get("kind").and_then(Value::as_str), Some("progress" | "answer"));
+
+      if filed {
+        seen += 1;
       }
-    },
-    None => None,
-  };
-  let source = rows
-    .first()
-    .and_then(|row| row.text("provider").map(str::to_owned))
-    .or_else(|| span_named(&records, &flight.run).and_then(|span| provider_named(&records[span])))
-    .unwrap_or_default();
-  let mut log = RunLog::new(Target {
-    agent: flight.agent.clone(),
-    kind: AgentKind::of_job_or(flight.job, AgentKind::Unnamed),
-    run: flight.run.clone(),
-    chat_id: flight.chat_id,
-    job_id: flight.job,
-  });
 
-  if let Some(span) = span_named(&records, &flight.run) {
-    let skip = filed(ground, flight).await;
-    let mut seen = 0;
-    let rest: Vec<String> = written[span.clone()]
-      .iter()
-      .zip(&records[span])
-      .filter(|(_, record)| {
-        let filed = matches!(record.get("kind").and_then(Value::as_str), Some("progress" | "answer"));
+      filed && seen > skip
+    })
+    .map(|(line, _)| line.clone())
+    .collect();
 
-        if filed {
-          seen += 1;
-        }
+  log.feed(&ground.db, &rest, source).await;
+}
 
-        filed && seen > skip
-      })
-      .map(|(line, _)| line.clone())
-      .collect();
-
-    log.feed(db, &rest, &source).await;
+// The run log's closing words for how the send came out.
+fn said_of(came: &Came) -> String {
+  match came {
+    Came::Answered(_) => SUPERVISOR_RUNNER.log.answered.clone(),
+    Came::Failed(why) | Came::Lost(why) | Came::Stalled(why) => why.clone(),
+    Came::Errored { error, .. } => error.clone(),
+    Came::Stopped => "the send was stopped from outside".to_owned(),
   }
+}
 
-  let answered = matches!(came, Came::Answered(_));
-
-  if !noted {
-    log.write(db, Line::note(NOTED)).await;
-  }
-
-  if let Some(why) = flight.handoff {
-    return hand_back_note(ground, place, flight, why, &came, &mut log).await;
-  }
-
-  log
-    .write(
-      db,
-      Line {
-        kind: "end",
-        text: match &came {
-          Came::Answered(_) => SUPERVISOR_RUNNER.log.answered.clone(),
-          Came::Failed(why) | Came::Lost(why) | Came::Stalled(why) => why.clone(),
-          Came::Errored { error, .. } => error.clone(),
-          Came::Stopped => "the send was stopped from outside".to_owned(),
-        },
-        state: Some(if answered { "succeeded" } else { "failed" }),
-        ..Line::default()
-      },
-    )
-    .await;
-
-  close_rows(ground, &flight.run, answered).await;
-  close_place_run(place, flight);
-  crate::herdr_backend::forget_carried(ground, &SessionId(flight.session.clone()));
-  crate::herdr_backend::forget_picked_up(ground, &SessionId(flight.session.clone()), &flight.run);
-
-  let (mut end, spent) = match &came {
+// The end the send's consumer is handed, with what it spent.
+async fn end_of(
+  ground: &Ground,
+  place: &Place,
+  (flight, source, rows): (&InFlight, &str, &[Row]),
+  came: &Came,
+) -> (SendEnd, Option<crate::run_ledger::Spent>) {
+  match came {
     Came::Answered(reply) => (
       SendEnd {
         compacted: reply.compacted,
@@ -256,20 +232,21 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
       },
       None,
     ),
-    Came::Errored { error, kind } => (
-      SendEnd {
-        failure: Some(crate::job_run::claude::send::failure_of(&{
-          let mut failed = crate::job_run::claude::failure::of_errored(error, kind.as_deref(), &flight.run);
+    Came::Errored { error, kind } => {
+      let mut failed = crate::job_run::claude::failure::of_errored(error, kind.as_deref(), &flight.run);
 
-          rest_met_limit(ground, place, flight, &source, &rows, &mut failed).await;
-          failed
-        })),
-        engine_error: Some(EngineError { kind: kind.clone() }),
-        ending: Some("errored".to_owned()),
-        ..SendEnd::failed(&flight.run, error.clone(), None)
-      },
-      None,
-    ),
+      rest_met_limit(ground, place, flight, source, rows, &mut failed).await;
+
+      (
+        SendEnd {
+          failure: Some(crate::job_run::claude::send::failure_of(&failed)),
+          engine_error: Some(EngineError { kind: kind.clone() }),
+          ending: Some("errored".to_owned()),
+          ..SendEnd::failed(&flight.run, error.clone(), None)
+        },
+        None,
+      )
+    }
     Came::Stopped => (
       SendEnd {
         failure: Some(Failure::Stopped),
@@ -277,25 +254,93 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
       },
       None,
     ),
-  };
+  }
+}
+
+// A chat send's road told, its spend with it, and its run in the ledger closed.
+async fn close_chat_send(
+  ground: &Ground,
+  flight: &InFlight,
+  source: &str,
+  came: &Came,
+  end: &SendEnd,
+  spent: Option<crate::run_ledger::Spent>,
+) {
+  // A send no program's record names walked no road anybody could read.
+  if let Some(chat_id) = flight.chat_id.filter(|_| !source.is_empty()) {
+    let reply = match came {
+      Came::Answered(reply) => Some(reply.as_ref()),
+      Came::Failed(_) | Came::Lost(_) | Came::Stalled(_) | Came::Errored { .. } | Came::Stopped => None,
+    };
+
+    ground.events.publish(road_walked(chat_id, flight, source, reply));
+  }
+
+  if let Came::Answered(reply) = came {
+    spend_told(ground, flight, reply).await;
+  }
+
+  close_session_run(ground, flight.ledger, end, spent, None).await;
+}
+
+/// A kept send's end handed back through the path a live send's end takes: what of its record its run log
+/// lacks filed there with the end, its execution row and its place's run closed, its road and spend
+/// published for a chat send, its run in the ledger closed where it is no job's, its end published as `session.changed` under its
+/// run, a job ended with it, and the send no longer kept.
+pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: Came, noted: bool) {
+  let db = &ground.db;
+
+  crate::run_waits::released(&flight.run);
+  let (written, records) = record_of(&place.path);
+  let rows = open_rows(ground, &flight.run).await;
+  let worked = worked_of(db, flight, &rows).await;
+  let source = rows
+    .first()
+    .and_then(|row| row.text("provider").map(str::to_owned))
+    .or_else(|| span_named(&records, &flight.run).and_then(|span| provider_named(&records[span])))
+    .unwrap_or_default();
+  let mut log = RunLog::new(Target {
+    agent: flight.agent.clone(),
+    kind: AgentKind::of_job_or(flight.job, AgentKind::Unnamed),
+    run: flight.run.clone(),
+    chat_id: flight.chat_id,
+    job_id: flight.job,
+  });
+
+  feed_rest(ground, flight, (&written, &records), &source, &mut log).await;
+
+  let answered = matches!(came, Came::Answered(_));
+
+  if !noted {
+    log.write(db, Line::note(NOTED)).await;
+  }
+
+  if let Some(why) = flight.handoff {
+    return hand_back_note(ground, place, flight, why, &came, &mut log).await;
+  }
+
+  log
+    .write(
+      db,
+      Line {
+        kind: "end",
+        text: said_of(&came),
+        state: Some(if answered { "succeeded" } else { "failed" }),
+        ..Line::default()
+      },
+    )
+    .await;
+
+  close_rows(ground, &flight.run, answered).await;
+  close_place_run(place, flight);
+  crate::herdr_backend::forget_carried(ground, &SessionId(flight.session.clone()));
+  crate::herdr_backend::forget_picked_up(ground, &SessionId(flight.session.clone()), &flight.run);
+
+  let (mut end, spent) = end_of(ground, place, (flight, &source, &rows), &came).await;
   end_refused(&mut end, flight);
 
   if flight.job.is_none() {
-    // A send no program's record names walked no road anybody could read.
-    if let Some(chat_id) = flight.chat_id.filter(|_| !source.is_empty()) {
-      let reply = match &came {
-        Came::Answered(reply) => Some(reply.as_ref()),
-        Came::Failed(_) | Came::Lost(_) | Came::Stalled(_) | Came::Errored { .. } | Came::Stopped => None,
-      };
-
-      ground.events.publish(road_walked(chat_id, flight, &source, reply));
-    }
-
-    if let Came::Answered(reply) = &came {
-      spend_told(ground, flight, reply).await;
-    }
-
-    close_session_run(ground, flight.ledger, &end, spent, None).await;
+    close_chat_send(ground, flight, &source, &came, &end, spent).await;
   }
 
   if end.ending.is_none() {

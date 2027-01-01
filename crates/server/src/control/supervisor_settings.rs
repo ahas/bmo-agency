@@ -516,42 +516,12 @@ async fn view(
   let row = supervisor_row(db, agent).await?;
   let prompts = prompt_folder(db, agent).await?;
   let registration_name = pinned_registration(&row)?;
-  let pinned_provider: Option<String> = None;
-  let method = "route";
-  let route = match method {
-    "route" => route_of(db, agent).await,
-    _ => None,
-  };
-  let health = match &registration_name {
-    Some(name) => registration_health(db, &roots.data, name).await?,
-    None => None,
-  };
-  let listed = entries(db).await?;
-  let serving = health
-    .and_then(|health| health.model)
-    .and_then(|model| listed.iter().find(|one| one.file == model).map(|one| one.name.clone()));
-  let behind: Vec<_> = match &registration_name {
-    Some(name) => listed.iter().filter(|one| one.registration.as_ref() == Some(name)).collect(),
-    None => vec![],
-  };
-  let engine = behind.iter().find_map(|one| one.engine.clone());
-  let model_use = match &engine {
-    Some(engine) => latest_uses(db)
-      .await?
-      .into_iter()
-      .map(|one| one.shown)
-      .find(|shown| shown["engine"] == *engine),
-    None => None,
-  };
+  let route = route_of(db, agent).await;
+  let behind = behind_registration(db, roots, registration_name.as_deref()).await?;
   let settings = Settings::of(db, agent).await?;
   let window = match &registration_name {
     Some(name) => registration(db, name).await?.and_then(|held| held.context_tokens),
     None => None,
-  };
-  let pinned_model: Option<String> = None;
-  let (provider_now, model_now) = match &route {
-    Some((provider, model)) => (provider.clone(), model.clone()),
-    None => (pinned_provider.clone().unwrap_or_default(), pinned_model.clone().unwrap_or_default()),
   };
   let text = if pieces(&row) {
     let held = crate::supervisors::Supervisor::of(&row)?;
@@ -562,6 +532,7 @@ async fn view(
       call_names: &call_names,
       prompts: prompts.as_deref(),
     };
+    let (provider, model) = route.clone().unwrap_or_default();
 
     Some(
       system(
@@ -569,7 +540,7 @@ async fn view(
         (roots, service),
         (supervisor, held.owner_account, held.serves_platform),
         &settings,
-        (&provider_now, &model_now),
+        (&provider, &model),
         deployment_owner,
         guidance,
       )
@@ -578,37 +549,8 @@ async fn view(
   } else {
     None
   };
-  let mut sessions = vec![];
-
-  for session in
-    all(db, "SELECT * FROM room_sessions WHERE agent = $1 ORDER BY chat_id", vec![agent.into()]).await?
-  {
-    let chat_id: i64 = session.try_get("", "chat_id")?;
-    let title = hooks.ask::<RoomTitle>(chat_id).await;
-
-    sessions.push(json!({
-      "chatId": chat_id,
-      "title": title,
-      "generation": session.try_get::<i64>("", "generation")?,
-      "systemResetAt": session.try_get::<Option<i64>>("", "system_reset_at")?,
-      "resetWaiting": waiting(db, agent, Some(chat_id)).await?.is_some(),
-      "lastResetAt": last_done(db, agent, Some(chat_id)).await?.and_then(|done| done.done_at),
-    }));
-  }
-
-  let base_prompt = one(db, "SELECT prompt FROM agent_base_prompts WHERE agent = $1", vec![agent.into()])
-    .await?
-    .map(|row| row.try_get::<String>("", "prompt"))
-    .transpose()?;
-  let base_prompts: Vec<Value> = all(db, "SELECT name, label FROM base_prompts ORDER BY name", vec![])
-    .await?
-    .iter()
-    .map(|row| {
-      Ok(
-        json!({ "name": row.try_get::<String>("", "name")?, "label": row.try_get::<String>("", "label")? }),
-      )
-    })
-    .collect::<Result<_, sea_orm::DbErr>>()?;
+  let sessions = rooms(db, hooks, agent).await?;
+  let (base_prompt, base_prompts) = base_prompts(db, agent).await?;
   let offered: Vec<Value> = registrations(db)
     .await?
     .into_iter()
@@ -622,27 +564,14 @@ async fn view(
     "label": label.unwrap_or_else(|| agent.to_owned()),
     "icon": ROLES.icon("chat").map(str::to_owned).or(row.try_get::<Option<String>>("", "icon")?),
     "builtin": row.try_get::<i64>("", "builtin")? == 1,
-    "method": method,
-    "provider": match (&pinned_provider, &route) {
-      (Some(provider), _) => Some(provider.as_str()),
-      (None, Some((provider, _))) => Some(provider.as_str()),
-      (None, None) => None,
-    },
-    "model": match (&pinned_model, &route) {
-      (Some(model), _) => Some(model.clone()),
-      (None, Some((_, model))) => Some(model.clone()),
-      (None, None) => None,
-    },
+    "method": "route",
+    "provider": route.as_ref().map(|(provider, _)| provider.as_str()),
+    "model": route.as_ref().map(|(_, model)| model.as_str()),
     "registration": registration_name,
     "registrations": offered,
-    "entries": behind.iter().map(|one| json!({
-      "name": one.name,
-      "label": one.shown["label"],
-      "file": one.file,
-      "engine": one.engine,
-    })).collect::<Vec<_>>(),
-    "serving": serving,
-    "modelUse": model_use,
+    "entries": behind.entries,
+    "serving": behind.serving,
+    "modelUse": behind.model_use,
     "settings": settings.shown(),
     "generationSettings": generation_settings(window),
     "liveWaits": {
@@ -662,6 +591,101 @@ async fn view(
     })),
     "sessions": sessions,
   }))
+}
+
+// What stands behind a supervisor's registration: the model it serves, the entries on it and how much their
+// engine was last used.
+struct Behind {
+  serving: Option<String>,
+  entries: Vec<Value>,
+  model_use: Option<Value>,
+}
+
+async fn behind_registration(
+  db: &DatabaseConnection,
+  roots: &Roots,
+  name: Option<&str>,
+) -> Result<Behind, Fault> {
+  let health = match name {
+    Some(name) => registration_health(db, &roots.data, name).await?,
+    None => None,
+  };
+  let listed = entries(db).await?;
+  let serving = health
+    .and_then(|health| health.model)
+    .and_then(|model| listed.iter().find(|one| one.file == model).map(|one| one.name.clone()));
+  let behind: Vec<_> = match name {
+    Some(name) => listed.iter().filter(|one| one.registration.as_deref() == Some(name)).collect(),
+    None => vec![],
+  };
+  let engine = behind.iter().find_map(|one| one.engine.clone());
+  let model_use = match &engine {
+    Some(engine) => latest_uses(db)
+      .await?
+      .into_iter()
+      .map(|one| one.shown)
+      .find(|shown| shown["engine"] == *engine),
+    None => None,
+  };
+  let entries = behind
+    .iter()
+    .map(|one| {
+      json!({
+        "name": one.name,
+        "label": one.shown["label"],
+        "file": one.file,
+        "engine": one.engine,
+      })
+    })
+    .collect();
+
+  Ok(Behind {
+    serving,
+    entries,
+    model_use,
+  })
+}
+
+// The sessions a supervisor keeps in its rooms.
+async fn rooms(db: &DatabaseConnection, hooks: &Hooks, agent: &str) -> Result<Vec<Value>, Fault> {
+  let mut sessions = vec![];
+
+  for session in
+    all(db, "SELECT * FROM room_sessions WHERE agent = $1 ORDER BY chat_id", vec![agent.into()]).await?
+  {
+    let chat_id: i64 = session.try_get("", "chat_id")?;
+    let title = hooks.ask::<RoomTitle>(chat_id).await;
+
+    sessions.push(json!({
+      "chatId": chat_id,
+      "title": title,
+      "generation": session.try_get::<i64>("", "generation")?,
+      "systemResetAt": session.try_get::<Option<i64>>("", "system_reset_at")?,
+      "resetWaiting": waiting(db, agent, Some(chat_id)).await?.is_some(),
+      "lastResetAt": last_done(db, agent, Some(chat_id)).await?.and_then(|done| done.done_at),
+    }));
+  }
+
+  Ok(sessions)
+}
+
+// The base prompt the agent's row holds, and those there are to choose from.
+async fn base_prompts(db: &DatabaseConnection, agent: &str) -> Result<(Option<String>, Vec<Value>), Fault> {
+  let held = one(db, "SELECT prompt FROM agent_base_prompts WHERE agent = $1", vec![agent.into()])
+    .await?
+    .map(|row| row.try_get::<String>("", "prompt"))
+    .transpose()?;
+  let offered = all(db, "SELECT name, label FROM base_prompts ORDER BY name", vec![])
+    .await?
+    .iter()
+    .map(|row| {
+      Ok(
+        json!({ "name": row.try_get::<String>("", "name")?, "label": row.try_get::<String>("", "label")? }),
+      )
+    })
+    .collect::<Result<_, sea_orm::DbErr>>()?;
+
+  Ok((held, offered))
 }
 
 /// The registration a body names, where it has an address; none otherwise.
@@ -853,6 +877,99 @@ struct Checked {
   thinking: Option<bool>,
 }
 
+fn language_change(body: &Value, change: &mut Change) -> Result<(), Fault> {
+  for (field, offered) in &SUPERVISORS.output_languages {
+    let Some(language) = body.get(field) else { continue };
+
+    if !language.is_null() && !language.as_str().is_some_and(|named| offered.iter().any(|one| one == named)) {
+      let offered = offered.join(", ");
+
+      return refused(
+        field,
+        fill_marks(
+          &CONTROL_WORDS.supervisors.output_language,
+          &[("field", field), ("offered", &offered)],
+        ),
+      );
+    }
+
+    change.set(field, language.clone());
+  }
+
+  Ok(())
+}
+
+fn tools_change(body: &Value, change: &mut Change, lines: &Lines) -> Result<(), Fault> {
+  let Some(tools) = body.get("toolsAllowed") else { return Ok(()) };
+  let offered = crate::supervisor_limits::offered(lines);
+  let named = |tools: &Vec<Value>| {
+    tools
+      .iter()
+      .all(|tool| tool.as_str().is_some_and(|tool| offered.iter().any(|one| one == tool)))
+  };
+
+  match tools {
+    Value::Null => change.set("toolsAllowed", Value::Null),
+    Value::Array(listed) if named(listed) => change.set("toolsAllowed", tools.clone()),
+    _ => {
+      return refused(
+        "toolsAllowed",
+        fill_marks(&CONTROL_WORDS.supervisors.tools, &[("offered", &offered.join(", "))]),
+      );
+    }
+  }
+
+  Ok(())
+}
+
+// The two waits are judged as they would stand: what the body names over what the row holds, defaults filled.
+fn waits_judged(body: &Value, change: &Change, held: &Settings) -> Result<(), Fault> {
+  let named_wait = ["livePatienceMs", "liveSilenceMs"].into_iter().find(|field| body.get(field).is_some());
+  let Some(field) = named_wait else { return Ok(()) };
+  let mut next = held.clone();
+
+  if let Some(ms) = change.get("liveSilenceMs") {
+    next.live_silence_ms = ms.as_i64();
+  }
+
+  if let Some(ms) = change.get("livePatienceMs") {
+    next.live_patience_ms = ms.as_i64();
+  }
+
+  if next.patience_ms() < next.silence_ms() {
+    let (patience, silence) = (next.patience_ms().to_string(), next.silence_ms().to_string());
+
+    return refused(
+      field,
+      fill_marks(
+        &CONTROL_WORDS.supervisors.live_waits,
+        &[("patience", &patience), ("silence", &silence)],
+      ),
+    );
+  }
+
+  Ok(())
+}
+
+fn persona_change(body: &Value, change: &mut Change) -> Result<(), Fault> {
+  let Some(persona) = body.get("persona") else { return Ok(()) };
+
+  match persona {
+    Value::Null => change.set("persona", Value::Null),
+    Value::String(text) if length(text) <= SUPERVISORS.persona_most => {
+      change.set("persona", if text.trim().is_empty() { Value::Null } else { persona.clone() });
+    }
+    _ => {
+      return refused(
+        "persona",
+        fill_marks(&CONTROL_WORDS.supervisors.persona, &[("most", &grouped(SUPERVISORS.persona_most))]),
+      );
+    }
+  }
+
+  Ok(())
+}
+
 async fn checked<C: ConnectionTrait>(
   db: &C,
   row: &QueryResult,
@@ -869,115 +986,29 @@ async fn checked<C: ConnectionTrait>(
     return refused(field, fill_marks(&CONTROL_WORDS.supervisors.not_field, &[("field", field)]));
   }
 
-  if let Some(reference) = body.get("referenceOn") {
-    if !reference.is_boolean() {
-      return refused("referenceOn", CONTROL_WORDS.supervisors.reference.as_str());
+  for (field, refusal) in [
+    ("referenceOn", &CONTROL_WORDS.supervisors.reference),
+    ("brainOn", &CONTROL_WORDS.supervisors.brain),
+    ("loopRecallOn", &CONTROL_WORDS.supervisors.loop_recall),
+  ] {
+    if let Some(switch) = body.get(field) {
+      if !switch.is_boolean() {
+        return refused(field, refusal.as_str());
+      }
+
+      change.set(field, switch.clone());
     }
-
-    change.set("referenceOn", reference.clone());
-  }
-
-  if let Some(brain) = body.get("brainOn") {
-    if !brain.is_boolean() {
-      return refused("brainOn", CONTROL_WORDS.supervisors.brain.as_str());
-    }
-
-    change.set("brainOn", brain.clone());
-  }
-
-  if let Some(recall) = body.get("loopRecallOn") {
-    if !recall.is_boolean() {
-      return refused("loopRecallOn", CONTROL_WORDS.supervisors.loop_recall.as_str());
-    }
-
-    change.set("loopRecallOn", recall.clone());
   }
 
   live_change(body, &mut change)?;
 
-  for (field, offered) in &SUPERVISORS.output_languages {
-    if let Some(language) = body.get(field) {
-      if !language.is_null()
-        && !language.as_str().is_some_and(|named| offered.iter().any(|one| one == named))
-      {
-        let offered = offered.join(", ");
-
-        return refused(
-          field,
-          fill_marks(
-            &CONTROL_WORDS.supervisors.output_language,
-            &[("field", field), ("offered", &offered)],
-          ),
-        );
-      }
-
-      change.set(field, language.clone());
-    }
-  }
-
-  if let Some(tools) = body.get("toolsAllowed") {
-    let offered = crate::supervisor_limits::offered(lines);
-    let named = |tools: &Vec<Value>| {
-      tools
-        .iter()
-        .all(|tool| tool.as_str().is_some_and(|tool| offered.iter().any(|one| one == tool)))
-    };
-
-    match tools {
-      Value::Null => change.set("toolsAllowed", Value::Null),
-      Value::Array(listed) if named(listed) => change.set("toolsAllowed", tools.clone()),
-      _ => {
-        return refused(
-          "toolsAllowed",
-          fill_marks(&CONTROL_WORDS.supervisors.tools, &[("offered", &offered.join(", "))]),
-        );
-      }
-    }
-  }
+  language_change(body, &mut change)?;
+  tools_change(body, &mut change, lines)?;
 
   let held = Settings::of(db, agent).await?;
 
-  // The two waits are judged as they would stand: what the body names over what the row holds, defaults filled.
-  let named_wait = ["livePatienceMs", "liveSilenceMs"].into_iter().find(|field| body.get(field).is_some());
-
-  if let Some(field) = named_wait {
-    let mut next = held.clone();
-
-    if let Some(ms) = change.get("liveSilenceMs") {
-      next.live_silence_ms = ms.as_i64();
-    }
-
-    if let Some(ms) = change.get("livePatienceMs") {
-      next.live_patience_ms = ms.as_i64();
-    }
-
-    if next.patience_ms() < next.silence_ms() {
-      let (patience, silence) = (next.patience_ms().to_string(), next.silence_ms().to_string());
-
-      return refused(
-        field,
-        fill_marks(
-          &CONTROL_WORDS.supervisors.live_waits,
-          &[("patience", &patience), ("silence", &silence)],
-        ),
-      );
-    }
-  }
-
-  if let Some(persona) = body.get("persona") {
-    match persona {
-      Value::Null => change.set("persona", Value::Null),
-      Value::String(text) if length(text) <= SUPERVISORS.persona_most => {
-        change.set("persona", if text.trim().is_empty() { Value::Null } else { persona.clone() });
-      }
-      _ => {
-        return refused(
-          "persona",
-          fill_marks(&CONTROL_WORDS.supervisors.persona, &[("most", &grouped(SUPERVISORS.persona_most))]),
-        );
-      }
-    }
-  }
+  waits_judged(body, &change, &held)?;
+  persona_change(body, &mut change)?;
 
   let mut pinned = pinned_registration(row)?;
   let mut pin: Option<Option<String>> = None;

@@ -1083,17 +1083,32 @@ fn teach(ground: Arc<Ground>, name: String) {
 /// judges it.
 pub struct SupervisorChange;
 
-impl Route for SupervisorChange {
-  const METHOD: Method = Method::PATCH;
-  const PATH: &'static str = "/supervisors/{supervisorName}";
+// What a change of a supervisor asks on the platform's own word alone.
+struct PlatformWords {
+  unseed: bool,
+  serves_platform: Option<bool>,
+}
 
-  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let name = call.param("supervisorName").unwrap_or_default().to_owned();
-    let body = call.body().await?;
-    let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+impl PlatformWords {
+  async fn write(&self, db: &sea_orm::DatabaseConnection, name: &str) -> Result<(), Refused> {
+    if self.unseed {
+      run(db, r#"UPDATE "supervisors" SET "builtin" = 0 WHERE "name" = $1"#, vec![name.into()]).await?;
+    }
 
-    retired(&body)?;
+    if let Some(serves) = self.serves_platform {
+      run(
+        db,
+        r#"UPDATE "supervisors" SET "serves_platform" = $2 WHERE "name" = $1"#,
+        vec![name.into(), i64::from(serves).into()],
+      )
+      .await?;
+    }
 
+    Ok(())
+  }
+}
+
+async fn platform_words(call: &mut Call, body: &Value) -> Result<PlatformWords, Refused> {
     // The seeded mark comes off on the platform's own word alone, the administrator's or the deployment's, so a
     // supervisor it no longer seeds can be ended (docs/api.md, 「supervisors」); nothing puts it back on.
     let unseed = match body.get("seeded") {
@@ -1132,14 +1147,23 @@ impl Route for SupervisorChange {
       );
     }
 
-    if serves_platform == Some(true) {
-      refuse_bound(&held)?;
-    }
 
-    let road = road_of(call.ground(), &body, held.road.as_ref()).await?.or(held.road.clone());
+  Ok(PlatformWords {
+    unseed,
+    serves_platform,
+  })
+}
+
+// The road the change leaves the supervisor on, judged, and whether it moved.
+async fn moved_road(
+  ground: &Ground,
+  body: &Value,
+  held: &Supervisor,
+) -> Result<(Option<Entry>, bool), Refused> {
+    let road = road_of(ground, &body, held.road.as_ref()).await?.or(held.road.clone());
 
     if let Some(road) = &road {
-      super::role_agents::account_judged(call.ground(), road, held.owner_account, None).await?;
+      super::role_agents::account_judged(ground, road, held.owner_account, None).await?;
     }
     // Where the body moves the road it runs on — another provider, model, effort, thinking or answer ceiling — the
     // supervisor's sessions go, as the settings route's moved thinking does (docs/supervisors.md, 「Where a
@@ -1153,15 +1177,36 @@ impl Route for SupervisorChange {
       (Some(held), Some(road)) => road.moved_from(&held),
       (held, road) => held != road,
     };
-    let research_road = research_road_of(call.ground(), &body, &held).await?;
-    let fold_ratio = fold_ratio_of(&body)?.unwrap_or(held.fold_ratio);
-    let repository = repository_of(call.store(), &body).await?.unwrap_or(held.repository.clone());
+
+  Ok((road, moved))
+}
+
+// A supervisor's own words as the change leaves them.
+struct Written {
+  fold_ratio: f64,
+  repository: Option<String>,
+  label: Option<String>,
+  aliases: Option<String>,
+  name_tag: Option<String>,
+  icon: Option<String>,
+  warming: BTreeMap<String, bool>,
+  voice: Option<String>,
+  card_rank: Option<u32>,
+}
+
+async fn written_of(
+  db: &sea_orm::DatabaseConnection,
+  body: &Value,
+  held: &Supervisor,
+) -> Result<Written, Refused> {
+    let fold_ratio = fold_ratio_of(body)?.unwrap_or(held.fold_ratio);
+    let repository = repository_of(db, body).await?.unwrap_or(held.repository.clone());
     let label = match body.get("label") {
       None => held.label.clone(),
       Some(Value::String(label)) if !label.trim().is_empty() => Some(label.trim().to_owned()),
       Some(_) => return Err(bad("label", CONTROL_WORDS.supervisor_roster.label.as_str())),
     };
-    let aliases = call_names_of(&body)?.unwrap_or(held.aliases.clone());
+    let aliases = call_names_of(body)?.unwrap_or(held.aliases.clone());
     // The name tag: a short line of its own, an emoji in it as written; null or blank takes it back to the default.
     let name_tag = match body.get("nameTag") {
       None => held.name_tag.clone(),
@@ -1214,30 +1259,67 @@ impl Route for SupervisorChange {
       })?),
     };
 
+
+  Ok(Written {
+    fold_ratio,
+    repository,
+    label,
+    aliases,
+    name_tag,
+    icon,
+    warming,
+    voice,
+    card_rank,
+  })
+}
+
+async fn write_switches(db: &sea_orm::DatabaseConnection, name: &str, body: &Value) -> Result<(), Refused> {
     if let Some(Value::Object(gates)) = body.get("gates") {
       for (gate, on) in gates {
         let on = on.as_bool().ok_or_else(|| bad("gates", CONTROL_WORDS.agents.gate_switch.as_str()))?;
 
-        set_setting(call.store(), &format!("agent_gate:{name}:{gate}"), if on { "on" } else { "off" })
+        set_setting(db, &format!("agent_gate:{name}:{gate}"), if on { "on" } else { "off" })
           .await?;
       }
     }
 
     if let Some(sampling) = body.get("sampling") {
-      let (key, next) = agent_sampling::asked(call.store(), &name, sampling).await?;
+      let (key, next) = agent_sampling::asked(db, name, sampling).await?;
 
-      settings::set(call.store(), &key, &Value::Object(next).to_string()).await?;
+      settings::set(db, &key, &Value::Object(next).to_string()).await?;
     }
 
+  Ok(())
+}
+
+async fn write_supervisor(
+  db: &sea_orm::DatabaseConnection,
+  name: &str,
+  written: Written,
+  road: Option<&Entry>,
+  research_road: ResearchRoad,
+) -> Result<(), Refused> {
+  let Written {
+    fold_ratio,
+    repository,
+    label,
+    aliases,
+    name_tag,
+    icon,
+    warming,
+    voice,
+    card_rank,
+  } = written;
+
     run(
-      call.store(),
+      db,
       r#"UPDATE "supervisors" SET "label" = $2, "provider" = $3, "model" = $4, "effort" = $5, "thinking" = $6,
            "answer_tokens" = $7, "warming" = $8, "fold_ratio" = $9, "repository" = $10, "voice" = $11,
            "updated_at" = $12, "card_rank" = $13, "aliases" = $14, "advisor" = $15, "name_tag" = $16, "icon" = $17,
            "account" = $18, "research_road" = $19, "thinking_budget" = $20
          WHERE "name" = $1"#,
       vec![
-        name.clone().into(),
+        name.into(),
         label.into(),
         road.as_ref().map(|road| road.provider.clone()).into(),
         road.as_ref().map(|road| road.model.clone()).into(),
@@ -1265,23 +1347,33 @@ impl Route for SupervisorChange {
     )
     .await?;
 
-    if unseed {
-      run(
-        call.store(),
-        r#"UPDATE "supervisors" SET "builtin" = 0 WHERE "name" = $1"#,
-        vec![name.clone().into()],
-      )
-      .await?;
+  Ok(())
+}
+
+impl Route for SupervisorChange {
+  const METHOD: Method = Method::PATCH;
+  const PATH: &'static str = "/supervisors/{supervisorName}";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let name = call.param("supervisorName").unwrap_or_default().to_owned();
+    let body = call.body().await?;
+    let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+
+    retired(&body)?;
+
+    let words = platform_words(&mut call, &body).await?;
+
+    if words.serves_platform == Some(true) {
+      refuse_bound(&held)?;
     }
 
-    if let Some(serves) = serves_platform {
-      run(
-        call.store(),
-        r#"UPDATE "supervisors" SET "serves_platform" = $2 WHERE "name" = $1"#,
-        vec![name.clone().into(), i64::from(serves).into()],
-      )
-      .await?;
-    }
+    let (road, moved) = moved_road(call.ground(), &body, &held).await?;
+    let research_road = research_road_of(call.ground(), &body, &held).await?;
+    let written = written_of(call.store(), &body, &held).await?;
+
+    write_switches(call.store(), &name, &body).await?;
+    write_supervisor(call.store(), &name, written, road.as_ref(), research_road).await?;
+    words.write(call.store(), &name).await?;
 
     // A road moved under a standing program reaches the supervisor's next send: what its sessions held is
     // handed over and let go, and the program ends with them, so the next send stands the model the row

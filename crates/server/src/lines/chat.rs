@@ -50,6 +50,10 @@ use crate::supervisor_run::live_road;
 use crate::supervisor_run::room_settings;
 use crate::verbs::CONTROL_TOKEN;
 
+mod stand_in;
+
+pub use stand_in::compose_stand_in;
+
 /// The line the deployment's chat goes out on.
 pub const LINE: &str = "chat";
 
@@ -465,7 +469,6 @@ fn harness_servers(
   limits: &Limits,
   owner: &[(String, String)],
 ) -> Ordered {
-  let env = ground.env();
   // The line's namespaces, and where the program stands on a node, those whose entries carry the work of the
   // servers left out below (docs/person-nodes.md, 「A supervisor's tools on a node」).
   let namespaces = limits.namespaces(LINE);
@@ -480,91 +483,126 @@ fn harness_servers(
   // share their names with the servers they stand in for.
   let hosted = servers.len();
 
-  if let (Some(plugin), Some(url)) = (env.get("BMO_JOB_PLUGIN"), env.get("BMO_JOB_URL")) {
-    // No queue is subscribed to, so no holder is named: the plugin takes a holder only beside the queues it
-    // subscribes for it, and refuses to start on one alone. What the queue tells a supervisor reaches it as
-    // agency's quiet instructions alone (docs/agent-control.md, 「An item's change is told to its orderer」).
-    let mut args = vec![Ordered::text("mcp"), Ordered::text("--service"), Ordered::text(url)];
+  servers.extend(job_server(ground, owner));
+  servers.extend(offered_servers(limits, owner));
+  servers.extend(agency_server(ground, agent, place));
 
-    // The plugin's own tools the line keeps from the chat, which the plugin then neither lists nor calls on
-    // any program, by the names it serves them under.
-    let denied = denied();
-    let without: Vec<&str> =
-      denied.split(',').filter_map(|tool| tool.trim().strip_prefix("mcp__job__")).collect();
+  // A supervisor's tool limit leaves out each server it closes (docs/launch-lines.md, 「What a line's program is
+  // allowed, by road」).
+  let started: Vec<(String, Ordered)> = servers
+    .split_off(hosted)
+    .into_iter()
+    .filter(|(name, _)| limits.keeps_server(name))
+    .collect();
 
-    if !without.is_empty() {
-      args.push(Ordered::text("--without"));
-      args.push(Ordered::text(without.join(",")));
-    }
+  servers.extend(started);
 
-    // The plugin asks under agency's key, handed by the file it stands in where the data root holds one, so the job
-    // service records what the chat does as agency's. Behind the key stands the old token a service that refuses
-    // the key is asked again under: the chat's own caller token where the deployment names one, the shared token
-    // otherwise. Each token is handed as the file it stands in, which a shell in front of the plugin reads, since
-    // the plugin takes its token from its environment alone; one only held by value goes as it is
-    // (docs/agent-control.md, 「A token is handed as the file it stands in」).
-    let key_file = ground.roots.data.join("env").join("identity").join("agency.token");
-    let keyed = key_file
-      .is_file()
-      .then(|| ("BMO_JOB_KEY_FILE", Ordered::text(key_file.to_string_lossy().into_owned())));
-    let readable = |variable: &str| {
-      env
-        .get(&file_variable(variable))
-        .filter(|file| token_or_file(None, Some((*file).clone())).is_some())
-        .cloned()
-    };
-    let by_value = |variable: &str| env.get(variable).filter(|token| !token.trim().is_empty()).cloned();
-    // An approval the plugin gives is made for the account the program acts as, the owner account its
-    // supervisor's row names and never anything a send says: it opens what that account holds editor on and is
-    // kept as a recommendation elsewhere (docs/agent-ownership.md, 「What the supervisor's row carries」).
-    let approving = owner
-      .iter()
-      .find(|(name, _)| name == crate::supervisors::ACCOUNT_VARIABLE)
-      .map(|(_, account)| ("BMO_JOB_APPROVAL_ACCOUNT", Ordered::text(account.as_str())));
-    let fields = match readable("BMO_JOB_CHAT_TOKEN").or_else(|| readable("BMO_JOB_TOKEN")) {
-      Some(file) => {
-        let mut wrapped = vec![Ordered::text("-c"), Ordered::text(TOKEN_FROM_FILE), Ordered::text(plugin)];
+  Ordered::map(servers)
+}
 
-        wrapped.extend(args);
+// The job plugin on its `mcp` verb, where the deployment names one and the service it asks.
+fn job_server(ground: &Ground, owner: &[(String, String)]) -> Option<(String, Ordered)> {
+  let env = ground.env();
+  let (Some(plugin), Some(url)) = (env.get("BMO_JOB_PLUGIN"), env.get("BMO_JOB_URL")) else {
+    return None;
+  };
+  // No queue is subscribed to, so no holder is named: the plugin takes a holder only beside the queues it
+  // subscribes for it, and refuses to start on one alone. What the queue tells a supervisor reaches it as
+  // agency's quiet instructions alone (docs/agent-control.md, 「An item's change is told to its orderer」).
+  let mut args = vec![Ordered::text("mcp"), Ordered::text("--service"), Ordered::text(url)];
 
-        let mut server_env = vec![("BMO_JOB_TOKEN_FILE", Ordered::text(file))];
-        server_env.extend(approving);
-        server_env.extend(keyed);
+  // The plugin's own tools the line keeps from the chat, which the plugin then neither lists nor calls on
+  // any program, by the names it serves them under.
+  let denied = denied();
+  let without: Vec<&str> =
+    denied.split(',').filter_map(|tool| tool.trim().strip_prefix("mcp__job__")).collect();
 
-        vec![
-          ("type", Ordered::text("stdio")),
-          ("command", Ordered::text("/bin/sh")),
-          ("args", Ordered::List(wrapped)),
-          ("env", Ordered::map(server_env)),
-        ]
-      }
-      None => {
-        let mut fields = vec![
-          ("type", Ordered::text("stdio")),
-          ("command", Ordered::text(plugin)),
-          ("args", Ordered::List(args)),
-        ];
-        let mut server_env = Vec::new();
-
-        if let Some(token) = by_value("BMO_JOB_CHAT_TOKEN").or_else(|| by_value("BMO_JOB_TOKEN")) {
-          server_env.push(("BMO_JOB_TOKEN", Ordered::text(token)));
-        }
-        server_env.extend(approving);
-        server_env.extend(keyed);
-
-        if !server_env.is_empty() {
-          fields.push(("env", Ordered::map(server_env)));
-        }
-
-        fields
-      }
-    };
-
-    servers.push(("job".to_owned(), Ordered::map(fields)));
+  if !without.is_empty() {
+    args.push(Ordered::text("--without"));
+    args.push(Ordered::text(without.join(",")));
   }
 
-  // The servers the services of this machine offer by their files (docs/launch-lines.md, 「What plugs into a
-  // line」).
+
+  Some(("job".to_owned(), Ordered::map(job_fields(ground, plugin, args, owner))))
+}
+
+// How the job plugin is started, with the keys and tokens it is handed.
+fn job_fields(
+  ground: &Ground,
+  plugin: &str,
+  args: Vec<Ordered>,
+  owner: &[(String, String)],
+) -> Vec<(&'static str, Ordered)> {
+  let env = ground.env();
+  // The plugin asks under agency's key, handed by the file it stands in where the data root holds one, so the job
+  // service records what the chat does as agency's. Behind the key stands the old token a service that refuses
+  // the key is asked again under: the chat's own caller token where the deployment names one, the shared token
+  // otherwise. Each token is handed as the file it stands in, which a shell in front of the plugin reads, since
+  // the plugin takes its token from its environment alone; one only held by value goes as it is
+  // (docs/agent-control.md, 「A token is handed as the file it stands in」).
+  let key_file = ground.roots.data.join("env").join("identity").join("agency.token");
+  let keyed = key_file
+    .is_file()
+    .then(|| ("BMO_JOB_KEY_FILE", Ordered::text(key_file.to_string_lossy().into_owned())));
+  let readable = |variable: &str| {
+    env
+      .get(&file_variable(variable))
+      .filter(|file| token_or_file(None, Some((*file).clone())).is_some())
+      .cloned()
+  };
+  let by_value = |variable: &str| env.get(variable).filter(|token| !token.trim().is_empty()).cloned();
+  // An approval the plugin gives is made for the account the program acts as, the owner account its
+  // supervisor's row names and never anything a send says: it opens what that account holds editor on and is
+  // kept as a recommendation elsewhere (docs/agent-ownership.md, 「What the supervisor's row carries」).
+  let approving = owner
+    .iter()
+    .find(|(name, _)| name == crate::supervisors::ACCOUNT_VARIABLE)
+    .map(|(_, account)| ("BMO_JOB_APPROVAL_ACCOUNT", Ordered::text(account.as_str())));
+  match readable("BMO_JOB_CHAT_TOKEN").or_else(|| readable("BMO_JOB_TOKEN")) {
+    Some(file) => {
+      let mut wrapped = vec![Ordered::text("-c"), Ordered::text(TOKEN_FROM_FILE), Ordered::text(plugin)];
+
+      wrapped.extend(args);
+
+      let mut server_env = vec![("BMO_JOB_TOKEN_FILE", Ordered::text(file))];
+      server_env.extend(approving);
+      server_env.extend(keyed);
+
+      vec![
+        ("type", Ordered::text("stdio")),
+        ("command", Ordered::text("/bin/sh")),
+        ("args", Ordered::List(wrapped)),
+        ("env", Ordered::map(server_env)),
+      ]
+    }
+    None => {
+      let mut fields = vec![
+        ("type", Ordered::text("stdio")),
+        ("command", Ordered::text(plugin)),
+        ("args", Ordered::List(args)),
+      ];
+      let mut server_env = Vec::new();
+
+      if let Some(token) = by_value("BMO_JOB_CHAT_TOKEN").or_else(|| by_value("BMO_JOB_TOKEN")) {
+        server_env.push(("BMO_JOB_TOKEN", Ordered::text(token)));
+      }
+      server_env.extend(approving);
+      server_env.extend(keyed);
+
+      if !server_env.is_empty() {
+        fields.push(("env", Ordered::map(server_env)));
+      }
+
+      fields
+    }
+  }
+}
+
+// The servers the services of this machine offer by their files (docs/launch-lines.md, 「What plugs into a
+// line」).
+fn offered_servers(limits: &Limits, owner: &[(String, String)]) -> Vec<(String, Ordered)> {
+  let mut servers = Vec::new();
+
   for server in limits.lines().servers() {
     let mut server_env: Vec<(&str, Ordered)> = server
       .env
@@ -589,64 +627,59 @@ fn harness_servers(
     servers.push((server.name.clone(), Ordered::map(fields)));
   }
 
-  if let (Ok(server), Some(url)) = (std::env::current_exe(), env.get("BMO_AGENCY_URL")) {
-    // The MCP server is the repository's CLI: the deploy link's, so a session started on this configuration
-    // after a deployment runs the live release rather than the one it was written under
-    // (docs/agent-control.md, 「The chat line's main tools」); the one beside the server where the link holds
-    // none.
-    let linked = ground.roots.deploy.join("bin").join(crate::places::VERBS_BINARY);
-    let beside = server.parent().map(|bin| bin.join(crate::places::VERBS_BINARY));
-    let program = if ground.shown_code_root() == ground.roots.deploy && linked.exists() {
-      linked
-    } else {
-      beside.filter(|cli| cli.exists()).unwrap_or(server)
-    };
+  servers
+}
 
-    let args = vec![
-      Ordered::text("mcp"),
-      Ordered::text("--url"),
-      Ordered::text(url),
-      Ordered::text("--agent"),
-      Ordered::text(agent),
-    ];
+// Agency's own binary on its `mcp` verb, where the deployment names the address it is asked at.
+fn agency_server(ground: &Ground, agent: &str, place: &str) -> Option<(String, Ordered)> {
+  let env = ground.env();
+  let (Ok(server), Some(url)) = (std::env::current_exe(), env.get("BMO_AGENCY_URL")) else {
+    return None;
+  };
+  // The MCP server is the repository's CLI: the deploy link's, so a session started on this configuration
+  // after a deployment runs the live release rather than the one it was written under
+  // (docs/agent-control.md, 「The chat line's main tools」); the one beside the server where the link holds
+  // none.
+  let linked = ground.roots.deploy.join("bin").join(crate::places::VERBS_BINARY);
+  let beside = server.parent().map(|bin| bin.join(crate::places::VERBS_BINARY));
+  let program = if ground.shown_code_root() == ground.roots.deploy && linked.exists() {
+    linked
+  } else {
+    beside.filter(|cli| cli.exists()).unwrap_or(server)
+  };
 
-    // The place the program stands in, so what the server files reads the room and the messages of the run
-    // standing there now, its own program's rather than the main one's (docs/supervisors.md, 「A room with a
-    // program of its own」).
-    let mut server_env = vec![(
-      PLACE_VARIABLE.to_owned(),
-      Ordered::text(Place::of(&ground.roots.data, place).path.to_string_lossy().into_owned()),
-    )];
+  let args = vec![
+    Ordered::text("mcp"),
+    Ordered::text("--url"),
+    Ordered::text(url),
+    Ordered::text("--agent"),
+    Ordered::text(agent),
+  ];
 
-    // The control token as the file it stands in, which the verb reads; by value only where the launch
-    // holds it so.
-    if let Some(file) = env.get(&file_variable(CONTROL_TOKEN)).filter(|file| !file.trim().is_empty()) {
-      server_env.push((file_variable(CONTROL_TOKEN), Ordered::text(file.as_str())));
-    } else if let Some(token) = env.get(CONTROL_TOKEN).filter(|token| !token.is_empty()) {
-      server_env.push((CONTROL_TOKEN.to_owned(), Ordered::text(token.as_str())));
-    }
+  // The place the program stands in, so what the server files reads the room and the messages of the run
+  // standing there now, its own program's rather than the main one's (docs/supervisors.md, 「A room with a
+  // program of its own」).
+  let mut server_env = vec![(
+    PLACE_VARIABLE.to_owned(),
+    Ordered::text(Place::of(&ground.roots.data, place).path.to_string_lossy().into_owned()),
+  )];
 
-    let fields = vec![
-      ("type", Ordered::text("stdio")),
-      ("command", Ordered::text(program.to_string_lossy().into_owned())),
-      ("args", Ordered::List(args)),
-      ("env", Ordered::map(server_env)),
-    ];
-
-    servers.push(("agency".to_owned(), Ordered::map(fields)));
+  // The control token as the file it stands in, which the verb reads; by value only where the launch
+  // holds it so.
+  if let Some(file) = env.get(&file_variable(CONTROL_TOKEN)).filter(|file| !file.trim().is_empty()) {
+    server_env.push((file_variable(CONTROL_TOKEN), Ordered::text(file.as_str())));
+  } else if let Some(token) = env.get(CONTROL_TOKEN).filter(|token| !token.is_empty()) {
+    server_env.push((CONTROL_TOKEN.to_owned(), Ordered::text(token.as_str())));
   }
 
-  // A supervisor's tool limit leaves out each server it closes (docs/launch-lines.md, 「What a line's program is
-  // allowed, by road」).
-  let started: Vec<(String, Ordered)> = servers
-    .split_off(hosted)
-    .into_iter()
-    .filter(|(name, _)| limits.keeps_server(name))
-    .collect();
+  let fields = vec![
+    ("type", Ordered::text("stdio")),
+    ("command", Ordered::text(program.to_string_lossy().into_owned())),
+    ("args", Ordered::List(args)),
+    ("env", Ordered::map(server_env)),
+  ];
 
-  servers.extend(started);
-
-  Ordered::map(servers)
+  Some(("agency".to_owned(), Ordered::map(fields)))
 }
 
 /// The run a send of the chat goes out on, its prompt as it is handed in.
@@ -1443,343 +1476,6 @@ pub enum Door {
   /// Claude Code on its own road, signed in by the login named, or the machine's where none is named, as
   /// the place it stands in hands that login over: its token for the nodes on a node.
   Claude { login: Option<Box<Account>> },
-}
-
-/// The chat's send composed for one stand-in step: the agent's own program on the step's road, on the chat
-/// line's system prompt, tools and MCP configuration, and the send's variables handed to its run beside a
-/// command that keeps them out of the program's identity. A stand-in's program is handed the process's own
-/// environment and none of Claude Code's launch variables.
-pub async fn compose_stand_in(
-  ground: &Ground,
-  machine: &Machine,
-  run: &ChatRun,
-  step: &Step,
-  door: &Door,
-  answers: &[i64],
-  began: i64,
-) -> Result<ComposedSend, Refusal> {
-  let mut env: BTreeMap<String, String> = run
-    .env
-    .iter()
-    .filter(|(name, _)| {
-      !CLAUDE_CODE.launch.variables.contains_key(*name) && name.as_str() != super::claude::THINKING_TOKENS
-    })
-    .map(|(name, value)| (name.clone(), value.clone()))
-    .collect();
-
-  env.insert(
-    "BMO_RUN_MESSAGES".to_owned(),
-    answers.iter().map(i64::to_string).collect::<Vec<_>>().join(","),
-  );
-  env.insert("BMO_RUN_BEGAN".to_owned(), began.to_string());
-
-  let opened = run.opens.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-  let effort = Some(step.effort.clone()).filter(|effort| !effort.is_empty());
-  // The run as the road describes it, which a loop reads its send by.
-  let described = |delivery: &str, keep: bool, resume: Option<&str>, env: &BTreeMap<String, String>| {
-    let mut given = serde_json::to_value(run.stand_in(&step.model, &step.effort, delivery, keep))
-      .unwrap_or(serde_json::Value::Null);
-
-    given["prompt"] = serde_json::json!(run.prompt);
-    given["resumeSessionId"] = serde_json::json!(resume);
-    given["env"] = serde_json::json!(env);
-    given
-  };
-  let composed =
-    |command: ResidentCommand, session: String, effort: Option<String>, prompt: String| ComposedSend {
-      system_path: run.system_path.clone(),
-      command,
-      session,
-      prompt,
-      model: step.model.clone(),
-      effort,
-      placement: None,
-      window: None,
-      account: None,
-      began,
-      run_env: None,
-      given: None,
-    };
-
-  // A program that is a harness of its own takes its tools whole or not at all, so it cannot hold a limited
-  // supervisor to the built-in tools its limit keeps (docs/supervisors.md, 「What each capability stands for」).
-  if run.tools_kept.is_some() && !matches!(door, Door::Gateway { .. } | Door::Claude { .. }) {
-    return Err(fault(format!(
-      "{} holds a tool limit, so its sends go out on Claude Code alone and never on a harness of its own.",
-      run.agent
-    )));
-  }
-
-  match door {
-    Door::Codex { thread } => {
-      let shape = Shape::of_line(
-        run.line,
-        &step.model,
-        &step.effort,
-        run.thinking,
-        &run.cwd,
-        Some(run.system_path.clone()),
-        Some(run.mcp_config.clone()),
-        &run.tools_shown,
-        &run.tools_allowed,
-      );
-      let command = resident_command_of(&shape, thread.as_deref(), &env)?;
-
-      Ok(ComposedSend {
-        given: Some(described("input", true, thread.as_deref(), &env)),
-        run_env: Some(env),
-        ..composed(command, thread.clone().unwrap_or(opened), effort, run.prompt.clone())
-      })
-    }
-    Door::Inbox { provider } => {
-      // The program in the pane is dsh, so the chat's tools paragraph names dsh's own tools.
-      let system = run.system_on(ground, "dsh", &super::dsh::SESSION_TOOLS)?;
-      // The chat line's session folds itself at its fold ratio; a thrown-away session's place keeps dsh's
-      // own.
-      let compact_at = if run.line == LINE {
-        super::dsh::compact_share(ground, &run.agent, provider).await
-      } else {
-        None
-      };
-      let laid = Composed {
-        line: run.line,
-        provider,
-        system: Some(&system),
-        rules: None,
-        shown: Some(&run.tools_shown),
-        allowed: Some(&run.tools_allowed),
-        cwd: &run.cwd,
-        model: &step.model,
-        effort: &step.effort,
-        chosen: run.reasoning.level.is_some(),
-        thinking: run.thinking,
-        mcp: Some(&run.mcp_config),
-        compact_at,
-      };
-      let command = inbox_command(ground, machine, provider, &run.place, &run.agent, &laid, &env)?;
-
-      Ok(ComposedSend {
-        given: Some(serde_json::json!({ "prompt": run.prompt })),
-        run_env: Some(env),
-        ..composed(command, opened, None, run.prompt.clone())
-      })
-    }
-    Door::Gateway { held, placement } => {
-      // Claude Code on the gateway names its records after its folder's real path as on its own road.
-      let cwd = claude_folder(ground, run)?;
-      // A session the road no longer holds is no session to resume: the send opens one of its own, as a
-      // fresh session would. This is how a session left on another road or a deleted one is let go.
-      let kept = run.resume.as_ref().is_some_and(|id| {
-        ClaudeCode::records_under(&held.home, Path::new(&cwd), id)
-          .iter()
-          .any(|record| record.exists())
-      });
-      let sent_run = match (run.resume.as_ref(), kept, run.resume_else.as_deref()) {
-        (Some(_), false, Some(instead)) => ChatRun {
-          resume: None,
-          // The named session's record is gone: the new session opens on the words that carry it.
-          prompt: instead.to_owned(),
-          ..run.clone()
-        },
-        (Some(_), false, None) => ChatRun {
-          resume: None,
-          ..run.clone()
-        },
-        _ => run.clone(),
-      };
-      let (claude_effort, backend_effort, thinking) = match held.road {
-        Some(road) => (
-          harness_providers::provider(road).and_then(|provider| provider.claude_effort(&step.effort)),
-          Some(step.effort.as_str()),
-          Some(step.thinking),
-        ),
-        None => (None, None, None),
-      };
-      // A role's run on the worker line stands on the line whole, as on Claude Code's own road: its settings
-      // and their hooks, its own guard among them, and its co-workers resolved on the road's provider.
-      let worker = sent_run.worker.as_deref();
-      // A step on a provider that takes no advisor carries none, whatever the run's own road names.
-      let advised =
-        harness_providers::provider(&step.provider).is_some_and(|provider| provider.takes_advisor());
-      let on = OnGateway {
-        agent: &sent_run.agent,
-        place: &sent_run.place,
-        model: &step.model,
-        effort: &step.effort,
-        cwd: &cwd,
-        settings: worker.map(|worker| read_settings(&worker.settings)).unwrap_or_default(),
-        holds: Holds {
-          shell_guard: worker.is_none(),
-          ..Holds::of_line(sent_run.line)
-        },
-        sampling: None,
-        // The supervisor's and a gate's runs are asked as the role their work key names, where it names one.
-        role: policy::work_keys::WORK_KEYS
-          .profile(&sent_run.agent)
-          .and_then(|profile| profile.prefix_role.as_deref()),
-        card_terms: sent_run.cards.terms.clone(),
-        thinking,
-        thinking_budget: step.thinking_budget,
-        claude_effort,
-        backend_effort,
-        compact_at: worker.and_then(|worker| worker.compact_at),
-      };
-      let (mut command, _) = gateway_command(
-        ground,
-        machine,
-        held,
-        on,
-        step.answer_tokens,
-        placement.clone(),
-        |name, effort, thinking, settings| match worker {
-          Some(worker) => {
-            let sent = WorkerRun {
-              model: name.to_owned(),
-              effort: effort.to_owned(),
-              thinking,
-              thinking_budget: step.thinking_budget,
-              advisor: worker.advisor.clone().filter(|_| advised),
-              ..worker.clone()
-            };
-            let session = match &sent_run.resume {
-              Some(resumed) => Session::Resume(resumed.clone()),
-              None => Session::Open(opened.clone()),
-            };
-
-            super::claude::worker_args(&sent, settings, Some(&session))
-          }
-          None => {
-            let sent = ChatRun {
-              model: name.to_owned(),
-              effort: effort.to_owned(),
-              thinking,
-              advisor: sent_run.advisor.clone().filter(|_| advised),
-              ..sent_run.clone()
-            };
-
-            resident_args(&sent, settings, &opened)
-          }
-        },
-      )
-      .await?;
-
-      // The road composes the program's environment of its own, so the run hands it names by name: the run's
-      // own, its job's mark among them, which stand apart from the program's identity and in the place's run
-      // record; the record's; and the supervisor's, which say whom the program acts as and whose key it spends.
-      // A name the road owns, its address, its key and its model among them, is never carried over by a run.
-      command.env.extend(env.into_iter().filter(|(name, _)| {
-        is_run_variable(name)
-          || name == super::agent_plugin::ROOM_SKILLS_VARIABLE
-          || token::RECORD_VARIABLES.contains(&name.as_str())
-          || crate::supervisors::SUPERVISOR_VARIABLES.contains(&name.as_str())
-      }));
-
-      Ok(ComposedSend {
-        placement: placement.clone(),
-        window: Some(Window {
-          context_tokens: held.context_tokens,
-          home: held.home.clone(),
-        }),
-        ..composed(
-          command,
-          sent_run.resume.clone().unwrap_or_else(|| opened.clone()),
-          effort,
-          sent_run.prompt.clone(),
-        )
-      })
-    }
-    Door::Claude { login } => {
-      let login = login.as_deref();
-      let cwd = claude_folder(ground, run)?;
-      let home = login
-        .and_then(|login| login.credential.own_home())
-        .map_or_else(|| ClaudeCode::machine_config_dir(machine), Path::to_path_buf);
-      // A session the login's records no longer hold is no session to resume, as on the gateway, and
-      // the fresh one opens on the words that carry what it held.
-      let resume = run.resume.clone().filter(|id| {
-        ClaudeCode::records_under(&home, Path::new(&cwd), id)
-          .iter()
-          .any(|record| record.exists())
-      });
-      let carried = match (run.resume.is_some(), resume.is_none(), run.resume_else.as_deref()) {
-        (true, true, Some(instead)) => instead.to_owned(),
-        _ => run.prompt.clone(),
-      };
-      let place = Place::of(&ground.roots.data, &run.place);
-      // A role's run on the worker line stands on the line whole, its settings and their hooks among it.
-      let worker = run.worker.as_deref();
-      let holds = Holds {
-        shell_guard: worker.is_none(),
-        max_subagents: crate::notice_settings::max_subagents(&ground.db).await,
-        ..Holds::of_line(run.line)
-      };
-      let given = worker.map(|worker| read_settings(&worker.settings)).unwrap_or_default();
-      let settings = write_place_settings(&place.path, given, &status_root(ground), holds)?;
-      let args = match worker {
-        Some(worker) => {
-          let sent = WorkerRun {
-            model: step.model.clone(),
-            effort: step.effort.clone(),
-            thinking: step.thinking,
-            ..worker.clone()
-          };
-          let session = match &resume {
-            Some(resumed) => Session::Resume(resumed.clone()),
-            None => Session::Open(opened.clone()),
-          };
-
-          super::claude::worker_args(&sent, &settings, Some(&session))?
-        }
-        None => {
-          let sent = ChatRun {
-            model: step.model.clone(),
-            effort: step.effort.clone(),
-            thinking: step.thinking,
-            thinking_budget: step.thinking_budget,
-            resume: resume.clone(),
-            ..run.clone()
-          };
-
-          resident_args(&sent, &settings, &opened)?
-        }
-      };
-      let runs = Runs::of_place(&ground.roots.data, &place.path);
-      let mut handed = command_env(&run.env, login, &runs, step.thinking, step.thinking_budget)?;
-      super::claude::name_subagent_model(&mut handed, run.subagent_model.as_deref());
-
-      // A role's run compacts inside a send at its seat's threshold (docs/sessions.md, 「Session compaction」).
-      if let Some(threshold) = worker.and_then(|worker| worker.compact_at) {
-        handed.insert(
-          super::claude::COMPACT_SHARE.to_owned(),
-          Some(super::standing::threshold_share(threshold)),
-        );
-      }
-
-      // The send's own variables over the login's, never a variable of the process that would stand over it.
-      handed.extend(
-        env
-          .into_iter()
-          .filter(|(name, _)| name.starts_with("BMO_RUN_"))
-          .map(|(name, value)| (name, Some(value))),
-      );
-      handed.insert(
-        agent_host::place::STDERR_VARIABLE.to_owned(),
-        Some(place.path.join("stderr.log").to_string_lossy().into_owned()),
-      );
-
-      let command = ResidentCommand {
-        args,
-        cwd: PathBuf::from(&cwd),
-        env: handed.into_iter().filter_map(|(name, value)| Some((name, value?))).collect(),
-        login_file: Some(config_file(&home)),
-      };
-
-      Ok(ComposedSend {
-        account: login.map(|login| login.id.clone()),
-        ..composed(command, resume.unwrap_or_else(|| opened.clone()), effort, carried)
-      })
-    }
-  }
 }
 
 /// The command a provider's pane program stands on for a send: the program and the harness its declaration
