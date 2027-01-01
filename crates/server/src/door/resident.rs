@@ -56,7 +56,7 @@ use super::looks::{
   pastes, plugin_offer_keys, prompt, prompt_with_lead, resume_keys, screen_of, send_keys, status_of,
   typing_refusal,
 };
-use super::node_take::{NodeTake, Take};
+use super::node_take::{NodeTake, Take, Unheard};
 use super::place_run::{
   HookRecord, ProgramLogin, begin_run, end_run, foreground_rests, hand_run, hooks_file, last_stop_tasks,
   latest_failure, note_pushed, program_drawn, push_run, read_hooks, read_run, run_variables,
@@ -79,6 +79,7 @@ use crate::job_run::claude::failure::{Failure, of_errored};
 use crate::lines::claude::ACCOUNT_VARIABLE;
 use crate::lines::place::{Place, resident_of, servers_fingerprint};
 use crate::now_ms;
+use crate::person_nodes::wait_bound_of;
 use crate::places::Ground;
 use crate::places::home::{Home, METADATA_SOURCE, short_title};
 use crate::places::trust::{Trust, approve_key, config_file, trust_folder};
@@ -498,6 +499,7 @@ async fn open_door<'a, W: Watch>(
     program: None,
     judge: Judge::default(),
     node_take: None,
+    node_gap: None,
     local_take: None,
     notices: Notices::of_line(&send.line),
     began: 0,
@@ -579,11 +581,11 @@ fn bound_take<W: Watch>(door: &mut Door<'_, W>, received_at: i64) {
     door.talk = Some(talk);
   }
 
-  door.node_take = door
-    .standing
-    .as_ref()
-    .and_then(|(place, _)| place.node())
-    .map(|node| if talking { NodeTake::of_talk(&node) } else { NodeTake::of_policy(&node) });
+  let on_node = door.standing.as_ref().and_then(|(place, home)| Some((place.node()?, *home)));
+
+  door.node_gap = on_node.as_ref().map(|(node, home)| Unheard::new(node, wait_bound_of(&home.agent)));
+  door.node_take =
+    on_node.map(|(node, _)| if talking { NodeTake::of_talk(&node) } else { NodeTake::of_policy(&node) });
 
   if door.node_take.is_none() {
     door.local_take = Some(match talking {

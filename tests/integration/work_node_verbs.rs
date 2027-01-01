@@ -686,7 +686,8 @@ fn a_port_the_far_end_could_not_listen_on_is_said_while_the_link_is_connected() 
     std::fs::write(
       &state,
       format!(
-        r#"{{"state": "{state_word}", "refused": [{{"port": 13123, "why": "Address in use"}}, {{"port": 9, "why": "denied"}}]}}"#
+        r#"{{"state": "{state_word}", "pid": {}, "refused": [{{"port": 13123, "why": "Address in use"}}, {{"port": 9, "why": "denied"}}]}}"#,
+        std::process::id()
       ),
     )
     .unwrap();

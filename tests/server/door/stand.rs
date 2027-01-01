@@ -9,10 +9,12 @@ use std::time::Duration;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::door::inbox::run_working;
-use agency_server::door::stand::stand_resident;
+use agency_server::door::stand::{end_program, stand_resident};
 use agency_server::lines::place::{Place, Program};
 use agency_server::lines::token::TOKEN_VARIABLE;
 use agency_server::places::Ground;
+use agency_server::watches::links::mark_place_node;
+use agency_testing::herdr::HerdrModel;
 use agent_host::identity::ProcessIdentity;
 use agent_host::place::ResidentCommand;
 use harness_providers::Machine;
@@ -182,4 +184,165 @@ async fn a_live_talk_s_first_prompt_is_asked_under_the_new_session_before_its_pr
   }
 
   panic!("nothing was asked under the new session's key");
+}
+
+// A place on the node `u4` whose head already recorded the program `same`, and the ground whose herdr for that
+// node is a socket nothing answers until a test stands one.
+struct OnNode {
+  home: tempfile::TempDir,
+  ground: Ground,
+  place: Place,
+  standing: std::process::Child,
+}
+
+impl OnNode {
+  fn new() -> Self {
+    let home = tempfile::tempdir().unwrap();
+    let variables: HashMap<String, String> = HashMap::new();
+    let service = Service::new(
+      sea_orm::DatabaseConnection::Disconnected,
+      Config::read(|name| variables.get(name).cloned()).unwrap(),
+    );
+    let machine = Machine::with_env(
+      [("HOME".to_owned(), home.path().to_string_lossy().into_owned())],
+      home.path().join("data"),
+    );
+    let herdr = herdr::Herdr::here(home.path().join("herdr.sock"), home.path().join("silences.jsonl"));
+    let ground = Ground::new(&service, &machine, Some(herdr));
+    let place = Place::of(&ground.roots.data, "agent-a");
+    let standing = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+    let identity = ProcessIdentity::of(standing.id() as i32).unwrap();
+    let mut program = program("same", home.path());
+
+    program.command.env = [(TOKEN_VARIABLE.to_owned(), "a-token".to_owned())].into();
+    std::fs::create_dir_all(&place.path).unwrap();
+    mark_place_node(&place.path, Some("u4")).unwrap();
+    std::fs::write(place.path.join("program.json"), serde_json::to_string(&program).unwrap()).unwrap();
+    std::fs::write(
+      place.path.join("running.json"),
+      json!({ "identity": "same", "pid": identity.pid, "birth": identity.birth, "loop": identity,
+              "starts": 1, "startedAt": 1, "paneId": "pane-1", "recent": [] })
+      .to_string(),
+    )
+    .unwrap();
+
+    Self {
+      home,
+      ground,
+      place,
+      standing,
+    }
+  }
+
+  fn link(&self, state: &str) {
+    let folder = self.ground.roots.data.join("nodes/u4");
+    let said = json!({ "state": state, "heard": agency_server::now_ms(), "pid": std::process::id() });
+
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("link-state.json"), said.to_string()).unwrap();
+  }
+
+  async fn stand(&self, stopped: impl Fn() -> bool) -> Result<(), herdr::Fault> {
+    // The herdr of the node's is this one's socket, so the test decides when it answers.
+    let home_of = self.ground.home_of("agent-a", "agent-a").unwrap();
+    let home_of = agency_server::places::home::Home {
+      herdr: herdr::Herdr::here(
+        self.home.path().join("node.sock"),
+        self.home.path().join("silences.jsonl"),
+      ),
+      ..home_of
+    };
+
+    stand_resident(
+      &self.ground,
+      &self.place,
+      &home_of,
+      &program("same", self.home.path()),
+      &std::collections::BTreeMap::new(),
+      "chat",
+      None,
+      None,
+      Duration::from_millis(10),
+      || std::future::ready(stopped()),
+    )
+    .await
+    .map(drop)
+  }
+
+  fn node_herdr(&self) -> HerdrModel {
+    HerdrModel::stand(self.home.path().join("node.sock"))
+  }
+}
+
+impl Drop for OnNode {
+  fn drop(&mut self) {
+    let _ = self.standing.kill();
+    let _ = self.standing.wait();
+  }
+}
+
+#[tokio::test]
+async fn a_send_stands_once_the_node_s_refused_connection_comes_back() {
+  let node = OnNode::new();
+
+  node.link("down");
+
+  let looks = std::cell::Cell::new(0);
+  let herdr = std::cell::OnceCell::new();
+
+  node
+    .stand(|| {
+      looks.set(looks.get() + 1);
+
+      if looks.get() == 3 {
+        herdr.get_or_init(|| node.node_herdr());
+        node.link("connected");
+      }
+
+      false
+    })
+    .await
+    .unwrap();
+
+  assert!(looks.get() >= 3, "it waited for the link");
+}
+
+#[tokio::test]
+async fn a_stop_ends_the_wait_for_a_node_s_link() {
+  let node = OnNode::new();
+
+  node.link("down");
+
+  let refused = node.stand(|| true).await.unwrap_err();
+
+  assert_eq!(refused.code, "stopped");
+}
+
+#[tokio::test]
+async fn a_send_on_a_node_whose_link_stands_goes_on_at_the_first_try() {
+  let node = OnNode::new();
+  let _herdr = node.node_herdr();
+  let looks = std::cell::Cell::new(0);
+
+  node.link("connected");
+  node
+    .stand(|| {
+      looks.set(looks.get() + 1);
+      false
+    })
+    .await
+    .unwrap();
+
+  assert_eq!(looks.get(), 0, "nothing was waited for");
+}
+
+#[tokio::test]
+async fn a_program_on_a_node_whose_link_is_not_heard_is_not_waited_on_to_end() {
+  let node = OnNode::new();
+
+  node.link("down");
+
+  let ended = tokio::time::timeout(Duration::from_secs(10), end_program(&node.place)).await;
+
+  assert_eq!(ended.ok(), Some(true));
 }

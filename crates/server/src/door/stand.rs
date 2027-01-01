@@ -12,17 +12,21 @@ use policy::handoff::HANDOFF;
 use policy::resident_run::RESIDENT_RUN;
 use serde::Deserialize;
 use serde_json::json;
+use tokio::time::Instant;
 
 use super::looks::{GoneConfirm, Look, pane_listed, send_keys, status_of};
+use super::node_take::Unheard;
 use super::place_run::{read_run, run_variables};
 use super::surface::{Execution, SurfaceSend};
 use crate::lines::place::{Place, Program, token_of};
 use crate::lines::token;
 use crate::now_ms;
+use crate::person_nodes::wait_bound_of;
 use crate::places::Ground;
-use crate::places::home::Home;
+use crate::places::home::{Home, Standing};
 use crate::supervisor_run::own_rooms::live_place_room;
 use crate::verbs::{DATA_ROOT, step_recall};
+use crate::watches::links::{HEARD_WITHIN_MS, link_heard};
 
 // How far back the starts of a place are remembered, and how many within it make a program one in a
 // loop.
@@ -142,7 +146,8 @@ const RECORD_BACKSTOP: Duration = Duration::from_secs(24 * 3_600);
 /// anything is written. The token's record is issued from the program's own environment with the run's
 /// variables of `run_env` laid over it: a program's environment holds no send's variables, and the role a run
 /// holds and the record its caller named stand among them, so a record
-/// issued from the program's environment alone would hold none of its role's bundles. `road` names the
+/// issued from the program's environment alone would hold none of its role's bundles. A place on a node whose
+/// link drops meanwhile waits for it, within the bound a send waits for its node. `road` names the
 /// provider and model the send goes out on, for the record's `reads` label. Before anything, the apps the
 /// program's person reaches are resolved again for the send. `first` is the prompt to be put in and its session:
 /// where a live talk's program here has to be started, what that prompt calls up is asked beside the start.
@@ -165,7 +170,16 @@ where
 {
   resolve_apps(ground, place, home, run_env, line).await;
 
-  if let Some(stood) = left_working(place, home, program).await? {
+  let mut standup = Standup {
+    place,
+    home,
+    every: poll,
+    stop,
+    gap: place.node().map(|node| Unheard::new(&node, wait_bound_of(&home.agent))),
+    dropped: false,
+  };
+
+  if let Some(stood) = left_working(&mut standup, program).await? {
     return Ok(stood);
   }
 
@@ -200,7 +214,7 @@ where
 
   let restarted = write_program(ground, place, &written).await?;
 
-  wait_until_up(place, home, program, restarted, poll, stop).await
+  standup.until_up(ground, &written, restarted).await
 }
 
 async fn resolve_apps(
@@ -225,7 +239,15 @@ async fn resolve_apps(
 }
 
 // The program left standing for a send of it that works.
-async fn left_working(place: &Place, home: &Home, program: &Program) -> Result<Option<Stood>, Fault> {
+async fn left_working<F, Fut>(
+  standup: &mut Standup<'_, F>,
+  program: &Program,
+) -> Result<Option<Stood>, Fault>
+where
+  F: Fn() -> Fut,
+  Fut: Future<Output = bool>,
+{
+  let place = standup.place;
   // A program is stood afresh only between its sends: one whose own record says a send works is left
   // standing, the send asking for it going in as it stands, and the next stand after that send replaces it.
   if let Some(up) = place.program_alive()
@@ -234,7 +256,7 @@ async fn left_working(place: &Place, home: &Home, program: &Program) -> Result<O
   {
     let pane = match up.pane_id {
       Some(pane) => pane,
-      None => home.stand().await?.head_pane,
+      None => standup.home().await?.head_pane,
     };
 
     return Ok(Some(Stood {
@@ -346,94 +368,184 @@ async fn write_program(ground: &Ground, place: &Place, written: &Program) -> Res
   Ok(restarted)
 }
 
-// The program waited for until it is up, its start has failed or the send is stopped.
-async fn wait_until_up<F, Fut>(
-  place: &Place,
-  home: &Home,
-  program: &Program,
-  restarted: bool,
-  poll: Duration,
+// A program being stood, held to its node's link where its place is on one (docs/work-nodes.md, 「When a node
+// drops」).
+struct Standup<'a, F> {
+  place: &'a Place,
+  home: &'a Home,
+  every: Duration,
   stop: F,
-) -> Result<Stood, Fault>
+  // The count of the node's link going unheard; none for a place here.
+  gap: Option<Unheard>,
+  // Whether the link went unheard since the program was last written.
+  dropped: bool,
+}
+
+impl<F, Fut> Standup<'_, F>
 where
   F: Fn() -> Fut,
   Fut: Future<Output = bool>,
 {
-  // A start failure written from now on, for this program, is the answer; one written before is a head
-  // that may since have been stood again on another environment.
-  let asked_at = now_ms();
-  let mut rebuilt =
-    looping(place.running().as_ref(), &program.identity, now_ms()) && rebuild(place, home, None).await;
-  let mut restood = false;
+  // Whether the node's link is heard now, always so for a place here; the send's end once it went unheard past
+  // its bound.
+  fn heard(&mut self) -> Result<bool, Fault> {
+    let Some(gap) = self.gap.as_mut() else { return Ok(true) };
+    let heard = link_heard(self.place.data_root(), gap.node());
 
-  loop {
-    let stood = home.stand().await?;
+    if let Some(why) = gap.look(heard, Instant::now()) {
+      eprintln!("{}: {why}", self.home.agent);
+
+      return Err(fault("node_unheard", why));
+    }
+
+    if !heard && !self.dropped {
+      println!("{}: waits for {}, whose link is not heard", self.home.agent, gap.node());
+      self.dropped = true;
+    }
+
+    Ok(heard)
+  }
+
+  async fn go_on(&self) -> Result<(), Fault> {
+    if (self.stop)().await {
+      return Err(fault(
+        "stopped",
+        format!("the send on {} was stopped while its program came up", self.home.agent),
+      ));
+    }
+
+    Ok(())
+  }
+
+  // The home stood. A herdr of a node's that gives no answer is waited for while the link is not heard, and,
+  // while it is, as long as a link may take to be found unheard.
+  async fn home(&mut self) -> Result<Standing, Fault> {
+    let mut silent_since = None;
 
     loop {
-      if let Some(up) = place.program_alive()
-        && up.identity == program.identity
-      {
-        return Ok(Stood {
-          pane: up.pane_id.unwrap_or(stood.head_pane),
-          restarted,
-        });
+      let refused = match self.home.stand().await {
+        Ok(stood) => return Ok(stood),
+        Err(refused) => refused,
+      };
+
+      if self.gap.is_none() || !refused.unanswered() {
+        return Err(refused);
       }
 
-      let failed: Option<StartFailure> = agent_host::disk::read_json(&place.path.join("start-failed.json"));
-
-      if let Some(failed) = failed
-        && failed.identity == program.identity
-        && failed.at >= asked_at
-      {
-        return Err(fault(
-          "program_not_started",
-          format!("the resident program of {} could not be started: {}", home.agent, failed.reason),
-        ));
-      }
-
-      if stop().await {
-        return Err(fault(
-          "stopped",
-          format!("the send on {} was stopped while its program came up", home.agent),
-        ));
-      }
-
-      // A program in a start loop has its place rebuilt once, as soon as the place may be rebuilt again;
-      // one that loops again after that is not coming up.
-      if looping(place.running().as_ref(), &program.identity, now_ms()) {
-        if rebuilt {
-          return Err(fault(
-            "program_not_up",
-            format!(
-              "the resident program of {} keeps ending as it starts, its place rebuilt once already",
-              home.agent
-            ),
-          ));
+      if self.heard()? {
+        if silent_since.get_or_insert_with(Instant::now).elapsed()
+          >= Duration::from_millis(HEARD_WITHIN_MS as u64)
+        {
+          return Err(refused);
         }
 
-        if rebuild(place, home, Some(&stood.head_pane)).await {
-          rebuilt = true;
+        self.go_on().await?;
+        tokio::time::sleep(self.every).await;
+        continue;
+      }
+
+      silent_since = None;
+
+      while !self.heard()? {
+        self.go_on().await?;
+        tokio::time::sleep(self.every).await;
+      }
+    }
+  }
+
+  // The program waited for until it is up, its start has failed or the send is stopped.
+  async fn until_up(
+    &mut self,
+    ground: &Ground,
+    program: &Program,
+    mut restarted: bool,
+  ) -> Result<Stood, Fault> {
+    let place = self.place;
+    // A start failure written from now on, for this program, is the answer; one written before is a head
+    // that may since have been stood again on another environment.
+    let asked_at = now_ms();
+    let mut rebuilt = looping(place.running().as_ref(), &program.identity, now_ms())
+      && rebuild(place, self.home, None).await;
+    let mut restood = false;
+
+    loop {
+      let stood = self.home().await?;
+
+      loop {
+        if !self.heard()? {
+          self.go_on().await?;
+          tokio::time::sleep(self.every).await;
+          continue;
+        }
+
+        // The signal that ended the program this one replaces may have gone with the link, so the program is
+        // written again once the link is back.
+        if std::mem::take(&mut self.dropped) {
+          restarted |= write_program(ground, place, program).await?;
           break;
         }
-      }
 
-      // The pane the program was to come up in is gone, on herdr's own word.
-      if pane_listed(&home.herdr, &stood.head_pane).await == Some(false) {
-        if restood {
+        if let Some(up) = place.program_alive()
+          && up.identity == program.identity
+        {
+          return Ok(Stood {
+            pane: up.pane_id.unwrap_or(stood.head_pane),
+            restarted,
+          });
+        }
+
+        let failed: Option<StartFailure> =
+          agent_host::disk::read_json(&place.path.join("start-failed.json"));
+
+        if let Some(failed) = failed
+          && failed.identity == program.identity
+          && failed.at >= asked_at
+        {
           return Err(fault(
-            "pane_gone",
-            format!(
-              "the pane {}'s resident program was to come up in went away twice while it was stood",
-              home.agent
-            ),
+            "program_not_started",
+            format!("the resident program of {} could not be started: {}", self.home.agent, failed.reason),
           ));
         }
 
-        restood = true;
-        break;
-      }
+        self.go_on().await?;
 
-      tokio::time::sleep(poll).await;
+        // A program in a start loop has its place rebuilt once, as soon as the place may be rebuilt again;
+        // one that loops again after that is not coming up.
+        if looping(place.running().as_ref(), &program.identity, now_ms()) {
+          if rebuilt {
+            return Err(fault(
+              "program_not_up",
+              format!(
+                "the resident program of {} keeps ending as it starts, its place rebuilt once already",
+                self.home.agent
+              ),
+            ));
+          }
+
+          if rebuild(place, self.home, Some(&stood.head_pane)).await {
+            rebuilt = true;
+            break;
+          }
+        }
+
+        // The pane the program was to come up in is gone, on herdr's own word.
+        if pane_listed(&self.home.herdr, &stood.head_pane).await == Some(false) {
+          if restood {
+            return Err(fault(
+              "pane_gone",
+              format!(
+                "the pane {}'s resident program was to come up in went away twice while it was stood",
+                self.home.agent
+              ),
+            ));
+          }
+
+          restood = true;
+          break;
+        }
+
+        tokio::time::sleep(self.every).await;
+      }
     }
   }
 }
@@ -497,9 +609,12 @@ pub async fn end_program(place: &Place) -> bool {
 }
 
 // A program just ended, waited on until its process is gone: until then the place still names it and
-// reads it alive, and whatever reads the place next would take it for the one standing.
+// reads it alive, and whatever reads the place next would take it for the one standing. A node whose link is
+// not heard tells nothing of the process, so nothing is waited on there.
 async fn gone(place: &Place, running: &RunningProgram) {
-  while place.alive(running.pid, running.birth.as_deref()) {
+  while place.alive(running.pid, running.birth.as_deref())
+    && place.node().is_none_or(|node| link_heard(place.data_root(), &node))
+  {
     tokio::time::sleep(Duration::from_millis(RESIDENT_RUN.end_poll_ms)).await;
   }
 }

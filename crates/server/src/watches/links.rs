@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
+use agent_host::identity::ProcessIdentity;
 use agent_host::place::Place;
 use harness_machine::model_use::with_user_bus;
 use harness_providers::Machine;
@@ -129,7 +130,7 @@ const SERVER_ENV_FILE: &str = "agency.env";
 const HUB_CONNECT: &str = "connect";
 
 /// How long a link may go without a word from the node before it is taken as not heard.
-const HEARD_WITHIN_MS: i64 = 20_000;
+pub(crate) const HEARD_WITHIN_MS: i64 = 20_000;
 
 /// The directory under the data root every agent's place stands in.
 const PLACES_DIR: &str = "agent-places";
@@ -1016,13 +1017,7 @@ pub fn mark_place_on(place: &Path, node: Option<&str>, cwd: &str) -> Result<(), 
 /// Each port the far end on a person's PC could not listen on, with why, as the link last wrote its state here
 /// while connected; none where it wrote none or is down (docs/person-nodes.md, 「The link over the hub」).
 pub fn link_refused(data_root: &Path, node: &str) -> Vec<(u16, String)> {
-  let Some(state) = read_json(&data_root.join("nodes").join(node).join("link-state.json")) else {
-    return Vec::new();
-  };
-
-  if state.get("state").and_then(Value::as_str) != Some("connected") {
-    return Vec::new();
-  }
+  let Some(state) = connected_state(data_root, node) else { return Vec::new() };
 
   state
     .get("refused")
@@ -1040,13 +1035,19 @@ pub fn link_refused(data_root: &Path, node: &str) -> Vec<(u16, String)> {
 /// Whether a node's link was heard from lately, as the link last wrote its state here: connected, and heard
 /// within the last twenty seconds.
 pub fn link_heard(data_root: &Path, node: &str) -> bool {
-  let Some(state) = read_json(&data_root.join("nodes").join(node).join("link-state.json")) else {
-    return false;
-  };
-  let heard = state.get("heard").and_then(Value::as_i64);
+  let heard = connected_state(data_root, node).and_then(|state| state.get("heard")?.as_i64());
 
-  state.get("state").and_then(Value::as_str) == Some("connected")
-    && heard.is_some_and(|heard| crate::now_ms() - heard <= HEARD_WITHIN_MS)
+  heard.is_some_and(|heard| crate::now_ms() - heard <= HEARD_WITHIN_MS)
+}
+
+// The state a node's link wrote here as connected, where the process that wrote it still runs: a link killed or
+// stopped leaves its last words behind.
+fn connected_state(data_root: &Path, node: &str) -> Option<Value> {
+  let state = read_json(&data_root.join("nodes").join(node).join("link-state.json"))?;
+  let pid = i32::try_from(state.get("pid")?.as_i64()?).ok()?;
+  let connected = state.get("state").and_then(Value::as_str) == Some("connected");
+
+  (connected && ProcessIdentity::of(pid).is_some_and(|link| link.alive())).then_some(state)
 }
 
 /// One node's spec written again where a workplace is ready for it, so a place just marked for it is mirrored

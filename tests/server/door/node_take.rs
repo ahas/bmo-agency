@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use agency_server::door::node_take::{NodeTake, Take};
+use agency_server::door::node_take::{NodeTake, Take, Unheard};
 use tokio::time::Instant;
 
 const NOTICE: Duration = Duration::from_secs(60);
@@ -88,4 +88,20 @@ fn a_port_the_far_end_could_not_listen_on_is_named_at_once_and_ends_the_send_pas
   };
 
   assert!(why.contains("13123") && why.contains("ended"), "{why}");
+}
+
+#[test]
+fn a_link_unheard_past_its_bound_ends_the_wait_naming_the_node_and_one_heard_counts_afresh() {
+  let mut gap = Unheard::new("u4", Duration::from_secs(600));
+  let start = Instant::now();
+
+  assert_eq!(gap.look(false, start), None);
+  assert_eq!(gap.look(false, start + Duration::from_secs(599)), None);
+  assert_eq!(gap.look(true, start + Duration::from_secs(599)), None);
+  assert_eq!(gap.look(false, start + Duration::from_secs(700)), None);
+  assert_eq!(gap.look(false, start + Duration::from_secs(1299)), None);
+
+  let why = gap.look(false, start + Duration::from_secs(1300)).expect("the bound ends the wait");
+
+  assert!(why.contains("u4") && why.contains("10 minutes"), "{why}");
 }

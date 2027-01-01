@@ -567,7 +567,7 @@ async fn workplace(stand: &Stand, node: &str) {
     .unwrap();
   std::fs::write(
     folder.join("link-state.json"),
-    serde_json::json!({ "state": "connected", "heard": now_ms() }).to_string(),
+    serde_json::json!({ "state": "connected", "heard": now_ms(), "pid": std::process::id() }).to_string(),
   )
   .unwrap();
 }

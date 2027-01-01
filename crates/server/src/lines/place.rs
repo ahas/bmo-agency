@@ -796,6 +796,11 @@ impl Place {
     agent_host::disk::read_json(&self.path.join("running.json"))
   }
 
+  /// The data root the place stands under.
+  pub fn data_root(&self) -> &Path {
+    &self.data
+  }
+
   /// The node the place stands on, or none for a place here.
   pub fn node(&self) -> Option<String> {
     place_node(&self.path)

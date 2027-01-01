@@ -90,7 +90,8 @@ async fn a_running_server_answers_who_reaches_a_node_and_whether_its_link_is_up(
   std::fs::create_dir_all(data.join("nodes/pc-7")).unwrap();
   std::fs::write(
     data.join("nodes/pc-7/link-state.json"),
-    format!(r#"{{"state": "connected", "heard": {}}}"#, chrono::Utc::now().timestamp_millis()),
+    serde_json::json!({ "state": "connected", "heard": chrono::Utc::now().timestamp_millis(), "pid": std::process::id() })
+      .to_string(),
   )
   .unwrap();
   let list = client

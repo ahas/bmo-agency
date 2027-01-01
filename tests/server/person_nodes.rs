@@ -449,12 +449,22 @@ fn a_node_s_link_is_heard_while_it_is_connected_and_spoke_within_twenty_seconds(
   let now = chrono::Utc::now().timestamp_millis();
 
   assert!(!link_heard(data.path(), "pc-7"), "a node whose link wrote nothing is not heard");
-  state(format!(r#"{{"state": "connected", "heard": {now}}}"#));
+  let link = std::process::id();
+
+  state(format!(r#"{{"state": "connected", "heard": {now}, "pid": {link}}}"#));
   assert!(link_heard(data.path(), "pc-7"));
-  state(format!(r#"{{"state": "connected", "heard": {}}}"#, now - 60_000));
+  state(format!(r#"{{"state": "connected", "heard": {}, "pid": {link}}}"#, now - 60_000));
   assert!(!link_heard(data.path(), "pc-7"));
-  state(format!(r#"{{"state": "dropped", "heard": {now}}}"#));
+  state(format!(r#"{{"state": "dropped", "heard": {now}, "pid": {link}}}"#));
   assert!(!link_heard(data.path(), "pc-7"));
+
+  // A link killed before it could say so.
+  let mut ended = std::process::Command::new("true").spawn().unwrap();
+  let gone = ended.id();
+
+  ended.wait().unwrap();
+  state(format!(r#"{{"state": "connected", "heard": {now}, "pid": {gone}}}"#));
+  assert!(!link_heard(data.path(), "pc-7"), "a link whose process ended is not heard");
 }
 
 /// A run's wait as a test drives it: the node heard where `heard` says so, the placements it reads in turn, the

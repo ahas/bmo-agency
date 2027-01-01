@@ -386,7 +386,12 @@ side of a remote agent, the rotation, and what a dropped node does.
 ## When a node drops
 
 - **The program keeps working:** it stands in the node's herdr session, which no connection holds.
-- **A send waits for the link** however long the node's herdr does not answer, as a send here waits
+- **A send whose words are not in yet waits for the link within a bound,** the one a send waits for its node
+  (`docs/person-nodes.md`, 「Which node is a person's」), a live talk's the talk's own: a program being stood, come
+  to rest or handed its words goes on once the link is heard again, the program it replaces ended then, and a link
+  unheard past the bound ends the send with the reason. A link counts as heard only while the process that wrote
+  its state runs.
+- **A send whose words are in waits for the link** however long the node's herdr does not answer, as a send here waits
   for a silent herdr; the mirror catches the transcript up when the link is back, and the send reads on
   from where it stood. It ends on the link's answer — its own end, its pane gone — or on a stop; a role
   session's send that shows no progress meanwhile is ended as stalled (`docs/agent-control.md`, 「A send no job

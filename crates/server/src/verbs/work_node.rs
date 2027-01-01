@@ -978,10 +978,12 @@ async fn settled(
 
   record_state(db, node, state, detail, outcome.home.clone()).await?;
 
-  // A copy or a build moved what the link's far end runs, so the link is stood again on it.
+  // A copy or a build moved what the link's far end runs, so the link is stood again on it: at once where the
+  // workplace is ready, else stopped.
   if copy_code {
+    let verb = if state == "ready" { "try-restart" } else { "stop" };
     let _ = tokio::process::Command::new("systemctl")
-      .args(["--user", "stop", &format!("{}.service", link_unit(node))])
+      .args(["--user", verb, &format!("{}.service", link_unit(node))])
       .stdout(Stdio::null())
       .stderr(Stdio::null())
       .status()

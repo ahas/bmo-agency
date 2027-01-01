@@ -443,16 +443,9 @@ fn prompt_of(folder: &Path, input: &AskInput, guide: Option<String>, words: &str
   }
 }
 
-// What the run said, with the files it changed.
+// What the run said, with the files it changed; a failure saying why where the run did not answer, or answered
+// with neither words nor a changed file.
 async fn answered(api: &Api, turned: &Value, since: i64, folder: &Path) -> Answer {
-  let answer = turned.get("answer").and_then(Value::as_str).or_else(|| {
-    turned
-      .get("text")
-      .and_then(Value::as_array)
-      .and_then(|text| text.first())
-      .and_then(Value::as_str)
-  });
-
   let lines: Vec<Value> = api
     .get(&format!("/log/agents/{ROLE}/lines?since={since}"))
     .await
@@ -460,17 +453,36 @@ async fn answered(api: &Api, turned: &Value, since: i64, folder: &Path) -> Answe
     .and_then(|(_, body)| body.get("lines").and_then(Value::as_array).cloned())
     .unwrap_or_default();
   let files = changed(&lines, folder);
-  let mut text = answer.unwrap_or_default().trim_end().to_owned();
+  let mut said = text(turned, "answer").unwrap_or_default().trim_end().to_owned();
+  let outcome = text(turned, "outcome").unwrap_or("unknown");
+  let failed = if outcome != "answered" {
+    Some(format!("the worker run did not answer: {outcome}: {}", why_of(turned)))
+  } else if said.is_empty() && files.is_empty() {
+    Some("the worker run answered with no words and changed no file".to_owned())
+  } else {
+    None
+  };
 
   if !files.is_empty() {
-    text.push_str("\n\nFiles changed:\n");
+    said.push_str("\n\nFiles changed:\n");
 
     for file in files {
-      text.push_str(&format!("- {file}\n"));
+      said.push_str(&format!("- {file}\n"));
     }
   }
 
-  Answer::text(text)
+  match failed {
+    Some(why) => Answer::failure(format!("{why}\n\n{said}").trim_end().to_owned()),
+    None => Answer::text(said),
+  }
+}
+
+// Why a run ended as it did, as its send's end names it.
+fn why_of(turned: &Value) -> &str {
+  text(turned, "reason")
+    .filter(|why| !why.trim().is_empty())
+    .or_else(|| turned.pointer("/engineError/kind").and_then(Value::as_str))
+    .unwrap_or("no reason was given")
 }
 
 /// A repository checkout a folder is: the repository's name and the node it stands on, where it is not this

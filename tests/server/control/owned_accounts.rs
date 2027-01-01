@@ -453,7 +453,8 @@ async fn a_person_s_sign_in_says_each_refusal_and_signs_their_own_login_in_again
   std::fs::create_dir_all(&node_dir).unwrap();
   std::fs::write(
     node_dir.join("link-state.json"),
-    json!({ "state": "connected", "heard": agency_server::now_ms() }).to_string(),
+    json!({ "state": "connected", "heard": agency_server::now_ms(), "pid": std::process::id() })
+      .to_string(),
   )
   .unwrap();
 

@@ -38,6 +38,9 @@ struct Stub {
   waits: usize,
   // Whether the send is refused.
   refuses: bool,
+  // How the send came to its end, where it is not an answer, and whether the run changed no file.
+  ends: Option<Value>,
+  changes_nothing: bool,
   asked: Arc<Mutex<Asked>>,
 }
 
@@ -46,6 +49,8 @@ fn stub(folder: &std::path::Path, waits: usize) -> Stub {
     folder: folder.to_string_lossy().into_owned(),
     waits,
     refuses: false,
+    ends: None,
+    changes_nothing: false,
     asked: Arc::default(),
   }
 }
@@ -124,12 +129,20 @@ async fn send(
     return (StatusCode::CONFLICT, Json(json!({ "error": "the session is in a run" })));
   }
 
+  if let Some(ends) = stub.ends {
+    return (StatusCode::CREATED, Json(ends));
+  }
+
   let answer = format!("Done in {} via {id}.", stub.folder);
 
   (StatusCode::CREATED, Json(json!({ "answer": answer, "outcome": "answered" })))
 }
 
 async fn lines(State(stub): State<Stub>) -> Json<Value> {
+  if stub.changes_nothing {
+    return Json(json!({ "lines": [] }));
+  }
+
   Json(json!({ "lines": [
     { "kind": "bashEditDiff", "path": format!("{}/a.rs", stub.folder) },
     { "kind": "edit", "path": format!("{}/b.rs", stub.folder) },
@@ -239,6 +252,38 @@ async fn a_slot_waits_in_line_and_the_worker_run_answers_with_its_words_and_the_
   );
   assert_eq!(body["endsSession"], true, "agency ends the session, and the slot with it");
   assert!(held.finished.is_empty(), "{:?}", held.finished);
+}
+
+#[tokio::test]
+async fn a_run_that_failed_stopped_or_said_nothing_is_answered_as_a_failure_saying_why() {
+  let home = tempfile::tempdir().unwrap();
+
+  for (ends, changes_nothing, said) in [
+    (
+      json!({ "outcome": "failed", "reason": "the node was lost", "answer": null }),
+      true,
+      "the node was lost",
+    ),
+    (
+      json!({ "outcome": "failed", "answer": null, "engineError": { "kind": "overloaded" } }),
+      true,
+      "overloaded",
+    ),
+    (json!({ "outcome": "stopped", "answer": "half done" }), false, "half done"),
+    (json!({ "outcome": "answered", "answer": "  " }), true, "no words and changed no file"),
+  ] {
+    let stub = Stub {
+      ends: Some(ends),
+      changes_nothing,
+      ..stub(home.path(), 0)
+    };
+    let api = server(stub).await;
+    let answer = ask_with(&api, &bare, &session(home.path()), asked("do it", home.path())).await;
+    let answer = serde_json::to_value(&answer).unwrap();
+
+    assert_eq!(answer["isError"], true, "{answer}");
+    assert!(answer.to_string().contains(said), "{answer}");
+  }
 }
 
 #[tokio::test]

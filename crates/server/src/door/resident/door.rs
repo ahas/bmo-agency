@@ -71,6 +71,8 @@ pub(super) struct Door<'a, W: Watch> {
   pub(super) judge: Judge,
   // The bound a standing program on a node is held to until it takes the send; none here and once it has.
   pub(super) node_take: Option<NodeTake>,
+  // The count of the node's link going unheard before the send's words are in; none here and once they are.
+  pub(super) node_gap: Option<Unheard>,
   // The bound a program on this machine is held to until it takes the send; none on a node and once it has.
   pub(super) local_take: Option<LocalTake>,
   // How the send's rounds read the sends its program opens on its own, as its line declares.
@@ -290,6 +292,14 @@ impl<W: Watch> Door<'_, W> {
     let take = self.node_take.as_mut()?;
     let node = take.node().to_owned();
     let heard = crate::watches::links::link_heard(&self.ground.roots.data, &node);
+
+    if let Some(why) = self.node_gap.as_mut().and_then(|gap| gap.look(heard, tokio::time::Instant::now())) {
+      eprintln!("{}: {why}", self.send.name);
+      self.watch.note(&why).await;
+
+      return Some(why);
+    }
+
     let refused = crate::watches::links::link_refused(&self.ground.roots.data, &node);
     let refused = refused.first().map(|(port, why)| (*port, why.as_str()));
 
@@ -333,6 +343,7 @@ impl<W: Watch> Door<'_, W> {
   // The send's words taken, or the send ended: no bound reads the program any more, and a waiting told is cleared.
   pub(super) async fn take_settled(&mut self) {
     self.local_take = None;
+    self.node_gap = None;
 
     if self.node_take.take().is_some_and(|take| take.noticed()) {
       self.watch.waiting(None).await;

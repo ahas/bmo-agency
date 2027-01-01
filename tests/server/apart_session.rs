@@ -1875,7 +1875,7 @@ async fn a_place_whose_node_is_not_reached_is_kept_and_ended_once_the_node_is_he
 
   std::fs::write(
     node_dir.join("link-state.json"),
-    json!({ "state": "connected", "heard": heard as u64 }).to_string(),
+    json!({ "state": "connected", "heard": heard as u64, "pid": std::process::id() }).to_string(),
   )
   .unwrap();
   apart_places::end_owed(&ground).await;

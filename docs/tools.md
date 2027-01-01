@@ -293,6 +293,9 @@ here.
   (`docs/role-slots.md`, 「The line」). The run goes out on the worker role's active provider
   (`docs/provider-order.md`), and on the session kept for the worker role at that folder on that provider
   and model where one is valid (`docs/sessions.md`, 「A role's session」).
+- **Only an answered run is a success.** A run that failed, stopped or was put back, and one that answered with no
+  words and changed no file, is a failed call saying the outcome and why, with what the run had said and the files
+  it changed.
 - **The session ends with the send:** the send names `endsSession`, so agency ends the run's session once the send
   has ended, whether or not the ask still waits, and the slot bound to it is given back. The ask gives its slot
   back itself only where the run was never sent or its send did not come back. The words are put into English

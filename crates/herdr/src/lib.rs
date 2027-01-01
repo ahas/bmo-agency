@@ -59,6 +59,12 @@ impl Fault {
     }
   }
 
+  /// Whether no answer came of herdr at all: the call never went out, its connection closed or herdr stayed
+  /// silent.
+  pub fn unanswered(&self) -> bool {
+    self.connection() || self.code == SILENT
+  }
+
   /// Whether the call never went out, or its connection closed before an answer: only these may be
   /// sent again.
   fn connection(&self) -> bool {

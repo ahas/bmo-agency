@@ -1148,3 +1148,53 @@ fn a_pass_asked_over_the_link_sweeps_the_nodes_temporary_folders_and_leaves_its_
   assert_eq!(report["removed"]["folders"], 1, "{report}");
   assert!(kept.exists() && !ended.exists(), "{report}");
 }
+
+// A process a stand-in left holding a pipe of the link's, killed as the test ends.
+struct Holder(std::path::PathBuf);
+
+impl Drop for Holder {
+  fn drop(&mut self) {
+    if let Some(pid) = fs::read_to_string(&self.0).ok().and_then(|read| read.trim().parse::<i32>().ok()) {
+      let _ = Command::new("kill").arg(pid.to_string()).status();
+    }
+  }
+}
+
+#[test]
+fn a_connection_that_ended_is_said_down_while_its_error_output_is_still_held() {
+  let binary = crate::support::binary::path("node-link");
+  let dir = tempfile::tempdir().expect("dir");
+  let ssh = dir.path().join("ssh");
+  let held = Holder(dir.path().join("holder.pid"));
+
+  executable(
+    &ssh,
+    "#!/bin/sh\necho '{\"t\":\"hello\",\"home\":\"/h\",\"pid\":1,\"path\":\"/bin\"}'\nsleep 60 </dev/null \
+     >/dev/null &\necho $! >\"$HOLDER_PID\"\n",
+  );
+
+  let spec = hub_spec(dir.path(), &ssh);
+  let mut over_ssh = read_json(&spec).expect("spec");
+
+  over_ssh.as_object_mut().expect("fields").remove("hub");
+  over_ssh["ssh"] = json!(["tester@node"]);
+  fs::write(&spec, over_ssh.to_string()).expect("spec");
+
+  let _link = Link(
+    Command::new(&binary)
+      .arg("connect")
+      .arg(&spec)
+      .env("NODE_LINK_SSH", &ssh)
+      .env("HOLDER_PID", &held.0)
+      .stdin(Stdio::null())
+      .stdout(Stdio::null())
+      .stderr(Stdio::null())
+      .spawn()
+      .expect("connect"),
+  );
+
+  wait_for("the link said down", || {
+    read_json(&dir.path().join("state.json"))
+      .is_some_and(|state| state["state"] == "down" && state["dropped"].is_string())
+  });
+}

@@ -4,13 +4,53 @@
 //! the send ended as the bound does. A while the link is not heard is the link's, and counting starts afresh after it.
 //! A program on a person's PC whose far end could not listen on a port it reaches home through is named at once and
 //! held to a bound of its own, since it can never take its send. A live talk's program is held to the talk's bound,
-//! which a link not heard does not stop, since a person is waiting to be answered.
+//! which a link not heard does not stop, since a person is waiting to be answered. A link that stays unheard is
+//! held to the bound a send waits for its node.
 
 use std::time::Duration;
 
 use policy::fill_marks;
 use policy::resident_run::RESIDENT_RUN;
 use tokio::time::Instant;
+
+use crate::person_nodes::unheard_past;
+
+/// How long a node's link has gone unheard in one stretch, held to a bound: what ends a wait on a program whose
+/// words are not in yet.
+#[derive(Clone, Debug)]
+pub struct Unheard {
+  node: String,
+  bound: Duration,
+  from: Option<Instant>,
+}
+
+impl Unheard {
+  pub fn new(node: &str, bound: Duration) -> Self {
+    Self {
+      node: node.to_owned(),
+      bound,
+      from: None,
+    }
+  }
+
+  pub fn node(&self) -> &str {
+    &self.node
+  }
+
+  /// One look, with whether the link is heard at the moment given: why the send ends, once the link has gone
+  /// unheard for the bound. A link heard starts the count afresh.
+  pub fn look(&mut self, heard: bool, now: Instant) -> Option<String> {
+    if heard {
+      self.from = None;
+
+      return None;
+    }
+
+    let from = *self.from.get_or_insert(now);
+
+    (now.saturating_duration_since(from) >= self.bound).then(|| unheard_past(&self.node, self.bound))
+  }
+}
 
 /// What one look at the bound comes to.
 #[derive(Clone, Debug, PartialEq, Eq)]

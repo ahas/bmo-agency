@@ -919,16 +919,24 @@ fn carry(spec: &Spec, send: &mpsc::UnboundedSender<Frame>) {
   }
 }
 
-/// One connection, from its start to its end; answers why it ended.
-async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &mut State) -> String {
+/// One connection, from its start to its end: since when it stood, where it did, and why it ended. The state is
+/// written down as it ends, before what the connection started is waited for.
+async fn run_once(
+  spec_path: &Path,
+  spec: &mut Spec,
+  current: &Current,
+  state: &mut State,
+) -> (Option<u128>, String) {
   // The sides stand as long as this connection does.
   let (mut child, _sides) = match started(spec) {
     Ok(started) => started,
-    Err(why) => return why,
+    Err(why) => return (None, why),
   };
   let (send, sending) = mpsc::unbounded_channel::<Frame>();
-  let Some(input) = child.stdin.take() else { return "ssh gave no input".into() };
-  let Some(mut output) = child.stdout.take() else { return "ssh gave no output".into() };
+  let Some(input) = child.stdin.take() else { return (None, "ssh gave no input".into()) };
+  let Some(mut output) = child.stdout.take() else {
+    return (None, "ssh gave no output".into());
+  };
   let writer = write_frames(input, sending);
   // OpenSSH's own last words, which say why a connection ended where the node said nothing.
   let last_said = Arc::new(Mutex::new(String::new()));
@@ -954,6 +962,12 @@ async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &
   }
 
   drop(link);
+
+  let since = state.connected_since.take();
+
+  state.dropped = Some(reason.clone());
+  state.write(spec);
+
   let _ = child.start_kill();
   let _ = child.wait().await;
   writer.abort();
@@ -961,7 +975,7 @@ async fn run_once(spec_path: &Path, spec: &mut Spec, current: &Current, state: &
 
   let said = last_said.lock().map(|held| held.clone()).unwrap_or_default();
 
-  if said.is_empty() { reason } else { format!("{reason}: {said}") }
+  (since, if said.is_empty() { reason } else { format!("{reason}: {said}") })
 }
 
 // The connection's program started, with what stands beside it.
@@ -1297,9 +1311,9 @@ pub async fn connect(spec_path: PathBuf) -> Result<(), String> {
     state.write(&spec);
 
     let began = std::time::Instant::now();
-    let reason = run_once(&spec_path, &mut spec, &current, &mut state).await;
+    let (since, reason) = run_once(&spec_path, &mut spec, &current, &mut state).await;
 
-    match state.connected_since {
+    match since {
       Some(since) => eprintln!(
         "{}: link down after {} seconds: {reason}",
         spec.node,
@@ -1307,7 +1321,6 @@ pub async fn connect(spec_path: PathBuf) -> Result<(), String> {
       ),
       None => eprintln!("{}: link not made: {reason}", spec.node),
     }
-    state.connected_since = None;
     state.dropped = Some(reason);
     state.write(&spec);
 

@@ -1100,6 +1100,11 @@ fn spoken(waited: Duration) -> String {
   }
 }
 
+/// Why a send ends once its node's link went unheard for the while named.
+pub fn unheard_past(node: &str, waited: Duration) -> String {
+  format!("{node}'s link was not heard for {}, so the send ends without starting", spoken(waited))
+}
+
 /// How long a send standing in a place waits for its node: a live talk's the talk's own bound, any other's the
 /// policy's.
 pub fn wait_bound_of(place: &str) -> Duration {
@@ -1143,10 +1148,7 @@ pub async fn until_placed(
     let waited = began.elapsed();
 
     if waited >= bound {
-      let why = format!(
-        "{unheard}'s link was not heard for {}, so the send ends without starting",
-        spoken(bound)
-      );
+      let why = unheard_past(&unheard, bound);
 
       println!("{run}: {why}");
       break Waited::Overdue(why);

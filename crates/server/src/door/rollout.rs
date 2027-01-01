@@ -18,6 +18,7 @@ use usage_windows::codex::{newest_first, windows_of_rollout};
 
 use super::guard::prompt_refusal;
 use super::looks::{GoneConfirm, Look, screen_of, status_of};
+use super::node_take::Unheard;
 use super::place_run::{begin_run, end_run, resident_environment, run_variables};
 use super::record::{ModelSpend, Reply, ReplyWindow, RequestUsage};
 use super::resident::{Watch, run_header};
@@ -25,7 +26,9 @@ use super::stand::{Waiting, interrupt_program, stand_for_send};
 use super::surface::{Execution, Run, SurfaceEnding, SurfaceSend, interrupt_of};
 use crate::lines::place::{Place, Program, command_digest};
 use crate::now_ms;
+use crate::person_nodes::wait_bound_of;
 use crate::places::Ground;
+use crate::watches::links::link_heard;
 
 // How many of the newest days' rollouts are looked through for the thread a program opened now.
 const OPENED_DAYS: usize = 2;
@@ -431,7 +434,7 @@ async fn put<W: Watch>(
 
   execution.set("paneId", json!(pane));
 
-  if let Some(ending) = wait_ready(ground, resident, send, &pane, every, execution).await? {
+  if let Some(ending) = wait_ready(ground, resident, send, (place, &pane), every, execution).await? {
     return Ok(ending);
   }
 
@@ -498,22 +501,31 @@ async fn put<W: Watch>(
 
 // Ready once herdr reads its input box — idle, or done after a send that ended, failed or was
 // interrupted — and the screen is not the trust question herdr reads the same way. Waited for until
-// then, the program stands at a question, its pane is gone or the send is stopped.
+// then, the program stands at a question, its pane is gone, its node's link went unheard past its bound or the
+// send is stopped.
 async fn wait_ready(
   ground: &Ground,
   resident: &Resident,
   send: &SurfaceSend,
-  pane: &str,
+  (place, pane): (&Place, &str),
   every: Duration,
   execution: &mut Execution,
 ) -> Result<Option<SurfaceEnding>, String> {
   let herdr = &send.home.herdr;
+  let mut gap = place.node().map(|node| Unheard::new(&node, wait_bound_of(&send.home.agent)));
 
   loop {
     if execution.cancelled(ground, send).await {
       execution.ending = "cancelled";
 
       return Ok(Some(SurfaceEnding::Error("the send was stopped before it went in".to_owned())));
+    }
+
+    // The send never went in, so its ending stays a launch's.
+    if let Some(gap) = gap.as_mut()
+      && let Some(why) = gap.look(link_heard(place.data_root(), gap.node()), tokio::time::Instant::now())
+    {
+      return Ok(Some(SurfaceEnding::Error(why)));
     }
 
     match status_of(herdr, pane, GoneConfirm::default()).await {
