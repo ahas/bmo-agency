@@ -732,7 +732,7 @@ async fn its_own_words_are_written_or_refused_by_field(port: u16, token: &str) {
 async fn its_settings_page_reads_its_road_rooms_and_prompt(scratch: &Scratch, port: u16, token: &str) {
   scratch
     .run(
-      r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "updated_at") VALUES ('chat-agent', -7, 2, 0)"#,
+      r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "opened_at", "rowid") VALUES ('chat-agent', -7, 2, 0, 1)"#,
       vec![],
     )
     .await;

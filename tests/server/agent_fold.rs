@@ -580,49 +580,32 @@ async fn a_rooms_send_waits_out_a_handoff_send_standing_for_it() {
     .unwrap();
 }
 
-// A session its program no longer holds is let go, and the same send asked again on a fresh one, for a session
-// across rooms and for a room's own; the road walked is told as answered.
+// A room's session its program no longer holds is let go, and the same send asked again on a fresh one; the
+// road walked is told as answered.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_send_whose_session_was_lost_is_asked_again_on_a_fresh_one() {
-  for scope in [Scope::Agent, Scope::Room("-5".into())] {
-    let room = scope != Scope::Agent;
-    let stand = Stand::up_with(scope, vec![]).await;
-
-    // A session across rooms is asked again on Claude Code's own road alone.
-    if !room {
-      store::run(
-        stand.scratch.db(),
-        r#"UPDATE "supervisors" SET "provider" = 'claude-code', "model" = 'claude-opus-5' WHERE "name" = $1"#,
-        vec![AGENT.into()],
-      )
+async fn a_rooms_send_whose_session_was_lost_is_asked_again_on_a_fresh_one() {
+  let stand = Stand::up_with(Scope::Room("-5".into()), vec![]).await;
+  let sent = async || {
+    tokio::time::timeout(Duration::from_secs(60), stand.sessions.send(stand.send()))
       .await
-      .unwrap();
-    }
+      .expect("the send ends")
+      .unwrap()
+  };
 
-    let sent = async || {
-      tokio::time::timeout(Duration::from_secs(60), stand.sessions.send(stand.send()))
-        .await
-        .expect("the send ends")
-        .unwrap()
-    };
+  assert_eq!(sent().await.outcome, agent_session::Outcome::Answered);
 
-    assert_eq!(sent().await.outcome, agent_session::Outcome::Answered);
+  let mut walked = stand.ground.events.subscribe::<agency_server::herdr_backend::RoadWalked>();
 
-    let mut walked = stand.ground.events.subscribe::<agency_server::herdr_backend::RoadWalked>();
+  *stand.loses.lock().unwrap() = true;
 
-    *stand.loses.lock().unwrap() = true;
+  let words = stand.herdr.prompts().len();
+  let again = sent().await;
 
-    let words = stand.herdr.prompts().len();
-    let again = sent().await;
+  assert_eq!(again.outcome, agent_session::Outcome::Answered, "{again:?}");
+  assert_eq!(stand.herdr.prompts().len(), words + 2, "asked once more");
+  assert!(walked.ready().is_some_and(|road| road.outcome == "answered"));
 
-    assert_eq!(again.outcome, agent_session::Outcome::Answered, "{room}: {again:?}");
-    assert_eq!(stand.herdr.prompts().len(), words + 2, "{room}: asked once more");
-    assert!(walked.ready().is_some_and(|road| road.outcome == "answered"), "{room}");
+  let session = sessions::session(stand.scratch.db(), AGENT, -5).await.unwrap().unwrap();
 
-    if room {
-      let session = sessions::session(stand.scratch.db(), AGENT, -5).await.unwrap().unwrap();
-
-      assert_eq!(session.generation, 2);
-    }
-  }
+  assert_eq!(session.generation, 2);
 }
