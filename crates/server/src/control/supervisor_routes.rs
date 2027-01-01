@@ -463,7 +463,9 @@ impl Route for SupervisorRoad {
     // A person's supervisor is judged on the logins its supply would carry, and where none is left, by the one
     // sentence its send would end with (docs/api.md, 「supervisors」).
     let running = supervisor.road();
-    let closed = match &running {
+    // What closed its supply, which is why a send would end closed whatever the road is then judged on.
+    let mut shut = None;
+    let refused = match &running {
       None => None,
       Some(first) => {
         let asked = crate::supply::Asked {
@@ -479,10 +481,13 @@ impl Route for SupervisorRoad {
           room: None,
         };
 
-        match crate::supply::judged(call.ground(), &asked)
+        let judged = crate::supply::judged_supply(call.ground(), &asked)
           .await
-          .map_err(|why| Refused::failed(why.detail))?
-        {
+          .map_err(|why| Refused::failed(why.detail))?;
+
+        shut = judged.shut;
+
+        match judged.carrying {
           // A run no person pays for, as a supervisor serving the platform runs, still walks its owner's logins.
           Ok(crate::control::claude_accounts::Carrying::Nobody) => {
             ask.user = crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None);
@@ -497,14 +502,12 @@ impl Route for SupervisorRoad {
       }
     };
     let resolution = road::resolve(call.ground(), &ask).await.map_err(Refused::failed)?;
-    let answers = closed.is_none() && resolution.road().is_some();
-    let closing = closed
-      .as_ref()
-      .map(Closing::of_supply)
-      .or_else(|| (!answers).then(|| resolution.closing()));
-    let reason = closed
-      .map(|closed| closed.sentence)
-      .or_else(|| (!answers).then(|| resolution.sentence()));
+    let answers = refused.is_none() && resolution.road().is_some();
+    let closing =
+      (!answers).then(|| shut.as_ref().map_or_else(|| resolution.closing(), Closing::of_supply));
+    let reason = (!answers).then(|| {
+      refused.map_or_else(|| resolution.sentence(), |closed: crate::supply::Closed| closed.sentence)
+    });
     // The road its next send goes out on: the first of its walk that can answer, else the one it runs on now.
     let going = resolution.going().map(|(_, entry)| entry.clone()).or_else(|| running.clone());
     let road = going.as_ref();

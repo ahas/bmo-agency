@@ -1591,8 +1591,13 @@ fn a_send_the_model_s_side_refused_ends_closed_and_the_work_s_failure_does_not()
     ("the tests failed", None),
     ("API Error: 400 the request is malformed", None),
   ] {
-    assert_eq!(closing(SendEnd::failed("r", said, None)), expected, "{said}");
+    let refused = SendEnd::failed("r", said, Some(EngineError { kind: None }));
+
+    assert_eq!(closing(refused), expected, "{said}");
   }
+
+  // Words the program never took are no refusal of the model's, whatever they name.
+  assert_eq!(closing(SendEnd::failed("r", "the screen asks for /login", None)), None);
 
   // The engine's own word decides where the words say nothing.
   let named = |kind: &str| {
@@ -1608,7 +1613,7 @@ fn a_send_the_model_s_side_refused_ends_closed_and_the_work_s_failure_does_not()
   assert_eq!(closing(named("rate_limit")), went("limit", None));
   assert_eq!(closing(named("authentication_error")), went("own-closed", None));
 
-  let mut unsent = SendEnd::failed("r", "usage limit reached", None);
+  let mut unsent = SendEnd::failed("r", "usage limit reached", Some(EngineError { kind: None }));
 
   unsent.failure = Some(Failure::Closed {
     why: "limit".to_owned(),

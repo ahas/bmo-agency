@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use super::owned_accounts::{client, front};
 use crate::support::grounds::{ground_with, signed_in};
 use crate::support::scratch::Scratch;
+use crate::support::supply::{Consumer, PERSON, account_service};
 
 async fn road(port: u16) -> (bool, Value) {
   let read = road_read(port).await;
@@ -136,4 +137,47 @@ async fn a_person_s_road_holds_to_their_supply_and_a_login_on_their_node_that_ne
   assert!(why.as_str().is_some_and(|why| why.contains(" claude /login")), "{why}");
   assert_eq!(tested().await, (false, Some("login-needed".to_owned())));
   assert_eq!(road_read(port).await["closed"], json!({ "why": "own-closed", "until": null }));
+}
+
+// The road says what a send would end closed with: a unit's login at its limit over the person's own that waits
+// for them, whatever the road's own sentence is judged on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_road_s_closing_is_the_one_its_supply_ends_a_send_with() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = account_service().await;
+  let vars =
+    BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &vars);
+  let consumer = Consumer::stand().await;
+  let login = home.path().join("login").to_string_lossy().into_owned();
+  let now = agency_server::now_ms() / 1000;
+  let until = now + 3600;
+
+  signed_in(std::path::Path::new(&login));
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  account(&scratch, "own", &login, Some(PERSON), None).await;
+  account(&scratch, "team", &login, None, None).await;
+  scratch
+    .run(r#"UPDATE "claude_accounts" SET "owner_unit" = 4 WHERE "id" = 'team'"#, vec![])
+    .await;
+
+  for (id, kind) in [("own", "refused"), ("team", "limit")] {
+    scratch
+      .run(
+        r#"INSERT INTO "settings" ("key", "value") VALUES ($1, $2)"#,
+        vec![format!("rest_until:{id}").into(), format!("{until} {kind} {now}").into()],
+      )
+      .await;
+  }
+
+  crate::support::rows::supervisor(scratch.db(), "u11", &[("owner_account", PERSON.into())]).await;
+  consumer.register(&ground);
+  consumer.answers("order", json!({ "sources": ["personal", "organisation"] }));
+
+  let read = road_read(front(ground).await).await;
+
+  assert_eq!(read["closed"], json!({ "why": "limit", "until": until }), "{read}");
+  consumer.down().await;
+  serving.abort();
 }

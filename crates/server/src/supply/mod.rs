@@ -1190,18 +1190,38 @@ pub async fn seat_logins(ground: &Ground, seat: &crate::role_agents::RoleAgent) 
 /// that holds a credential for the road, a source the hook reserves counted as taking it; none for a run no person
 /// stands behind.
 pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carrying, Closed>, Refusal> {
+  Ok(judged_supply(ground, asked).await?.carrying)
+}
+
+/// A judgement of the road: the logins it is then judged on, or why none is left, and what the supply's own walk
+/// came to where it found no source, which the road judged on the person's own logins does not say.
+pub struct Judged {
+  pub carrying: Result<Carrying, Closed>,
+  pub shut: Option<Closed>,
+}
+
+/// `judged`, answering what closed the supply too: what a send of the road would end closed with.
+pub async fn judged_supply(ground: &Ground, asked: &Asked<'_>) -> Result<Judged, Refusal> {
+  let closed_by = |closed: Closed| Judged {
+    carrying: Err(closed.clone()),
+    shut: Some(closed),
+  };
+  let going = |carrying: Carrying| Judged {
+    carrying: Ok(carrying),
+    shut: None,
+  };
   let Some(account) = person(ground, asked.account).await? else {
-    return Ok(Ok(Carrying::Nobody));
+    return Ok(going(Carrying::Nobody));
   };
   let run = format!("road-judged-{account}-{}", crate::now_ms());
   let (order, units, withheld) = order_of(ground, asked, &run, account).await;
 
   if withheld {
-    return Ok(Err(order_withheld()));
+    return Ok(closed_by(order_withheld()));
   }
 
   if let Some(closed) = road_closed(ground, asked.provider, asked.model, Some(account)).await? {
-    return Ok(Err(closed));
+    return Ok(closed_by(closed));
   }
 
   let (order, units) = match asked.credential {
@@ -1228,7 +1248,7 @@ pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carryin
   for source in &order {
     match offer(ground, account, &chosen, source, named_login_of(asked)).await? {
       None => {}
-      Some(Ok(offered)) => return Ok(Ok(offered.carrying(account))),
+      Some(Ok(offered)) => return Ok(going(offered.carrying(account))),
       Some(Err(closed)) => last = last.or_told(closed),
     }
   }
@@ -1245,7 +1265,7 @@ async fn own_or_closed(
   asked: &Asked<'_>,
   account: i64,
   closed: Closed,
-) -> Result<Result<Carrying, Closed>, Refusal> {
+) -> Result<Judged, Refusal> {
   if asked.provider == CLAUDE_CODE
     && asked.credential.is_none()
     && !carried_for_user(Judging::of(ground), Carrying::Own(account))
@@ -1253,10 +1273,16 @@ async fn own_or_closed(
       .map_err(|refused| Refusal::failed(refused.error))?
       .is_empty()
   {
-    return Ok(Ok(Carrying::Own(account)));
+    return Ok(Judged {
+      carrying: Ok(Carrying::Own(account)),
+      shut: Some(closed),
+    });
   }
 
-  Ok(Err(closed))
+  Ok(Judged {
+    carrying: Err(closed.clone()),
+    shut: Some(closed),
+  })
 }
 
 /// The sources of a run's order after personal supply, for a run whose own credential was refused.

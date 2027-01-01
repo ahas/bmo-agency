@@ -1075,13 +1075,13 @@ pub fn stopped_answering(end: &agent_session::SendEnd, key: &str) -> Option<Stri
   }
 }
 
-/// A send that went out and that its model's side then refused, ended as a closing of its road, which it does not
-/// block (docs/api.md, 「Sessions」, a send's end). A send that answered, failed for the work or for the shape of
-/// its request, or already says it is closed, stays as it is.
+/// A send that went out and that its model's side then refused, which its engine's error says, ended as a closing
+/// of its road, which it does not block (docs/api.md, 「Sessions」, a send's end). A send that answered, never went
+/// in, failed for the work or for the shape of its request, or already says it is closed, stays as it is.
 pub fn end_closed(end: &mut agent_session::SendEnd, key: &str) {
   use agent_session::Failure;
 
-  if matches!(end.failure, Some(Failure::Closed { .. })) {
+  if end.engine_error.is_none() || matches!(end.failure, Some(Failure::Closed { .. })) {
     return;
   }
 
