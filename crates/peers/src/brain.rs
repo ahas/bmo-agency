@@ -101,6 +101,9 @@ pub const SLEEP_LABEL: &str = "sleep";
 /// The type of the subject a memory about an item is linked to, its key the item's number.
 pub const ITEM_SUBJECT: &str = "item";
 
+// The types of a memory that is owed, as the brain's `docs/design.md`, 「Recall」, lists them.
+const OWED_TYPES: &str = "followup,promise,check,state";
+
 /// The type a sleep's summary is written as.
 pub const SLEEP_TYPE: &str = "reflection";
 
@@ -169,9 +172,9 @@ pub trait Brain: Send + Sync {
   fn tending<'a>(&'a self, _agent: &'a str) -> Asking<'a, Option<Tending>> {
     Box::pin(async { Ok(None) })
   }
-  /// The active memories the agent's brain holds about an item, each by its id and text; none where the agent
-  /// has no brain or the brain knows no such item.
-  fn item_memories<'a>(&'a self, _agent: &'a str, _item: i64) -> Asking<'a, Vec<(i64, String)>> {
+  /// The ids of the active memories of an owed type the agent's brain holds about an item; none where the
+  /// agent has no brain or the brain knows no such item.
+  fn item_memories<'a>(&'a self, _agent: &'a str, _item: i64) -> Asking<'a, Vec<i64>> {
     Box::pin(async { Ok(Vec::new()) })
   }
   /// A holder's lessons stood in the brains of the agents one account owns (the brain's `docs/design.md`,
@@ -405,8 +408,8 @@ impl PublishedBrain {
     }
   }
 
-  /// The active memories linked to the item's subject in the agent's brain, where it has both.
-  async fn memories_of_item(&self, agent: &str, item: i64) -> Result<Vec<(i64, String)>, PeerFault> {
+  /// The active owed memories linked to the item's subject in the agent's brain, where it has both.
+  async fn memories_of_item(&self, agent: &str, item: i64) -> Result<Vec<i64>, PeerFault> {
     let Some(brain) = self.find(agent).await? else {
       return Ok(Vec::new());
     };
@@ -423,6 +426,7 @@ impl PublishedBrain {
       return Ok(Vec::new());
     };
     let linked = MemoriesQuery {
+      kind: Some(OWED_TYPES.to_owned()),
       status: Some("active".to_owned()),
       subject_id: Some(subject.id),
       limit: Some(500),
@@ -432,7 +436,7 @@ impl PublishedBrain {
       .await
       .map_err(fault)?;
 
-    Ok(page.items.into_iter().map(|memory| (memory.id, memory.text)).collect())
+    Ok(page.items.into_iter().map(|memory| memory.id).collect())
   }
 
   /// The sleep's summary written as a first version, where the agent has a brain.
@@ -580,7 +584,7 @@ impl Brain for PublishedBrain {
     Box::pin(async move { self.tending_of(agent, false).await })
   }
 
-  fn item_memories<'a>(&'a self, agent: &'a str, item: i64) -> Asking<'a, Vec<(i64, String)>> {
+  fn item_memories<'a>(&'a self, agent: &'a str, item: i64) -> Asking<'a, Vec<i64>> {
     Box::pin(async move { self.memories_of_item(agent, item).await })
   }
 

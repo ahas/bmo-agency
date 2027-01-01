@@ -101,12 +101,14 @@ deploy_flush_item = "Job#{item}"
 # nothing down names `{live}`, the commit live that already holds its own.
 deploy_live_order = "{repository} {commit} live: {items}"
 deploy_unchanged_order = "{repository} {commit} laid nothing down, {live} live already holds it: {items}"
-# What is owed once an item's job ends, added to the notice of its end, its close and its going live: the active
-# memories the orderer's brain links to the subject of type `item` and the item's number, `{memories}`, each as
-# `after_work_memory` gives it with `{id}` and `{text}`; `after_work_unread` where the brain did not answer.
-after_work_order = "Job#{item} after-work memories, due now, each closed with bmo/brain_move done once carried out: {memories}"
-after_work_memory = "memory {id}: {text}"
-after_work_unread = "Job#{item} after-work memories unread, the brain did not answer; bmo/brain_list of subject type item key {item} holds them"
+# What is owed once an item's job ends, added to the notice of its end, its close and its going live: the ids of
+# the active `followup`, `promise`, `check` and `state` memories the orderer's brain links to the subject of type
+# `item` and the item's number, `{memories}`, each as `after_work_memory` gives it with `{id}`;
+# `after_work_unread` where the brain did not answer. Their text reaches the orderer through the step recall, which
+# knows the item by `item #{item}`.
+after_work_order = "Job#{item} (item #{item}) after-work memories, due now: {memories}. Their text comes once a session by the step recall; one whose text the session does not hold stands in bmo/brain_list of subject type item key {item}, types followup,promise,check,state, status active, to be read before it is carried out; each closed with bmo/brain_move done once carried out"
+after_work_memory = "memory {id}"
+after_work_unread = "Job#{item} (item #{item}) after-work memories unread, the brain did not answer; bmo/brain_list of subject type item key {item}, types followup,promise,check,state, status active holds them"
 # Commits waiting for their repositories' batch deployments that are not going live: a repository no deployment of
 # this machine puts live, told at once; and a commit still waiting `deploy_stale_minutes`, the default of agency's
 # setting `deployStaleMinutes`, after the first flush read it waiting, told once. `{repository}`, `{why}`, one of
