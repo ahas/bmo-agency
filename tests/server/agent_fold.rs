@@ -65,8 +65,6 @@ struct Played {
   held_lines: Arc<Mutex<bool>>,
   // Whether the next words end in the program's failure rather than an answer.
   fails: Arc<Mutex<bool>>,
-  // Whether the next words end in the program saying it holds no such session, once.
-  loses: Arc<Mutex<bool>>,
 }
 
 impl Played {
@@ -95,12 +93,6 @@ impl Played {
     }
 
     read_working(&self.herdr).await;
-
-    if std::mem::take(&mut *self.loses.lock().unwrap()) {
-      self.hooked("failure", json!({ "error": "No conversation found with session ID x" }));
-      self.herdr.agent_status(&self.pane, "idle");
-      return;
-    }
 
     if *self.fails.lock().unwrap() {
       self.hooked("failure", json!({ "error": "unknown" }));
@@ -225,7 +217,6 @@ pub(crate) struct Stand {
   held_send: Arc<Mutex<bool>>,
   held_lines: Arc<Mutex<bool>>,
   pub(crate) fails: Arc<Mutex<bool>>,
-  pub(crate) loses: Arc<Mutex<bool>>,
   pub(crate) session: SessionId,
   _home: tempfile::TempDir,
 }
@@ -267,7 +258,6 @@ impl Stand {
     let held_send = Arc::new(Mutex::new(false));
     let held_lines = Arc::new(Mutex::new(false));
     let fails = Arc::new(Mutex::new(false));
-    let loses = Arc::new(Mutex::new(false));
 
     herdr.agent_status(&pane, "idle");
     std::fs::create_dir_all(&place.path).unwrap();
@@ -281,7 +271,6 @@ impl Stand {
         held_send: held_send.clone(),
         held_lines: held_lines.clone(),
         fails: fails.clone(),
-        loses: loses.clone(),
       }
       .run(),
     );
@@ -309,7 +298,6 @@ impl Stand {
       held_send,
       held_lines,
       fails,
-      loses,
       session,
       _home: home,
     }
@@ -596,16 +584,31 @@ async fn a_rooms_send_whose_session_was_lost_is_asked_again_on_a_fresh_one() {
 
   let mut walked = stand.ground.events.subscribe::<agency_server::herdr_backend::RoadWalked>();
 
-  *stand.loses.lock().unwrap() = true;
+  let held = sessions::session(stand.scratch.db(), AGENT, -5).await.unwrap().unwrap();
+
+  // A session whose record is gone is one the program would refuse to resume.
+  forget_records(stand.ground.roots.data.parent().unwrap(), &held.harness.unwrap().id);
 
   let words = stand.herdr.prompts().len();
   let again = sent().await;
 
   assert_eq!(again.outcome, agent_session::Outcome::Answered, "{again:?}");
-  assert_eq!(stand.herdr.prompts().len(), words + 2, "asked once more");
+  assert_eq!(stand.herdr.prompts().len(), words + 1, "asked of the fresh session");
   assert!(walked.ready().is_some_and(|road| road.outcome == "answered"));
 
   let session = sessions::session(stand.scratch.db(), AGENT, -5).await.unwrap().unwrap();
 
   assert_eq!(session.generation, 2);
+}
+
+fn forget_records(folder: &std::path::Path, session: &str) {
+  for entry in std::fs::read_dir(folder).unwrap().flatten() {
+    let path = entry.path();
+
+    if entry.file_type().unwrap().is_dir() {
+      forget_records(&path, session);
+    } else if path.file_stem().is_some_and(|stem| stem == session) {
+      std::fs::remove_file(path).unwrap();
+    }
+  }
 }

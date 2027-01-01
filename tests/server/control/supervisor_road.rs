@@ -737,6 +737,10 @@ async fn its_settings_page_reads_its_road_rooms_and_prompt(scratch: &Scratch, po
     )
     .await;
 
+  scratch
+    .run(r#"UPDATE "supervisors" SET "prompt_shape" = 'pieces' WHERE "name" = 'chat-agent'"#, vec![])
+    .await;
+
   let (status, page) = get(port, token, "/supervisors/chat-agent/settings").await;
 
   assert_eq!(status, 200, "{page}");
