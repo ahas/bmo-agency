@@ -710,6 +710,41 @@ impl World {
   }
 }
 
+/// The wall time and the gateway process's own CPU time of `rounds` runs of `requests` chat requests, each
+/// taking its place in its registration's line and answered by the stand-in.
+pub(crate) async fn timed_requests(rounds: usize, requests: usize) -> (Vec<Duration>, Vec<Duration>) {
+  let world = World::new(PAIR).await.start().await;
+  world.serving(None).await;
+  let stat = format!("/proc/{}/stat", world.gateway.as_ref().unwrap().id());
+  // SAFETY: sysconf reads one configuration value of the system.
+  let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
+  // utime and stime stand twelfth and thirteenth after the command's closing bracket.
+  let cpu = || {
+    let text = std::fs::read_to_string(&stat).unwrap();
+    let fields: Vec<&str> = text.rsplit_once(')').unwrap().1.split_whitespace().collect();
+    let used: u64 = fields[11..13].iter().map(|field| field.parse::<u64>().unwrap()).sum();
+
+    Duration::from_secs_f64(used as f64 / ticks)
+  };
+  let (mut walls, mut cpus) = (Vec::new(), Vec::new());
+
+  for _ in 0..rounds {
+    let (wall, used) = (Instant::now(), cpu());
+
+    for _ in 0..requests {
+      let (status, _, body) =
+        world.ask("POST", "/v1/chat/completions", &[], r#"{"model":"pair-0-1","messages":[]}"#).await;
+
+      assert_eq!(status, 200, "{body}");
+    }
+
+    walls.push(wall.elapsed());
+    cpus.push(cpu() - used);
+  }
+
+  (walls, cpus)
+}
+
 async fn read_whole(answer: hyper::Response<Incoming>) -> (u16, hyper::HeaderMap, String) {
   let (status, headers) = (answer.status().as_u16(), answer.headers().clone());
   let body = answer.into_body().collect().await.unwrap().to_bytes();

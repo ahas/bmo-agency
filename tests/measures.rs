@@ -176,3 +176,11 @@ async fn the_seats_of_a_role_with_many_agents() {
 
   told("seats_for_50_agents_x200", walls, cpus);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measure, run by hand"]
+async fn a_chat_request_through_the_model_gateway() {
+  let (walls, cpus) = crate::llm_gateway::contract::timed_requests(ROUNDS, 500).await;
+
+  told("gateway_chat_request_x500", walls, cpus);
+}
