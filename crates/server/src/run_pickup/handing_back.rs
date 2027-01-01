@@ -118,6 +118,21 @@ pub(super) async fn filed(ground: &Ground, flight: &InFlight) -> usize {
   .max(0) as usize
 }
 
+// A supervisor's send picked up is refused by its model's side as one followed to its end is.
+fn end_refused(end: &mut SendEnd, flight: &InFlight) {
+  use agent_session::Scope;
+
+  if flight.job.is_some() {
+    return;
+  }
+
+  let (_, scope) = crate::herdr_backend::scope_of(&SessionId(flight.session.clone()));
+
+  if matches!(scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_) | Scope::Agent) {
+    crate::road::end_closed(end, &flight.run);
+  }
+}
+
 /// A kept send's end handed back through the path a live send's end takes: what of its record its run log
 /// lacks filed there with the end, its execution row and its place's run closed, its road and spend
 /// published for a chat send, its run in the ledger closed where it is no job's, its end published as `session.changed` under its
@@ -252,16 +267,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
     ),
   };
 
-  // A supervisor's send picked up is refused by its model's side as one followed to its end is.
-  if flight.job.is_none() {
-    use agent_session::Scope;
-
-    let (_, scope) = crate::herdr_backend::scope_of(&SessionId(flight.session.clone()));
-
-    if matches!(scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_) | Scope::Agent) {
-      crate::road::end_closed(&mut end, &flight.run);
-    }
-  }
+  end_refused(&mut end, flight);
 
   if flight.job.is_none() {
     // A send no program's record names walked no road anybody could read.
