@@ -284,7 +284,9 @@ impl HerdrSessions {
         supplied_send(ground, agent, Some(chat_id), &place, Some(road.clone()), run, ledger, send_of)
       })
       .await?;
-      let Came::Failed(why, _) = &came else { return Ok(came) };
+      let (Came::Failed(why, _) | Came::Closed { reason: why, .. }) = &came else {
+        return Ok(came);
+      };
 
       if last || self.stopped_by_name(run).await {
         return Ok(came);

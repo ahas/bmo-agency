@@ -390,7 +390,9 @@ performs.
 - **`GET /supervisors/{supervisorName}/road`** answers whether the supervisor's road can take a send now, judged
   as a send's start judges it (`docs/provider-order.md`, 「Whether a road can answer」): `supervisor`, its
   road's `provider`, `model`, `effort` and `thinking`, `answers`, true where a send would go out on it now,
-  and `reason`, the sentence a send would fail with where it cannot, null where it can. A supervisor of a person
+  `reason`, the sentence a send would fail with where it cannot, and `closed`, `{ why, until }`: why in a room's
+  word (`docs/supply.md`, 「Why none is left」, or `road-closed` where the model's side does not answer for another
+  reason) and the epoch second it ends where that is known; both null where it can. A supervisor of a person
   other than the administrator is judged on the supply its send would take, walked as a send's start walks it but
   reserving nothing (`docs/supply.md`, 「Choosing a source as a run starts」): its road on Claude Code is open on
   the logins that source carries alone, and where no source is left it answers false with the one sentence the send would end with (`docs/supply.md`, 「Why none is left」). A consumer that holds a
@@ -1338,6 +1340,12 @@ the send while it goes and with its end once it has ended:
 - **A send cut by the server's drain** is answered `503` `stopping` with `key`, the key it named, and
   `Retry-After`: the send goes on in its program and is kept in flight, and the caller sends again with
   the same key once the server stands.
+
+**A send nothing answers on ends closed.** Its `failure` is `kind` `closed` with `why` and `until` as the road
+read's `closed` holds them, `reason`, and `sent`: false where no source or road was open and nothing went in, true
+where the words went out and the model's side then refused them — a limit, a key or a balance, or no answer — or
+the source ran out while it went. A supervisor's send ends so on every provider; a send that failed for its work or
+the shape of its request ends as any failure does.
 
 A send is named from its start: `session.changed` carries its `run`, and the send answers with that same
 run once the send ends. The send's answer is a `SendEnd`, as `session.changed` carries it, with the command's

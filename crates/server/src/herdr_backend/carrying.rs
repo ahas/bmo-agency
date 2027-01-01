@@ -445,6 +445,11 @@ impl HerdrSessions {
       stopped_by_cut(&mut end, reason);
     }
 
+    // A supervisor's send its model's side refused says so, whatever provider it went out on.
+    if matches!(turn.scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_) | Scope::Agent) {
+      crate::road::end_closed(&mut end, run);
+    }
+
     // A role's session send that its provider would not answer leaves its road blocked, as a job's send leaves
     // the road it left. A job's send is its own walk's, which knows the source it went out on and moves the job
     // to the next road, and a supervisor's road never moves (`docs/provider-order.md`, 「A road that fails」).

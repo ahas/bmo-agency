@@ -17,6 +17,12 @@ use crate::support::grounds::{ground_with, signed_in};
 use crate::support::scratch::Scratch;
 
 async fn road(port: u16) -> (bool, Value) {
+  let read = road_read(port).await;
+
+  (read["answers"] == json!(true), read["reason"].clone())
+}
+
+async fn road_read(port: u16) -> Value {
   let answer = reqwest::Client::new()
     .get(format!("http://127.0.0.1:{port}/supervisors/u11/road"))
     .bearer_auth("secret")
@@ -26,9 +32,7 @@ async fn road(port: u16) -> (bool, Value) {
 
   assert_eq!(answer.status().as_u16(), 200);
 
-  let read: Value = answer.json().await.unwrap();
-
-  (read["answers"] == json!(true), read["reason"].clone())
+  answer.json().await.unwrap()
 }
 
 async fn account(scratch: &Scratch, id: &str, path: &str, owner: Option<i64>, node: Option<&str>) {
@@ -93,6 +97,18 @@ async fn a_person_s_road_holds_to_their_supply_and_a_login_on_their_node_that_ne
   assert_eq!(road(port).await, (true, Value::Null));
   assert_eq!(tested().await, (true, None));
 
+  // Resting at its limit, it is said as a limit with the moment it opens.
+  let until = agency_server::now_ms() / 1000 + 3600;
+
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('rest_until:own', $1)"#,
+      vec![format!("{until} limit {}", until - 3600).into()],
+    )
+    .await;
+  assert_eq!(road_read(port).await["closed"], json!({ "why": "limit", "until": until }));
+  scratch.run(r#"DELETE FROM "settings" WHERE "key" = 'rest_until:own'"#, vec![]).await;
+
   // A program on the platform's login ended past its bound marks nothing; one on the person's own login on their
   // node marks it waiting for them, and a credentials file standing here at its path does not lift the mark.
   node_program_stood(&ground, &env_of(&platform_login.to_string_lossy())).await;
@@ -119,4 +135,5 @@ async fn a_person_s_road_holds_to_their_supply_and_a_login_on_their_node_that_ne
   );
   assert!(why.as_str().is_some_and(|why| why.contains(" claude /login")), "{why}");
   assert_eq!(tested().await, (false, Some("login-needed".to_owned())));
+  assert_eq!(road_read(port).await["closed"], json!({ "why": "own-closed", "until": null }));
 }

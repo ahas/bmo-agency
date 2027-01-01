@@ -309,7 +309,14 @@ async fn a_send_seated_on_a_unit_s_agent_with_no_node_of_its_own_is_refused_as_f
 async fn a_role_session_s_send_on_a_person_s_seat_chooses_its_supply_and_keeps_it_under_the_seat() {
   use super::supply::{Consumer, PERSON, organisation_ground};
 
-  for (sources, closed) in [(json!([]), true), (json!(["personal"]), false)] {
+  let until = agency_server::now_ms() / 1000 + 3600;
+
+  // A closed order, the person's login resting at its limit, and an open one.
+  for (sources, rests, closed) in [
+    (json!([]), false, Some(("withheld", None))),
+    (json!(["personal"]), true, Some(("limit", Some(until)))),
+    (json!(["personal"]), false, None),
+  ] {
     let scratch = Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
     let (ground, serving) = organisation_ground(&scratch, home.path()).await;
@@ -338,6 +345,16 @@ async fn a_role_session_s_send_on_a_person_s_seat_chooses_its_supply_and_keeps_i
       .await;
     consumer.register(&ground);
     consumer.answers("order", json!({ "sources": sources }));
+
+    if rests {
+      scratch
+        .run(
+          r#"INSERT INTO "settings" ("key", "value") VALUES ('rest_until:mine', $1)"#,
+          vec![format!("{until} limit {}", until - 3600).into()],
+        )
+        .await;
+    }
+
     scratch
       .run(
         r#"INSERT INTO "role_agents" ("name", "role", "owner_account") VALUES ('helper-p', $1, $2)"#,
@@ -372,8 +389,21 @@ async fn a_role_session_s_send_on_a_person_s_seat_chooses_its_supply_and_keeps_i
       })
       .await;
 
-    if closed {
+    if let Some((word, opens)) = closed {
       assert!(format!("{ended:?}").contains("No supply is left"), "{ended:?}");
+
+      let failure = ended.as_ref().ok().and_then(|end| end.failure.as_ref());
+      let Some(agent_session::Failure::Closed {
+        why,
+        until,
+        sent: false,
+        ..
+      }) = failure
+      else {
+        panic!("nothing went out, so the end says the road is closed: {ended:?}");
+      };
+
+      assert_eq!((why.as_str(), *until), (word, opens));
       assert!(agency_server::supply::chosen_for(&data, "helper-p").is_none());
     } else {
       let chosen = agency_server::supply::chosen_for(&data, "helper-p")

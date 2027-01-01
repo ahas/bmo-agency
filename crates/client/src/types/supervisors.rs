@@ -33,6 +33,20 @@ pub struct SupervisorRoad {
   /// the sentence a send would fail with where its road cannot take it, null where it can
   #[serde(default)]
   pub reason: Option<String>,
+  /// why no send would go out, as a room is told it, null where one would
+  #[serde(default)]
+  pub closed: Option<SupervisorClosed>,
+}
+
+/// SupervisorClosed: why nothing answers on a supervisor's road now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SupervisorClosed {
+  /// the reason's word (docs/supply.md, 「Why none is left」)
+  pub why: String,
+  /// the epoch second it ends, null where that is not known
+  #[serde(default)]
+  pub until: Option<i64>,
 }
 
 /// SupervisorSettings: a supervisor as its settings page shows it.

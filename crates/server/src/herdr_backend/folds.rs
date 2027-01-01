@@ -91,8 +91,9 @@ impl HerdrSessions {
         let Some(pinned) = pinned(ground, &agent, &program_place(&agent, &scope)).await? else {
           return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
         };
-        let (provider, model) =
-          choice_of(ground, &pinned).await.map_err(|why| fault(FaultKind::Refused, why))?;
+        let (provider, model) = choice_of(ground, &pinned)
+          .await
+          .map_err(|came| fault(FaultKind::Refused, came.words()))?;
         let held = sessions::session(&ground.db, &agent, chat_id).await.map_err(store_fault)?;
         let Some(harness) = held.and_then(|held| held.harness) else {
           return Err(fault(FaultKind::Unknown, format!("{session} holds no harness session to fold")));

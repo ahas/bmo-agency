@@ -29999,6 +29999,18 @@
             ],
             "description": "the sentence a send would fail with where its road cannot take it, null where it can",
             "default": null
+          },
+          "closed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupervisorClosed"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "why no send would go out, as a room is told it, null where one would",
+            "default": null
           }
         },
         "required": [
@@ -30011,7 +30023,8 @@
           "thinkingBudget",
           "roads",
           "answers",
-          "reason"
+          "reason",
+          "closed"
         ],
         "description": "SupervisorRoad: a supervisor's one road, and whether a send would go out on it now."
       },
@@ -38429,6 +38442,29 @@
           }
         },
         "description": "What an interrupt names; with nothing named it interrupts the run the session is carrying."
+      },
+      "SupervisorClosed": {
+        "type": "object",
+        "properties": {
+          "why": {
+            "type": "string",
+            "description": "the reason's word (docs/supply.md, 「Why none is left」)"
+          },
+          "until": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the epoch second it ends, null where that is not known",
+            "default": null
+          }
+        },
+        "required": [
+          "why",
+          "until"
+        ],
+        "description": "SupervisorClosed: why nothing answers on a supervisor's road now."
       }
     },
     "responses": {

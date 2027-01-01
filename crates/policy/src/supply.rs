@@ -140,6 +140,8 @@ pub struct ClosedWords {
   pub model_withheld: String,
   pub ran_out: String,
   pub credential_closed: String,
+  pub limit: String,
+  pub own_closed: String,
 }
 
 crate::part!(pub SUPPLY: Supply = "supply.toml");

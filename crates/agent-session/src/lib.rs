@@ -448,6 +448,14 @@ pub enum Failure {
   },
   /// Anything else, by its name and its words.
   Error { name: String, message: String },
+  /// Nothing answers on the send's road now: why, as a room is told it, and the epoch second it ends where that
+  /// is known. `sent` says whether the words went out before the model's side refused them.
+  Closed {
+    why: String,
+    until: Option<i64>,
+    sent: bool,
+    reason: String,
+  },
 }
 
 impl Failure {
@@ -474,7 +482,7 @@ impl Failure {
       Self::Person => "the program waits on a person".to_owned(),
       Self::Untrusted { folder, .. } => format!("the program would not trust {folder}"),
       Self::Stopped => "the send was stopped".to_owned(),
-      Self::Unavailable { reason, .. } => reason.clone(),
+      Self::Unavailable { reason, .. } | Self::Closed { reason, .. } => reason.clone(),
     }
   }
 }

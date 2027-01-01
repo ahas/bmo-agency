@@ -24,6 +24,7 @@ use crate::order::{self, Entry, Order};
 use crate::places::Ground;
 use crate::queue::settings;
 use crate::repositories::Pin;
+use crate::supply::Shortfall;
 
 /// The row a run is of: a supervisor or a role, by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,6 +169,51 @@ pub struct Closed {
   pub command: Option<String>,
   #[serde(skip)]
   pub reopens_at: Option<i64>,
+  #[serde(skip)]
+  pub cause: Cause,
+}
+
+/// What kind of thing closes a road, as a room is told it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Cause {
+  /// A usage limit, with the epoch second it ends where that is known.
+  Limit(Option<i64>),
+  /// A login or key a person has to see to.
+  Own,
+  /// Anything else on the model's side.
+  #[default]
+  Road,
+}
+
+/// Why nothing answers on a road now, in the word a room is told (docs/supply.md, 「Why none is left」), and the
+/// epoch second it ends where a limit's end is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Closing {
+  pub why: &'static str,
+  pub until: Option<i64>,
+}
+
+impl Closing {
+  // The word for a model's side that does not answer, which no source's shortfall is.
+  const ROAD_CLOSED: &'static str = "road-closed";
+
+  fn of_cause(cause: Cause) -> Self {
+    let (why, until) = match cause {
+      Cause::Limit(until) => (Shortfall::Limit.word(), until),
+      Cause::Own => (Shortfall::OwnClosed.word(), None),
+      Cause::Road => (Self::ROAD_CLOSED, None),
+    };
+
+    Self { why, until }
+  }
+
+  /// What a run with no supply source left comes to.
+  pub fn of_supply(closed: &crate::supply::Closed) -> Self {
+    Self {
+      why: closed.why.word(),
+      until: closed.reopens_at.map(|at| at.div_euclid(1000)),
+    }
+  }
 }
 
 impl Closed {
@@ -181,6 +227,7 @@ impl Closed {
       outage: false,
       command: None,
       reopens_at: None,
+      cause: Cause::Road,
     }
   }
 
@@ -371,6 +418,27 @@ impl Resolution {
       .closed()
       .into_iter()
       .find_map(|closed| closed.command.as_deref().map(|command| (closed.provider.as_str(), command)))
+  }
+
+  /// Why no road of the walk can answer: a limit where one is at its limit, with the soonest known end, else a
+  /// login or key a person has to see to, else the model's side.
+  pub fn closing(&self) -> Closing {
+    let causes = || self.closed().into_iter().map(|closed| closed.cause);
+    let limited = causes().any(|cause| matches!(cause, Cause::Limit(_)));
+    let cause = if limited {
+      let ends = causes().filter_map(|cause| match cause {
+        Cause::Limit(until) => until,
+        _ => None,
+      });
+
+      Cause::Limit(ends.min())
+    } else if causes().any(|cause| cause == Cause::Own) {
+      Cause::Own
+    } else {
+      Cause::Road
+    };
+
+    Closing::of_cause(cause)
   }
 
   /// The epoch second the first road that waits for a moment reopens on its own.
@@ -653,6 +721,7 @@ async fn step(
   if !quota.has && !provider.holds_logins() {
     return cannot(Closed {
       reopens_at: quota.resets_at,
+      cause: Cause::Limit(quota.resets_at),
       ..Closed::plain(name, no_quota(&quota))
     });
   }
@@ -703,6 +772,7 @@ async fn named_key(ground: &Ground, provider: &str, reference: &str) -> Result<R
 
   Ok(Err(Closed {
     account: Some(reference.to_owned()),
+    cause: Cause::Own,
     ..Closed::plain(provider, fill_marks(reason, &[("key", reference)]))
   }))
 }
@@ -779,7 +849,20 @@ async fn blocked_now(ground: &Ground, road: &Road, now: i64) -> Option<Closed> {
   let reason =
     fill_marks(&ROADS.blocks.passed, &[("until", &moment_words(until)), ("reason", &standing.reason)]);
 
+  // A block's own end may be a span guessed for the kind, so a limit's end is only what its words state.
+  let cause = match standing.kind.as_deref() {
+    Some(kind) if kind == BlockKind::Limit { resets_at: None }.word() => {
+      Cause::Limit(match BlockKind::of_words(&standing.reason) {
+        Some(BlockKind::Limit { resets_at }) => resets_at,
+        _ => None,
+      })
+    }
+    Some(kind) if kind == BlockKind::Access.word() => Cause::Own,
+    _ => Cause::Road,
+  };
+
   Some(Closed {
+    cause,
     reopens_at: Some(until),
     outage: standing.kind.as_deref().is_none_or(|kind| kind == BlockKind::Outage.word()),
     ..Closed::plain(&road.provider, reason)
@@ -948,7 +1031,7 @@ pub fn stopped_answering(end: &agent_session::SendEnd, key: &str) -> Option<Stri
   };
 
   match &end.failure {
-    Some(Failure::Stopped) => return None,
+    Some(Failure::Stopped | Failure::Closed { sent: false, .. }) => return None,
     Some(
       Failure::Limit { .. }
       | Failure::Unavailable { .. }
@@ -989,6 +1072,64 @@ pub fn stopped_answering(end: &agent_session::SendEnd, key: &str) -> Option<Stri
       ..
     } => said(),
     _ => None,
+  }
+}
+
+/// A send that went out and that its model's side then refused, ended as a closing of its road, which it does not
+/// block (docs/api.md, 「Sessions」, a send's end). A send that answered, failed for the work or for the shape of
+/// its request, or already says it is closed, stays as it is.
+pub fn end_closed(end: &mut agent_session::SendEnd, key: &str) {
+  use agent_session::Failure;
+
+  if matches!(end.failure, Some(Failure::Closed { .. })) {
+    return;
+  }
+
+  let Some(reason) = stopped_answering(end, key) else {
+    return;
+  };
+  let closing = Closing::of_cause(refusal_cause(end, &reason, key));
+
+  end.failure = Some(Failure::Closed {
+    why: closing.why.to_owned(),
+    until: closing.until,
+    sent: true,
+    reason,
+  });
+}
+
+// What the model's side refused a send for, read off the end's own failure, its engine's error and its words.
+fn refusal_cause(end: &agent_session::SendEnd, words: &str, key: &str) -> Cause {
+  use crate::job_run::claude::failure::{self as reading, AccountFailure as Read};
+  use agent_session::{AccountFailure, Failure};
+
+  match &end.failure {
+    Some(Failure::Limit { resets_at, .. }) => return Cause::Limit(*resets_at),
+    Some(Failure::Account { failure, .. }) => match failure {
+      AccountFailure::Limit => return Cause::Limit(None),
+      AccountFailure::Login | AccountFailure::NodeToken => return Cause::Own,
+      AccountFailure::Outage => return Cause::Road,
+    },
+    _ => {}
+  }
+
+  let engine = end.engine_error.as_ref().and_then(|engine| engine.kind.as_deref());
+
+  if matches!(engine, Some("billing_error" | "authentication_error" | "authentication_failed")) {
+    return Cause::Own;
+  }
+
+  match reading::of_errored(words, engine, key) {
+    reading::Failure::Limit { resets_at, .. } => Cause::Limit(resets_at),
+    reading::Failure::Account {
+      failure: Read::Limit,
+      ..
+    } => Cause::Limit(None),
+    reading::Failure::Account {
+      failure: Read::Login,
+      ..
+    } => Cause::Own,
+    _ => Cause::Road,
   }
 }
 
@@ -1079,6 +1220,7 @@ async fn balance_spent(ground: &Ground, provider: &dyn Provider, model: Option<&
 
   Some(Closed {
     command: Some(offers.declared().top_up.clone()),
+    cause: Cause::Own,
     ..Closed::plain(provider.name(), reason)
   })
 }
@@ -1100,6 +1242,7 @@ async fn named_login(
   let Some(account) = accounts.into_iter().find(|one| one.id == id) else {
     return Ok(Err(Closed {
       account: Some(id.to_owned()),
+      cause: Cause::Own,
       ..Closed::plain(name, format!("{}: no account {id} is registered", ROADS.reasons.no_login))
     }));
   };
@@ -1109,6 +1252,7 @@ async fn named_login(
 
     return Ok(Err(Closed {
       account: Some(id.to_owned()),
+      cause: Cause::Own,
       ..Closed::plain(name, format!("{}: {why}", ROADS.reasons.no_login))
     }));
   }
@@ -1123,8 +1267,13 @@ async fn named_login(
     | claude_accounts::LoginClosed::ModelResting { until, .. } => Some(until),
     _ => None,
   };
+  let cause = match claude_accounts::limit_end(judging, id, &why).await.map_err(refused)? {
+    Some(end) => Cause::Limit(Some(end)),
+    None => Cause::Own,
+  };
 
   Ok(Err(Closed {
+    cause,
     provider: name.to_owned(),
     account: Some(id.to_owned()),
     model: None,
@@ -1156,6 +1305,7 @@ async fn logins(
     if !quota.has {
       return Ok(Err(Closed {
         reopens_at: quota.resets_at,
+        cause: Cause::Limit(quota.resets_at),
         ..Closed::plain(name, no_quota(quota))
       }));
     }
@@ -1170,7 +1320,13 @@ async fn logins(
   // A run whose owner holds no login of it, and none lent to them, is refused: it never goes out on a login that is
   // not theirs, nor on the machine's own in its place.
   if carried.is_empty() {
-    return Ok(Err(Closed::plain(name, &ROADS.reasons.none_carried)));
+    let held = claude_accounts::held_for_user(judging, ask.user).await.map_err(refused)?;
+    let cause = if held.is_empty() { Cause::Road } else { Cause::Own };
+
+    return Ok(Err(Closed {
+      cause,
+      ..Closed::plain(name, &ROADS.reasons.none_carried)
+    }));
   }
 
   let now = now_ms();
@@ -1178,6 +1334,7 @@ async fn logins(
   let mut reasons = vec![];
   let mut command = None;
   let mut reopens_at: Option<i64> = None;
+  let mut limit_ends: Option<i64> = None;
 
   for account in &carried {
     let Some(why) =
@@ -1185,6 +1342,10 @@ async fn logins(
     else {
       continue;
     };
+
+    if let Some(end) = claude_accounts::limit_end(judging, &account.id, &why).await.map_err(refused)? {
+      limit_ends = Some(limit_ends.map_or(end, |first| first.min(end)));
+    }
 
     reasons.push(why.reason(account));
     command = command.or_else(|| why.command(account, &machine));
@@ -1204,6 +1365,7 @@ async fn logins(
     outage: false,
     command,
     reopens_at,
+    cause: limit_ends.map_or(Cause::Own, |end| Cause::Limit(Some(end))),
   }))
 }
 

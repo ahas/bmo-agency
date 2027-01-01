@@ -152,7 +152,7 @@ impl HerdrSessions {
     };
     let (provider, model) = match choice_of(ground, &pinned).await {
       Ok(choice) => choice,
-      Err(why) => return failed(why),
+      Err(came) => return Ok(*came),
     };
     let began = context.began.unwrap_or_else(now_ms);
 

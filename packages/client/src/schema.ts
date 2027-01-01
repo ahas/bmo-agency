@@ -8977,6 +8977,11 @@ export interface components {
              * @default null
              */
             reason: string | null;
+            /**
+             * @description why no send would go out, as a room is told it, null where one would
+             * @default null
+             */
+            closed: components["schemas"]["SupervisorClosed"] | null;
         };
         /**
          * @description RoadAdd: one road added to a supervisor's or an agent's list, at `position` counted from 0, or last where none is
@@ -11982,6 +11987,17 @@ export interface components {
         InterruptAsk: {
             /** @description The key of the send to stop, which stops that send alone, one picked up across a restart too. */
             key?: string | null;
+        };
+        /** @description SupervisorClosed: why nothing answers on a supervisor's road now. */
+        SupervisorClosed: {
+            /** @description the reason's word (docs/supply.md, 「Why none is left」) */
+            why: string;
+            /**
+             * Format: int64
+             * @description the epoch second it ends, null where that is not known
+             * @default null
+             */
+            until: number | null;
         };
     };
     responses: {

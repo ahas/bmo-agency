@@ -78,12 +78,39 @@ async fn the_road_answers_only_signed_in_and_switched_on(
     "{unsigned}"
   );
 
+  assert_eq!(unsigned["closed"], json!({ "why": "own-closed", "until": null }), "{unsigned}");
+
   // Signed in, its credentials file standing, the road answers.
   std::fs::write(login.join(".credentials.json"), "test-token").unwrap();
 
   let (_, road) = get(port, token, "/supervisors/chat-agent/road").await;
 
   assert_eq!((&road["answers"], &road["reason"]), (&json!(true), &Value::Null), "{road}");
+  assert_eq!(road["closed"], Value::Null, "{road}");
+
+  // The login resting at its limit, the road says so and when it opens; resting for a refusal, it waits for a
+  // person.
+  let until = agency_server::now_ms() / 1000 + 3600;
+
+  for (kind, closed) in [
+    ("limit", json!({ "why": "limit", "until": until })),
+    ("refused", json!({ "why": "own-closed", "until": null })),
+  ] {
+    scratch
+      .run(
+        r#"INSERT INTO "settings" ("key", "value") VALUES ($1, $2)"#,
+        vec![
+          format!("rest_until:{}", agency_server::control::claude_accounts::SEED_ACCOUNT).into(),
+          format!("{until} {kind} {}", until - 3600).into(),
+        ],
+      )
+      .await;
+
+    let (_, rested) = get(port, token, "/supervisors/chat-agent/road").await;
+
+    assert_eq!(rested["closed"], closed, "{kind}: {rested}");
+    scratch.run(r#"DELETE FROM "settings" WHERE "key" LIKE 'rest_until:%'"#, vec![]).await;
+  }
 
   // Claude Code switched off, the road cannot take a send: the reason says why, with no other road offered in its
   // place though every other provider stays on.

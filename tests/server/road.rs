@@ -1566,6 +1566,61 @@ fn a_reported_api_failure_says_the_road_stopped_on_a_server_error_and_never_on_t
   );
 }
 
+// A send its model's side refused after it went out ends as a closing of its road, on a provider that is not
+// Claude Code as on any; the work's own failure stays as it is, and so does a send that never went out.
+#[test]
+fn a_send_the_model_s_side_refused_ends_closed_and_the_work_s_failure_does_not() {
+  let closing = |mut end: SendEnd| {
+    end_closed(&mut end, "r");
+
+    match end.failure {
+      Some(Failure::Closed {
+        why, until, sent, ..
+      }) => Some((why, until, sent)),
+      _ => None,
+    }
+  };
+  let went = |why: &str, until: Option<i64>| Some((why.to_owned(), until, true));
+
+  for (said, expected) in [
+    ("Claude AI usage limit reached|1900000000", went("limit", Some(1_900_000_000))),
+    ("API Error: Request rejected (429) · too many requests", went("limit", None)),
+    ("API Error: 401 invalid api key", went("own-closed", None)),
+    ("API Error: 402 insufficient balance", went("own-closed", None)),
+    ("API Error: 503 the service is too busy", went("road-closed", None)),
+    ("the tests failed", None),
+    ("API Error: 400 the request is malformed", None),
+  ] {
+    assert_eq!(closing(SendEnd::failed("r", said, None)), expected, "{said}");
+  }
+
+  // The engine's own word decides where the words say nothing.
+  let named = |kind: &str| {
+    SendEnd::failed(
+      "r",
+      "the request failed",
+      Some(EngineError {
+        kind: Some(kind.into()),
+      }),
+    )
+  };
+
+  assert_eq!(closing(named("rate_limit")), went("limit", None));
+  assert_eq!(closing(named("authentication_error")), went("own-closed", None));
+
+  let mut unsent = SendEnd::failed("r", "usage limit reached", None);
+
+  unsent.failure = Some(Failure::Closed {
+    why: "limit".to_owned(),
+    until: None,
+    sent: false,
+    reason: "usage limit reached".to_owned(),
+  });
+
+  assert!(stopped_answering(&unsent, "r").is_none(), "nothing went out, so nothing blocks a road");
+  assert_eq!(closing(unsent), Some(("limit".to_owned(), None, false)));
+}
+
 // A key row of a person's on `road`, switched on or off and refused or not, by its reference.
 async fn key_row(scratch: &Scratch, road: &str, enabled: bool, refused: bool) -> String {
   let id: i64 = store::one(

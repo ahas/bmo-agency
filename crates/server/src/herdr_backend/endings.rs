@@ -11,6 +11,12 @@ pub(super) enum Came {
   Answered(String, Option<run_ledger::Spent>, Option<Context>, Vec<SpannedAnswer>, bool),
   Stopped,
   Failed(String, Option<EngineError>),
+  /// Nothing answers on the send's road now; `sent` where its words went out first.
+  Closed {
+    closing: crate::road::Closing,
+    sent: bool,
+    reason: String,
+  },
   /// A job's send, whose end is read whole where it is carried.
   Ended(Box<SendEnd>),
   /// A send put back to its caller before anything went in: the session it names was opened under another
@@ -30,6 +36,23 @@ impl Came {
     )
   }
 
+  // A send whose run found no supply source left.
+  pub(super) fn supply_closed(closed: &crate::supply::Closed, sent: bool) -> Self {
+    Self::Closed {
+      closing: crate::road::Closing::of_supply(closed),
+      sent,
+      reason: closed.sentence.clone(),
+    }
+  }
+
+  // Why a send that came to no answer says it did not.
+  pub(super) fn words(self) -> String {
+    match self {
+      Self::Failed(why, _) | Self::Closed { reason: why, .. } => why,
+      _ => String::new(),
+    }
+  }
+
   // The send's end under the run it went out as. A send whose program compacted its session says so, so its
   // caller lets go of what it recorded the session as holding (docs/sessions.md, 「Session compaction」).
   pub(super) fn end(self, run: &str) -> SendEnd {
@@ -40,6 +63,19 @@ impl Came {
       },
       Self::Stopped => SendEnd::of(run, Outcome::Stopped),
       Self::Failed(why, engine) => SendEnd::failed(run, why, engine),
+      Self::Closed {
+        closing,
+        sent,
+        reason,
+      } => SendEnd {
+        failure: Some(agent_session::Failure::Closed {
+          why: closing.why.to_owned(),
+          until: closing.until,
+          sent,
+          reason: reason.clone(),
+        }),
+        ..SendEnd::failed(run, reason, None)
+      },
       Self::Ended(end) => *end,
       Self::Back => SendEnd::of(run, Outcome::Reprepared),
     }

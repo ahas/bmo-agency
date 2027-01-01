@@ -21,7 +21,9 @@ use policy::supply::SUPPLY;
 use store::{one, run};
 
 use crate::Refusal;
-use crate::control::claude_accounts::{Carrying, Judging, carried_for_user, moment_words, walk_for_user};
+use crate::control::claude_accounts::{
+  Carrying, Judging, carried_for_user, closed_why, held_for_user, limit_end, moment_words, walk_for_user,
+};
 use crate::places::Ground;
 use crate::platform_reads::Asker;
 pub use hook::Kind;
@@ -147,6 +149,11 @@ pub enum Shortfall {
   RanOut,
   /// The run's road names a credential whose source the person's order does not hold.
   CredentialClosed,
+  /// A login the source holds is at its usage limit.
+  Limit,
+  /// A login or key the source holds cannot answer: switched off, to be signed in again, refused or out of
+  /// balance.
+  OwnClosed,
 }
 
 impl Shortfall {
@@ -162,6 +169,8 @@ impl Shortfall {
       Self::ModelWithheld => "model-withheld",
       Self::CredentialClosed => "credential-closed",
       Self::RanOut => "ran-out",
+      Self::Limit => "limit",
+      Self::OwnClosed => "own-closed",
     }
   }
 
@@ -179,6 +188,19 @@ impl Shortfall {
       Self::ModelWithheld => &words.model_withheld,
       Self::RanOut => &words.ran_out,
       Self::CredentialClosed => &words.credential_closed,
+      Self::Limit => &words.limit,
+      Self::OwnClosed => &words.own_closed,
+    }
+  }
+
+  // How much a reason says of why a run has no source: a limit most, then a login or key held and closed, and
+  // holding none least.
+  fn telling(self) -> u8 {
+    match self {
+      Self::Limit => 3,
+      Self::OwnClosed | Self::OwnRefused | Self::CredentialClosed | Self::OrganisationRefused => 2,
+      Self::Withheld | Self::ModelWithheld | Self::RanOut => 1,
+      Self::NoOrder | Self::NoPersonal | Self::NoOrganisation => 0,
     }
   }
 }
@@ -211,6 +233,19 @@ impl Closed {
       reopens_at,
       sentence,
     }
+  }
+
+  // Of this closing and a later source's, the one a person is told: the more telling reason, of two limits the
+  // one that ends sooner, and otherwise the later.
+  fn or_told(self, next: Self) -> Self {
+    let sooner = |closed: &Self| closed.reopens_at.unwrap_or(i64::MAX);
+    let keeps = match self.why.telling().cmp(&next.why.telling()) {
+      std::cmp::Ordering::Greater => true,
+      std::cmp::Ordering::Less => false,
+      std::cmp::Ordering::Equal => self.why == Shortfall::Limit && sooner(&self) < sooner(&next),
+    };
+
+    if keeps { self } else { next }
   }
 }
 
@@ -768,7 +803,7 @@ pub async fn choose(ground: &Ground, asked: &Asked<'_>) -> Result<Choice, Refusa
     key: asked.credential.and_then(crate::credentials::key_id),
   };
 
-  match next_walked_source(ground, &mut chosen, &order).await? {
+  match next_walked_source(ground, &mut chosen, &order, named_login_of(asked)).await? {
     Ok(()) => Ok(Choice::Go(chosen)),
     Err(closed) => Ok(Choice::Closed(closed)),
   }
@@ -856,7 +891,12 @@ pub async fn next_source(
     return Ok(Err(closed));
   }
 
-  next_walked_source(ground, chosen, sources).await
+  next_walked_source(ground, chosen, sources, None).await
+}
+
+// The one login the run's road names, where it names a login rather than a key.
+fn named_login_of<'a>(asked: &Asked<'a>) -> Option<&'a str> {
+  asked.credential.filter(|reference| crate::credentials::key_id(reference).is_none())
 }
 
 // The walk itself, once the provider stands open below the run's links.
@@ -864,6 +904,7 @@ async fn next_walked_source(
   ground: &Ground,
   chosen: &mut Chosen,
   sources: &[String],
+  login: Option<&str>,
 ) -> Result<Result<(), Closed>, Refusal> {
   let Some(account) = chosen.account else {
     Asker::Own.holds(ground, "viewer", crate::platform_reads::SUPPLY).await?;
@@ -875,10 +916,10 @@ async fn next_walked_source(
   for source in sources {
     // A word naming no source agency knows, such as one of the platform's sources that are no more, is passed over
     // (docs/supply.md, 「The sources」).
-    let unit = match offer(ground, account, chosen, source).await? {
+    let unit = match offer(ground, account, chosen, source, login).await? {
       None => continue,
       Some(Err(closed)) => {
-        last = closed;
+        last = last.or_told(closed);
         continue;
       }
       Some(Ok(Offer::Personal(personal))) => {
@@ -899,7 +940,7 @@ async fn next_walked_source(
       Err(reopens_at) => {
         let reason = fill_marks(&SUPPLY.words.refused, &[("source", source)]);
 
-        last = Closed::of(Shortfall::OrganisationRefused, source, reason, reopens_at);
+        last = last.or_told(Closed::of(Shortfall::OrganisationRefused, source, reason, reopens_at));
       }
     }
   }
@@ -955,6 +996,7 @@ async fn offer(
   account: i64,
   chosen: &Chosen,
   source: &str,
+  login: Option<&str>,
 ) -> Result<Option<Result<Offer, Closed>>, Refusal> {
   if source == PERSONAL {
     if let Some(personal) = personal_source(ground, account, &chosen.provider, &chosen.model).await? {
@@ -971,13 +1013,9 @@ async fn offer(
     }
 
     let reason = fill_marks(&SUPPLY.words.no_personal, &[("provider", &chosen.provider)]);
-    let why = if own_key_refused(ground, account, &chosen.provider).await? {
-      Shortfall::OwnRefused
-    } else {
-      Shortfall::NoPersonal
-    };
+    let (why, reopens_at) = personal_shortfall(ground, account, chosen, login).await?;
 
-    return Ok(Some(Err(Closed::of(why, PERSONAL, reason, None))));
+    return Ok(Some(Err(Closed::of(why, PERSONAL, reason, reopens_at))));
   }
 
   if source == organisation_word() {
@@ -986,14 +1024,123 @@ async fn offer(
         Some(unit) => Ok(Offer::Organisation(unit)),
         None => {
           let reason = fill_marks(&ORGANISATION.sources.no_organisation, &[("provider", &chosen.provider)]);
+          let (why, reopens_at) = organisation_shortfall(ground, chosen, login).await?;
 
-          Err(Closed::of(Shortfall::NoOrganisation, source, reason, None))
+          Err(Closed::of(why, source, reason, reopens_at))
         }
       },
     ));
   }
 
   Ok(None)
+}
+
+// Why the person's own supply cannot take the run, and the epoch millisecond it reopens where a limit closes it:
+// what they hold for the road and cannot use now, or that they hold nothing for it.
+async fn personal_shortfall(
+  ground: &Ground,
+  account: i64,
+  chosen: &Chosen,
+  login: Option<&str>,
+) -> Result<(Shortfall, Option<i64>), Refusal> {
+  let provider = chosen.provider.as_str();
+
+  if provider == CLAUDE_CODE {
+    let shut = logins_shortfall(ground, Carrying::Own(account), &chosen.model, login).await?;
+
+    return Ok(shut.unwrap_or((Shortfall::NoPersonal, None)));
+  }
+
+  if own_key_refused(ground, account, provider).await? {
+    return Ok((Shortfall::OwnRefused, None));
+  }
+
+  // A model of theirs that personal supply did not take is a local AI they switched off.
+  let held = if provider == REGISTERED {
+    owner_of(ground, provider, &chosen.model).await? == Some(account)
+  } else {
+    key_held(ground, "owner_account", account, provider).await?
+  };
+
+  Ok((if held { Shortfall::OwnClosed } else { Shortfall::NoPersonal }, None))
+}
+
+// Why no unit of the person's path can take the run, as `personal_shortfall` answers for their own supply.
+async fn organisation_shortfall(
+  ground: &Ground,
+  chosen: &Chosen,
+  login: Option<&str>,
+) -> Result<(Shortfall, Option<i64>), Refusal> {
+  let mut shut: Option<(Shortfall, Option<i64>)> = None;
+
+  for unit in &chosen.units {
+    let of_unit = match chosen.provider.as_str() {
+      CLAUDE_CODE => logins_shortfall(ground, Carrying::Organisation(*unit), &chosen.model, login).await?,
+      // A registration answers by its filing alone, so none is held and closed.
+      REGISTERED => None,
+      road => key_held(ground, "owner_unit", *unit, road)
+        .await?
+        .then_some((Shortfall::OwnClosed, None)),
+    };
+
+    shut = match (shut, of_unit) {
+      (Some((Shortfall::Limit, held)), Some((Shortfall::Limit, next))) => {
+        Some((Shortfall::Limit, held.into_iter().chain(next).min()))
+      }
+      (held @ Some((Shortfall::Limit, _)), _) => held,
+      (held, next) => next.or(held),
+    };
+  }
+
+  Ok(shut.unwrap_or((Shortfall::NoOrganisation, None)))
+}
+
+// Why the Claude logins carried for `carrying`, or the one of them the road names, cannot answer a run on
+// `model`: a limit where one of them is at its limit, with the soonest epoch millisecond one opens, else closed;
+// none where none is held.
+async fn logins_shortfall(
+  ground: &Ground,
+  carrying: Carrying,
+  model: &str,
+  login: Option<&str>,
+) -> Result<Option<(Shortfall, Option<i64>)>, Refusal> {
+  let judging = Judging::of(ground);
+  let failed = |refused: crate::control::Refused| Refusal::failed(refused.error);
+  let now = crate::now_ms();
+  let mut held = false;
+  let mut opens: Option<i64> = None;
+
+  for account in held_for_user(judging, carrying).await.map_err(failed)? {
+    if login.is_some_and(|login| account.id != login) {
+      continue;
+    }
+
+    held = true;
+
+    if let Some(why) = closed_why(judging, &account, Some(model), now).await.map_err(failed)?
+      && let Some(end) = limit_end(judging, &account.id, &why).await.map_err(failed)?
+    {
+      opens = Some(opens.map_or(end, |first| first.min(end)));
+    }
+  }
+
+  Ok(held.then(|| match opens {
+    Some(end) => (Shortfall::Limit, Some(end * 1000)),
+    None => (Shortfall::OwnClosed, None),
+  }))
+}
+
+// Whether a person or unit holds a key for the road at all, switched on or not.
+async fn key_held(ground: &Ground, owner: &str, id: i64, road: &str) -> Result<bool, Refusal> {
+  Ok(
+    one(
+      &ground.db,
+      &format!(r#"SELECT 1 AS "held" FROM "personal_supply" WHERE "{owner}" = $1 AND "road" = $2 LIMIT 1"#),
+      vec![id.into(), road.into()],
+    )
+    .await?
+    .is_some(),
+  )
 }
 
 /// The logins a person's run on Claude Code's road walks as the supply judges it, reserving nothing (docs/supply.md,
@@ -1079,10 +1226,10 @@ pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carryin
   let mut last = no_order();
 
   for source in &order {
-    match offer(ground, account, &chosen, source).await? {
+    match offer(ground, account, &chosen, source, named_login_of(asked)).await? {
       None => {}
       Some(Ok(offered)) => return Ok(Ok(offered.carrying(account))),
-      Some(Err(closed)) => last = closed,
+      Some(Err(closed)) => last = last.or_told(closed),
     }
   }
 

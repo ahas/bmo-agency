@@ -6,6 +6,8 @@
 //! answers what does not read; no source holding another person's Claude login, each person's runs carrying their
 //! own alone (「Who owns a login」); and a closed run naming why the last source failed in a sentence of its own.
 
+use std::collections::BTreeMap;
+
 use agency_server::control::claude_accounts::{Carrying, Judging, carried_for_user};
 use agency_server::supply::{Choice, Chosen, Shortfall, Source, choose, pass_owned, refuse_personal_key};
 use axum::http::StatusCode;
@@ -13,8 +15,8 @@ use policy::fill_marks;
 use policy::supply::SUPPLY;
 use serde_json::json;
 
-use super::{Consumer, PERSON, asked, personal_key};
-use crate::support::grounds::{deepseek_road, ground_on, signed_in};
+use super::{Consumer, PERSON, account_service, asked, personal_key};
+use crate::support::grounds::{deepseek_road, ground_on, ground_with, signed_in};
 use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 
@@ -374,4 +376,85 @@ async fn a_closed_run_names_the_reason_the_last_source_failed_in_a_sentence_of_i
 
   assert_eq!(sentences.iter().collect::<std::collections::BTreeSet<_>>().len(), sentences.len());
   consumer.down().await;
+}
+
+// A login held and resting is a limit with its end, one held and shut otherwise is closed, and only holding none
+// is said as holding none; a source that holds nothing never replaces what an earlier one said.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_closed_run_says_a_limit_or_a_held_login_only_where_one_is_held() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = account_service().await;
+  let vars =
+    BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &vars);
+  let consumer = Consumer::stand().await;
+  let login = home.path().join("login");
+  let now = agency_server::now_ms() / 1000;
+
+  signed_in(&login);
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  consumer.register(&ground);
+  consumer.answers("order", json!({ "sources": ["personal", "organisation"] }));
+
+  let add = |id: &str, owner: &str, owned_by: i64| {
+    let sql = format!(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "{owner}")
+         VALUES ('{id}', '{id}', 1, 1, 'directory', $1, 0, {owned_by})"#
+    );
+
+    (sql, vec![login.to_string_lossy().into_owned().into()])
+  };
+  let rest = async |id: &str, until: i64, kind: &str| {
+    scratch
+      .run(
+        r#"INSERT INTO "settings" ("key", "value") VALUES ($1, $2)
+           ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
+        vec![format!("rest_until:{id}").into(), format!("{until} {kind} {now}").into()],
+      )
+      .await;
+  };
+  let said = async |credential: Option<&'static str>| {
+    let mut asking = asked(Some(PERSON), "claude-code");
+
+    asking.credential = credential;
+
+    match choose(&ground, &asking).await.unwrap() {
+      Choice::Closed(closed) => (closed.why, closed.reopens_at),
+      Choice::Go(chosen) => panic!("the run was due to be closed: {chosen:?}"),
+    }
+  };
+
+  assert_eq!(said(None).await, (Shortfall::NoOrganisation, None));
+
+  let (sql, values) = add("mine", "owner_account", PERSON);
+
+  scratch.run(&sql, values).await;
+  rest("mine", now + 3600, "limit").await;
+  assert_eq!(said(None).await, (Shortfall::Limit, Some((now + 3600) * 1000)));
+
+  rest("mine", now + 3600, "refused").await;
+  assert_eq!(said(None).await, (Shortfall::OwnClosed, None));
+
+  // The unit's login at its limit says more than the person's own that waits for them.
+  let (sql, values) = add("team", "owner_unit", 4);
+
+  scratch.run(&sql, values).await;
+  rest("team", now + 7200, "limit").await;
+  assert_eq!(said(None).await, (Shortfall::Limit, Some((now + 7200) * 1000)));
+
+  // A road naming one login is judged on that login alone.
+  let (sql, values) = add("spare", "owner_account", PERSON);
+
+  scratch.run(&sql, values).await;
+  scratch
+    .run(r#"UPDATE "claude_accounts" SET "enabled" = 0 WHERE "id" = 'spare'"#, vec![])
+    .await;
+  rest("mine", now + 3600, "limit").await;
+  assert_eq!(said(Some("spare")).await, (Shortfall::OwnClosed, None));
+  assert_eq!(said(Some("mine")).await, (Shortfall::Limit, Some((now + 3600) * 1000)));
+
+  consumer.down().await;
+  serving.abort();
 }

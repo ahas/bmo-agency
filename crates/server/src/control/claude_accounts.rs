@@ -694,6 +694,31 @@ pub async fn rest_until(judging: Judging<'_>, account: &str) -> Result<Option<i6
   Ok(own.max(full_window_until(judging.windows, account, now).await))
 }
 
+/// The epoch second a login closed for its usage limit opens again; none where it is closed for anything else, a
+/// rest a refusal wrote among them, unless a window of its own is full beside it.
+pub async fn limit_end(
+  judging: Judging<'_>,
+  account: &str,
+  why: &LoginClosed,
+) -> Result<Option<i64>, Refused> {
+  Ok(match why {
+    LoginClosed::ModelResting { until, .. } => Some(*until),
+    LoginClosed::Resting(until) => {
+      let refused = setting(judging.db, &format!("rest_until:{account}"))
+        .await?
+        .and_then(|value| WrittenRest::of(&value))
+        .is_some_and(|rest| rest.kind.as_deref() == Some(crate::rest::RestKind::Refused.word()));
+
+      if refused {
+        full_window_until(judging.windows, account, now_ms().div_euclid(1000)).await
+      } else {
+        Some(*until)
+      }
+    }
+    _ => None,
+  })
+}
+
 /// A login's rest as it is written under its name: its moment in epoch seconds, then, where the writer named
 /// them, its kind's word and the moment it was written (`crate::rest::write_rest`). A rest written before
 /// either was kept names neither.
@@ -1167,15 +1192,28 @@ pub async fn carried_for_user(
   judging: Judging<'_>,
   user: impl Into<Carrying>,
 ) -> Result<Vec<Account>, Refused> {
+  Ok(held_for_user(judging, user).await?.into_iter().filter(|one| one.enabled).collect())
+}
+
+/// Every login `user` holds, switched on or off, in the order the owner set.
+pub async fn held_for_user(
+  judging: Judging<'_>,
+  user: impl Into<Carrying>,
+) -> Result<Vec<Account>, Refused> {
   let carrying = user.into();
-  let ordered: Vec<Account> = road_order(judging.db).await?.into_iter().filter(owned).collect();
   let carries = |account: &Account| match carrying {
     Carrying::Nobody => false,
     Carrying::Own(user) => account.owner_account == Some(user),
     Carrying::Organisation(unit) => account.owner_unit == Some(unit),
   };
 
-  Ok(ordered.into_iter().filter(|one| carries(one)).collect())
+  Ok(
+    accounts(judging.db)
+      .await?
+      .into_iter()
+      .filter(|one| owned(one) && carries(one))
+      .collect(),
+  )
 }
 
 /// The logins a run carried for `carrying` may go out on where its road names them: a person's own, a unit's own;

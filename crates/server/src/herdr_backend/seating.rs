@@ -89,7 +89,7 @@ where
   };
   let chosen = match supplying.choose(ground, &asked).await {
     Ok(chosen) => chosen,
-    Err(sentence) => return Ok(Came::Failed(sentence, None)),
+    Err(came) => return Ok(*came),
   };
   let claude = road.provider == "claude-code";
 
@@ -161,7 +161,7 @@ where
   };
   let chosen = match supplying.choose(ground, &asked).await {
     Ok(chosen) => chosen,
-    Err(sentence) => return Ok(Came::Failed(sentence, None)),
+    Err(came) => return Ok(*came),
   };
   let claude = apart.provider == "claude-code";
 
@@ -198,12 +198,12 @@ struct Supplying<'a> {
 }
 
 impl Supplying<'_> {
-  // The source the send goes out on, or the one sentence that says why none is left, told once.
+  // The source the send goes out on, or what the send comes to where none is left, told once.
   async fn choose(
     &self,
     ground: &Ground,
     asked: &crate::supply::Asked<'_>,
-  ) -> Result<crate::supply::Chosen, String> {
+  ) -> Result<crate::supply::Chosen, Box<Came>> {
     match crate::supply::choose(ground, asked).await {
       Ok(crate::supply::Choice::Go(chosen)) => Ok(chosen),
       Ok(crate::supply::Choice::Closed(closed)) => {
@@ -218,9 +218,9 @@ impl Supplying<'_> {
           &closed,
         )
         .await;
-        Err(closed.sentence)
+        Err(Came::supply_closed(&closed, false).into())
       }
-      Err(refused) => Err(refused.detail),
+      Err(refused) => Err(Came::Failed(refused.detail, None).into()),
     }
   }
 
@@ -276,7 +276,7 @@ impl Supplying<'_> {
           &closed,
         )
         .await;
-        came.map(|_| Came::Failed(closed.sentence, None))
+        came.map(|_| Came::supply_closed(&closed, true))
       }
     };
 
@@ -344,15 +344,16 @@ pub async fn left_blocked(
 
 // The provider and model a supervisor's send goes out on: its one road, where the road's provider has quota
 // left and can answer now (docs/supervisors.md, 「Where a supervisor's send runs」). A road that cannot
-// take the send fails it with the sentence that says why: nothing stands in and nothing waits.
+// take the send ends it closed with the sentence that says why: nothing stands in and nothing waits.
 pub(super) async fn choice_of(
   ground: &Ground,
   pinned: &Pinned,
-) -> Result<(&'static dyn harness_providers::Provider, String), String> {
+) -> Result<(&'static dyn harness_providers::Provider, String), Box<Came>> {
   let supervisor = &pinned.supervisor;
+  let failed = |why: String| Box::new(Came::Failed(why, None));
 
   if supervisor.road().is_none() {
-    return Err(format!("{} names no road to go out on", supervisor.name));
+    return Err(failed(format!("{} names no road to go out on", supervisor.name)));
   }
 
   let order = supervisor.order();
@@ -361,17 +362,21 @@ pub(super) async fn choice_of(
   // A supervisor walks the logins its supply took, its owner's otherwise.
   let kept_as = room_settings::supply_name(&ground.db, &supervisor.name, &pinned.place)
     .await
-    .map_err(|why| why.detail)?;
+    .map_err(|why| failed(why.detail))?;
   ask.user = crate::supply::carrying(
     crate::supply::chosen_for(&ground.roots.data, &kept_as).as_ref(),
     crate::role_agents::carrying_of(&ground.db, &supervisor.name).await,
   );
-  let resolution = crate::road::resolve(ground, &ask).await?;
+  let resolution = crate::road::resolve(ground, &ask).await.map_err(failed)?;
   let Some(road) = resolution.road() else {
-    return Err(resolution.sentence());
+    return Err(Box::new(Came::Closed {
+      closing: resolution.closing(),
+      sent: false,
+      reason: resolution.sentence(),
+    }));
   };
   let provider = harness_providers::provider(&road.provider)
-    .ok_or_else(|| format!("{} is no provider of this build", road.provider))?;
+    .ok_or_else(|| failed(format!("{} is no provider of this build", road.provider)))?;
 
   Ok((provider, road.model.clone()))
 }

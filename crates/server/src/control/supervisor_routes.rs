@@ -38,7 +38,7 @@ use crate::peers::brain::{Brain, Made};
 use crate::places::Ground;
 use crate::places::locks::{agent_lock_path, held};
 use crate::queue::settings;
-use crate::road::{self, Ask, Road, Row};
+use crate::road::{self, Ask, Closing, Road, Row};
 use crate::supervisor_choices;
 use crate::supervisor_run::live_road;
 use crate::supervisors::{self, ResearchRoad, Supervisor};
@@ -446,7 +446,7 @@ crate::moved!(SupervisorLiveReview {
 });
 
 /// `GET /supervisors/{supervisorName}/road`: the supervisor's one road and whether a send would go out on it now,
-/// judged as a send's start judges it, with the sentence a send would fail with where it cannot
+/// judged as a send's start judges it, with the sentence a send would fail with and why where it cannot
 /// (docs/provider-order.md, 「Whether a road can answer」).
 pub struct SupervisorRoad;
 
@@ -492,13 +492,19 @@ impl Route for SupervisorRoad {
             ask.user = carrying;
             None
           }
-          Err(closed) => Some(closed.sentence),
+          Err(closed) => Some(closed),
         }
       }
     };
     let resolution = road::resolve(call.ground(), &ask).await.map_err(Refused::failed)?;
     let answers = closed.is_none() && resolution.road().is_some();
-    let reason = closed.or_else(|| (!answers).then(|| resolution.sentence()));
+    let closing = closed
+      .as_ref()
+      .map(Closing::of_supply)
+      .or_else(|| (!answers).then(|| resolution.closing()));
+    let reason = closed
+      .map(|closed| closed.sentence)
+      .or_else(|| (!answers).then(|| resolution.sentence()));
     // The road its next send goes out on: the first of its walk that can answer, else the one it runs on now.
     let going = resolution.going().map(|(_, entry)| entry.clone()).or_else(|| running.clone());
     let road = going.as_ref();
@@ -516,6 +522,7 @@ impl Route for SupervisorRoad {
         "roads": supervisor.ranked(),
         "answers": answers,
         "reason": reason,
+        "closed": closing,
       }),
     ))
   }

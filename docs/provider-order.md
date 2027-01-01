@@ -125,7 +125,7 @@ person's run goes out inside its road is `docs/supply.md`.
   (「Models a provider holds」); a model of the Claude CLI's catalogue states none, and its thinking is the
   line's own.
 - **A supervisor's send goes out on the first road of its walk that can take it,** and where none can it fails at
-  once and says why. The send ends failed with one sentence for each road of its list: the road, its reason, the moment it reopens where a window names one, and what a person does
+  once and says why. The send ends closed (`docs/api.md`, 「Sessions」) with one sentence for each road of its list: the road, its reason, the moment it reopens where a window names one, and what a person does
   where only a person can reopen it — an account waiting for a person with the sign-in command and that
   account's own configuration directory, a spent balance where its provider's member says it is topped up.
   Nothing is stood in its place and nothing waits: the supervisor's next send judges the road again.
