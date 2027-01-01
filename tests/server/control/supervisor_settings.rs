@@ -541,12 +541,13 @@ async fn a_save_refuses_a_wrong_value_by_its_own_words_and_keeps_a_persona_and_t
   }
 
   // The first wrong field of a save is the one it is refused for.
-  assert_eq!(
-    save(json!({ "brainOn": 1, "referenceOn": 1 })).await.unwrap_err(),
-    words.reference
-  );
+  assert_eq!(save(json!({ "brainOn": 1, "referenceOn": 1 })).await.unwrap_err(), words.reference);
   assert!(save(json!({ "persona": 7 })).await.is_err());
-  assert!(save(json!({ "persona": "x".repeat(policy::supervisors::SUPERVISORS.persona_most + 1) })).await.is_err());
+  assert!(
+    save(json!({ "persona": "x".repeat(policy::supervisors::SUPERVISORS.persona_most + 1) }))
+      .await
+      .is_err()
+  );
 
   save(json!({ "persona": "Speaks plainly.", "thinking": true })).await.unwrap();
 

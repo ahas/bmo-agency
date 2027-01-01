@@ -1118,10 +1118,7 @@ async fn a_composed_step_resumes_a_kept_session_and_carries_a_lost_one_on_both_c
 
   for (door, records) in [
     (gateway(), gateway_home.clone()),
-    (
-      Door::Claude { login: None },
-      ClaudeCode::machine_config_dir(&ground.machine()),
-    ),
+    (Door::Claude { login: None }, ClaudeCode::machine_config_dir(&ground.machine())),
   ] {
     let composed = async || {
       compose_stand_in(&ground, &ground.machine(), &run, &step("openrouter", "vendor/model"), &door, &[], 1)
@@ -1135,7 +1132,8 @@ async fn a_composed_step_resumes_a_kept_session_and_carries_a_lost_one_on_both_c
     assert_eq!(lost.prompt, "what was carried");
     assert!(!lost.command.args.iter().any(|arg| arg == "--resume"), "{:?}", lost.command.args);
 
-    let record = ClaudeCode::records_under(&records, std::path::Path::new(&cwd), "claude-session").remove(0);
+    let record =
+      ClaudeCode::records_under(&records, std::path::Path::new(&cwd), "claude-session").remove(0);
 
     std::fs::create_dir_all(record.parent().unwrap()).unwrap();
     std::fs::write(&record, "{}\n").unwrap();

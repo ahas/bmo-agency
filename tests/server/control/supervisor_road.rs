@@ -50,7 +50,7 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
 
   a_session_at_no_scope_is_refused(port, token).await;
 
-  its_own_words_are_written_or_refused_by_field(port, token).await;
+  its_own_words_are_written_or_refused_by_field(&scratch, port, token).await;
 
   its_settings_page_reads_its_road_rooms_and_prompt(&scratch, port, token).await;
 }
@@ -665,7 +665,7 @@ async fn the_road_in_use_goes_first_without_changing_the_rank_and_follows_every_
   assert_eq!((kept().await, going().await), (None, json!("claude-sonnet-5")));
 }
 
-async fn its_own_words_are_written_or_refused_by_field(port: u16, token: &str) {
+async fn its_own_words_are_written_or_refused_by_field(scratch: &Scratch, port: u16, token: &str) {
   let path = "/supervisors/chat-agent";
   let (status, _) =
     send(reqwest::Method::PATCH, port, token, "/supervisors/nobody", json!({ "label": "Nobody" })).await;
@@ -706,6 +706,10 @@ async fn its_own_words_are_written_or_refused_by_field(port: u16, token: &str) {
   }
 
   assert_eq!(held["sampling"]["temperature"], json!(0.5), "{held}");
+  let off =
+    r#"SELECT count(*) FROM "settings" WHERE "key" = 'agent_gate:chat-agent:a-gate' AND "value" = 'off'"#;
+
+  assert_eq!(scratch.count(off, vec![]).await, 1);
 
   for (field, value) in [
     ("label", json!(" ")),
@@ -738,7 +742,10 @@ async fn its_settings_page_reads_its_road_rooms_and_prompt(scratch: &Scratch, po
     .await;
 
   scratch
-    .run(r#"UPDATE "supervisors" SET "prompt_shape" = 'pieces' WHERE "name" = 'chat-agent'"#, vec![])
+    .run(
+      r#"UPDATE "supervisors" SET "prompt_shape" = 'pieces' WHERE "name" = 'chat-agent'"#,
+      vec![],
+    )
     .await;
 
   let (status, page) = get(port, token, "/supervisors/chat-agent/settings").await;
@@ -749,7 +756,10 @@ async fn its_settings_page_reads_its_road_rooms_and_prompt(scratch: &Scratch, po
     (&json!("chat-agent"), &json!("route"), &json!("claude-code"), &json!("claude-opus-5")),
     "{page}"
   );
-  assert_eq!((&page["registration"], &page["serving"], &page["modelUse"]), (&Value::Null, &Value::Null, &Value::Null));
+  assert_eq!(
+    (&page["registration"], &page["serving"], &page["modelUse"]),
+    (&Value::Null, &Value::Null, &Value::Null)
+  );
   assert_eq!((&page["entries"], &page["builtin"]), (&json!([]), &json!(false)), "{page}");
   assert_eq!(page["promptShape"], json!("pieces"), "{page}");
 
@@ -759,7 +769,11 @@ async fn its_settings_page_reads_its_road_rooms_and_prompt(scratch: &Scratch, po
   assert_eq!(system["characters"].as_u64(), Some(text.chars().count() as u64), "{system}");
   assert_eq!(system["hash"].as_str().map(str::len), Some(64), "{system}");
   assert_eq!(
-    (&page["sessions"][0]["chatId"], &page["sessions"][0]["generation"], &page["sessions"][0]["resetWaiting"]),
+    (
+      &page["sessions"][0]["chatId"],
+      &page["sessions"][0]["generation"],
+      &page["sessions"][0]["resetWaiting"]
+    ),
     (&json!(-7), &json!(2), &json!(false)),
     "{page}"
   );

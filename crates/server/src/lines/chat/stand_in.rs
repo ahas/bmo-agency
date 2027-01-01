@@ -48,7 +48,8 @@ fn stand_in_env(run: &ChatRun, answers: &[i64], began: i64) -> BTreeMap<String, 
     .env
     .iter()
     .filter(|(name, _)| {
-      !CLAUDE_CODE.launch.variables.contains_key(*name) && name.as_str() != super::super::claude::THINKING_TOKENS
+      !CLAUDE_CODE.launch.variables.contains_key(*name)
+        && name.as_str() != super::super::claude::THINKING_TOKENS
     })
     .map(|(name, value)| (name.clone(), value.clone()))
     .collect();
@@ -67,9 +68,7 @@ fn stand_in_env(run: &ChatRun, answers: &[i64], began: i64) -> BTreeMap<String, 
 // session left on another road or a deleted one is let go.
 fn resumed_under(run: &ChatRun, home: &Path, cwd: &str) -> ChatRun {
   let kept = run.resume.as_ref().is_some_and(|id| {
-    ClaudeCode::records_under(home, Path::new(cwd), id)
-      .iter()
-      .any(|record| record.exists())
+    ClaudeCode::records_under(home, Path::new(cwd), id).iter().any(|record| record.exists())
   });
 
   match (run.resume.as_ref(), kept, run.resume_else.as_deref()) {
@@ -236,7 +235,12 @@ impl StandIn<'_> {
   }
 
   // What the gateway road is asked of the step.
-  fn asked_of_gateway<'a>(&'a self, sent_run: &'a ChatRun, held: &GatewayModel, cwd: &'a str) -> OnGateway<'a> {
+  fn asked_of_gateway<'a>(
+    &'a self,
+    sent_run: &'a ChatRun,
+    held: &GatewayModel,
+    cwd: &'a str,
+  ) -> OnGateway<'a> {
     let step = self.step;
     let (claude_effort, backend_effort, thinking) = match held.road {
       Some(road) => (

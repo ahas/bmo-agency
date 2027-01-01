@@ -1196,7 +1196,10 @@ impl<'a> Seating<'a> {
   fn has_a_road(&self, apart: &Apart) -> Result<(), Refused> {
     if !apart.provider.is_empty()
       || !self.asker_roads.is_empty()
-      || !self.seat_roads.as_ref().map_or_else(|| self.held.order.follows_supervisor(), Vec::is_empty)
+      || !self
+        .seat_roads
+        .as_ref()
+        .map_or_else(|| self.held.order.follows_supervisor(), Vec::is_empty)
     {
       return Ok(());
     }
@@ -1261,13 +1264,19 @@ impl<'a> Seating<'a> {
   }
 
   // The one road a run naming no seat goes out on, none where it walks an order.
-  fn fixed_road(&self, apart: &Apart, on_research: Option<crate::order::Entry>) -> Option<crate::order::Entry> {
+  fn fixed_road(
+    &self,
+    apart: &Apart,
+    on_research: Option<crate::order::Entry>,
+  ) -> Option<crate::order::Entry> {
     if self.seat.is_some() {
       return None;
     }
 
-    let on_asker =
-      self.asker_roads.iter().find(|road| road.provider == apart.provider && road.model == apart.model);
+    let on_asker = self
+      .asker_roads
+      .iter()
+      .find(|road| road.provider == apart.provider && road.model == apart.model);
     let named = (!apart.provider.is_empty()).then(|| crate::order::Entry {
       provider: apart.provider.clone(),
       account: None,

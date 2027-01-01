@@ -1109,44 +1109,43 @@ impl PlatformWords {
 }
 
 async fn platform_words(call: &mut Call, body: &Value) -> Result<PlatformWords, Refused> {
-    // The seeded mark comes off on the platform's own word alone, the administrator's or the deployment's, so a
-    // supervisor it no longer seeds can be ended (docs/api.md, 「supervisors」); nothing puts it back on.
-    let unseed = match body.get("seeded") {
-      None => false,
-      Some(Value::Bool(false)) => true,
-      Some(_) => return Err(bad("seeded", "Only false takes the seeded mark off; nothing puts it on.")),
-    };
+  // The seeded mark comes off on the platform's own word alone, the administrator's or the deployment's, so a
+  // supervisor it no longer seeds can be ended (docs/api.md, 「supervisors」); nothing puts it back on.
+  let unseed = match body.get("seeded") {
+    None => false,
+    Some(Value::Bool(false)) => true,
+    Some(_) => return Err(bad("seeded", "Only false takes the seeded mark off; nothing puts it on.")),
+  };
 
-    if unseed && !crate::access::Acting::of(&call).await?.with_platform(call.ground()).await? {
-      return Err(
-        Refused::new(
-          StatusCode::FORBIDDEN,
-          "Only a platform administrator takes a supervisor's seeded mark off.",
-        )
-        .with_code("forbidden"),
-      );
-    }
+  if unseed && !crate::access::Acting::of(call).await?.with_platform(call.ground()).await? {
+    return Err(
+      Refused::new(
+        StatusCode::FORBIDDEN,
+        "Only a platform administrator takes a supervisor's seeded mark off.",
+      )
+      .with_code("forbidden"),
+    );
+  }
 
-    // Whether a supervisor serves the platform is the platform's own word alone, a platform administrator's or the
-    // deployment's (docs/supervisors.md, 「Serving the platform」).
-    let serves_platform = match body.get("servesPlatform") {
-      None => None,
-      Some(Value::Bool(serves)) => Some(*serves),
-      Some(_) => return Err(bad("servesPlatform", "servesPlatform is true or false.")),
-    };
+  // Whether a supervisor serves the platform is the platform's own word alone, a platform administrator's or the
+  // deployment's (docs/supervisors.md, 「Serving the platform」).
+  let serves_platform = match body.get("servesPlatform") {
+    None => None,
+    Some(Value::Bool(serves)) => Some(*serves),
+    Some(_) => return Err(bad("servesPlatform", "servesPlatform is true or false.")),
+  };
 
-    if serves_platform.is_some()
-      && !crate::access::Acting::of(&call).await?.with_platform(call.ground()).await?
-    {
-      return Err(
-        Refused::new(
-          StatusCode::FORBIDDEN,
-          "Only a platform administrator marks whether a supervisor serves the platform.",
-        )
-        .with_code("forbidden"),
-      );
-    }
-
+  if serves_platform.is_some()
+    && !crate::access::Acting::of(call).await?.with_platform(call.ground()).await?
+  {
+    return Err(
+      Refused::new(
+        StatusCode::FORBIDDEN,
+        "Only a platform administrator marks whether a supervisor serves the platform.",
+      )
+      .with_code("forbidden"),
+    );
+  }
 
   Ok(PlatformWords {
     unseed,
@@ -1160,23 +1159,23 @@ async fn moved_road(
   body: &Value,
   held: &Supervisor,
 ) -> Result<(Option<Entry>, bool), Refused> {
-    let road = road_of(ground, &body, held.road.as_ref()).await?.or(held.road.clone());
+  let road = road_of(ground, body, held.road.as_ref()).await?.or(held.road.clone());
 
-    if let Some(road) = &road {
-      super::role_agents::account_judged(ground, road, held.owner_account, None).await?;
-    }
-    // Where the body moves the road it runs on — another provider, model, effort, thinking or answer ceiling — the
-    // supervisor's sessions go, as the settings route's moved thinking does (docs/supervisors.md, 「Where a
-    // supervisor's send runs」). An advisor alone moves no session: the program takes it as it is started again on
-    // its own session (docs/provider-order.md, 「The advisor」).
-    let written = Supervisor {
-      road: road.clone(),
-      ..held.clone()
-    };
-    let moved = match (held.road(), written.road()) {
-      (Some(held), Some(road)) => road.moved_from(&held),
-      (held, road) => held != road,
-    };
+  if let Some(road) = &road {
+    super::role_agents::account_judged(ground, road, held.owner_account, None).await?;
+  }
+  // Where the body moves the road it runs on — another provider, model, effort, thinking or answer ceiling — the
+  // supervisor's sessions go, as the settings route's moved thinking does (docs/supervisors.md, 「Where a
+  // supervisor's send runs」). An advisor alone moves no session: the program takes it as it is started again on
+  // its own session (docs/provider-order.md, 「The advisor」).
+  let written = Supervisor {
+    road: road.clone(),
+    ..held.clone()
+  };
+  let moved = match (held.road(), written.road()) {
+    (Some(held), Some(road)) => road.moved_from(&held),
+    (held, road) => held != road,
+  };
 
   Ok((road, moved))
 }
@@ -1199,66 +1198,62 @@ async fn written_of(
   body: &Value,
   held: &Supervisor,
 ) -> Result<Written, Refused> {
-    let fold_ratio = fold_ratio_of(body)?.unwrap_or(held.fold_ratio);
-    let repository = repository_of(db, body).await?.unwrap_or(held.repository.clone());
-    let label = match body.get("label") {
-      None => held.label.clone(),
-      Some(Value::String(label)) if !label.trim().is_empty() => Some(label.trim().to_owned()),
-      Some(_) => return Err(bad("label", CONTROL_WORDS.supervisor_roster.label.as_str())),
-    };
-    let aliases = call_names_of(body)?.unwrap_or(held.aliases.clone());
-    // The name tag: a short line of its own, an emoji in it as written; null or blank takes it back to the default.
-    let name_tag = match body.get("nameTag") {
-      None => held.name_tag.clone(),
-      Some(Value::Null) => None,
-      Some(Value::String(tag)) if tag.trim().is_empty() => None,
-      Some(Value::String(tag))
-        if tag.trim().chars().count() <= NAME_TAG_MOST && !tag.contains(['\n', '\r']) =>
-      {
-        Some(tag.trim().to_owned())
+  let fold_ratio = fold_ratio_of(body)?.unwrap_or(held.fold_ratio);
+  let repository = repository_of(db, body).await?.unwrap_or(held.repository.clone());
+  let label = match body.get("label") {
+    None => held.label.clone(),
+    Some(Value::String(label)) if !label.trim().is_empty() => Some(label.trim().to_owned()),
+    Some(_) => return Err(bad("label", CONTROL_WORDS.supervisor_roster.label.as_str())),
+  };
+  let aliases = call_names_of(body)?.unwrap_or(held.aliases.clone());
+  // The name tag: a short line of its own, an emoji in it as written; null or blank takes it back to the default.
+  let name_tag = match body.get("nameTag") {
+    None => held.name_tag.clone(),
+    Some(Value::Null) => None,
+    Some(Value::String(tag)) if tag.trim().is_empty() => None,
+    Some(Value::String(tag))
+      if tag.trim().chars().count() <= NAME_TAG_MOST && !tag.contains(['\n', '\r']) =>
+    {
+      Some(tag.trim().to_owned())
+    }
+    Some(_) => {
+      return Err(bad("nameTag", format!("A name tag is one line of at most {NAME_TAG_MOST} characters.")));
+    }
+  };
+  // Its own icon, an icon name of the console's set; null or blank takes it back to the role's.
+  let icon = match body.get("icon") {
+    None => held.icon.clone(),
+    Some(named) => icon_of(named)?,
+  };
+  let warming = match body.get("warming") {
+    None => held.warming.clone(),
+    Some(Value::Object(switches)) => {
+      let mut warming = held.warming.clone();
+
+      for (provider, on) in switches {
+        let on = on.as_bool().ok_or_else(|| bad("warming", "A provider's warming is on or off."))?;
+
+        warming.insert(provider.clone(), on);
       }
-      Some(_) => {
-        return Err(bad(
-          "nameTag",
-          format!("A name tag is one line of at most {NAME_TAG_MOST} characters."),
-        ));
-      }
-    };
-    // Its own icon, an icon name of the console's set; null or blank takes it back to the role's.
-    let icon = match body.get("icon") {
-      None => held.icon.clone(),
-      Some(named) => icon_of(named)?,
-    };
-    let warming = match body.get("warming") {
-      None => held.warming.clone(),
-      Some(Value::Object(switches)) => {
-        let mut warming = held.warming.clone();
 
-        for (provider, on) in switches {
-          let on = on.as_bool().ok_or_else(|| bad("warming", "A provider's warming is on or off."))?;
+      warming
+    }
+    Some(_) => return Err(bad("warming", "Warming is an object from a provider to on or off.")),
+  };
+  let voice = match body.get("voice") {
+    None => held.voice.clone(),
+    Some(Value::Null) => None,
+    Some(Value::String(voice)) => Some(voice.clone()),
+    Some(_) => return Err(bad("voice", "A voice is a name, or null for none.")),
+  };
 
-          warming.insert(provider.clone(), on);
-        }
-
-        warming
-      }
-      Some(_) => return Err(bad("warming", "Warming is an object from a provider to on or off.")),
-    };
-    let voice = match body.get("voice") {
-      None => held.voice.clone(),
-      Some(Value::Null) => None,
-      Some(Value::String(voice)) => Some(voice.clone()),
-      Some(_) => return Err(bad("voice", "A voice is a name, or null for none.")),
-    };
-
-    let card_rank = match body.get("cardRank") {
-      None => held.card_rank,
-      Some(Value::Null) => None,
-      Some(rank) => Some(rank.as_u64().and_then(|rank| u32::try_from(rank).ok()).ok_or_else(|| {
-        bad("cardRank", "A card rank is a whole number of zero or more, or null for none.")
-      })?),
-    };
-
+  let card_rank = match body.get("cardRank") {
+    None => held.card_rank,
+    Some(Value::Null) => None,
+    Some(rank) => Some(rank.as_u64().and_then(|rank| u32::try_from(rank).ok()).ok_or_else(|| {
+      bad("cardRank", "A card rank is a whole number of zero or more, or null for none.")
+    })?),
+  };
 
   Ok(Written {
     fold_ratio,
@@ -1274,20 +1269,19 @@ async fn written_of(
 }
 
 async fn write_switches(db: &sea_orm::DatabaseConnection, name: &str, body: &Value) -> Result<(), Refused> {
-    if let Some(Value::Object(gates)) = body.get("gates") {
-      for (gate, on) in gates {
-        let on = on.as_bool().ok_or_else(|| bad("gates", CONTROL_WORDS.agents.gate_switch.as_str()))?;
+  if let Some(Value::Object(gates)) = body.get("gates") {
+    for (gate, on) in gates {
+      let on = on.as_bool().ok_or_else(|| bad("gates", CONTROL_WORDS.agents.gate_switch.as_str()))?;
 
-        set_setting(db, &format!("agent_gate:{name}:{gate}"), if on { "on" } else { "off" })
-          .await?;
-      }
+      set_setting(db, &format!("agent_gate:{name}:{gate}"), if on { "on" } else { "off" }).await?;
     }
+  }
 
-    if let Some(sampling) = body.get("sampling") {
-      let (key, next) = agent_sampling::asked(db, name, sampling).await?;
+  if let Some(sampling) = body.get("sampling") {
+    let (key, next) = agent_sampling::asked(db, name, sampling).await?;
 
-      settings::set(db, &key, &Value::Object(next).to_string()).await?;
-    }
+    settings::set(db, &key, &Value::Object(next).to_string()).await?;
+  }
 
   Ok(())
 }
@@ -1311,7 +1305,7 @@ async fn write_supervisor(
     card_rank,
   } = written;
 
-    run(
+  run(
       db,
       r#"UPDATE "supervisors" SET "label" = $2, "provider" = $3, "model" = $4, "effort" = $5, "thinking" = $6,
            "answer_tokens" = $7, "warming" = $8, "fold_ratio" = $9, "repository" = $10, "voice" = $11,

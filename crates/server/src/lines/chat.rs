@@ -522,7 +522,6 @@ fn job_server(ground: &Ground, owner: &[(String, String)]) -> Option<(String, Or
     args.push(Ordered::text(without.join(",")));
   }
 
-
   Some(("job".to_owned(), Ordered::map(job_fields(ground, plugin, args, owner))))
 }
 

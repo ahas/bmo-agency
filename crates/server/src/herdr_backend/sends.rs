@@ -467,7 +467,10 @@ impl HerdrSessions {
       return;
     }
 
-    opening.log.write(&ground.db, Line::note(SUPERVISOR_RUNNER.log.system_changed.clone())).await;
+    opening
+      .log
+      .write(&ground.db, Line::note(SUPERVISOR_RUNNER.log.system_changed.clone()))
+      .await;
 
     if let Some(session) = id_of(turn.agent, scope) {
       ground.events.publish(SystemPromptChanged {
@@ -950,8 +953,7 @@ impl HerdrSessions {
       return Ok(());
     }
 
-    let Some(reset) =
-      sessions::waiting_reset(db, agent, lane.reset_room()).await.map_err(store_fault)?
+    let Some(reset) = sessions::waiting_reset(db, agent, lane.reset_room()).await.map_err(store_fault)?
     else {
       return Ok(());
     };
@@ -1715,7 +1717,9 @@ impl HerdrSessions {
         supervisor,
       };
 
-      self.keep_apart((session, key), opens.resume.as_deref(), &came, opened_at, fold, &mut log).await;
+      self
+        .keep_apart((session, key), opens.resume.as_deref(), &came, opened_at, fold, &mut log)
+        .await;
     }
 
     match came {

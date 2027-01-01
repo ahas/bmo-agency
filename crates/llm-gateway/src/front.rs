@@ -356,6 +356,13 @@ fn refused() -> Response {
 }
 
 // What a request names of its demand, for a card asked at the door.
+// The child's answer with what is held until it has been carried.
+struct Answered {
+  answer: hyper::Response<hyper::body::Incoming>,
+  connection: Owned,
+  in_hand: InHand,
+}
+
 // Whose a request is and the permit it goes on under.
 struct Admitted {
   payer: Payer,
@@ -819,6 +826,28 @@ impl Front {
       permits::answered(self.records.db(), call, answer.status()).await;
     }
 
+    let answered = Answered {
+      answer,
+      connection,
+      in_hand,
+    };
+
+    self.carried_back(answered, outbound, &caller, listing, session).await
+  }
+
+  // The child's answer carried to the caller as it comes, its places and its connection held until then.
+  async fn carried_back(
+    self: &Arc<Self>,
+    Answered {
+      answer,
+      connection,
+      in_hand,
+    }: Answered,
+    outbound: Outbound,
+    caller: &Admitted,
+    listing: bool,
+    session: Option<String>,
+  ) -> Result<Response, Box<Response>> {
     let (mut parts, body) = answer.into_parts();
     for name in UNPASSED.iter().chain(&["content-encoding"]) {
       parts.headers.remove(*name);
@@ -841,9 +870,10 @@ impl Front {
       drop((in_hand, connection, seat, pass));
       return match listed {
         Ok(listed) => Ok(Response::from_parts(parts, listed)),
-        Err(fault) => {
-          Err(Box::new(text(StatusCode::BAD_GATEWAY, format!("the model list could not be read: {fault}"))))
-        }
+        Err(fault) => Err(Box::new(text(
+          StatusCode::BAD_GATEWAY,
+          format!("the model list could not be read: {fault}"),
+        ))),
       };
     }
     // The request stays in hand, and its connection to the child open, until its answer has been
@@ -866,7 +896,7 @@ impl Front {
       stall: self.stall,
       model: model.unwrap_or_else(|| "(none named)".to_owned()),
       table: serving.table.clone(),
-      port,
+      port: serving.child.port(),
     };
     Ok(Response::from_parts(parts, Body::from_stream(watched.relay())))
   }
@@ -1006,7 +1036,8 @@ impl Front {
     if let Some(refused) = caller.permit.as_ref().and_then(|permit| permit.refuses(model, bytes)) {
       return Err(Box::new(refused.response()));
     }
-    if CHAT_PATHS.contains(&parts.uri.path()) && model.is_some_and(|named| named.starts_with(AGENT_PREFIX)) {
+    if CHAT_PATHS.contains(&parts.uri.path()) && model.is_some_and(|named| named.starts_with(AGENT_PREFIX))
+    {
       return Err(Box::new(self.ask_agency(bytes.clone(), &parts.headers).await));
     }
 

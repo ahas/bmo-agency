@@ -881,15 +881,13 @@ fn language_change(body: &Value, change: &mut Change) -> Result<(), Fault> {
   for (field, offered) in &SUPERVISORS.output_languages {
     let Some(language) = body.get(field) else { continue };
 
-    if !language.is_null() && !language.as_str().is_some_and(|named| offered.iter().any(|one| one == named)) {
+    if !language.is_null() && !language.as_str().is_some_and(|named| offered.iter().any(|one| one == named))
+    {
       let offered = offered.join(", ");
 
       return refused(
         field,
-        fill_marks(
-          &CONTROL_WORDS.supervisors.output_language,
-          &[("field", field), ("offered", &offered)],
-        ),
+        fill_marks(&CONTROL_WORDS.supervisors.output_language, &[("field", field), ("offered", &offered)]),
       );
     }
 
@@ -941,10 +939,7 @@ fn waits_judged(body: &Value, change: &Change, held: &Settings) -> Result<(), Fa
 
     return refused(
       field,
-      fill_marks(
-        &CONTROL_WORDS.supervisors.live_waits,
-        &[("patience", &patience), ("silence", &silence)],
-      ),
+      fill_marks(&CONTROL_WORDS.supervisors.live_waits, &[("patience", &patience), ("silence", &silence)]),
     );
   }
 

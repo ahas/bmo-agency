@@ -638,8 +638,10 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   assert!(path.ends_with("chat.chat-agent.mcp.json"), "{}", path.display());
 
   // The servers stand in one order: the tool host's, the job plugin, the offered ones, then agency's own.
-  let places: Vec<usize> =
-    ["explorer", "job", "agency"].iter().map(|name| text.find(&format!("\"{name}\": {{")).unwrap()).collect();
+  let places: Vec<usize> = ["explorer", "job", "agency"]
+    .iter()
+    .map(|name| text.find(&format!("\"{name}\": {{")).unwrap())
+    .collect();
 
   assert!(places[0] > places[1] && places[1] < places[2], "{text}");
   assert!(agency.windows(2).any(|pair| pair == ["--url", "http://[::1]:2"]), "{agency:?}");

@@ -1012,7 +1012,10 @@ async fn a_roles_run_is_refused_by_the_supervisor_that_asks_it() {
       vec![],
     )
     .await;
-  assert_eq!(refused(start(json!({ "askedBy": "a-supervisor" }))).await, (403, Some("role-off".to_owned())));
+  assert_eq!(
+    refused(start(json!({ "askedBy": "a-supervisor" }))).await,
+    (403, Some("role-off".to_owned()))
+  );
   scratch.run(r#"DELETE FROM "role_layers""#, vec![]).await;
 
   scratch

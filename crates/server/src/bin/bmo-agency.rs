@@ -815,30 +815,30 @@ async fn status_verb(data_root: &std::path::Path, asked: agent_status::Asked) ->
   // A standing input that cannot be read is an empty one: the hook never stands in the program's way.
   let input = standing_input();
   let env: BTreeMap<String, String> = std::env::vars().collect();
-  let machine = Machine::of_process(&data_root);
+  let machine = Machine::of_process(data_root);
 
   if asked.kind == SHELL_KIND {
     // A resident program may run without HOME, and the guards must still know the home.
     let machine = machine.with_user_home();
     let home = machine.var("HOME").unwrap_or_default().to_owned();
-    let job = job_guard::StoreGround::new(&data_root, machine);
+    let job = job_guard::StoreGround::new(data_root, machine);
     let answer = agent_status::shell_hook(&input, asked.refuses, &home, &job).await;
 
     return ended(Ok(answer.into_iter().collect::<Vec<_>>().into()));
   }
-  record_secrets::install(&data_root);
+  record_secrets::install(data_root);
 
   // The machine's configuration home is read only for a status reading whose program names no home of its
   // own; that reading is refused where the machine names none either.
-  let machine_config_dir =
-    match agency_server::control::claude_accounts::named_machine_config_dir(&machine) {
-      Ok(dir) => dir,
-      Err(why) if asked.kind == "status" && !agent_status::names_config_dir(&env) => {
-        eprintln!("bmo-agency agent-status: {why}");
-        return ExitCode::FAILURE;
-      }
-      Err(_) => PathBuf::new(),
-    };
+  let machine_config_dir = match agency_server::control::claude_accounts::named_machine_config_dir(&machine)
+  {
+    Ok(dir) => dir,
+    Err(why) if asked.kind == "status" && !agent_status::names_config_dir(&env) => {
+      eprintln!("bmo-agency agent-status: {why}");
+      return ExitCode::FAILURE;
+    }
+    Err(_) => PathBuf::new(),
+  };
   let ground = agent_status::Ground {
     env: &env,
     code_tree: &code_tree(),
@@ -851,21 +851,21 @@ async fn status_verb(data_root: &std::path::Path, asked: agent_status::Asked) ->
 
 async fn agent_verb(data_root: &std::path::Path, args: AgentsArgs) -> ExitCode {
   match agents::run(data_root, args).await {
-  Ok(said) => {
-    if !said.out.is_empty() {
-      println!("{}", said.out.join("\n"));
-    }
-
-    match said.ended {
-      Some((code, why)) => {
-        eprintln!("{why}");
-        ExitCode::from(code)
+    Ok(said) => {
+      if !said.out.is_empty() {
+        println!("{}", said.out.join("\n"));
       }
-      None => ExitCode::SUCCESS,
+
+      match said.ended {
+        Some((code, why)) => {
+          eprintln!("{why}");
+          ExitCode::from(code)
+        }
+        None => ExitCode::SUCCESS,
+      }
     }
+    Err(why) => ended(Err(why)),
   }
-  Err(why) => ended(Err(why)),
-}
 }
 
 async fn job_verb(what: JobVerb) -> ExitCode {
