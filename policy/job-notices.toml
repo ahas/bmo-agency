@@ -106,9 +106,9 @@ deploy_unchanged_order = "{repository} {commit} laid nothing down, {live} live a
 # `item` and the item's number, `{memories}`, each as `after_work_memory` gives it with `{id}`;
 # `after_work_unread` where the brain did not answer. Their text reaches the orderer through the step recall, which
 # knows the item by `item #{item}`.
-after_work_order = "Job#{item} (item #{item}) after-work memories due, unheld ones in bmo/brain_list, done ones closed by bmo/brain_move: {memories}"
+after_work_order = "Job#{item} (item #{item}) after-work memories due, text in recall or bmo/brain_list, bmo/brain_move done once carried out: {memories}"
 after_work_memory = "memory {id}"
-after_work_unread = "Job#{item} (item #{item}) after-work memories unread, brain unanswered; bmo/brain_list of subject item {item} holds the owed"
+after_work_unread = "Job#{item} (item #{item}) after-work memories unread, brain unanswered; followup, promise, check, state in bmo/brain_list"
 # Commits waiting for their repositories' batch deployments that are not going live: a repository no deployment of
 # this machine puts live, told at once; and a commit still waiting `deploy_stale_minutes`, the default of agency's
 # setting `deployStaleMinutes`, after the first flush read it waiting, told once. `{repository}`, `{why}`, one of
