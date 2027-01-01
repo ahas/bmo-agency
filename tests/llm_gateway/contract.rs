@@ -732,8 +732,9 @@ pub(crate) async fn timed_requests(rounds: usize, requests: usize) -> (Vec<Durat
     let (wall, used) = (Instant::now(), cpu());
 
     for _ in 0..requests {
-      let (status, _, body) =
-        world.ask("POST", "/v1/chat/completions", &[], r#"{"model":"pair-0-1","messages":[]}"#).await;
+      let (status, _, body) = world
+        .ask("POST", "/v1/chat/completions", &[], r#"{"model":"pair-0-1","messages":[]}"#)
+        .await;
 
       assert_eq!(status, 200, "{body}");
     }
