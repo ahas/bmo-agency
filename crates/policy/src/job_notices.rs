@@ -142,10 +142,10 @@ pub struct JobNotices {
   /// A deployment that laid nothing down, the commit live already containing its own: the same marks and
   /// `{live}`, the commit live.
   pub deploy_unchanged_order: String,
-  /// What a notice of an item's job adds where the orderer keeps memories about the item: `{item}` and
+  /// What a notice of an item's job adds where the orderer keeps owed memories about the item: `{item}` and
   /// `{memories}`, each as `after_work_memory` gives it.
   pub after_work_order: String,
-  /// One memory, as `{memories}` lists it: `{id}` and `{text}`.
+  /// One memory, as `{memories}` lists it: `{id}`.
   pub after_work_memory: String,
   /// What a notice adds where the orderer's brain could not be read for the item: `{item}`.
   pub after_work_unread: String,

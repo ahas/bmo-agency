@@ -21,6 +21,8 @@ use agency_server::verbs::step_recall::{
   after_call, ahead, asked_after_call, asked_at_prompt, memories_in,
 };
 use bmo_gate_client::Entry;
+use policy::fill_marks;
+use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt as _;
 
@@ -60,6 +62,29 @@ fn a_prompt_s_items_and_checkouts_are_its_subjects_and_the_origin_stands_where_n
   let unnamed = asked_at_prompt(other.path(), &prompt("Go on."), Some("origin-repo")).unwrap();
 
   assert_eq!(unnamed["subjects"], json!([{ "type": "repository", "key": "origin-repo" }]));
+}
+
+// The notice of a job's end names its memories by id alone, so their text comes only where the recall asks
+// about the items it names.
+#[test]
+fn an_after_work_notice_s_items_are_subjects_of_the_recall_both_submitted_and_queued() {
+  let listed = fill_marks(&JOB_NOTICES.after_work_order, &[("item", "41"), ("memories", "memory 11")]);
+  let unread = fill_marks(&JOB_NOTICES.after_work_unread, &[("item", "43")]);
+  let notice = format!("Job#41 closed: done; {listed}; Job#43 closed: done; {unread}");
+  let items = json!([{ "type": "item", "key": "41" }, { "type": "item", "key": "43" }]);
+  let place = tempfile::tempdir().unwrap();
+
+  assert_eq!(asked_at_prompt(place.path(), &prompt(&notice), None).unwrap()["subjects"], items);
+
+  let working = tempfile::tempdir().unwrap();
+  let record = working.path().join("session.jsonl");
+  let ran = recorded(call("Read", json!({ "file_path": "/trees/own/a/b.rs" })), &record);
+
+  append(&record, "");
+  asked_at_prompt(working.path(), &recorded(prompt("Go on."), &record), None).unwrap();
+  append(&record, &enqueued(&notice));
+
+  assert_eq!(asked_after_call(working.path(), &ran).unwrap()["subjects"], items);
 }
 
 // The gate picks no instruction for the words of a launch's sheet or a job's send, so the brain is asked for them.

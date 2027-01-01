@@ -4615,8 +4615,9 @@ the consolidation state since it (`GET /brains/{brainId}/consolidation` with `si
 (`POST /brains/{brainId}/memories`). For the same sleep it reads the arbiter master's picture (`GET /cluster`) for a
 card under a claim, and hands the receiver's `POST /lines/{agentName}` the record-only line `slept`. For a
 notice of an item's job it reads what the orderer's brain holds about the item (`GET /brains/{brainId}/subjects`
-by the type `item` and the item's number, then `GET /brains/{brainId}/memories` by that `subjectId` and the
-status `active`). Of the brain's health (`GET /health`) it reads how the last quarter hour's recalls went
+by the type `item` and the item's number, then `GET /brains/{brainId}/memories` by that `subjectId`, the
+status `active` and the types `followup`, `promise`, `check` and `state`, for their ids). Of the brain's
+health (`GET /health`) it reads how the last quarter hour's recalls went
 (`docs/agent-control.md`, 「A recall that falls behind is told to the owner」). Of the tool host it asks, on its control socket
 with the issuer token, a session token for each program and run that holds a capability, which it takes
 back, the asynchronous calls still running (`GET /uses`, `state=running`) before it takes back a token a
