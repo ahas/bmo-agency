@@ -355,6 +355,15 @@ async fn a_picked_up_job_send_read_off_its_place_ends_stopped_at_once() {
   })
   .await;
   let run = job.send.run.clone();
+  let told = Arc::new(std::sync::Mutex::new(Vec::<(i64, Moment)>::new()));
+  let taken = told.clone();
+
+  job.ground.hooks.register::<JobMoment, _, _>(move |ask| {
+    taken.lock().unwrap().push(ask);
+
+    async { None }
+  });
+
   let (scratch, herdr_model, pane) = waited_within_bound(job).await;
 
   assert!(
@@ -371,6 +380,18 @@ async fn a_picked_up_job_send_read_off_its_place_ends_stopped_at_once() {
     herdr_model.prompts()
   );
   assert!(!kept(scratch.db(), &run).await, "the send is no longer kept in flight");
+
+  let ends: Vec<agent_session::Outcome> = told
+    .lock()
+    .unwrap()
+    .iter()
+    .filter_map(|(_, moment)| match moment {
+      Moment::PickedUpEnded { end, .. } => Some(end.outcome),
+      _ => None,
+    })
+    .collect();
+
+  assert_eq!(ends, [agent_session::Outcome::Stopped], "the end handed back says it was stopped");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -218,3 +218,16 @@ async fn an_expired_or_closed_permit_sends_nothing() {
     assert!(kept(&world).await.is_empty());
   }
 }
+
+#[tokio::test]
+async fn a_permitted_call_the_child_never_received_is_kept_as_answered_502() {
+  let world = standing(&granted(3, None)).await;
+
+  assert_eq!(world.ask("GET", "/die", &[], "").await.0, 502);
+
+  let (status, _, body) = chat(&world).await;
+  assert_eq!(status, 502, "{body}");
+
+  let kept = kept(&world).await;
+  assert_eq!(kept.iter().map(|call| call.0).collect::<Vec<_>>(), [Some(502)]);
+}

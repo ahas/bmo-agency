@@ -518,3 +518,53 @@ async fn the_live_talk_session_takes_what_its_model_takes_and_nothing_of_the_sup
     "{answered}"
   );
 }
+
+#[tokio::test]
+async fn a_save_refuses_a_wrong_value_by_its_own_words_and_keeps_a_persona_and_the_thinking_switch() {
+  let scratch = Scratch::new().await;
+
+  supervisor(scratch.db(), "supervisor-a", &[]).await;
+
+  let save = async |mut change: serde_json::Value| {
+    change["agent"] = json!("supervisor-a");
+    saved(scratch.db(), &every_service(), &change, "tester").await
+  };
+  let words = &CONTROL_WORDS.supervisors;
+
+  for (change, refusal) in [
+    (json!({ "referenceOn": 1 }), &words.reference),
+    (json!({ "brainOn": "on" }), &words.brain),
+    (json!({ "thinking": "on" }), &words.thinking),
+    (json!({ "registration": "no-such-registration" }), &words.registration),
+  ] {
+    assert_eq!(&save(change).await.unwrap_err(), refusal);
+  }
+
+  // The first wrong field of a save is the one it is refused for.
+  assert_eq!(
+    save(json!({ "brainOn": 1, "referenceOn": 1 })).await.unwrap_err(),
+    words.reference
+  );
+  assert!(save(json!({ "persona": 7 })).await.is_err());
+  assert!(save(json!({ "persona": "x".repeat(policy::supervisors::SUPERVISORS.persona_most + 1) })).await.is_err());
+
+  save(json!({ "persona": "Speaks plainly.", "thinking": true })).await.unwrap();
+
+  let held = async || {
+    let row = store::one(
+      scratch.db(),
+      r#"SELECT "persona" FROM "supervisor_settings" WHERE "agent" = 'supervisor-a'"#,
+      vec![],
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    row.try_get::<Option<String>>("", "persona").unwrap()
+  };
+
+  assert_eq!(held().await.as_deref(), Some("Speaks plainly."));
+
+  save(json!({ "persona": "  " })).await.unwrap();
+  assert_eq!(held().await, None);
+}

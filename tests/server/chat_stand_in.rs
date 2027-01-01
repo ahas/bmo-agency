@@ -27,6 +27,7 @@ use agency_server::stand_in::{Step, held_thinking};
 use agency_server::supervisor_run::own_rooms::place_key;
 use agency_server::supervisor_run::run::NoAnswer;
 use harness_providers::Machine;
+use harness_providers::claude_code::ClaudeCode;
 use policy::providers::claude_code::CLAUDE_CODE;
 use sea_orm::DatabaseConnection;
 use sha2::{Digest, Sha256};
@@ -1079,4 +1080,73 @@ async fn a_talk_s_send_is_stepped_from_the_talk_s_own_entry() {
   };
 
   assert!(why.contains("talk-model"), "{why}");
+}
+
+// A session the road's records still hold is resumed on the words of the send; one they lost opens afresh, on the
+// words that carry it where the run names them.
+#[tokio::test]
+async fn a_composed_step_resumes_a_kept_session_and_carries_a_lost_one_on_both_claude_doors() {
+  let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
+  let scratch = Scratch::new().await;
+  let ground = ground_on(scratch.db().clone(), home.path(), &[]);
+  let key = ground.roots.data.join("env/llm-gateway.key");
+  let gateway_home = ground.roots.data.join("claude-roads/openrouter/vendor-model");
+
+  std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+  std::fs::write(&key, "sk-gateway\n").unwrap();
+  std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+  let run = ChatRun {
+    resume_else: Some("what was carried".to_owned()),
+    ..chat_run(home.path())
+  };
+  let cwd = claude_folder(&ground, &run).unwrap();
+  let gateway = || Door::Gateway {
+    held: Box::new(GatewayModel {
+      name: "vendor/model".into(),
+      label: "Vendor Model".into(),
+      home: gateway_home.clone(),
+      context_tokens: 131_072,
+      answer_tokens: 16_384,
+      thinking: true,
+      registration: None,
+      road: Some("openrouter"),
+    }),
+    placement: Some("node-a".to_owned()),
+  };
+
+  for (door, records) in [
+    (gateway(), gateway_home.clone()),
+    (
+      Door::Claude { login: None },
+      ClaudeCode::machine_config_dir(&ground.machine()),
+    ),
+  ] {
+    let composed = async || {
+      compose_stand_in(&ground, &ground.machine(), &run, &step("openrouter", "vendor/model"), &door, &[], 1)
+        .await
+        .unwrap()
+    };
+
+    let lost = composed().await;
+
+    assert_ne!(lost.session, "claude-session");
+    assert_eq!(lost.prompt, "what was carried");
+    assert!(!lost.command.args.iter().any(|arg| arg == "--resume"), "{:?}", lost.command.args);
+
+    let record = ClaudeCode::records_under(&records, std::path::Path::new(&cwd), "claude-session").remove(0);
+
+    std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+    std::fs::write(&record, "{}\n").unwrap();
+
+    let kept = composed().await;
+
+    assert_eq!((kept.session.as_str(), kept.prompt.as_str()), ("claude-session", "what is new"));
+    assert!(
+      kept.command.args.windows(2).any(|pair| pair == ["--resume", "claude-session"]),
+      "{:?}",
+      kept.command.args
+    );
+  }
 }

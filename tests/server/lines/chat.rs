@@ -9,6 +9,7 @@ use agency_server::herdr_backend::id_of;
 use agency_server::lines::Trees;
 use agency_server::lines::chat::*;
 use agency_server::lines::claude::Session;
+use agency_server::lines::place::Place;
 use agency_server::places::Ground;
 use agency_server::supervisor_limits::Limits;
 use agency_server::supervisor_run::own_rooms::Lane;
@@ -635,6 +636,18 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   let explorer = args("explorer");
 
   assert!(path.ends_with("chat.chat-agent.mcp.json"), "{}", path.display());
+
+  // The servers stand in one order: the tool host's, the job plugin, the offered ones, then agency's own.
+  let places: Vec<usize> =
+    ["explorer", "job", "agency"].iter().map(|name| text.find(&format!("\"{name}\": {{")).unwrap()).collect();
+
+  assert!(places[0] > places[1] && places[1] < places[2], "{text}");
+  assert!(agency.windows(2).any(|pair| pair == ["--url", "http://[::1]:2"]), "{agency:?}");
+  assert!(job.windows(2).any(|pair| pair == ["--service", "http://[::1]:1"]), "{job:?}");
+  assert_eq!(
+    config["mcpServers"]["agency"]["env"]["BMO_AGENT_PLACE"].as_str(),
+    Some(Place::of(&home.path().join("data"), "chat-agent").path.to_str().unwrap())
+  );
   assert_eq!(explorer, ["mcp", "--data-root", "/data"]);
   assert_eq!(config["mcpServers"]["explorer"]["command"].as_str(), Some("/opt/bmo-explorer"));
   assert!(job.windows(2).any(|pair| pair == ["--without", "job_item_create"]), "{job:?}");

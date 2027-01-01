@@ -976,6 +976,57 @@ async fn a_roles_run_that_names_no_slot_is_refused_by_its_seat_its_road_or_its_r
   );
 }
 
+// A start is refused for who asks it as well: a role it leaves unnamed, an asker that is no text, a seat the
+// asking supervisor may not take, a model its seat does not hold, and a role the asker's own account switched off.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_roles_run_is_refused_by_the_supervisor_that_asks_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+  let refused = async |body| {
+    let refused = started_without_a_slot(&ground, body).await.unwrap_err();
+
+    (refused.status.as_u16(), refused.code)
+  };
+
+  crate::support::grounds::deepseek_balance(&ground, 5.0).await;
+  crate::support::rows::seats(scratch.db(), "worker", &[("deepseek", "deepseek-flash")]).await;
+  crate::support::rows::supervisor(
+    scratch.db(),
+    "a-supervisor",
+    &[("provider", "deepseek".into()), ("model", "deepseek-reasoner".into())],
+  )
+  .await;
+
+  assert_eq!(refused(json!({ "scope": "role", "agentName": "worker-01" })).await.0, 400);
+  assert_eq!(refused(start(json!({ "askedBy": " " }))).await.0, 400);
+  assert_eq!(
+    refused(start(json!({ "agentName": "worker-01", "model": "gpt-5" }))).await,
+    (422, Some("contradicts-seat".to_owned()))
+  );
+
+  scratch
+    .run(
+      r#"INSERT INTO "role_layers" ("role", "account", "off", "updated_at")
+         SELECT 'worker', "owner_account", 1, 0 FROM "supervisors" WHERE "name" = 'a-supervisor'"#,
+      vec![],
+    )
+    .await;
+  assert_eq!(refused(start(json!({ "askedBy": "a-supervisor" }))).await, (403, Some("role-off".to_owned())));
+  scratch.run(r#"DELETE FROM "role_layers""#, vec![]).await;
+
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "owner_account" = $1 WHERE "name" = 'worker-01'"#,
+      vec![(crate::support::grounds::SEED_OWNER + 1).into()],
+    )
+    .await;
+  assert_eq!(
+    refused(start(json!({ "agentName": "worker-01", "askedBy": "a-supervisor" }))).await,
+    (422, Some("other-account".to_owned()))
+  );
+}
+
 // A role's session started with no slot goes by its role's name, not the agent it names as its seat, stands
 // on that seat's road, and shows on the seat without a lease for as long as it stands.
 #[tokio::test(flavor = "multi_thread")]
@@ -1646,6 +1697,11 @@ async fn a_start_holding_no_slot_passes_a_road_at_its_peak_unless_it_continues_a
     .unwrap();
 
   assert!(refused.error.contains("peak hours"), "{}", refused.error);
+
+  // A start naming no seat is held off where every seat it may take rests.
+  let every_seat = started_without_a_slot(&ground, start(json!({}))).await.err().unwrap();
+
+  assert!(every_seat.error.contains("peak hours"), "{}", every_seat.error);
 
   let continued = start(json!({ "agentName": "worker-01", "continues": "an-earlier-session" }));
 

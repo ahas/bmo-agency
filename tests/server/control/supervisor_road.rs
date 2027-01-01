@@ -49,6 +49,10 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   chat_accounts_are_kept_and_removed(port, token).await;
 
   a_session_at_no_scope_is_refused(port, token).await;
+
+  its_own_words_are_written_or_refused_by_field(port, token).await;
+
+  its_settings_page_reads_its_road_rooms_and_prompt(&scratch, port, token).await;
 }
 
 async fn the_road_answers_only_signed_in_and_switched_on(
@@ -659,4 +663,100 @@ async fn the_road_in_use_goes_first_without_changing_the_rank_and_follows_every_
   choose(1).await;
   written(reqwest::Method::POST, "/1/move", json!({ "to": 0 })).await;
   assert_eq!((kept().await, going().await), (None, json!("claude-sonnet-5")));
+}
+
+async fn its_own_words_are_written_or_refused_by_field(port: u16, token: &str) {
+  let path = "/supervisors/chat-agent";
+  let (status, _) =
+    send(reqwest::Method::PATCH, port, token, "/supervisors/nobody", json!({ "label": "Nobody" })).await;
+
+  assert_eq!(status, 404);
+
+  // A switch is written for the key the body names; this deployment declares no gate a screen would list.
+  let gate = "a-gate".to_owned();
+  let (status, written) = send(
+    reqwest::Method::PATCH,
+    port,
+    token,
+    path,
+    json!({
+      "label": " Agent C ", "icon": "i-lucide-star", "voice": "a-voice", "cardRank": 3, "foldRatio": 0.4,
+      "warming": { "claude-code": false }, "gates": { gate.clone(): false }, "sampling": { "temperature": 0.5 },
+      "effort": "low", "answerTokens": 4096, "repository": null,
+    }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{written}");
+
+  let held = get(port, token, path).await.1;
+
+  for (field, value) in [
+    ("label", json!("Agent C")),
+    ("icon", json!("i-lucide-star")),
+    ("ownVoice", json!("a-voice")),
+    ("cardRank", json!(3)),
+    ("foldRatio", json!(0.4)),
+    ("warming", json!({ "claude-code": false })),
+    ("effort", json!("low")),
+    ("answerTokens", json!(4096)),
+    ("repository", Value::Null),
+  ] {
+    assert_eq!(held[field], value, "{field}: {held}");
+  }
+
+  assert_eq!(held["sampling"]["temperature"], json!(0.5), "{held}");
+
+  for (field, value) in [
+    ("label", json!(" ")),
+    ("icon", json!("two words")),
+    ("voice", json!(7)),
+    ("cardRank", json!(-1)),
+    ("foldRatio", json!(1.5)),
+    ("warming", json!({ "claude-code": "on" })),
+    ("repository", json!("no-such-repository")),
+  ] {
+    let (status, refused) =
+      send(reqwest::Method::PATCH, port, token, path, json!({ field: value.clone() })).await;
+
+    assert_eq!((status, &refused["field"]), (400, &json!(field)), "{value}: {refused}");
+  }
+
+  let (status, refused) =
+    send(reqwest::Method::PATCH, port, token, path, json!({ "gates": { gate.clone(): "yes" } })).await;
+
+  assert_eq!((status, &refused["field"]), (400, &json!("gates")), "{refused}");
+  assert_eq!(get(port, token, path).await.1["label"], json!("Agent C"));
+}
+
+async fn its_settings_page_reads_its_road_rooms_and_prompt(scratch: &Scratch, port: u16, token: &str) {
+  scratch
+    .run(
+      r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "updated_at") VALUES ('chat-agent', -7, 2, 0)"#,
+      vec![],
+    )
+    .await;
+
+  let (status, page) = get(port, token, "/supervisors/chat-agent/settings").await;
+
+  assert_eq!(status, 200, "{page}");
+  assert_eq!(
+    (&page["agent"], &page["method"], &page["provider"], &page["model"]),
+    (&json!("chat-agent"), &json!("route"), &json!("claude-code"), &json!("claude-opus-5")),
+    "{page}"
+  );
+  assert_eq!((&page["registration"], &page["serving"], &page["modelUse"]), (&Value::Null, &Value::Null, &Value::Null));
+  assert_eq!((&page["entries"], &page["builtin"]), (&json!([]), &json!(false)), "{page}");
+  assert_eq!(page["promptShape"], json!("pieces"), "{page}");
+
+  let system = &page["system"];
+  let text = system["text"].as_str().expect("a supervisor of pieces reads its prompt");
+
+  assert_eq!(system["characters"].as_u64(), Some(text.chars().count() as u64), "{system}");
+  assert_eq!(system["hash"].as_str().map(str::len), Some(64), "{system}");
+  assert_eq!(
+    (&page["sessions"][0]["chatId"], &page["sessions"][0]["generation"], &page["sessions"][0]["resetWaiting"]),
+    (&json!(-7), &json!(2), &json!(false)),
+    "{page}"
+  );
 }
