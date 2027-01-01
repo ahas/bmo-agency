@@ -356,6 +356,58 @@ fn refused() -> Response {
 }
 
 // What a request names of its demand, for a card asked at the door.
+// Whose a request is and the permit it goes on under.
+struct Admitted {
+  payer: Payer,
+  own_key: bool,
+  permit: Option<Permit>,
+}
+
+// A request's body as it goes on, with the model it names and the places it holds.
+struct Outbound {
+  body: Option<Body>,
+  model: Option<String>,
+  seat: Option<Seat>,
+  pass: Option<Pass>,
+  // The bytes a request holding a place is written out from, again where its engine answers busy.
+  resend: Option<Bytes>,
+  waited: Duration,
+  asker: Asker,
+}
+
+fn asker_of(headers: &HeaderMap, session: Option<&str>) -> Asker {
+  if headers.contains_key(WATCH_HEADER) {
+    Asker::Watch
+  } else if headers.get(BACKGROUND_HEADER).is_some_and(|value| value == "1") {
+    Asker::Background
+  } else if session.is_some_and(|session| !session.is_empty()) {
+    Asker::Session
+  } else {
+    Asker::Alone
+  }
+}
+
+// No wait of the front's own: a slow card may write nothing for minutes, and the request's own wait is the
+// child's to keep.
+async fn send_once(
+  port: u16,
+  upstream: hyper::Request<Body>,
+) -> Result<(hyper::Response<hyper::body::Incoming>, Owned), (bool, String)> {
+  let unsent = |fault: String| (false, fault);
+  let stream = TcpStream::connect(("127.0.0.1", port))
+    .await
+    .map_err(|fault| unsent(fault.to_string()))?;
+  let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+    .await
+    .map_err(|fault| unsent(fault.to_string()))?;
+  let connection = Owned(tokio::spawn(async move {
+    let _ = connection.await;
+  }));
+  let answer = sender.send_request(upstream).await.map_err(|fault| (true, fault.to_string()))?;
+
+  Ok((answer, connection))
+}
+
 fn terms_of(headers: &HeaderMap) -> CardTerms {
   let named = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
   CardTerms::of_headers(named(RANK_HEADER), named(POOL_HEADER))
@@ -704,19 +756,12 @@ impl Front {
   /// One request, refused without the key, else carried to the child serving now and its answer
   /// carried back as it comes.
   pub async fn handle(self: &Arc<Self>, request: Request) -> Response {
-    let Some(Caller {
-      payer,
-      own_key,
-      permit,
-    }) = self.caller_of(request.headers()).await
-    else {
-      return refused();
-    };
-    let permit = match permit {
-      Some((_, true)) => return Refused::Ended.response(),
-      Some((permit, false)) => Some(permit),
-      None => None,
-    };
+    self.carried(request).await.unwrap_or_else(|answered| *answered)
+  }
+
+  // A request's answer: the child's, or, as the error, one the front gives of its own.
+  async fn carried(self: &Arc<Self>, request: Request) -> Result<Response, Box<Response>> {
+    let caller = self.admitted(request.headers()).await?;
     // A request that comes before the first table stands waits for it, so a restart of the gateway refuses
     // nothing that comes while its first child starts (docs/own-llm.md, 「The gateway」).
     if !self.stands() {
@@ -725,9 +770,9 @@ impl Front {
     let (mut parts, body) = request.into_parts();
     // The call's number is the front's to name, on any key.
     parts.headers.remove(PAID_CALL_HEADER);
-    if permit.is_some() {
+    if caller.permit.is_some() {
       if parts.method != Method::POST || !MODEL_PATHS.contains(&parts.uri.path()) {
-        return Refused::Route.response();
+        return Err(Box::new(Refused::Route.response()));
       }
       permits::strip(&mut parts);
     }
@@ -736,149 +781,296 @@ impl Front {
       .get(SESSION_HEADER)
       .and_then(|named| named.to_str().ok())
       .map(str::to_owned);
-    let asker = if parts.headers.contains_key(WATCH_HEADER) {
-      Asker::Watch
-    } else if parts.headers.get(BACKGROUND_HEADER).is_some_and(|value| value == "1") {
-      Asker::Background
-    } else if session.as_deref().is_some_and(|session| !session.is_empty()) {
-      Asker::Session
-    } else {
-      Asker::Alone
-    };
-    let mut waited = Duration::ZERO;
-    if !own_key && !call_key_route(&parts.method, parts.uri.path()) {
-      return gateway_key_only();
+    let asker = asker_of(&parts.headers, session.as_deref());
+    if !caller.own_key && !call_key_route(&parts.method, parts.uri.path()) {
+      return Err(Box::new(gateway_key_only()));
     }
-    let carding = parts.method == Method::POST && MODEL_PATHS.contains(&parts.uri.path());
-    let naming = carding || parts.method == Method::POST && parts.uri.path() == COUNT_PATH;
     let listing = parts.method == Method::GET && LIST_PATHS.contains(&parts.uri.path());
+    self.answered_of_a_model(&caller, &parts).await?;
+    let mut outbound = self.outbound(&caller, &parts, body, session.as_deref(), asker).await?;
+    let in_hand = self.take_in_hand()?;
+    let port = in_hand.serving.child.port();
+    self.addressed(&mut parts, &caller, port);
+    // Counted last, so a request refused for anything else uses no call of its permit.
+    let call = match &caller.permit {
+      Some(permit) => match permits::admit(&self.records, permit.id).await {
+        Ok(call) => {
+          parts.headers.insert(PAID_CALL_HEADER, HeaderValue::from(call));
+          Some(call)
+        }
+        Err(refused) => return Err(Box::new(refused.response())),
+      },
+      None => None,
+    };
+
+    let (answer, connection) = match self.sent_until_taken(&parts, &mut outbound, &in_hand).await {
+      Ok(asked) => asked,
+      Err((written, fault)) => {
+        drop(in_hand);
+        if let Some(call) = call.filter(|_| !written) {
+          permits::answered(self.records.db(), call, StatusCode::BAD_GATEWAY).await;
+        }
+        let said = format!("the gateway could not reach its table: {fault}");
+        return Err(Box::new(text(StatusCode::BAD_GATEWAY, said)));
+      }
+    };
+
+    if let Some(call) = call {
+      permits::answered(self.records.db(), call, answer.status()).await;
+    }
+
+    let (mut parts, body) = answer.into_parts();
+    for name in UNPASSED.iter().chain(&["content-encoding"]) {
+      parts.headers.remove(*name);
+    }
+    let Outbound {
+      model,
+      seat,
+      pass,
+      waited,
+      ..
+    } = outbound;
+    if let Some(pass) = &pass {
+      parts.headers.insert(WAITED_HEADER, HeaderValue::from(waited.as_millis() as u64));
+      if let Some(beside) = pass.beside() {
+        parts.headers.insert(BESIDE_HEADER, HeaderValue::from(beside));
+      }
+    }
+    if listing && caller.payer != Payer::Platform {
+      let listed = self.listed(caller.payer, body).await;
+      drop((in_hand, connection, seat, pass));
+      return match listed {
+        Ok(listed) => Ok(Response::from_parts(parts, listed)),
+        Err(fault) => {
+          Err(Box::new(text(StatusCode::BAD_GATEWAY, format!("the model list could not be read: {fault}"))))
+        }
+      };
+    }
+    // The request stays in hand, and its connection to the child open, until its answer has been
+    // carried whole or its caller has gone, or, streamed, has gone silent for the stall span.
+    let serving = Arc::clone(&in_hand.serving);
+    let kept = (in_hand, connection, seat, pass);
+    if !streamed(&parts.headers) {
+      let carried = BodyDataStream::new(body).map(move |chunk| {
+        let _ = &kept;
+        chunk
+      });
+      return Ok(Response::from_parts(parts, Body::from_stream(carried)));
+    }
+    let watched = Watched {
+      body: BodyDataStream::new(body),
+      kept: Some(Box::new(kept)),
+      counter: session
+        .filter(|session| !session.is_empty())
+        .map(|session| self.streams.counter(session)),
+      stall: self.stall,
+      model: model.unwrap_or_else(|| "(none named)".to_owned()),
+      table: serving.table.clone(),
+      port,
+    };
+    Ok(Response::from_parts(parts, Body::from_stream(watched.relay())))
+  }
+
+  // Whose the request is, by its key; a key the front does not take and a permit that has ended are refused.
+  async fn admitted(&self, headers: &HeaderMap) -> Result<Admitted, Box<Response>> {
+    let Some(Caller {
+      payer,
+      own_key,
+      permit,
+    }) = self.caller_of(headers).await
+    else {
+      return Err(Box::new(refused()));
+    };
+    let permit = match permit {
+      Some((_, true)) => return Err(Box::new(Refused::Ended.response())),
+      Some((permit, false)) => Some(permit),
+      None => None,
+    };
+
+    Ok(Admitted {
+      payer,
+      own_key,
+      permit,
+    })
+  }
+
+  // The description of one model is the front's to answer where its caller does not reach the model or it
+  // names an agent.
+  async fn answered_of_a_model(
+    &self,
+    caller: &Admitted,
+    parts: &axum::http::request::Parts,
+  ) -> Result<(), Box<Response>> {
     let described = (parts.method == Method::GET)
       .then(|| ONE_MODEL_PATHS.iter().find_map(|path| parts.uri.path().strip_prefix(path)))
       .flatten()
       .map(|named| percent_decode_str(named).decode_utf8_lossy().into_owned());
-    if payer != Payer::Platform
+    if caller.payer != Payer::Platform
       && let Some(model) = described.as_ref()
-      && !self.reaches(payer, model).await
+      && !self.reaches(caller.payer, model).await
     {
-      return not_yours();
+      return Err(Box::new(not_yours()));
     }
     if let Some(name) = described.as_ref().and_then(|model| model.strip_prefix(AGENT_PREFIX)) {
-      return self.describe_agent(name, &parts.headers).await;
+      return Err(Box::new(self.describe_agent(name, &parts.headers).await));
     }
-    // A model request's body is read whole for the model it names, which a card is asked by and a cut
-    // stream is told by.
-    let (body, model, (seat, mut pass), resend) = if naming {
-      let bytes = match axum::body::to_bytes(body, usize::MAX).await {
-        Ok(bytes) => bytes,
-        Err(fault) => {
-          return text(StatusCode::BAD_REQUEST, format!("the request's body could not be read: {fault}"));
-        }
-      };
-      let model = serde_json::from_slice::<Named>(&bytes).ok().and_then(|named| named.model);
-      // A session whose opening changed is computed again whole by an engine that reuses its prefix; the log says
-      // what changed, so it can be found (docs/own-llm.md, 「A session's opening」).
-      if carding
-        && parts.uri.path() == "/v1/messages"
-        && let Some(session) = session.as_deref().filter(|session| !session.is_empty())
-        && let Some(change) = self.shapes.changed(session, &bytes)
-      {
-        eprintln!(
-          "llm-gateway: session {session} on {}: {change}",
-          model.as_deref().unwrap_or("an unnamed model")
-        );
-      }
-      let withheld = match model.as_deref() {
-        Some(named) => self.withheld(payer, named).await,
-        None if payer != Payer::Platform => Some(model_unread()),
-        None => None,
-      };
-      if let Some(refusal) = withheld {
-        return refusal;
-      }
-      if let Some(refused) = permit.as_ref().and_then(|permit| permit.refuses(model.as_deref(), &bytes)) {
-        return refused.response();
-      }
-      // A question for an agent is agency's to answer, on the agent's own road, and stands in no line of its own.
-      if CHAT_PATHS.contains(&parts.uri.path())
-        && model.as_deref().is_some_and(|named| named.starts_with(AGENT_PREFIX))
-      {
-        return self.ask_agency(bytes, &parts.headers).await;
-      }
-      // A model request waits its turn in its registration's line and for a seat at one of its addresses, and
-      // holds both places until its answer ends.
-      let pass = match model.as_deref() {
-        Some(named) if carding => {
-          let standing = Instant::now();
-          let entered = self.lines.enter_as(named, asker);
 
-          tokio::pin!(entered);
+    Ok(())
+  }
 
-          // A request that does not get its place at once is marked waiting under its session while it waits,
-          // so the send behind it can say it waits on the server's concurrency.
-          let pass = match futures_util::FutureExt::now_or_never(&mut entered) {
-            Some(pass) => pass,
-            None => {
-              let since = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| since.as_millis() as i64);
-              let _mark = session
-                .as_deref()
-                .filter(|session| !session.is_empty())
-                .map(|session| self.seat_waits.mark(session, named, since));
-
-              entered.await
-            }
-          };
-
-          waited = standing.elapsed();
-          pass
-        }
-        _ => None,
-      };
-      let door = self.door.get().filter(|_| carding && self.stands());
-      let (bytes, seat) = match (door, model.as_deref()) {
-        (Some(door), Some(named)) => match self.carded(door, bytes, named, &terms_of(&parts.headers)).await
-        {
-          Ok(carded) => carded,
-          Err((status, said)) => return text(status, said),
-        },
-        _ => (bytes, None),
-      };
-      // A request holding a place is written out once the child it goes to is known, named for the node its
-      // seat is at where that child serves the node's entry.
-      let resend = pass.is_some().then(|| bytes.clone());
-      (Body::from(bytes), model, (seat, pass), resend)
-    } else {
-      (body, None, (None, None), None)
+  // The request's body as it goes on. A model request's is read whole for the model it names, which a card is
+  // asked by and a cut stream is told by.
+  async fn outbound(
+    &self,
+    caller: &Admitted,
+    parts: &axum::http::request::Parts,
+    body: Body,
+    session: Option<&str>,
+    asker: Asker,
+  ) -> Result<Outbound, Box<Response>> {
+    let carding = parts.method == Method::POST && MODEL_PATHS.contains(&parts.uri.path());
+    let naming = carding || parts.method == Method::POST && parts.uri.path() == COUNT_PATH;
+    let mut outbound = Outbound {
+      body: None,
+      model: None,
+      seat: None,
+      pass: None,
+      resend: None,
+      waited: Duration::ZERO,
+      asker,
     };
-    let request = Request::from_parts(parts, body);
-    // Counted in hand under the lock the child is taken under, so a take that retires that child in
-    // between never finds it idle and stops it under the request.
+    if !naming {
+      outbound.body = Some(body);
+      return Ok(outbound);
+    }
+    let bytes = match axum::body::to_bytes(body, usize::MAX).await {
+      Ok(bytes) => bytes,
+      Err(fault) => {
+        let said = format!("the request's body could not be read: {fault}");
+        return Err(Box::new(text(StatusCode::BAD_REQUEST, said)));
+      }
+    };
+    let model = serde_json::from_slice::<Named>(&bytes).ok().and_then(|named| named.model);
+    if carding && parts.uri.path() == "/v1/messages" {
+      self.tell_changed_opening(session, model.as_deref(), &bytes);
+    }
+    self.answered_by_name(caller, parts, model.as_deref(), &bytes).await?;
+    if carding && let Some(named) = model.as_deref() {
+      (outbound.pass, outbound.waited) = self.wait_turn(named, asker, session).await;
+    }
+    let door = self.door.get().filter(|_| carding && self.stands());
+    let (bytes, seat) = match (door, model.as_deref()) {
+      (Some(door), Some(named)) => match self.carded(door, bytes, named, &terms_of(&parts.headers)).await {
+        Ok(carded) => carded,
+        Err((status, said)) => return Err(Box::new(text(status, said))),
+      },
+      _ => (bytes, None),
+    };
+    // A request holding a place is written out once the child it goes to is known, named for the node its
+    // seat is at where that child serves the node's entry.
+    outbound.resend = outbound.pass.is_some().then(|| bytes.clone());
+    outbound.body = outbound.resend.is_none().then(|| Body::from(bytes));
+    outbound.model = model;
+    outbound.seat = seat;
+
+    Ok(outbound)
+  }
+
+  // A session whose opening changed is computed again whole by an engine that reuses its prefix; the log says
+  // what changed, so it can be found (docs/own-llm.md, 「A session's opening」).
+  fn tell_changed_opening(&self, session: Option<&str>, model: Option<&str>, bytes: &Bytes) {
+    if let Some(session) = session.filter(|session| !session.is_empty())
+      && let Some(change) = self.shapes.changed(session, bytes)
+    {
+      eprintln!("llm-gateway: session {session} on {}: {change}", model.unwrap_or("an unnamed model"));
+    }
+  }
+
+  // The answers given for the model a request names before it stands in any line: its refusal, and a question
+  // for an agent, which is agency's to answer on the agent's own road.
+  async fn answered_by_name(
+    &self,
+    caller: &Admitted,
+    parts: &axum::http::request::Parts,
+    model: Option<&str>,
+    bytes: &Bytes,
+  ) -> Result<(), Box<Response>> {
+    let withheld = match model {
+      Some(named) => self.withheld(caller.payer, named).await,
+      None if caller.payer != Payer::Platform => Some(model_unread()),
+      None => None,
+    };
+    if let Some(refusal) = withheld {
+      return Err(Box::new(refusal));
+    }
+    if let Some(refused) = caller.permit.as_ref().and_then(|permit| permit.refuses(model, bytes)) {
+      return Err(Box::new(refused.response()));
+    }
+    if CHAT_PATHS.contains(&parts.uri.path()) && model.is_some_and(|named| named.starts_with(AGENT_PREFIX)) {
+      return Err(Box::new(self.ask_agency(bytes.clone(), &parts.headers).await));
+    }
+
+    Ok(())
+  }
+
+  // A model request waits its turn in its registration's line and for a seat at one of its addresses, and
+  // holds both places until its answer ends.
+  async fn wait_turn(&self, named: &str, asker: Asker, session: Option<&str>) -> (Option<Pass>, Duration) {
+    let standing = Instant::now();
+    let entered = self.lines.enter_as(named, asker);
+
+    tokio::pin!(entered);
+
+    // A request that does not get its place at once is marked waiting under its session while it waits, so
+    // the send behind it can say it waits on the server's concurrency.
+    let pass = match futures_util::FutureExt::now_or_never(&mut entered) {
+      Some(pass) => pass,
+      None => {
+        let since = std::time::SystemTime::now()
+          .duration_since(std::time::UNIX_EPOCH)
+          .map_or(0, |since| since.as_millis() as i64);
+        let _mark = session
+          .filter(|session| !session.is_empty())
+          .map(|session| self.seat_waits.mark(session, named, since));
+
+        entered.await
+      }
+    };
+
+    (pass, standing.elapsed())
+  }
+
+  // Counted in hand under the lock the child is taken under, so a take that retires that child in between
+  // never finds it idle and stops it under the request.
+  fn take_in_hand(self: &Arc<Self>) -> Result<InHand, Box<Response>> {
     let serving = {
       let held = self.held.lock().unwrap();
       let Some(serving) = held.current.clone() else {
-        return text(StatusCode::SERVICE_UNAVAILABLE, "the gateway has no table to serve yet".to_owned());
+        let said = "the gateway has no table to serve yet".to_owned();
+        return Err(Box::new(text(StatusCode::SERVICE_UNAVAILABLE, said)));
       };
       serving.in_hand.fetch_add(1, Ordering::SeqCst);
       serving
     };
-    let in_hand = InHand {
-      front: Arc::clone(self),
-      serving: Arc::clone(&serving),
-    };
-    let port = serving.child.port();
-    let table = serving.table.clone();
 
-    let (mut parts, body) = request.into_parts();
+    Ok(InHand {
+      front: Arc::clone(self),
+      serving,
+    })
+  }
+
+  // The request's head as the child is sent it.
+  fn addressed(&self, parts: &mut axum::http::request::Parts, caller: &Admitted, port: u16) {
     for name in UNPASSED.iter().chain(&[WATCH_HEADER, OWN_ENGINE_HEADER]) {
       parts.headers.remove(*name);
     }
     // The payer is the front's to name, in place of any the caller sent, and a request on any other key goes on
     // under the gateway's own key, which LiteLLM's own check holds.
-    parts
-      .headers
-      .insert(PAYER_HEADER, HeaderValue::from_str(&payer.named()).expect("a payer is a plain word"));
-    if !own_key {
+    parts.headers.insert(
+      PAYER_HEADER,
+      HeaderValue::from_str(&caller.payer.named()).expect("a payer is a plain word"),
+    );
+    if !caller.own_key {
       parts.headers.insert(
         header::AUTHORIZATION,
         HeaderValue::from_str(&format!("Bearer {}", self.key))
@@ -892,122 +1084,54 @@ impl Front {
       .insert(header::HOST, HeaderValue::from_str(&format!("127.0.0.1:{port}")).expect("an address"));
     let target = parts.uri.path_and_query().map_or("/", |at| at.as_str()).to_owned();
     parts.uri = target.parse().expect("a path and query read off a request");
-    let mut body = resend.is_none().then_some(body);
-    // Counted last, so a request refused for anything else uses no call of its permit.
-    let call = match &permit {
-      Some(permit) => match permits::admit(&self.records, permit.id).await {
-        Ok(call) => {
-          parts.headers.insert(PAID_CALL_HEADER, HeaderValue::from(call));
-          Some(call)
-        }
-        Err(refused) => return refused.response(),
-      },
-      None => None,
-    };
+  }
 
-    // A request on a registration its engine answers busy is not handed back: it gives its places back, waits
-    // for a request in hand to end or for the engine's own word on when to ask again, stands at the end of its
-    // line again, under the name it came with, so it may be given another node's seat, and is sent once more,
-    // named for that node, for as long as its caller waits.
-    let (answer, connection) = loop {
-      let sent = match body.take() {
+  // The request sent to the child, and sent again while its engine answers busy. A fault says whether the
+  // request had been written: one that was may have reached the provider.
+  //
+  // A request on a registration its engine answers busy is not handed back: it gives its places back, waits
+  // for a request in hand to end or for the engine's own word on when to ask again, stands at the end of its
+  // line again, under the name it came with, so it may be given another node's seat, and is sent once more,
+  // named for that node, for as long as its caller waits.
+  async fn sent_until_taken(
+    &self,
+    head: &axum::http::request::Parts,
+    outbound: &mut Outbound,
+    in_hand: &InHand,
+  ) -> Result<(hyper::Response<hyper::body::Incoming>, Owned), (bool, String)> {
+    let port = in_hand.serving.child.port();
+
+    loop {
+      let sent = match outbound.body.take() {
         Some(body) => body,
         None => Body::from(
-          resend
+          outbound
+            .resend
             .as_ref()
-            .map(|bytes| Self::sent_body(bytes, pass.as_ref(), &serving.names))
+            .map(|bytes| Self::sent_body(bytes, outbound.pass.as_ref(), &in_hand.serving.names))
             .unwrap_or_default(),
         ),
       };
-      let upstream = hyper::Request::from_parts(head_of(&parts), sent);
-      // No wait of the front's own: a slow card may write nothing for minutes, and the request's own wait
-      // is the child's to keep.
-      // A fault says whether the request had been written: one that was may have reached the provider.
-      let asked = async {
-        let unsent = |fault: String| (false, fault);
-        let stream = TcpStream::connect(("127.0.0.1", port))
-          .await
-          .map_err(|fault| unsent(fault.to_string()))?;
-        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-          .await
-          .map_err(|fault| unsent(fault.to_string()))?;
-        let connection = Owned(tokio::spawn(async move {
-          let _ = connection.await;
-        }));
-        let answer = sender.send_request(upstream).await.map_err(|fault| (true, fault.to_string()))?;
-        Ok::<_, (bool, String)>((answer, connection))
-      };
-      let (answer, connection) = match asked.await {
-        Ok(asked) => asked,
-        Err((written, fault)) => {
-          drop(in_hand);
-          if let Some(call) = call.filter(|_| !written) {
-            permits::answered(self.records.db(), call, StatusCode::BAD_GATEWAY).await;
-          }
-          return text(StatusCode::BAD_GATEWAY, format!("the gateway could not reach its table: {fault}"));
-        }
-      };
+      let (answer, connection) = send_once(port, hyper::Request::from_parts(head_of(head), sent)).await?;
 
-      if answer.status() != StatusCode::TOO_MANY_REQUESTS || pass.is_none() || resend.is_none() {
-        break (answer, connection);
+      if answer.status() != StatusCode::TOO_MANY_REQUESTS
+        || outbound.pass.is_none()
+        || outbound.resend.is_none()
+      {
+        return Ok((answer, connection));
       }
 
       let wait = busy_wait(answer.headers());
 
-      drop((answer, connection, pass.take()));
+      drop((answer, connection, outbound.pass.take()));
       let standing = Instant::now();
       self.lines.after_busy(wait).await;
-      pass = match model.as_deref() {
-        Some(named) => self.lines.enter_as(named, asker).await,
+      outbound.pass = match outbound.model.as_deref() {
+        Some(named) => self.lines.enter_as(named, outbound.asker).await,
         None => None,
       };
-      waited += standing.elapsed();
-    };
-
-    if let Some(call) = call {
-      permits::answered(self.records.db(), call, answer.status()).await;
+      outbound.waited += standing.elapsed();
     }
-
-    let (mut parts, body) = answer.into_parts();
-    for name in UNPASSED.iter().chain(&["content-encoding"]) {
-      parts.headers.remove(*name);
-    }
-    if let Some(pass) = &pass {
-      parts.headers.insert(WAITED_HEADER, HeaderValue::from(waited.as_millis() as u64));
-      if let Some(beside) = pass.beside() {
-        parts.headers.insert(BESIDE_HEADER, HeaderValue::from(beside));
-      }
-    }
-    if listing && payer != Payer::Platform {
-      let listed = self.listed(payer, body).await;
-      drop((in_hand, connection, seat, pass));
-      return match listed {
-        Ok(listed) => Response::from_parts(parts, listed),
-        Err(fault) => text(StatusCode::BAD_GATEWAY, format!("the model list could not be read: {fault}")),
-      };
-    }
-    // The request stays in hand, and its connection to the child open, until its answer has been
-    // carried whole or its caller has gone, or, streamed, has gone silent for the stall span.
-    let kept = (in_hand, connection, seat, pass);
-    if !streamed(&parts.headers) {
-      let carried = BodyDataStream::new(body).map(move |chunk| {
-        let _ = &kept;
-        chunk
-      });
-      return Response::from_parts(parts, Body::from_stream(carried));
-    }
-    let watched = Watched {
-      body: BodyDataStream::new(body),
-      kept: Some(Box::new(kept)),
-      counter: session
-        .filter(|session| !session.is_empty())
-        .map(|session| self.streams.counter(session)),
-      stall: self.stall,
-      model: model.unwrap_or_else(|| "(none named)".to_owned()),
-      table,
-      port,
-    };
-    Response::from_parts(parts, Body::from_stream(watched.relay()))
   }
 
   /// Every child stopped, the one serving and the ones draining.

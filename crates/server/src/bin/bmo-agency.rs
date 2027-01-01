@@ -756,6 +756,137 @@ async fn repository_verb(what: RepositoryVerb) -> ExitCode {
   }
 }
 
+async fn role_verb(what: RoleVerb) -> Result<Answer, VerbError> {
+  match what {
+    RoleVerb::List => crud::run(crud::ROLES, crud::Step::List).await,
+    RoleVerb::Show { name } => crud::run(crud::ROLES, crud::Step::Show(name)).await,
+    RoleVerb::Add { name, fields } => crud::run(crud::ROLES, crud::Step::Add(name, fields)).await,
+    RoleVerb::Set { name, fields } => crud::run(crud::ROLES, crud::Step::Set(name, fields)).await,
+    RoleVerb::Remove { name } => crud::run(crud::ROLES, crud::Step::Remove(name)).await,
+    RoleVerb::Move { name, to } => crud::moved(crud::ROLES, &name, to).await,
+  }
+}
+
+async fn node_verb(data_root: &std::path::Path, what: NodeVerb) -> ExitCode {
+  match what {
+    NodeVerb::ClaudeToken { account, paste } => ended(token(data_root, &account, paste).await),
+    NodeVerb::Pane { name } => ended(node_pane::node_pane(data_root, &name).await),
+    NodeVerb::Person { step } => ended(person_node::person_node(data_root, step).await),
+    NodeVerb::Work { step } => ended(work_node::work_node(data_root, step).await),
+  }
+}
+
+async fn dev_server_verb(data_root: &std::path::Path, what: DevVerb) -> Result<Answer, VerbError> {
+  match what {
+    DevVerb::Start { worker } => dev_servers::dev_server(data_root, DevAction::Start, &worker).await,
+    DevVerb::Restart { worker } => dev_servers::dev_server(data_root, DevAction::Restart, &worker).await,
+    DevVerb::Stop { worker } => dev_servers::dev_server(data_root, DevAction::Stop, &worker).await,
+    DevVerb::List { sweep } => dev_servers::dev_servers(data_root, sweep).await,
+    DevVerb::Pane { worker, .. } => dev_servers::dev_pane(data_root, &worker).await,
+  }
+}
+
+async fn supervisor_verb(data_root: &std::path::Path, what: SupervisorVerb) -> Result<Answer, VerbError> {
+  match what {
+    SupervisorVerb::Reset(args) => supervisor_reset::reset(args).await,
+    SupervisorVerb::Add(asked) => supervisor_add::run_add(data_root, &asked).await,
+    SupervisorVerb::Greet(asked) => supervisor_add::run_greet(data_root, &asked).await,
+    SupervisorVerb::Persona { what } => supervisor_persona::run(data_root, &what).await,
+    SupervisorVerb::Road { what } => crud::road(crud::SUPERVISORS, what.change()).await,
+    SupervisorVerb::List => crud::run(crud::SUPERVISORS, crud::Step::List).await,
+    SupervisorVerb::Show { name } => crud::run(crud::SUPERVISORS, crud::Step::Show(name)).await,
+    SupervisorVerb::Set { name, fields } => {
+      crud::run(crud::SUPERVISORS, crud::Step::Set(name, fields)).await
+    }
+  }
+}
+
+async fn run_verb(data_root: &std::path::Path, what: RunVerb) -> Result<Answer, VerbError> {
+  match what {
+    RunVerb::List(asked) => run_list::run_list(data_root, &asked).await,
+    RunVerb::Say(asked) => run_say::run_say(&asked).await,
+    RunVerb::Stop(asked) => run_stop::run_stop(data_root, &asked).await,
+    RunVerb::Slept(asked) => run_slept::run_slept(data_root, &asked).await,
+  }
+}
+
+// What a hook asks of the agent's status, answered off its standing input.
+async fn status_verb(data_root: &std::path::Path, asked: agent_status::Asked) -> ExitCode {
+  // A standing input that cannot be read is an empty one: the hook never stands in the program's way.
+  let input = standing_input();
+  let env: BTreeMap<String, String> = std::env::vars().collect();
+  let machine = Machine::of_process(&data_root);
+
+  if asked.kind == SHELL_KIND {
+    // A resident program may run without HOME, and the guards must still know the home.
+    let machine = machine.with_user_home();
+    let home = machine.var("HOME").unwrap_or_default().to_owned();
+    let job = job_guard::StoreGround::new(&data_root, machine);
+    let answer = agent_status::shell_hook(&input, asked.refuses, &home, &job).await;
+
+    return ended(Ok(answer.into_iter().collect::<Vec<_>>().into()));
+  }
+  record_secrets::install(&data_root);
+
+  // The machine's configuration home is read only for a status reading whose program names no home of its
+  // own; that reading is refused where the machine names none either.
+  let machine_config_dir =
+    match agency_server::control::claude_accounts::named_machine_config_dir(&machine) {
+      Ok(dir) => dir,
+      Err(why) if asked.kind == "status" && !agent_status::names_config_dir(&env) => {
+        eprintln!("bmo-agency agent-status: {why}");
+        return ExitCode::FAILURE;
+      }
+      Err(_) => PathBuf::new(),
+    };
+  let ground = agent_status::Ground {
+    env: &env,
+    code_tree: &code_tree(),
+    machine_config_dir: &machine_config_dir,
+    now_ms: agency_server::now_ms(),
+  };
+
+  ended(Ok(agent_status::agent_status(&asked, &input, &ground).await.into()))
+}
+
+async fn agent_verb(data_root: &std::path::Path, args: AgentsArgs) -> ExitCode {
+  match agents::run(data_root, args).await {
+  Ok(said) => {
+    if !said.out.is_empty() {
+      println!("{}", said.out.join("\n"));
+    }
+
+    match said.ended {
+      Some((code, why)) => {
+        eprintln!("{why}");
+        ExitCode::from(code)
+      }
+      None => ExitCode::SUCCESS,
+    }
+  }
+  Err(why) => ended(Err(why)),
+}
+}
+
+async fn job_verb(what: JobVerb) -> ExitCode {
+  match what {
+    JobVerb::Borrow { repository, wait } => ended(borrow::run(&repository, wait).await.map(Answer::from)),
+    JobVerb::Done {
+      live_checks,
+      parts,
+      part_repositories,
+      blocked,
+      did_part,
+      changes,
+      results,
+    } => ended(
+      job_done::run(live_checks, parts, part_repositories, blocked, did_part, changes, results)
+        .await
+        .map(Answer::from),
+    ),
+  }
+}
+
 async fn run(verb: Verb) -> ExitCode {
   let data_root = match agency_server::verbs::data_root() {
     Ok(data_root) => data_root,
@@ -776,22 +907,7 @@ async fn run(verb: Verb) -> ExitCode {
 
       ExitCode::from(code)
     }
-    Verb::Agent(args) => match agents::run(&data_root, args).await {
-      Ok(said) => {
-        if !said.out.is_empty() {
-          println!("{}", said.out.join("\n"));
-        }
-
-        match said.ended {
-          Some((code, why)) => {
-            eprintln!("{why}");
-            ExitCode::from(code)
-          }
-          None => ExitCode::SUCCESS,
-        }
-      }
-      Err(why) => ended(Err(why)),
-    },
+    Verb::Agent(args) => agent_verb(&data_root, args).await,
     Verb::GuardShell => match agent_status::shell_refusal(&standing_input()) {
       Some(refused) => {
         eprintln!("{refused}");
@@ -830,41 +946,8 @@ async fn run(verb: Verb) -> ExitCode {
           job: guard_job,
         },
       };
-      // A standing input that cannot be read is an empty one: the hook never stands in the program's way.
-      let input = standing_input();
-      let env: BTreeMap<String, String> = std::env::vars().collect();
-      let machine = Machine::of_process(&data_root);
 
-      if asked.kind == SHELL_KIND {
-        // A resident program may run without HOME, and the guards must still know the home.
-        let machine = machine.with_user_home();
-        let home = machine.var("HOME").unwrap_or_default().to_owned();
-        let job = job_guard::StoreGround::new(&data_root, machine);
-        let answer = agent_status::shell_hook(&input, asked.refuses, &home, &job).await;
-
-        return ended(Ok(answer.into_iter().collect::<Vec<_>>().into()));
-      }
-      record_secrets::install(&data_root);
-
-      // The machine's configuration home is read only for a status reading whose program names no home of its
-      // own; that reading is refused where the machine names none either.
-      let machine_config_dir =
-        match agency_server::control::claude_accounts::named_machine_config_dir(&machine) {
-          Ok(dir) => dir,
-          Err(why) if asked.kind == "status" && !agent_status::names_config_dir(&env) => {
-            eprintln!("bmo-agency agent-status: {why}");
-            return ExitCode::FAILURE;
-          }
-          Err(_) => PathBuf::new(),
-        };
-      let ground = agent_status::Ground {
-        env: &env,
-        code_tree: &code_tree(),
-        machine_config_dir: &machine_config_dir,
-        now_ms: agency_server::now_ms(),
-      };
-
-      ended(Ok(agent_status::agent_status(&asked, &input, &ground).await.into()))
+      status_verb(&data_root, asked).await
     }
     Verb::LiveClaude { purpose, list } => ended(live_claude_run(&data_root, purpose, list).await),
     Verb::SavedKeys { name } => ended(saved_keys::saved_keys(&data_root, &name)),
@@ -891,56 +974,20 @@ async fn run(verb: Verb) -> ExitCode {
 
       ended(paid_calls_run(&data_root, &asked).await)
     }
-    Verb::Job {
-      what: JobVerb::Borrow { repository, wait },
-    } => ended(borrow::run(&repository, wait).await.map(Answer::from)),
-    Verb::Job {
-      what:
-        JobVerb::Done {
-          live_checks,
-          parts,
-          part_repositories,
-          blocked,
-          did_part,
-          changes,
-          results,
-        },
-    } => ended(
-      job_done::run(live_checks, parts, part_repositories, blocked, did_part, changes, results)
-        .await
-        .map(Answer::from),
-    ),
+    Verb::Job { what } => job_verb(what).await,
     Verb::Repository { what } => repository_verb(what).await,
     Verb::RoleAgent {
       what: RowVerb::Road { what },
     } => ended(crud::road(crud::ROLE_AGENTS, what.change()).await),
     Verb::RoleAgent { what } => ended(crud::run(crud::ROLE_AGENTS, what.step()).await),
-    Verb::Role { what } => ended(match what {
-      RoleVerb::List => crud::run(crud::ROLES, crud::Step::List).await,
-      RoleVerb::Show { name } => crud::run(crud::ROLES, crud::Step::Show(name)).await,
-      RoleVerb::Add { name, fields } => crud::run(crud::ROLES, crud::Step::Add(name, fields)).await,
-      RoleVerb::Set { name, fields } => crud::run(crud::ROLES, crud::Step::Set(name, fields)).await,
-      RoleVerb::Remove { name } => crud::run(crud::ROLES, crud::Step::Remove(name)).await,
-      RoleVerb::Move { name, to } => crud::moved(crud::ROLES, &name, to).await,
-    }),
+    Verb::Role { what } => ended(role_verb(what).await),
     Verb::Claude {
       what: ClaudeVerb::Batch(asked),
     } => ended(claude_batch::run(asked, &data_root).await.map(Answer::from)),
-    Verb::Node { what } => match what {
-      NodeVerb::ClaudeToken { account, paste } => ended(token(&data_root, &account, paste).await),
-      NodeVerb::Pane { name } => ended(node_pane::node_pane(&data_root, &name).await),
-      NodeVerb::Person { step } => ended(person_node::person_node(&data_root, step).await),
-      NodeVerb::Work { step } => ended(work_node::work_node(&data_root, step).await),
-    },
+    Verb::Node { what } => node_verb(&data_root, what).await,
     Verb::NodePane { name } => ended(node_pane::node_pane(&data_root, &name).await),
     Verb::WorkNode { step } => ended(work_node::work_node(&data_root, step).await),
-    Verb::DevServer { what } => ended(match what {
-      DevVerb::Start { worker } => dev_servers::dev_server(&data_root, DevAction::Start, &worker).await,
-      DevVerb::Restart { worker } => dev_servers::dev_server(&data_root, DevAction::Restart, &worker).await,
-      DevVerb::Stop { worker } => dev_servers::dev_server(&data_root, DevAction::Stop, &worker).await,
-      DevVerb::List { sweep } => dev_servers::dev_servers(&data_root, sweep).await,
-      DevVerb::Pane { worker, .. } => dev_servers::dev_pane(&data_root, &worker).await,
-    }),
+    Verb::DevServer { what } => ended(dev_server_verb(&data_root, what).await),
     Verb::RunGroup { .. } | Verb::RunGroupReap { .. } | Verb::CommandScope { .. } => {
       unreachable!("the launcher, the reaper and a command's scope are answered before the machine is read")
     }
@@ -978,24 +1025,8 @@ async fn run(verb: Verb) -> ExitCode {
 
       ended(verdict(&data_root, &asked).await)
     }
-    Verb::Supervisor { what } => ended(match what {
-      SupervisorVerb::Reset(args) => supervisor_reset::reset(args).await,
-      SupervisorVerb::Add(asked) => supervisor_add::run_add(&data_root, &asked).await,
-      SupervisorVerb::Greet(asked) => supervisor_add::run_greet(&data_root, &asked).await,
-      SupervisorVerb::Persona { what } => supervisor_persona::run(&data_root, &what).await,
-      SupervisorVerb::Road { what } => crud::road(crud::SUPERVISORS, what.change()).await,
-      SupervisorVerb::List => crud::run(crud::SUPERVISORS, crud::Step::List).await,
-      SupervisorVerb::Show { name } => crud::run(crud::SUPERVISORS, crud::Step::Show(name)).await,
-      SupervisorVerb::Set { name, fields } => {
-        crud::run(crud::SUPERVISORS, crud::Step::Set(name, fields)).await
-      }
-    }),
-    Verb::Run { what } => ended(match what {
-      RunVerb::List(asked) => run_list::run_list(&data_root, &asked).await,
-      RunVerb::Say(asked) => run_say::run_say(&asked).await,
-      RunVerb::Stop(asked) => run_stop::run_stop(&data_root, &asked).await,
-      RunVerb::Slept(asked) => run_slept::run_slept(&data_root, &asked).await,
-    }),
+    Verb::Supervisor { what } => ended(supervisor_verb(&data_root, what).await),
+    Verb::Run { what } => ended(run_verb(&data_root, what).await),
     Verb::Machine { what } => ended(match what {
       MachineVerb::Memory(asked) => Ok(process_memory::machine_memory(&asked)),
     }),
