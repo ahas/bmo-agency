@@ -74,11 +74,16 @@ pub struct QueueIdle {
   /// One of those jobs that stands resting, so the seat asks while it holds it: `{job}`,
   /// `{agent}`, `{state}` and `{wait}`, the last one of the `[reasons.why]` resting lines.
   pub ask_running_resting: String,
-  /// The paths the same-file order passes over, as glob patterns over a path from a repository's root: files many
-  /// changes rewrite without depending on each other. A settings row `same_files_passed` replaces them.
+  /// The paths the same-file order passes over, as glob patterns over a path from a repository's root: files
+  /// a tool writes with no mark saying so. A settings row `same_files_passed` replaces them.
   pub same_files_passed: Vec<String>,
+  /// Regular expressions, read without case, that mark a file as written by a tool where its first line with words,
+  /// comment marks taken off, matches one; the same-file order passes over such a file.
+  pub same_files_generated_marks: Vec<String>,
   /// Why a job waits for another that changes the same files: `{item}`, that one, and `{files}`.
   pub same_files_held: String,
+  /// What the orderer of a job waiting long for the same files is told: `{item}`, `{minutes}` and `{why}`.
+  pub same_files_told_order: String,
   /// The ask's two answers, as the notice gives them.
   pub ask_choices: [String; 2],
 }

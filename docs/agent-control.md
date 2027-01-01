@@ -4624,8 +4624,8 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   (`policy/queue-idle.toml`, ten minutes) under one reason is told to its orderer once for that reason as
   `item-waits-for-room`, with its sentence and the queue's standing under it, where the reason is one nobody
   outside can leave unmended and no other
-  notice has named: no work node checkout it must go to can come, no seat takes it at all, or every seat that
-  could take it cannot be used now. The mark
+  notice has named: no work node checkout it must go to can come, no seat takes it at all, every seat that
+  could take it cannot be used now, or its launch waits for an earlier job to merge the same files. The mark
   is the reason's kind, kept as the settings row `queue_room_told:<item>`, and let go once the item starts or stands
   under another reason.
 - **An item no seat takes at all is told from here, unless the notice of its own label has told it.** An item of
@@ -4901,6 +4901,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job's question asked, one that does not say its asker tells of it itself (`bmo job ask` does: it hands every question to the supervisor as `question-for-supervisor`, and wakes the supervisor again on one it did not take up; the job service's `docs/cli.md`) | the orderer | instruction, from the events; withdrawn once a settling reply comes | `question-awaits-answer:<question>`, `question-awaits-answer:#<question>` |
 | A job's question the supervisor holds whose wait passed once, so it settles it or puts it to the owner before its recommendation settles it (`job-question-due-supervisor`); a question open with the owner past its due time (`job-question-due`) | the orderer | instruction, from the events | `job-question-due-supervisor:<question>` or `job-question-due:<question>`, and `…:#<question>` |
 | A job's question settled on its recommendation because its due time passed with no answer (a settling `reply.created` whose `source` is `recommendation`) | the orderer | instruction, from the events | `job-question-settled:<question>`, `job-question-settled:#<question>` |
+| A job whose stage has waited `room_wait_seconds` for an earlier job to merge the same files (`docs/api.md`, 「assignments and jobs」) | the orderer | instruction, from the minute pass, once for each wait | `job-waiting:<item>`, `job-waiting:#<item>` |
 | A job waiting for a road, for its card or for a slot of its role | the orderer | instruction, as the wait begins only for a wait with no end in sight (a road with no known reopening, no supply, no seat in the queue); a stage's wait for a busy agent it has not moved from once it has lasted `busy_seat_offer_seconds`; else when the wait has lasted `waitRetellSeconds`, and again at twice, four times and eight times that, then every `wait_retell_cap_seconds` (「A long wait is told again and raised」) | `job-waiting:<item>`, `job-waiting:#<item>` |
 | A job that has waited `waitRaiseSeconds`, unless the orderer's room is the owner's private room or bound to the item's scope | the private room of the ordering supervisor's account, beside the orderer's `job-waiting` | instruction, once for each wait | `job-waiting-long:<item>`, `job-waiting-long:#<item>` |
 | A job standing under review with no send running, owing a send agency itself | the orderer | instruction, from the minute pass, told again every `reviewRetellSeconds` while it waits (`docs/job-review.md`, 「The checks」) | `job-review-waiting:<item>`, `job-review-waiting:#<item>` |

@@ -3309,11 +3309,14 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   it and the answer needed, given with no check, no part and no result and never empty, else 400 `bad-request`, `results`, the files made for whoever asked for the work, each its `path` on the job's machine, its `name` and its `sha256`, at most `results_most` of them, and `didPart`, the number counted from 1 of the part the send carried out, which a send handed one part of several must name, else 409 `not-this-part`, and a send handed none must not, else 409 `no-part` (`docs/job-review.md`, 「Parts」), and `changes`, the code files an investigation's steps change, each its `repository` and its `path` from that repository's root. The answer's `changes` holds what was kept of an investigation's word, empty where it named none, and is absent for any other word. Files named at any other stage are refused 409 `not-investigation`, a repository agency does not know 400 `bad-request`, and an investigation naming none is not refused: it is noted once on the item.
 - **A job waits for an earlier job that changes the same files.** An item's files are the ones its investigation
   named beside the ones its branch changes, without the paths the settings row `same_files_passed` (else the
-  policy's) passes over; an item planned from another's investigation (`plan-from`) that named none takes that
+  policy's) passes over; a shared file a tool writes, as its first line or its holding nothing but digests says, is
+  no shared file; an item planned from another's investigation (`plan-from`) that named none takes that
   one's. Before its first implementation a job waits for every job at work, or merge still open, that began its own
   and shares a file, and for those waiting beside it that stand before it in the queue's order, until their change
-  is merged. It does not wait for a job that waits for it, and an item labelled `start-now=true` waits for nothing.
-  The job holds no seat meanwhile, and as the wait ends its checkouts are brought forward to their main. A
+  is merged. It does not wait for a job that waits for it, nor for one whose merge is held (its `merge-after` names
+  `release`, words that cannot be read or an item that can never merge, or it waits for such an item); an item labelled `start-now=true` waits for nothing.
+  The job holds no seat meanwhile; one that has waited `room_wait_seconds` (`policy/queue-idle.toml`) is told to
+  its item's orderer once as `job-waiting`, with what it waits for. As the wait ends its checkouts are brought forward to their main. A
   `plan-from` item is not launched while it would wait: `POST /jobs` refuses it 409 `same-files`, and the queue
   asks about it once it is free. A value that cannot be read holds nothing as a job comes to its implementation; a wait already standing that
   cannot be judged anew stands until a later pass. The queue's minute pass judges every
