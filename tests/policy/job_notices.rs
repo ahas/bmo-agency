@@ -29,6 +29,7 @@ fn the_orderer_chain_is_bounded_and_every_order_is_one_line_of_data_and_no_instr
     (&JOB_NOTICES.waiting_again_order, &["{item}", "{minutes}", "{why}"][..]),
     (&JOB_NOTICES.waiting_long_order, &["{item}", "{minutes}", "{why}"][..]),
     (&JOB_NOTICES.close_order, &["{item}", "{lease}"][..]),
+    (&JOB_NOTICES.merge_left_order, &["{item}", "{waits}"][..]),
     (&JOB_NOTICES.done_merged, &["{done}", "{merged}", "{standing}"][..]),
     (&JOB_NOTICES.deploy_order, &["{item}", "{merged}", "{standing}"][..]),
     (&JOB_NOTICES.standing_ready, &["{repositories}"][..]),

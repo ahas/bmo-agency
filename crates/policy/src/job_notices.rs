@@ -220,6 +220,8 @@ pub struct JobNotices {
   pub merge_wait_item: String,
   /// What a held job says it waits for where a part is `release`.
   pub merge_wait_release: String,
+  /// Work sent back out of its merge wait passed again and only its held merge is left: `{item}` and `{waits}`.
+  pub merge_left_order: String,
   /// A job whose first send went out: `{item}`, `{agent}` and `{model}`.
   pub started_order: String,
   /// A job standing `starting` past `starting_seconds`: `{item}`, `{minutes}` and `{why}`.

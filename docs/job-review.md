@@ -448,6 +448,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **A wait that cannot hold its merge is told to the item's orderer,** as `job-merge-wait`: an item that can
   never be merged, items that wait for one another, a part that is no condition, each of which keeps the merge
   held until the label changes; and a label set after the merge was permitted, which takes no permission back.
+- **Work sent back out of a merge wait waits on nothing while it goes again.** Where it passes again and its
+  merge is still held, the item's orderer is told once, as `job-merge-left`, that only the merge is left and what
+  it waits for.
 - **The close's send carries the notes of the verification.** A note a send of the verification already took
   stands behind the close's instruction, and one that bars the merge ends that send as blocked instead.
 

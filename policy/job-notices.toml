@@ -175,6 +175,9 @@ merge_wait_late = "its merge was already permitted"
 # `merge_wait_item` with `{item}`, and `merge_wait_release`.
 merge_wait_item = "Job#{item} to merge"
 merge_wait_release = "its supervisor to release it"
+# Told once where work sent back out of a merge wait passed again and its merge is still held: `{item}`, and
+# `{waits}`, what it waits for as above.
+merge_left_order = "Job#{item} passed again; only its merge is left, and it waits for {waits}"
 # The watch on memory recall (docs/agent-control.md, 「A recall that falls behind is told to the owner」): `{now}` and
 # `{was}`, the states; `{figures}`, `recall_figures` of the brain's last quarter hour where it answered, then
 # `recall_cuts`, the step recalls cut since the last read. The state is `cut` from `recall_cut_lines` of them.
