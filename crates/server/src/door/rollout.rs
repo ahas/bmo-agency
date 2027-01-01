@@ -684,11 +684,11 @@ fn adopt_thread(
   Ok(())
 }
 
-fn ending_of(reading: Reading) -> SurfaceEnding {
+pub fn ending_of(reading: Reading) -> SurfaceEnding {
   if reading.state == State::Interrupted {
     SurfaceEnding::Error("the send was interrupted".to_owned())
   } else if let Some(error) = reading.error {
-    SurfaceEnding::Error(error)
+    SurfaceEnding::Errored { error, kind: None }
   } else if reading.reply.text.is_empty() {
     SurfaceEnding::Error("codex wrote no answer".to_owned())
   } else {

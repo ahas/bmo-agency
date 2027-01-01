@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use agency_server::door::record::RequestUsage;
 use agency_server::door::rollout::*;
-use agency_server::door::surface::Run;
+use agency_server::door::surface::{Run, SurfaceEnding};
 use agency_server::now_ms;
 use agent_host::place::ResidentCommand;
 use serde_json::{Value, json};
@@ -107,6 +107,8 @@ fn a_failed_task_names_its_code_and_message_and_an_aborted_one_reads_interrupted
   assert_eq!(failed.reply.text, "");
   assert_eq!(error_text(&json!("plain")), "plain");
   assert_eq!(aborted.state, State::Interrupted);
+  // The model's own error ends the send as one it answered with, which a refusal is read from.
+  assert!(matches!(ending_of(failed), SurfaceEnding::Errored { .. }));
 }
 
 #[test]

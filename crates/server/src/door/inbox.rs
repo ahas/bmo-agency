@@ -559,7 +559,7 @@ fn ending_of(state: State, error: Option<String>, reply: Reply) -> SurfaceEnding
   if state == State::Interrupted {
     SurfaceEnding::Error("the send was interrupted".to_owned())
   } else if let Some(error) = error {
-    SurfaceEnding::Error(error)
+    SurfaceEnding::Errored { error, kind: None }
   } else if reply.text.is_empty() {
     SurfaceEnding::Error("the pane program wrote no answer".to_owned())
   } else {

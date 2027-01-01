@@ -252,6 +252,17 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
     ),
   };
 
+  // A supervisor's send picked up is refused by its model's side as one followed to its end is.
+  if flight.job.is_none() {
+    use agent_session::Scope;
+
+    let (_, scope) = crate::herdr_backend::scope_of(&SessionId(flight.session.clone()));
+
+    if matches!(scope, Scope::Room(_) | Scope::OwnRoom(_) | Scope::LiveTalk(_) | Scope::Agent) {
+      crate::road::end_closed(&mut end, &flight.run);
+    }
+  }
+
   if flight.job.is_none() {
     // A send no program's record names walked no road anybody could read.
     if let Some(chat_id) = flight.chat_id.filter(|_| !source.is_empty()) {

@@ -181,3 +181,31 @@ async fn a_road_s_closing_is_the_one_its_supply_ends_a_send_with() {
   consumer.down().await;
   serving.abort();
 }
+
+// A supply that is shut is a road that does not answer, though the person's own login is open: here the order
+// names the organisation alone, which holds nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_road_whose_supply_is_shut_answers_nothing() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = account_service().await;
+  let vars =
+    BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &vars);
+  let consumer = Consumer::stand().await;
+  let login = home.path().join("login").to_string_lossy().into_owned();
+
+  signed_in(std::path::Path::new(&login));
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  account(&scratch, "own", &login, Some(PERSON), None).await;
+  crate::support::rows::supervisor(scratch.db(), "u11", &[("owner_account", PERSON.into())]).await;
+  consumer.register(&ground);
+  consumer.answers("order", json!({ "sources": ["organisation"] }));
+
+  let read = road_read(front(ground).await).await;
+
+  assert_eq!(read["answers"], false, "{read}");
+  assert_eq!(read["closed"]["why"], "no-organisation", "{read}");
+  consumer.down().await;
+  serving.abort();
+}

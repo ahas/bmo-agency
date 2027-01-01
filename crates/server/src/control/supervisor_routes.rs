@@ -502,11 +502,13 @@ impl Route for SupervisorRoad {
       }
     };
     let resolution = road::resolve(call.ground(), &ask).await.map_err(Refused::failed)?;
-    let answers = refused.is_none() && resolution.road().is_some();
+    // A send ends closed where its supply is shut, whatever road the walk would then find.
+    let answers = shut.is_none() && resolution.road().is_some();
     let closing =
       (!answers).then(|| shut.as_ref().map_or_else(|| resolution.closing(), Closing::of_supply));
-    let reason = (!answers).then(|| {
-      refused.map_or_else(|| resolution.sentence(), |closed: crate::supply::Closed| closed.sentence)
+    let reason = (!answers).then(|| match (refused, shut) {
+      (None, Some(shut)) if resolution.road().is_some() => shut.sentence,
+      (refused, _) => refused.map_or_else(|| resolution.sentence(), |closed| closed.sentence),
     });
     // The road its next send goes out on: the first of its walk that can answer, else the one it runs on now.
     let going = resolution.going().map(|(_, entry)| entry.clone()).or_else(|| running.clone());
