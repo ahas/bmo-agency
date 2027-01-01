@@ -266,7 +266,6 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
       None,
     ),
   };
-
   end_refused(&mut end, flight);
 
   if flight.job.is_none() {
