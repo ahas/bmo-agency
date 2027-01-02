@@ -107,6 +107,67 @@ async fn with_claude_code_alone_each_role_takes_its_own_tier_once_and_a_gateway_
   assert_eq!(seat(&scratch, "screen-watcher").await.model.as_deref(), Some("deepseek-flash"));
 }
 
+// A login the program never ran on keeps no catalogue: the published one is picked from, and only then.
+#[tokio::test]
+async fn a_login_with_no_catalogue_yet_gives_the_first_roads_from_the_published_one() {
+  let asked = Arc::new(Mutex::new(0));
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let url = format!("http://{}/catalog.json", listener.local_addr().unwrap());
+  let counted = Arc::clone(&asked);
+  let served = tokio::spawn(async move {
+    let app = axum::Router::new().route(
+      "/catalog.json",
+      axum::routing::get(move || {
+        *counted.lock().unwrap() += 1;
+
+        async {
+          Json(json!({ "surfaces": { "cc": { "model_selector_config": [{ "models": [
+            { "id": "claude-opus-7", "section": "main" },
+            { "id": "claude-haiku-7", "section": "main" },
+          ] }] } } }))
+        }
+      }),
+    );
+
+    axum::serve(listener, app).await.unwrap();
+  });
+
+  for (with_file, reviewer) in [(true, "claude-haiku-5-5"), (false, "claude-haiku-7")] {
+    let scratch = Scratch::new().await;
+    let home = tempfile::tempdir().unwrap();
+
+    standalone(&home.path().join("data"));
+    let ground = ground_with(
+      scratch.db().clone(),
+      home.path(),
+      &BTreeMap::from([("BMO_CLAUDE_CATALOG_URL".to_owned(), url.clone())]),
+    );
+
+    store::seed::settle(scratch.db(), &agency_server::seeds::deployment(&ground.machine()))
+      .await
+      .unwrap();
+    crate::support::grounds::own_seeded_login(scratch.db()).await;
+    crate::support::grounds::signed_in(&home.path().join(".claude"));
+    scratch
+      .run(
+        r#"UPDATE "claude_accounts" SET "credential_path" = $1"#,
+        vec![home.path().join(".claude").to_string_lossy().into_owned().into()],
+      )
+      .await;
+
+    if with_file {
+      catalogue(home.path());
+    }
+
+    give(&ground).await.unwrap();
+
+    assert_eq!(seat(&scratch, "reviewer").await.model.as_deref(), Some(reviewer));
+    assert_eq!(*asked.lock().unwrap() > 0, !with_file, "asked only where no file stands");
+  }
+
+  served.abort();
+}
+
 #[tokio::test]
 async fn with_no_provider_no_role_is_given_a_road() {
   let scratch = Scratch::new().await;

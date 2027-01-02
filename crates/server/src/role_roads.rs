@@ -451,7 +451,7 @@ async fn models_of(
   }
 
   let provider = harness::named(&registration.provider).map_err(|refused| refused.error)?;
-  let offered = match harness::offered(Judging::of(ground), &ground.machine(), provider).await {
+  let offered = match harness::choosable(Judging::of(ground), &ground.machine(), provider).await {
     Ok(offered) => offered,
     Err(why) => {
       // A login that answers but has no catalogue read yet is waited for, not passed over for good.

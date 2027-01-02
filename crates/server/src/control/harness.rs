@@ -182,3 +182,21 @@ pub async fn offered(
 
   provider.offered(machine, dir.as_deref(), now_ms() as f64).await
 }
+
+/// What a person or a role may pick from: what the provider offers, and where that cannot be read the list its
+/// maker publishes, where it publishes one. A model already chosen is judged against `offered` alone.
+pub async fn choosable(
+  judging: Judging<'_>,
+  machine: &Machine,
+  provider: &dyn Provider,
+) -> Result<Offered, String> {
+  let why = match offered(judging, machine, provider).await {
+    Ok(offered) => return Ok(offered),
+    Err(why) => why,
+  };
+
+  match provider.published(machine, now_ms() as f64) {
+    Some(reading) => reading.await.map_err(|unread| format!("{why}; {unread}")),
+    None => Err(why),
+  }
+}

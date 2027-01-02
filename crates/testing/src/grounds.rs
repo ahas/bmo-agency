@@ -140,6 +140,8 @@ fn ground_at(
     ("HOME".to_owned(), home_path.clone()),
     ("BMO_TEST_HOME".to_owned(), home_path),
     ("PATH".to_owned(), "/nowhere".to_owned()),
+    // No test reads the published catalogue off the internet.
+    ("BMO_CLAUDE_CATALOG_URL".to_owned(), "http://127.0.0.1:9".to_owned()),
   ];
 
   env.extend(more.iter().map(|(name, value)| (name.clone(), value.clone())));

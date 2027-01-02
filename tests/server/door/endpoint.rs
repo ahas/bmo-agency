@@ -470,6 +470,41 @@ async fn a_send_on_the_gateway_opens_a_session_of_its_own_and_a_later_one_goes_o
   let _ = playing.await;
 }
 
+// A login the run names no directory for is the home's own, and its program would stop on its first-run screens.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_home_s_login_has_its_first_run_screens_marked_before_the_program_comes_up() {
+  let stage = stage().await;
+  let file = stage.home.path().join(".claude.json");
+
+  std::fs::write(&file, r#"{"theme":"light"}"#).unwrap();
+
+  let mut send = stage.resident("first-run");
+
+  send.env.remove("CLAUDE_CONFIG_DIR");
+  send.trusts_folder = false;
+
+  let place = Place::named(&stage.ground.roots.data, AGENT);
+  let mut watch = Quiet(stage.heard.clone());
+  let up = async {
+    while place.program().is_none() {
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+  };
+
+  stage
+    .bounded(async {
+      tokio::select! {
+        ending = put(&stage.ground, &send, &mut watch) => panic!("no program answers: {ending:?}"),
+        () = up => {}
+      }
+    })
+    .await;
+
+  let config: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+
+  assert_eq!((&config["hasCompletedOnboarding"], &config["theme"]), (&json!(true), &json!("light")));
+}
+
 // A send that runs the call clock, as a job's does, on a place whose start hook hands a compaction's words to
 // the program: the door types none, and what it does type, the alike-call telling, goes in as a notice.
 #[tokio::test(flavor = "multi_thread")]

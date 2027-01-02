@@ -381,6 +381,11 @@ person's run goes out inside its road is `docs/supply.md`.
   than an empty list.
 - **It is read from the first open account registered,** and from the machine's configuration directory where
   that login keeps none of its own.
+- **What is picked from falls back on the published list.** A login the CLI never ran on keeps no catalogue,
+  so where the login's cannot be read, the list a person or a role picks from is the one Anthropic publishes
+  (`policy/providers/claude-code.toml`, 「catalogue」), read over the network and kept for the life of the
+  process; a later read that fails serves the kept one, saying when it was read. It judges no model already
+  chosen: that stays with the login's own file.
 
 ## The owner's switch on a provider
 

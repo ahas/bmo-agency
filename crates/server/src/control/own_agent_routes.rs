@@ -250,7 +250,7 @@ pub(super) async fn open_models(
   person: i64,
 ) -> Result<Result<Vec<OfferedModel>, String>, Refused> {
   let name = provider.name();
-  let offered = match super::harness::offered(Judging::of(ground), machine, provider).await {
+  let offered = match super::harness::choosable(Judging::of(ground), machine, provider).await {
     Ok(offered) => offered,
     Err(why) => return Ok(Err(why)),
   };

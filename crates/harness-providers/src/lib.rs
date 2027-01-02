@@ -330,6 +330,14 @@ pub trait Provider: Sync {
     Box::pin(async move { Some(format!("{name} takes no subagent model.")) })
   }
 
+  /// The models its maker publishes for anyone to read, where it publishes a list: what is offered where a
+  /// login's own catalogue cannot be read.
+  fn published<'a>(&'a self, machine: &'a Machine, now_ms: f64) -> Option<Offering<'a>> {
+    let _ = (machine, now_ms);
+
+    None
+  }
+
   /// What it offers a tier mapping, read afresh at the moment given in epoch milliseconds.
   fn offered<'a>(
     &'a self,

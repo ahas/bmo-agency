@@ -32,6 +32,12 @@ fault = "This harness requires explicit effort"
 # and the ending of every file of the surface agency runs on (docs/model-tiers.md, 「The Claude catalogue」).
 dir = "cache/model-catalog"
 suffix = "-cc.json"
+# The catalogue Anthropic publishes for anyone, asked where a login's own cannot be read, the variable a
+# test names a stand-in's address in, how long one read waits and how long a read one stands.
+url = "https://downloads.claude.ai/model-catalog/v1/catalog.json"
+url_env = "BMO_CLAUDE_CATALOG_URL"
+wait_seconds = 10
+refresh_seconds = 3600
 
 [launch]
 # The variables every line of it sets for its part: git's status kept out of the prompt; the

@@ -2,6 +2,8 @@
 //! history's prompts forgotten.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use harness_providers::claude_code::*;
 use harness_providers::{Machine, Provider};
@@ -295,4 +297,49 @@ fn a_session_and_its_prompts_are_looked_for_under_the_machines_own_configuration
 
   assert_eq!(ClaudeCode.forget_prompts(&machine, &logins, home, Some("s1")).unwrap(), 1);
   assert_eq!(std::fs::read_to_string(login.join(HISTORY)).unwrap(), "");
+}
+
+#[tokio::test]
+async fn the_published_catalogue_is_kept_and_what_is_kept_says_when_it_was_read_once_it_cannot_be_again() {
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let url = format!("http://{}/catalog.json", listener.local_addr().unwrap());
+  let up = Arc::new(AtomicBool::new(true));
+  let answering = Arc::clone(&up);
+  let served = tokio::spawn(async move {
+    let app = axum::Router::new().route(
+      "/catalog.json",
+      axum::routing::get(move || {
+        let up = answering.load(Ordering::SeqCst);
+
+        async move {
+          if !up {
+            return Err(axum::http::StatusCode::BAD_GATEWAY);
+          }
+
+          Ok(axum::Json(json!({ "surfaces": { "cc": { "model_selector_config": [{ "models": [
+            { "id": "claude-sonnet-7", "section": "main" },
+          ] }] } } })))
+        }
+      }),
+    );
+
+    axum::serve(listener, app).await.unwrap();
+  });
+  let machine =
+    Machine::with_env([("BMO_CLAUDE_CATALOG_URL".to_owned(), url)], std::path::PathBuf::from("/nowhere"));
+  let read = async |now_ms: f64| {
+    let offered = ClaudeCode.published(&machine, now_ms).unwrap().await.unwrap();
+
+    (
+      offered.models.into_iter().map(|model| model.id).collect::<Vec<_>>(),
+      offered.stale_read_at,
+    )
+  };
+  let sonnet = vec!["claude-sonnet-7".to_owned()];
+
+  assert_eq!(read(1_000.0).await, (sonnet.clone(), None));
+  up.store(false, Ordering::SeqCst);
+  assert_eq!(read(2_000.0).await, (sonnet.clone(), None), "a fresh read stands");
+  assert_eq!(read(10_000_000.0).await, (sonnet, Some(1_000.0)));
+  served.abort();
 }

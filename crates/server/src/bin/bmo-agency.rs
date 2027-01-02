@@ -815,11 +815,10 @@ async fn status_verb(data_root: &std::path::Path, asked: agent_status::Asked) ->
   // A standing input that cannot be read is an empty one: the hook never stands in the program's way.
   let input = standing_input();
   let env: BTreeMap<String, String> = std::env::vars().collect();
-  let machine = Machine::of_process(data_root);
+  // A resident program may run without HOME, and every hook must still know the home.
+  let machine = Machine::of_process(data_root).with_user_home();
 
   if asked.kind == SHELL_KIND {
-    // A resident program may run without HOME, and the guards must still know the home.
-    let machine = machine.with_user_home();
     let home = machine.var("HOME").unwrap_or_default().to_owned();
     let job = job_guard::StoreGround::new(data_root, machine);
     let answer = agent_status::shell_hook(&input, asked.refuses, &home, &job).await;

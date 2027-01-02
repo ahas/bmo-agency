@@ -507,7 +507,7 @@ impl Route for ProviderModels {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = call.param("providerName").unwrap_or_default().to_owned();
     let provider = named(&name)?;
-    let offered = harness::offered(Judging::of(call.ground()), call.machine(), provider)
+    let offered = harness::choosable(Judging::of(call.ground()), call.machine(), provider)
       .await
       .map_err(|why| Refused::new(StatusCode::SERVICE_UNAVAILABLE, why))?;
     let sizes = model_sizes(call.ground(), provider, &name).await?;

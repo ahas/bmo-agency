@@ -4501,6 +4501,8 @@ as a failure. The jobs tool on a node answers the same way.
 Agency reaches upstreams through what their repositories publish (the machines and the master of cards through
 the slots they fill, below): brain,
 pocket, testbed, gate and chat through their clients.
+Anthropic's published model catalogue is read where a login keeps none (`docs/provider-order.md`, 「The Claude
+catalogue」).
 The tool host that serves the marketplace is registered with agency's loopback address as the receiver of installed
 items (`PUT /item-receiver`) as the server of the machine's own data root stands and every
 `copies_seconds` after. It is also asked to keep an account's copies (`POST /catalogue/{ownerAccount}/keep`), for

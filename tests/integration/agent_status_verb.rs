@@ -145,6 +145,29 @@ async fn the_hook_records_what_it_is_handed_and_answers_the_status_line() {
   assert!(read_run(hook.path()).unwrap().ended_at.is_some());
 }
 
+/// the command an agent's program runs, handed no HOME and no config dir, still records its status line
+#[test]
+fn the_status_command_records_for_a_program_started_without_a_home() {
+  let hook = Hook::new();
+
+  begin_run(hook.path(), "worker-job-7", "job seven", now(), BTreeMap::new()).unwrap();
+
+  let mut child = std::process::Command::new(crate::support::binary::path("bmo-agency"))
+    .args(["agent-status", "status", "--place"])
+    .arg(hook.path())
+    .env_clear()
+    .envs(&hook.env)
+    .stdin(std::process::Stdio::piped())
+    .stdout(std::process::Stdio::null())
+    .spawn()
+    .unwrap();
+
+  std::io::Write::write_all(&mut child.stdin.take().unwrap(), br#"{"session_id":"s"}"#).unwrap();
+
+  assert!(child.wait().unwrap().success());
+  assert_eq!(read_status(hook.path(), 0).len(), 1);
+}
+
 /// a compaction of the main conversation is answered with the words to read again, a chat's as the chat's line
 #[tokio::test]
 async fn a_compaction_s_start_hands_the_program_the_words_to_read_again() {

@@ -541,7 +541,8 @@ impl<W: Watch> Door<'_, W> {
     self.time_words().await;
   }
 
-  // A run that trusts its folder has the folder written as trusted, in the file its own login reads,
+  // Every program's login has its first-run screens marked as passed before it comes up, since they swallow
+  // the words sent to it. A run that trusts its folder has the folder written as trusted, in the file its own login reads,
   // before any program comes up in it, so the question never stands; a run handed an API key has the key
   // written there as one to use, so the question whether to use it never stands either.
   pub(super) async fn trust_here(&mut self) {
@@ -554,6 +555,11 @@ impl<W: Watch> Door<'_, W> {
     }
 
     self.approve_key_here().await;
+
+    let file = self.trust_config.clone();
+
+    // A mark that cannot be written leaves the program on its first-run screen, which the send's own read shows.
+    let _ = tokio::task::spawn_blocking(move || mark_onboarded(&file)).await;
 
     if !self.send.trusts_folder {
       return;

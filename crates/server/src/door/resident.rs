@@ -82,7 +82,7 @@ use crate::now_ms;
 use crate::person_nodes::wait_bound_of;
 use crate::places::Ground;
 use crate::places::home::{Home, METADATA_SOURCE, short_title};
-use crate::places::trust::{Trust, approve_key, config_file, trust_folder};
+use crate::places::trust::{Trust, approve_key, config_file, mark_onboarded, trust_folder};
 use crate::supervisor_run::own_rooms::live_place_room;
 use crate::usage_windows::{TokenReadings, account_on_token};
 use crate::verbs::talk_guard;

@@ -167,6 +167,11 @@ pub struct Catalogue {
   pub dir: String,
   /// The ending of every file of the surface agency runs on.
   pub suffix: String,
+  /// The published catalogue's address, and the variable a stand-in's address is named in.
+  pub url: String,
+  pub url_env: String,
+  pub wait_seconds: u64,
+  pub refresh_seconds: u64,
 }
 
 /// The model a road may name for its subagents (docs/provider-order.md, 「The subagent model」).

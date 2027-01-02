@@ -81,6 +81,8 @@ flowchart TD
   - A directory with no such file, nothing that parses, or a catalogue naming no model is a refusal.
   - Each model carries its id, whether the CLI serves it or has superseded it, and the efforts its entry
     names; the catalogue carries when it was fetched and when the CLI holds it stale.
+  - The published catalogue is what is picked from where the login's cannot be read (`docs/provider-order.md`,
+    「The Claude catalogue」).
 - **The registered models:** the offered registrations, each with an address or naming a card service,
   out of the archive.
 
@@ -92,4 +94,5 @@ flowchart TD
   - a balance's stand-in address in `BMO_DEEPSEEK_BALANCE_URL` or `BMO_OPENROUTER_BALANCE_URL`, and the
     stand-in address of OpenRouter's request allowance in `BMO_OPENROUTER_REQUESTS_URL`
     (`docs/usage-windows.md`, 「Balances」);
-  - a catalogue file under the login's configuration directory.
+  - a catalogue file under the login's configuration directory, and the published catalogue's stand-in
+    address in `BMO_CLAUDE_CATALOG_URL`.

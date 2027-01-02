@@ -18,7 +18,7 @@ use crate::supply::withheld::{self, Withheld};
 async fn listed(ground: &Ground, machine: &Machine, provider: &str) -> Result<Vec<String>, Refused> {
   let named = super::harness::named(provider)?;
 
-  Ok(match super::harness::offered(Judging::of(ground), machine, named).await {
+  Ok(match super::harness::choosable(Judging::of(ground), machine, named).await {
     Ok(offered) => offered.models.into_iter().map(|model| model.id).collect(),
     Err(why) => {
       eprintln!("agency: the models of {provider} were not listed for the withheld models: {why}");

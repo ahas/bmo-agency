@@ -207,6 +207,8 @@ fn program(binaries: &Binaries, name: &str, home: &Path, data: &Path, store: &st
     .env("BMO_ARCHIVE_URL", store)
     .env("AGENCY_CONTROL_TOKEN", token)
     .env("BMO_TEST_GROUND", "1")
+    // No test reads the published catalogue off the internet.
+    .env("BMO_CLAUDE_CATALOG_URL", "http://127.0.0.1:9")
     // The server removes old session folders from its temporary folder: never the machine's own.
     .env("CLAUDE_CODE_TMPDIR", home.join("tmp"))
     .stdin(Stdio::null())

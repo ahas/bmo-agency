@@ -4,7 +4,8 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::Duration;
 
 use policy::providers::Declared;
 use policy::providers::claude_code::CLAUDE_CODE;
@@ -429,24 +430,105 @@ impl Provider for ClaudeCode {
     Box::pin(async move {
       let dir = config_dir.ok_or("the Claude catalogue is read under a login's configuration directory")?;
       let read = catalogue(dir)?;
-      let every = &CLAUDE_CODE.declared.effort.words;
-      let models = read.models.iter().map(|model| OfferedModel {
-        id: model.id.clone(),
-        efforts: if model.efforts.is_empty() { every } else { &model.efforts }
-          .iter()
-          .cloned()
-          .map(Some)
-          .collect(),
-        free: None,
-        in_service: Some(model.in_service),
-      });
 
-      Ok(Offered {
-        models: models.collect(),
-        stale_read_at: read.stale(now_ms).then_some(read.fetched_at),
-      })
+      Ok(offering(&read.models, read.stale(now_ms).then_some(read.fetched_at)))
     })
   }
+
+  fn published<'a>(&'a self, machine: &'a Machine, now_ms: f64) -> Option<Offering<'a>> {
+    Some(Box::pin(published(machine, now_ms)))
+  }
+}
+
+// What a catalogue's models offer an order's entry.
+fn offering(models: &[Model], stale_read_at: Option<f64>) -> Offered {
+  let every = &CLAUDE_CODE.declared.effort.words;
+  let offered = models.iter().map(|model| OfferedModel {
+    id: model.id.clone(),
+    efforts: if model.efforts.is_empty() { every } else { &model.efforts }
+      .iter()
+      .cloned()
+      .map(Some)
+      .collect(),
+    free: None,
+    in_service: Some(model.in_service),
+  });
+
+  Offered {
+    models: offered.collect(),
+    stale_read_at,
+  }
+}
+
+// The published catalogue as it was last read, kept for the life of the process.
+struct Published {
+  url: String,
+  models: Vec<Model>,
+  read_at: f64,
+}
+
+static PUBLISHED: Mutex<Option<Published>> = Mutex::new(None);
+
+// The published catalogue's models: the read kept while it is fresh, read again after, and the one kept, said
+// with when it was read, where reading again fails.
+async fn published(machine: &Machine, now_ms: f64) -> Result<Offered, String> {
+  let declared = &CLAUDE_CODE.catalogue;
+  let url = machine.var(&declared.url_env).unwrap_or(&declared.url);
+  let held = || {
+    let kept = PUBLISHED.lock().unwrap_or_else(PoisonError::into_inner);
+
+    kept
+      .as_ref()
+      .filter(|kept| kept.url == url)
+      .map(|kept| (kept.models.clone(), kept.read_at))
+  };
+
+  if let Some((models, read_at)) = held()
+    && now_ms - read_at < declared.refresh_seconds as f64 * 1000.0
+  {
+    return Ok(offering(&models, None));
+  }
+
+  match read_published(url).await {
+    Ok(models) => {
+      let offered = offering(&models, None);
+
+      *PUBLISHED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Published {
+        url: url.to_owned(),
+        models,
+        read_at: now_ms,
+      });
+
+      Ok(offered)
+    }
+    Err(why) => held()
+      .map(|(models, read_at)| offering(&models, Some(read_at)))
+      .ok_or_else(|| format!("the published model catalogue could not be read: {why}")),
+  }
+}
+
+async fn read_published(url: &str) -> Result<Vec<Model>, String> {
+  let wait = Duration::from_secs(CLAUDE_CODE.catalogue.wait_seconds);
+  let said = |why: reqwest::Error| why.without_url().to_string();
+  let payload: Value = reqwest::Client::builder()
+    .timeout(wait)
+    .build()
+    .map_err(said)?
+    .get(url)
+    .send()
+    .await
+    .and_then(reqwest::Response::error_for_status)
+    .map_err(said)?
+    .json()
+    .await
+    .map_err(said)?;
+  let models = models(payload.pointer("/surfaces/cc/model_selector_config/0/models"));
+
+  if models.is_empty() {
+    return Err("it names no model".to_owned());
+  }
+
+  Ok(models)
 }
 
 // The sentence an advisor the model is not paired with is refused with, naming the model a family word stands for.
@@ -507,8 +589,8 @@ fn aliases(payload: &Value) -> BTreeMap<String, String> {
     .collect()
 }
 
-fn models(payload: &Value) -> Vec<Model> {
-  let Some(rows) = payload.pointer("/catalog/config/models").and_then(Value::as_array) else {
+fn models(rows: Option<&Value>) -> Vec<Model> {
+  let Some(rows) = rows.and_then(Value::as_array) else {
     return Vec::new();
   };
 
@@ -568,7 +650,7 @@ pub fn catalogue(config_dir: &Path) -> Result<Catalogue, String> {
 
     match parsed {
       Ok(payload) => read.push(Catalogue {
-        models: models(&payload),
+        models: models(payload.pointer("/catalog/config/models")),
         aliases: aliases(&payload),
         fetched_at: finite(payload.get("fetchedAt")),
         stale_at: finite(payload.get("staleAt")),
