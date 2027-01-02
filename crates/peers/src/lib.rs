@@ -100,13 +100,13 @@ impl PeerAddress {
   }
 }
 
-/// Whether a failure of a call is the service refusing its credential, 401 or 403.
+/// The status a failure of a call says the service refused the key with, none for any other failure.
 pub trait Refusal {
-  fn refused(&self) -> bool;
+  fn refused_key(&self) -> Option<u16>;
 }
 
 /// A published client under agency's key, and under the old token a service not yet on a release that takes keys
-/// still answers to: a call the service refuses 401 or 403 under the key is made once more under the old token, and
+/// still answers to: a call whose key the service refuses is made once more under the old token, and
 /// the answer of that second call stands. Without an old token the first answer stands. Neither is printed.
 pub struct Keyed<C> {
   callee: &'static str,
@@ -146,10 +146,11 @@ impl<C> Keyed<C> {
 }
 
 /// One call of a `Keyed` client, a future to await: `$call` is a future that asks `$client` and answers a `Result` whose
-/// error is a `Refusal`, made under the key and once more under the old token where the first is refused. The call is
+/// error is a `Refusal`, made under the key and once more under the old token where the key is refused, `$name` being
+/// what the retry's line calls it. The call is
 /// written once and stands twice, so a future that borrows the client needs no closure to be handed to.
 macro_rules! keyed_call {
-  ($keyed:expr, $client:ident => $call:expr) => {
+  ($keyed:expr, $name:literal, $client:ident => $call:expr) => {
     async {
       let keyed = &$keyed;
       let answer = {
@@ -158,9 +159,11 @@ macro_rules! keyed_call {
         $call.await
       };
 
-      match (&answer, keyed.old()) {
-        (Err(why), Some(old)) if $crate::Refusal::refused(why) => {
-          credential::say_retried(keyed.callee());
+      let refused = answer.as_ref().err().and_then($crate::Refusal::refused_key);
+
+      match (refused, keyed.old()) {
+        (Some(status), Some(old)) => {
+          credential::say_retried(keyed.callee(), $name, status);
 
           let $client = old;
 

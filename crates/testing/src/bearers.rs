@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -30,6 +30,8 @@ struct Held {
   heard: Mutex<Vec<Heard>>,
   accepted: Vec<String>,
   refusal: StatusCode,
+  /// Whether a refusal says the key was taken, as a unit refusing a person does.
+  key_taken: bool,
 }
 
 /// A callee standing on a free port.
@@ -41,10 +43,20 @@ pub struct Callee {
 impl Callee {
   /// A callee that accepts the bearers `accepted` and refuses every other, or none at all, with `refusal`.
   pub async fn accepting(accepted: &[&str], refusal: u16) -> Self {
+    Self::standing(accepted, refusal, false).await
+  }
+
+  /// A callee that refuses every call 403 saying the key was taken, as a unit refusing a person does.
+  pub async fn refusing_person() -> Self {
+    Self::standing(&[], 403, true).await
+  }
+
+  async fn standing(accepted: &[&str], refusal: u16, key_taken: bool) -> Self {
     let held = Arc::new(Held {
       heard: Mutex::default(),
       accepted: accepted.iter().map(|token| (*token).to_owned()).collect(),
       refusal: StatusCode::from_u16(refusal).unwrap(),
+      key_taken,
     });
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
@@ -111,7 +123,16 @@ async fn take(
 
   match bearer {
     Some(bearer) if held.accepted.contains(&bearer) => Json(accepted()).into_response(),
-    _ => (held.refusal, Json(json!({ "code": "unauthorized", "error": "refused" }))).into_response(),
+    _ => {
+      let mut refused =
+        (held.refusal, Json(json!({ "code": "unauthorized", "error": "refused" }))).into_response();
+
+      if held.key_taken {
+        refused.headers_mut().insert("key-taken", HeaderValue::from_static("1"));
+      }
+
+      refused
+    }
   }
 }
 

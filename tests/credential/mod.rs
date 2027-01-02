@@ -34,6 +34,15 @@ async fn a_callee_on_its_old_release_answers_the_second_try_under_the_old_token(
 }
 
 #[tokio::test]
+async fn a_refusal_that_says_the_key_was_taken_stands_after_one_try() {
+  let callee = Callee::refusing_person().await;
+  let answer = both().send(Client::new().get(format!("{}/items", callee.address))).await.unwrap();
+
+  assert_eq!(answer.status(), StatusCode::FORBIDDEN);
+  assert_eq!(callee.bearers(), carrying(&[KEY]));
+}
+
+#[tokio::test]
 async fn a_callee_that_takes_the_key_is_asked_once_and_never_under_the_old_token() {
   let callee = Callee::new().await;
   let answer = both().send(Client::new().get(format!("{}/items", callee.address))).await.unwrap();
@@ -102,16 +111,17 @@ fn neither_credential_is_in_what_a_credential_prints() {
   assert!(!shown.contains(KEY) && !shown.contains(OLD), "{shown}");
 }
 
-// The test run in a process of its own, whose output is read: a callee refusing the key three times.
+// The test run in a process of its own, whose output is read: a callee refusing the key, asked twice on one route
+// and once on another, with a number and a query in the path.
 const CHILD: &str = "CREDENTIAL_TEST_CHILD";
 
 #[tokio::test]
-async fn the_refusal_of_the_key_is_said_once_for_a_callee_and_names_no_credential() {
+async fn the_refusal_of_the_key_is_said_once_for_each_route_and_names_no_credential() {
   if std::env::var_os(CHILD).is_some() {
     let callee = Callee::old(401).await;
 
-    for _ in 0..3 {
-      both().send(Client::new().get(format!("{}/items", callee.address))).await.unwrap();
+    for path in ["items/7?word=secret-query", "items/8", "rooms"] {
+      both().send(Client::new().get(format!("{}/{path}", callee.address))).await.unwrap();
     }
 
     return;
@@ -119,7 +129,7 @@ async fn the_refusal_of_the_key_is_said_once_for_a_callee_and_names_no_credentia
 
   let ran = Command::new(std::env::current_exe().unwrap())
     .args([
-      "credential::the_refusal_of_the_key_is_said_once_for_a_callee_and_names_no_credential",
+      "credential::the_refusal_of_the_key_is_said_once_for_each_route_and_names_no_credential",
       "--exact",
       "--nocapture",
     ])
@@ -129,10 +139,7 @@ async fn the_refusal_of_the_key_is_said_once_for_a_callee_and_names_no_credentia
   let said = format!("{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
 
   assert!(ran.status.success(), "{said}");
-  assert_eq!(
-    said.matches("refused the key and was asked again under its old token").count(),
-    1,
-    "{said}"
-  );
-  assert!(!said.contains(KEY) && !said.contains(OLD), "{said}");
+  assert_eq!(said.matches("for GET /items/*, retried under the old token").count(), 1, "{said}");
+  assert_eq!(said.matches("for GET /rooms, retried under the old token").count(), 1, "{said}");
+  assert!(!said.contains(KEY) && !said.contains(OLD) && !said.contains("secret-query"), "{said}");
 }

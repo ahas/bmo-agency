@@ -47,7 +47,9 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   `AGENCY_CONTROL_PORT` names (3220 where it names none), under `Authorization: Bearer <bearer>`: a unit's key, the
   token `AGENCY_CONTROL_TOKEN` holds (the old token a key is followed by: `docs/account-isolation.md`, 「A unit's
   key」) or, on the routes below, a run's session token. A request with no bearer, or one the server cannot take for
-  any of them, is answered 401, as is any such bearer on a path no route answers.
+  any of them, is answered 401. A path no route answers is answered 404 to a key the account service knows and 401
+  to any other such bearer. The answer to a key let in carries `Key-Taken: 1`, unless it refuses the key for what the
+  unit holds (the platform's own, a node record), so a caller reads a 403 carrying it as no refusal of the key.
 - **A client reads the port from the data root's `env/agency.env`** where its own environment names none.
 - **A route a run calls for itself also takes the run's session token,** the `BMO_MCP_TOKEN` the tool host
   issued the run's program (`docs/tools.md`, 「The session record」), since a run's program is handed no
@@ -322,7 +324,7 @@ where the consumer checks a bearer, `token`. A point that declares it outlives a
 `room-queue` and the job pipeline's four — keeps its address in the store's settings and its token in a file under
 the data root's `env/`, `agency-hooks/<point>.token`, and is registered again from them as the server starts;
 taking it away removes both. A consumer standing on this machine's loopback is asked under agency's key first, its
-registered token sent only where it refuses the key 401 or 403; a consumer elsewhere is sent its registered token
+registered token sent only where it refuses the key (401, or a 403 carrying no `Key-Taken`); a consumer elsewhere is sent its registered token
 alone. `road-verbs` is what agency asks a room's road, for a caller that holds its words to the verbs that road
 performs.
 

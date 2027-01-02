@@ -133,14 +133,8 @@ pub struct PublishedGate {
 }
 
 impl Refusal for bmo_gate_client::ClientFailure {
-  fn refused(&self) -> bool {
-    matches!(
-      self,
-      Self::Answered {
-        status: 401 | 403,
-        ..
-      }
-    )
+  fn refused_key(&self) -> Option<u16> {
+    bmo_gate_client::ClientFailure::refused_key(self)
   }
 }
 
@@ -178,7 +172,7 @@ impl PublishedGate {
       audience: None,
     };
 
-    keyed_call!(self.client, client => client.reference(&ask))
+    keyed_call!(self.client, "reference", client => client.reference(&ask))
       .await
       .map(|answer| answer.entries)
       .map_err(fault)
@@ -219,7 +213,7 @@ impl Gate for PublishedGate {
 
   fn kinds<'a>(&'a self) -> Asking<'a, Option<Vec<bmo_gate_client::Gate>>> {
     Box::pin(async move {
-      keyed_call!(self.client, client => client.gates())
+      keyed_call!(self.client, "gates", client => client.gates())
         .await
         .map(|page| Some(page.items))
         .map_err(fault)
@@ -234,7 +228,7 @@ impl Gate for PublishedGate {
         note: None,
       };
 
-      keyed_call!(self.client, client => client.translate(&ask))
+      keyed_call!(self.client, "translate", client => client.translate(&ask))
         .await
         .map(|answer| answer.readings)
         .map_err(fault)

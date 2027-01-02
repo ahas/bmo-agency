@@ -1,34 +1,27 @@
 //! The credential agency calls a unit with (docs/api.md, 「Calls agency makes」). A unit that takes keys is called
 //! under agency's own key first. While the units of a deployment go live one after another, one that is still on its
-//! old release knows only the token the deployment named for it, and refuses the key 401 or 403; the same request is
-//! then sent once more under that old token, and the answer of the second try stands. A callee that refuses the old
+//! old release knows only the token the deployment named for it, and refuses the key, 401 or a 403 that does not say
+//! the key was taken; the same request is then sent once more under that old token, and the answer of the second try
+//! stands. A callee that refuses the old
 //! token too, or a credential with no old token, keeps its refusal: never a third try.
 //!
 //! The request is built once and sent as built: its body is buffered, so the second try is the same request with
 //! another bearer. A request whose body cannot be replayed is sent once. Neither credential is printed or logged.
 
-use std::collections::BTreeSet;
 use std::fmt;
-use std::sync::{Mutex, PoisonError};
 
+use bmo_chain::{KEY_TAKEN, OldTokenLines, call_shape, refuses_key};
 use reqwest::header::{AUTHORIZATION, HeaderValue};
-use reqwest::{RequestBuilder, Response, StatusCode};
+use reqwest::{RequestBuilder, Response};
 
-// The callees whose refusal of the key was said already, so it is said once for each in a process.
-static SAID: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+// The calls said already to have been made again, each said once in a process.
+static SAID: OldTokenLines = OldTokenLines::new();
 
-/// Whether a status refuses the credential a request carried: unauthorized, or forbidden.
-pub fn refuses_credential(status: StatusCode) -> bool {
-  matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
-}
-
-/// Says that `callee` refused the key and was asked again under its old token: once for each callee in this process,
-/// and with no credential in it.
-pub fn say_retried(callee: &'static str) {
-  let first = SAID.lock().unwrap_or_else(PoisonError::into_inner).insert(callee);
-
-  if first {
-    eprintln!("agency: the {callee} refused the key and was asked again under its old token");
+/// Says that `callee` refused the key with `status` for `call` and was asked again under its old token: once for
+/// each in this process, and with no credential in it. `call` is a shape or a name, never anything a request carried.
+pub fn say_retried(callee: &str, call: &str, status: u16) {
+  if let Some(line) = SAID.line(callee, call, status) {
+    eprintln!("agency: {line}");
   }
 }
 
@@ -69,17 +62,20 @@ impl Credential {
   }
 
   /// `request` sent under this credential, a bearer of its own put on it here: the answer of the key, or, where the
-  /// callee refused the key with 401 or 403 and an old token is named, the answer of the same request sent again
-  /// under the old token.
+  /// callee refused the key (401, or a 403 carrying no `Key-Taken`) and an old token is named, the answer of the same
+  /// request sent again under the old token.
   pub async fn send(&self, request: RequestBuilder) -> Result<Response, reqwest::Error> {
     let (client, built) = request.bearer_auth(&self.token).build_split();
     let first = built?;
     let again = self.old.as_deref().and_then(|old| Some((first.try_clone()?, bearer(old)?)));
+    let call = call_shape(first.method().as_str(), first.url().path());
     let answer = client.execute(first).await?;
+    let status = answer.status().as_u16();
+    let refused = refuses_key(status, answer.headers().contains_key(KEY_TAKEN));
 
     match again {
-      Some((mut again, old)) if refuses_credential(answer.status()) => {
-        say_retried(self.callee);
+      Some((mut again, old)) if refused => {
+        say_retried(self.callee, &call, status);
         again.headers_mut().insert(AUTHORIZATION, old);
 
         client.execute(again).await

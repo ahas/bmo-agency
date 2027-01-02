@@ -219,7 +219,13 @@ pub struct Refused {
   /// Who may do what was refused and what to do instead, where the refusal says (bmo-app-sdk's
   /// `docs/service.md`, 「Refusals and notices」); boxed, as every route's result carries a refusal's size.
   pub recourse: Option<Box<Recourse>>,
+  /// Whether the unit's key itself holds too little for the call, so the answer does not say the key was taken.
+  of_key: bool,
 }
+
+/// Left on an answer that refuses the key for what it holds.
+#[derive(Clone, Copy)]
+struct KeyRefused;
 
 /// Who may do what a refusal refused, and the step the caller takes instead, each where the refusal says one.
 #[derive(Debug)]
@@ -243,7 +249,15 @@ impl Refused {
       code: None,
       field: None,
       recourse: None,
+      of_key: false,
     }
+  }
+
+  /// The same refusal, being one of what the unit's key holds.
+  #[must_use]
+  pub fn of_key(mut self) -> Self {
+    self.of_key = true;
+    self
   }
 
   /// The same refusal naming the field of the body it refuses.
@@ -272,6 +286,7 @@ impl Refused {
       code: None,
       field: None,
       recourse: None,
+      of_key: false,
     }
   }
 
@@ -306,6 +321,7 @@ impl From<bmo_app_service::Refused> for Refused {
           next: refusal.next,
         })
       }),
+      of_key: false,
     }
   }
 }
@@ -357,7 +373,13 @@ impl IntoResponse for Refused {
       }
     }
 
-    (self.status, Json(body)).into_response()
+    let mut answer = (self.status, Json(body)).into_response();
+
+    if self.of_key {
+      answer.extensions_mut().insert(KeyRefused);
+    }
+
+    answer
   }
 }
 
@@ -916,7 +938,8 @@ impl Front {
   /// the record the tool host keeps for the token it carries; else a unit calling under its own key, which the account
   /// service answers by the door of the route and the person the call names (`door`, `person`). A call carrying no
   /// bearer, or a bearer none of these takes where the account service is not named, is refused 401; a key the
-  /// account service does not hold for the door is refused 403. An empty control token is no token, and matches
+  /// account service does not hold for the door is refused 403. A path no route answers has no door, so a key the
+  /// account service knows passes to its 404 and any other bearer is refused 401. An empty control token is no token, and matches
   /// nothing.
   async fn bearer(
     &self,
@@ -945,18 +968,19 @@ impl Front {
       });
     }
 
-    // A path no route answers has no door to judge a key by, so any other bearer is refused 401 on it.
-    let door = match route {
-      Some(route) => crate::designed::Door::of(&route.method(), route.path()),
-      None => return Err(unauthorized()),
+    let caller = match route {
+      Some(route) => {
+        let door = crate::designed::Door::of(&route.method(), route.path());
+
+        crate::designed::judge(&self.ground, &given, &door, person).await?
+      }
+      None => crate::designed::known(&self.ground, &given).await?,
     };
 
-    crate::designed::judge(&self.ground, &given, &door, person)
-      .await
-      .map(|caller| Bearer::Caller {
-        caller,
-        key: Key(given),
-      })
+    Ok(Bearer::Caller {
+      caller,
+      key: Key(given),
+    })
   }
 }
 
@@ -998,6 +1022,21 @@ async fn dispatch(State(front): State<Arc<Front>>, request: Request) -> Response
     Err(refused) => return refused.into_response(),
   };
 
+  let keyed = matches!(bearer, Bearer::Caller { .. });
+  let mut answer = taken(&front, request, found, bearer).await;
+
+  if keyed && answer.extensions().get::<KeyRefused>().is_none() {
+    answer.headers_mut().insert(bmo_chain::KEY_TAKEN, header::HeaderValue::from_static("1"));
+  }
+
+  answer
+}
+
+// The route a path matched, and what the path held at each of its names.
+type Found = (&'static dyn Answers, Vec<(String, String)>);
+
+// A request whose bearer was taken, answered by its route.
+async fn taken(front: &Front, request: Request, found: Option<Found>, bearer: Bearer) -> Response {
   // A server that drains takes no new call; its caller asks again once the next server stands
   // (docs/api.md, 「health」, the drain).
   if front.ground.drain.draining() {

@@ -10,6 +10,7 @@ use agency_server::designed::{Door, RELATIONS, declare, judge, lines, read};
 use axum::http::{HeaderMap, Method, Uri};
 use tool_call::account_service::{AccountService, Mode};
 
+use crate::support::access::front;
 use crate::support::grounds::seeded;
 use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
@@ -392,4 +393,39 @@ async fn the_caller_checks_of_one_account_service_reuse_one_connection() {
   }
 
   assert_eq!(peers.lock().unwrap().len(), 1, "every check opened a connection of its own");
+}
+
+// A unit tries again under an older token only where the answer does not say its key was taken.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_path_no_route_answers_is_not_found_to_a_known_key_and_a_taken_key_is_said() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let data = home.path().join("data");
+  let stub = Stub::on(scratch.db(), &data).await;
+
+  stub.key("web-key", "web").key("narrow-key", "unit-a");
+  declare(&service(&stub, Mode::Console), &data).await;
+  stub.allow("unit-a", "editor", "agency/route:person-nodes");
+
+  let port = front(Arc::new(ground)).await;
+  let ask = async |method: Method, path: &str, key: &str| {
+    let answer = reqwest::Client::new()
+      .request(method, format!("http://127.0.0.1:{port}{path}"))
+      .bearer_auth(key)
+      .send()
+      .await
+      .unwrap();
+
+    (answer.status().as_u16(), answer.headers().contains_key("key-taken"))
+  };
+
+  assert_eq!(ask(Method::GET, "/console-manifest", "web-key").await, (404, true));
+  assert_eq!(ask(Method::GET, "/console-manifest", "no-key").await, (401, false));
+  assert_eq!(ask(Method::GET, "/supply-sources", "web-key").await, (403, true), "no person is named");
+  assert_eq!(
+    ask(Method::DELETE, "/person-nodes/7", "narrow-key").await,
+    (403, false),
+    "the key holds no editor on the node"
+  );
 }

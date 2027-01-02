@@ -92,7 +92,7 @@ every node shares are `docs/work-nodes.md`.
   take a key; where the file stands not, the token the deployment names is what a call carries.
 - **A unit still on its old release is asked again under its old token.** A call to the node service, the brain, the
   gate, the arbiter's master, the receiver, the job service, the mail service or a hook's consumer on this machine
-  that the unit refuses 401 or 403 under the key is made once more, the same request, under the token the deployment names for that unit, and the second answer stands; a
+  whose key the unit refuses (401, or a 403 carrying no `Key-Taken`) is made once more, the same request, under the token the deployment names for that unit, and the second answer stands; a
   refusal of both, or of the key where no token is named, is reported as before, and there is never a third try. The
   same holds for an agency process calling agency's server, the verbs and the pane head's report among them, the
   control token being the old token there, and for a

@@ -72,7 +72,7 @@ fn setter_of(
     Ok(match acting.await? {
       Acting::Service => {
         if !holds.await? {
-          return Err(forbidden(format!("The calling service holds no editor on {object}")));
+          return Err(forbidden(format!("The calling service holds no editor on {object}")).of_key());
         }
 
         Setter::Deployment

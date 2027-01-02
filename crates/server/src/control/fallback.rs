@@ -474,7 +474,7 @@ async fn own_change(
           judging.data_root,
           &crate::secret_spaces::of_owner(judging.ground, acting.person(), asker)
             .await
-            .map_err(Refused::kept)?,
+            .map_err(|why| Refused::kept(why).of_key())?,
         )
         .map_err(secret_refused)?;
       let name = match (acting.person(), given.kind, text("name"), &given.path) {
@@ -519,7 +519,7 @@ async fn own_change(
           judging.data_root,
           &crate::secret_spaces::of_owner(judging.ground, owner, asker)
             .await
-            .map_err(Refused::kept)?,
+            .map_err(|why| Refused::kept(why).of_key())?,
         )
         .map_err(secret_refused)?;
       // The workspace an api-key account's requests are spent in, set, or taken away with null.

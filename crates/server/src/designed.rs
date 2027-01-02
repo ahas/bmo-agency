@@ -72,6 +72,43 @@ impl Door {
   }
 }
 
+/// The unit a key belongs to, whatever it holds, for a call on a path no route answers: refused 401 for a key the
+/// account service does not know or where none is named, and 503 where it does not answer.
+pub async fn known(ground: &Ground, key: &str) -> Result<String, Refused> {
+  let chain = judging(ground)?;
+  let door = Door::of(&Method::GET, "/");
+
+  match chain.check_caller(key, door.relation, &door.object, None).await {
+    Ok(answer) => answer.caller.ok_or_else(unauthorized),
+    Err(why) => {
+      eprintln!("agency: a caller's key was not checked: {why}");
+
+      Err(unchecked())
+    }
+  }
+}
+
+// The account service that judges keys; refused 401 where the platform judges nothing or none is named.
+fn judging(ground: &Ground) -> Result<Chain, Refused> {
+  let service = crate::apps::service(ground);
+
+  if service.mode != Mode::Console {
+    return Err(unauthorized());
+  }
+
+  let chain: Chain = crate::chain::of(&service);
+
+  if !chain.named() {
+    return Err(unauthorized());
+  }
+
+  Ok(chain)
+}
+
+fn unauthorized() -> Refused {
+  Refused::new(StatusCode::UNAUTHORIZED, "unauthorized")
+}
+
 /// The unit a key belongs to, where it holds the door and, naming `person`, may act for them: refused 403 for a key
 /// the account service does not know or one that holds no such relation, 401 where no account service is named, and
 /// 503 where it does not answer, so nothing is allowed on a call that could not be judged.
@@ -81,18 +118,7 @@ pub async fn judge(
   door: &Door,
   person: Option<i64>,
 ) -> Result<String, Refused> {
-  let service = crate::apps::service(ground);
-
-  if service.mode != Mode::Console {
-    return Err(Refused::new(StatusCode::UNAUTHORIZED, "unauthorized"));
-  }
-
-  let chain: Chain = crate::chain::of(&service);
-
-  if !chain.named() {
-    return Err(Refused::new(StatusCode::UNAUTHORIZED, "unauthorized"));
-  }
-
+  let chain = judging(ground)?;
   let acting = person.map(|person| format!("{NAMESPACE}/user:{person}"));
   let door_check = chain.check_caller(key, door.relation, &door.object, None);
   let person_check = async {

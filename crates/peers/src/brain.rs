@@ -15,7 +15,7 @@ use harness_machine::app_guidance::Piece;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Asking, Keyed, PeerAddress, PeerFault, Refusal, Variables, keyed_call};
+use super::{Asking, PeerAddress, PeerFault, Variables};
 
 // The lessons the deployment's first chat agent starts with (docs/supervisors.md, 「A fresh brain's starting lessons」).
 const FIRST_LESSONS: &str = include_str!("../../../deploy/first-lessons.json");
@@ -220,26 +220,13 @@ impl Brain for NoBrain {
 
 /// The brain asked through its published client.
 pub struct PublishedBrain {
-  client: Keyed<BrainClient>,
-}
-
-impl Refusal for ClientFailure {
-  fn refused(&self) -> bool {
-    matches!(
-      self,
-      Self::Answered {
-        status: 401 | 403,
-        ..
-      }
-    )
-  }
+  client: BrainClient,
 }
 
 impl PublishedBrain {
   pub fn new(address: PeerAddress) -> Result<Self, String> {
-    let client = Keyed::new(PEER, address.token.as_deref(), address.old_token.as_deref(), |token| {
-      BrainClient::new(address.url.as_str(), token)
-    })?;
+    let token = address.token.as_deref().unwrap_or_default();
+    let client = BrainClient::new(address.url.as_str(), token)?.with_fallback(address.old_token.clone());
 
     Ok(Self { client })
   }
@@ -272,7 +259,7 @@ impl PublishedBrain {
       listed,
     };
 
-    keyed_call!(self.client, client => client.brain_add(&asked)).await.map_err(fault)?;
+    self.client.brain_add(&asked).await.map_err(fault)?;
 
     Ok(Made::Made)
   }
@@ -285,7 +272,7 @@ impl PublishedBrain {
       limit: Some(1),
       ..BrainsQuery::default()
     };
-    let page = keyed_call!(self.client, client => client.brains(&query)).await.map_err(fault)?;
+    let page = self.client.brains(&query).await.map_err(fault)?;
 
     Ok(page.items.into_iter().next())
   }
@@ -299,9 +286,7 @@ impl PublishedBrain {
       record: Some(false),
       ..MemoriesQuery::default()
     };
-    let held = keyed_call!(self.client, client => client.memories(brain.id, &any))
-      .await
-      .map_err(fault)?;
+    let held = self.client.memories(brain.id, &any).await.map_err(fault)?;
 
     if !held.items.is_empty() {
       return Ok(());
@@ -313,9 +298,7 @@ impl PublishedBrain {
     })?;
 
     for lesson in lessons {
-      keyed_call!(self.client, client => client.learn(brain.id, &lesson))
-        .await
-        .map_err(fault)?;
+      self.client.learn(brain.id, &lesson).await.map_err(fault)?;
     }
 
     Ok(())
@@ -328,7 +311,7 @@ impl PublishedBrain {
     };
 
     if !preview {
-      match keyed_call!(self.client, client => client.brain_let_go(brain.id)).await.map_err(fault) {
+      match self.client.brain_let_go(brain.id).await.map_err(fault) {
         Ok(_) | Err(PeerFault::Failed { status: 404, .. }) => {}
         Err(why) => return Err(why),
       }
@@ -350,10 +333,7 @@ impl PublishedBrain {
       layers: Some(layers.to_owned()),
     };
 
-    match keyed_call!(self.client, client => client.persona(brain.id, &query))
-      .await
-      .map_err(fault)
-    {
+    match self.client.persona(brain.id, &query).await.map_err(fault) {
       Ok(text) => Ok(Rendered::Text(text)),
       Err(PeerFault::Failed { status: 404, .. }) => Ok(Rendered::Text(String::new())),
       Err(why) => Err(why),
@@ -375,14 +355,10 @@ impl PublishedBrain {
       record: Some(false),
       ..MemoriesQuery::default()
     };
-    let last = keyed_call!(self.client, client => client.memories(brain.id, &latest))
-      .await
-      .map_err(fault)?;
+    let last = self.client.memories(brain.id, &latest).await.map_err(fault)?;
     let since = last.items.first().map_or(0, |summary| summary.created_at);
     let since = ConsolidationQuery { since: Some(since) };
-    let state = keyed_call!(self.client, client => client.consolidation_since(brain.id, &since))
-      .await
-      .map_err(fault)?;
+    let state = self.client.consolidation_since(brain.id, &since).await.map_err(fault)?;
 
     Ok(Some(Pending {
       unconsolidated: state.unconsolidated_count,
@@ -396,9 +372,9 @@ impl PublishedBrain {
       return Ok(None);
     };
     let answered = if start {
-      keyed_call!(self.client, client => client.tend(brain.id)).await
+      self.client.tend(brain.id).await
     } else {
-      keyed_call!(self.client, client => client.tending(brain.id)).await
+      self.client.tending(brain.id).await
     };
 
     match answered.map_err(fault) {
@@ -419,9 +395,7 @@ impl PublishedBrain {
       limit: Some(1),
       ..SubjectsQuery::default()
     };
-    let subjects = keyed_call!(self.client, client => client.subjects(brain.id, &named))
-      .await
-      .map_err(fault)?;
+    let subjects = self.client.subjects(brain.id, &named).await.map_err(fault)?;
     let Some(subject) = subjects.items.first() else {
       return Ok(Vec::new());
     };
@@ -432,9 +406,7 @@ impl PublishedBrain {
       limit: Some(500),
       ..MemoriesQuery::default()
     };
-    let page = keyed_call!(self.client, client => client.memories(brain.id, &linked))
-      .await
-      .map_err(fault)?;
+    let page = self.client.memories(brain.id, &linked).await.map_err(fault)?;
 
     Ok(page.items.into_iter().map(|memory| memory.id).collect())
   }
@@ -453,9 +425,7 @@ impl PublishedBrain {
       ..NewMemory::default()
     };
 
-    keyed_call!(self.client, client => client.memory_add(brain.id, &written))
-      .await
-      .map_err(fault)?;
+    self.client.memory_add(brain.id, &written).await.map_err(fault)?;
 
     Ok(())
   }
@@ -489,7 +459,7 @@ fn fault(why: ClientFailure) -> PeerFault {
 impl Brain for PublishedBrain {
   fn recall_health(&self) -> Asking<'_, Option<RecallHealth>> {
     Box::pin(async move {
-      let health = keyed_call!(self.client, client => client.health()).await.map_err(fault)?;
+      let health = self.client.health().await.map_err(fault)?;
 
       Ok(health.recall)
     })
@@ -513,7 +483,7 @@ impl Brain for PublishedBrain {
         }),
       };
 
-      match keyed_call!(self.client, client => client.declare(&asked)).await.map_err(fault) {
+      match self.client.declare(&asked).await.map_err(fault) {
         // The account owns no agent's brain yet: its copies are kept again as its PC is heard.
         Err(PeerFault::Failed { status: 409, .. }) => Ok(()),
         done => done.map(|_| ()),
@@ -522,12 +492,7 @@ impl Brain for PublishedBrain {
   }
 
   fn let_go_holder<'a>(&'a self, holder: &'a str) -> Asking<'a, ()> {
-    Box::pin(async move {
-      keyed_call!(self.client, client => client.holder_withdraw(holder))
-        .await
-        .map(|_| ())
-        .map_err(fault)
-    })
+    Box::pin(async move { self.client.holder_withdraw(holder).await.map(|_| ()).map_err(fault) })
   }
 
   fn make<'a>(&'a self, agent: &'a str, name: &'a str, owner: Option<i64>) -> Asking<'a, Made> {
@@ -552,7 +517,7 @@ impl Brain for PublishedBrain {
 
   fn prompts(&self, line: PromptLine) -> Asking<'_, Option<Vec<Piece>>> {
     Box::pin(async move {
-      let answered = keyed_call!(self.client, client => client.prompts(line)).await.map_err(fault)?;
+      let answered = self.client.prompts(line).await.map_err(fault)?;
 
       serde_json::to_value(answered.items)
         .and_then(serde_json::from_value)
@@ -565,7 +530,7 @@ impl Brain for PublishedBrain {
   }
 
   fn discipline(&self) -> Asking<'_, String> {
-    Box::pin(async move { keyed_call!(self.client, client => client.discipline()).await.map_err(fault) })
+    Box::pin(async move { self.client.discipline().await.map_err(fault) })
   }
 
   fn persona<'a>(&'a self, agent: &'a str, layers: &'a str) -> Asking<'a, Rendered> {
