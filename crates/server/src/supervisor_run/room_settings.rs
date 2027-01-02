@@ -7,7 +7,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use store::{Fault, all, one, run};
 
-use super::own_rooms::{is_live_place, place_named};
+use super::own_rooms::{place_named, talk_place_room};
 use crate::control::claude_accounts::Judging;
 use crate::control::harness::levels;
 use crate::order::Entry;
@@ -82,7 +82,7 @@ fn named(items: &[Item], built_in: bool) -> impl Iterator<Item = &String> {
 }
 
 /// The settings the place of `agent`'s program reads; none for a place that is no room's and for a room that
-/// keeps none. A live talk's place reads those of the room its last start named, where it named one.
+/// keeps none. A live talk's places read those of the room its last start named, where it named one.
 pub async fn at<C: ConnectionTrait>(
   db: &C,
   agent: &str,
@@ -93,7 +93,10 @@ pub async fn at<C: ConnectionTrait>(
     .and_then(|(_, room)| room.parse::<i64>().ok())
   {
     Some(chat_id) => {
-      let named = if is_live_place(place) { pointed(db, agent, chat_id).await? } else { None };
+      let named = match talk_place_room(place) {
+        Some(_) => pointed(db, agent, chat_id).await?,
+        None => None,
+      };
 
       kept(db, agent, named.unwrap_or(chat_id)).await
     }

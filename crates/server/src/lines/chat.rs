@@ -691,6 +691,30 @@ pub struct ComposedSystem {
   pub persona: super::persona::BasePersona,
 }
 
+/// The persona a supervisor wears: the one chosen for it, as written, else the one it would otherwise launch with.
+pub async fn persona_of(
+  ground: &Ground,
+  agent: &str,
+  owner: Option<i64>,
+  handed: Option<&str>,
+) -> Result<super::persona::BasePersona, Refusal> {
+  let chosen = crate::supervisor_choices::persona(&ground.db, agent, owner)
+    .await
+    .map_err(|why| fault(format!("{agent}: its chosen persona was not read: {why}")))?;
+
+  Ok(match chosen {
+    Some(text) => super::persona::BasePersona {
+      text: Some(text),
+      unused: None,
+    },
+    None => {
+      let values = ground.config.persona_values.as_deref();
+
+      super::persona::base_persona(ground.peers.brain.as_ref(), agent, values, handed).await
+    }
+  })
+}
+
 /// The system prompt a chat session of `agent` is composed with: the harness opening, the apps' pieces, the base
 /// persona, the role's prompt where the agent holds a role, the documents and the servers it is handed. Composed for a send, and on its own to tell whether the prompt a session holds has
 /// moved (docs/sessions.md, 「Session replacement」).
@@ -717,25 +741,7 @@ pub async fn composed_system(
   let owner = row.as_ref().and_then(|row| row.owner_account);
   let supervises = row.is_some();
   let serves_platform = row.is_some_and(|row| row.serves_platform);
-  // A persona chosen for the supervisor is worn as written, over the one it would otherwise launch with.
-  let persona = match crate::supervisor_choices::persona(&ground.db, agent, owner)
-    .await
-    .map_err(|why| fault(format!("{agent}: its chosen persona was not read: {why}")))?
-  {
-    Some(text) => super::persona::BasePersona {
-      text: Some(text),
-      unused: None,
-    },
-    None => {
-      super::persona::base_persona(
-        ground.peers.brain.as_ref(),
-        agent,
-        ground.config.persona_values.as_deref(),
-        base_persona,
-      )
-      .await
-    }
-  };
+  let persona = persona_of(ground, agent, owner, base_persona).await?;
   let role = crate::conversational::role_of(&ground.db, agent).await.ok().flatten();
   let above = match role.as_deref() {
     Some(role) => {

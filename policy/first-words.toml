@@ -1,0 +1,12 @@
+# The program that says a live talk's first words beside the talk's own session (docs/supervisors.md,
+# 「A talk's first words」).
+
+# The tokens its session's context may hold before it is let go after the answer that found it so, and the
+# next ask begins a fresh one.
+session_tokens = 40000
+
+# The longest one ask's send may go before it is cut, so a program that stands still holds no later ask.
+send_bound_seconds = 60
+
+# How often the text the send has written is looked at while its caller waits.
+look_ms = 20

@@ -1008,6 +1008,7 @@ is what that person and the supervisor's owner may use. A run's session token ta
 | GET | `/sessions/{sessionId}/files` | What the session's program wrote there. |
 | POST | `/sessions/{sessionId}/answers` | Answer a question a send asked. |
 | POST | `/sessions/{sessionId}/folds` | Fold a session, compacting its context. |
+| POST | `/sessions/{sessionId}/first-words` | Ask a live talk's first words (`docs/supervisors.md`, 「A talk's first words」): `system`, `prompt` and `withinMs`, answered `200` with `text` or null, `why` (`late`, `busy`, `not-standing`, `failed`) where null, `askedAt` and `at`; `withinMs` 0 only sends, answering `late`; `backend-refused` for a session of another scope. |
 | POST | `/sessions/{sessionId}/rests` | Put a live talk's session to rest (`docs/supervisors.md`, 「The live talk's own session」): no body, answered `201` with `sessionId` and `at`; `session-busy` while the session is in a run, `backend-refused` for a session of another scope. |
 | POST | `/session-reset` | Ask to clear one agent's session in a room — `agent`, `chatId?`, `by?`, `clean?` (`docs/session-resets.md`) — answered with the session as it stands after; the next round opens a new one. |
 

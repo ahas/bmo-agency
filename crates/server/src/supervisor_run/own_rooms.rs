@@ -4,7 +4,8 @@
 //! is, which no supervisor's name can be, since none holds an underscore, and no checkout's key, which begins
 //! with its own mark. The session that answers a room's live talk apart from the supervisor's own is named the
 //! same way, `<supervisor>@live-<room>` in the place `live-<room>_<supervisor>`, and keeps its row in the same
-//! table without being one of the rooms with a program of their own.
+//! table without being one of the rooms with a program of their own. The program that says a talk's first words
+//! stands in the place `first-<room>_<supervisor>`, with no row of its own.
 
 use std::path::Path;
 
@@ -25,6 +26,9 @@ const PLACE_MARK: &str = "own-";
 /// The mark of a live talk's own session, in its id and in its place alike.
 const LIVE_MARK: &str = "live-";
 
+/// The mark a place of a talk's first words' program begins with.
+const FIRST_MARK: &str = "first-";
+
 /// The id of a supervisor's session that answers a room's live talk apart from its own.
 pub fn live_session_id(agent: &str, room: &str) -> String {
   format!("{agent}@{LIVE_MARK}{room}")
@@ -43,6 +47,21 @@ pub fn live_place_key(agent: &str, room: &str) -> String {
 /// The room of the live talk whose own program stands in the place a key names; none for any other place.
 pub fn live_place_room(key: &str) -> Option<&str> {
   key.starts_with(LIVE_MARK).then(|| place_named(key)).flatten().map(|(_, room)| room)
+}
+
+/// The key of the place the program saying a talk's first words stands in.
+pub fn first_place_key(agent: &str, room: &str) -> String {
+  format!("{FIRST_MARK}{room}_{agent}")
+}
+
+/// The room of the talk whose first words' program stands in the place a key names; none for any other place.
+pub fn first_place_room(key: &str) -> Option<&str> {
+  key.starts_with(FIRST_MARK).then(|| place_named(key)).flatten().map(|(_, room)| room)
+}
+
+/// The room of the talk a place serves, its own session's or its first words' alike.
+pub fn talk_place_room(key: &str) -> Option<&str> {
+  live_place_room(key).or_else(|| first_place_room(key))
 }
 
 fn is_room(room: &str) -> bool {
@@ -69,10 +88,10 @@ pub fn is_live_place(key: &str) -> bool {
   key.starts_with(LIVE_MARK) && place_named(key).is_some()
 }
 
-/// The supervisor and the room a place key names, where it is the key of a room's own program or of a live
-/// talk's.
+/// The supervisor and the room a place key names, where it is the key of a room's own program, of a live
+/// talk's or of its first words'.
 pub fn place_named(key: &str) -> Option<(&str, &str)> {
-  let marked = key.strip_prefix(PLACE_MARK).or_else(|| key.strip_prefix(LIVE_MARK))?;
+  let marked = [PLACE_MARK, LIVE_MARK, FIRST_MARK].iter().find_map(|mark| key.strip_prefix(mark))?;
   let (room, agent) = marked.split_once('_')?;
 
   (!agent.is_empty() && is_room(room)).then_some((agent, room))

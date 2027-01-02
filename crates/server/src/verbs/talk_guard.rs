@@ -57,6 +57,22 @@ fn asks(words: &str) -> bool {
   })
 }
 
+// Whether the words carry the talk's line saying their first words were said aloud.
+fn answered(words: &str) -> bool {
+  let opening = &DOOR_WORDS.talk_guard.said;
+
+  words.lines().any(|line| line.starts_with(opening) || said(line).starts_with(opening))
+}
+
+// What the words leave of the debt: settled by first words said aloud for them, else owed where they ask.
+fn weighed(place: &Path, words: &str) {
+  if answered(words) {
+    let _ = std::fs::remove_file(owed(place));
+  } else if asks(words) {
+    written(&owed(place), "");
+  }
+}
+
 /// Whether a prompt's words are all said and wait for an answer: its last line that asks or is a part said.
 pub(crate) fn waits(words: &str) -> bool {
   let said = &DOOR_WORDS.talk_guard;
@@ -102,24 +118,25 @@ fn take_new(place: &Path, payload: &Value) {
   let bytes = read_at(&mut record, from, length.saturating_sub(from));
   // A line still being written waits for the next read.
   let whole = bytes.iter().rposition(|byte| *byte == b'\n').map_or(0, |end| end + 1);
-  let asked = bytes[..whole]
+  // In the order they were taken, so a question after first words said aloud is owed again.
+  for line in bytes[..whole]
     .split(|byte| *byte == b'\n')
     .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
-    .any(|line| taken_words(&line).is_some_and(|words| asks(&words)));
+  {
+    if let Some(words) = taken_words(&line) {
+      weighed(place, &words);
+    }
+  }
 
   written(&file, &(from + whole as u64).to_string());
-
-  if asked {
-    written(&owed(place), "");
-  }
 }
 
-/// A submitted prompt: an answer is owed where its words ask for one.
+/// A submitted prompt: an answer is owed where its words ask for one and none was said aloud for them.
 pub fn heard(place: &Path, payload: &Value) {
   passed(place, payload);
 
-  if payload.get("prompt").and_then(Value::as_str).is_some_and(asks) {
-    written(&owed(place), "");
+  if let Some(words) = payload.get("prompt").and_then(Value::as_str) {
+    weighed(place, words);
   }
 }
 

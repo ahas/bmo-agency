@@ -5605,6 +5605,8 @@ Launch adapters require an installed archive before opening included work. Refus
   is the receiver's instruction that asks for one (`[talk_guard]` of `policy/door-words.toml`). The submit hook
   reads them off the prompt; words a working program takes fire no submit hook, so the hook before a call reads
   them off the session record.
+- **Words carrying the line that says their first words were said aloud** (`said` of `[talk_guard]`) ask for
+  nothing more, and settle what was owed before them.
 - **While they have none, the first call other than `speak` is refused,** once for those words, with a line saying
   an answer is owed; what to do then stands on the live talk's page. A `speak` call, made as the tool or through `bmo use`, and the send's end settle them. A subagent's call
   is never refused.

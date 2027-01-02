@@ -26,7 +26,7 @@ use super::fault;
 use crate::Refusal;
 use crate::command_reading::job_guard::FILE_WRITERS;
 use crate::notice_settings;
-use crate::supervisor_run::own_rooms::live_place_room;
+use crate::supervisor_run::own_rooms::{live_place_room, talk_place_room};
 use crate::watches::links::place_node;
 
 /// The variable a resident program names its place in.
@@ -675,6 +675,11 @@ fn is_live_talk(place: &Path) -> bool {
   place.file_name().and_then(|name| name.to_str()).and_then(live_place_room).is_some()
 }
 
+// Whether a program in the place answers a live talk, in its own session or with its first words.
+fn serves_talk(place: &Path) -> bool {
+  place.file_name().and_then(|name| name.to_str()).and_then(talk_place_room).is_some()
+}
+
 // The scope a live talk's program starts in, as its head reads it.
 fn talk_scope() -> String {
   const GIB: u64 = 1024 * 1024 * 1024;
@@ -714,7 +719,7 @@ pub fn resident_of(
 
   env.insert(PLACE_VARIABLE.to_owned(), place.to_string_lossy().into_owned());
 
-  if is_live_talk(place) && place_node(place).is_none() {
+  if serves_talk(place) && place_node(place).is_none() {
     env.insert(SCOPE_VARIABLE.to_owned(), talk_scope());
   }
 

@@ -328,6 +328,22 @@ where
   port
 }
 
+/// How a played program answers: the tokens its answer reads, and, where named, what it waits for between
+/// writing its words and ending its send.
+pub struct Played {
+  pub input_tokens: i64,
+  pub release: Option<Arc<tokio::sync::Notify>>,
+}
+
+impl Default for Played {
+  fn default() -> Self {
+    Self {
+      input_tokens: 1_000,
+      release: None,
+    }
+  }
+}
+
 // The room's own program, played as Claude Code stands: it reads the settings its launch names and writes its
 // status line's calls and its stop hook where those commands are told to write, as the `bmo agent status` and
 // hook verbs do with their `--place`. Where the composition named the supervisor's main place instead, the
@@ -384,7 +400,7 @@ impl OwnProgram {
     written(&status.join("status.jsonl"), &[json!({ "at": at, "payload": {} })]);
   }
 
-  async fn answers(&self, record: &Path, words: &str) {
+  async fn answers(&self, record: &Path, words: &str, played: &Played) {
     self.herdr.agent_status(&self.pane, "working");
     written(record, &[json!({ "type": "user", "message": { "role": "user", "content": words } })]);
     read_working(&self.herdr).await;
@@ -393,15 +409,18 @@ impl OwnProgram {
 
     written(
       record,
-      &[
-        json!({ "type": "assistant", "message": {
-          "id": format!("m-{}", now_ms()), "model": "claude-opus-5", "role": "assistant",
-          "content": [{ "type": "text", "text": "the room's answer" }],
-          "usage": { "input_tokens": 1_000, "output_tokens": 5 },
-        }}),
-        json!({ "type": "system", "subtype": "turn_duration" }),
-      ],
+      &[json!({ "type": "assistant", "message": {
+        "id": format!("m-{}", now_ms()), "model": "claude-opus-5", "role": "assistant",
+        "content": [{ "type": "text", "text": "the room's answer" }],
+        "usage": { "input_tokens": played.input_tokens, "output_tokens": 5 },
+      }})],
     );
+
+    if let Some(release) = &played.release {
+      release.notified().await;
+    }
+
+    written(record, &[json!({ "type": "system", "subtype": "turn_duration" })]);
     let settings = self.settings();
     let hooks = self.written_to(&settings, "Stop");
 
@@ -420,6 +439,10 @@ impl OwnProgram {
   }
 
   pub async fn run(self) {
+    self.run_as(Played::default()).await;
+  }
+
+  pub async fn run_as(self, played: Played) {
     let mut seen = 0;
 
     loop {
@@ -430,7 +453,7 @@ impl OwnProgram {
       for (_, words) in prompts.iter().skip(seen) {
         let record = record_of(&self.place).expect("a prompt goes into a program standing on a session");
 
-        self.answers(&record, words).await;
+        self.answers(&record, words, &played).await;
       }
 
       seen = prompts.len();
@@ -1408,7 +1431,7 @@ async fn a_room_s_changed_model_takes_its_next_send_and_no_other_session() {
 
   assert_eq!(model(), went_out_on, "the running send keeps its program");
   assert!(heard.lock().unwrap().is_empty(), "no handoff is asked while the send runs");
-  program.answers(&session, &words).await;
+  program.answers(&session, &words, &Played::default()).await;
 
   let ended = tokio::time::timeout(Duration::from_secs(90), running)
     .await
@@ -1424,7 +1447,7 @@ async fn a_room_s_changed_model_takes_its_next_send_and_no_other_session() {
   let running = sending("second");
   let words = prompted(&program, 1).await;
 
-  program.answers(&record_of(&program.place).unwrap(), &words).await;
+  program.answers(&record_of(&program.place).unwrap(), &words, &Played::default()).await;
 
   let ended = tokio::time::timeout(Duration::from_secs(90), running)
     .await

@@ -17,6 +17,7 @@ pub mod control_words;
 pub mod deployment;
 pub mod door_words;
 pub mod drain;
+pub mod first_words;
 pub mod gate_places;
 pub mod gates;
 pub mod gateway;

@@ -741,7 +741,7 @@ impl Sending<'_> {
       shown,
     } = self;
     let failure = |why: String| NoAnswer::Failed(why);
-    let timings = match crate::supervisor_run::own_rooms::live_place_room(&home.agent) {
+    let timings = match crate::supervisor_run::own_rooms::talk_place_room(&home.agent) {
       Some(_) => Timings::live_talk(),
       None => Timings::default(),
     };

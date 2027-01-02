@@ -50,8 +50,9 @@ impl HerdrSessions {
     let session = SessionId(lane.session());
     let kept = read(&ground.db, lane).await.map_err(store_fault)?.unwrap_or_default();
 
-    // A talk standing in the room again keeps the program a rest was asked of.
+    // A talk standing in the room again keeps the programs a rest was asked of.
     rests::withdraw(&ground.roots.place(&lane.place()));
+    rests::withdraw(&ground.roots.place(&own_rooms::first_place_key(agent, &chat_id.to_string())));
 
     if self.live_busy(&session).await? {
       return Ok(kept.held.is_some());
@@ -510,6 +511,7 @@ impl HerdrSessions {
     let place = lane.place();
 
     self.drop_prepared(&SessionId(lane.session()));
+    crate::on_heap(|| self.first_clear(agent, chat_id)).await;
 
     // Killed and waited on: a program only asked to end is still alive when it is looked for below.
     let taken = crate::supervisor_run::run::take_down_in(ground, &place, &Release::Killed, |_| true).await;
@@ -548,19 +550,14 @@ impl HerdrSessions {
       return Ok(());
     }
 
-    let ground = self.ground();
-    let place = ground.roots.place(&Lane::Live { agent, chat_id }.place());
-    let Some(node) = links::place_node(&place) else { return Ok(()) };
+    self.unmark_place(&Lane::Live { agent, chat_id }.place()).await
+  }
 
-    links::mark_place_on(&place, None, "").map_err(|why| fault(FaultKind::Refused, why))?;
+  /// The road a talk's session stands on, none where no start made it ready.
+  pub(super) async fn talk_road(&self, lane: Lane<'_>) -> Result<Option<Road>, Fault> {
+    let kept = read(&self.ground().db, lane).await.map_err(store_fault)?;
 
-    if let Err(why) =
-      links::write_node_spec(&ground.db, ground.peers.machines.as_ref(), &ground.roots, &node).await
-    {
-      eprintln!("{}: {node}'s link spec was not written again: {why}", place.display());
-    }
-
-    Ok(())
+    Ok(kept.and_then(|kept| kept.opened).map(|opened| opened.road))
   }
 
   /// Every talk's session whose cache has cooled since it last answered ended: none goes on in it. One whose
@@ -620,7 +617,7 @@ impl HerdrSessions {
     let ground = self.ground();
 
     for key in place_keys(ground) {
-      if own_rooms::live_place_room(&key).is_none()
+      if own_rooms::talk_place_room(&key).is_none()
         || links::place_node(&ground.roots.place(&key)).is_none()
       {
         continue;
@@ -628,7 +625,8 @@ impl HerdrSessions {
 
       let Some((agent, room)) = own_rooms::place_named(&key) else { continue };
       let Ok(chat_id) = room.parse() else { continue };
-      let session = SessionId(Lane::Live { agent, chat_id }.session());
+      let lane = Lane::Live { agent, chat_id };
+      let session = SessionId(lane.session());
       let row = one(
         &ground.db,
         r#"SELECT 1 FROM "own_room_sessions" WHERE "session" = $1"#,
@@ -637,13 +635,15 @@ impl HerdrSessions {
       .await;
 
       if !matches!(row, Ok(None))
-        || self.is_starting(&key)
+        || self.is_starting(&lane.place())
         || self.live_busy(&session).await.unwrap_or(true)
       {
         continue;
       }
 
-      if let Err(why) = self.live_end(agent, chat_id).await {
+      if own_rooms::first_place_room(&key).is_some() {
+        self.first_clear(agent, chat_id).await;
+      } else if let Err(why) = self.live_end(agent, chat_id).await {
         eprintln!("{session}: the ended session was not cleared: {}", why.message);
       }
     }

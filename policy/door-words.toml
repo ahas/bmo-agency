@@ -159,6 +159,9 @@ opening = "[live-talk] A live talk has opened in this room."
 part = "[live]"
 unfinished = "[more]"
 asks = ["[live-talk] He has stopped", "[live-talk] Your line "]
+# How the receiver's line saying the first words were already said aloud for this session begins: words that hold
+# it are answered, so nothing is owed for them.
+said = "[live-talk] Said aloud for you"
 speaks = ["bmo/speak"]
 holds = "bmo/held_line"
 keeps = "keep"

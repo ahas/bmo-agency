@@ -1,21 +1,23 @@
 //! The session that answers a room's live talk apart from the supervisor's own (docs/supervisors.md, 「The live
 //! talk's own session」): what a start keeps and what it opens anew, what a send touches and what clears it.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use agency_server::door::place_run::{BackgroundLine, Launch, background_file};
+use agency_server::herdr_backend::{Missed, Said};
 use agency_server::lines::place::Place;
 use agency_server::now_ms;
 use agency_server::person_nodes::supervisor_node;
 use agency_server::places::locks::{agent_lock_path, try_hold};
 use agency_server::rooms::forget;
-use agency_server::supervisor_run::own_rooms::Lane;
+use agency_server::supervisor_run::own_rooms::{Lane, first_place_key};
 use agency_server::watches::links::place_node;
 use agent_session::{
   Aside, FaultKind, Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions, Start,
 };
 
-use crate::server::own_rooms::{AGENT, CHAT, OwnProgram, Stand, stand};
+use crate::server::own_rooms::{AGENT, CHAT, OwnProgram, Played, Stand, stand};
 use crate::support::common::herdr::HerdrModel;
 use crate::support::rows::room_settings;
 
@@ -786,4 +788,162 @@ async fn a_node_that_cannot_be_told_of_a_place_refuses_with_why_and_is_told_agai
 
   workplace(&stand, &on.node).await;
   start().await.unwrap();
+}
+
+fn first_place(stand: &Stand) -> Place {
+  Place::of(&stand.ground.roots.data, &first_place_key(AGENT, &CHAT.to_string()))
+}
+
+fn played_first(stand: &Stand, played: Played) {
+  let program = OwnProgram {
+    herdr: stand.herdr.clone(),
+    place: first_place(stand),
+    pane: stand.pane.clone(),
+  };
+
+  tokio::spawn(program.run_as(played));
+}
+
+async fn asked(stand: &Stand, within: Duration) -> Said {
+  let session = SessionId(lane().session());
+  let asking = stand.sessions.first_words(&session, "first system".into(), "hello".into(), within);
+
+  tokio::time::timeout(Duration::from_secs(90), asking)
+    .await
+    .expect("the ask answers")
+    .unwrap()
+}
+
+// The answer of the first ask the program is free for.
+async fn next_asked(stand: &Stand) -> Said {
+  tokio::time::timeout(Duration::from_secs(90), async {
+    loop {
+      let said = asked(stand, Duration::from_secs(60)).await;
+
+      if said.why != Some(Missed::Busy) {
+        return said;
+      }
+
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("the program comes free")
+}
+
+async fn talk_row(stand: &Stand) -> String {
+  let row = store::one(
+    stand.scratch.db(),
+    r#"SELECT CONCAT_WS('|', "session_id", "answered_at", "road", "last_mode", "last_model") AS "row"
+         FROM "own_room_sessions""#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  row.try_get("", "row").unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn first_words_come_from_a_program_of_their_own_and_leave_the_talk_and_the_supervisor_as_they_were() {
+  let stand = stand(None).await;
+
+  assert_eq!(asked(&stand, Duration::from_secs(1)).await.why, Some(Missed::NotStanding));
+  started(&stand).await;
+  played_first(&stand, Played::default());
+
+  let before = (working(&stand).await, talk_row(&stand).await);
+  let said = asked(&stand, Duration::from_secs(60)).await;
+
+  assert_eq!(said.text.as_deref(), Some("the room's answer"), "{said:?}");
+
+  let program = first_place(&stand).program().expect("its program stands in its own place");
+  let args = &program.command.args;
+  let system = args.iter().position(|arg| arg == "--system-prompt-file").map(|at| &args[at + 1]);
+
+  assert!(std::fs::read_to_string(system.unwrap()).unwrap().starts_with("first system"));
+  assert!(args.windows(2).any(|pair| pair[0] == "--effort" && pair[1] == "low"), "{args:?}");
+  assert!(!args.iter().any(|arg| arg == "--advisor"), "{args:?}");
+
+  assert_eq!(next_asked(&stand).await.text.as_deref(), Some("the room's answer"));
+  assert_eq!(
+    first_place(&stand).program().unwrap().identity,
+    program.identity,
+    "the next ask goes on in the same session"
+  );
+  assert!(Place::of(&stand.ground.roots.data, &lane().place()).program().is_none());
+  assert_eq!((working(&stand).await, talk_row(&stand).await), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn first_words_are_handed_back_as_written_and_an_ask_meanwhile_is_late_or_busy() {
+  let stand = stand(None).await;
+  let release = Arc::new(tokio::sync::Notify::new());
+
+  started(&stand).await;
+  // Nothing plays the program yet, so its send stays under way.
+  assert_eq!(asked(&stand, Duration::from_millis(50)).await.why, Some(Missed::Late));
+  assert_eq!(asked(&stand, Duration::from_secs(60)).await.why, Some(Missed::Busy));
+
+  played_first(
+    &stand,
+    Played {
+      release: Some(release.clone()),
+      ..Played::default()
+    },
+  );
+  release.notify_one();
+
+  let said = next_asked(&stand).await;
+
+  assert_eq!(said.text.as_deref(), Some("the room's answer"), "before its send ended: {said:?}");
+  assert_eq!(asked(&stand, Duration::from_secs(60)).await.why, Some(Missed::Busy));
+  release.notify_one();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_words_session_past_its_bound_is_let_go_after_the_answer() {
+  let stand = stand(None).await;
+
+  started(&stand).await;
+  played_first(
+    &stand,
+    Played {
+      input_tokens: 50_000,
+      ..Played::default()
+    },
+  );
+  assert!(asked(&stand, Duration::from_secs(60)).await.text.is_some());
+
+  let first = first_place(&stand).program().expect("the program stands").identity;
+
+  assert!(next_asked(&stand).await.text.is_some());
+  assert_ne!(first_place(&stand).program().unwrap().identity, first, "a fresh session");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_talk_s_rest_and_end_take_its_first_words_program_down_too() {
+  let stand = stand(None).await;
+  let session = SessionId(lane().session());
+
+  started(&stand).await;
+  played_first(&stand, Played::default());
+  assert!(asked(&stand, Duration::from_secs(60)).await.text.is_some());
+  stand.sessions.rest_session(&session).await.unwrap();
+
+  // The rest waits on the send that is still ending.
+  tokio::time::timeout(Duration::from_secs(60), async {
+    while first_place(&stand).program().is_some() {
+      stand.sessions.release_own_after(AN_HOUR, Duration::ZERO).await;
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("a rested talk's first words program goes");
+
+  assert!(next_asked(&stand).await.text.is_some());
+  assert!(first_place(&stand).program().is_some());
+  stand.sessions.end(&session).await.unwrap();
+  assert!(first_place(&stand).program().is_none());
 }

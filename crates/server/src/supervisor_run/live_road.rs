@@ -49,6 +49,31 @@ pub async fn entry_on(ground: &Ground, supervisor: &Supervisor, settings: &Setti
   }
 
   let thinks = settings.live_thinking.unwrap_or(SUPERVISORS.live_thinking);
+
+  entry(supervisor, road, effort, thinks, advisor)
+}
+
+/// The entry a talk's first words go out on: the road's model at the lowest effort it takes, without thinking or
+/// an advisor, whatever the talk's settings say.
+pub async fn lowest_entry(ground: &Ground, supervisor: &Supervisor, road: &Road) -> Entry {
+  let effort = match harness_providers::provider(&road.provider) {
+    Some(provider) => harness::levels(Judging::of(ground), &ground.machine(), provider, &road.model)
+      .await
+      .into_iter()
+      .next(),
+    None => None,
+  };
+
+  entry(supervisor, road, effort, false, None)
+}
+
+fn entry(
+  supervisor: &Supervisor,
+  road: &Road,
+  effort: Option<String>,
+  thinks: bool,
+  advisor: Option<String>,
+) -> Entry {
   let same = |held: &Entry| (&held.provider, &held.model) == (&road.provider, &road.model);
 
   Entry {

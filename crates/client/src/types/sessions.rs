@@ -264,6 +264,31 @@ pub struct SessionRest {
   pub at: i64,
 }
 
+/// The first words asked of a live talk: the system prompt of the program that says them, the words put to it and
+/// how long the caller waits for their text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FirstWordsAsk {
+  pub system: String,
+  pub prompt: String,
+  /// milliseconds; 0 only sends, and answers at once
+  pub within_ms: u64,
+}
+
+/// What an ask of a live talk's first words came to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FirstWords {
+  /// the words, null where there are none
+  pub text: Option<String>,
+  /// why there are no words: `late`, `busy`, `not-standing` or `failed`; null beside words
+  pub why: Option<String>,
+  /// epoch milliseconds
+  pub asked_at: i64,
+  /// epoch milliseconds
+  pub at: i64,
+}
+
 /// TypedLineContextAsk:
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

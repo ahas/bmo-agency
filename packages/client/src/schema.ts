@@ -3948,6 +3948,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{sessionId}/first-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask a live talk's first words of the program beside its session. */
+        post: operations["createSessionsFirstWords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "send-submitting": {
@@ -12000,6 +12017,36 @@ export interface components {
              * @default null
              */
             until: number | null;
+        };
+        /** @description What an ask of a live talk's first words came to. */
+        FirstWords: {
+            /** @description the words, null where there are none */
+            text: string | null;
+            /** @description why there are no words: `late`, `busy`, `not-standing` or `failed`; null beside words */
+            why: string | null;
+            /**
+             * Format: int64
+             * @description epoch milliseconds
+             */
+            askedAt: number;
+            /**
+             * Format: int64
+             * @description epoch milliseconds
+             */
+            at: number;
+        };
+        /**
+         * @description The first words asked of a live talk: the system prompt of the program that says them, the words put to it and
+         *     how long the caller waits for their text.
+         */
+        FirstWordsAsk: {
+            system: string;
+            prompt: string;
+            /**
+             * Format: uint64
+             * @description milliseconds; 0 only sends, and answers at once
+             */
+            withinMs: number;
         };
     };
     responses: {
@@ -22326,6 +22373,35 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createSessionsFirstWords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstWordsAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstWords"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["BackendRefused"];
         };
     };
 }

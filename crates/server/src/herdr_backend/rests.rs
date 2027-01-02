@@ -9,7 +9,7 @@ use policy::resident_run::RESIDENT_RUN;
 use super::*;
 use crate::lines::place::Place;
 use crate::places::locks::{agent_lock_path, try_hold};
-use crate::supervisor_run::own_rooms::place_named;
+use crate::supervisor_run::own_rooms::{first_place_key, place_named};
 use crate::supervisor_run::run::{Release, take_down_in};
 use crate::watches::background_work::running_tasks;
 
@@ -44,7 +44,7 @@ pub(super) fn withdraw(place: &Path) {
   }
 }
 
-/// The key of every place of a room's own program or of a live talk's.
+/// The key of every place of a room's own program, of a live talk's or of its first words'.
 pub(super) fn place_keys(ground: &Ground) -> Vec<String> {
   std::fs::read_dir(crate::lines::place::places_dir(&ground.roots.data))
     .into_iter()
@@ -103,8 +103,20 @@ impl HerdrSessions {
       return Err(fault(FaultKind::Busy, format!("{session} is in a run")));
     }
 
-    owe(&self.ground().roots.place(&program_place(&agent, &scope)), now_ms())
-      .map_err(|why| fault(FaultKind::Refused, format!("the rest of {session} was not written: {why}")))
+    let mut places = vec![program_place(&agent, &scope)];
+
+    // The first words' program beside the talk's goes with it.
+    if let Scope::LiveTalk(room) = &scope {
+      places.push(first_place_key(&agent, room));
+    }
+
+    for place in places {
+      owe(&self.ground().roots.place(&place), now_ms()).map_err(|why| {
+        fault(FaultKind::Refused, format!("the rest of {session} was not written: {why}"))
+      })?;
+    }
+
+    Ok(())
   }
 
   /// Every room's own and live talk's program that has carried no send for its idle span, or whose rest is due,

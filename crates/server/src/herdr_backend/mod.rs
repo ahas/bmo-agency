@@ -33,12 +33,15 @@ pub use events::*;
 pub use scopes::*;
 pub use seating::*;
 
+mod first_words;
 mod folds;
 mod live;
 mod live_ready;
 mod replacement;
 mod rests;
 mod sends;
+
+pub use first_words::{Missed, Said};
 
 use carrying::SendTurn;
 
@@ -254,6 +257,8 @@ pub struct HerdrSessions {
   numbered: AtomicU64,
   // The questions the sessions' runs stand on, put to their callers.
   questions: Questions,
+  // What the program saying each talk's first words stands on, by its place's key.
+  first: Mutex<HashMap<String, first_words::Slot>>,
   // What each live talk's session holds composed for its next send.
   live_ready: Mutex<HashMap<SessionId, live_ready::Slot>>,
   // The sessions whose send going now hears no words pushed into it.
@@ -352,6 +357,7 @@ impl HerdrSessions {
       conversations: Mutex::default(),
       numbered: AtomicU64::new(1),
       questions: Questions::default(),
+      first: Mutex::default(),
       live_ready: Mutex::default(),
       deaf: Mutex::default(),
       outputs,

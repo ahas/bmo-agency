@@ -17234,6 +17234,62 @@
           }
         ]
       }
+    },
+    "/sessions/{sessionId}/first-words": {
+      "post": {
+        "operationId": "createSessionsFirstWords",
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Ask a live talk's first words of the program beside its session.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstWords"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/BackendRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "backend-refused"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstWordsAsk"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -38465,6 +38521,65 @@
           "until"
         ],
         "description": "SupervisorClosed: why nothing answers on a supervisor's road now."
+      },
+      "FirstWords": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the words, null where there are none"
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "why there are no words: `late`, `busy`, `not-standing` or `failed`; null beside words"
+          },
+          "askedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds"
+          }
+        },
+        "required": [
+          "text",
+          "why",
+          "askedAt",
+          "at"
+        ],
+        "description": "What an ask of a live talk's first words came to."
+      },
+      "FirstWordsAsk": {
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "withinMs": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "milliseconds; 0 only sends, and answers at once"
+          }
+        },
+        "required": [
+          "system",
+          "prompt",
+          "withinMs"
+        ],
+        "description": "The first words asked of a live talk: the system prompt of the program that says them, the words put to it and\nhow long the caller waits for their text."
       }
     },
     "responses": {

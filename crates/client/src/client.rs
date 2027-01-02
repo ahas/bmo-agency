@@ -678,6 +678,17 @@ impl AgencyClient {
       .await
   }
 
+  /// `POST /sessions/{sessionId}/first-words`: Ask a live talk's first words of the program beside its session.
+  pub async fn create_sessions_first_words(
+    &self,
+    session_id: &str,
+    body: &FirstWordsAsk,
+  ) -> Answer<FirstWords> {
+    self
+      .answered(self.request(Method::POST, &["sessions", session_id, "first-words"]).json(body))
+      .await
+  }
+
   /// `POST /sessions/{sessionId}/rests`: Put a live talk's session to rest: its program and workspace are taken down once the rest span has passed with no talk standing in the room again, the session kept.
   pub async fn create_sessions_rests(&self, session_id: &str) -> Answer<SessionRest> {
     self.answered(self.request(Method::POST, &["sessions", session_id, "rests"])).await

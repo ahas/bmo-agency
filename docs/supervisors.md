@@ -451,6 +451,23 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **Its workspace is closed where it stands,** on the supervisor's node as on this machine. One that would not
   close is closed on a later pass, and until then an ended session's place stays in the node's link.
 
+### A talk's first words
+
+- **A small program beside the talk's session says one sentence first.** `POST /sessions/{sessionId}/first-words`
+  hands it a system prompt, the words put to it and how long the caller waits; the supervisor's persona follows the
+  system prompt under its header. It holds no tools, takes the road the talk's session stands on, at the model's
+  lowest effort with thinking off and no advisor, and recalls no memories.
+- **It stands in a place of its own** (`first-<room>_<supervisor>`) with the login and supply of the talk's
+  settings, and keeps its session from ask to ask until the road, model or system prompt changes, or its context
+  passes `session_tokens` (`policy/first-words.toml`), when the program is let go after the answer.
+- **The text is answered as soon as it is written,** while the send ends behind it. An ask meets `busy` while the
+  one before goes, `not-standing` where no start made the talk's session ready, `late` past its wait and `failed`
+  where the send came to no words.
+- **It writes nothing of the talk's or the supervisor's own:** no session row, no last answer or road. What it
+  spends is published as the supervisor's under a run named `first-words-`.
+- **It goes with the talk's session:** cleared when that session is cleared or ended, put to rest with it, and
+  let go once idle as a room's own program is.
+
 ## One runner
 
 - **One runner carries every supervisor's sends.** A caller (the receiver) hands the words that woke a

@@ -83,7 +83,7 @@ use crate::person_nodes::wait_bound_of;
 use crate::places::Ground;
 use crate::places::home::{Home, METADATA_SOURCE, short_title};
 use crate::places::trust::{Trust, approve_key, config_file, mark_onboarded, trust_folder};
-use crate::supervisor_run::own_rooms::live_place_room;
+use crate::supervisor_run::own_rooms::talk_place_room;
 use crate::usage_windows::{TokenReadings, account_on_token};
 use crate::verbs::talk_guard;
 use crate::watches::links;
@@ -369,13 +369,13 @@ enum Submit {
   Unsent,
 }
 
-// Whether the place is one a room's live talk stands in.
+// Whether the place is one a room's live talk stands in, its first words' among them.
 fn holds_talk(place: &Place) -> bool {
   place
     .path
     .file_name()
     .and_then(|name| name.to_str())
-    .and_then(live_place_room)
+    .and_then(talk_place_room)
     .is_some()
 }
 

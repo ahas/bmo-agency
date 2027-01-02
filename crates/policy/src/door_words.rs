@@ -162,6 +162,8 @@ pub struct TalkGuard {
   pub unfinished: String,
   /// The openings of the talk's instructions that ask for an answer.
   pub asks: Vec<String>,
+  /// The opening of the talk's line saying first words were said aloud, which settles what is owed.
+  pub said: String,
   pub speaks: Vec<String>,
   /// The tool that decides on lines held unsounded, and its word that lets them sound.
   pub holds: String,

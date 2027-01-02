@@ -193,3 +193,22 @@ async fn held_lines_kept_are_an_answer_and_held_lines_dropped_leave_it_owed() {
     assert!(!talk.refused(lookup()).await, "{dropped}");
   }
 }
+
+#[tokio::test]
+async fn words_whose_first_words_were_said_aloud_owe_no_answer() {
+  let talk = Talk::new();
+  let aloud = "[system][time:01-01 10:00]: [live-talk] Said aloud for you: a first sentence.";
+  let both = format!("{PART}\n{aloud}");
+
+  talk.hears(&both).await;
+  assert!(!talk.refused(lookup()).await);
+
+  talk.hears(PART).await;
+  talk.takes(aloud);
+  assert!(!talk.refused(lookup()).await, "what was owed is settled");
+
+  // A question taken after it is owed again.
+  talk.takes(aloud);
+  talk.takes(PART);
+  assert!(talk.refused(lookup()).await);
+}

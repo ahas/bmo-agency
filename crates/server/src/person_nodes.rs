@@ -1108,7 +1108,7 @@ pub fn unheard_past(node: &str, waited: Duration) -> String {
 /// How long a send standing in a place waits for its node: a live talk's the talk's own bound, any other's the
 /// policy's.
 pub fn wait_bound_of(place: &str) -> Duration {
-  match crate::supervisor_run::own_rooms::live_place_room(place) {
+  match crate::supervisor_run::own_rooms::talk_place_room(place) {
     Some(_) => Duration::from_millis(RESIDENT_RUN.live_take_bound_ms),
     None => Duration::from_secs(PERSON_NODES.wait_bound_seconds),
   }

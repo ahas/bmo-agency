@@ -53,6 +53,7 @@ use crate::door::talk_times::{self, HookTime};
 use crate::door::written_call::text_tool_call;
 use crate::lines::place::{END_KIND, FAILURE_KIND, Place, RECALL_KIND, SHELL_KIND, TOOL_KIND};
 use crate::run_pickup::transcript_here;
+use crate::supervisor_run::own_rooms::first_place_room;
 
 // How long the warning of an unrecorded turn waits on agency's server, so the stop is never kept by it.
 const WARNING_WAIT: Duration = Duration::from_secs(5);
@@ -947,7 +948,10 @@ impl Call<'_> {
       });
     }
 
-    if kind == "submit" {
+    // A talk's first words are said off the words sent alone.
+    let first_words = place.file_name().and_then(|name| name.to_str()).and_then(first_place_room).is_some();
+
+    if kind == "submit" && !first_words {
       let added = printed.last().and_then(|said| added_context(said)).unwrap_or_default();
       let behind = asked.behind.as_deref();
 

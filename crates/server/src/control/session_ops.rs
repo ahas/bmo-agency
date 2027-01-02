@@ -20,6 +20,7 @@ use agent_session::{
 };
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use bmo_agency_client::{FirstWords, FirstWordsAsk};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -2290,6 +2291,44 @@ crate::moved!(SessionFold {
   body: FoldAsk,
   answers: [201: Fold],
   codes: ["not-found"],
+});
+
+/// A live talk's first words, asked of the program beside its session.
+pub struct SessionFirstWords;
+
+impl Route for SessionFirstWords {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/sessions/{sessionId}/first-words";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
+    let backend = backend(&call)?;
+    let body = call.body().await?;
+    let asked: FirstWordsAsk = serde_json::from_value(body).map_err(|why| bad(why.to_string()))?;
+    let within = Duration::from_millis(asked.within_ms);
+
+    Ok(match backend.first_words(&session, asked.system, asked.prompt, within).await {
+      Ok(said) => answer(
+        StatusCode::OK,
+        json!(FirstWords {
+          text: said.text,
+          why: said.why.map(|why| why.word().to_owned()),
+          asked_at: said.asked_at,
+          at: said.at,
+        }),
+      ),
+      Err(fault) => faulted(fault),
+    })
+  }
+}
+
+crate::moved!(SessionFirstWords {
+  id: "createSessionsFirstWords",
+  summary: "Ask a live talk's first words of the program beside its session.",
+  params: [SESSION_ID_IN_PATH],
+  body: FirstWordsAsk,
+  answers: [200: FirstWords],
+  codes: ["not-found", "backend-refused"],
 });
 
 /// A live talk's session put to rest.
