@@ -106,7 +106,7 @@ deploy_unchanged_order = "{repository} {commit} laid nothing down, {live} live a
 # `item` and the item's number, `{memories}`, each as `after_work_memory` gives it with `{id}`;
 # `after_work_unread` where the brain did not answer. Their text reaches the orderer through the step recall, which
 # knows the item by `item #{item}`.
-after_work_order = "Job#{item} (item #{item}) after-work memories due, text in recall or bmo/brain_list, bmo/brain_move done once carried out: {memories}"
+after_work_order = "Job#{item} (item #{item}) after-work memories due now: {memories}; the step recall hands each text once to a session, and a number whose text the session does not hold is read before it is carried out, by bmo/brain_list of subject type item key {item}, types followup,promise,check,state, status active; each closed with bmo/brain_move done once carried out"
 after_work_memory = "memory {id}"
 after_work_unread = "Job#{item} (item #{item}) after-work memories unread, brain unanswered; followup, promise, check, state in bmo/brain_list"
 # Commits waiting for their repositories' batch deployments that are not going live: a repository no deployment of

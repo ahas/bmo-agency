@@ -479,6 +479,12 @@ const EXEMPT: &[Exempt] = &[
     why: "a note in the run's log",
   },
   Exempt {
+    file: "job-notices.toml",
+    keys: &["after_work_order"],
+    rules: &[Long],
+    why: "ids alone reach a session that may hold no text of them, so the line says how each is read and closed",
+  },
+  Exempt {
     file: "work-checks.toml",
     keys: &["seed.0.words", "seed.1.words", "seed.4.words", "seed.5.words"],
     rules: &[Long, Sentences, Lines],
