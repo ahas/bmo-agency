@@ -15,6 +15,7 @@ use crate::road::Road;
 use crate::supervisor_run::live_road;
 use crate::supervisor_run::own_rooms::first_place_key;
 use crate::supervisor_run::run::{Release, take_down_in};
+use crate::supervisors::Supervisor;
 use crate::watches::links;
 
 /// What the program of a talk's place stands on, and whether a send of it goes.
@@ -24,6 +25,8 @@ pub(super) struct Slot {
   number: u64,
   busy: bool,
   held: Option<Held>,
+  // The system prompt composed for the caller's words, kept so an ask reads no persona twice in one talk.
+  system: Option<(String, String)>,
 }
 
 // The harness session the next ask goes on in, and what it was opened on.
@@ -276,6 +279,53 @@ impl HerdrSessions {
     text
   }
 
+  // The caller's system prompt with the supervisor's persona behind it, where its layers leave it one.
+  async fn first_system(
+    &self,
+    claim: &Claim,
+    asked: &Asked,
+    supervisor: &Supervisor,
+  ) -> Result<String, Fault> {
+    let kept = self.first_slots().get(&claim.key).and_then(|slot| slot.system.clone());
+
+    if let Some((caller, system)) = kept
+      && caller == asked.system
+    {
+      return Ok(system);
+    }
+
+    let ground = self.ground();
+    let refused = |why: String| fault(FaultKind::Refused, why);
+    let (agent, owner) = (asked.agent.as_str(), supervisor.owner_account);
+    let service = crate::apps::service(ground);
+    let layers =
+      crate::prompt_layers::of_supervisor(&ground.db, &service, owner, supervisor.serves_platform)
+        .await
+        .map_err(refused)?;
+    let layers = room_settings::layered(&ground.db, agent, &claim.key, layers)
+      .await
+      .map_err(|why| refused(why.detail))?;
+    let persona = match layers.persona_none {
+      true => None,
+      false => {
+        crate::lines::chat::persona_of(ground, agent, owner, None)
+          .await
+          .map_err(|why| refused(why.detail))?
+          .text
+      }
+    };
+    let system = match persona.as_deref().map(str::trim).filter(|text| !text.is_empty()) {
+      Some(persona) => format!("{}\n\n{}\n\n{persona}", asked.system.trim(), CHAT_LINE.persona.header),
+      None => asked.system.trim().to_owned(),
+    };
+
+    if let Some(slot) = self.first_slots().get_mut(&claim.key) {
+      slot.system = Some((asked.system.clone(), system.clone()));
+    }
+
+    Ok(system)
+  }
+
   // The run an ask goes out on: the caller's system prompt and the supervisor's persona, on the road's model at
   // its lowest, resuming the session the place holds where that was opened on the same.
   async fn first_run(&self, claim: &Claim, asked: &Asked) -> Result<(GateAsk, ChatRun, String), Fault> {
@@ -286,13 +336,7 @@ impl HerdrSessions {
       return Err(fault(FaultKind::Unknown, format!("no agent is named {agent}")));
     };
     let entry = live_road::lowest_entry(ground, &pinned.supervisor, &asked.road).await;
-    let persona = crate::lines::chat::persona_of(ground, agent, pinned.supervisor.owner_account, None)
-      .await
-      .map_err(refused)?;
-    let system = match persona.text.as_deref().map(str::trim).filter(|text| !text.is_empty()) {
-      Some(persona) => format!("{}\n\n{}\n\n{persona}", asked.system.trim(), CHAT_LINE.persona.header),
-      None => asked.system.trim().to_owned(),
-    };
+    let system = self.first_system(claim, asked, &pinned.supervisor).await?;
     let gate = GateAsk {
       system: Some(system),
       thinking: Some(false),
@@ -369,10 +413,20 @@ impl HerdrSessions {
         Err(why) => Err(NoAnswer::Failed(why.detail)),
       }
     } else {
-      crate::on_heap(|| {
+      // The stand-in roads take no bound of their own.
+      let bound = Duration::from_secs(FIRST_WORDS.send_bound_seconds);
+      let send = crate::on_heap(|| {
         crate::chat_stand_in::gate_send_on(ground, &mut log, &run, provider, &[], began, &gate, Some(shown))
-      })
-      .await
+      });
+
+      match tokio::time::timeout(bound, send).await {
+        Ok(came) => came,
+        Err(_) => {
+          // Let go as a grown session is: the program may still be at work on the ask.
+          *full = true;
+          Err(NoAnswer::Failed("the send went past its bound".to_owned()))
+        }
+      }
     };
 
     let reply = match came {
@@ -438,6 +492,13 @@ impl HerdrSessions {
       .lock()
       .unwrap_or_else(|poisoned| poisoned.into_inner())
       .insert(key.to_owned(), Instant::now());
+  }
+
+  /// A talk started again composes its first words' system prompt anew.
+  pub(super) fn first_recompose(&self, agent: &str, chat_id: i64) {
+    if let Some(slot) = self.first_slots().get_mut(&first_place_key(agent, &chat_id.to_string())) {
+      slot.system = None;
+    }
   }
 
   // A session grown past its bound let go: the program ended and the record its place keeps of the session

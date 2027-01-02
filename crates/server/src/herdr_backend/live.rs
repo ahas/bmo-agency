@@ -53,6 +53,7 @@ impl HerdrSessions {
     // A talk standing in the room again keeps the programs a rest was asked of.
     rests::withdraw(&ground.roots.place(&lane.place()));
     rests::withdraw(&ground.roots.place(&own_rooms::first_place_key(agent, &chat_id.to_string())));
+    self.first_recompose(agent, chat_id);
 
     if self.live_busy(&session).await? {
       return Ok(kept.held.is_some());

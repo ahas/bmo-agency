@@ -701,6 +701,21 @@ async fn an_isolated_talk_s_end_takes_its_screen_and_mark_off_the_node_once_the_
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_isolated_talk_s_end_takes_its_first_words_screen_and_mark_off_the_node() {
+  let stand = stand(None).await;
+  let key = first_place_key(AGENT, &CHAT.to_string());
+  let on = played_on_its_node(&stand, &key).await;
+
+  started(&stand).await;
+  assert!(asked(&stand, Duration::from_secs(60)).await.text.is_some());
+  assert_stands_on(&stand, &on.node, &key);
+  stand.sessions.end(&SessionId(lane().session())).await.unwrap();
+
+  assert_eq!(screens(&on.herdr, &key), 0);
+  assert_eq!(place_node(&first_place(&stand).path), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_rested_talk_s_program_and_screen_go_once_the_rest_is_due_and_its_session_goes_on() {
   let stand = stand(None).await;
   let key = lane().place();
@@ -906,20 +921,25 @@ async fn first_words_are_handed_back_as_written_and_an_ask_meanwhile_is_late_or_
 async fn a_first_words_session_past_its_bound_is_let_go_after_the_answer() {
   let stand = stand(None).await;
 
+  let release = Arc::new(tokio::sync::Notify::new());
+
   started(&stand).await;
+  // Each send waits to end until it is let, so the program is read while it still stands.
   played_first(
     &stand,
     Played {
       input_tokens: 50_000,
-      ..Played::default()
+      release: Some(release.clone()),
     },
   );
   assert!(asked(&stand, Duration::from_secs(60)).await.text.is_some());
 
   let first = first_place(&stand).program().expect("the program stands").identity;
 
+  release.notify_one();
   assert!(next_asked(&stand).await.text.is_some());
   assert_ne!(first_place(&stand).program().unwrap().identity, first, "a fresh session");
+  release.notify_one();
 }
 
 #[tokio::test(flavor = "multi_thread")]

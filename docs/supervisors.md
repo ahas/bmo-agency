@@ -454,8 +454,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 ### A talk's first words
 
 - **A small program beside the talk's session says one sentence first.** `POST /sessions/{sessionId}/first-words`
-  hands it a system prompt, the words put to it and how long the caller waits; the supervisor's persona follows the
-  system prompt under its header. It holds no tools, takes the road the talk's session stands on, at the model's
+  hands it a system prompt, the words put to it and how long the caller waits; the supervisor's persona, read once
+  a talk, follows the system prompt under its header where its layers leave it one. It holds no tools, takes the road the talk's session stands on, at the model's
   lowest effort with thinking off and no advisor, and recalls no memories.
 - **It stands in a place of its own** (`first-<room>_<supervisor>`) with the login and supply of the talk's
   settings, and keeps its session from ask to ask until the road, model or system prompt changes, or its context
