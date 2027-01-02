@@ -343,3 +343,20 @@ async fn the_published_catalogue_is_kept_and_what_is_kept_says_when_it_was_read_
   assert_eq!(read(10_000_000.0).await, (sonnet, Some(1_000.0)));
   served.abort();
 }
+
+#[tokio::test]
+async fn a_login_with_no_catalogue_is_refused_where_the_published_one_cannot_be_read_and_none_is_kept() {
+  let login = tempfile::tempdir().unwrap();
+  let machine = Machine::with_env(
+    [("BMO_CLAUDE_CATALOG_URL".to_owned(), "http://127.0.0.1:9/none.json".to_owned())],
+    std::path::PathBuf::from("/nowhere"),
+  );
+
+  assert!(ClaudeCode.offered(&machine, Some(login.path()), 1_000.0).await.is_err());
+
+  let Err(unread) = ClaudeCode.published(&machine, 1_000.0).unwrap().await else {
+    panic!("models were offered with no catalogue to read");
+  };
+
+  assert!(unread.starts_with("the published model catalogue could not be read"), "{unread}");
+}
