@@ -78,6 +78,8 @@ they are the operator's.
    To place the item under a goal of its queue, put the goal's id in `labels.goal`. Read the ids with
    `project_goal`, naming `project` for a project's queue and leaving it out for a global one; leave the label
    out where no goal fits. It is not the item's own `goal` text.
+   To tag the item, put the ids of that list's tags that fit, joined by commas, in `labels.tags`. Read them with
+   `project_tag` the same way; leave the label out where none fits.
 3. The item says three things of itself, and nothing of how the work is done.
    - `goal`: what the work is to reach, in the language the person who asked wrote in, and his own words where his
      wording is itself the requirement. It holds no file name, no repository and no procedure, and it is short enough to read at a glance, since every word agency hands the job opens with it.

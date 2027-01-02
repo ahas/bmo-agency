@@ -226,7 +226,9 @@ pub struct FileItem {
   /// settled this work's cause, places and tests, has this item take that report as its plan and start at the
   /// implementation; `found` then says which part of the report is this work. `goal`, a queue goal's id, not the
   /// text of `goal`, places the item under that goal: read the ids with `project_goal`, naming `project` for a
-  /// project's queue and leaving it out for a global one, and leave the label out where no goal fits.
+  /// project's queue and leaving it out for a global one, and leave the label out where no goal fits. `tags`, ids
+  /// of that same list's tags joined by commas, marks what sort of item it is: read them with `project_tag`
+  /// likewise, and leave the label out where none fits.
   #[serde(default)]
   pub labels: std::collections::BTreeMap<String, String>,
 }

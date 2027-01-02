@@ -98,6 +98,7 @@ fields = [
   "tracker_token",
   "method_name",
   "project_goal",
+  "project_tag",
   "read_only",
   "weekly_notes",
   "weekly_summary",
