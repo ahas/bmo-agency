@@ -406,7 +406,11 @@ async fn a_path_no_route_answers_is_not_found_to_a_known_key_and_a_taken_key_is_
 
   stub.key("web-key", "web").key("narrow-key", "unit-a");
   declare(&service(&stub, Mode::Console), &data).await;
-  stub.allow("unit-a", "editor", "agency/route:person-nodes");
+  stub.allow("unit-a", "editor", "agency/route:person-nodes").allow(
+    "unit-a",
+    "editor",
+    "agency/route:fallback",
+  );
 
   let port = front(Arc::new(ground)).await;
   let ask = async |method: Method, path: &str, key: &str| {
@@ -428,4 +432,17 @@ async fn a_path_no_route_answers_is_not_found_to_a_known_key_and_a_taken_key_is_
     (403, false),
     "the key holds no editor on the node"
   );
+
+  let added = reqwest::Client::new()
+    .patch(format!("http://127.0.0.1:{port}/fallback"))
+    .bearer_auth("narrow-key")
+    .json(&serde_json::json!({ "action": "add-account" }))
+    .send()
+    .await
+    .unwrap();
+  let said = (added.status().as_u16(), added.headers().contains_key("key-taken"));
+  let why = added.text().await.unwrap();
+
+  assert_eq!(said, (403, false), "{why}");
+  assert!(why.contains("secret-space:platform"), "{why}");
 }
